@@ -250,7 +250,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     },
     project: () => assistantProject(project())
   })
-  installAutomation(() => assistantProject(project()).tools, () => current !== null)
+  installAutomation(() => current, (open) => assistantProject(open).tools)
 
   function leave(): void {
     assistant.reset()
