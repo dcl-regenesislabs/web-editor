@@ -1,9 +1,10 @@
 // The assistant's tools on window, for a script that drives the editor the way the assistant does
-// instead of clicking through it: the verify skill's capture (.claude/skills/verify/capture.mjs).
+// instead of clicking through it: the verify skill's capture (scripts/capture/capture.mjs).
 // Only on a page opened with ?editorAutomation; nothing is installed otherwise.
-import { BROWSER_TOOLS, editorToolDeadlineMs, isEditorTool, type BrowserToolName } from '@dcl-editor/contract'
+import { BROWSER_TOOLS, type BrowserToolName } from '@dcl-editor/contract'
 import type { FileReads } from '@ui/ai/file-tools'
 import { log } from '@ui/log'
+import { withDeadline } from '../ai/deadline'
 import { createBrowserTools, type BrowserProject } from '../ai/tools'
 
 export interface Point {
@@ -45,9 +46,6 @@ function finite(point: Point, what: string): number[] {
   return values
 }
 
-// the file tools have no deadline of their own in the assistant's table
-const FILE_TOOL_MS = 60_000
-
 export interface AutomationDeps {
   tools(): BrowserProject
   ready(): boolean
@@ -65,28 +63,17 @@ export function createAutomation({ tools, ready, flush, move }: AutomationDeps):
 
   let readsOf: BrowserProject | null = null
 
-  async function run(name: BrowserToolName, args: Record<string, unknown>): Promise<string> {
+  // with the assistant's deadline for the tool: past it the work is told to stop and given a moment to, then the
+  // call fails with the assistant's message
+  function run(name: BrowserToolName, args: Record<string, unknown>): Promise<string> {
     const project = tools()
     // what was read of another project says nothing about this one's files
     if (project !== readsOf) {
       reads.clear()
       readsOf = project
     }
-    const ms = (isEditorTool(name) ? editorToolDeadlineMs(name, args) : undefined) ?? FILE_TOOL_MS
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        controller.abort()
-        reject(new Error(`${name} did not answer within ${Math.round(ms / 1000)} s.`))
-      }, ms)
-    })
     const call = { kind: 'call' as const, turnId: 'automation', callId: String(++calls), tool: name, args }
-    try {
-      return await Promise.race([createBrowserTools(project, reads)(call, controller.signal), late])
-    } finally {
-      clearTimeout(timer)
-    }
+    return withDeadline(createBrowserTools(project, reads), call, new AbortController().signal)
   }
 
   return {

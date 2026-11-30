@@ -72,9 +72,24 @@ describe('editor automation', () => {
       const open = project()
       open.playtest = vi.fn(() => new Promise<never>(() => {}))
       const pending = automation(open).tool('playtest', { action: 'wait', durationMs: 1000 })
-      const failed = expect(pending).rejects.toThrow('playtest did not answer within')
+      const failed = expect(pending).rejects.toThrow('The playtest did not answer within')
       await vi.advanceTimersByTimeAsync(10 * 60_000)
       await failed
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves the tools the assistant gives no deadline without one', async () => {
+    vi.useFakeTimers()
+    try {
+      const open = project()
+      let answer = (_: unknown): void => {}
+      open.uiLayout = vi.fn(() => new Promise((resolve) => { answer = resolve }))
+      const pending = automation(open).tool('mobile_check', {})
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+      answer({ passed: true })
+      expect(JSON.parse(await pending)).toEqual({ passed: true })
     } finally {
       vi.useRealTimers()
     }
