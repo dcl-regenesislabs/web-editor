@@ -112,8 +112,9 @@ export class Blaster {
     if (bucket === null) return { hit: null, killed: false, refused: 'too fast' }
     this.buckets.set(shooter, bucket)
     const aim = aimFrom(direction)
+    if (aim === null) return { hit: null, killed: false, refused: 'no direction' }
     const feet = game.positionOf(shooter)
-    if (aim === null || feet === null) return { hit: null, killed: false }
+    if (feet === null) return { hit: null, killed: false, refused: 'the server cannot see where you stand' }
     const origin: Vec3 = { x: feet.x, y: feet.y + EYE_HEIGHT, z: feet.z }
     const roster = game.state[HEALTH_KEY]
     const targets: Target[] = []
