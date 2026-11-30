@@ -871,6 +871,9 @@ project copy filed to the library cannot vanish with it.
   the `damage()` source, so editing it fails until the Blaster follows), and a
   hit that takes a player to 0 adds 1 to the shooter's row under
   `game.state[boardKey]`, matching rows by the Leaderboard's field names.
+  Where `game.positionOf` is null for a player (the editor's local Play server
+  sees no avatars), the server falls back to the feet that client reports for
+  itself on `blaster.at`, unverified, as the game module's area checks do.
   Without Health & Respawn it reports one problem. Params: `damage`,
   `fireRate`, `range`, `boardKey`.
 - **spawner** ("Spawner") — makes copies of a prefab appear while the game runs:

@@ -38,7 +38,7 @@ import {
   deadPlayers
 } from '../../../desktop/prefabs/health-respawn/scripts/pure/health'
 import { clampHold, toastText } from '../../../desktop/prefabs/announcer/scripts/pure/toast'
-import { addKill, afterHit, aimDirection, firstHit, isAlive, isHittable, spendShot, type ShotBucket } from '../../../desktop/prefabs/blaster/scripts/pure/blaster'
+import { addKill, afterHit, aimDirection, firstHit, isAlive, isHittable, pointFrom, spendShot, type ShotBucket } from '../../../desktop/prefabs/blaster/scripts/pure/blaster'
 
 function data(folder: string): PrefabData {
   return parsePrefabData(read(`${folder}/data.json`), folder, 'fallback')
@@ -542,6 +542,15 @@ describe('the blaster', () => {
     expect(afterHit(undefined, {}, 'a', 25, 0)).toBeNull()
     expect(afterHit({ a: 100 }, { a: { dead: true, protectedUntil: 0 } }, 'a', 25, 0)).toBeNull()
     expect(afterHit({ a: 100 }, { a: { dead: false, protectedUntil: 500 } }, 'a', 25, 400)).toBeNull()
+  })
+
+  // The fallback position a client reports for itself is data off the wire.
+  it('takes a reported position only when it is a usable point', () => {
+    expect(pointFrom({ x: 8, y: 0, z: 15 })).toEqual({ x: 8, y: 0, z: 15 })
+    expect(pointFrom({ x: 8, y: 0 })).toBeNull()
+    expect(pointFrom({ x: Number.NaN, y: 0, z: 1 })).toBeNull()
+    expect(pointFrom({ x: 1e9, y: 0, z: 1 })).toBeNull()
+    expect(pointFrom('8,0,15')).toBeNull()
   })
 
   it('adds 1 to the shooter’s score for a kill', () => {

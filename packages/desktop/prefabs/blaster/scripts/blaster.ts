@@ -4,6 +4,11 @@
 // and takes their hit points through Health & Respawn's shared health facts. A
 // kill adds a point to the shooter's Leaderboard row.
 //
+// Where the server has no position for a player (game.positionOf is null: the
+// editor's local Play server never sees avatars), it falls back to the feet each
+// client reports for itself on `blaster.at`, the same fallback the game module's
+// own area checks make: unverified rather than nothing.
+//
 // Health & Respawn is not imported: a scene without it must still build, so the
 // hit writes the same `health` fact its damage() writes, under the same rules
 // (pure/blaster.ts afterHit), and its sweep does the dying and the respawn.
@@ -21,6 +26,7 @@ import {
   firstHit,
   isAlive,
   isHittable,
+  pointFrom,
   spendShot,
   type ShotBucket,
   type Target,
@@ -28,6 +34,13 @@ import {
 } from './pure/blaster'
 
 const SHOT = 'blaster.shot'
+const AT = 'blaster.at'
+// Feet reports: at most five a second while moving, one every two while still,
+// and one is trusted for three seconds.
+const REPORT_S = 0.2
+const REPORT_IDLE_S = 2
+const REPORT_MOVE_M = 0.1
+const REPORT_TTL_MS = 3000
 const HEALTH_KEY = 'health'
 const LIFE_KEY = 'healthLife'
 const SETUP_CHECK_S = 3
@@ -40,6 +53,11 @@ export class Blaster {
   private primary = false
   private cooldown = 0
   private buckets = new Map<Player, ShotBucket>()
+  private reported = new Map<Player, { at: Vec3; ms: number }>()
+  private sinceReport = 0
+  private sinceSent = 0
+  private lastSent: Vec3 | null = null
+  private reportFailed = false
   private checked = false
 
   constructor(
@@ -64,12 +82,21 @@ export class Blaster {
     }
     if (!isServer()) return
     game.onRequest<{ direction?: unknown }>(SHOT, (data, shooter) => this.shot(data?.direction, shooter))
-    game.onPlayerLeave((player) => { this.buckets.delete(player) })
+    game.onRequest<{ at?: unknown }>(AT, (data, player) => {
+      const at = pointFrom(data?.at)
+      if (at !== null) this.reported.set(player, { at, ms: game.now() })
+      return at !== null
+    })
+    game.onPlayerLeave((player) => {
+      this.buckets.delete(player)
+      this.reported.delete(player)
+    })
     game.every(SETUP_CHECK_S, () => this.checkSetup())
   }
 
   update(dt: number): void {
     if (!this.primary || isServer()) return
+    this.report(dt)
     if (this.cooldown > 0) this.cooldown -= dt
     const press = inputSystem.getInputCommand(InputAction.IA_POINTER, PointerEventType.PET_DOWN)
     if (press === null || this.cooldown > 0) return
@@ -77,9 +104,37 @@ export class Blaster {
     this.cooldown = 1 / clampFireRate(this.fireRate)
     const direction = this.aim()
     if (direction === null) return
-    game.request(SHOT, { direction }).catch((error: unknown) => {
+    game.request<ShotResult>(SHOT, { direction }).then((reply) => {
+      if (reply?.refused !== undefined) console.log(`[blaster] the server refused the shot: ${reply.refused}`)
+    }).catch((error: unknown) => {
       console.log(`[blaster] the shot was not answered: ${String(error)}`)
     })
+  }
+
+  private report(dt: number): void {
+    this.sinceReport += dt
+    this.sinceSent += dt
+    if (this.sinceReport < REPORT_S) return
+    this.sinceReport = 0
+    const feet = localPlayerPosition()
+    if (feet === null) return
+    const last = this.lastSent
+    const moved = last === null || Math.hypot(feet.x - last.x, feet.y - last.y, feet.z - last.z) > REPORT_MOVE_M
+    if (!moved && this.sinceSent < REPORT_IDLE_S) return
+    this.sinceSent = 0
+    this.lastSent = { x: feet.x, y: feet.y, z: feet.z }
+    game.request(AT, { at: this.lastSent }).catch((error: unknown) => {
+      if (this.reportFailed) return
+      this.reportFailed = true
+      console.log(`[blaster] the server did not take this player's position: ${String(error)}`)
+    })
+  }
+
+  private positionFor(player: Player): Vec3 | null {
+    const seen = game.positionOf(player)
+    if (seen !== null) return seen
+    const told = this.reported.get(player)
+    return told !== undefined && game.now() - told.ms <= REPORT_TTL_MS ? told.at : null
   }
 
   private aim(): Vec3 | null {
@@ -110,13 +165,13 @@ export class Blaster {
     if (bucket === null) return { hit: null, killed: false, refused: 'too fast' }
     this.buckets.set(shooter, bucket)
     const aim = aimFrom(direction)
-    const feet = game.positionOf(shooter)
+    const feet = this.positionFor(shooter)
     if (aim === null || feet === null) return { hit: null, killed: false }
     const origin: Vec3 = { x: feet.x, y: feet.y + EYE_HEIGHT, z: feet.z }
     const targets: Target[] = []
     for (const player of isRecord(health) ? Object.keys(health) : []) {
       if (!isHittable(health, lives, player, now)) continue
-      const at = game.positionOf(player)
+      const at = this.positionFor(player)
       if (at !== null) targets.push({ player, feet: at })
     }
     const victim = firstHit(origin, aim, this.range, targets, shooter)

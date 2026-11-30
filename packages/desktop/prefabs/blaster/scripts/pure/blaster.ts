@@ -24,10 +24,20 @@ export const MAX_FIRE_RATE = 8
 // early after a late one (network jitter) still counts. The long-run rate stays
 // fireRate; two clicks inside half an interval are refused.
 export const SHOT_BUCKET = 1.5
+// Scene-local coordinates past this are no position inside any scene.
+export const MAX_COORD = 10000
 
 // The same fields the Leaderboard reads a row with (leaderboard/scripts/pure/board.ts).
 const PLAYER_FIELDS = ['player', 'p', 'address', 'wallet', 'name']
 const SCORE_FIELDS = ['score', 'points', 'pts', 'value', 'seconds', 'time', 'best']
+
+/** A position a client reported for itself, or null when it is not a usable point. */
+export function pointFrom(value: unknown): Vec3 | null {
+  if (!isRecord(value)) return null
+  const p = [value.x, value.y, value.z]
+  if (!p.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= MAX_COORD)) return null
+  return { x: value.x as number, y: value.y as number, z: value.z as number }
+}
 
 /** Unit vector from what a client sent, or null when it is not a direction. */
 export function aimFrom(value: unknown): Vec3 | null {

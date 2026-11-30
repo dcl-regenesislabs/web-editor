@@ -1,6 +1,6 @@
 ---
 prefab: blaster
-claims-messages: blaster.shot
+claims-messages: blaster.shot, blaster.at
 ---
 
 # Blaster — AI guide
@@ -39,6 +39,9 @@ There is nothing to import and no code to write.
 - A shot that takes a player to 0 adds 1 to the shooter's row under
   `game.state[boardKey]` (`[{ player, score }]`; a row already written with
   the Leaderboard's other field names is counted in place).
+- Each client also reports its own feet on `blaster.at`. The server uses them
+  only for a player `game.positionOf` cannot see (the editor's local Play
+  server sees no avatars), as an unverified fallback.
 - Only players are targets; shots pass through scene objects and walls.
 
 Params of the prefab's script — set them in the placePrefab request:
@@ -55,7 +58,7 @@ If Health & Respawn is placed, read `custom/health_respawn/ai.md` for
 
 ## Do / Don't
 
-- DON'T send `blaster.shot` yourself or handle it with `game.onRequest` — this
+- DON'T send `blaster.shot` or `blaster.at` yourself or handle it with `game.onRequest` — this
   prefab owns the name and a second handler replaces its own.
 - DON'T write `game.state.health` from a script to "fix" a hit — call
   Health & Respawn's `damage()` in the server branch for other kinds of harm.
