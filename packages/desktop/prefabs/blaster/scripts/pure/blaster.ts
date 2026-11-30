@@ -1,6 +1,7 @@
 // The Blaster's rules, with no SDK and no I/O: where a shot lands, how often a
-// player may fire, what a hit does to Health & Respawn's shared facts, and the
-// score a kill earns. The server runs all of them; a client only aims.
+// player may fire, who can shoot and be shot, what a hit does to Health &
+// Respawn's shared facts, and the score a kill earns. The server runs all of
+// them except aimFrom; a client only aims.
 
 export interface Vec3 {
   x: number
@@ -21,17 +22,31 @@ export const MAX_FIRE_RATE = 8
 // A shot fired on the beat can arrive a little early after network jitter.
 export const FIRE_JITTER_MS = 40
 
+// The same fields the Leaderboard reads a row with (leaderboard/scripts/pure/board.ts).
+const PLAYER_FIELDS = ['player', 'p', 'address', 'wallet', 'name']
+const SCORE_FIELDS = ['score', 'points', 'pts', 'value', 'seconds', 'time', 'best']
+
 /** Unit vector from what a client sent, or null when it is not a direction. */
 export function aimFrom(value: unknown): Vec3 | null {
-  if (typeof value !== 'object' || value === null) return null
-  const v = value as Record<string, unknown>
-  if (![v.x, v.y, v.z].every((n) => typeof n === 'number' && Number.isFinite(n))) return null
-  const x = v.x as number
-  const y = v.y as number
-  const z = v.z as number
-  const length = Math.sqrt(x * x + y * y + z * z)
-  if (length < 1e-6) return null
-  return { x: x / length, y: y / length, z: z / length }
+  if (!isRecord(value)) return null
+  if (![value.x, value.y, value.z].every((n) => typeof n === 'number' && Number.isFinite(n))) return null
+  return unit({ x: value.x as number, y: value.y as number, z: value.z as number })
+}
+
+/**
+ * The direction to send from the shooter's eyes so the shot lands under the
+ * reticle: toward where the camera ray meets the shooter's floor, or its point
+ * at `range` when it never does. A third-person or top-down camera sits away
+ * from the eyes, so its own direction would miss what the reticle covers.
+ */
+export function aimDirection(camera: Vec3, forward: Vec3, eye: Vec3, floorY: number, range: number): Vec3 | null {
+  const dir = unit(forward)
+  if (dir === null) return null
+  const reach = clampRange(range)
+  let t = reach
+  if (dir.y < -1e-6) t = Math.min(reach, (floorY - camera.y) / dir.y)
+  const at = { x: camera.x + dir.x * t, y: camera.y + dir.y * t, z: camera.z + dir.z * t }
+  return unit({ x: at.x - eye.x, y: at.y - eye.y, z: at.z - eye.z })
 }
 
 export function clampRange(value: number): number {
@@ -82,41 +97,61 @@ export function mayFire(last: number | undefined, now: number, fireRate: number)
   return now - last >= 1000 / clampFireRate(fireRate) - FIRE_JITTER_MS
 }
 
+/** On Health & Respawn's roster with hit points left and not waiting to respawn. */
+export function isAlive(health: unknown, lives: unknown, player: string): boolean {
+  const points = isRecord(health) ? health[player] : undefined
+  if (typeof points !== 'number' || !Number.isFinite(points) || points <= 0) return false
+  const life = isRecord(lives) ? lives[player] : undefined
+  return !(isRecord(life) && life.dead === true)
+}
+
 /**
- * The health map after a hit, mirroring Health & Respawn's damage(): a player who
- * is not on its roster, already dead or still protected after a respawn is not
- * hurt. Null means nothing changed; `killed` says this hit took them to zero.
+ * Whether a hit would take hit points right now: alive and past the protection
+ * after a respawn. A player who is not is no body to stop the shot either.
+ */
+export function isHittable(health: unknown, lives: unknown, player: string, now: number): boolean {
+  if (!isAlive(health, lives, player)) return false
+  const life = isRecord(lives) ? lives[player] : undefined
+  return !(isRecord(life) && typeof life.protectedUntil === 'number' && now < life.protectedUntil)
+}
+
+/**
+ * The health map after a hit, by Health & Respawn's damage() rules (its pure
+ * afterDamage plus the dead and protected checks; a test holds the two
+ * together). Null means nothing changed; `killed` says this hit took them to 0.
  */
 export function afterHit(
   health: unknown, lives: unknown, victim: string, amount: number, now: number
 ): { health: Record<string, number>; killed: boolean } | null {
-  if (!isRecord(health)) return null
-  const before = health[victim]
-  if (typeof before !== 'number' || !Number.isFinite(before) || before <= 0) return null
-  const life = isRecord(lives) ? lives[victim] : undefined
-  if (isRecord(life) && (life.dead === true || (typeof life.protectedUntil === 'number' && now < life.protectedUntil))) return null
+  if (!isRecord(health) || !isHittable(health, lives, victim, now)) return null
   const hurt = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0
   if (hurt === 0) return null
-  const after = Math.max(0, Math.floor(before) - hurt)
   const next: Record<string, number> = {}
   for (const [player, points] of Object.entries(health)) {
     if (typeof points === 'number' && Number.isFinite(points)) next[player] = Math.max(0, Math.floor(points))
   }
-  next[victim] = after
-  return { health: next, killed: after === 0 }
+  next[victim] = Math.max(0, next[victim] - hurt)
+  return { health: next, killed: next[victim] === 0 }
 }
 
-/** Leaderboard rows (`[{ player, score }]`) with one more point for `player`. */
+/** Leaderboard rows with one more point for `player`, whichever field names the rows use. */
 export function addKill(rows: unknown, player: string): Record<string, unknown>[] {
   const list = Array.isArray(rows) ? rows.filter(isRecord) : []
   let found = false
   const next = list.map((row) => {
-    if (found || row.player !== player) return row
+    if (found || !PLAYER_FIELDS.some((field) => row[field] === player)) return row
     found = true
-    const score = typeof row.score === 'number' && Number.isFinite(row.score) ? row.score : 0
-    return { ...row, score: score + 1 }
+    const field = SCORE_FIELDS.find((name) => typeof row[name] === 'number' && Number.isFinite(row[name])) ?? 'score'
+    const score = typeof row[field] === 'number' ? (row[field] as number) : 0
+    return { ...row, [field]: score + 1 }
   })
   return found ? next : [...next, { player, score: 1 }]
+}
+
+function unit(v: Vec3): Vec3 | null {
+  const length = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+  if (!Number.isFinite(length) || length < 1e-6) return null
+  return { x: v.x / length, y: v.y / length, z: v.z / length }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

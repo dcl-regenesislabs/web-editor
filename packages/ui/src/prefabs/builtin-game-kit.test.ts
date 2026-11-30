@@ -38,7 +38,7 @@ import {
   deadPlayers
 } from '../../../desktop/prefabs/health-respawn/scripts/pure/health'
 import { clampHold, toastText } from '../../../desktop/prefabs/announcer/scripts/pure/toast'
-import { addKill, afterHit, firstHit, mayFire } from '../../../desktop/prefabs/blaster/scripts/pure/blaster'
+import { addKill, afterHit, aimDirection, firstHit, isAlive, isHittable, mayFire } from '../../../desktop/prefabs/blaster/scripts/pure/blaster'
 
 function data(folder: string): PrefabData {
   return parsePrefabData(read(`${folder}/data.json`), folder, 'fallback')
@@ -409,11 +409,13 @@ describe('the blaster', () => {
     expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/blaster.ts`)
   })
 
-  it('exposes damage, fire rate and range with the documented defaults', () => {
+  it('exposes damage, fire rate, range and the board it scores on', () => {
     const { params, error } = getScriptParams(read(`${FOLDER}/scripts/blaster.ts`))
     expect(error).toBeUndefined()
-    expect(Object.keys(params)).toEqual(['damage', 'fireRate', 'range'])
+    expect(Object.keys(params)).toEqual(['damage', 'fireRate', 'range', 'boardKey'])
     expect([params.damage.value, params.fireRate.value, params.range.value]).toEqual([25, 4, 40])
+    const board = getScriptParams(read('leaderboard/scripts/leaderboard.ts')).params
+    expect(params.boardKey.value).toBe(board.boardKey.value)
   })
 
   it('hits only the nearest player in front of the shooter', () => {
@@ -443,10 +445,39 @@ describe('the blaster', () => {
     expect(mayFire(1000, 1500, 1)).toBe(false)
   })
 
-  it('hurts like Health & Respawn damage() and says when the hit kills', () => {
-    expect(afterHit({ a: 100, b: 50 }, {}, 'a', 25, 0)).toEqual({ health: { a: 75, b: 50 }, killed: false })
+  // A shot past a body that cannot be hurt reaches the living player behind it.
+  it('lets dead and just-respawned players neither stop a shot nor fire one', () => {
+    const health = { me: 100, dead: 0, fresh: 100, live: 100 }
+    const lives = { dead: { dead: true, protectedUntil: 0 }, fresh: { dead: false, protectedUntil: 500 } }
+    expect(isHittable(health, lives, 'dead', 400)).toBe(false)
+    expect(isHittable(health, lives, 'fresh', 400)).toBe(false)
+    expect(isHittable(health, lives, 'fresh', 600)).toBe(true)
+    expect(isAlive(health, lives, 'fresh')).toBe(true)
+    expect(isAlive(health, { me: { dead: true, protectedUntil: 0 } }, 'me')).toBe(false)
+    expect(isAlive(health, lives, 'stranger')).toBe(false)
+  })
+
+  // The reticle is the camera's: from behind the avatar or from above, the shot
+  // must still leave the eyes toward what the reticle covers.
+  it('aims from the eyes at what the centre of the screen covers', () => {
+    const target = { player: 'them', feet: { x: 0, y: 0, z: 8 } }
+    const behind = aimDirection({ x: 0, y: 3, z: -4 }, { x: 0, y: -0.15, z: 1 }, eyes, 0, 40)
+    expect(behind).not.toBeNull()
+    expect(firstHit(eyes, behind ?? north, 40, [target], 'me')).toBe('them')
+    const above = aimDirection({ x: 0, y: 20, z: 0 }, { x: 0, y: -20, z: 8 }, eyes, 0, 40)
+    expect(firstHit(eyes, above ?? north, 40, [target], 'me')).toBe('them')
+  })
+
+  // Health & Respawn's damage() is not imported (a scene without it must build),
+  // so its pure halves are held to the same answers here.
+  it('hurts exactly as Health & Respawn damage() does, and says when the hit kills', () => {
+    const health = { a: 100, b: 20, c: 0 }
+    for (const victim of ['a', 'b']) {
+      expect(afterHit(health, {}, victim, 25, 0)?.health).toEqual(afterDamage(asHealthMap(health), victim, 25))
+    }
+    expect(afterHit({ a: 100 }, {}, 'a', 25, 0)).toEqual({ health: { a: 75 }, killed: false })
     expect(afterHit({ a: 20 }, {}, 'a', 25, 0)).toEqual({ health: { a: 0 }, killed: true })
-    expect(afterHit({ a: 0 }, {}, 'a', 25, 0)).toBeNull()
+    expect(afterHit(health, {}, 'c', 25, 0)).toBeNull()
     expect(afterHit({}, {}, 'a', 25, 0)).toBeNull()
     expect(afterHit(undefined, {}, 'a', 25, 0)).toBeNull()
     expect(afterHit({ a: 100 }, { a: { dead: true, protectedUntil: 0 } }, 'a', 25, 0)).toBeNull()
@@ -459,5 +490,6 @@ describe('the blaster', () => {
       { player: 'b', score: 3 },
       { player: 'a', score: 2 }
     ])
+    expect(addKill([{ p: 'a', pts: 4 }], 'a')).toEqual([{ p: 'a', pts: 5 }])
   })
 })
