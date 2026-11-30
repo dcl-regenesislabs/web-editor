@@ -89,6 +89,63 @@ Inspector is on the right and the scene renders between them.
 After editing the editor: `npm run build -w @dcl-editor/web`, then reload. A change under
 `packages/scene` also needs `npm run export-static -w @dcl-editor/scene`.
 
+## 4b. Capture a feature's screenshots in one command
+
+Clicking through sign-in, a new scene, the prefab library, the inspector and Play by hand is
+hundreds of browser calls. `capture.mjs` runs the same path from a scenario file and saves the
+screenshots, printing each path:
+
+```bash
+node .claude/skills/verify/capture.mjs .claude/skills/verify/scenarios/health-leaderboard.json \
+  --out /abs/path/shots --bevy /tmp/ext/dcl-one
+```
+
+It uses the stack on `--page` (default `http://localhost:5173`) and the Chrome on `--cdp` (default
+9222) when they answer; otherwise it starts them as sections 2 and 3 do (`fleet-chrome start` where
+it exists) and stops them at the end. `--keep` leaves the windows, Chrome and the stack up to look
+at. It refuses a software WebGPU adapter. Each run signs in a fresh guest in a fresh browser
+context and makes a new scene, so runs do not depend on each other. A failed step saves
+`failed-step-<n>-<window>.png` and exits 1. Rebuild after editing the editor before capturing: the
+page must carry this checkout's `packages/web/src/shell/automation.ts`.
+
+A scenario is JSON: `scene` (`template`, the starter's name, default `Blank`; `player`, the host's
+name) and `steps`, each with one action. Points are metres from the scene's base parcel corner, as
+the inspector shows a root entity.
+
+| Step | Does |
+| --- | --- |
+| `{"place": "leaderboard", "name": "…", "position": {x,y,z}, "params": {…}}` | places a prefab from the library (the folder name, e.g. `health-respawn`) and sets its params |
+| `{"set": "Kills Board", "params": {…}}` | sets params on an entity already placed |
+| `{"play": true}`, `{"stop": true}` | Play and Stop, as the assistant's playtest does |
+| `{"guest": {"at": {x,y,z}}}` | opens a second window as a guest player on the same preview realm (`true` leaves it at spawn) |
+| `{"move": {x,y,z}, "window": "guest"}` | walks a player there |
+| `{"aim": {x,y,z}, "from": {x,y,z}}` | puts the host at `from` with the camera on the point, and checks the camera faces it |
+| `{"click": [0.5, 0.5], "window": "host"}` | a left click at fractions of the view (`[0.5, 0.5]` is the reticle) |
+| `{"key": "E", "ms": 200}` | holds E or F on the host |
+| `{"wait": 2000}`, `{"waitFor": "HUD text", "ms": 10000}` | waits a time, or for text on the host's HUD |
+| `{"shot": "2-hit", "window": "guest"}` | saves `<out>/2-hit.png` of that window |
+
+The worked scenario, `scenarios/health-leaderboard.json`, uses prefabs on main. It places Health &
+Respawn, Run Progress (its HUD shows each player's health) and a Leaderboard titled Kills in front
+of the host, then shoots the editor. It presses Play, brings in a guest, turns the host toward the
+board, clicks, and shoots the host and then the guest. It takes about a minute and a half once the
+stack is up.
+
+How it works, and its limits:
+
+- The editor's part runs through the assistant's own tools (`scene_request`, `playtest`, `read_file`).
+  `packages/web/src/shell/automation.ts` puts them on `window.__dclEditorAutomation` only when the
+  page URL has `editorAutomation`. The explorer names that parameter in an "Unrecognised link
+  parameters" notice, which the script closes.
+- A guest needs the host's preview realm, which lives in the host context's cache. The script copies
+  it into the guest's context, then opens `?realm=<preview>&guest=1`.
+- On the local preview each window draws only its own avatar: the two players share the game
+  server and its state, but neither sees the other's body. Check two-player effects in the game's
+  state (`playtest` status) or its HUD, not by looking for the other avatar.
+- `aim` turns the player's camera through the editor scene's `movePlayerTo` with a camera target.
+  The guest has no editor, so only the host aims. Moves walk with `/walk_player_to`; the published
+  engine has no `/move_player_to`.
+
 ## 5. Evidence
 
 For anything a person would see:

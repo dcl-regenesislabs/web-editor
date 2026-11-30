@@ -1,0 +1,396 @@
+#!/usr/bin/env node
+// Runs a capture scenario in the web editor and saves its screenshots, in one command:
+//
+//   node .claude/skills/verify/capture.mjs <scenario.json> --out <dir> [--bevy /tmp/ext/dcl-one]
+//
+// It reuses the stack on --page and the Chrome on --cdp when they answer, and otherwise starts them
+// the way SKILL.md does (npm run dev:web; Chrome headed with WebGPU) and stops them at the end. Each
+// run signs in a fresh guest in a fresh browser context, makes a scene from a starter and drives it
+// through the editor's assistant tools (packages/web/src/shell/automation.ts). Each screenshot's
+// path is printed on its own line on stdout; progress goes to stderr. SKILL.md documents the steps.
+import { spawn, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { connect } from './cdp.mjs'
+import { parseScenario, toWorld } from './scenario.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const { values: opts, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    out: { type: 'string' },
+    page: { type: 'string', default: 'http://localhost:5173' },
+    cdp: { type: 'string', default: '9222' },
+    bevy: { type: 'string', default: process.env.BEVY_DIR },
+    chrome: { type: 'string', default: process.env.CHROME },
+    'allow-software': { type: 'boolean', default: false },
+    keep: { type: 'boolean', default: false }
+  }
+})
+if (positionals.length !== 1 || opts.out === undefined) {
+  console.error('usage: node .claude/skills/verify/capture.mjs <scenario.json> --out <dir> [--bevy <dcl-one>] [--page <url>] [--cdp <port>] [--keep]')
+  process.exit(2)
+}
+const scenario = parseScenario(JSON.parse(fs.readFileSync(positionals[0], 'utf8')))
+const out = path.resolve(opts.out)
+fs.mkdirSync(out, { recursive: true })
+const page = opts.page.replace(/\/+$/, '')
+const say = (line) => process.stderr.write(`[capture] ${line}\n`)
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function until(what, ms, probe) {
+  const deadline = Date.now() + ms
+  let last = null
+  for (;;) {
+    try {
+      const value = await probe()
+      if (value) return value
+    } catch (e) {
+      last = e
+    }
+    if (Date.now() > deadline) throw new Error(`timed out after ${ms / 1000} s waiting for ${what}${last ? ` (${last.message})` : ''}`)
+    await sleep(500)
+  }
+}
+
+const answers = (url) => fetch(url).then((r) => r.ok, () => false)
+const listening = (port) => new Promise((resolve) => {
+  const socket = net.createConnection({ port, host: '127.0.0.1' })
+  socket.once('connect', () => { socket.destroy(); resolve(true) })
+  socket.once('error', () => resolve(false))
+})
+
+// ---- the stack and the browser, started only when nothing answers ----
+
+const cleanup = []
+
+async function ensureStack() {
+  if (await answers(page)) return
+  if (opts.bevy === undefined) throw new Error(`nothing answers on ${page}: start the stack (SKILL.md section 2) or pass --bevy <dcl-one checkout>`)
+  const log = path.join(out, 'stack.log')
+  say(`starting the stack (npm run dev:web), log in ${log}`)
+  const child = spawn('npm', ['run', 'dev:web', '--', '--bevy', opts.bevy], { cwd: root, detached: true, stdio: ['ignore', fs.openSync(log, 'w'), fs.openSync(log, 'a')] })
+  cleanup.push(() => { try { process.kill(-child.pid, 'SIGTERM') } catch { /* already gone */ } })
+  const bridge = Number(new URL(page).port || 80) - 5173 + 8100
+  await until('the stack (vite and the bridge scene)', 600_000, async () => {
+    if (child.exitCode !== null) throw new Error(`npm run dev:web exited (${child.exitCode}); see ${log}`)
+    return (await answers(page)) && (await listening(bridge))
+  })
+}
+
+function chromeBinary() {
+  if (opts.chrome !== undefined) return opts.chrome
+  const mac = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  if (process.platform === 'darwin' && fs.existsSync(mac)) return mac
+  for (const name of ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser']) {
+    if (spawnSync('which', [name]).status === 0) return name
+  }
+  throw new Error('no Chrome found: pass --chrome <binary> or start one with --remote-debugging-port')
+}
+
+async function ensureChrome() {
+  if (await answers(`http://127.0.0.1:${opts.cdp}/json/version`)) return
+  if (spawnSync('which', ['fleet-chrome']).status === 0 && opts.cdp === '9222') {
+    say('starting Chrome (fleet-chrome)')
+    if (spawnSync('fleet-chrome', ['start'], { stdio: ['ignore', 'ignore', 'inherit'] }).status !== 0) throw new Error('fleet-chrome start failed')
+    cleanup.push(() => spawnSync('fleet-chrome', ['stop']))
+    return
+  }
+  // headed on purpose: headless Chrome renders WebGPU in software
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-chrome-'))
+  const flags = ['--window-size=1600,900', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', `--remote-debugging-port=${opts.cdp}`,
+    `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+    ...(process.platform === 'linux' ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-gpu-sandbox'] : [])]
+  say('starting Chrome')
+  const child = spawn(chromeBinary(), [...flags, 'about:blank'], { stdio: 'ignore', detached: true })
+  cleanup.push(() => { try { process.kill(-child.pid, 'SIGTERM') } catch { /* already gone */ } })
+  await until('Chrome\'s DevTools port', 60_000, () => answers(`http://127.0.0.1:${opts.cdp}/json/version`))
+}
+
+// ---- windows: each one a fresh browser context, so a fresh guest ----
+
+let cdp
+const windows = {}
+
+async function openWindow(name, url) {
+  const { browserContextId } = await cdp.send('Target.createBrowserContext', { disposeOnDetach: !opts.keep })
+  const { targetId } = await cdp.send('Target.createTarget', { url, browserContextId, newWindow: true, width: 1600, height: 900 })
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
+  windows[name] = { context: browserContextId, page: sessionId, frame: null, frameTarget: null }
+  if (!opts.keep) cleanup.unshift(() => cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {}))
+  return windows[name]
+}
+
+// The explorer's app.html, where the HUD, the engine and the editor live; it is replaced on reloads.
+async function frame(win) {
+  const { targetInfos } = await cdp.send('Target.getTargets')
+  const target = targetInfos.find((t) => t.type === 'iframe' && t.browserContextId === win.context && new URL(t.url).pathname.endsWith('/app.html'))
+  if (target === undefined) throw new Error('the explorer has not loaded yet')
+  if (win.frameTarget !== target.targetId) {
+    win.frame = (await cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: true })).sessionId
+    win.frameTarget = target.targetId
+  }
+  return win.frame
+}
+
+// The functions below run in the page. Each gets allElements: every element, through shadow roots.
+function allElements() {
+  const all = []
+  const walk = (node) => {
+    for (const el of node.querySelectorAll('*')) {
+      all.push(el)
+      if (el.shadowRoot) walk(el.shadowRoot)
+    }
+  }
+  walk(document)
+  return all
+}
+const withDom = (fn) => `(...args) => { ${allElements}; return (${fn})(...args) }`
+
+// Clicks the first visible, enabled control whose label starts with `text`.
+function clickControl(text, selector) {
+  const all = allElements()
+  const label = (el) => (el.getAttribute('aria-label') || el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
+  const el = all.find((e) => e.matches(selector) && !e.disabled && shown(e) && label(e).startsWith(text.toLowerCase()))
+  if (el === undefined) return false
+  el.click()
+  return true
+}
+
+function hasControl(text, selector) {
+  const all = allElements()
+  return all.some((e) => e.matches(selector) && (e.getAttribute('aria-label') ?? '').toLowerCase().startsWith(text.toLowerCase()))
+}
+
+function signInForm(name) {
+  const all = allElements()
+  const field = all.find((e) => e.matches('input[type=text],input:not([type])') && /name/i.test(`${e.getAttribute("aria-label")} ${e.placeholder} ${e.name} ${e.id}`))
+  const terms = all.find((e) => e.matches('input[type=checkbox],[role=checkbox]'))
+  if (field === undefined || terms === undefined) return false
+  // React keeps its own copy of the value: set it the way typing does
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, name)
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  const ticked = () => terms.checked === true || terms.getAttribute('aria-checked') === 'true'
+  if (!ticked()) (terms.closest('label') ?? terms).click()
+  return ticked()
+}
+
+// The explorer names every url parameter it does not read, editorAutomation included, in a dialog
+// over the page; the editor still reads it.
+function dismissParamNotice() {
+  const all = allElements()
+  const notice = all.find((e) => e.children.length === 0 && e.textContent.trim() === 'Unrecognised link parameters')
+  const dialog = notice?.closest('[role=alertdialog],[role=dialog],dialog') ?? undefined
+  const ok = dialog === undefined ? undefined : [...dialog.querySelectorAll('button')].find((b) => b.textContent.trim().toLowerCase() === 'ok')
+  ok?.click()
+  return ok !== undefined
+}
+
+const WALK_SECONDS = 20
+const CONTROLS = 'button,[role=button],[role=tab],[role=radio]'
+async function click(win, text) {
+  const f = await frame(win)
+  await cdp.evaluate(f, withDom(dismissParamNotice))
+  return cdp.evaluate(f, withDom(clickControl), text, CONTROLS)
+}
+
+async function consoleCommand(win, command, ...args) {
+  return cdp.evaluate(await frame(win), (line) => window.engine_console_command(line), [command, ...args].join(' '))
+}
+
+function position(text) {
+  const match = /\(\s*([-\d.e+]+),\s*([-\d.e+]+),\s*([-\d.e+]+)\s*\)/i.exec(String(text))
+  return match === null ? null : { x: Number(match[1]), y: Number(match[2]), z: Number(match[3]) }
+}
+
+// One assistant tool on the host's editor; a failed one throws with the editor's own message.
+async function tool(name, args) {
+  const text = await cdp.evaluate(await frame(windows.host), (n, a) => window.__dclEditorAutomation.tool(n, a), name, args)
+  const answer = JSON.parse(text)
+  if (answer?.ok === false) throw new Error(`${name}: ${answer.error ?? JSON.stringify(answer).slice(0, 300)}`)
+  if (Array.isArray(answer?.problems) && answer.problems.length > 0) throw new Error(`${name}: ${answer.problems.join('; ')}`)
+  return answer
+}
+
+// ---- the host: sign in, make a scene, open the editor ----
+
+async function adapter(win) {
+  const info = await until('a WebGPU adapter', 60_000, async () =>
+    cdp.evaluate(await frame(win), async () => {
+      const found = await navigator.gpu?.requestAdapter()
+      return found ? { vendor: found.info.vendor, architecture: found.info.architecture, description: found.info.description } : null
+    }))
+  const software = /swiftshader|llvmpipe/i.test(`${info.architecture} ${info.description}`)
+  say(`WebGPU adapter: ${info.vendor} ${info.architecture}${software ? ' (software)' : ''}`)
+  if (software && !opts['allow-software']) throw new Error('the page got a software adapter, so its screenshots prove nothing about rendering; run on a hardware GPU (or --allow-software)')
+}
+
+async function openEditor() {
+  const win = await openWindow('host', `${page}/?editor&editor-features=experimental,advanced&editorAutomation`)
+  await adapter(win)
+  await until('the welcome screen', 120_000, () => click(win, 'Play as guest'))
+  await until('the starting look', 30_000, () => click(win, 'Continue'))
+  await until('the name and terms form', 30_000, async () => cdp.evaluate(await frame(win), withDom(signInForm), scenario.scene.player))
+  await until('Jump in', 30_000, () => click(win, 'Jump in'))
+  say(`signed in as ${scenario.scene.player}`)
+  await until('the Create page', 120_000, () => click(win, '+ New scene'))
+  await until(`the "${scenario.scene.template}" starter`, 30_000, () => click(win, scenario.scene.template))
+  await until('Create scene', 30_000, () => click(win, 'Create scene'))
+  await until('the editor', 180_000, async () => {
+    const f = await frame(win)
+    const ready = await cdp.evaluate(f, () => window.__dclEditorAutomation !== undefined)
+    if (!ready) throw new Error('the page has no editor automation: was it built from this checkout (npm run build -w @dcl-editor/web)?')
+    return (await cdp.evaluate(f, withDom(hasControl), 'Run the scene', CONTROLS)) && cdp.evaluate(f, () => window.__dclEditorAutomation.ready())
+  })
+  await until('the link parameter notice to close', 30_000, async () => !(await cdp.evaluate(await frame(win), withDom(dismissParamNotice))))
+  const sceneJson = JSON.parse((await tool('read_file', { path: 'scene.json' })).content)
+  win.base = sceneJson.scene?.base ?? sceneJson.scene?.parcels?.[0] ?? '0,0'
+  say(`editor ready; the scene's base parcel is ${win.base}`)
+}
+
+// ---- the guest: a second player in its own context, on the host's preview realm ----
+
+async function openGuest(at) {
+  const host = windows.host
+  // the preview realm lives in the host context's cache, which another context cannot read
+  const entries = await cdp.evaluate(host.page, async () => {
+    const cache = await caches.open('dcl-editor-preview-v1')
+    const out = []
+    for (const request of await cache.keys()) {
+      const response = await cache.match(request)
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      let binary = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      out.push({ url: request.url, headers: [...response.headers], body: btoa(binary) })
+    }
+    return out
+  })
+  const realms = [...new Set(entries.map((e) => /^(.*\/preview\/[^/]+\/)/.exec(e.url)?.[1]).filter(Boolean))]
+  if (realms.length !== 1) throw new Error(`expected one preview realm in the host, found ${realms.length}`)
+  const win = await openWindow('guest', `${page}/`)
+  await until('the guest page\'s service worker', 60_000, () => cdp.evaluate(win.page, () => navigator.serviceWorker.ready.then(() => true)))
+  await cdp.evaluate(win.page, async (list) => {
+    const cache = await caches.open('dcl-editor-preview-v1')
+    for (const e of list) await cache.put(e.url, new Response(Uint8Array.from(atob(e.body), (c) => c.charCodeAt(0)), { headers: e.headers }))
+  }, entries)
+  await cdp.send('Page.navigate', { url: `${page}/?realm=${encodeURIComponent(realms[0])}&guest=1` }, win.page)
+  win.frameTarget = null
+  await until('the guest in the scene', 180_000, async () => position(await consoleCommand(win, '/player_position')) !== null)
+  const players = await until('the host and the guest to see each other', 60_000, async () => {
+    const list = String(await consoleCommand(win, '/connected_players')).split(',').filter((s) => s.trim() !== '')
+    return list.length >= 2 ? list.length : null
+  })
+  say(`guest joined; ${players} players connected`)
+  if (at !== undefined) await moveTo(win, at)
+}
+
+// walks there with the player controller, as the playtest tool does; the published engine has no teleport to a point
+async function moveTo(win, local) {
+  const to = toWorld(local, windows.host.base)
+  await consoleCommand(win, '/walk_player_to', to.x, to.y, to.z, WALK_SECONDS)
+}
+
+// ---- the steps ----
+
+const AIM_TOLERANCE = 5
+
+// Degrees between where the camera (the scene's CameraEntity transform) looks and the point; null unread.
+function aimError(transform, at) {
+  if (transform?.rotation === undefined || transform.position === undefined) return null
+  const { x, y, z, w } = transform.rotation
+  const forward = [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)]
+  const to = [at.x - transform.position.x, at.y - transform.position.y, at.z - transform.position.z]
+  const cos = (forward[0] * to[0] + forward[1] * to[1] + forward[2] * to[2]) / (Math.hypot(...forward) * Math.hypot(...to))
+  return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI
+}
+
+async function shot(win, name) {
+  await cdp.evaluate(await frame(win), withDom(dismissParamNotice))
+  await cdp.send('Page.bringToFront', {}, win.page)
+  await sleep(300)
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' }, win.page)
+  const file = path.join(out, `${name}.png`)
+  fs.writeFileSync(file, Buffer.from(data, 'base64'))
+  process.stdout.write(`${file}\n`)
+}
+
+// The guest has no playtest tool: the same synthetic press on its canvas, in device pixels.
+function pressCanvas(x, y) {
+  const canvas = document.querySelector('canvas')
+  if (canvas === null) throw new Error('no canvas')
+  const rect = canvas.getBoundingClientRect()
+  const point = { clientX: (rect.left + x * rect.width) * devicePixelRatio, clientY: (rect.top + y * rect.height) * devicePixelRatio, bubbles: true, pointerId: 1, pointerType: 'mouse', isPrimary: true }
+  canvas.dispatchEvent(new PointerEvent('pointermove', point))
+  canvas.dispatchEvent(new PointerEvent('pointerdown', { ...point, button: 0, buttons: 1 }))
+  return new Promise((resolve) => setTimeout(() => {
+    canvas.dispatchEvent(new PointerEvent('pointerup', { ...point, button: 0, buttons: 0 }))
+    resolve(true)
+  }, 100))
+}
+
+async function run(step) {
+  const host = windows.host
+  switch (step.action) {
+    case 'place': {
+      const request = { type: 'placePrefab', slug: step.prefab, ...(step.name ? { name: step.name } : {}), ...(step.params ? { params: step.params } : {}) }
+      if (step.position) request.position = toWorld(step.position, host.base)
+      return tool('scene_request', { request })
+    }
+    case 'set': return tool('scene_request', { request: { type: 'setParams', to: step.entity, params: step.params } })
+    case 'play': return tool('playtest', { action: 'start' })
+    case 'stop': return tool('playtest', { action: 'stop' })
+    case 'guest': return openGuest(step.at)
+    case 'move': return moveTo(windows[step.window], step.to)
+    case 'aim': {
+      const from = step.from ? toWorld(step.from, host.base) : position(await consoleCommand(host, '/player_position'))
+      const at = toWorld(step.at, host.base)
+      await cdp.send('Page.bringToFront', {}, host.page)
+      await cdp.evaluate(await frame(host), (f, a) => window.__dclEditorAutomation.aim(f, a), from, at)
+      const off = await until(`the camera to face ${at.x} ${at.y} ${at.z}`, 10_000, async () => {
+        const degrees = aimError(JSON.parse(await consoleCommand(host, '/crdt_snapshot'))['2']?.Transform, at)
+        return degrees !== null && degrees <= AIM_TOLERANCE ? degrees : null
+      })
+      return say(`the camera faces the aim point, ${off.toFixed(1)}° off`)
+    }
+    case 'click':
+      await cdp.send('Page.bringToFront', {}, windows[step.window].page)
+      if (step.window === 'host') return tool('playtest', { action: 'click', x: step.x, y: step.y })
+      return cdp.evaluate(await frame(windows.guest), pressCanvas, step.x, step.y)
+    case 'key': return tool('playtest', { action: 'input', keys: [step.key], durationMs: step.ms })
+    case 'wait': return sleep(step.ms)
+    case 'waitFor': return tool('playtest', { action: 'steps', steps: [{ action: 'waitFor', hud: step.hud, timeoutMs: step.ms }] })
+    case 'shot': return shot(windows[step.window], step.name)
+  }
+  throw new Error(`unknown step ${step.action}`)
+}
+
+let failed = false
+try {
+  await ensureStack()
+  await ensureChrome()
+  cdp = await connect(opts.cdp)
+  await openEditor()
+  for (const [i, step] of scenario.steps.entries()) {
+    say(`step ${i + 1}/${scenario.steps.length}: ${step.action}${step.name ? ` ${step.name}` : step.prefab ? ` ${step.prefab}` : ''}`)
+    try {
+      await run(step)
+    } catch (e) {
+      // what the screen showed when it failed is the first thing to look at
+      for (const [name, win] of Object.entries(windows)) await shot(win, `failed-step-${i + 1}-${name}`).catch(() => {})
+      throw new Error(`step ${i + 1} (${step.action}): ${e.message}`)
+    }
+  }
+} catch (e) {
+  failed = true
+  say(`FAILED: ${e.message}`)
+} finally {
+  if (opts.keep) say('--keep: leaving the windows, Chrome and the stack running')
+  else for (const stop of cleanup) await stop()
+  cdp?.close()
+}
+process.exit(failed ? 1 : 0)

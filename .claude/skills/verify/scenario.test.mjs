@@ -1,0 +1,39 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { parseScenario, toWorld } from './scenario.mjs'
+
+const worked = JSON.parse(readFileSync(new URL('./scenarios/health-leaderboard.json', import.meta.url), 'utf8'))
+
+describe('capture scenario', () => {
+  it('reads the worked scenario the skill documents', () => {
+    const { scene, steps } = parseScenario(worked)
+    expect(scene).toEqual({ template: 'Blank', player: 'Host' })
+    expect(steps.map((s) => s.action)).toEqual(['place', 'place', 'place', 'shot', 'play', 'guest', 'aim', 'wait', 'shot', 'click', 'wait', 'shot'])
+    expect(steps[2]).toEqual({ action: 'place', prefab: 'leaderboard', name: 'Kills Board', position: { x: 16, y: 0, z: 26 }, params: { title: 'Kills' } })
+    expect(steps.at(-1)).toEqual({ action: 'shot', name: '3-guest-player', window: 'guest' })
+  })
+
+  it('defaults to a blank scene and a host called Host', () => {
+    expect(parseScenario({ steps: [{ shot: 'a' }] }).scene).toEqual({ template: 'Blank', player: 'Host' })
+  })
+
+  it('says which step is wrong and why', () => {
+    expect(() => parseScenario({ steps: [{ play: true, stop: true }] })).toThrow('steps[0]: name exactly one of')
+    expect(() => parseScenario({ steps: [{ click: [0.5, 2] }] })).toThrow('steps[0]: click takes [x, y]')
+    expect(() => parseScenario({ steps: [{ key: 'Q' }] })).toThrow('key is one of E, F')
+    expect(() => parseScenario({ steps: [{ shot: '../x' }] })).toThrow('a shot name is letters')
+    expect(() => parseScenario({ steps: [{ shot: 'a' }, { shot: 'a' }] })).toThrow('two shots are called "a"')
+    expect(() => parseScenario({ steps: [{ aim: { x: 1, y: 1, z: 1 }, window: 'guest' }] })).toThrow('aim turns the host player only')
+  })
+
+  it('refuses the guest window before a guest joined', () => {
+    expect(() => parseScenario({ steps: [{ shot: 'a', window: 'guest' }, { guest: true }] })).toThrow('steps[0]: uses the guest window before')
+    expect(parseScenario({ steps: [{ guest: true }, { shot: 'a', window: 'guest' }] }).steps[1].window).toBe('guest')
+  })
+
+  it('turns scene metres into world metres from the base parcel', () => {
+    expect(toWorld({ x: 8, y: 1, z: 4 }, '0,0')).toEqual({ x: 8, y: 1, z: 4 })
+    expect(toWorld({ x: 8, y: 1, z: 4 }, '-2,3')).toEqual({ x: -24, y: 1, z: 52 })
+    expect(() => toWorld({ x: 0, y: 0, z: 0 }, 'nowhere')).toThrow('no readable base parcel')
+  })
+})
