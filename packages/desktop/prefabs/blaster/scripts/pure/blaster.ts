@@ -1,7 +1,8 @@
 // The Blaster's rules, with no SDK and no I/O: where a shot lands, how often a
 // player may fire, who can shoot and be shot, what a hit does to Health &
 // Respawn's shared facts, and the score a kill earns. The server runs all of
-// them except aimFrom; a client only aims.
+// them except aimDirection, the client's half. aimFrom is the server's only
+// check on the direction a client sends.
 
 export interface Vec3 {
   x: number
@@ -19,8 +20,10 @@ export const EYE_HEIGHT = 1.6
 export const BODY_HEIGHT = 1.9
 export const BODY_RADIUS = 0.6
 export const MAX_FIRE_RATE = 8
-// A shot fired on the beat can arrive a little early after network jitter.
-export const FIRE_JITTER_MS = 40
+// Shots in the bucket: one, plus half a shot of slack so a shot that arrives
+// early after a late one (network jitter) still counts. The long-run rate stays
+// fireRate; two clicks inside half an interval are refused.
+export const SHOT_BUCKET = 1.5
 
 // The same fields the Leaderboard reads a row with (leaderboard/scripts/pure/board.ts).
 const PLAYER_FIELDS = ['player', 'p', 'address', 'wallet', 'name']
@@ -34,18 +37,26 @@ export function aimFrom(value: unknown): Vec3 | null {
 }
 
 /**
- * The direction to send from the shooter's eyes so the shot lands under the
- * reticle: toward where the camera ray meets the shooter's floor, or its point
- * at `range` when it never does. A third-person or top-down camera sits away
- * from the eyes, so its own direction would miss what the reticle covers.
+ * The direction to send from the shooter's eyes so the shot lands on what the
+ * centre reticle covers. The camera can sit behind, above or below the eyes
+ * (third person, a Camera Rig), so its ray is cast against the other players'
+ * bodies first and the eyes aim at the body it meets; with none in front of the
+ * shooter, they aim at the camera ray's point `range` past the shooter.
  */
-export function aimDirection(camera: Vec3, forward: Vec3, eye: Vec3, floorY: number, range: number): Vec3 | null {
+export function aimDirection(camera: Vec3, forward: Vec3, eye: Vec3, others: readonly Vec3[], range: number): Vec3 | null {
   const dir = unit(forward)
   if (dir === null) return null
-  const reach = clampRange(range)
-  let t = reach
-  if (dir.y < -1e-6) t = Math.min(reach, (floorY - camera.y) / dir.y)
-  const at = { x: camera.x + dir.x * t, y: camera.y + dir.y * t, z: camera.z + dir.z * t }
+  // how far along the camera ray the shooter stands: bodies before that are behind them
+  const ahead = Math.max(0, (eye.x - camera.x) * dir.x + (eye.y - camera.y) * dir.y + (eye.z - camera.z) * dir.z)
+  const reach = ahead + clampRange(range)
+  let at: Vec3 = { x: camera.x + dir.x * reach, y: camera.y + dir.y * reach, z: camera.z + dir.z * reach }
+  let nearest = reach
+  for (const feet of others) {
+    const hit = bodyHit(camera, dir, feet)
+    if (hit === null || hit.t <= ahead || hit.t >= nearest) continue
+    nearest = hit.t
+    at = hit.axis
+  }
   return unit({ x: at.x - eye.x, y: at.y - eye.y, z: at.z - eye.z })
 }
 
@@ -59,22 +70,29 @@ export function clampFireRate(value: number): number {
 
 /**
  * Distance along the ray to a player's body, an upright segment from their feet,
- * or null when the ray passes wider than the body.
+ * or null when the ray passes wider than the body or the body is behind it.
  */
 export function rayToBody(origin: Vec3, dir: Vec3, feet: Vec3): number | null {
+  return bodyHit(origin, dir, feet)?.t ?? null
+}
+
+// Where the ray passes a body: the distance along the ray, and the nearest point
+// on the body's axis, which is what an aim at that body should go through.
+function bodyHit(origin: Vec3, dir: Vec3, feet: Vec3): { t: number; axis: Vec3 } | null {
   const w = { x: origin.x - feet.x, y: origin.y - feet.y, z: origin.z - feet.z }
   const b = dir.y
   const dw = dir.x * w.x + dir.y * w.y + dir.z * w.z
   const denom = 1 - b * b
   let t = denom < 1e-9 ? -dw : (b * w.y - dw) / denom
   let s = Math.min(BODY_HEIGHT, Math.max(0, w.y + t * b))
-  t = Math.max(0, s * b - dw)
+  t = s * b - dw
+  if (t <= 0) return null
   s = Math.min(BODY_HEIGHT, Math.max(0, w.y + t * b))
   const dx = origin.x + dir.x * t - feet.x
   const dy = origin.y + dir.y * t - (feet.y + s)
   const dz = origin.z + dir.z * t - feet.z
   if (dx * dx + dy * dy + dz * dz > BODY_RADIUS * BODY_RADIUS) return null
-  return t
+  return { t, axis: { x: feet.x, y: feet.y + s, z: feet.z } }
 }
 
 /** The nearest target the shot reaches within range, never the shooter. */
@@ -91,10 +109,23 @@ export function firstHit(origin: Vec3, dir: Vec3, range: number, targets: readon
   return best
 }
 
-/** Whether a shot at `now` (ms) comes late enough after the shooter's last one. */
-export function mayFire(last: number | undefined, now: number, fireRate: number): boolean {
-  if (last === undefined) return true
-  return now - last >= 1000 / clampFireRate(fireRate) - FIRE_JITTER_MS
+export interface ShotBucket {
+  tokens: number
+  at: number
+}
+
+/**
+ * The shooter's bucket after a shot at `now` (ms), or null when the shot comes
+ * sooner than fireRate allows. It refills at fireRate shots a second up to
+ * SHOT_BUCKET, so honest shots that jitter on the wire are not refused.
+ */
+export function spendShot(bucket: ShotBucket | undefined, now: number, fireRate: number): ShotBucket | null {
+  const rate = clampFireRate(fireRate)
+  const tokens = bucket === undefined
+    ? SHOT_BUCKET
+    : Math.min(SHOT_BUCKET, bucket.tokens + Math.max(0, now - bucket.at) / 1000 * rate)
+  if (tokens < 1) return null
+  return { tokens: tokens - 1, at: now }
 }
 
 /** On Health & Respawn's roster with hit points left and not waiting to respawn. */

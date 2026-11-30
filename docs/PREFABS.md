@@ -855,16 +855,20 @@ project copy filed to the library cannot vanish with it.
   the same places. All-time boards are the documented `game.saved` fold, not a
   store of its own. Params: `title`, `boardKey`, `sort`, `rows`.
 - **blaster** ("Blaster") — left click shoots other players. The client sends
-  `blaster.shot` with only a direction, from its eyes toward where the camera
-  ray (the centre reticle) meets its floor, so third-person and Camera Rig
-  views aim where they look; a press on an entity with pointer events is not a
-  shot. The server takes the shooter's eyes from `game.positionOf` plus eye
-  height, refuses dead shooters and shots faster than `fireRate`, and hits the
+  `blaster.shot` with only a direction: the camera ray (the centre reticle) is
+  cast against the other players' bodies and the eyes aim at the one it meets,
+  so third-person and Camera Rig views hit what they cover at any height; with
+  the pointer locked, a left click on an object that listens for one is that
+  object's, not a shot. The server takes the shooter's eyes from
+  `game.positionOf` plus eye height, refuses dead shooters, holds each shooter
+  to `fireRate` with a bucket of 1.5 shots (jitter on the wire is not a refusal),
+  and hits the
   nearest other living, unprotected player within `range` — players only, no
   world geometry. It takes `damage` hit points by writing Health & Respawn's
   `game.state.health` under the same rules as its `damage()` (a static import of
   `health.ts` would break the scene build wherever Health & Respawn is not
-  placed; `builtin-game-kit.test.ts` holds the two to the same answers), and a
+  placed; `builtin-game-kit.test.ts` holds the two to the same answers and pins
+  the `damage()` source, so editing it fails until the Blaster follows), and a
   hit that takes a player to 0 adds 1 to the shooter's row under
   `game.state[boardKey]`, matching rows by the Leaderboard's field names.
   Without Health & Respawn it reports one problem. Params: `damage`,

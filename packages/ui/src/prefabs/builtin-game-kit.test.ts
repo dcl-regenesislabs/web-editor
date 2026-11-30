@@ -38,7 +38,7 @@ import {
   deadPlayers
 } from '../../../desktop/prefabs/health-respawn/scripts/pure/health'
 import { clampHold, toastText } from '../../../desktop/prefabs/announcer/scripts/pure/toast'
-import { addKill, afterHit, aimDirection, firstHit, isAlive, isHittable, mayFire } from '../../../desktop/prefabs/blaster/scripts/pure/blaster'
+import { addKill, afterHit, aimDirection, firstHit, isAlive, isHittable, spendShot, type ShotBucket } from '../../../desktop/prefabs/blaster/scripts/pure/blaster'
 
 function data(folder: string): PrefabData {
   return parsePrefabData(read(`${folder}/data.json`), folder, 'fallback')
@@ -438,11 +438,32 @@ describe('the blaster', () => {
     expect(firstHit(eyes, north, 15, targets, 'me')).toBeNull()
   })
 
+  // Replays arrival times through the shooter's bucket; true for each shot taken.
+  const fire = (times: number[], rate: number): boolean[] => {
+    let bucket: ShotBucket | undefined
+    return times.map((now) => {
+      const next = spendShot(bucket, now, rate)
+      if (next !== null) bucket = next
+      return next !== null
+    })
+  }
+
   it('refuses a shot sooner than the fire rate allows', () => {
-    expect(mayFire(undefined, 1000, 4)).toBe(true)
-    expect(mayFire(1000, 1100, 4)).toBe(false)
-    expect(mayFire(1000, 1250, 4)).toBe(true)
-    expect(mayFire(1000, 1500, 1)).toBe(false)
+    expect(fire([1000, 1100], 4)).toEqual([true, false])
+    expect(fire([1000, 1250, 1500], 4)).toEqual([true, true, true])
+    expect(fire([1000, 1400], 1)).toEqual([true, false])
+  })
+
+  // The client fires on the beat; the wire does not deliver on it.
+  it('takes an on-time shot that arrives early after a late one', () => {
+    expect(fire([0, 310, 500, 750, 1000], 4)).toEqual([true, true, true, true, true])
+  })
+
+  it('holds a client that fires too fast to fireRate over time', () => {
+    const times = Array.from({ length: 40 }, (_, i) => i * 50)
+    const taken = fire(times, 4).filter(Boolean).length
+    expect(taken).toBeLessThanOrEqual(Math.floor((times[times.length - 1] / 1000) * 4) + 2)
+    expect(taken).toBeGreaterThanOrEqual(7)
   })
 
   // A shot past a body that cannot be hurt reaches the living player behind it.
@@ -457,19 +478,58 @@ describe('the blaster', () => {
     expect(isAlive(health, lives, 'stranger')).toBe(false)
   })
 
-  // The reticle is the camera's: from behind the avatar or from above, the shot
-  // must still leave the eyes toward what the reticle covers.
+  // The reticle is the camera's: from behind the avatar, from above or below
+  // the target, the shot must still leave the eyes toward what the reticle covers.
+  const towards = (from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }) =>
+    ({ x: to.x - from.x, y: to.y - from.y, z: to.z - from.z })
+
   it('aims from the eyes at what the centre of the screen covers', () => {
     const target = { player: 'them', feet: { x: 0, y: 0, z: 8 } }
-    const behind = aimDirection({ x: 0, y: 3, z: -4 }, { x: 0, y: -0.15, z: 1 }, eyes, 0, 40)
-    expect(behind).not.toBeNull()
+    const camera = { x: 0, y: 3, z: -4 }
+    const behind = aimDirection(camera, towards(camera, { x: 0, y: 1, z: 8 }), eyes, [target.feet], 40)
     expect(firstHit(eyes, behind ?? north, 40, [target], 'me')).toBe('them')
-    const above = aimDirection({ x: 0, y: 20, z: 0 }, { x: 0, y: -20, z: 8 }, eyes, 0, 40)
+    const top = { x: 0, y: 20, z: 0 }
+    const above = aimDirection(top, towards(top, { x: 0, y: 1, z: 8 }), eyes, [target.feet], 40)
     expect(firstHit(eyes, above ?? north, 40, [target], 'me')).toBe('them')
   })
 
+  it('hits a player below a ledge and one standing higher up', () => {
+    const ledgeEyes = { x: 0, y: 11.6, z: 0 }
+    const below = { player: 'below', feet: { x: 0, y: 0, z: 20 } }
+    const camera = { x: 0, y: 13, z: -4 }
+    const down = aimDirection(camera, towards(camera, { x: 0, y: 1, z: 20 }), ledgeEyes, [below.feet], 40)
+    expect(firstHit(ledgeEyes, down ?? north, 40, [below], 'me')).toBe('below')
+    const raised = { player: 'raised', feet: { x: 0, y: 3, z: 6 } }
+    const low = { x: 0, y: 3, z: -4 }
+    const up = aimDirection(low, towards(low, { x: 0, y: 4, z: 6 }), eyes, [raised.feet], 40)
+    expect(firstHit(eyes, up ?? north, 40, [raised], 'me')).toBe('raised')
+  })
+
+  it('never aims backwards or at a player between the camera and the shooter', () => {
+    const camera = { x: 0, y: 3, z: -4 }
+    const steep = aimDirection(camera, { x: 0, y: -1, z: 0.2 }, eyes, [], 40)
+    expect(steep?.z).toBeGreaterThan(0)
+    const between = { x: 0, y: 0, z: -2 }
+    const target = { player: 'them', feet: { x: 0, y: 0, z: 8 } }
+    const aim = aimDirection(camera, towards(camera, { x: 0, y: 1, z: 8 }), eyes, [between, target.feet], 40)
+    expect(firstHit(eyes, aim ?? north, 40, [target], 'me')).toBe('them')
+  })
+
   // Health & Respawn's damage() is not imported (a scene without it must build),
-  // so its pure halves are held to the same answers here.
+  // so the Blaster's afterHit repeats its rules. The source is pinned: an edit to
+  // damage() fails here until afterHit is brought in line and this copy updated.
+  it('still mirrors the damage() it was written against', () => {
+    const source = read('health-respawn/scripts/health.ts')
+    const start = source.indexOf('export function damage(')
+    expect(source.slice(start, source.indexOf('\n}\n', start) + 2)).toBe([
+      'export function damage(player: Player, amount: number): void {',
+      '  const life = lifeOf(player)',
+      '  if (life?.dead || (life !== null && game.now() < life.protectedUntil)) return',
+      '  game.setState({ [HEALTH_KEY]: afterDamage(asHealthMap(game.state[HEALTH_KEY]), player, amount) })',
+      '}'
+    ].join('\n'))
+  })
+
   it('hurts exactly as Health & Respawn damage() does, and says when the hit kills', () => {
     const health = { a: 100, b: 20, c: 0 }
     for (const victim of ['a', 'b']) {

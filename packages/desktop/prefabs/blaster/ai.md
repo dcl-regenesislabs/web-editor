@@ -26,9 +26,10 @@ prefab owns all three, and a hit a client reports is a hit nobody can trust.
 There is nothing to import and no code to write.
 
 - On each player's client, left click sends `blaster.shot` with only a
-  direction: from the shooter's eyes toward what the centre reticle covers, in
-  first or third person and under a Camera Rig. A click on something with its
-  own pointer events (a door, a pickup, a Spawner button) is not a shot.
+  direction: from the shooter's eyes toward the player the centre reticle
+  covers, in first or third person and under a Camera Rig. With the pointer
+  locked, a left click on something that listens for one (a door, a pickup, a
+  Spawner button) is that object's, not a shot.
 - On the SERVER the shooter's eyes are their own position plus eye height,
   never a number the client sends. Dead players cannot fire. The nearest other
   living, unprotected player within `range` loses `damage` hit points through
@@ -44,7 +45,7 @@ Params of the prefab's script — set them in the placePrefab request:
 
 - `damage`: hit points one shot takes (default 25).
 - `fireRate`: shots per second a player may fire (default 4, max 8). The
-  server refuses faster shots.
+  server refuses faster shots over time; small network jitter is not refused.
 - `range`: how far a shot reaches in metres (default 40).
 - `boardKey`: the `game.state` key kills are counted under (default
   'leaderboard'); match the Leaderboard's and Game Flow's `boardKey`.
