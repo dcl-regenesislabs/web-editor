@@ -744,8 +744,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       : {
           prefabLibraryCopyOut: async (id: string, folder: string) => {
             if (wallet() === null) throw new Error(SIGN_IN_FOR_LIBRARY)
-            const project = openFiles(id)
-            return userPrefabs.copyOut(project, folder, await prefabs.builtinCopies(project))
+            return userPrefabs.copyOut(openFiles(id), folder, await prefabs.builtinCopies(openFiles(id)))
           },
           prefabLibraryDelete: async (ref: string) => {
             const parsed = parseRef(ref)
