@@ -115,9 +115,6 @@ Then smoke it: place the prefab in a dev scene, ask the assistant the guide's
    binding (the class) and must NOT export a function named `start`. Note
    sdk-commands passes the script's *directory* as `src`. Resolve bundled assets
    relative to the prefab root (see admin-tools `scripts/icons.ts`).
-   A script may call another built-in's documented API as
-   `~prefab/<library folder>/<path>` (`docs/PREFABS.md`, "Calling another
-   built-in"); never a relative path out of its own folder.
 8. Scripts are type-checked twice: against this repo's SDK pin (CI) and by each
    scene project's OWN tsc, whose pin may be older. Stick to long-stable SDK
    surface — a freshly added prop (e.g. `UiTransformProps.scrollVisible`) breaks
