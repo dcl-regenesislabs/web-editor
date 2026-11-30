@@ -7,7 +7,7 @@ import { sri, writePrefabCatalog } from '../../scripts/prefab-catalog.mjs'
 import { memoryProfile } from '../store/memory-backend'
 import { ProjectStore } from '../store/project-store'
 import { createBuiltinPrefabs } from './builtin-prefabs'
-import { type ProjectFiles, createPrefabLibrary } from './prefab-library'
+import { type LibraryTree, type ProjectFiles, createPrefabLibrary, restorePrefabAlias } from './prefab-library'
 
 const BUILTINS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../desktop/prefabs')
 const BASE = 'https://cdn.example/editor/'
@@ -97,6 +97,35 @@ describe('the built-in prefabs on the web', () => {
     expect((await store.paths(id)).filter((p) => p.endsWith('/scripts/health.ts'))).toEqual(['custom/health_respawn_2/scripts/health.ts'])
   })
 
+  it('refuses to place over an older copy of what it imports', async () => {
+    const { store, id, project } = await openProject()
+    await library.copyIn('builtin:health-respawn', project)
+    const old = { ...JSON.parse(new TextDecoder().decode(await store.read(id, 'custom/health_respawn/data.json'))), version: '1.1.0' }
+    await project.write('custom/health_respawn/data.json', text(JSON.stringify(old)))
+    await expect(library.copyIn('builtin:blaster', project)).rejects.toThrow(/Blaster needs Health & Respawn .*custom\/health_respawn is 1\.1\.0/)
+    expect((await store.paths(id)).some((p) => p.startsWith('custom/blaster/'))).toBe(false)
+  })
+
+  // A library prefab named like the built-in it imports must not share its folder.
+  it('keeps a user prefab and the built-in it imports in their own folders', async () => {
+    const user: LibraryTree = {
+      folders: async () => [{
+        name: 'medic',
+        data: JSON.stringify({ id: 'medic', name: 'Health & Respawn' }),
+        files: { 'data.json': 1, 'scripts/medic.ts': 1 }
+      }],
+      read: async (_folder, rel) => text(rel === 'data.json'
+        ? JSON.stringify({ id: 'medic', name: 'Health & Respawn' })
+        : "import { heal } from '~prefab/health-respawn/scripts/health'\nexport const medic = heal\n")
+    }
+    const withUser = createPrefabLibrary({ builtin: createBuiltinPrefabs(BASE, catalog.integrity, load), user: () => user })
+    const { store, id, project } = await openProject()
+    expect(await withUser.copyIn('user:medic', project)).toEqual({ folder: 'custom/health_respawn', name: 'Health & Respawn', reused: false })
+    expect(await store.paths(id)).toEqual(expect.arrayContaining(['custom/health_respawn/scripts/medic.ts', 'custom/health_respawn_2/scripts/health.ts']))
+    const script = new TextDecoder().decode(await store.read(id, 'custom/health_respawn/scripts/medic.ts'))
+    expect(script).toContain("from '../../../custom/health_respawn_2/scripts/health'")
+  })
+
   it('updates a copy in place: keeps what the creator added, drops what the last master shipped', async () => {
     const { store, id, project } = await openProject()
     const { folder } = (await library.copyIn('builtin:trigger-zone', project)) ?? { folder: '' }
@@ -108,5 +137,22 @@ describe('the built-in prefabs on the web', () => {
     const paths = await store.paths(id)
     expect(paths).toContain(`${folder}/notes.md`)
     expect(paths).not.toContain(`${folder}/scripts/retired.ts`)
+  })
+})
+
+describe('saving a placed prefab back to the library', () => {
+  it('turns an import into another built-in’s copy back into ~prefab/', () => {
+    const copies = new Map([['custom/health_respawn_2', 'health-respawn']])
+    const text = [
+      "import { damage } from '../../../custom/health_respawn_2/scripts/health'",
+      "import { aim } from './pure/blaster'",
+      "import { game } from '../../../src/scripts/runtime/game'"
+    ].join('\n')
+    expect(restorePrefabAlias(text, 'custom/blaster/scripts/blaster.ts', copies)).toBe([
+      "import { damage } from '~prefab/health-respawn/scripts/health'",
+      "import { aim } from './pure/blaster'",
+      "import { game } from '../../../src/scripts/runtime/game'"
+    ].join('\n'))
+    expect(restorePrefabAlias("import { x } from '../health'", 'custom/health_respawn_2/scripts/a.ts', copies)).toBe("import { x } from '../health'")
   })
 })

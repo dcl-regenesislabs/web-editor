@@ -248,6 +248,32 @@ describe('copyIntoProject', () => {
       .toContain("from '../../../custom/health_respawn_2/scripts/health'")
   })
 
+  // Blaster imports lifeOf, which Health & Respawn has only from 1.2.0: a scene
+  // holding an older copy would stop building in code the creator never wrote.
+  it('refuses to place over an older copy of what it imports, and leaves no folder behind', () => {
+    const { dirs, project } = fixture()
+    writeCaller(dirs, '')
+    const masterData = path.join(dirs.builtin, 'health-respawn/data.json')
+    fs.writeFileSync(masterData, JSON.stringify({ id: 'h', name: 'Health & Respawn', version: '1.3.1' }))
+    copyIntoProject(dirs, 'builtin:health-respawn', project)
+    fs.writeFileSync(path.join(project, 'custom/health_respawn/data.json'), JSON.stringify({ id: 'h', name: 'Health & Respawn', version: '1.1.0' }))
+
+    expect(() => copyIntoProject(dirs, 'builtin:blaster', project)).toThrow(/Blaster needs Health & Respawn 1\.3\.1.*custom\/health_respawn is 1\.1\.0/)
+    expect(fs.readdirSync(path.join(project, 'custom'))).toEqual(['health_respawn'])
+  })
+
+  // The library copy must still bring its dependency into the next project.
+  it('turns a resolved import back into ~prefab/ when saved to the library', () => {
+    const { dirs, project } = fixture()
+    writeCaller(dirs, '')
+    copyIntoProject(dirs, 'builtin:blaster', project)
+
+    const entry = copyOutToLibrary(dirs, project, 'custom/blaster')
+
+    const saved = fs.readFileSync(path.join(dirs.user, entry.ref.slice('user:'.length), 'scripts/blaster.ts'), 'utf8')
+    expect(saved).toContain("from '~prefab/health-respawn/scripts/health'")
+  })
+
   it('gives a colliding slug the same climb, because the depth is the folder’s not the name’s', () => {
     const { dirs, project } = fixture()
     writeAliasPrefab(dirs, 'Leaderboard', 'b')

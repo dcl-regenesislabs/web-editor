@@ -5,7 +5,7 @@
 // prefab id, `~runtime/` and `~prefab/` resolved on the way in, and an update that keeps what
 // the creator added but drops what the last master shipped and this one does not.
 import type { PrefabCopyResult, PrefabLibraryEntry, PrefabLibraryScope } from '@dcl-editor/contract'
-import { slugify } from '@ui/prefabs/format'
+import { compareVersions, slugify } from '@ui/prefabs/format'
 import { ORIGIN_HASHES_FILE, parseOriginHashes } from '@ui/prefabs/versioning'
 
 export interface LibraryFolder {
@@ -136,6 +136,29 @@ function resolveAliases(bytes: Uint8Array, folder: string, rel: string, copies: 
   return resolved === text ? bytes : new TextEncoder().encode(resolved)
 }
 
+function normalizePath(path: string): string {
+  const out: string[] = []
+  for (const seg of path.split('/')) {
+    if (seg === '' || seg === '.') continue
+    if (seg === '..') out.pop()
+    else out.push(seg)
+  }
+  return out.join('/')
+}
+
+/** Relative imports from `fileRel` (project-relative) into a built-in's copy, as `~prefab/` again. */
+export function restorePrefabAlias(text: string, fileRel: string, copies: ReadonlyMap<string, string>): string {
+  const dir = fileRel.split('/').slice(0, -1).join('/')
+  const own = fileRel.split('/').slice(0, 2).join('/')
+  return text.replace(/\b(from|import)\s*(['"])(\.[^'"\n]*)\2/g, (match, keyword: string, quote: string, spec: string) => {
+    const [root, slug, ...rest] = normalizePath(`${dir}/${spec}`).split('/')
+    const folder = `${root}/${slug}`
+    const builtin = copies.get(folder)
+    if (builtin === undefined || folder === own || rest.length === 0) return match
+    return `${keyword} ${quote}~prefab/${builtin}/${rest.join('/')}${quote}`
+  })
+}
+
 export function createPrefabLibrary(trees: { builtin: LibraryTree; user: () => LibraryTree | null }) {
   const treeOf = (scope: PrefabLibraryScope): LibraryTree | null => (scope === 'builtin' ? trees.builtin : trees.user())
 
@@ -173,7 +196,7 @@ export function createPrefabLibrary(trees: { builtin: LibraryTree; user: () => L
   async function land(tree: LibraryTree, src: LibraryFolder, dest: string, project: ProjectFiles, placing: Map<string, string>): Promise<void> {
     const masters = new Map<string, Uint8Array>()
     for (const rel of Object.keys(src.files)) masters.set(rel, await tree.read(src, rel))
-    const copies = await ensurePrefabCopies(masters, project, placing)
+    const copies = await ensurePrefabCopies(masters, project, placing, prefabName(parseData(src.data), src.name))
     const incoming = new Map<string, Uint8Array>()
     for (const [rel, bytes] of masters) incoming.set(rel, SCRIPT_EXT.test(rel) ? resolveAliases(bytes, dest, rel, copies) : bytes)
     const prefix = `${dest}/`
@@ -199,7 +222,8 @@ export function createPrefabLibrary(trees: { builtin: LibraryTree; user: () => L
     const existing = projectFolderForId(project.files(), data?.id)
     if (existing !== null) return { folder: existing, name, reused: true }
     const folder = freeFolder(project.files(), installSlug(data, name), placing.values())
-    if (parseRef(ref)?.scope === 'builtin') placing.set(found.folder.name, folder)
+    // every ref claims its folder, a built-in under the name `~prefab/` uses for it
+    placing.set(parseRef(ref)?.scope === 'builtin' ? found.folder.name : ref, folder)
     await land(found.tree, found.folder, folder, project, placing)
     return { folder, name, reused: false }
   }
@@ -208,7 +232,7 @@ export function createPrefabLibrary(trees: { builtin: LibraryTree; user: () => L
   // in the project. A missing copy is placed first, folder only: its own entities
   // are the creator's to drop, and a script it ships runs only from a placed entity.
   async function ensurePrefabCopies(
-    masters: ReadonlyMap<string, Uint8Array>, project: ProjectFiles, placing: Map<string, string>
+    masters: ReadonlyMap<string, Uint8Array>, project: ProjectFiles, placing: Map<string, string>, importer: string
   ): Promise<Map<string, string>> {
     const names = new Set<string>()
     for (const [rel, bytes] of masters) {
@@ -224,12 +248,45 @@ export function createPrefabLibrary(trees: { builtin: LibraryTree; user: () => L
       }
       if (parseRef(`builtin:${name}`) === null) continue
       const result = await copyIn(`builtin:${name}`, project, placing)
-      if (result !== null) copies.set(name, result.folder)
+      if (result === null) continue
+      if (result.reused) await requireCurrentCopy(name, result.folder, project, importer)
+      copies.set(name, result.folder)
+    }
+    return copies
+  }
+
+  // A built-in is written against the built-ins it imports as they ship beside it,
+  // so an older project copy may lack what it imports and the scene would stop
+  // building. Placement refuses, naming the copy to update; it never overwrites it unasked.
+  async function requireCurrentCopy(name: string, folder: string, project: ProjectFiles, importer: string): Promise<void> {
+    const found = await find(`builtin:${name}`)
+    const master = found === null ? null : parseData(found.folder.data)
+    const bytes = project.files().get(`${folder}/data.json`)
+    const copy = bytes === undefined ? null : parseData(new TextDecoder().decode(bytes))
+    const want = typeof master?.version === 'string' ? master.version : undefined
+    const have = typeof copy?.version === 'string' ? copy.version : undefined
+    if (compareVersions(have, want) >= 0) return
+    const label = prefabName(master, name)
+    throw new Error(`${importer} needs ${label} ${String(want)}; this scene's copy in ${folder} is ${have ?? 'older'}. Update ${label} first.`)
+  }
+
+  // Which project folders are copies of which built-ins, by data.json id.
+  async function builtinCopies(project: ProjectFiles): Promise<Map<string, string>> {
+    const byId = new Map<unknown, string>()
+    for (const folder of await trees.builtin.folders()) byId.set(parseData(folder.data)?.id, folder.name)
+    const copies = new Map<string, string>()
+    const files = project.files()
+    for (const name of projectFolders(files)) {
+      const bytes = files.get(`${PROJECT_PREFAB_DIR}/${name}/data.json`)
+      const builtin = bytes === undefined ? undefined : byId.get(parseData(new TextDecoder().decode(bytes))?.id)
+      if (builtin !== undefined) copies.set(`${PROJECT_PREFAB_DIR}/${name}`, builtin)
     }
     return copies
   }
 
   return {
+    builtinCopies,
+
     async list(): Promise<PrefabLibraryEntry[]> {
       const builtins = await entries('builtin', trees.builtin)
       const user = trees.user()

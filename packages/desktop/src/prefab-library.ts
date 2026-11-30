@@ -224,6 +224,32 @@ function resolveStagedRuntimeAlias(staging: string, folderRel: string, copies: R
 // Every built-in a folder's scripts name through `~prefab/`, mapped to its copy in
 // the project. A missing copy is placed first, folder only: its own entities are
 // the creator's to drop, and a script it ships runs only from a placed entity.
+// Numeric x.y.z order; a missing or unreadable version sorts first.
+function compareVersions(a: unknown, b: unknown): number {
+  const parts = (v: unknown): number[] => (typeof v === 'string' ? v.split('.').map((n) => Number.parseInt(n, 10) || 0) : [])
+  const x = parts(a)
+  const y = parts(b)
+  for (let i = 0; i < Math.max(x.length, y.length, 3); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+
+// A built-in is written against the built-ins it imports as they ship beside it,
+// so a project copy older than that master may lack what it imports, and the
+// scene would stop building in code the creator never wrote. Placement refuses
+// instead, naming the copy to update; it never overwrites the copy unasked.
+function requireCurrentCopy(dirs: LibraryDirs, name: string, folder: string, projectDir: string, importer: string): void {
+  const master = readJson(path.join(dirs.builtin, name, 'data.json'))
+  const copy = readJson(path.join(projectDir, folder, 'data.json'))
+  if (compareVersions(copy?.version, master?.version) >= 0) return
+  const label = prefabName(master, name)
+  throw new Error(
+    `${importer} needs ${label} ${String(master?.version)}; this scene's copy in ${folder} is ${String(copy?.version ?? 'older')}. Update ${label} first.`
+  )
+}
+
 function ensurePrefabCopies(dirs: LibraryDirs, src: string, projectDir: string, placing: Map<string, string>): Map<string, string> {
   const copies = new Map<string, string>()
   const names = new Set<string>()
@@ -243,7 +269,9 @@ function ensurePrefabCopies(dirs: LibraryDirs, src: string, projectDir: string, 
     }
     if (!safeSegment(name)) continue
     const result = placeCopy(dirs, `builtin:${name}`, projectDir, placing)
-    if (result !== null) copies.set(name, result.folder)
+    if (result === null) continue
+    if (result.reused) requireCurrentCopy(dirs, name, result.folder, projectDir, prefabName(readJson(path.join(src, 'data.json')), path.basename(src)))
+    copies.set(name, result.folder)
   }
   return copies
 }
@@ -427,11 +455,16 @@ function placeCopy(dirs: LibraryDirs, ref: string, projectDir: string, placing: 
   fs.mkdirSync(parent, { recursive: true })
   const dest = freeFolder(parent, installSlug(data, name))
   const folder = `${PROJECT_PREFAB_DIR}/${path.basename(dest)}`
-  // claimed before the folders it imports are placed, so none of them takes it
+  // claimed before the folders it imports are placed, so none of them takes it;
+  // released again when the placement fails, so a retry gets the same slug
   fs.mkdirSync(dest, { recursive: true })
   if (parseRef(ref)?.scope === 'builtin') placing.set(path.basename(src), folder)
-  const copies = ensurePrefabCopies(dirs, src, projectDir, placing)
-  copyTree(src, dest, folder, copies)
+  try {
+    copyTree(src, dest, folder, ensurePrefabCopies(dirs, src, projectDir, placing))
+  } catch (e) {
+    if (fs.existsSync(dest) && fs.readdirSync(dest).length === 0) fs.rmdirSync(dest)
+    throw e
+  }
   return { folder, name, reused: false }
 }
 
@@ -494,7 +527,65 @@ export function copyOutToLibrary(
 
   fs.mkdirSync(dirs.user, { recursive: true })
   const dest = freeFolder(dirs.user, prefabSlug(prefabName(data, name)))
-  return installIntoLibrary(src, dest, data, libraryOrigin(data))
+  const entry = installIntoLibrary(src, dest, data, libraryOrigin(data))
+  restoreStagedPrefabAlias(dest, folder, builtinCopies(dirs, projectDir))
+  return entry
+}
+
+// Which project folders are copies of which built-ins, by data.json id.
+function builtinCopies(dirs: LibraryDirs, projectDir: string): Map<string, string> {
+  const byId = new Map<string, string>()
+  for (const name of safeDirNames(dirs.builtin)) {
+    const id = readJson(path.join(dirs.builtin, name, 'data.json'))?.id
+    if (typeof id === 'string') byId.set(id, name)
+  }
+  const copies = new Map<string, string>()
+  for (const name of safeDirNames(path.join(projectDir, PROJECT_PREFAB_DIR))) {
+    const id = readJson(path.join(projectDir, PROJECT_PREFAB_DIR, name, 'data.json'))?.id
+    const builtin = typeof id === 'string' ? byId.get(id) : undefined
+    if (builtin !== undefined) copies.set(`${PROJECT_PREFAB_DIR}/${name}`, builtin)
+  }
+  return copies
+}
+
+function safeDirNames(dir: string): string[] {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && safeSegment(e.name)).map((e) => e.name)
+  } catch {
+    return []
+  }
+}
+
+// The way back out of a project: an import placement resolved into another
+// built-in's copy becomes `~prefab/<that built-in>/…` again, so the library
+// prefab brings that built-in along wherever it is placed next.
+function restoreStagedPrefabAlias(dest: string, folderRel: string, copies: ReadonlyMap<string, string>): void {
+  for (const rel of walk(dest)) {
+    if (!SCRIPT_EXT.test(rel)) continue
+    const at = path.join(dest, rel)
+    let text: string
+    try {
+      text = fs.readFileSync(at, 'utf8')
+    } catch {
+      continue
+    }
+    const restored = restorePrefabAlias(text, `${folderRel}/${rel}`, copies)
+    if (restored !== text) fs.writeFileSync(at, restored)
+  }
+}
+
+/** Relative imports from `fileRel` (project-relative) into a built-in's copy, as `~prefab/` again. */
+export function restorePrefabAlias(text: string, fileRel: string, copies: ReadonlyMap<string, string>): string {
+  const dir = path.posix.dirname(fileRel)
+  const own = fileRel.split('/').slice(0, 2).join('/')
+  return text.replace(/\b(from|import)\s*(['"])(\.[^'"\n]*)\2/g, (match, keyword: string, quote: string, spec: string) => {
+    const target = path.posix.normalize(path.posix.join(dir, spec))
+    const [root, slug, ...rest] = target.split('/')
+    const folder = `${root}/${slug}`
+    const builtin = copies.get(folder)
+    if (builtin === undefined || folder === own || rest.length === 0) return match
+    return `${keyword} ${quote}${PREFAB_ALIAS}${builtin}/${rest.join('/')}${quote}`
+  })
 }
 
 export function deleteLibraryPrefab(dirs: LibraryDirs, ref: string): boolean {

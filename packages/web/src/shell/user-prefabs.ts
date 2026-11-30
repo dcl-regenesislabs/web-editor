@@ -2,9 +2,22 @@
 // (/prefabs): a folder saved from a project, read back to be placed in another.
 import type { PrefabLibraryEntry } from '@dcl-editor/contract'
 import { type ManifestFiles, PrefabNameTaken, type PrefabsApi, type RemotePrefab } from '../sync/api'
-import { type LibraryFolder, type LibraryTree, type ProjectFiles, parseData, prefabName, prefabSlug } from './prefab-library'
+import { type LibraryFolder, type LibraryTree, type ProjectFiles, parseData, prefabName, prefabSlug, restorePrefabAlias } from './prefab-library'
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'bin', 'dist'])
+const SCRIPT_EXT = /\.(ts|tsx|js|jsx|mjs|cjs)$/i
+
+function restoreScript(bytes: Uint8Array, path: string, builtins: ReadonlyMap<string, string>): Uint8Array {
+  if (builtins.size === 0) return bytes
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return bytes
+  }
+  const restored = restorePrefabAlias(text, path, builtins)
+  return restored === text ? bytes : new TextEncoder().encode(restored)
+}
 // data.json and thumbnails: read on every listing, so kept for the session
 const CACHED_BYTES = 300 * 1024
 const MAX_NAME = 56
@@ -75,7 +88,9 @@ export function createUserPrefabs(api: PrefabsApi, hash: (bytes: Uint8Array) => 
   return {
     tree,
 
-    async copyOut(project: ProjectFiles, folder: string): Promise<PrefabLibraryEntry> {
+    // `builtins` maps the project's built-in copies to their library folders, so an
+    // import placement resolved into one goes back to `~prefab/` (prefab-library.ts).
+    async copyOut(project: ProjectFiles, folder: string, builtins: ReadonlyMap<string, string> = new Map()): Promise<PrefabLibraryEntry> {
       const [root, base, extra] = folder.split('/')
       if (root !== 'custom' || base === undefined || extra !== undefined || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(base)) {
         throw new Error(`not a prefab folder: ${folder}`)
@@ -84,7 +99,8 @@ export function createUserPrefabs(api: PrefabsApi, hash: (bytes: Uint8Array) => 
       const files = new Map<string, Uint8Array>()
       for (const [path, bytes] of project.files()) {
         const rel = path.slice(prefix.length)
-        if (path.startsWith(prefix) && !rel.split('/').some((segment) => SKIP_DIRS.has(segment))) files.set(rel, bytes)
+        if (!path.startsWith(prefix) || rel.split('/').some((segment) => SKIP_DIRS.has(segment))) continue
+        files.set(rel, SCRIPT_EXT.test(rel) ? restoreScript(bytes, path, builtins) : bytes)
       }
       const raw = files.get('data.json')
       const data = raw === undefined ? null : parseData(new TextDecoder().decode(raw))
