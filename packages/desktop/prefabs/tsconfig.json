@@ -15,7 +15,10 @@
       "@dcl/sdk/*": ["../../../node_modules/@dcl/sdk-auth/*"],
       // Prefab scripts import the runtime through this alias; the editor rewrites
       // it to the project's own src/scripts/runtime/ when the prefab is placed.
-      "~runtime/*": ["../runtime-modules/*"]
+      "~runtime/*": ["../runtime-modules/*"],
+      // Another built-in's documented API, by its folder here; placement points it
+      // at the project's copy of that built-in (prefab-library.ts).
+      "~prefab/*": ["./*"]
     },
     // The base config loads the repo's @dcl/js-runtime ambients (protocol-squad);
     // sdk-auth transitively brings its own matching js-runtime — loading both

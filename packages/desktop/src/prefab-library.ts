@@ -36,6 +36,12 @@ const SCRIPT_EXT = /\.(ts|tsx|js|jsx|mjs|cjs)$/i
 // alias is resolved into a plain relative path on the way into a scene — nothing
 // in a creator's project maps `~runtime/`, and esbuild would refuse to resolve it.
 const RUNTIME_ALIAS = '~runtime/'
+// A prefab's scripts name another built-in's documented API the same way, by
+// that built-in's library folder: `import { damage } from
+// '~prefab/health-respawn/scripts/health'`. Placement points it at the project's
+// copy of that built-in, copying the folder in first when the project has none,
+// so the scene builds whether or not the other piece is placed.
+const PREFAB_ALIAS = '~prefab/'
 const PROJECT_RUNTIME_DIR = 'src/scripts/runtime'
 // ai.md is previewed alongside the scripts: it is prose, but the in-app assistant
 // is told to read it as authoritative instructions about the prefab, so it gets
@@ -173,11 +179,32 @@ function rewriteRuntimeAlias(text: string, prefix: string): string {
   )
 }
 
+function prefabAliasPattern(): RegExp {
+  return new RegExp(`\\b(from|import)\\s*(['"])${PREFAB_ALIAS}([^/'"\\n]+)/([^'"\\n]+)\\2`, 'g')
+}
+
+/** The built-in folders a script names through `~prefab/<folder>/…`. */
+export function prefabAliasTargets(text: string): string[] {
+  const names: string[] = []
+  for (const m of text.matchAll(prefabAliasPattern())) if (!names.includes(m[3])) names.push(m[3])
+  return names
+}
+
+// `~prefab/<folder>/<rest>` becomes a climb to the project root and down into the
+// project copy of that built-in. A folder with no copy is left as written, so the
+// build names the specifier the creator can see.
+function rewritePrefabAlias(text: string, climb: string, copies: ReadonlyMap<string, string>): string {
+  return text.replace(prefabAliasPattern(), (match, keyword: string, quote: string, name: string, rest: string) => {
+    const copy = copies.get(name)
+    return copy === undefined ? match : `${keyword} ${quote}${climb}${copy}/${rest}${quote}`
+  })
+}
+
 // Resolve `~runtime/` in every script of a staged folder, against the folder the
 // copy is about to become. Done inside the staging step so the swap is still all
 // or nothing: a copy interrupted here cannot leave a folder whose files landed
 // but whose imports did not.
-function resolveStagedRuntimeAlias(staging: string, folderRel: string): void {
+function resolveStagedRuntimeAlias(staging: string, folderRel: string, copies: ReadonlyMap<string, string>): void {
   for (const rel of walk(staging)) {
     if (!SCRIPT_EXT.test(rel)) continue
     const at = path.join(staging, rel)
@@ -187,16 +214,45 @@ function resolveStagedRuntimeAlias(staging: string, folderRel: string): void {
     } catch {
       continue
     }
-    const resolved = rewriteRuntimeAlias(text, projectRuntimePrefix(folderRel, rel))
+    const prefix = projectRuntimePrefix(folderRel, rel)
+    const climb = prefix.slice(0, -`${PROJECT_RUNTIME_DIR}/`.length)
+    const resolved = rewritePrefabAlias(rewriteRuntimeAlias(text, prefix), climb, copies)
     if (resolved !== text) fs.writeFileSync(at, resolved)
   }
+}
+
+// Every built-in a folder's scripts name through `~prefab/`, mapped to its copy in
+// the project. A missing copy is placed first, folder only: its own entities are
+// the creator's to drop, and a script it ships runs only from a placed entity.
+function ensurePrefabCopies(dirs: LibraryDirs, src: string, projectDir: string, placing: Map<string, string>): Map<string, string> {
+  const copies = new Map<string, string>()
+  const names = new Set<string>()
+  for (const rel of walk(src)) {
+    if (!SCRIPT_EXT.test(rel)) continue
+    try {
+      for (const name of prefabAliasTargets(fs.readFileSync(path.join(src, rel), 'utf8'))) names.add(name)
+    } catch {
+      continue
+    }
+  }
+  for (const name of names) {
+    const underway = placing.get(name)
+    if (underway !== undefined) {
+      copies.set(name, underway)
+      continue
+    }
+    if (!safeSegment(name)) continue
+    const result = placeCopy(dirs, `builtin:${name}`, projectDir, placing)
+    if (result !== null) copies.set(name, result.folder)
+  }
+  return copies
 }
 
 // `projectRel` is the folder's path inside the scene (`custom/<slug>`) when the
 // destination is a project, and undefined everywhere else — a copy into the
 // library or an import's staging dir keeps the alias, so the same folder still
 // resolves at whatever depth it is finally placed.
-function copyTree(src: string, dest: string, projectRel?: string): void {
+function copyTree(src: string, dest: string, projectRel?: string, copies: ReadonlyMap<string, string> = new Map()): void {
   // Staged: a copy interrupted (or racing a source rewrite) must never leave a
   // half folder where a prefab should be — the scene then imports files that
   // are not there and the build breaks with no visible cause.
@@ -217,7 +273,7 @@ function copyTree(src: string, dest: string, projectRel?: string): void {
       }
     }
   })
-  if (projectRel !== undefined) resolveStagedRuntimeAlias(staging, projectRel)
+  if (projectRel !== undefined) resolveStagedRuntimeAlias(staging, projectRel, copies)
   verifyPrefabCopy(src, staging)
   // overwriteProjectCopy's contract: files only the project's copy has (notes,
   // local tweaks) survive an update — carry them into staging before the swap.
@@ -353,6 +409,12 @@ export function copyIntoProject(
   ref: string,
   projectDir: string
 ): PrefabCopyResult | null {
+  return placeCopy(dirs, ref, projectDir, new Map())
+}
+
+// `placing` maps each built-in already on the way in to the folder it is taking,
+// so two built-ins naming each other resolve to each other instead of recursing.
+function placeCopy(dirs: LibraryDirs, ref: string, projectDir: string, placing: Map<string, string>): PrefabCopyResult | null {
   const src = refDir(dirs, ref)
   if (src === null || !fs.existsSync(path.join(projectDir, 'scene.json'))) return null
   const data = readJson(path.join(src, 'data.json'))
@@ -365,7 +427,11 @@ export function copyIntoProject(
   fs.mkdirSync(parent, { recursive: true })
   const dest = freeFolder(parent, installSlug(data, name))
   const folder = `${PROJECT_PREFAB_DIR}/${path.basename(dest)}`
-  copyTree(src, dest, folder)
+  // claimed before the folders it imports are placed, so none of them takes it
+  fs.mkdirSync(dest, { recursive: true })
+  if (parseRef(ref)?.scope === 'builtin') placing.set(path.basename(src), folder)
+  const copies = ensurePrefabCopies(dirs, src, projectDir, placing)
+  copyTree(src, dest, folder, copies)
   return { folder, name, reused: false }
 }
 
@@ -383,7 +449,8 @@ export function overwriteProjectCopy(
   const data = readJson(path.join(src, 'data.json'))
   const existing = projectFolderForId(projectDir, data?.id)
   if (existing === null) return null
-  copyTree(src, path.join(projectDir, existing), existing)
+  const copies = ensurePrefabCopies(dirs, src, projectDir, new Map([[path.basename(src), existing]]))
+  copyTree(src, path.join(projectDir, existing), existing, copies)
   return existing
 }
 

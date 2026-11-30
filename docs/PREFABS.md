@@ -305,6 +305,17 @@ travels with the folder, a guide always describes the exact code on disk in that
 project.
 
 The rule is a biconditional, enforced in `packages/ui/src/prefabs/guides.test.ts`:
+**Calling another built-in.** A built-in's script reaches another built-in's
+documented API as `~prefab/<that built-in's library folder>/<path>`, e.g.
+`import { damage } from '~prefab/health-respawn/scripts/health'`. The prefab
+`tsconfig.json` maps it to the folder here; placement
+(`packages/desktop/src/prefab-library.ts`, `packages/web/src/shell/prefab-library.ts`)
+rewrites it to the project's copy of that built-in, found by its id wherever it
+landed, and copies that folder in first when the project has none. The copied
+folder brings no entity, so its own script does not run until the creator places
+it, but the scene builds either way. Import only what the other prefab's
+`ai.md` documents.
+
 **`ai.md` exists iff the folder's scripts import a `~runtime/` module other than
 `~runtime/seat`.** Reaching for the shared runtime is what makes a prefab something
 other scripts talk to (`zoneBus`, `timeSync`, `rpc`), and it auto-forbids a guide

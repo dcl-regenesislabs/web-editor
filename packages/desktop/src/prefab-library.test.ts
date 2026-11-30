@@ -208,6 +208,46 @@ describe('copyIntoProject', () => {
     ).toContain("from '../../../../src/scripts/runtime/pure/rng'")
   })
 
+  // A built-in may call another built-in's documented API through `~prefab/<its
+  // library folder>/…`. The scene must build whether or not that one is placed,
+  // so placing brings its folder along, and the import lands on the project copy.
+  function writeCaller(dirs: LibraryDirs, calls: string): void {
+    const health = path.join(dirs.builtin, 'health-respawn')
+    writePrefab(health, { id: 'h', name: 'Health & Respawn' })
+    fs.mkdirSync(path.join(health, 'scripts'), { recursive: true })
+    fs.writeFileSync(path.join(health, 'scripts/health.ts'), `import { game } from '~runtime/game'\n${calls}export const damage = game\n`)
+    const blaster = path.join(dirs.builtin, 'blaster')
+    writePrefab(blaster, { id: 'b', name: 'Blaster' })
+    fs.mkdirSync(path.join(blaster, 'scripts'), { recursive: true })
+    fs.writeFileSync(path.join(blaster, 'scripts/blaster.ts'), "import { damage } from '~prefab/health-respawn/scripts/health'\nexport const shot = damage\n")
+  }
+
+  it('places the built-in another built-in imports, and points the import at its copy', () => {
+    const { dirs, project } = fixture()
+    writeCaller(dirs, '')
+
+    expect(copyIntoProject(dirs, 'builtin:blaster', project)).toEqual({ folder: 'custom/blaster', name: 'Blaster', reused: false })
+
+    expect(fs.readFileSync(path.join(project, 'custom/blaster/scripts/blaster.ts'), 'utf8'))
+      .toContain("from '../../../custom/health_respawn/scripts/health'")
+    expect(fs.readFileSync(path.join(project, 'custom/health_respawn/scripts/health.ts'), 'utf8'))
+      .toContain("from '../../../src/scripts/runtime/game'")
+    expect(copyIntoProject(dirs, 'builtin:health-respawn', project)?.reused).toBe(true)
+  })
+
+  it('uses the copy already in the project, and survives two built-ins naming each other', () => {
+    const { dirs, project } = fixture()
+    writeCaller(dirs, "import { shot } from '~prefab/blaster/scripts/blaster'\n")
+    fs.mkdirSync(path.join(project, 'custom/health_respawn'), { recursive: true })
+
+    copyIntoProject(dirs, 'builtin:health-respawn', project)
+    copyIntoProject(dirs, 'builtin:blaster', project)
+
+    expect(fs.readdirSync(path.join(project, 'custom')).sort()).toEqual(['blaster', 'health_respawn', 'health_respawn_2'])
+    expect(fs.readFileSync(path.join(project, 'custom/blaster/scripts/blaster.ts'), 'utf8'))
+      .toContain("from '../../../custom/health_respawn_2/scripts/health'")
+  })
+
   it('gives a colliding slug the same climb, because the depth is the folder’s not the name’s', () => {
     const { dirs, project } = fixture()
     writeAliasPrefab(dirs, 'Leaderboard', 'b')
