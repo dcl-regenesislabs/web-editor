@@ -42,18 +42,35 @@ const page = opts.page.replace(/\/+$/, '')
 const say = (line) => process.stderr.write(`[capture] ${line}\n`)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// Polls probe until it answers something truthy. A probe that hangs is given up after PROBE_MS and
+// tried again, within the same deadline.
+const PROBE_MS = 20_000
 async function until(what, ms, probe) {
   const deadline = Date.now() + ms
   let last = null
   for (;;) {
+    let timer
+    const left = Math.max(0, Math.min(PROBE_MS, deadline - Date.now()))
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`a check got no answer in ${left / 1000} s`)), left) })
     try {
-      const value = await probe()
+      const value = await Promise.race([probe(), late])
       if (value) return value
     } catch (e) {
       last = e
+    } finally {
+      clearTimeout(timer)
     }
-    if (Date.now() > deadline) throw new Error(`timed out after ${ms / 1000} s waiting for ${what}${last ? ` (${last.message})` : ''}`)
+    if (Date.now() >= deadline) throw new Error(`timed out after ${ms / 1000} s waiting for ${what}${last ? ` (${last.message})` : ''}`)
     await sleep(500)
+  }
+}
+
+// Stopping something that already stopped is fine; anything else is worth a line.
+function kill(pid, what) {
+  try {
+    process.kill(-pid, 'SIGTERM')
+  } catch (e) {
+    if (e.code !== 'ESRCH') say(`could not stop ${what}: ${e.message}`)
   }
 }
 
@@ -71,11 +88,16 @@ const cleanup = []
 async function ensureStack() {
   if (await answers(page)) return
   if (opts.bevy === undefined) throw new Error(`nothing answers on ${page}: start the stack (SKILL.md section 2) or pass --bevy <dcl-one checkout>`)
+  // dev:web moves every port by 100 per slot: --page names the slot
+  const slot = (Number(new URL(page).port) - 5173) / 100
+  if (!Number.isInteger(slot) || slot < 0 || slot > 9) throw new Error(`--page ${page} is no dev:web page: its port is 5173 + 100 × slot (0–9)`)
   const log = path.join(out, 'stack.log')
-  say(`starting the stack (npm run dev:web), log in ${log}`)
-  const child = spawn('npm', ['run', 'dev:web', '--', '--bevy', opts.bevy], { cwd: root, detached: true, stdio: ['ignore', fs.openSync(log, 'w'), fs.openSync(log, 'a')] })
-  cleanup.push(() => { try { process.kill(-child.pid, 'SIGTERM') } catch { /* already gone */ } })
-  const bridge = Number(new URL(page).port || 80) - 5173 + 8100
+  say(`starting the stack (npm run dev:web, slot ${slot}), log in ${log}`)
+  const logFile = fs.openSync(log, 'w')
+  const child = spawn('npm', ['run', 'dev:web', '--', '--bevy', opts.bevy, '--slot', String(slot)], { cwd: root, detached: true, stdio: ['ignore', logFile, logFile] })
+  fs.closeSync(logFile)
+  cleanup.push(() => kill(child.pid, 'the stack'))
+  const bridge = 8100 + slot * 100
   await until('the stack (vite and the bridge scene)', 600_000, async () => {
     if (child.exitCode !== null) throw new Error(`npm run dev:web exited (${child.exitCode}); see ${log}`)
     return (await answers(page)) && (await listening(bridge))
@@ -100,14 +122,15 @@ async function ensureChrome() {
     cleanup.push(() => spawnSync('fleet-chrome', ['stop']))
     return
   }
-  // headed on purpose: headless Chrome renders WebGPU in software
+  // headed on purpose: headless Chrome renders WebGPU in software. The flags are fleet-chrome's, which
+  // include running the GPU process outside its sandbox on Linux.
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'capture-chrome-'))
   const flags = ['--window-size=1600,900', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', `--remote-debugging-port=${opts.cdp}`,
     `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     ...(process.platform === 'linux' ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-gpu-sandbox'] : [])]
   say('starting Chrome')
   const child = spawn(chromeBinary(), [...flags, 'about:blank'], { stdio: 'ignore', detached: true })
-  cleanup.push(() => { try { process.kill(-child.pid, 'SIGTERM') } catch { /* already gone */ } })
+  cleanup.push(() => kill(child.pid, 'Chrome'))
   await until('Chrome\'s DevTools port', 60_000, () => answers(`http://127.0.0.1:${opts.cdp}/json/version`))
 }
 
@@ -121,7 +144,8 @@ async function openWindow(name, url) {
   const { targetId } = await cdp.send('Target.createTarget', { url, browserContextId, newWindow: true, width: 1600, height: 900 })
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true })
   windows[name] = { context: browserContextId, page: sessionId, frame: null, frameTarget: null }
-  if (!opts.keep) cleanup.unshift(() => cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {}))
+  if (!opts.keep) cleanup.unshift(() => cdp.send('Target.disposeBrowserContext', { browserContextId })
+    .catch((e) => say(`could not close the ${name} window: ${e.message}`)))
   return windows[name]
 }
 
@@ -298,8 +322,10 @@ async function moveTo(win, local) {
 // ---- the steps ----
 
 const AIM_TOLERANCE = 5
+const SETTLE_MS = 3000
 
-// Degrees between where the camera (the scene's CameraEntity transform) looks and the point; null unread.
+// Degrees between where the camera looks and the point; null unread. The scene's CameraEntity transform
+// is relative to the scene's base parcel, like the scenario's points.
 function aimError(transform, at) {
   if (transform?.rotation === undefined || transform.position === undefined) return null
   const { x, y, z, w } = transform.rotation
@@ -309,7 +335,15 @@ function aimError(transform, at) {
   return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI
 }
 
+let playing = false
+
 async function shot(win, name) {
+  if (win === windows.host && !playing) {
+    // a placed prefab draws once the preview has built it: wait for that build, then for the engine to load it
+    const f = await frame(win)
+    if (!(await cdp.evaluate(f, () => window.__dclEditorAutomation.flush()))) throw new Error('the scene did not build; see the editor\'s logs')
+    await sleep(SETTLE_MS)
+  }
   await cdp.evaluate(await frame(win), withDom(dismissParamNotice))
   await cdp.send('Page.bringToFront', {}, win.page)
   await sleep(300)
@@ -342,17 +376,24 @@ async function run(step) {
       return tool('scene_request', { request })
     }
     case 'set': return tool('scene_request', { request: { type: 'setParams', to: step.entity, params: step.params } })
-    case 'play': return tool('playtest', { action: 'start' })
-    case 'stop': return tool('playtest', { action: 'stop' })
+    case 'play':
+      await tool('playtest', { action: 'start' })
+      playing = true
+      return
+    case 'stop':
+      await tool('playtest', { action: 'stop' })
+      playing = false
+      return
     case 'guest': return openGuest(step.at)
     case 'move': return moveTo(windows[step.window], step.to)
     case 'aim': {
       const from = step.from ? toWorld(step.from, host.base) : position(await consoleCommand(host, '/player_position'))
+      if (from === null) throw new Error('the host\'s position could not be read: give aim a "from"')
       const at = toWorld(step.at, host.base)
       await cdp.send('Page.bringToFront', {}, host.page)
       await cdp.evaluate(await frame(host), (f, a) => window.__dclEditorAutomation.aim(f, a), from, at)
-      const off = await until(`the camera to face ${at.x} ${at.y} ${at.z}`, 10_000, async () => {
-        const degrees = aimError(JSON.parse(await consoleCommand(host, '/crdt_snapshot'))['2']?.Transform, at)
+      const off = await until(`the camera to face ${step.at.x} ${step.at.y} ${step.at.z}`, 10_000, async () => {
+        const degrees = aimError(JSON.parse(await consoleCommand(host, '/crdt_snapshot'))['2']?.Transform, step.at)
         return degrees !== null && degrees <= AIM_TOLERANCE ? degrees : null
       })
       return say(`the camera faces the aim point, ${off.toFixed(1)}° off`)
@@ -381,7 +422,9 @@ try {
       await run(step)
     } catch (e) {
       // what the screen showed when it failed is the first thing to look at
-      for (const [name, win] of Object.entries(windows)) await shot(win, `failed-step-${i + 1}-${name}`).catch(() => {})
+      for (const [name, win] of Object.entries(windows)) {
+        await shot(win, `failed-step-${i + 1}-${name}`).catch((err) => say(`no ${name} screenshot of the failure: ${err.message}`))
+      }
       throw new Error(`step ${i + 1} (${step.action}): ${e.message}`)
     }
   }
@@ -389,6 +432,12 @@ try {
   failed = true
   say(`FAILED: ${e.message}`)
 } finally {
+  // what the end of an assistant turn does, so a mobile playtest does not outlive the run
+  if (windows.host !== undefined) {
+    await frame(windows.host)
+      .then((f) => cdp.evaluate(f, () => window.__dclEditorAutomation?.finish()))
+      .catch((e) => say(`could not end the editor's run: ${e.message}`))
+  }
   if (opts.keep) say('--keep: leaving the windows, Chrome and the stack running')
   else for (const stop of cleanup) await stop()
   cdp?.close()

@@ -1,15 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { parseScenario, toWorld } from './scenario.mjs'
+import { parseScenario, toWorld } from '../.claude/skills/verify/scenario.mjs'
 
-const worked = JSON.parse(readFileSync(new URL('./scenarios/health-leaderboard.json', import.meta.url), 'utf8'))
+const worked = JSON.parse(readFileSync(new URL('../.claude/skills/verify/scenarios/health-leaderboard.json', import.meta.url), 'utf8'))
 
 describe('capture scenario', () => {
   it('reads the worked scenario the skill documents', () => {
     const { scene, steps } = parseScenario(worked)
     expect(scene).toEqual({ template: 'Blank', player: 'Host' })
-    expect(steps.map((s) => s.action)).toEqual(['place', 'place', 'place', 'shot', 'play', 'guest', 'aim', 'wait', 'shot', 'click', 'wait', 'shot'])
-    expect(steps[2]).toEqual({ action: 'place', prefab: 'leaderboard', name: 'Kills Board', position: { x: 16, y: 0, z: 26 }, params: { title: 'Kills' } })
+    expect(steps.map((s) => s.action)).toEqual(['place', 'place', 'place', 'place', 'shot', 'play', 'waitFor', 'guest', 'aim', 'wait', 'shot', 'click', 'wait', 'shot'])
+    expect(steps[2]).toEqual({ action: 'place', prefab: 'leaderboard', name: 'Kills Board', params: { title: 'Kills', display: '2D UI' } })
+    expect(steps[6]).toEqual({ action: 'waitFor', hud: 'No scores yet', ms: 10_000 })
     expect(steps.at(-1)).toEqual({ action: 'shot', name: '3-guest-player', window: 'guest' })
   })
 
