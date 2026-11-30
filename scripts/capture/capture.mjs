@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs a capture scenario in the web editor and saves its screenshots, in one command:
 //
-//   node .claude/skills/verify/capture.mjs <scenario.json> --out <dir> [--bevy /tmp/ext/dcl-one]
+//   node scripts/capture/capture.mjs <scenario.json> --out <dir> [--bevy /tmp/ext/dcl-one]
 //
 // It reuses the stack on --page and the Chrome on --cdp when they answer, and otherwise starts them
 // the way SKILL.md does (npm run dev:web; Chrome headed with WebGPU) and stops them at the end. Each
@@ -18,7 +18,7 @@ import { parseArgs } from 'node:util'
 import { connect } from './cdp.mjs'
 import { parseScenario, toWorld } from './scenario.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -32,7 +32,7 @@ const { values: opts, positionals } = parseArgs({
   }
 })
 if (positionals.length !== 1 || opts.out === undefined) {
-  console.error('usage: node .claude/skills/verify/capture.mjs <scenario.json> --out <dir> [--bevy <dcl-one>] [--page <url>] [--cdp <port>] [--keep]')
+  console.error('usage: node scripts/capture/capture.mjs <scenario.json> --out <dir> [--bevy <dcl-one>] [--page <url>] [--cdp <port>] [--keep]')
   process.exit(2)
 }
 const scenario = parseScenario(JSON.parse(fs.readFileSync(positionals[0], 'utf8')))
@@ -41,6 +41,9 @@ fs.mkdirSync(out, { recursive: true })
 const page = opts.page.replace(/\/+$/, '')
 const say = (line) => process.stderr.write(`[capture] ${line}\n`)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// An error no amount of waiting fixes: until() gives it up at once instead of at its deadline.
+class Fatal extends Error {}
 
 // Polls probe until it answers something truthy. A probe that hangs is given up after PROBE_MS and
 // tried again, within the same deadline.
@@ -56,6 +59,7 @@ async function until(what, ms, probe) {
       const value = await Promise.race([probe(), late])
       if (value) return value
     } catch (e) {
+      if (e instanceof Fatal) throw e
       last = e
     } finally {
       clearTimeout(timer)
@@ -84,6 +88,53 @@ const listening = (port) => new Promise((resolve) => {
 // ---- the stack and the browser, started only when nothing answers ----
 
 const cleanup = []
+let stopped = false
+
+// Runs once: at the end, on Ctrl-C or SIGTERM, or after an error nothing caught. What was started in
+// its own process group gets no terminal signal, so it is stopped here or not at all.
+async function stopAll() {
+  if (stopped) return
+  stopped = true
+  if (opts.keep) {
+    say('--keep: leaving the windows, Chrome and the stack running')
+    return
+  }
+  for (const stop of cleanup) {
+    try {
+      await stop()
+    } catch (e) {
+      say(`cleanup step failed: ${e.message}`)
+    }
+  }
+}
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+  process.once(signal, () => {
+    say(`${signal}: stopping what this run started`)
+    void stopAll().finally(() => process.exit(code))
+  })
+}
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+  process.once(event, (e) => {
+    say(`FAILED: ${e instanceof Error ? e.message : String(e)}`)
+    void stopAll().finally(() => process.exit(1))
+  })
+}
+
+// A process in its own group, stopped by stopAll. Its failing to start or exiting early is fatal to the
+// wait for it, not a reason to keep polling.
+function startDetached(command, args, options, what) {
+  const child = spawn(command, args, { ...options, detached: true })
+  let failure = null
+  child.on('error', (e) => { failure = new Fatal(`could not start ${what}: ${e.message}`) })
+  child.on('exit', (code, signal) => { failure ??= new Fatal(`${what} exited (${signal ?? code})`) })
+  cleanup.push(() => { if (child.pid !== undefined) kill(child.pid, what) })
+  return {
+    alive: () => {
+      if (failure !== null) throw failure
+      return true
+    }
+  }
+}
 
 async function ensureStack() {
   if (await answers(page)) return
@@ -94,14 +145,11 @@ async function ensureStack() {
   const log = path.join(out, 'stack.log')
   say(`starting the stack (npm run dev:web, slot ${slot}), log in ${log}`)
   const logFile = fs.openSync(log, 'w')
-  const child = spawn('npm', ['run', 'dev:web', '--', '--bevy', opts.bevy, '--slot', String(slot)], { cwd: root, detached: true, stdio: ['ignore', logFile, logFile] })
+  const stack = startDetached('npm', ['run', 'dev:web', '--', '--bevy', opts.bevy, '--slot', String(slot)], { cwd: root, stdio: ['ignore', logFile, logFile] }, `npm run dev:web (log in ${log})`)
   fs.closeSync(logFile)
-  cleanup.push(() => kill(child.pid, 'the stack'))
   const bridge = 8100 + slot * 100
-  await until('the stack (vite and the bridge scene)', 600_000, async () => {
-    if (child.exitCode !== null) throw new Error(`npm run dev:web exited (${child.exitCode}); see ${log}`)
-    return (await answers(page)) && (await listening(bridge))
-  })
+  await until('the stack (vite and the bridge scene)', 600_000, async () =>
+    stack.alive() && (await answers(page)) && (await listening(bridge)))
 }
 
 function chromeBinary() {
@@ -129,9 +177,8 @@ async function ensureChrome() {
     `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     ...(process.platform === 'linux' ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--disable-gpu-sandbox'] : [])]
   say('starting Chrome')
-  const child = spawn(chromeBinary(), [...flags, 'about:blank'], { stdio: 'ignore', detached: true })
-  cleanup.push(() => kill(child.pid, 'Chrome'))
-  await until('Chrome\'s DevTools port', 60_000, () => answers(`http://127.0.0.1:${opts.cdp}/json/version`))
+  const chrome = startDetached(chromeBinary(), [...flags, 'about:blank'], { stdio: 'ignore' }, 'Chrome')
+  await until('Chrome\'s DevTools port', 60_000, async () => chrome.alive() && answers(`http://127.0.0.1:${opts.cdp}/json/version`))
 }
 
 // ---- windows: each one a fresh browser context, so a fresh guest ----
@@ -154,7 +201,8 @@ async function frame(win) {
   const { targetInfos } = await cdp.send('Target.getTargets')
   const target = targetInfos.find((t) => t.type === 'iframe' && t.browserContextId === win.context && new URL(t.url).pathname.endsWith('/app.html'))
   if (target === undefined) throw new Error('the explorer has not loaded yet')
-  if (win.frameTarget !== target.targetId) {
+  // a frame reloaded in place keeps its target id but loses the session: see the detach listener
+  if (win.frameTarget !== target.targetId || win.frame === null) {
     win.frame = (await cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: true })).sessionId
     win.frameTarget = target.targetId
   }
@@ -229,7 +277,9 @@ async function consoleCommand(win, command, ...args) {
 
 function position(text) {
   const match = /\(\s*([-\d.e+]+),\s*([-\d.e+]+),\s*([-\d.e+]+)\s*\)/i.exec(String(text))
-  return match === null ? null : { x: Number(match[1]), y: Number(match[2]), z: Number(match[3]) }
+  if (match === null) return null
+  const [x, y, z] = match.slice(1).map(Number)
+  return [x, y, z].every(Number.isFinite) ? { x, y, z } : null
 }
 
 // One assistant tool on the host's editor; a failed one throws with the editor's own message.
@@ -337,8 +387,9 @@ function aimError(transform, at) {
 
 let playing = false
 
-async function shot(win, name) {
-  if (win === windows.host && !playing) {
+// settle: wait for the build first. A failure screenshot does not: the build may be what failed.
+async function shot(win, name, { settle = true } = {}) {
+  if (settle && win === windows.host && !playing) {
     // a placed prefab draws once the preview has built it: wait for that build, then for the engine to load it
     const f = await frame(win)
     if (!(await cdp.evaluate(f, () => window.__dclEditorAutomation.flush()))) throw new Error('the scene did not build; see the editor\'s logs')
@@ -415,6 +466,9 @@ try {
   await ensureStack()
   await ensureChrome()
   cdp = await connect(opts.cdp)
+  cdp.onDetach((sessionId) => {
+    for (const win of Object.values(windows)) if (win.frame === sessionId) win.frame = null
+  })
   await openEditor()
   for (const [i, step] of scenario.steps.entries()) {
     say(`step ${i + 1}/${scenario.steps.length}: ${step.action}${step.name ? ` ${step.name}` : step.prefab ? ` ${step.prefab}` : ''}`)
@@ -423,7 +477,7 @@ try {
     } catch (e) {
       // what the screen showed when it failed is the first thing to look at
       for (const [name, win] of Object.entries(windows)) {
-        await shot(win, `failed-step-${i + 1}-${name}`).catch((err) => say(`no ${name} screenshot of the failure: ${err.message}`))
+        await shot(win, `failed-step-${i + 1}-${name}`, { settle: false }).catch((err) => say(`no ${name} screenshot of the failure: ${err.message}`))
       }
       throw new Error(`step ${i + 1} (${step.action}): ${e.message}`)
     }
@@ -438,8 +492,7 @@ try {
       .then((f) => cdp.evaluate(f, () => window.__dclEditorAutomation?.finish()))
       .catch((e) => say(`could not end the editor's run: ${e.message}`))
   }
-  if (opts.keep) say('--keep: leaving the windows, Chrome and the stack running')
-  else for (const stop of cleanup) await stop()
+  await stopAll()
   cdp?.close()
 }
 process.exit(failed ? 1 : 0)

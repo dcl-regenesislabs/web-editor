@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { parseScenario, toWorld } from '../.claude/skills/verify/scenario.mjs'
+import { parseScenario, toWorld } from './capture/scenario.mjs'
 
-const worked = JSON.parse(readFileSync(new URL('../.claude/skills/verify/scenarios/health-leaderboard.json', import.meta.url), 'utf8'))
+const worked = JSON.parse(readFileSync(new URL('./capture/scenarios/health-leaderboard.json', import.meta.url), 'utf8'))
 
 describe('capture scenario', () => {
   it('reads the worked scenario the skill documents', () => {

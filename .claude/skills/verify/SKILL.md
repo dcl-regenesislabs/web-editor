@@ -92,11 +92,11 @@ After editing the editor: `npm run build -w @dcl-editor/web`, then reload. A cha
 ## 4b. Capture a feature's screenshots in one command
 
 Clicking through sign-in, a new scene, the prefab library, the inspector and Play by hand is
-hundreds of browser calls. `capture.mjs` runs the same path from a scenario file and saves the
+hundreds of browser calls. `scripts/capture/capture.mjs` runs the same path from a scenario file and saves the
 screenshots, printing each path:
 
 ```bash
-node .claude/skills/verify/capture.mjs .claude/skills/verify/scenarios/health-leaderboard.json \
+node scripts/capture/capture.mjs scripts/capture/scenarios/health-leaderboard.json \
   --out /abs/path/shots --bevy /tmp/ext/dcl-one
 ```
 
@@ -107,7 +107,7 @@ it exists, else a headed Chrome with fleet-chrome's flags, which on Linux run th
 its sandbox. `--keep` leaves the windows, Chrome and the stack up to look
 at. It refuses a software WebGPU adapter. Each run signs in a fresh guest in a fresh browser
 context and makes a new scene, so runs do not depend on each other. A failed step saves
-`failed-step-<n>-<window>.png` and exits 1. Rebuild after editing the editor before capturing: the
+`failed-step-<n>-<window>.png` and exits 1; Ctrl-C and a crash stop what the run started too. Rebuild after editing the editor before capturing: the
 page must carry this checkout's `packages/web/src/shell/automation.ts`.
 
 A scenario is JSON: `scene` (`template`, the starter's name, default `Blank`; `player`, the host's
@@ -127,7 +127,7 @@ the inspector shows a root entity.
 | `{"wait": 2000}`, `{"waitFor": "HUD text", "ms": 10000}` | waits a time, or for text on the host's HUD |
 | `{"shot": "2-hit", "window": "guest"}` | saves `<out>/2-hit.png` of that window; a host shot before Play first waits for the scene's build, so what was placed is drawn |
 
-The worked scenario, `scenarios/health-leaderboard.json`, uses prefabs on main. It places Health &
+The worked scenario, `scripts/capture/scenarios/health-leaderboard.json`, uses prefabs on main. It places Health &
 Respawn, Run Progress (its HUD shows each player's health), a Leaderboard titled Kills drawn as a 2D
 overlay, and a Video Screen as something to aim near, then shoots the editor. It presses Play, waits
 for the board's "No scores yet", brings in a guest, turns the host to a point beside the screen,

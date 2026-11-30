@@ -13,6 +13,7 @@ export async function connect(port) {
   })
   let next = 0
   const pending = new Map()
+  const detachListeners = new Set()
   const settle = (id, waiting) => {
     clearTimeout(waiting.timer)
     pending.delete(id)
@@ -26,6 +27,7 @@ export async function connect(port) {
         settle(id, waiting)
         waiting.reject(new Error(`${waiting.method}: the page went away`))
       }
+      for (const listener of detachListeners) listener(data.params.sessionId)
       return
     }
     const waiting = data.id === undefined ? undefined : pending.get(data.id)
@@ -64,5 +66,8 @@ export async function connect(port) {
     return result.result.value
   }
 
-  return { send, evaluate, close: () => ws.close() }
+  // listener(sessionId) when a session ends: its page or frame closed or reloaded
+  const onDetach = (listener) => detachListeners.add(listener)
+
+  return { send, evaluate, onDetach, close: () => ws.close() }
 }
