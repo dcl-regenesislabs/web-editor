@@ -95,7 +95,8 @@ describe('publishing to a world', () => {
     await expect(build()).resolves.toMatchObject({ fileCount: 10_000 })
     files.set('assets/data/one-more.txt', text('one more'))
     await expect(build()).rejects.toMatchObject({ reason: 'invalid-scene', message: expect.stringContaining('10,001 files') })
-  })
+    // two 10,000-file deployments are hashed: about a second alone, past vitest's 5 s beside the gate's builds
+  }, 30_000)
 
   it('is accepted when signed by a wallet that may deploy there, served as a world, and refused in words for any other wallet', async () => {
     const owner = await signer()

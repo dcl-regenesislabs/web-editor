@@ -200,6 +200,7 @@ function unmount(): void {
   s.fonts.remove()
   hostedRoute.project = null
   delete window.editorShell
+  delete window.__dclEditorAutomation
   setHostIdentity(null)
   setConsoleTransport(null)
   setHost(null)
