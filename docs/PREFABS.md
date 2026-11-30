@@ -767,7 +767,7 @@ lands in any scene with a prefab). None imports another's
 folder — they meet on `globalThis` keys, `game.state` keys and message names,
 listed in `packages/desktop/runtime-modules/README.md`.
 
-**The game kit** — Game Flow, Health & Respawn, Run Progress, Announcer and Leaderboard are
+**The game kit** — Game Flow, Health & Respawn, Run Progress, Announcer, Leaderboard and Blaster are
 built on `runtime-modules/game.ts`: they share the project's one copy of the
 `game` closure, they talk to each other only through `game.state` keys and `game.broadcast` /
 `game.onRequest` names, and their own contracts are guarded by
@@ -854,6 +854,16 @@ project copy filed to the library cannot vanish with it.
   scores as m:ss. Two placements on two keys are two boards; two on one key show
   the same places. All-time boards are the documented `game.saved` fold, not a
   store of its own. Params: `title`, `boardKey`, `sort`, `rows`.
+- **blaster** ("Blaster") — left click shoots other players. The client sends
+  `blaster.shot` with only the camera's direction; the server takes the shooter's
+  eyes from `game.positionOf` plus eye height, refuses shots faster than
+  `fireRate`, and hits the nearest other player within `range` — players only,
+  no world geometry. It takes `damage` hit points by writing Health & Respawn's
+  `game.state.health` under the same rules as its `damage()` (a static import of
+  `health.ts` would break the scene build wherever Health & Respawn is not
+  placed), and a hit that takes a player to 0 adds 1 to the shooter's row in
+  `game.state.leaderboard`. Without Health & Respawn it reports one problem.
+  Params: `damage`, `fireRate`, `range`.
 - **spawner** ("Spawner") — makes copies of a prefab appear while the game runs:
   on a click, when a player walks into a zone, on a timer, at scene load, or
   when another script asks. **A spot's id is its entity Name**, the same handle
