@@ -14,11 +14,9 @@ import { prefabFoldersIn, readPrefabFolder } from '../prefabs/storage'
 import {
   dataLayerAvailable,
   dataLayerListFiles,
-  dataLayerReadFile,
   dataLayerReadFileBytes,
   probeDataLayer
 } from '../engine/datalayer'
-import { importedPrefabFolders } from '../prefabs/unused'
 import { libraryAvailable, listLibrary, type LibraryEntry } from '../prefabs/library'
 import { computeOutdated, type OutdatedPrefab } from '../prefabs/outdated'
 import type { PrefabData } from '../prefabs/format'
@@ -36,9 +34,6 @@ export interface PrefabEntry {
   // every copy would carry a live spawner (copies making copies, one shared name)
   carriesSpawner?: boolean
   carriesTriggerArea?: boolean
-  // another prefab folder's scripts import from this one, so it is in use even
-  // with nothing in the scene placed from it
-  imported?: boolean
 }
 
 // Where a card in the Prefabs tab comes from — the tab's section headers and its
@@ -180,9 +175,7 @@ export async function refreshPrefabs(): Promise<PrefabEntry[]> {
         log.warn('prefab folder unreadable', folder, e)
       }
     }
-    const imported = await importedFolders(files)
     if (generation !== projectGeneration) return []
-    for (const item of items) if (imported.has(item.folder)) item.imported = true
     prefabStore.items = items
     prefabStore.error = null
     prefabStore.loaded = true
@@ -196,19 +189,6 @@ export async function refreshPrefabs(): Promise<PrefabEntry[]> {
   } finally {
     if (generation === projectGeneration) prefabStore.loading = false
   }
-}
-
-async function importedFolders(files: string[]): Promise<Set<string>> {
-  const scripts: { path: string; text: string }[] = []
-  for (const path of files) {
-    if (!(path.startsWith('custom/') || path.startsWith('src/')) || path.startsWith('src/scripts/runtime/') || !/\.(ts|tsx|js|jsx)$/.test(path)) continue
-    try {
-      scripts.push({ path, text: await dataLayerReadFile(path) })
-    } catch (e) {
-      log.warn('prefab script unreadable', path, e)
-    }
-  }
-  return importedPrefabFolders(scripts)
 }
 
 // Project thumbnails come through the data-layer as bytes; the object URLs are

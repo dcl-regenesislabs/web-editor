@@ -53,10 +53,11 @@ export function instanceCounts(snapshot: Record<string, Record<string, unknown>>
  */
 export function unusedBuiltinCopies(
   items: PrefabEntry[],
-  snapshot: Record<string, Record<string, unknown>>
+  snapshot: Record<string, Record<string, unknown>>,
+  imported: ReadonlySet<string> = new Set()
 ): PrefabEntry[] {
   const counts = instanceCounts(snapshot)
   return items.filter(
-    (item) => item.data.origin?.source === 'builtin' && item.imported !== true && (counts.get(item.data.id) ?? 0) === 0
+    (item) => item.data.origin?.source === 'builtin' && !imported.has(item.folder) && (counts.get(item.data.id) ?? 0) === 0
   )
 }

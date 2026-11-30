@@ -10,7 +10,7 @@ import { SearchEmpty } from './SearchEmpty'
 import { countCatalogMatches, matchHint, prefabMatches } from './search-hints'
 import { originDetail, originLabel, originTip, scopeOrigin } from '../prefabs/provenance'
 import { importAvailable, libraryAvailable, userLibraryState } from '../prefabs/library'
-import { unusedBuiltinCopies } from '../prefabs/unused'
+import { importedPrefabFolders, unusedBuiltinCopies } from '../prefabs/unused'
 import { consumerStore, ensureConsumersLoaded, refreshConsumers } from '../prefabs/consumers'
 import { sceneInstances, type PlacementInstance } from '../prefabs/placement'
 import { NO_PREFABS_YET } from '../prefabs/copy'
@@ -145,7 +145,12 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
     if (consumerStore.loaded) void refreshConsumers()
   }, [items])
   const instances = useMemo(() => sceneInstances(snapshot), [snapshot])
-  const unused = emptiness === false ? unusedBuiltinCopies(items, snapshot) : []
+  const scripts = useStore(() => consumerStore.scripts)
+  const imported = useMemo(
+    () => importedPrefabFolders(Object.entries(scripts).map(([path, text]) => ({ path, text }))),
+    [scripts]
+  )
+  const unused = emptiness === false ? unusedBuiltinCopies(items, snapshot, imported) : []
   const [doomed, setDoomed] = useState<Set<string> | null>(null)
   const [dismissed, setDismissed] = useState(false)
   useEffect(() => {

@@ -128,7 +128,8 @@ describe('importedPrefabFolders', () => {
   })
 
   it('keeps an imported built-in copy out of the unused ones', () => {
-    const items = [{ ...entry('custom/health_respawn', 'health', 'builtin'), imported: true }]
-    expect(unusedBuiltinCopies(items, scene('health', 0))).toEqual([])
+    const items = [entry('custom/health_respawn', 'health', 'builtin')]
+    expect(unusedBuiltinCopies(items, scene('health', 0), new Set(['custom/health_respawn']))).toEqual([])
+    expect(unusedBuiltinCopies(items, scene('health', 0))).toHaveLength(1)
   })
 })
