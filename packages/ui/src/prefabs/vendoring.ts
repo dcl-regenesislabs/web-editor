@@ -80,7 +80,7 @@ export function importSpecifiers(text: string): string[] {
   return specs
 }
 
-function normalize(path: string): string {
+export function normalize(path: string): string {
   const out: string[] = []
   for (const seg of path.split('/')) {
     if (seg === '' || seg === '.') continue

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Snapshot } from '@scene/state'
-import { unusedBuiltinCopies } from './unused'
+import { importedPrefabFolders, unusedBuiltinCopies } from './unused'
 import { scriptLayouts, spawnModesFor } from './guarantees'
 import { usedPrefabIds } from '../panels/root-split'
 import { CUSTOM_ASSET_COMPONENT, SCRIPT_COMPONENT } from './format'
@@ -112,5 +112,23 @@ describe('“Not used yet” across the two surfaces', () => {
     const snapshot = placedSpawner('')
     expect(usedPrefabIds(snapshot, [{ data: zombie }]).has(ZOMBIE)).toBe(false)
     expect(modes(snapshot)).toEqual([])
+  })
+})
+
+// A built-in that calls another built-in's API imports a relative path into that
+// copy. Offering the imported copy for removal would stop the importer's build.
+describe('importedPrefabFolders', () => {
+  it('finds the copies another folder imports, and not a folder importing itself', () => {
+    const imported = importedPrefabFolders([
+      { path: 'custom/blaster/scripts/blaster.ts', text: "import { damage } from '../../../custom/health_respawn/scripts/health'\nimport { aim } from './pure/blaster'\nimport { game } from '../../../src/scripts/runtime/game'" },
+      { path: 'custom/blaster/scripts/pure/blaster.ts', text: "// import { x } from '../../../leaderboard/scripts/pure/board'\nexport const aim = 1" },
+      { path: 'src/index.ts', text: "import { x } from '../custom/leaderboard/scripts/pure/board'" }
+    ])
+    expect([...imported].sort()).toEqual(['custom/health_respawn', 'custom/leaderboard'])
+  })
+
+  it('keeps an imported built-in copy out of the unused ones', () => {
+    const items = [{ ...entry('custom/health_respawn', 'health', 'builtin'), imported: true }]
+    expect(unusedBuiltinCopies(items, scene('health', 0))).toEqual([])
   })
 })
