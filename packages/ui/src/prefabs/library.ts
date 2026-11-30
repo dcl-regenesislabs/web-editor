@@ -15,7 +15,7 @@ import { snapshotComponentName } from '@scene/composite'
 import { dataLayerReadFile } from '../engine/datalayer'
 import { log } from '../log'
 import { hashPrefabFolder, writeOriginHashes } from './hashes'
-import { readPrefabData } from './storage'
+import { listPrefabFolders, readPrefabData } from './storage'
 import { compareVersions, type PrefabData } from './format'
 import { launchParam } from '../boot/launch-params'
 
@@ -90,13 +90,19 @@ export interface ProjectPrefabCopy extends PrefabCopyResult {
 export async function copyLibraryPrefabIntoProject(ref: string): Promise<ProjectPrefabCopy> {
   const copyIn = window.editorShell?.prefabLibraryCopyIn
   if (copyIn === undefined) throw new Error('the prefab library needs the desktop app')
+  const before = new Set(await listPrefabFolders())
   const result = await copyIn(ref, requireProject())
   if (result === null) throw new Error('that prefab is no longer in the library')
   if (!result.reused) {
-    try {
-      await writeOriginHashes(result.folder, await hashPrefabFolder(result.folder))
-    } catch (e) {
-      log.warn('origin hashes not written for', result.folder, e)
+    // a built-in the copy imports may have come in with it (`~prefab/`), and its
+    // update needs the same record of what the master shipped
+    const placed = (await listPrefabFolders()).filter((folder) => !before.has(folder))
+    for (const folder of placed.includes(result.folder) ? placed : [...placed, result.folder]) {
+      try {
+        await writeOriginHashes(folder, await hashPrefabFolder(folder))
+      } catch (e) {
+        log.warn('origin hashes not written for', folder, e)
+      }
     }
     return { ...result, outdatedReuse: false }
   }
