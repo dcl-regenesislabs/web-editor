@@ -1,8 +1,7 @@
 // The Blaster's rules, with no SDK and no I/O: where a shot lands, how often a
-// player may fire, who can shoot and be shot, what a hit does to Health &
-// Respawn's shared facts, and the score a kill earns. The server runs all of
-// them except aimDirection, the client's half. aimFrom is the server's only
-// check on the direction a client sends.
+// player may fire and the score a kill earns. Who can be hurt and by how much is
+// Health & Respawn's: blaster.ts asks its health.ts. aimDirection is the client's
+// half; aimFrom is the server's only check on the direction a client sends.
 
 export interface Vec3 {
   x: number
@@ -24,20 +23,6 @@ export const MAX_FIRE_RATE = 8
 // early after a late one (network jitter) still counts. The long-run rate stays
 // fireRate; two clicks inside half an interval are refused.
 export const SHOT_BUCKET = 1.5
-// Scene-local coordinates past this are no position inside any scene.
-export const MAX_COORD = 10000
-
-// The same fields the Leaderboard reads a row with (leaderboard/scripts/pure/board.ts).
-const PLAYER_FIELDS = ['player', 'p', 'address', 'wallet', 'name']
-const SCORE_FIELDS = ['score', 'points', 'pts', 'value', 'seconds', 'time', 'best']
-
-/** A position a client reported for itself, or null when it is not a usable point. */
-export function pointFrom(value: unknown): Vec3 | null {
-  if (!isRecord(value)) return null
-  const p = [value.x, value.y, value.z]
-  if (!p.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= MAX_COORD)) return null
-  return { x: value.x as number, y: value.y as number, z: value.z as number }
-}
 
 /** Unit vector from what a client sent, or null when it is not a direction. */
 export function aimFrom(value: unknown): Vec3 | null {
@@ -48,26 +33,37 @@ export function aimFrom(value: unknown): Vec3 | null {
 
 /**
  * The direction to send from the shooter's eyes so the shot lands on what the
- * centre reticle covers. The camera can sit behind, above or below the eyes
- * (third person, a Camera Rig), so its ray is cast against the other players'
- * bodies first and the eyes aim at the body it meets; with none in front of the
- * shooter, they aim at the camera ray's point `range` past the shooter.
+ * centre reticle covers, and how far along the camera ray the body it aims at
+ * is (null when it aims at no body). The camera can sit behind, above or below
+ * the eyes (third person, a Camera Rig), so its ray is cast against the bodies
+ * of the players who can be hit and the eyes aim at the nearest one in front of
+ * them; with none, they aim at the camera ray's point `range` past the shooter.
  */
-export function aimDirection(camera: Vec3, forward: Vec3, eye: Vec3, others: readonly Vec3[], range: number): Vec3 | null {
+export function aimDirection(
+  camera: Vec3, forward: Vec3, eye: Vec3, others: readonly Vec3[], range: number
+): { direction: Vec3; body: number | null } | null {
   const dir = unit(forward)
   if (dir === null) return null
-  // how far along the camera ray the shooter stands: bodies before that are behind them
   const ahead = Math.max(0, (eye.x - camera.x) * dir.x + (eye.y - camera.y) * dir.y + (eye.z - camera.z) * dir.z)
   const reach = ahead + clampRange(range)
   let at: Vec3 = { x: camera.x + dir.x * reach, y: camera.y + dir.y * reach, z: camera.z + dir.z * reach }
-  let nearest = reach
+  let body: number | null = null
   for (const feet of others) {
     const hit = bodyHit(camera, dir, feet)
-    if (hit === null || hit.t <= ahead || hit.t >= nearest) continue
-    nearest = hit.t
+    if (hit === null || (body !== null && hit.t >= body)) continue
+    // Behind the shooter is a body the camera ray meets before the eyes' depth AND
+    // that stands behind the eyes along the way the camera faces. Either alone is
+    // wrong: a camera high above meets a near target before the eyes' depth, and
+    // a camera facing the shooter faces away from a target between them.
+    const fromEye = { x: hit.axis.x - eye.x, y: hit.axis.y - eye.y, z: hit.axis.z - eye.z }
+    const facing = Math.hypot(dir.x, dir.z)
+    if (hit.t <= ahead && facing > 1e-3 && fromEye.x * dir.x + fromEye.z * dir.z <= 0) continue
+    if (Math.hypot(fromEye.x, fromEye.y, fromEye.z) > clampRange(range)) continue
+    body = hit.t
     at = hit.axis
   }
-  return unit({ x: at.x - eye.x, y: at.y - eye.y, z: at.z - eye.z })
+  const direction = unit({ x: at.x - eye.x, y: at.y - eye.y, z: at.z - eye.z })
+  return direction === null ? null : { direction, body }
 }
 
 export function clampRange(value: number): number {
@@ -138,53 +134,18 @@ export function spendShot(bucket: ShotBucket | undefined, now: number, fireRate:
   return { tokens: tokens - 1, at: now }
 }
 
-/** On Health & Respawn's roster with hit points left and not waiting to respawn. */
-export function isAlive(health: unknown, lives: unknown, player: string): boolean {
-  const points = isRecord(health) ? health[player] : undefined
-  if (typeof points !== 'number' || !Number.isFinite(points) || points <= 0) return false
-  const life = isRecord(lives) ? lives[player] : undefined
-  return !(isRecord(life) && life.dead === true)
-}
-
 /**
- * Whether a hit would take hit points right now: alive and past the protection
- * after a respawn. A player who is not is no body to stop the shot either.
+ * Leaderboard rows (`[{ player, score }]`, the shape the Leaderboard guide
+ * documents) with one more point for `player`. Other rows pass through as they are.
  */
-export function isHittable(health: unknown, lives: unknown, player: string, now: number): boolean {
-  if (!isAlive(health, lives, player)) return false
-  const life = isRecord(lives) ? lives[player] : undefined
-  return !(isRecord(life) && typeof life.protectedUntil === 'number' && now < life.protectedUntil)
-}
-
-/**
- * The health map after a hit, by Health & Respawn's damage() rules (its pure
- * afterDamage plus the dead and protected checks; a test holds the two
- * together). Null means nothing changed; `killed` says this hit took them to 0.
- */
-export function afterHit(
-  health: unknown, lives: unknown, victim: string, amount: number, now: number
-): { health: Record<string, number>; killed: boolean } | null {
-  if (!isRecord(health) || !isHittable(health, lives, victim, now)) return null
-  const hurt = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0
-  if (hurt === 0) return null
-  const next: Record<string, number> = {}
-  for (const [player, points] of Object.entries(health)) {
-    if (typeof points === 'number' && Number.isFinite(points)) next[player] = Math.max(0, Math.floor(points))
-  }
-  next[victim] = Math.max(0, next[victim] - hurt)
-  return { health: next, killed: next[victim] === 0 }
-}
-
-/** Leaderboard rows with one more point for `player`, whichever field names the rows use. */
 export function addKill(rows: unknown, player: string): Record<string, unknown>[] {
   const list = Array.isArray(rows) ? rows.filter(isRecord) : []
   let found = false
   const next = list.map((row) => {
-    if (found || !PLAYER_FIELDS.some((field) => row[field] === player)) return row
+    if (found || row.player !== player) return row
     found = true
-    const field = SCORE_FIELDS.find((name) => typeof row[name] === 'number' && Number.isFinite(row[name])) ?? 'score'
-    const score = typeof row[field] === 'number' ? (row[field] as number) : 0
-    return { ...row, [field]: score + 1 }
+    const score = typeof row.score === 'number' && Number.isFinite(row.score) ? row.score : 0
+    return { ...row, score: score + 1 }
   })
   return found ? next : [...next, { player, score: 1 }]
 }

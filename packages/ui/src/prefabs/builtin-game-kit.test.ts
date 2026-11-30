@@ -38,7 +38,7 @@ import {
   deadPlayers
 } from '../../../desktop/prefabs/health-respawn/scripts/pure/health'
 import { clampHold, toastText } from '../../../desktop/prefabs/announcer/scripts/pure/toast'
-import { addKill, afterHit, aimDirection, firstHit, isAlive, isHittable, pointFrom, spendShot, type ShotBucket } from '../../../desktop/prefabs/blaster/scripts/pure/blaster'
+import { addKill, aimDirection, firstHit, spendShot, type ShotBucket } from '../../../desktop/prefabs/blaster/scripts/pure/blaster'
 
 function data(folder: string): PrefabData {
   return parsePrefabData(read(`${folder}/data.json`), folder, 'fallback')
@@ -409,13 +409,22 @@ describe('the blaster', () => {
     expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/blaster.ts`)
   })
 
-  it('exposes damage, fire rate, range and the board it scores on', () => {
+  it('exposes exactly damage, fire rate and range', () => {
     const { params, error } = getScriptParams(read(`${FOLDER}/scripts/blaster.ts`))
     expect(error).toBeUndefined()
-    expect(Object.keys(params)).toEqual(['damage', 'fireRate', 'range', 'boardKey'])
+    expect(Object.keys(params)).toEqual(['damage', 'fireRate', 'range'])
     expect([params.damage.value, params.fireRate.value, params.range.value]).toEqual([25, 4, 40])
-    const board = getScriptParams(read('leaderboard/scripts/leaderboard.ts')).params
-    expect(params.boardKey.value).toBe(board.boardKey.value)
+  })
+
+  // The hit points are Health & Respawn's: the Blaster calls its damage() and
+  // keeps no copy of its rules, and trusts the client for nothing but the aim.
+  it('hurts through Health & Respawn damage() and takes positions only from the server', () => {
+    const source = read(`${FOLDER}/scripts/blaster.ts`)
+    expect(source).toContain("from '~prefab/health-respawn/scripts/health'")
+    expect(source).toMatch(/\bdamage\(victim, this\.damage\)/)
+    expect(source).toContain('game.positionOf(shooter)')
+    expect(source).not.toMatch(/onRequest<[^>]*>\((?!SHOT)/)
+    expect(source.match(/game\.onRequest/g)).toHaveLength(1)
   })
 
   it('hits only the nearest player in front of the shooter', () => {
@@ -466,18 +475,6 @@ describe('the blaster', () => {
     expect(taken).toBeGreaterThanOrEqual(7)
   })
 
-  // A shot past a body that cannot be hurt reaches the living player behind it.
-  it('lets dead and just-respawned players neither stop a shot nor fire one', () => {
-    const health = { me: 100, dead: 0, fresh: 100, live: 100 }
-    const lives = { dead: { dead: true, protectedUntil: 0 }, fresh: { dead: false, protectedUntil: 500 } }
-    expect(isHittable(health, lives, 'dead', 400)).toBe(false)
-    expect(isHittable(health, lives, 'fresh', 400)).toBe(false)
-    expect(isHittable(health, lives, 'fresh', 600)).toBe(true)
-    expect(isAlive(health, lives, 'fresh')).toBe(true)
-    expect(isAlive(health, { me: { dead: true, protectedUntil: 0 } }, 'me')).toBe(false)
-    expect(isAlive(health, lives, 'stranger')).toBe(false)
-  })
-
   // The reticle is the camera's: from behind the avatar, from above or below
   // the target, the shot must still leave the eyes toward what the reticle covers.
   const towards = (from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }) =>
@@ -487,10 +484,10 @@ describe('the blaster', () => {
     const target = { player: 'them', feet: { x: 0, y: 0, z: 8 } }
     const camera = { x: 0, y: 3, z: -4 }
     const behind = aimDirection(camera, towards(camera, { x: 0, y: 1, z: 8 }), eyes, [target.feet], 40)
-    expect(firstHit(eyes, behind ?? north, 40, [target], 'me')).toBe('them')
+    expect(firstHit(eyes, behind?.direction ?? north, 40, [target], 'me')).toBe('them')
     const top = { x: 0, y: 20, z: 0 }
     const above = aimDirection(top, towards(top, { x: 0, y: 1, z: 8 }), eyes, [target.feet], 40)
-    expect(firstHit(eyes, above ?? north, 40, [target], 'me')).toBe('them')
+    expect(firstHit(eyes, above?.direction ?? north, 40, [target], 'me')).toBe('them')
   })
 
   it('hits a player below a ledge and one standing higher up', () => {
@@ -498,59 +495,31 @@ describe('the blaster', () => {
     const below = { player: 'below', feet: { x: 0, y: 0, z: 20 } }
     const camera = { x: 0, y: 13, z: -4 }
     const down = aimDirection(camera, towards(camera, { x: 0, y: 1, z: 20 }), ledgeEyes, [below.feet], 40)
-    expect(firstHit(ledgeEyes, down ?? north, 40, [below], 'me')).toBe('below')
+    expect(firstHit(ledgeEyes, down?.direction ?? north, 40, [below], 'me')).toBe('below')
     const raised = { player: 'raised', feet: { x: 0, y: 3, z: 6 } }
     const low = { x: 0, y: 3, z: -4 }
     const up = aimDirection(low, towards(low, { x: 0, y: 4, z: 6 }), eyes, [raised.feet], 40)
-    expect(firstHit(eyes, up ?? north, 40, [raised], 'me')).toBe('raised')
+    expect(firstHit(eyes, up?.direction ?? north, 40, [raised], 'me')).toBe('raised')
+  })
+
+  // A Camera Rig high above: the shooter is not on the camera ray, so a body is
+  // judged by where it stands from the eyes, not by how far down the ray it is.
+  it('hits a player near the shooter under a top-down camera', () => {
+    const target = { player: 'near', feet: { x: -0.8, y: 0, z: 1.2 } }
+    const top = { x: -4, y: 10, z: -1 }
+    const aim = aimDirection(top, towards(top, { x: -0.8, y: 1.7, z: 1.2 }), eyes, [target.feet], 40)
+    expect(aim?.body).not.toBeNull()
+    expect(firstHit(eyes, aim?.direction ?? north, 40, [target], 'me')).toBe('near')
   })
 
   it('never aims backwards or at a player between the camera and the shooter', () => {
     const camera = { x: 0, y: 3, z: -4 }
     const steep = aimDirection(camera, { x: 0, y: -1, z: 0.2 }, eyes, [], 40)
-    expect(steep?.z).toBeGreaterThan(0)
+    expect(steep?.direction.z).toBeGreaterThan(0)
     const between = { x: 0, y: 0, z: -2 }
     const target = { player: 'them', feet: { x: 0, y: 0, z: 8 } }
     const aim = aimDirection(camera, towards(camera, { x: 0, y: 1, z: 8 }), eyes, [between, target.feet], 40)
-    expect(firstHit(eyes, aim ?? north, 40, [target], 'me')).toBe('them')
-  })
-
-  // Health & Respawn's damage() is not imported (a scene without it must build),
-  // so the Blaster's afterHit repeats its rules. The source is pinned: an edit to
-  // damage() fails here until afterHit is brought in line and this copy updated.
-  it('still mirrors the damage() it was written against', () => {
-    const source = read('health-respawn/scripts/health.ts')
-    const start = source.indexOf('export function damage(')
-    expect(source.slice(start, source.indexOf('\n}\n', start) + 2)).toBe([
-      'export function damage(player: Player, amount: number): void {',
-      '  const life = lifeOf(player)',
-      '  if (life?.dead || (life !== null && game.now() < life.protectedUntil)) return',
-      '  game.setState({ [HEALTH_KEY]: afterDamage(asHealthMap(game.state[HEALTH_KEY]), player, amount) })',
-      '}'
-    ].join('\n'))
-  })
-
-  it('hurts exactly as Health & Respawn damage() does, and says when the hit kills', () => {
-    const health = { a: 100, b: 20, c: 0 }
-    for (const victim of ['a', 'b']) {
-      expect(afterHit(health, {}, victim, 25, 0)?.health).toEqual(afterDamage(asHealthMap(health), victim, 25))
-    }
-    expect(afterHit({ a: 100 }, {}, 'a', 25, 0)).toEqual({ health: { a: 75 }, killed: false })
-    expect(afterHit({ a: 20 }, {}, 'a', 25, 0)).toEqual({ health: { a: 0 }, killed: true })
-    expect(afterHit(health, {}, 'c', 25, 0)).toBeNull()
-    expect(afterHit({}, {}, 'a', 25, 0)).toBeNull()
-    expect(afterHit(undefined, {}, 'a', 25, 0)).toBeNull()
-    expect(afterHit({ a: 100 }, { a: { dead: true, protectedUntil: 0 } }, 'a', 25, 0)).toBeNull()
-    expect(afterHit({ a: 100 }, { a: { dead: false, protectedUntil: 500 } }, 'a', 25, 400)).toBeNull()
-  })
-
-  // The fallback position a client reports for itself is data off the wire.
-  it('takes a reported position only when it is a usable point', () => {
-    expect(pointFrom({ x: 8, y: 0, z: 15 })).toEqual({ x: 8, y: 0, z: 15 })
-    expect(pointFrom({ x: 8, y: 0 })).toBeNull()
-    expect(pointFrom({ x: Number.NaN, y: 0, z: 1 })).toBeNull()
-    expect(pointFrom({ x: 1e9, y: 0, z: 1 })).toBeNull()
-    expect(pointFrom('8,0,15')).toBeNull()
+    expect(firstHit(eyes, aim?.direction ?? north, 40, [target], 'me')).toBe('them')
   })
 
   it('adds 1 to the shooter’s score for a kill', () => {
@@ -559,6 +528,7 @@ describe('the blaster', () => {
       { player: 'b', score: 3 },
       { player: 'a', score: 2 }
     ])
-    expect(addKill([{ p: 'a', pts: 4 }], 'a')).toEqual([{ p: 'a', pts: 5 }])
+    // only the documented { player, score } row counts, so a time board's fields are never bumped
+    expect(addKill([{ p: 'a', seconds: 40 }], 'a')).toEqual([{ p: 'a', seconds: 40 }, { player: 'a', score: 1 }])
   })
 })

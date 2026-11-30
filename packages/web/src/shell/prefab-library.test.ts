@@ -73,6 +73,30 @@ describe('the built-in prefabs on the web', () => {
     expect(await store.paths(id)).toEqual(['scene.json'])
   })
 
+  // The Blaster calls Health & Respawn's damage() through `~prefab/`. A scene with
+  // only the Blaster must still build, so placing it brings that folder along, and
+  // the import lands on whichever copy the project holds.
+  it('places the built-in another built-in imports, and points the import at its copy', async () => {
+    const { store, id, project } = await openProject()
+    expect(await library.copyIn('builtin:blaster', project)).toEqual({ folder: 'custom/blaster', name: 'Blaster', reused: false })
+    const paths = await store.paths(id)
+    expect(paths).toEqual(expect.arrayContaining(['custom/health_respawn/scripts/health.ts', 'custom/blaster/scripts/blaster.ts']))
+    const script = new TextDecoder().decode(await store.read(id, 'custom/blaster/scripts/blaster.ts'))
+    expect(script).toContain("from '../../../custom/health_respawn/scripts/health'")
+    expect(script).not.toContain('~prefab/')
+    expect(await library.copyIn('builtin:health-respawn', project)).toEqual({ folder: 'custom/health_respawn', name: 'Health & Respawn', reused: true })
+  })
+
+  it('points the import at the copy already in the project, wherever it landed', async () => {
+    const { store, id, project } = await openProject()
+    await project.write('custom/health_respawn/data.json', text('{"id":"someone-else"}'))
+    await library.copyIn('builtin:health-respawn', project)
+    await library.copyIn('builtin:blaster', project)
+    const script = new TextDecoder().decode(await store.read(id, 'custom/blaster/scripts/blaster.ts'))
+    expect(script).toContain("from '../../../custom/health_respawn_2/scripts/health'")
+    expect((await store.paths(id)).filter((p) => p.endsWith('/scripts/health.ts'))).toEqual(['custom/health_respawn_2/scripts/health.ts'])
+  })
+
   it('updates a copy in place: keeps what the creator added, drops what the last master shipped', async () => {
     const { store, id, project } = await openProject()
     const { folder } = (await library.copyIn('builtin:trigger-zone', project)) ?? { folder: '' }

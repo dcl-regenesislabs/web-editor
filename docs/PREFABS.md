@@ -867,26 +867,18 @@ project copy filed to the library cannot vanish with it.
   store of its own. Params: `title`, `boardKey`, `sort`, `rows`.
 - **blaster** ("Blaster") — left click shoots other players. The client sends
   `blaster.shot` with only a direction: the camera ray (the centre reticle) is
-  cast against the other players' bodies and the eyes aim at the one it meets,
-  so third-person and Camera Rig views hit what they cover at any height; with
-  the pointer locked, a left click on an object that listens for one is that
-  object's, not a shot. The server takes the shooter's eyes from
-  `game.positionOf` plus eye height, refuses dead shooters, holds each shooter
-  to `fireRate` with a bucket of 1.5 shots (jitter on the wire is not a refusal),
-  and hits the
-  nearest other living, unprotected player within `range` — players only, no
-  world geometry. It takes `damage` hit points by writing Health & Respawn's
-  `game.state.health` under the same rules as its `damage()` (a static import of
-  `health.ts` would break the scene build wherever Health & Respawn is not
-  placed; `builtin-game-kit.test.ts` holds the two to the same answers and pins
-  the `damage()` source, so editing it fails until the Blaster follows), and a
-  hit that takes a player to 0 adds 1 to the shooter's row under
-  `game.state[boardKey]`, matching rows by the Leaderboard's field names.
-  Where `game.positionOf` is null for a player (the editor's local Play server
-  sees no avatars), the server falls back to the feet that client reports for
-  itself on `blaster.at`, unverified, as the game module's area checks do.
-  Without Health & Respawn it reports one problem. Params: `damage`,
-  `fireRate`, `range`, `boardKey`.
+  cast against the bodies of the players who can be hurt and the eyes aim at
+  the one it meets, so third-person and Camera Rig views hit what they cover; a
+  left click within reach of an object that listens for one is that object's,
+  not a shot. The server takes the shooter's eyes from `game.positionOf` plus
+  eye height, refuses dead shooters, holds each shooter to `fireRate` with a
+  bucket of 1.5 shots (jitter on the wire is not a refusal), and calls Health &
+  Respawn's `damage()` on the nearest other player within `range` it would hurt
+  — players only, no world geometry. It imports that API as
+  `~prefab/health-respawn/scripts/health` (see "Calling another built-in"
+  above). A hit that takes a player to 0 adds 1 to the shooter's
+  `{ player, score }` row in `game.state.leaderboard`. Without a placed Health &
+  Respawn it reports one problem. Params: `damage`, `fireRate`, `range`.
 - **spawner** ("Spawner") — makes copies of a prefab appear while the game runs:
   on a click, when a player walks into a zone, on a timer, at scene load, or
   when another script asks. **A spot's id is its entity Name**, the same handle
