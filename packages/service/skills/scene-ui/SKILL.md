@@ -187,7 +187,10 @@ import { mountCompactHud } from './runtime/hudKit'
 mountCompactHud(() => ({ timer: secondsLeft(), objective: 'Deliver the soup', score: myScore(), status: holding() }))
 ```
 
-A shop window: full interactable area on a phone, centred and at most 960 wide on desktop, closed by a tap
+A message, rules card, dialog or choice of up to three buttons is not code: place the built-in Window prefab
+(`placePrefab` slug `"window"`, its title, text and buttons as params; its guide is the API) and react to a press
+with `onWindowButton` from `./runtime/screenWindow`. Write a window only for what it cannot show, like this
+shop: full interactable area on a phone, centred and at most 960 wide on desktop, closed by a tap
 on the dimmed screen or its close button:
 
 ```tsx

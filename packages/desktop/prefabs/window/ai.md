@@ -1,0 +1,77 @@
+---
+prefab: window
+claims-globals: __dclScreenWindows_v1
+---
+
+# Window — AI guide
+
+A window on the player's screen: a title, a short text, an optional image and
+up to three buttons. It takes the scene's UI Theme colors when one is placed, so
+it matches the rest of the scene's UI, and Decentraland's own look (the Explorer
+HUD's colors) otherwise. Each player opens and closes their own; nothing goes through a server.
+
+The project copy is normally custom/window/ — check what is on disk, a second
+copy is custom/window_2/.
+
+## When to use
+
+Any message, dialog or menu a player reads and answers: a welcome, the rules of
+a game, "You found the key", an NPC line, a shop or quest offer, a results or
+"Play again?" screen. Place ONE Window per message and give each its own Name.
+Prefer this over writing React-ECS UI: the size, colors, phone layout and
+cursor handling are already right, and every window in the scene looks the same.
+
+## API
+
+Params (set them in the placePrefab request):
+
+- `title`, `text`: what it says. Type `\n` in `text` to start a new line. Keep
+  text short (a few lines); use the scene's language.
+- `image`: an image path in the scene, shown above the text; empty for none.
+- `size`: "small", "medium" (default) or "large".
+- `opens`: "when the scene starts" (default), "when a player enters a zone"
+  (set `zone` to a Trigger Zone's Name) or "from a script".
+- `zone`: the Trigger Zone; `closeOnLeave` (default true) closes it when the
+  player walks out.
+- `showClose`: the X in the corner, and a tap outside, close it (default true).
+- `buttons`: up to three `{ label, does, window }`; the last is the main one.
+  `does` is "close", "open window" (opens the Window named in `window`, closing
+  this one) or "stay open". Every press also tells scripts.
+
+Script API: `src/scripts/runtime/screenWindow.tsx`, imported as
+`./runtime/screenWindow`. Read the module header in that file (openWindow,
+closeWindow, isWindowOpen, onWindowButton). Never restate it from memory.
+Windows are client-side: call them outside `if (isServer())`.
+
+## Do / Don't
+
+- DO chain steps with `does: "open window"` (rules → "Next" → controls) before
+  reaching for a script.
+- DO react to a choice with `onWindowButton(name, fn)` and the button's label
+  or index; send anything the server must decide as a game request from there.
+- DON'T draw your own dialog, popup or modal UI for a message this covers.
+- DON'T put more than about six lines of text in one window; split it.
+
+## Example
+
+"Show the rules when a player reaches the start line, and start the race when
+they press Ready": place a Window named "Race Rules" (`opens` "when a player
+enters a zone", `zone` "Start Line", `title` "Race", `text` "Reach the flag
+first.\nPress Ready when you are set.", `buttons` [{ label "Not yet", does
+"close" }, { label "Ready", does "close" }]). Then src/scripts/RaceStart.ts:
+
+```ts
+import { Entity } from '@dcl/sdk/ecs'
+import { isServer } from '@dcl/sdk/network'
+import { onWindowButton } from './runtime/screenWindow'
+
+export class RaceStart {
+  constructor(public src: string, public entity: Entity) {}
+  start(): void {
+    if (isServer()) return
+    onWindowButton('Race Rules', (event) => {
+      if (event.label === 'Ready') console.log('ready to race')
+    })
+  }
+}
+```

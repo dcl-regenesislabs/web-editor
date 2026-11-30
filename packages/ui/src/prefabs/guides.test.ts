@@ -150,6 +150,7 @@ describe('per-prefab AI guides', () => {
       'spawner',
       'trigger-zone',
       'ui-theme',
+      'window',
       'work-station'
     ])
   })
