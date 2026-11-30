@@ -1,0 +1,27 @@
+{
+  "id": "07ad9143-ec90-4d44-a26c-ae66542b495c",
+  "name": "Blaster",
+  "description": "Left click shoots other players from the centre of the screen. Works with: Health & Respawn, Leaderboard.",
+  "category": "custom",
+  "group": "Multiplayer Server",
+  "tags": [
+    "shooter",
+    "fps",
+    "hitscan",
+    "player",
+    "damage",
+    "multiplayer",
+    "server"
+  ],
+  "requiresSdk": "auth-server",
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: left click fires at other players, the Multiplayer Server decides the hit and takes Health & Respawn hit points, and each kill adds 1 to the shooter's Leaderboard score."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

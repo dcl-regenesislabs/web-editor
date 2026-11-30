@@ -11,6 +11,10 @@
     "version": "1.2.0",
     "digest": "c6a0de6d1f7202514a74de93cc891b34c554d6f37d4241659b75329e09e385d3"
   },
+  "blaster": {
+    "version": "1.0.0",
+    "digest": "beadff9ca8a48f929b594affd7a0ad8bd6da629b4c71f603dff206142bab5df6"
+  },
   "camera-rig": {
     "version": "1.0.1",
     "digest": "1db3b2d0aa5a42d57974ab7d26d83919014bc26da312664a42f54a7e810ae294"

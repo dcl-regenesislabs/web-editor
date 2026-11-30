@@ -1,5 +1,5 @@
-// Guards the four kit prefabs built on the `game` module: Game Flow, Health &
-// Respawn, Announcer and the rewritten Leaderboard. builtin.test.ts runs the
+// Guards the kit prefabs built on the `game` module: Game Flow, Health &
+// Respawn, Announcer, the rewritten Leaderboard and the Blaster. builtin.test.ts runs the
 // generic folder sweeps and builtin-kit.test.ts owns the shelved pre-game family
 // (Round Loop, Wave Director, Level Slots, Player Rig) plus the shared kit facts;
 // what lives here is each piece's own contract — the params the guide and the
@@ -38,6 +38,7 @@ import {
   deadPlayers
 } from '../../../desktop/prefabs/health-respawn/scripts/pure/health'
 import { clampHold, toastText } from '../../../desktop/prefabs/announcer/scripts/pure/toast'
+import { addKill, afterHit, firstHit, mayFire } from '../../../desktop/prefabs/blaster/scripts/pure/blaster'
 
 function data(folder: string): PrefabData {
   return parsePrefabData(read(`${folder}/data.json`), folder, 'fallback')
@@ -391,5 +392,72 @@ describe('the leaderboard', () => {
     const text = composite(FOLDER).components.find((component) => component.name === 'core::TextShape')
     const json = text?.data['513']?.json
     expect(isRecord(json) && String(json.text)).toContain('No scores yet — be the first!')
+  })
+})
+
+describe('the blaster', () => {
+  const FOLDER = 'blaster'
+  const eyes = { x: 0, y: 1.6, z: 0 }
+  const north = { x: 0, y: 0, z: 1 }
+
+  it('is one invisible entity carrying only its script', () => {
+    expect(prefabLayout(composite(FOLDER)).entities.map((entity) => entity.localId)).toEqual(['0'])
+    expect(composite(FOLDER).components.map((component) => component.name)).toEqual([
+      'core-schema::Name',
+      SCRIPT_COMPONENT
+    ])
+    expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/blaster.ts`)
+  })
+
+  it('exposes damage, fire rate and range with the documented defaults', () => {
+    const { params, error } = getScriptParams(read(`${FOLDER}/scripts/blaster.ts`))
+    expect(error).toBeUndefined()
+    expect(Object.keys(params)).toEqual(['damage', 'fireRate', 'range'])
+    expect([params.damage.value, params.fireRate.value, params.range.value]).toEqual([25, 4, 40])
+  })
+
+  it('hits only the nearest player in front of the shooter', () => {
+    const targets = [
+      { player: 'far', feet: { x: 0, y: 0, z: 20 } },
+      { player: 'near', feet: { x: 0.2, y: 0, z: 8 } },
+      { player: 'behind', feet: { x: 0, y: 0, z: -3 } },
+      { player: 'aside', feet: { x: 5, y: 0, z: 4 } },
+      { player: 'me', feet: { x: 0, y: 0, z: 0 } }
+    ]
+    expect(firstHit(eyes, north, 40, targets, 'me')).toBe('near')
+    expect(firstHit(eyes, north, 40, targets.filter((t) => t.player !== 'near'), 'me')).toBe('far')
+    expect(firstHit(eyes, { x: 0, y: 0, z: -1 }, 40, targets.slice(2, 3), 'me')).toBe('behind')
+    expect(firstHit(eyes, north, 40, targets.slice(2), 'me')).toBeNull()
+  })
+
+  it('misses beyond range', () => {
+    const targets = [{ player: 'far', feet: { x: 0, y: 0, z: 20 } }]
+    expect(firstHit(eyes, north, 40, targets, 'me')).toBe('far')
+    expect(firstHit(eyes, north, 15, targets, 'me')).toBeNull()
+  })
+
+  it('refuses a shot sooner than the fire rate allows', () => {
+    expect(mayFire(undefined, 1000, 4)).toBe(true)
+    expect(mayFire(1000, 1100, 4)).toBe(false)
+    expect(mayFire(1000, 1250, 4)).toBe(true)
+    expect(mayFire(1000, 1500, 1)).toBe(false)
+  })
+
+  it('hurts like Health & Respawn damage() and says when the hit kills', () => {
+    expect(afterHit({ a: 100, b: 50 }, {}, 'a', 25, 0)).toEqual({ health: { a: 75, b: 50 }, killed: false })
+    expect(afterHit({ a: 20 }, {}, 'a', 25, 0)).toEqual({ health: { a: 0 }, killed: true })
+    expect(afterHit({ a: 0 }, {}, 'a', 25, 0)).toBeNull()
+    expect(afterHit({}, {}, 'a', 25, 0)).toBeNull()
+    expect(afterHit(undefined, {}, 'a', 25, 0)).toBeNull()
+    expect(afterHit({ a: 100 }, { a: { dead: true, protectedUntil: 0 } }, 'a', 25, 0)).toBeNull()
+    expect(afterHit({ a: 100 }, { a: { dead: false, protectedUntil: 500 } }, 'a', 25, 400)).toBeNull()
+  })
+
+  it('adds 1 to the shooter’s score for a kill', () => {
+    expect(addKill(undefined, 'a')).toEqual([{ player: 'a', score: 1 }])
+    expect(addKill([{ player: 'b', score: 3 }, { player: 'a', score: 1 }], 'a')).toEqual([
+      { player: 'b', score: 3 },
+      { player: 'a', score: 2 }
+    ])
   })
 })

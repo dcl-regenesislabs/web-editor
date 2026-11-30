@@ -140,6 +140,7 @@ describe('per-prefab AI guides', () => {
   it('guides the prefabs that expose an API, and no others', () => {
     expect(guidedFolders).toEqual([
       'announcer',
+      'blaster',
       'camera-rig',
       'game-flow',
       'health-respawn',

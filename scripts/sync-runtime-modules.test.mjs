@@ -165,6 +165,7 @@ describe('the built-in prefabs', () => {
     const users = used.filter(([, modules]) => !modules.includes('seat.ts')).map(([folder]) => folder)
     expect(users).toEqual([
       'announcer',
+      'blaster',
       'camera-rig',
       'game-flow',
       'health-respawn',
