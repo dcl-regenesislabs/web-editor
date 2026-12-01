@@ -62,4 +62,16 @@ describe('running a fresh build', () => {
     expect(result).toMatchObject({ reloaded: false, reason: expect.stringContaining('Stop the playtest') })
     expect(cmd.reload).not.toHaveBeenCalled()
   })
+
+  it('stops Play when it can, then loads the build', async () => {
+    state.frozen = false
+    const stopPlay = vi.fn(async () => {
+      state.frozen = true
+    })
+    const run = runFreshBuild(stopPlay)
+    await vi.advanceTimersByTimeAsync(20_000)
+    await expect(run).resolves.toMatchObject({ reloaded: true, stoppedPlay: true })
+    expect(stopPlay).toHaveBeenCalledTimes(1)
+    expect(cmd.reload).toHaveBeenCalled()
+  })
 })

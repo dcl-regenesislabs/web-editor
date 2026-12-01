@@ -26,6 +26,8 @@ export interface BuildRun {
   // what the running scene's console flagged: the fresh instance's, or the current one's when nothing changed
   errors: string[]
   serverErrors: string[]
+  // the scene was playing and was returned to edit mode to load the build
+  stoppedPlay?: true
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -62,12 +64,19 @@ async function pauseFresh(): Promise<boolean> {
   return false
 }
 
-export async function runFreshBuild(): Promise<BuildRun> {
+/** `stopPlay` returns a playing scene to edit mode, as the assistant's playtest stop does: its playtest and mobile
+ *  check leave the scene playing, and a build asked for then is asked for to be run. */
+export async function runFreshBuild(stopPlay?: () => Promise<void>): Promise<BuildRun> {
   const hash = state.scene?.hash
   const serverLogs = hostV1()?.previewServerLogs
   const serverSince = serverLogs === undefined ? 0 : (serverLogs(0).at(-1)?.seq ?? 0)
   let reloaded = false
   let reason: string | undefined
+  let stoppedPlay = false
+  if (hash !== undefined && sceneNeedsReload() && !state.frozen && stopPlay !== undefined) {
+    await stopPlay().catch((e: unknown) => log.warn('could not stop Play before running the build', e))
+    stoppedPlay = state.frozen
+  }
   if (hash !== undefined && sceneNeedsReload() && !state.frozen) {
     reason = 'The scene is playing, so the new build was not loaded. Stop the playtest, then build again.'
   } else if (hash !== undefined && sceneNeedsReload()) {
@@ -93,5 +102,5 @@ export async function runFreshBuild(): Promise<BuildRun> {
   if (serverLogs !== undefined) await sleep(SERVER_SETTLE_MS)
   const errors = errorLines(await cmd.sceneLogs(300).catch(() => ''))
   const serverErrors = serverLogs === undefined ? [] : serverLogs(serverSince).filter(isServerError).map((line) => line.msg)
-  return { reloaded, ...(reason === undefined ? {} : { reason }), errors: errors.slice(0, 20), serverErrors: serverErrors.slice(0, 20) }
+  return { reloaded, ...(reason === undefined ? {} : { reason }), errors: errors.slice(0, 20), serverErrors: serverErrors.slice(0, 20), ...(stoppedPlay ? { stoppedPlay } : {}) }
 }
