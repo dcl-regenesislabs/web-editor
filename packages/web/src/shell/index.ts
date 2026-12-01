@@ -37,7 +37,7 @@ import { runFreshBuild, saveBeforeBuild } from '@ui/actions/verify-build'
 import { flushPendingSave } from '@ui/core/autosave'
 import { ensureScriptRuntime } from '@ui/prefabs/generate'
 import { updateSpawnPoints } from '@ui/spawn-points'
-import { leavePhone, playtest } from '@ui/ai/playtest'
+import { leavePhone, playtest, stopPlay } from '@ui/ai/playtest'
 import { uiLayout } from '@ui/ai/ui-layout'
 import { externalDependencies } from '../archive/dependencies'
 import { createPublisher } from '../publish/publish'
@@ -227,7 +227,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         fileWrites: () => fileWrites,
         vendorRuntime: ensureScriptRuntime,
         compile: () => previews.build(open.id, new Map(open.files)),
-        run: runFreshBuild,
+        run: () => runFreshBuild(stopPlay),
         mobilePreview: phone.status
       })
     }

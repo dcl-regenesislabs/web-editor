@@ -44,6 +44,13 @@ describe('layoutIssues', () => {
     ])).toEqual(['L3', 'L4', 'L4'])
   })
 
+  it('reads text size in the canvas units react-ecs wrote it in, so the smallest allowed size passes on a narrower canvas', () => {
+    const laptop: Canvas = { width: 1512, height: 680, interactable: { left: 412, top: 30, right: 102, bottom: 42 } }
+    const sizes = (fontSize: number) => layoutIssues('hud', laptop, [{ entity: 1, elementId: 'label', rect: [700, 300, 200, 30], text: 'ROUND 1', fontSize }], null)
+    expect(sizes(18)).toEqual([])
+    expect(sizes(17).map((issue) => issue.detail)).toEqual(['text size 18, under 20 (uiSizes(...).small)'])
+  })
+
   it('flags a pressable covered by a later pressable that is not its child', () => {
     expect(rules([
       { entity: 1, parent: 0, elementId: 'under', order: 1, rect: [700, 300, 100, 80], pointer: ['pointer_events'] },

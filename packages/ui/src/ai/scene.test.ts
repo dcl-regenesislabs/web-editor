@@ -11,7 +11,7 @@ import { soundBytes } from './library-bytes'
 import { createPrefabFrom } from '../actions/prefabs'
 import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
-import { uiAddEntity } from '../actions/entities'
+import { uiAddEntities, uiAddEntity } from '../actions/entities'
 
 const { setValue, deleteValue, status } = vi.hoisted(() => {
   const status = new Map<string, string>()
@@ -29,7 +29,7 @@ vi.mock('@scene/state', () => ({
 vi.mock('@scene/custom-components', () => ({ entityName: () => 'Box', NAME_COMPONENT: 'core::Name' }))
 vi.mock('../engine/cmd', () => ({ cmd: { componentSchema: () => Promise.reject(new Error('no engine')) } }))
 vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true }))
-vi.mock('../actions/entities', () => ({ uiAddEntity: vi.fn() }))
+vi.mock('../actions/entities', () => ({ uiAddEntity: vi.fn(), uiAddEntities: vi.fn() }))
 vi.mock('../actions/components', () => ({ uiSetComponentValue: setValue, uiDeleteComponent: deleteValue }))
 vi.mock('../assets', () => ({ importCatalogFile: vi.fn(), loadModelCatalog: vi.fn(async () => []), modelById: vi.fn(() => undefined), ensureContentMapped: vi.fn(async () => true) }))
 vi.mock('../engine/datalayer', async (real) => ({ ...(await real<object>()), dataLayerListFiles: vi.fn(), dataLayerReadFileBytes: vi.fn(async () => new Uint8Array(0)), dataLayerSaveFileBytes: vi.fn() }))
@@ -210,6 +210,67 @@ describe('assistant scene requests', () => {
     // an instance placed into the game still moves to "When spawned"
     expect(uiSetSpawnedOnly).toHaveBeenLastCalledWith('513', true)
     delete state.snapshot['513']
+  })
+})
+
+describe('a batch that creates a run of placed entities', () => {
+  const box = (name: string, x: number, extra: Record<string, unknown> = {}) => ({
+    type: 'createEntity', name, components: { Transform: { position: { x, y: 0.5, z: 4 }, scale: { x: 2, y: 1, z: 1 } }, MeshRenderer: { mesh: { box: {} } }, ...extra }
+  })
+
+  it('creates them in one pass with whole Transforms, and sends the one that failed the single way', async () => {
+    vi.mocked(uiAddEntities).mockReset().mockImplementation(async (specs) => specs.map((spec, i) => {
+      if (spec.name === 'Lost') return null
+      const id = String(900 + i)
+      // the engine dropped this one's Material
+      state.snapshot[id] = Object.fromEntries(Object.entries(spec.components).filter(([name]) => !(spec.name === 'Stove' && name === 'Material')))
+      return id
+    }))
+    vi.mocked(uiAddEntity).mockReset().mockImplementation(async () => {
+      state.snapshot['950'] = { Transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 1, y: 1, z: 1 }, parent: 0 } }
+      state.activeEntity = '950'
+    })
+    const result = await browserSceneRequest({ type: 'batch', requests: [
+      box('Counter', 2), box('Stove', 4, { Material: { material: { pbr: { roughness: 1 } } } }), box('Lost', 6), { type: 'outline' }
+    ] }, new AbortController().signal) as { ok: number; failed: unknown[]; results: Array<{ ok: boolean; result?: { id: string; failed?: string[] } }> }
+
+    expect(uiAddEntities).toHaveBeenCalledTimes(1)
+    const specs = vi.mocked(uiAddEntities).mock.calls[0][0]
+    expect(specs.map((spec) => spec.name)).toEqual(['Counter', 'Stove', 'Lost'])
+    expect(specs[0].components.Transform).toEqual({ position: { x: 2, y: 0.5, z: 4 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 2, y: 1, z: 1 }, parent: 0 })
+    expect(uiAddEntity).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(result)).toContain('Material: The editor could not apply that component.')
+    expect(JSON.stringify(result)).toContain('"950"')
+  })
+
+  it('leaves an entity with a parent, or with no position, to the single way', async () => {
+    vi.mocked(uiAddEntities).mockReset()
+    vi.mocked(uiAddEntity).mockReset().mockImplementation(async () => {
+      const id = String(960 + vi.mocked(uiAddEntity).mock.calls.length)
+      state.snapshot[id] = { Transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 1, y: 1, z: 1 }, parent: 0 } }
+      state.activeEntity = id
+    })
+    await browserSceneRequest({ type: 'batch', requests: [
+      { ...box('Lid', 2), parent: '512' }, { type: 'createEntity', name: 'Loose' }, box('Alone', 3)
+    ] }, new AbortController().signal)
+
+    expect(uiAddEntities).not.toHaveBeenCalled()
+    expect(uiAddEntity).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('a batch that adds several sounds', () => {
+  it('starts them together and answers in the order asked', async () => {
+    vi.mocked(dataLayerListFiles).mockResolvedValue([])
+    const waiting: Array<() => void> = []
+    vi.mocked(soundBytes).mockReset().mockImplementation(() => new Promise((resolve) => {
+      waiting.push(() => resolve(new Uint8Array(1)))
+    }))
+    const answer = browserSceneRequest({ type: 'batch', requests: [{ type: 'addSound', name: 'coin' }, { type: 'addSound', name: 'win' }, { type: 'addSound', name: 'jump' }] }, new AbortController().signal)
+    await vi.waitFor(() => expect(waiting).toHaveLength(3))
+    for (const release of waiting.reverse()) release()
+
+    expect(JSON.stringify(await answer)).toMatch(/coin.*win.*jump/)
   })
 })
 
