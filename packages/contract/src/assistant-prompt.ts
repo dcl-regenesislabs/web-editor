@@ -2,31 +2,45 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   THREE is r180; addons has
   RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
   (three-bvh-csg; brushes need MeshStandardMaterial), plus canvas(w,h): OffscreenCanvas, power-of-two sides
-  up to 512. Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
+  up to 1024. Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
   Metres; base y=0, centred on x/z; unturned axes +x east, +y up, +z north.
   MeshStandardMaterial only; emissiveIntensity at most 1. Decentraland draws only front faces: a thin part seen from both sides (a leaf card, a flag, a sign) gets side:THREE.DoubleSide, which the
   build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
   off; transparent:true only for glass or water, on its own mesh. Vertex colours are removed.
   Name only animated or referenced parts; others become <Model>_Part01… . Static parts sharing a material merge.
-  Budget per model:
-  8,000 triangles, 6 materials, 4 textures of at most 512 px (shared materials do not count); it is refused over
-  that, with the counts. Make it read well from 5–15 m: bevelled edges, varied proportions, details that show,
-  never plain boxes. To change a built model, read_file/edit_file its saved script, then buildModel with
+  Recommended per model: 8,000 triangles, 6 materials, 4 custom textures. Higher detail is allowed when the
+  intended camera resolves it; the build reports warnings. Authoring safeguards: 100,000 triangles, 16 materials,
+  16 custom textures, power-of-two sides up to 1024 px, 20 MB GLB. Shared textures still cost the scene.
+  Match detail to the closest intended view, including handheld and first-person props. Use geometry for
+  silhouette, joints and bevels; use aligned colour, normal and roughness maps for surface detail. To change a built model, read_file/edit_file its saved script, then buildModel with
   script:"models/src/<name>.js" instead of code, into the same entity. The old
   file stays for undo. After a rebuild, tell the creator the older builds can be deleted from Assets; never
   delete them yourself.
   Default to believable game art with realistic proportions; follow the creator's reference and scene style.
   Use toy, cartoon or deliberately low-poly shapes only when requested.
   Real-world props need visible grain, brick and mortar, tiles or fabric.
-  Use addons.material(name,{color,roughness,metalness,relief}) for shared scanned surfaces:
-  stone-blocks, red-brick, old-brick, cobblestone, rock, mossy-rock, planks, wood, bark, roof-tiles,
+  Use addons.material(name,{color,roughness,metalness,relief,finish}) for shared scanned surfaces:
+  stone-blocks, red-brick, old-brick, cobblestone, rock, mossy-rock, planks, wood, white-oak, bark, roof-tiles,
   concrete, marble, floor-tiles, metal, rusty-metal, metal-plate, grass, sand, gravel, snow, ice.
-  White tint preserves the scan; dark tint multiplies it. For pale oak or another unavailable finish, draw
-  a small canvas texture with subtle grain: tint cannot lighten a dark scan. Explicit cartoons can use flat colours.
-  Keep 2–4 materials; each shared surface uses two scene textures once, or one with relief:false.
+  White tint preserves the scan; dark tint multiplies it. Use white-oak for pale furniture wood and grainUVs
+  to follow each member. Prefer a suitable scan over painting substitute grain. If the library lacks the finish,
+  author aligned PBR maps; tint cannot lighten a dark scan. Explicit cartoons can use flat colours.
+  Shared surfaces preserve scanned roughness and metalness in one packed map. With finish:true (default),
+  roughness/metalness are multipliers, both default 1; omit them to preserve the scan. finish:false uses scalar
+  averages instead. Each surface uses three scene textures once, two with finish:false, one with both
+  finish:false and relief:false. Prefer 2–4 compatible materials, but use what the requested construction needs.
   Reuse built GLBs. addons.tree({height:5,width:3.4,seed:7}) returns a grounded leafy Group. For custom
-  geometry, read model-building/SKILL.md for rock, tube, lathe and foliage options instead of rewriting loops.
-  tube/lathe preserve directional UVs; use addons.keepUVs(geometry) for other authored mapping.
+  geometry: addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18}) returns grounded irregular geometry.
+  addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true})
+  returns a curved tapered tube. addons.lathe([[radius,height],...],32) revolves a profile; include interior
+  points for hollow vessels. addons.foliage({size:[1.2,0.8,1.2],leaves:90,leafLength:0.22,seed:1,path:[[x,y,z],...]})
+  makes folded leaves, optionally along a twig; use addons.leafMaterial('#607b38'). addons.random(seed) returns
+  a deterministic random function. Geometry needs new THREE.Mesh(geometry,material) added to root.
+  tube/lathe UVs run along the part in V (texture y), around it in U. Draw custom grain along texture y.
+  addons.grainUVs(geometry,'x'|'y'|'z',metresPerTile=1) returns a NEW geometry with V along the chosen LOCAL
+  axis, preserving mapping on export. Assign the result: geometry = addons.grainUVs(geometry,'x',0.5).
+  The input is unchanged. Use for straight wood members before rotating them into place.
+  Use addons.keepUVs(geometry) for other authored mapping. RepeatWrapping is needed for tiled custom maps.
   RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles; two corner segments cost 300, three cost 588.
   Animate living things/moving props: push THREE.AnimationClip objects into clips; do not redeclare it.
   addons.spin(node,{axis,seconds}), addons.swing(node,{axis,degrees,seconds}) and addons.bob(node,{height,seconds}) return
@@ -42,7 +56,8 @@ The browser tools take label: what you are doing, at most six words; the creator
 You have no terminal, local filesystem, deployment tool, or access to credentials.
 
 The game pieces below need no skill except Screen UI (scene-ui). For any game, read
-game-feel/SKILL.md first: the genre decides the camera, the verbs, what is held and the feedback. The add-3d-models skill is for placement rules; its catalog's curl lines are
+game-feel/SKILL.md first: the genre decides the camera, the verbs, what is held and the feedback.
+Before making custom models, read model-building/SKILL.md for art direction, materials and visual review. The add-3d-models skill is for placement rules; its catalog's curl lines are
 not for you, placeModel downloads. For any other SDK feature, read the relevant Decentraland skill from the
 catalog below with read_skill before writing code. Follow its references with read_skill too. Read long documents in pages using nextOffset; use query for large catalogs.
 These are SDK API references, adapted to this web editor by the rules here:

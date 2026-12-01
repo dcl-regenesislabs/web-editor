@@ -31,10 +31,11 @@ const built = path.join(repo, '.data/model-assistant/dist', `${variant}${values.
 const sdk = path.resolve(values.sdk)
 const baseRef = execFileSync('git', ['rev-parse', '--verify', values.baseline], { cwd: repo, encoding: 'utf8' }).trim()
 const previous = (file) => execFileSync('git', ['show', `${baseRef}:${file}`], { cwd: repo, maxBuffer: 20 * 1024 * 1024, encoding: 'utf8' })
-const replaced = new Set(execFileSync('git', ['diff', '--name-only', '--diff-filter=M', '-z', baseRef, '--', 'packages'], { cwd: repo, encoding: 'utf8' }).split('\0').filter((file) => /\.tsx?$/.test(file)))
+const replaced = new Set(execFileSync('git', ['diff', '--name-only', '--diff-filter=M', '-z', baseRef, '--', 'packages'], { cwd: repo, encoding: 'utf8' }).split('\0').filter((file) => /^packages\/(ui|service|contract)\/src\/.+\.tsx?$/.test(file)))
 const cases = {
   tree: { prompt: 'Create a 5 metre broadleaf tree for a park.', camera: [23, 4, 8], target: [16, 2.5, 16] },
   chair: { prompt: 'Create an oak dining chair with a curved backrest and a padded cream seat, sized for a person.', camera: [17.7, 1.25, 14], target: [16, 0.55, 16] },
+  cafe: { prompt: 'Create a polished realistic cafe service station: a 1.8 metre oak counter with joined panels, a brushed-metal espresso machine with a drip tray and controls on top, and two cream ceramic cups with rims and handles. Build the counter, machine and cup as separate models and reuse the cup. Players can approach within one metre. Use a coordinated warm oak, deep green, cream and steel palette. Include visible construction details and natural material scale. Only build and arrange these props; no gameplay code.', camera: [19, 2.8, 12], target: [16, 0.85, 16] },
   shed: { prompt: 'Create a small brick garden shed, 4 metres wide and 3 metres deep, with a pitched roof, an open arched doorway and a framed window.', camera: [22, 4, 9], target: [16, 1.5, 16] },
   cartoon: { prompt: 'Create a deliberately chunky, cartoon treasure chest, one metre wide, with a curved red lid and oversized gold bands.', camera: [17.7, 1.2, 14], target: [16, 0.5, 16] }
 }
@@ -65,15 +66,25 @@ if (!values['skip-build']) {
   }
   await viteBuild({ configFile: path.join(repo, 'packages/ui/vite.config.ts'), plugins: [baselinePlugin],
     build: { outDir: path.join(built, 'ui'), emptyOutDir: true }, logLevel: 'warn' })
+  const baselineSkills = path.join(built, 'skills')
+  if (variant === 'baseline') {
+    const files = execFileSync('git', ['ls-tree', '-r', '--name-only', baseRef, '--', 'packages/service/skills'], { cwd: repo, encoding: 'utf8' }).trim().split('\n')
+    for (const file of files) {
+      const destination = path.join(baselineSkills, path.relative('packages/service/skills', file))
+      await fs.mkdir(path.dirname(destination), { recursive: true })
+      await fs.writeFile(destination, previous(file))
+    }
+  }
   const sourcePlugin = { name: 'model-baseline', setup(builder) {
     builder.onLoad({ filter: /\.(ts|tsx)$/ }, async ({ path: file }) => {
       const relative = path.relative(repo, file).split(path.sep).join('/')
       const policy = relative === 'packages/contract/src/assistant.ts'
       const overrideEffort = policy && values.effort !== undefined
-      const useBaseline = variant === 'baseline' && replaced.has(relative)
+      const isSkills = relative === 'packages/service/src/adapters/skills.ts'
+      const useBaseline = variant === 'baseline' && (replaced.has(relative) || isSkills)
       if (!useBaseline && !overrideEffort) return undefined
       let contents = useBaseline ? previous(relative) : await fs.readFile(file, 'utf8')
-      if (relative === 'packages/service/src/adapters/skills.ts') contents = contents.replaceAll('import.meta.url', JSON.stringify(pathToFileURL(file).href))
+      if (isSkills) contents = contents.replace("new URL('../../skills/', import.meta.url)", `new URL(${JSON.stringify(pathToFileURL(baselineSkills + path.sep).href)})`).replaceAll('import.meta.url', JSON.stringify(pathToFileURL(file).href))
       if (overrideEffort) {
         const declaration = /export const ASSISTANT_EFFORT = '[^']+'/g
         if ([...contents.matchAll(declaration)].length !== 1) throw new Error('Cannot override benchmark effort')
@@ -138,6 +149,9 @@ try {
   const systemServer = start(process.execPath, await serverArgs(systemCli, systemPort), path.join(repo, 'packages/scene'), path.join(out, 'system.log'))
   await ready(`http://127.0.0.1:${systemPort}/about`, systemServer)
   browser = await chromium.connectOverCDP(values.cdp)
+  const browserSession = await browser.newBrowserCDPSession()
+  await fs.writeFile(path.join(out, 'gpu.json'), JSON.stringify((await browserSession.send('SystemInfo.getInfo')).gpu, null, 2))
+  await browserSession.detach()
   for (const name of chosen) {
     const resultDir = path.join(out, name)
     const project = path.join(resultDir, 'project')

@@ -19,7 +19,7 @@ import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLaye
 import { inspectModel } from '../model-info'
 import { announceBuiltModel } from '../features/ai/built-models'
 import { announceThumbnail, announceThumbnailUsed } from '../features/ai/built-thumbnails'
-import { buildCodeModel, overBudget, MODEL_BUDGET } from './code-model'
+import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LIMITS } from './code-model'
 import { previewCodeModel } from './model-preview'
 import { fitModelHeight } from './model-placement'
 import { modelScriptExclusion } from './model-scripts'
@@ -322,15 +322,16 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
     const stats = { triangles: info.triangles, materials: info.materials.length, textures: info.textures - info.sharedImages.length, largestTexture: info.largestImage }
     const over = overBudget(stats, info.textureProblems)
-    if (over.length > 0) throw new Error(`The model is over budget (${over.join(', ')}); simplify it and build again.`)
+    if (over.length > 0) throw new Error(`The model exceeds the authoring limits (${over.join(', ')}); simplify it and build again.`)
+    warnings.push(...modelBudgetWarnings(stats))
     // shared materials cost the scene's texture limit, once each however many models use them
     const textures = await sceneTextures()
     const newShared = info.sharedImages.filter((uri) => !textures.shared.has(`models/${uri}`) && !reserved.shared.has(uri))
     const adds = stats.textures + newShared.length
     const used = textures.used + reserved.textures
     if (used + adds > textures.limit) {
-      throw new Error(`The scene has ${Math.max(0, textures.limit - used)} of its ${textures.limit} textures left and this model would add ${adds}. ` +
-        'Reuse materials the scene already has, give parts seen from afar relief:false, use fewer materials, or grow the parcels.')
+      warnings.push(`This build takes the scene to ${used + adds} textures (recommended ${textures.limit}). ` +
+        'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
     }
     const save = async (): Promise<unknown> => {
     // materials are not refused like textures, but a build that spends them past the limit says so
@@ -363,7 +364,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const scene = await sceneBudget()
     const overMaterials = materialsGrowthWarning(before, scene)
     const told = overMaterials === null ? warnings : [...warnings, overMaterials]
-    return { ...placed, script: scriptPath, stats, clips, materials: library, modelBuildMs, preview, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, kb: Math.round(bytes.length / 1024), scene }
+    return { ...placed, script: scriptPath, stats, clips, materials: library, modelBuildMs, preview, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
     }
     const release = reserveTextures(adds, info.sharedImages)
     try {

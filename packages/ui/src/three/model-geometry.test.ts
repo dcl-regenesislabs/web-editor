@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { keepUVs, lathe, rock, tube } from './model-geometry'
 import { foliage, tree } from './model-nature'
-import { libraryGeometry } from './library-glb'
+import { grainUVs, libraryGeometry } from './library-glb'
 import { mergeStatic, singleSided, toSceneAxes } from './build-passes'
 import { MODEL_BUDGET } from '../ai/code-model'
 
@@ -21,6 +21,23 @@ function faceNormal(geometry: THREE.BufferGeometry, face: number): THREE.Vector3
 }
 
 describe('modeling geometry', () => {
+  it.each(['x', 'y', 'z'] as const)('maps grain along %s in metres without collapsing the end faces', (axis) => {
+    const source = new THREE.BoxGeometry(0.1, 0.8, 0.2)
+    const mapped = grainUVs(source, axis, 0.5)
+    const positions = mapped.getAttribute('position'), normals = mapped.getAttribute('normal'), uv = mapped.getAttribute('uv')
+    const component = ['x', 'y', 'z'].indexOf(axis)
+    for (let i = 0; i < positions.count; i++) {
+      if (Math.abs(normals.getComponent(i, component)) < 0.5) expect(uv.getY(i)).toBeCloseTo(positions.getComponent(i, component) / 0.5)
+    }
+    for (let i = 0; i < uv.count; i += 3) {
+      const area = (uv.getX(i + 1) - uv.getX(i)) * (uv.getY(i + 2) - uv.getY(i)) -
+        (uv.getY(i + 1) - uv.getY(i)) * (uv.getX(i + 2) - uv.getX(i))
+      expect(Math.abs(area)).toBeGreaterThan(0)
+    }
+    expect(mapped.userData.keepUVs).toBe(true)
+    expect(source.userData.keepUVs).toBeUndefined()
+  })
+
   it('makes outward-facing tapered tubes with closed ends and useful directional UVs', () => {
     const geometry = tube({ points: [[0, 0, 0], [0, 2, 0]], radii: [0.4, 0.1], segments: 8, sides: 8 })
     valid(geometry)

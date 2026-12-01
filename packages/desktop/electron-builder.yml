@@ -58,6 +58,7 @@ extraResources:
     to: materials
     filter:
       - '*.jpg'
+      - '*.png'
   # the icon catalog the assistant's findIcons searches and addIcon copies from (src/app-paths.ts)
   - from: ../ui/src/icon-library
     to: icons

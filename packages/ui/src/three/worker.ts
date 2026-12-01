@@ -8,10 +8,11 @@ import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh
 import type { ThreeReply, ThreeRequest } from './protocol'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
-import { libraryGeometry, externalizeLibraryImages } from './library-glb'
+import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
 import { foliage, leafMaterial, tree, type TreeOptions } from './model-nature'
 import { renderModelPreview } from './model-preview'
+import { modelStudio } from './model-studio'
 import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 
 type Axis = 'x' | 'y' | 'z'
@@ -55,19 +56,21 @@ function standIn(name: LibraryName, map: MaterialMap): THREE.CanvasTexture {
 
 // one material per name and settings, so a material used on many parts counts once against the budget
 const libraryMaterials = new Map<string, THREE.MeshStandardMaterial>()
-function libraryMaterial(name: unknown, o: { color?: THREE.ColorRepresentation; roughness?: number; metalness?: number; relief?: boolean } = {}): THREE.MeshStandardMaterial {
+function libraryMaterial(name: unknown, o: { color?: THREE.ColorRepresentation; roughness?: number; metalness?: number; relief?: boolean; finish?: boolean } = {}): THREE.MeshStandardMaterial {
   if (!isLibraryName(name)) throw new Error(`addons.material takes one of ${LIBRARY.join(', ')}`)
   // to the hundredth, so the name built from the settings tells every material apart
-  const roughness = Math.round((o.roughness ?? surface(name).roughness) * 100) / 100
-  const metalness = Math.round((o.metalness ?? surface(name).metalness) * 100) / 100
+  const finish = o.finish !== false
+  const roughness = Math.round((o.roughness ?? (finish ? 1 : surface(name).roughness)) * 100) / 100
+  const metalness = Math.round((o.metalness ?? (finish ? 1 : surface(name).metalness)) * 100) / 100
   const relief = o.relief !== false
-  const settings = { color: new THREE.Color(o.color ?? 0xffffff).getHexString(), roughness, metalness, relief }
+  const settings = { color: new THREE.Color(o.color ?? 0xffffff).getHexString(), roughness, metalness, relief, finish }
   const key = libraryMaterialName(name, settings)
   const known = libraryMaterials.get(key)
   if (known !== undefined) return known
   // relief is the normal map: a second texture, worth it on what players see up close
   const material = new THREE.MeshStandardMaterial({
     map: standIn(name, 'color'), ...(relief ? { normalMap: standIn(name, 'normal') } : {}),
+    ...(finish ? { roughnessMap: standIn(name, 'finish'), metalnessMap: standIn(name, 'finish') } : {}),
     color: o.color ?? 0xffffff, roughness, metalness
   })
   material.userData.library = name
@@ -82,7 +85,7 @@ const libraryOf = (node: THREE.Mesh): LibraryName | undefined =>
 const addons = {
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial,
-  tube, lathe, rock, foliage, leafMaterial, keepUVs, random: seededRandom,
+  tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
   tree: (options: Partial<TreeOptions> = {}) => tree({
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
     leafMaterial: options.leafMaterial ?? leafMaterial()
@@ -222,10 +225,7 @@ function show(request: Extract<ThreeRequest, { kind: 'view' }>): void {
   renderer.setPixelRatio(request.dpr)
   renderer.setSize(request.width, request.height, false)
   const scene = new THREE.Scene()
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2))
-  const sun = new THREE.DirectionalLight(0xffffff, 2)
-  sun.position.set(3, 6, 4)
-  scene.add(sun)
+  modelStudio(renderer, scene)
   const camera = new THREE.PerspectiveCamera(40, request.width / request.height, 0.01, 2000)
   new GLTFLoader(manager).parse(request.bytes, '', (gltf) => {
     // Decentraland never draws *_collider meshes; they would wrap the model in a dark shell

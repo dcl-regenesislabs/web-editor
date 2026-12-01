@@ -112,7 +112,8 @@ requirement remains `npm run validate`.
 ## Custom model generation
 
 The browser probe runs the actual modeling sandbox, GLB exporter, budget checks
-and preview worker with a tree, rock, ceramic planter and curved wooden handle:
+and preview worker with a tree, rock, ceramic planter, curved wooden handle,
+paired finish-map spheres, reflective metal and a 1024 px custom texture:
 
 ```bash
 node packages/web/validate/model-building.mjs --out /tmp/model-building
@@ -140,6 +141,7 @@ and the default tree's triangle budget after two-sided leaves are expanded.
 `model-assistant.mjs` uses the production assistant provider, prompts and browser
 tools. It creates a fresh temporary scene and conversation for each tree, chair,
 shed and cartoon chest, then captures each result in Bevy at a fixed camera pose.
+The optional `--cases cafe` exercises coordinated counter, machine and cup writers.
 Its turn driver and tool queue live alongside it in `packages/web/validate/`, which
 owns the Playwright dependency; the service can typecheck with only its own dependencies.
 It needs an existing editor OAuth session, an isolated Chromium CDP endpoint and
@@ -164,10 +166,11 @@ dependency template. Some SDK versions reinstall when the directory itself is a
 link and ignore `--skip-install` during `start`. The runner checks that the shared
 packages remain linked after startup.
 
-The baseline derives modified TypeScript modules from `git diff --diff-filter=M`
-against `--baseline` and loads their earlier contents. Added modules remain available;
-the new modeling skill is hidden. This is a source overlay, not a whole-repository
-checkout. `revision.json` records the overridden paths. `--cases tree,chair` selects cases. Output directories must be fresh.
+The baseline derives modified production TypeScript modules from `git diff --diff-filter=M`
+against `--baseline` and loads their earlier contents plus that revision's skill documents.
+Added modules remain available; the runner itself stays current. This is a source overlay,
+not a whole-repository checkout. `revision.json` records overridden paths and `gpu.json`
+records the browser's renderer. `--cases tree,chair` selects cases. Output directories must be fresh.
 `--build-only` prepares bundles without running a provider; `--skip-build` reuses
 them only when sources have not changed.
 `--effort low|medium|high` overrides reasoning only in the benchmark bundle;

@@ -1,5 +1,5 @@
 import { startThreeWorker, type ThreeWorker } from '../three/client'
-import { MODEL_BUDGET, type ModelStats, type ThreeReply, type ThreeRequest } from '../three/protocol'
+import { MODEL_BUDGET, MODEL_LIMITS, type ModelStats, type ThreeReply, type ThreeRequest } from '../three/protocol'
 import { isLibraryName, LIBRARY, type LibraryName } from '../three/materials'
 
 const MAX_GLB_BYTES = 20 * 1024 * 1024
@@ -19,16 +19,22 @@ function checked(reply: Extract<ThreeReply, { kind: 'built' }>): { bytes: Uint8A
   return { bytes: new Uint8Array(glb), clips: names, library: materials, warnings: notes }
 }
 
-export { MODEL_BUDGET } from '../three/protocol'
+export { MODEL_BUDGET, MODEL_LIMITS } from '../three/protocol'
 const BUILD_TIMEOUT_MS = 20_000
 
 export function overBudget(stats: ModelStats, textureProblems: readonly string[] = []): string[] {
   return [
-    ...(Object.keys(MODEL_BUDGET) as (keyof ModelStats)[])
-      .filter((key) => stats[key] > MODEL_BUDGET[key])
-      .map((key) => `${key} ${stats[key]} > ${MODEL_BUDGET[key]}`),
-    ...textureProblems.map((problem) => `${problem}; use 64/128/256/512`)
+    ...(Object.keys(MODEL_LIMITS) as (keyof ModelStats)[])
+      .filter((key) => stats[key] > MODEL_LIMITS[key])
+      .map((key) => `${key} ${stats[key]} > ${MODEL_LIMITS[key]}`),
+    ...textureProblems.map((problem) => `${problem}; use 64/128/256/512/1024`)
   ]
+}
+
+export function modelBudgetWarnings(stats: ModelStats): string[] {
+  const over = (Object.keys(MODEL_BUDGET) as (keyof ModelStats)[])
+    .filter((key) => stats[key] > MODEL_BUDGET[key]).map((key) => `${stats[key]} ${key} (guide ${MODEL_BUDGET[key]})`)
+  return over.length === 0 ? [] : [`Above the usual per-model budget: ${over.join(', ')}. Check the whole scene from its gameplay camera on desktop and mobile before adding more detail.`]
 }
 
 // A fresh worker per build: a script that loops forever is stopped by terminating it.

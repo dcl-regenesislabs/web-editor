@@ -7,6 +7,7 @@ import type { Api, Model } from '@earendil-works/pi-ai'
 import type { AgentSession, ModelRuntime, ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { ASSISTANT_EFFORT, object } from '../../../contract/src/assistant.ts'
 import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
+import { MODEL_LIMITS } from '../../../contract/src/model-budget.ts'
 import type { BrowserCall } from './types.ts'
 
 export const MAX_MODEL_BUILDS = 16
@@ -16,8 +17,8 @@ const ATTEMPTS = 2
 
 export const MODEL_WRITER_PROMPT = `You write one three.js model script for a Decentraland scene, from a brief. Reply with the script
 only: the function body, no code fence, no explanation. Keep to the size the brief gives. The scene shares one
-budget between every piece, so two limits are hard: stay under the triangle count the brief gives (few segments on
-round parts, no hidden faces, no detail smaller than a hand), and use only the materials the style names, written
+budget between every piece: stay under the triangle allocation the brief gives (spend it on the visible silhouette,
+curves, bevels and construction details at the stated closest camera distance), and use only the materials the style names, written
 exactly as the style writes them (same name, colour, roughness and metalness, so each is one material for the whole
 scene). Make no other material.
 
@@ -65,7 +66,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; detail: string; ms: number; attempts: number }
 
-const MAX_PIECE_MATERIALS = 3
+const MAX_PIECE_MATERIALS = 6
 // a build a little over its share is kept; one far over is sent back
 const OVER = 1.15
 
@@ -192,18 +193,18 @@ export function createModelBuilds(options: {
     name: 'build_models', label: 'Build models',
     description: 'Have several models built in code at once, each by its own writer, while you go on working. First place a stand-in ' +
       'primitive for each piece with its final name, position and footprint. models: one {into, brief, triangles} per stand-in; ' +
-      'brief says what it is, its size in metres, its parts and which way it faces (-z is the front of an unturned model), in two ' +
+      'brief says what it is, size in metres, visible construction details, closest camera distance and facing (-z is front), in two ' +
       'or three sentences: the writer sees only the brief and the style, never the scene. triangles is this piece\'s share of the ' +
-      'scene\'s triangle limit (10,000 per parcel, for everything in it): add up what the scene will hold and leave room, a small ' +
-      'prop 150–400, a piece of furniture 600–1,500; a build over its share is sent back once. style: one art direction and ' +
-      'the whole palette, each material written out exactly as code (addons.material(name,{color}) for the two to four scanned ' +
+      'scene\'s planned triangle budget (10,000 per parcel is a recommendation, not an authoring block). Allocate by projected ' +
+      'size and construction: a close-up hero can exceed 8,000, distant props need less. A build over its allocation is sent back once. style: art direction and ' +
+      'the whole palette, each material written out exactly as code (addons.material(name) preserves the scanned finish for ' +
       'surfaces, new THREE.MeshStandardMaterial({color,roughness}) for each flat colour): writers use only these, at most ' +
-      `${MAX_PIECE_MATERIALS} a piece, so the scene stays inside its material and texture limits; keep the palette to a dozen. ` +
+      `${MAX_PIECE_MATERIALS} a piece. Share the palette across pieces and inspect the final scene's performance. ` +
       `Up to ${MAX_MODEL_BUILDS} models a call. Use it whenever two or more pieces need a built model; keep buildModel for ` +
       'one model, or to fix one of these afterwards by editing its saved script. Never run it again for pieces it already built.',
     parameters: Type.Object({
       style: Type.String(),
-      models: Type.Array(Type.Object({ into: Type.String(), brief: Type.String(), triangles: Type.Integer({ minimum: 50, maximum: 8000 }) }),
+      models: Type.Array(Type.Object({ into: Type.String(), brief: Type.String(), triangles: Type.Integer({ minimum: 50, maximum: MODEL_LIMITS.triangles }) }),
         { minItems: 1, maxItems: MAX_MODEL_BUILDS })
     }),
     execute: async (_id, args) => {
@@ -211,8 +212,8 @@ export function createModelBuilds(options: {
       if (!object(args) || typeof args.style !== 'string' || !Array.isArray(args.models)) throw new Error('build_models needs style and models.')
       const models = args.models.filter((item): item is { into: string; brief: string; triangles: number } =>
         object(item) && typeof item.into === 'string' && item.into.trim() !== '' && typeof item.brief === 'string' && item.brief.trim() !== '' &&
-        typeof item.triangles === 'number' && item.triangles >= 50 && item.triangles <= 8000)
-      if (models.length === 0 || models.length !== args.models.length) throw new Error('Each model needs into (the stand-in\'s name), a brief and triangles (50–8000).')
+        typeof item.triangles === 'number' && Number.isInteger(item.triangles) && item.triangles >= 50 && item.triangles <= MODEL_LIMITS.triangles)
+      if (models.length === 0 || models.length !== args.models.length) throw new Error('Each model needs into (the stand-in\'s name), a brief and triangles (50–100000).')
       if (new Set(models.map((item) => item.into.trim().toLowerCase())).size !== models.length) throw new Error('Two models name the same stand-in.')
       const style = args.style
       const signal = controller.signal

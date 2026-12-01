@@ -82,5 +82,9 @@
   "ice": {
     "roughness": 0.21,
     "metalness": 0
+  },
+  "white-oak": {
+    "roughness": 0.73,
+    "metalness": 0
   }
 }

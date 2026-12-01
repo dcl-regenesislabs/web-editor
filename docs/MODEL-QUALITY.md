@@ -1,0 +1,180 @@
+# Browser model quality
+
+Assessment begun 2026-12-01, against the model-generation branch at `931a4cd`.
+
+The browser already has enough geometry tools for substantially better furniture,
+architecture, vegetation and game props. The missing pieces are consistent art
+direction, material fidelity and review at the actual gameplay camera. Installing
+a broad skill pack alone would not fix the exporter or the instructions sent to
+parallel model writers. Realistic and stylized games both need those improvements.
+
+## What was holding quality back
+
+| Finding in this editor | Consequence | This iteration |
+|---|---|---|
+| Model writers were told to omit anything smaller than a hand and budget furniture at 600–1,500 triangles | Small bevels, joints, rims and controls were discouraged even in close-ups | Allocate geometry from the closest camera and visible construction |
+| The main assistant could read model-building, but parallel writers had no skill tool | A skill could recommend helpers the worker had no instructions for | Put the geometry API in the shared writer context; keep art direction in briefs |
+| Every model was rejected above 8,000 triangles, six materials or four custom textures | A distant prop and a hero object had the same ceiling | Keep these as recommendations, with separate bounded authoring safeguards |
+| Custom textures were capped at 512 px while library color maps could be 1024 | Custom finishes could lose detail sooner than catalog surfaces | Allow power-of-two custom maps through 1024 px |
+| The shared library averaged roughness and metalness | Surface finish lost its spatial variation | Retain a packed roughness/metalness map from each of the 21 existing scans |
+| A generated model could be refused by scene texture count, while catalog placement warned | The same scene cost had different behavior depending on its source | Generated assets warn as well; retain shared-map accounting |
+| Both studio previews lacked an environment map | Conductive surfaces were hard to judge with direct lights alone | Add a neutral reflection environment, retaining an independent in-scene check |
+| Custom pale wood was repeatedly painted as simplified lines | Grain remained artificial after fixing direction | Add a shared CC0 white-oak PBR set and a physical-scale grain UV helper |
+| Tests established valid exports, not a finished game's appearance | Passing tests could be mistaken for visual acceptance | Compare actual exports and same-camera Bevy screenshots across art styles |
+
+The existing helpers remain valuable. Tubes, revolved profiles, bevels, booleans,
+shaped foliage, seeded rocks, animation tracks and saved model scripts cover a
+useful procedural toolkit. Their presence does not guarantee correct proportions,
+joinery, UVs or composition. More generated code is not automatically better art.
+
+## Which limits to change
+
+Decentraland's current documentation treats triangle, entity, mesh, material and
+texture counts as performance recommendations. Deployment still enforces file
+size and count. It also documents 1024 px as the portable texture maximum through
+asset conversion. Those are distinct from the editor's chosen per-model limits.
+[Scene limitations](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations).
+
+| Boundary | Decision |
+|---|---|
+| 8,000 triangles / six materials / four custom maps per model | Warn; a close-up asset can justify more |
+| Scene texture recommendation | Warn and measure the assembled scene |
+| Parallel worker's triangle allocation | Keep as an explicit share chosen by the scene coordinator; allow shares above 8,000 |
+| Custom texture resolution | Increase 512 → 1024; use UV density and tiling before oversized maps |
+| Browser safeguards | Keep 100,000 triangles, 16 materials, 16 custom maps and 20 MB per GLB; these are authoring bounds, not a performance guarantee |
+| Runaway scripts and resource access | Keep the worker timeout, vertex guard, sandbox and checked external-resource list |
+| Deployment size, scene boundaries and client format support | Keep; handle publishing and runtime compatibility separately |
+
+Unbounded geometry is not a quality setting. A 1024² RGBA texture with mipmaps uses
+roughly 5.3 MiB before driver overhead regardless of its small compressed download.
+Repeated models, shadow passes, transparent overdraw and pixel resolution matter
+alongside unique asset triangles. Test the scene on the target devices.
+
+## The linked skill set
+
+Reviewed the collection index, license and the high-poly, high-resolution-texture,
+Kasumidera, wood, metal, wood-lighting-scorecard, workspace-lighting and harbour-water
+guides at upstream commit `a207db3baf42c07aa13323ee6830da1081da4a24`. This was a source
+and compatibility review, not a rerun of every upstream demo or its performance claims.
+[Collection](https://github.com/MengTo/Skills/tree/a207db3baf42c07aa13323ee6830da1081da4a24/agent-skills/3d).
+
+| Guidance | Fit here |
+|---|---|
+| High-poly modeling | Adopt the distinction between silhouette, construction and microdetail, and compare from the nearest camera. Higher density alone is insufficient |
+| High-resolution textures | Adopt coherent PBR maps, color-space handling, UV direction and measured texel density. Adapt its resolution and loading advice to the actual clients |
+| Kasumidera | Adopt entrance/approach/close-up views, recognizable construction and stable comparison cameras. Its external image-generation workflow is optional and is not added here |
+| Wood and metal materials | Adopt material-specific finish variation and bevel highlights. Bake suitable detail into portable maps; its shader patches do not export as GLB materials |
+| Lighting scorecard and workspace lighting | Adopt controlled comparisons and inspect the picture after a metric changes. Do not reuse demo scores as evidence of game quality |
+| Water, rays, sky and screen-space effects | These concern the renderer and game scene. A model-building skill cannot install those render passes into Bevy or Godot |
+| Tours, seasons, object inspection and motion | Useful separate game-direction references when relevant to a brief, not mandatory context for every prop |
+
+The collection is MIT-licensed. It is a useful reference, not an asset-generation
+service. This change adds an editor-specific art-direction reference instead of
+installing the collection or adding dependencies on external applications or paid
+generation services. Substantial future source reuse must retain the upstream
+[license](https://github.com/MengTo/Skills/blob/a207db3baf42c07aa13323ee6830da1081da4a24/LICENSE).
+
+## Material and renderer compatibility
+
+The authoring worker runs Three.js and exports a GLB. The game renders that GLB in
+Bevy, with a separate Godot mobile preview. The game does not run the author's
+Three.js scene. Geometry, transforms, supported animations and glTF PBR data can
+cross that boundary; shader callbacks, postprocessing and studio light rigs cannot.
+
+Packed finish maps use the glTF convention, green for roughness and blue for
+metalness. They share the color/normal UV layout and remain linear numerical data.
+The library preserves the existing albedo and normal files. `finish:false` keeps
+scalar fallbacks for distant or constrained scenes; `relief:false` removes normals.
+White Oak Veneer adds a furniture surface without the previous coarse, hand-drawn grain.
+The shared library now has 22 materials. These controls expose a measurable tradeoff without forcing one finish onto every
+style. [glTF materials](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#materials),
+[Decentraland materials](https://docs.decentraland.org/creator/3d-modeling-and-animations/materials).
+
+A reflection environment helps evaluate PBR material response in the asset preview.
+It does not change world lighting or establish parity between clients.
+[Three.js material documentation](https://threejs.org/docs/pages/MeshStandardMaterial.html).
+
+## Scope and acceptance
+
+Browser-only authoring can produce convincing props and environments with this
+pipeline. It does not yet establish arbitrary photorealistic characters, face
+likeness, hair, cloth simulation, production rigs or every game genre. Those need
+appropriate assets, additional authoring capabilities and their own validations.
+We should expose a capability gap directly instead of presenting primitive assembly
+as the requested finished result.
+
+For this iteration, retain runnable before/after fixtures, exported GLBs and saved
+scripts, exact prompts, tool failures and timings, and actual engine screenshots.
+Use both a realistic and a deliberately stylized brief. Inspect close-up joins,
+material direction and scene contact. Test material loading on mobile, and keep
+technical validation separate from the creator's visual judgment.
+
+Then use the same approach on a complete playable scene: compose the entrance and
+route, keep the palette consistent across workers, validate the HUD and animation,
+and inspect assets from the gameplay camera. Good assets alone do not establish a
+good game. A stronger general claim needs repeated, varied game briefs and playtests.
+
+Model generation has no inherent ten-minute minimum. Worker geometry/export time
+is distinct from model inference, tool round trips, repair attempts, scene startup
+and gameplay verification. Preserve timings for each phase; shortening the review
+loop by reusing and patching saved scripts is preferable to discarding needed review.
+
+## Observed results
+
+These are hardware-GPU captures from the running editor, using an Apple M4 Pro
+through ANGLE Metal. The chair and chest comparisons use the same pinned Bevy
+runtime, prompt and camera, but independently generated models. They are single
+trials, not a controlled measure of average speed or reliability.
+
+| Trial | Baseline | Candidate | Observation |
+|---|---:|---:|---|
+| Dining chair | 68.8 s | 82.8 s | Scanned grain follows the legs and rails; the final run uses the UV helper correctly |
+| Cartoon chest | 39.6 s | 74.4 s | Added handles, feet and band detail; visible band faceting remains |
+| Café props, three writers | — | 226.3 s | Counter, espresso machine and two cups; repairs and visual checks included |
+
+The chair defect led to explicit assignment guidance for the UV helper in both
+the shared writer prompt and skill; a fresh build then retained the mapping and
+rendered grain along the rail. Timing records and exact prompts are in
+[runs.json](model-quality/runs.json). These trials do not include a playable game,
+so they cannot establish a complete-game build time or quality.
+
+| | Before | Candidate |
+|---|---|---|
+| Chair | ![Original chair](model-quality/chair-before.png) | ![Scanned-oak chair](model-quality/chair-after.png) |
+| Cartoon chest | ![Original chest](model-quality/chest-before.png) | ![Detailed chest](model-quality/chest-after.png) |
+
+For the café material comparison, geometry and camera are unchanged. Only the
+counter's hand-drawn color texture was replaced by the bundled white-oak PBR set
+and its tile scale corrected. The counter remains 5,364 triangles; the assembled
+props total 15,132. This isolates a visible material improvement from added detail.
+These hosted desktop captures use explorer commit `bed5ad0452`; compare within
+each pair, not its lighting against the separate chair/chest runtime.
+
+| | Before | After |
+|---|---|---|
+| Hosted desktop | ![Original café material](model-quality/cafe-before.jpg) | ![Scanned café material](model-quality/cafe-after.jpg) |
+| Mobile preview | ![Original mobile café](model-quality/cafe-mobile-before.jpg) | ![Scanned mobile café](model-quality/cafe-mobile-after.jpg) |
+
+The browser-hosted Godot preview rendered the counter, machine and cups using
+the exported models and shared images. This checks visible asset loading, not
+channel-by-channel material parity. Its lighting differs from desktop.
+This is a laptop rendering the mobile client at its displayed Very Low setting,
+not a physical-phone performance test or a claim of identical rendering.
+
+Validation passed: `npm run validate` (3,258 tests), the web production build,
+and all seven sandbox/export/preview fixtures from `model-building.mjs`. Regressions
+exercise the former 8,000-triangle/512-pixel refusal, scene-texture warning behavior,
+packed-map export and grain orientation on all three axes. Electron e2e was not run
+because workspace instructions prohibit launching Electron; actual browser tests
+and screenshots supplement the required validation. Reproduction commands are in
+[TESTING.md](TESTING.md#custom-model-generation).
+
+Rebuilding an older saved script now opts into finish maps unless it specifies
+`finish:false`; explicit roughness/metalness settings multiply those maps. Existing
+exported files are unchanged. More maps and higher authoring bounds increase the
+possible scene cost, so an attractive still image is insufficient performance proof.
+
+The next visual acceptance step is a complete playable scene with consistent
+lighting, animation, camera and HUD, followed by physical-phone profiling and
+additional game briefs. Keep the PR unmerged pending that quality review; this
+iteration does not establish arbitrary photorealistic characters or every genre.

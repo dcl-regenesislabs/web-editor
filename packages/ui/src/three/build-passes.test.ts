@@ -7,9 +7,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 
 describe('a model build', () => {
-  it('takes only power-of-two canvas sides up to 512', () => {
-    expect(() => checkCanvasSize(512, 64)).not.toThrow()
-    for (const [w, h] of [[300, 128], [1024, 512], [256, 0], [128.5, 128]]) expect(() => checkCanvasSize(w, h)).toThrow(/power of two up to 512/)
+  it('takes only power-of-two canvas sides up to 1024', () => {
+    expect(() => checkCanvasSize(1024, 512)).not.toThrow()
+    for (const [w, h] of [[300, 128], [2048, 512], [256, 0], [128.5, 128]]) expect(() => checkCanvasSize(w, h)).toThrow(/power of two up to 1024/)
   })
 
   it('merges indexed and non-indexed parts, and names the attributes when parts cannot merge', () => {

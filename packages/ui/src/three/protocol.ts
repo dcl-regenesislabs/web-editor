@@ -1,6 +1,6 @@
 import type { ModelPreview } from '@dcl-editor/contract'
 
-export const MODEL_BUDGET = { triangles: 8000, materials: 6, textures: 4, largestTexture: 512 }
+export { MODEL_BUDGET, MODEL_LIMITS } from '../../../contract/src/model-budget'
 
 export interface ModelStats {
   triangles: number

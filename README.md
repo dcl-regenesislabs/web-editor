@@ -266,10 +266,12 @@ edits and rebuilds it. On the web, when a scene needs several built models, the 
 for each and hands every one a brief: the scripts are written by separate model calls, four at a time, and each
 stand-in turns into its model as its build lands while the assistant goes on with the game's code. The assistant can patch that saved script and rebuild by path without
 resending all its code; the same sandbox and budget checks apply. Its reply identifies
-generated models and catalog imports. Built models can move (a looping clip plays on its own) and share a library of 21
-photo-scanned materials (stone, brick, wood, metal, grass, snow and more, with relief; CC0 from ambientCG)
-stored once in `models/materials/` as `T_<Name>_D.jpg` / `T_<Name>_N.jpg`; each costs the scene two textures, so a build that would go over the
-parcels' texture limit is refused. Custom models default to believable proportions and natural detail,
+generated models and catalog imports. Built models can move (a looping clip plays on its own) and share a library of 22
+photo-scanned materials (stone, brick, wood, metal, grass, snow and white oak; CC0 from ambientCG and Poly Haven).
+Color, normal and packed roughness/metalness maps are stored once in `models/materials/`
+as `T_<Name>_D.jpg`, `T_<Name>_N.jpg` and `T_<Name>_RM.png`. Each surface uses three shared textures;
+`finish:false` omits the finish map, and `relief:false` omits the normal map.
+Scene texture recommendations produce warnings so close-up models can retain necessary detail. Custom models default to believable proportions and natural detail,
 while following an explicitly requested art style. Reusable helpers build branched trees, shaped foliage,
 irregular rocks, curved tapered parts and turned profiles with less modeling code. Curved parts keep their
 directional texture mapping. Each build returns three studio views of the exported model for the assistant
@@ -279,7 +281,11 @@ Each tool answer carries at most four model previews within a shared payload lim
 other models remain listed and can be inspected with `view`. Script writes and edits
 protect `models/src/` in `.dclignore` even before the first model build.
 The assistant uses medium reasoning effort on web and desktop, with model budgets,
-preview images and visual-check instructions.
+preview images and visual-check instructions. Its modeling skill covers camera distance, construction,
+material scale and both realistic and stylized art. Usual model budgets (8,000 triangles, six materials,
+four custom textures) produce warnings; browser safeguards remain at 100,000 triangles, 16 materials,
+16 custom textures and a 20 MB GLB. Custom textures can be up to 1024 pixels per side.
+[Model quality analysis](docs/MODEL-QUALITY.md) distinguishes authoring choices from runtime constraints.
 Its core geometry and material guidance is included in every turn, so common models
 can use those helpers and surfaces without another guide lookup.
 Content-map checks stop after ten seconds if Bevy does not confirm a saved file.

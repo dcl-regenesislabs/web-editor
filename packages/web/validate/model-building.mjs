@@ -17,7 +17,10 @@ const scripts = {
   tree: 'root.add(addons.tree({height:5,width:3.4,seed:7}));',
   rock: "root.add(new THREE.Mesh(addons.rock({size:[1.8,1.1,1.4],seed:12}),addons.material('rock')));",
   planter: "root.add(new THREE.Mesh(addons.lathe([[0,0],[0.23,0],[0.25,0.025],[0.27,0.08],[0.36,0.49],[0.38,0.51],[0.38,0.55],[0.36,0.57],[0.32,0.57],[0.30,0.53],[0.22,0.09],[0,0.09]]),new THREE.MeshStandardMaterial({color:'#ad694b',roughness:0.72,metalness:0})));",
-  handle: "root.add(new THREE.Mesh(addons.tube({points:[[-0.4,0,0],[-0.55,0.65,0],[0,1,0],[0.55,0.65,0],[0.4,0,0]],radii:[0.07,0.055,0.05,0.055,0.07],segments:32}),addons.material('wood')));"
+  handle: "root.add(new THREE.Mesh(addons.tube({points:[[-0.4,0,0],[-0.55,0.65,0],[0,1,0],[0.55,0.65,0],[0.4,0,0]],radii:[0.07,0.055,0.05,0.055,0.07],segments:32}),addons.material('wood')));",
+  finish: "for(const [i,finish] of [false,true].entries()){const m=new THREE.Mesh(new THREE.SphereGeometry(0.45,64,40),addons.material('rusty-metal',{finish}));m.position.set(i-0.5,0.45,0);root.add(m);}",
+  metal: "root.add(new THREE.Mesh(new addons.RoundedBoxGeometry(1,0.65,0.2,3,0.02),new THREE.MeshStandardMaterial({color:'#b8bcc1',metalness:1,roughness:0.22})));",
+  texture: "const c=addons.canvas(1024,1024),g=c.getContext('2d');g.fillStyle='#dbcfb4';g.fillRect(0,0,1024,1024);g.fillStyle='#26382c';for(let x=0;x<1024;x+=8)g.fillRect(x,0,2,1024);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;root.add(new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({map:t,roughness:0.7})));"
 }
 const bundled = await build({
   stdin: { contents: `
@@ -60,9 +63,9 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/') return res.setHeader('Content-Type', 'text/html').end('<!doctype html><body style="background:#eee"><script src="/main.js"></script>')
     if (url.pathname === '/main.js') return res.setHeader('Content-Type', 'text/javascript').end(bundled.outputFiles[0].contents)
     if (url.pathname === '/worker.js') return res.setHeader('Content-Type', 'text/javascript').end(worker.outputFiles[0].contents)
-    if (/^\/materials\/T_[A-Za-z]+_[DN]\.jpg$/.test(url.pathname)) {
+    if (/^\/materials\/T_[A-Za-z]+_(?:[DN]\.jpg|RM\.png)$/.test(url.pathname)) {
       const file = path.basename(url.pathname)
-      return res.setHeader('Content-Type', 'image/jpeg').end(await fs.readFile(path.join(repo, 'packages/ui/src/three/materials', file)))
+      return res.setHeader('Content-Type', file.endsWith('.png') ? 'image/png' : 'image/jpeg').end(await fs.readFile(path.join(repo, 'packages/ui/src/three/materials', file)))
     }
     res.writeHead(404).end()
   } catch (error) { res.writeHead(500).end(String(error)) }
@@ -80,6 +83,11 @@ try {
     assert.equal(preview.mimeType, 'image/jpeg')
     assert.equal(preview.width, 1152)
     assert.ok(preview.image.length > 1000)
+    if (name === 'finish') {
+      assert.ok(result.stats.triangles > 8000)
+      assert.ok(result.sharedImages.includes('materials/T_RustyMetal_RM.png'))
+    }
+    if (name === 'texture') assert.equal(result.stats.largestTexture, 1024)
     await fs.writeFile(path.join(out, `${name}.jpg`), Buffer.from(preview.image, 'base64'))
     await fs.writeFile(path.join(out, 'models', `${name}.glb`), Buffer.from(glb, 'base64'))
     await fs.writeFile(path.join(out, `${name}.js`), code)

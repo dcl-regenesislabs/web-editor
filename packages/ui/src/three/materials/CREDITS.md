@@ -1,11 +1,14 @@
 # Material credits
 
-Every material here is a photo-scanned set from [ambientCG](https://ambientcg.com), released under
-[CC0 1.0](https://docs.ambientcg.com/license/). Each is two textures named the Decentraland way:
+The original 21 sets are from [ambientCG](https://ambientcg.com), released under
+[CC0 1.0](https://docs.ambientcg.com/license/). White Oak Veneer is by Jenelle van Heerden from
+[Poly Haven](https://polyhaven.com/a/white_oak_veneer), also [CC0](https://polyhaven.com/license). Each supplies:
 `T_<Name>_D.jpg` (colour, 1024 px unless the pair would pass 700 KB, then 512) and `T_<Name>_N.jpg`
-(relief, 512 px). The scan's roughness and metalness are averaged into `properties.json`, and a dark
+(relief, 512 px), plus `T_<Name>_RM.png` (512 px, roughness in green, metalness in blue, linear data).
+The scan's roughness and metalness also have scalar fallbacks in `properties.json`, and a dark
 scan's colour is lifted to a mid brightness.
-Regenerate with `node packages/ui/scripts/pack-materials.mjs`.
+Regenerate with `node packages/ui/scripts/pack-materials.mjs`; `--finish-only` preserves existing color and normal maps.
+Use `--cdp http://localhost:9222` to connect to a dedicated test browser.
 
 | Material | Files | ambientCG set |
 |---|---|---|
@@ -30,3 +33,4 @@ Regenerate with `node packages/ui/scripts/pack-materials.mjs`.
 | `gravel` | `T_Gravel` | [Gravel043](https://ambientcg.com/view?id=Gravel043) |
 | `snow` | `T_Snow` | [Snow014](https://ambientcg.com/view?id=Snow014) |
 | `ice` | `T_Ice` | [Ice002](https://ambientcg.com/view?id=Ice002) |
+| `white-oak` | `T_WhiteOak` | [White Oak Veneer](https://polyhaven.com/a/white_oak_veneer) |

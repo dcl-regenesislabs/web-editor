@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { modelStudio } from './model-studio'
 
 import type { ModelPreview } from '@dcl-editor/contract'
 
@@ -12,9 +13,10 @@ export async function renderModelPreview(bytes: ArrayBuffer, files: Record<strin
   const meshes: THREE.Mesh[] = []
   const canvas = new OffscreenCanvas(384, 384)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+  let disposeStudio: (() => void) | undefined
   try {
     renderer.setSize(384, 384, false)
-    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    disposeStudio = modelStudio(renderer, scene)
     scene.background = new THREE.Color('#d6d9dc')
     const { scene: model } = await new GLTFLoader(manager).parseAsync(bytes, '')
     const hidden: THREE.Object3D[] = []
@@ -28,13 +30,6 @@ export async function renderModelPreview(bytes: ArrayBuffer, files: Record<strin
     if (bounds.isEmpty()) throw new Error('The model has no visible geometry to preview.')
     const center = bounds.getCenter(new THREE.Vector3())
     const radius = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, 0.01)
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x697579, 2))
-    const key = new THREE.DirectionalLight(0xfff0df, 3)
-    key.position.set(3, 5, 4)
-    scene.add(key)
-    const rim = new THREE.DirectionalLight(0xe1ecff, 1.5)
-    rim.position.set(-4, 2, -3)
-    scene.add(rim)
     const camera = new THREE.PerspectiveCamera(38, 1, radius / 100, radius * 20)
     const sheet = new OffscreenCanvas(1152, 384)
     const ctx = sheet.getContext('2d')
@@ -61,6 +56,7 @@ export async function renderModelPreview(bytes: ArrayBuffer, files: Record<strin
         material.dispose()
       }
     }
+    disposeStudio?.()
     renderer.dispose()
     for (const blob of blobs.values()) URL.revokeObjectURL(blob)
   }

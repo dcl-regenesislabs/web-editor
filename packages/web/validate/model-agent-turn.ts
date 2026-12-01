@@ -14,15 +14,7 @@ const config = JSON.parse(await fs.readFile(configPath, 'utf8')) as {
 const browser = await chromium.connectOverCDP(config.cdp)
 const page = browser.contexts().flatMap((context) => context.pages()).find((page) => page.url() === config.url)
 if (page === undefined) throw new Error('Open the benchmark scene before running the assistant.')
-const library = await createSkillsComponent()
-const skills = config.variant === 'baseline' ? {
-  ...library,
-  catalog: library.catalog.split('\n').filter((line) => !line.includes('model-building/')).join('\n'),
-  read: (name: string, offset?: number, query?: string) => {
-    if (name.startsWith('model-building/')) throw new Error('Unknown SDK skill document')
-    return library.read(name, offset, query)
-  }
-} : library
+const skills = await createSkillsComponent()
 const factory = await createPiFactory(config.auth, ASSISTANT_MODEL, undefined, skills, { info: (message) => console.log(message) })
 const providers = await factory.providers()
 if (!providers.some((provider) => provider.id === 'claude' && provider.available)) throw new Error('Sign in to the editor service before running the model benchmark.')

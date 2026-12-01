@@ -1,13 +1,16 @@
 // Regenerates src/three/materials/ from ambientCG (CC0): each 1K set becomes T_<Name>_D.jpg (colour,
 // 1024 px unless the pair would pass 700 KB) and T_<Name>_N.jpg (relief, 512 px), its roughness and
-// metalness averaged into properties.json, plus CREDITS.md.
+// metalness packed into T_<Name>_RM.png (512 px), plus scalar fallbacks and credits.
 // Run from the repo root: node packages/ui/scripts/pack-materials.mjs (needs unzip and Chromium).
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
+
+const { values } = parseArgs({ options: { cdp: { type: 'string' }, 'finish-only': { type: 'boolean' }, only: { type: 'string' } } })
 
 const SETS = {
   'stone-blocks': 'Bricks066', 'red-brick': 'Bricks085', 'old-brick': 'Bricks097', cobblestone: 'PavingStones150',
@@ -16,27 +19,39 @@ const SETS = {
   metal: 'Metal032', 'rusty-metal': 'Metal041B', 'metal-plate': 'DiamondPlate009', grass: 'Grass001',
   sand: 'Ground054', gravel: 'Gravel043', snow: 'Snow014', ice: 'Ice002'
 }
+const POLY_HAVEN = { 'white-oak': 'white_oak_veneer' }
 const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/three/materials')
 const MAX_MATERIAL_BYTES = 700 * 1024
 const pascal = (name) => name.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join('')
-// one flat folder of Decentraland-named textures (T_<Name>_D colour, T_<Name>_N relief)
-for (const entry of fs.readdirSync(out, { withFileTypes: true })) {
-  if (entry.isDirectory() || entry.name.endsWith('.jpg')) fs.rmSync(path.join(out, entry.name), { recursive: true, force: true })
-}
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'materials-'))
 
-const browser = await chromium.launch()
+const browser = values.cdp ? await chromium.connectOverCDP(values.cdp) : await chromium.launch()
 const page = await browser.newPage()
-const properties = {}
-for (const [name, id] of Object.entries(SETS)) {
-  const zip = path.join(work, `${id}.zip`)
-  const response = await fetch(`https://ambientcg.com/get?file=${id}_1K-JPG.zip`)
-  if (!response.ok) throw new Error(`${id}: ${response.status}`)
-  fs.writeFileSync(zip, Buffer.from(await response.arrayBuffer()))
-  execFileSync('unzip', ['-q', '-o', zip, '-d', path.join(work, id)])
-  const map = (m) => {
-    const file = path.join(work, id, `${id}_1K-JPG_${m}.jpg`)
-    return fs.existsSync(file) ? `data:image/jpeg;base64,${fs.readFileSync(file).toString('base64')}` : null
+const properties = JSON.parse(fs.readFileSync(path.join(out, 'properties.json'), 'utf8'))
+try {
+for (const [name, id] of Object.entries({ ...SETS, ...POLY_HAVEN })) {
+  if (values.only && values.only !== name) continue
+  const images = {}
+  if (name in POLY_HAVEN) {
+    const response = await fetch(`https://api.polyhaven.com/files/${id}`)
+    if (!response.ok) throw new Error(`${id}: ${response.status}`)
+    const files = await response.json()
+    for (const [map, key] of Object.entries({ color: 'Diffuse', normal: 'nor_gl', rough: 'Rough' })) {
+      const image = await fetch(files[key]['1k'].jpg.url)
+      if (!image.ok) throw new Error(`${id}/${map}: ${image.status}`)
+      images[map] = `data:image/jpeg;base64,${Buffer.from(await image.arrayBuffer()).toString('base64')}`
+    }
+    images.metal = null
+  } else {
+    const zip = path.join(work, `${id}.zip`)
+    const response = await fetch(`https://ambientcg.com/get?file=${id}_1K-JPG.zip`)
+    if (!response.ok) throw new Error(`${id}: ${response.status}`)
+    fs.writeFileSync(zip, Buffer.from(await response.arrayBuffer()))
+    execFileSync('unzip', ['-q', '-o', zip, '-d', path.join(work, id)])
+    for (const [map, suffix] of Object.entries({ color: 'Color', normal: 'NormalGL', rough: 'Roughness', metal: 'Metalness' })) {
+      const file = path.join(work, id, `${id}_1K-JPG_${suffix}.jpg`)
+      images[map] = fs.existsSync(file) ? `data:image/jpeg;base64,${fs.readFileSync(file).toString('base64')}` : null
+    }
   }
   const packed = await page.evaluate(async ({ color, normal, rough, metal }) => {
     const draw = async (src, size) => {
@@ -74,37 +89,63 @@ for (const [name, id] of Object.entries(SETS)) {
       for (let i = 0; i < data.length; i += 4) total += data[i] / 255
       return Math.round((total / (data.length / 4)) * 100) / 100
     }
+    const packed = new OffscreenCanvas(512, 512)
+    const ctx = packed.getContext('2d')
+    const pixels = ctx.createImageData(512, 512)
+    const roughData = rough === null ? null : (await draw(rough, 512))[1].getImageData(0, 0, 512, 512).data
+    const metalData = metal === null ? null : (await draw(metal, 512))[1].getImageData(0, 0, 512, 512).data
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      pixels.data[i] = 255
+      pixels.data[i + 1] = roughData?.[i] ?? 255
+      pixels.data[i + 2] = metalData?.[i] ?? 0
+      pixels.data[i + 3] = 255
+    }
+    ctx.putImageData(pixels, 0, 0)
+    const finishBytes = new Uint8Array(await (await packed.convertToBlob({ type: 'image/png' })).arrayBuffer())
+    let finish = ''
+    for (const byte of finishBytes) finish += String.fromCharCode(byte)
     // relief carries geometry, not colour: 512 px is enough, but it needs a higher quality than colour
     return {
       color: { 1024: await colour(1024), 512: await colour(512) },
       normal: await jpg((await draw(normal, 512))[0], 0.92),
-      roughness: await average(rough), metalness: await average(metal)
+      roughness: await average(rough), metalness: await average(metal), finish: btoa(finish)
     }
-  }, { color: map('Color'), normal: map('NormalGL'), rough: map('Roughness'), metal: map('Metalness') })
+  }, images)
   const bytes = (b64) => Buffer.from(b64, 'base64')
   const normal = bytes(packed.normal)
   // 1024 is Decentraland's recommended texture size; a material whose pair would pass 700 KB keeps 512
   const color = bytes(packed.color[1024]).length + normal.length <= MAX_MATERIAL_BYTES ? bytes(packed.color[1024]) : bytes(packed.color[512])
-  fs.writeFileSync(path.join(out, `T_${pascal(name)}_D.jpg`), color)
-  fs.writeFileSync(path.join(out, `T_${pascal(name)}_N.jpg`), normal)
+  if (!values['finish-only']) {
+    fs.writeFileSync(path.join(out, `T_${pascal(name)}_D.jpg`), color)
+    fs.writeFileSync(path.join(out, `T_${pascal(name)}_N.jpg`), normal)
+  }
+  const finish = bytes(packed.finish)
+  fs.writeFileSync(path.join(out, `T_${pascal(name)}_RM.png`), finish)
   properties[name] = { roughness: packed.roughness, metalness: packed.metalness }
-  console.log(name, id, `${Math.round((color.length + normal.length) / 1024)} KB`, color.length === bytes(packed.color[1024]).length ? '1024' : '512')
+  console.log(name, id, `${Math.round((color.length + normal.length + finish.length) / 1024)} KB`, `finish ${Math.round(finish.length / 1024)} KB`)
 }
-fs.writeFileSync(path.join(out, 'properties.json'), `${JSON.stringify(properties, null, 2)}\n`)
+if (!values['finish-only']) fs.writeFileSync(path.join(out, 'properties.json'), `${JSON.stringify(properties, null, 2)}\n`)
+} finally {
+await page.close()
 await browser.close()
 fs.rmSync(work, { recursive: true, force: true })
+}
 
 const rows = Object.entries(SETS).map(([name, id]) => `| \`${name}\` | \`T_${pascal(name)}\` | [${id}](https://ambientcg.com/view?id=${id}) |`)
 fs.writeFileSync(path.join(out, 'CREDITS.md'), `# Material credits
 
-Every material here is a photo-scanned set from [ambientCG](https://ambientcg.com), released under
-[CC0 1.0](https://docs.ambientcg.com/license/). Each is two textures named the Decentraland way:
+The original 21 sets are from [ambientCG](https://ambientcg.com), released under
+[CC0 1.0](https://docs.ambientcg.com/license/). White Oak Veneer is by Jenelle van Heerden from
+[Poly Haven](https://polyhaven.com/a/white_oak_veneer), also [CC0](https://polyhaven.com/license). Each supplies:
 \`T_<Name>_D.jpg\` (colour, 1024 px unless the pair would pass 700 KB, then 512) and \`T_<Name>_N.jpg\`
-(relief, 512 px). The scan's roughness and metalness are averaged into \`properties.json\`, and a dark
+(relief, 512 px), plus \`T_<Name>_RM.png\` (512 px, roughness in green, metalness in blue, linear data).
+The scan's roughness and metalness also have scalar fallbacks in \`properties.json\`, and a dark
 scan's colour is lifted to a mid brightness.
-Regenerate with \`node packages/ui/scripts/pack-materials.mjs\`.
+Regenerate with \`node packages/ui/scripts/pack-materials.mjs\`; \`--finish-only\` preserves existing color and normal maps.
+Use \`--cdp http://localhost:9222\` to connect to a dedicated test browser.
 
 | Material | Files | ambientCG set |
 |---|---|---|
 ${rows.join('\n')}
+| \`white-oak\` | \`T_WhiteOak\` | [White Oak Veneer](https://polyhaven.com/a/white_oak_veneer) |
 `)

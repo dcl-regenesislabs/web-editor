@@ -33,7 +33,7 @@ it('answers at once, writes a few at a time, and turns each stand-in into its mo
   await vi.waitFor(() => expect(release).toHaveLength(2))
   release[0]()
   await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
-  expect(call.mock.calls[0].slice(0, 2)).toEqual(['scene_request', { request: { type: 'buildModel', into: 'Stove', code: '// Stove. A Stove, 1 m wide.\nLimits: at most 1500 triangles and 3 materials.' }, label: 'Building Stove' }])
+  expect(call.mock.calls[0].slice(0, 2)).toEqual(['scene_request', { request: { type: 'buildModel', into: 'Stove', code: '// Stove. A Stove, 1 m wide.\nLimits: at most 1500 triangles and 6 materials.' }, label: 'Building Stove' }])
   expect(builds.takeReport()).toBe('[Model builds finished]\n- "Stove": built (1200 triangles, 3 materials, 22 kb)\n2 still building.')
 
   await vi.waitFor(() => expect(release).toHaveLength(3))
@@ -88,13 +88,13 @@ it('drops the builds that have not started when the turn is stopped', async () =
 
 it('sends a build that is far over its share back once, and keeps the second with a note when it is still heavy', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
-  const heavy = JSON.stringify({ stats: { triangles: 5200, materials: 5 }, kb: 80 })
+  const heavy = JSON.stringify({ stats: { triangles: 5200, materials: 7 }, kb: 80 })
   const call = vi.fn(async () => heavy)
   const builds = createModelBuilds({ write, call })
   await start(builds, ['Stove'])
   await builds.settled()
 
-  expect(write.mock.calls[1][0][2].text).toBe('That built, but it is over this piece\'s share of the scene: 5200 triangles (this piece may use 1500) and 5 materials (a piece may use 3). Reply with the whole script again, simpler.')
+  expect(write.mock.calls[1][0][2].text).toBe('That built, but it is over this piece\'s share of the scene: 5200 triangles (this piece may use 1500) and 7 materials (a piece may use 6). Reply with the whole script again, simpler.')
   expect(call).toHaveBeenCalledTimes(2)
-  expect(builds.takeReport()).toContain('- "Stove": built (5200 triangles, 5 materials, 80 kb); OVER its share: 5200 triangles (this piece may use 1500) and 5 materials (a piece may use 3)')
+  expect(builds.takeReport()).toContain('- "Stove": built (5200 triangles, 7 materials, 80 kb); OVER its share: 5200 triangles (this piece may use 1500) and 7 materials (a piece may use 6)')
 })

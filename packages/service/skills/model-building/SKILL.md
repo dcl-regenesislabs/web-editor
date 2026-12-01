@@ -9,16 +9,29 @@ Use `scene_request` with `type: "buildModel"`. The code receives `THREE`, `addon
 `root` and `clips`; it runs in the browser without imports, network or Blender.
 Create meshes and add them to `root`. A returned geometry is not a visible mesh.
 
-Aim for believable game art by default: human-scale proportions, shaped silhouettes,
+Choose the finish from the brief and gameplay camera. Aim for polished game art: human-scale proportions, shaped silhouettes,
 construction details and restrained surface variation. Match an attached reference
 and the scene's style; an explicit cartoon or low-poly request takes precedence.
 Catalog assets are also judged on silhouette and style, not just their triangle count.
 Do not replace a recognizable shape with a textured box or a tree with stacked cones.
 
+## Set the art direction
+
+Read [art-direction.md](art-direction.md) before a new game or a substantial art pass.
+Use the creator's style, intended camera and platform to choose proportions, palette,
+surface finish and which details need geometry. Realism and stylization both need
+finished silhouettes, coherent construction and lighting. Do not force a toy style,
+a photorealistic scan, or a uniform polygon allocation onto every game.
+
+For parallel `build_models`, include the closest viewing distance, real dimensions,
+visible joints and openings, and the exact material palette in each brief. Workers
+receive the helper API but cannot read this guide or see the surrounding game.
+The coordinator must review the assembled scene and correct mismatched pieces.
+
 ## Build with reusable geometry
 
 The helpers are ordinary Three.js geometry and groups; combine and transform them.
-All dimensions are metres. Their defaults fit the 8,000-triangle model budget,
+All dimensions are metres. Their defaults fit the usual 8,000-triangle model budget,
 but combining many helpers still costs their total triangles.
 
 | Helper | Returns | Use |
@@ -30,6 +43,7 @@ but combining many helpers still costs their total triangles.
 | `addons.foliage({size:[1.2,0.8,1.2],leaves:90,leafLength:0.22,seed:1})` | BufferGeometry | Curved leaf cluster centered on its origin. Use with `addons.leafMaterial()`. Size describes the distribution; leaf tips extend beyond it. Optional `path:[[x,y,z],...]` attaches leaves along a twig; use the same points for a tube. |
 | `addons.leafMaterial('#607b38')` | MeshStandardMaterial | Leaf color gradient and veins, roughness, two-sided leaves; one cached texture per color. |
 | `addons.random(7)` | Function | Seeded random values in [0,1). Use a fixed seed so an edit changes only what you intended. |
+| `addons.grainUVs(geometry,'y',1)` | BufferGeometry | Returns a NEW geometry; assign the result. Box-project a straight member with grain along local x/y/z and a tile size in metres. V follows the member; preserve this mapping through export. Apply before mesh rotation. Custom textures need RepeatWrapping. |
 
 For a tree or rock, start with its defaults and change only size and seed unless the
 request needs a different shape. Explicit leaf counts must be at least 6 × branches;
@@ -43,7 +57,7 @@ For repeated rails, planks and trim, start with
 `new addons.RoundedBoxGeometry(width,height,depth,1,radius)` (108 triangles).
 Two corner segments cost 300 triangles per box and three cost 588; reserve those
 for a visible rounded silhouette such as a cushion. Leave room for later details
-instead of aiming at exactly 8,000 triangles on the first build.
+and spend more on close-up silhouettes when the scene can afford it.
 
 ### Tree and rock
 
@@ -77,20 +91,35 @@ the photograph; a dark tint multiplies it and can hide detail. Their normal map
 adds relief; it does not change the silhouette. Put geometry into the visible
 outline, openings, rims and joints, and surface detail into textures.
 
-Tint cannot lighten a dark photograph or turn reddish wood into pale oak. If the
+Use `white-oak` for pale furniture wood; it includes matched scanned color, normal
+and finish maps. Its tile is 0.5 metres wide; use `grainUVs(geometry,axis,0.5)`
+for this scan. Prefer this over painting approximate grain. Tint cannot lighten
+a dark photograph or turn reddish wood into pale oak. If the
 library lacks the requested finish, make a small dedicated canvas texture with
 subtle grain in that finish, or choose an appropriate existing asset. Do not spend
 a rebuild trying a paler tint on the same unsuitable scan.
 
 Surface names: `stone-blocks`, `red-brick`, `old-brick`, `cobblestone`, `rock`,
-`mossy-rock`, `planks`, `wood`, `bark`, `roof-tiles`, `concrete`, `marble`,
+`mossy-rock`, `planks`, `wood`, `white-oak`, `bark`, `roof-tiles`, `concrete`, `marble`,
 `floor-tiles`, `metal`, `rusty-metal`, `metal-plate`, `grass`, `sand`, `gravel`,
-`snow`, `ice`. Optional settings are `{color,roughness,metalness,relief}`.
+`snow`, `ice`. Optional settings are `{color,roughness,metalness,relief,finish}`.
+By default, color, normal and a packed roughness/metalness map preserve the scanned
+surface. Roughness and metalness settings multiply their maps; omit them to keep
+the original finish. `finish:false` uses the old scalar averages and one less image.
+`relief:false` removes the normal map. Use both only where distance hides the difference.
+For new custom surfaces, color maps use SRGBColorSpace; normal, roughness and
+metalness maps use NoColorSpace. A shared packed map puts roughness in green and
+metalness in blue, assigned to both slots. Keep their UVs and tiling in register.
 
 Library materials use box-projected UVs unless the geometry opts out. `tube` and
 `lathe` already preserve their directional UVs. For your own unwrapped geometry,
 call `addons.keepUVs(geometry)` before adding it; preserve only meaningful UVs.
 This keeps wood grain following the part instead of switching direction across faces.
+`tube` and `lathe` map V (texture y) along their length and U around the circumference.
+Draw custom grain vertically. Horizontal lines wrap around a leg like rings.
+For straight boards, `grainUVs(geometry,'x',1)` follows their local x direction;
+rotate the finished mesh into position. End faces keep a noncollapsed projection;
+use a separate end-grain map when the close-up needs growth rings on a cut end.
 
 Use a small palette of compatible materials and believable relative thicknesses.
 Variation should follow the object: thicker roots, thinner branch tips, wear at
@@ -98,13 +127,24 @@ exposed edges. Random bumps and uniform scratches are not a substitute for its s
 The leaf helper supplies actual shaped leaves; do not cover them with the grass material.
 Use the same GLB for repeated identical objects; changing seeds is for deliberate variants.
 
-The scene's texture guideline is `10 * log2(parcels + 1)` (23 whole textures for four
-parcels), enforced by buildModel. Each shared surface uses two textures once across
-all models, or one with `relief:false`. Materials have a `20 * log2(parcels + 1)`
-guideline; different tint, roughness, metalness or relief settings count separately.
-Reuse existing surfaces and settings; keep a model to 2–4 materials. Custom canvas
-textures must be powers of two up to 512 px, at most four per model. The full model
-is limited to 8,000 triangles and six materials, including both faces of leaves.
+Scene recommendations are `10,000 × parcels` triangles, `10 × log2(parcels + 1)`
+textures and `20 × log2(parcels + 1)` materials. These are warnings, not authoring
+blocks. A shared scanned surface uses three images once across the scene (two with
+`finish:false`, one with both finish and relief false). Reuse surfaces and GLBs.
+Each material variant still costs a material; matching names alone does not make
+separately authored textures shared.
+
+The usual per-model allocation is 8,000 triangles, six materials and four custom
+textures. Allocate more to a close-up hero when needed, and less to distant props.
+Keep the whole scene responsive on its target devices, including repeated objects,
+shadow passes and transparency. Do not remove visible joinery to hit an arbitrary
+per-prop number. Warn and measure before expanding the scene further.
+
+Browser authoring safeguards still reject models above 100,000 triangles, 16 materials,
+16 custom textures or 20 MB GLB. Texture sides must be powers of two up to 1024 px;
+scaling beyond this is not portable through Decentraland's asset conversion.
+A larger source does not justify tiny invisible details. Deployment file-size and
+file-count limits remain separate from these authoring safeguards.
 
 ## Inspect and finish
 
@@ -119,8 +159,7 @@ then call `buildModel` with `script:"models/src/<name>.js"` and `into` instead o
 resending the whole script as `code`. Use exactly one of `script` and `code`.
 The saved script runs through the same sandbox, budget checks and previews.
 
-Use `view` on the placed model for actual scene scale and lighting. The studio
-preview is not evidence of how Bevy lights it. If the preview fails, the model was
+Use `view` on the placed model for actual scene scale and lighting. The studio has its own reflection environment; it is not evidence of how Bevy lights it. If the preview fails, the model was
 still saved: use `view` instead of creating another copy. State any unverified view.
 
 For a whole scene, inspect each distinct asset, then reuse it. Do not spend a full
