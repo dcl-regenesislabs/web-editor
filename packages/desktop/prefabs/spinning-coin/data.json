@@ -1,0 +1,24 @@
+{
+  "id": "47883d19-1ceb-41c9-815b-afe33e933acc",
+  "name": "Spinning Coin",
+  "description": "A gold coin that spins while playing. Clicking it collects it: it disappears with a chime, the COINS counter on screen goes up by 1, and it comes back after a few seconds. Only on this player's client.",
+  "category": "custom",
+  "tags": [
+    "coin",
+    "collectible",
+    "collect",
+    "score",
+    "counter",
+    "spin"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: a coin that spins at spinSpeed degrees per second, is collected with a click (hidden, a chime, +1 on the COINS counter) and comes back after respawn seconds, on each player's own client."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

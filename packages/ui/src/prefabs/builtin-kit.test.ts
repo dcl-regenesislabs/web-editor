@@ -41,7 +41,8 @@ describe('the Multiplayer Server kit', () => {
     'health-respawn',
     'announcer',
     'leaderboard',
-    'spawner'
+    'spawner',
+    'spinning-coin'
   ]
   // Moving a player is the only thing in the kit the runtime asks permission for.
   const PERMISSIONS: Record<string, string[]> = { 'health-respawn': ['ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE'] }
@@ -49,8 +50,10 @@ describe('the Multiplayer Server kit', () => {
   // the auth-server SDK: making something appear is the first thing a beginner
   // reaches for, so its card sits beside Trigger Zone where they are already
   // looking, and it spawns client-side on the pin every editor scene gets.
-  const UNGROUPED = new Set(['spawner'])
-  const CLIENT_SIDE = new Set(['spawner'])
+  // The Spinning Coin is single player for the same reason: collecting runs on
+  // the player's own client, so it needs neither the group tile nor the server.
+  const UNGROUPED = new Set(['spawner', 'spinning-coin'])
+  const CLIENT_SIDE = new Set(['spawner', 'spinning-coin'])
 
   it('ships as builtin prefabs with stable ids and only the permissions it names', () => {
     const ids = KIT.map((folder) => data(folder).id)
@@ -242,7 +245,7 @@ describe('the line a placed item says it is driven by', () => {
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
     'run-progress', 'announcer', 'ui-theme', 'camera-rig', 'pickup-item', 'work-station',
-    'game-flow', 'server-clock', 'leaderboard', 'spawner', 'admin-tools', 'video-screen',
+    'game-flow', 'server-clock', 'leaderboard', 'spawner', 'spinning-coin', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',
     'rustic-bench', 'rustic-round-stool', 'rustic-square-stool', 'simple-chair', 'sit-spot',

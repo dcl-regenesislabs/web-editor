@@ -148,6 +148,7 @@ describe('per-prefab AI guides', () => {
       'run-progress',
       'server-clock',
       'spawner',
+      'spinning-coin',
       'trigger-zone',
       'ui-theme',
       'work-station'

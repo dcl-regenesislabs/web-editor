@@ -173,6 +173,7 @@ describe('the built-in prefabs', () => {
       'run-progress',
       'server-clock',
       'spawner',
+      'spinning-coin',
       'trigger-zone',
       'ui-theme',
       'work-station'

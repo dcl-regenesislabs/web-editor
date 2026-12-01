@@ -111,6 +111,10 @@
     "version": "1.0.1",
     "digest": "5d216f23c6dba96172aaebf2fbfd723929ae3bbb6375d059c29f94270bb6633b"
   },
+  "spinning-coin": {
+    "version": "1.0.0",
+    "digest": "1addaf77d79e17b36320e4ade78e98fb432a6cb1f1f3a75e0337488d053f41bf"
+  },
   "steampunk-bench": {
     "version": "1.2.0",
     "digest": "b650ccc259120d44b0d882870a05e49a35cb3cb818b2974410cf74e5fbbb32f1"

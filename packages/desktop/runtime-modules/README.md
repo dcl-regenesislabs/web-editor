@@ -116,6 +116,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclInteract_v1` | `interactPrompt.ts` — candidate providers, the label entity and the held button |
 | `__dclServerState_v1` | `serverState.ts` — store-key claims |
 | `__dclPlayerStoreKeys_v1` | `playerStore.ts` — store-key claims |
+| `__dclSpinningCoin_v1` | the Spinning Coin prefab — the coins collected, shared by every placed coin |
 | `__dclCameraRig_v1` | the Camera Rig prefab — which rig's camera owns the screen when several want it |
 | `__dclGameConfig_v1` | the generated `src/scripts/game-config.ts` |
 | `__dclRoundLoop_v1`, `__dclRoundTuple_v1` | the Round Loop prefab |

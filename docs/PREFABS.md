@@ -754,7 +754,7 @@ folder there with a `data.json`). To add one, follow the
 
 ### The Multiplayer Server kit
 
-Six prefabs. All but the Spawner are
+Seven prefabs. All but the Spawner and the Spinning Coin are
 `requiresSdk: "auth-server"`; only Health & Respawn needs a scene permission,
 and the folder facts are guarded by
 `packages/ui/src/prefabs/builtin-kit.test.ts`. All but the Spawner carry
@@ -763,7 +763,8 @@ deliberately does not — making something appear is the first thing a beginner
 reaches for, so its card sits beside Trigger Zone, it spawns client-side, and
 it carries no `requiresSdk` gate (the pool modules it imports compile on the SDK
 pin every editor scene gets, the same one the generated `spawnables.ts` already
-lands in any scene with a prefab). None imports another's
+lands in any scene with a prefab). The **Spinning Coin** sits beside it for the
+same reason: it is single player, every coin runs on the player's own client. None imports another's
 folder — they meet on `globalThis` keys, `game.state` keys and message names,
 listed in `packages/desktop/runtime-modules/README.md`.
 
@@ -827,6 +828,18 @@ project copy filed to the library cannot vanish with it.
   stays authored and editable. The bundled moving-platform script animates an
   authored platform from the shared clock. Its guide describes the setup and
   the playthrough needed to verify the route.
+- **spinning-coin** ("Spinning Coin") — a coin to collect in a single-player
+  game. One entity: an upright gold cylinder (rotation and scale authored, the
+  drop point places it), a pointer-only `MeshCollider` (mask 1, so a player
+  walks through it) and an `AudioSource` on the bundled `sounds/coin.wav`, off
+  until collected. While playing, `scripts/spinning-coin.ts` turns it about the
+  world vertical at `spinSpeed` degrees per second; a click hides it, removes the
+  collider, plays the chime and adds 1 to the count every coin shares on
+  `__dclSpinningCoin_v1`, drawn once as a `COINS` line by `~runtime/statusHud`
+  (top right). After `respawn` seconds it is shown again with its collider. The
+  count is per client and resets when the scene loads. No `requiresSdk`, no
+  permissions, nothing on the Multiplayer Server (`isServer()` returns early).
+  Ships `ai.md`.
 - **ui-theme** ("UI Theme") — one per scene: an accent color and Dark/Light
   appearance that Run Progress, Announcer and the 2D displays of Game Flow,
   Server Clock and Leaderboard draw with, through `runtime/uiTheme.ts` and
