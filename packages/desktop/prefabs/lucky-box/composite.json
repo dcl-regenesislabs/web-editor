@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "name": "core-schema::Name",
+      "data": {
+        "512": { "json": { "value": "Lucky Box" } },
+        "513": { "json": { "value": "Lucky Box Body" } },
+        "514": { "json": { "value": "Lucky Box Lid Hinge" } },
+        "515": { "json": { "value": "Lucky Box Lid" } }
+      }
+    },
+    {
+      "name": "core::Transform",
+      "data": {
+        "513": {
+          "json": {
+            "position": { "x": 0, "y": 0.3, "z": 0 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 0.8, "y": 0.6, "z": 0.8 },
+            "parent": 512
+          }
+        },
+        "514": {
+          "json": {
+            "position": { "x": 0, "y": 0.6, "z": -0.42 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 1, "y": 1, "z": 1 },
+            "parent": 512
+          }
+        },
+        "515": {
+          "json": {
+            "position": { "x": 0, "y": 0.06, "z": 0.42 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 0.88, "y": 0.12, "z": 0.84 },
+            "parent": 514
+          }
+        }
+      }
+    },
+    {
+      "name": "core::MeshRenderer",
+      "data": {
+        "513": { "json": { "mesh": { "$case": "box", "box": { "uvs": [] } } } },
+        "515": { "json": { "mesh": { "$case": "box", "box": { "uvs": [] } } } }
+      }
+    },
+    {
+      "name": "core::MeshCollider",
+      "data": {
+        "513": { "json": { "mesh": { "$case": "box", "box": {} } } },
+        "515": { "json": { "mesh": { "$case": "box", "box": {} } } }
+      }
+    },
+    {
+      "name": "core::Material",
+      "data": {
+        "513": {
+          "json": {
+            "material": {
+              "$case": "pbr",
+              "pbr": { "albedoColor": { "r": 0.96, "g": 0.72, "b": 0.16, "a": 1 }, "metallic": 0.2, "roughness": 0.5 }
+            }
+          }
+        },
+        "515": {
+          "json": {
+            "material": {
+              "$case": "pbr",
+              "pbr": { "albedoColor": { "r": 0.85, "g": 0.18, "b": 0.24, "a": 1 }, "metallic": 0.1, "roughness": 0.5 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "asset-packs::Script",
+      "data": {
+        "512": {
+          "json": {
+            "value": [
+              { "path": "{assetPath}/scripts/lucky-box.tsx", "priority": 0, "layout": "{\"params\":{},\"actions\":[]}" }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

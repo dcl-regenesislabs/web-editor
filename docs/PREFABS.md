@@ -752,6 +752,16 @@ folder there with a `data.json`). To add one, follow the
   camera-relative under a scene camera, and whether the explorer's free camera
   in Play mode wins over the rig. Ships `ai.md`.
 
+- **lucky-box** ("Lucky Box") — a single-player clickable box built from two
+  primitive boxes: a body and a lid under a "Lid Hinge" child of the root that
+  `scripts/lucky-box.tsx` turns. A click on the body or lid swings the lid open
+  (eased, 0.4 s) and shows one random line of `messages` for 3 seconds as a
+  themed notice in the HUD's top slot (`~runtime/hudLayout`); the box closes
+  when `cooldown` (seconds, default 5, 1–600) ends, and clicks before then do
+  nothing. The decisions are `scripts/pure/box.ts`, tested in
+  `builtin-lucky-box.test.ts`. Client only: no `requiresSdk`, no group, no
+  permissions, nothing synced. Ships `ai.md`.
+
 ### The Multiplayer Server kit
 
 Six prefabs. All but the Spawner are

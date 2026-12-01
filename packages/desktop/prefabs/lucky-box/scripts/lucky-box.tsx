@@ -1,0 +1,60 @@
+import ReactEcs from '@dcl/sdk/react-ecs'
+import { engine, InputAction, MeshCollider, Name, pointerEventsSystem, Transform, type Entity } from '@dcl/sdk/ecs'
+import { Quaternion } from '@dcl/sdk/math'
+import { isServer } from '@dcl/sdk/network'
+import { sceneUiTheme } from '~runtime/uiTheme'
+import { UiNotice } from '~runtime/uiComponents'
+import { addHudItem, HUD_COLUMN_WIDTH } from '~runtime/hudLayout'
+import { CLOSED_BOX, lidDegrees, messageLines, press, tick, type BoxState } from './pure/box'
+
+const MAX_DISTANCE = 8
+
+export class LuckyBox {
+  private state: BoxState = CLOSED_BOX
+  private hinge: Entity | null = null
+  private drawnDegrees = 0
+
+  constructor(
+    public src: string,
+    public entity: Entity,
+    /** One of these lines shows on screen for 3 seconds each time the box opens. */
+    public messages: string[] = ['Lucky you!', 'Try again later', 'Today is your day'],
+    /** Seconds the box stays open before it closes; clicks before then do nothing. */
+    public cooldown: number = 5
+  ) {}
+
+  start(): void {
+    if (isServer()) { return }
+    const children = this.childrenOf(this.entity)
+    this.hinge = children.find((child) => /hinge/i.test(Name.getOrNull(child)?.value ?? '')) ?? null
+    const clickable = [...children, ...(this.hinge === null ? [] : this.childrenOf(this.hinge))].filter((child) => MeshCollider.has(child))
+    for (const part of clickable) {
+      pointerEventsSystem.onPointerDown(
+        { entity: part, opts: { button: InputAction.IA_POINTER, hoverText: 'Open', maxDistance: MAX_DISTANCE } },
+        () => { this.state = press(this.state, messageLines(this.messages), this.cooldown, Math.random()) }
+      )
+    }
+    addHudItem('top', () => this.render())
+  }
+
+  update(dt: number): void {
+    if (isServer()) { return }
+    this.state = tick(this.state, dt)
+    const degrees = lidDegrees(this.state.openness)
+    if (this.hinge === null || degrees === this.drawnDegrees) return
+    this.drawnDegrees = degrees
+    const transform = Transform.getMutableOrNull(this.hinge)
+    if (transform !== null) transform.rotation = Quaternion.fromEulerDegrees(-degrees, 0, 0)
+  }
+
+  private childrenOf(parent: Entity): Entity[] {
+    const out: Entity[] = []
+    for (const [child, transform] of engine.getEntitiesWith(Transform)) if (transform.parent === parent) out.push(child)
+    return out
+  }
+
+  private render(): ReactEcs.JSX.Element | null {
+    if (this.state.text === '') return null
+    return <UiNotice theme={sceneUiTheme()} text={this.state.text} uiTransform={{ width: HUD_COLUMN_WIDTH }} />
+  }
+}

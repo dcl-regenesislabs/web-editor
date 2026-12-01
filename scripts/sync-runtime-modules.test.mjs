@@ -169,6 +169,7 @@ describe('the built-in prefabs', () => {
       'game-flow',
       'health-respawn',
       'leaderboard',
+      'lucky-box',
       'pickup-item',
       'run-progress',
       'server-clock',

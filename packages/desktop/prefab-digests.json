@@ -59,6 +59,10 @@
     "version": "1.2.0",
     "digest": "4d6847d39cc89121cba73495c45fd9e2b6410025d4e8e9a62d74e9d6517587e1"
   },
+  "lucky-box": {
+    "version": "1.0.0",
+    "digest": "01ce2095e578766e15c716b9df7bfee0b5d1fe0183cc8c170659dd2fd9b73dba"
+  },
   "modern-sofa": {
     "version": "1.2.0",
     "digest": "b99bc468388fc3eff3ad98db4cb6e59621755a70c30bd60ef03c09e5bf551843"

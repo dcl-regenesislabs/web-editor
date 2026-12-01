@@ -144,6 +144,7 @@ describe('per-prefab AI guides', () => {
       'game-flow',
       'health-respawn',
       'leaderboard',
+      'lucky-box',
       'pickup-item',
       'run-progress',
       'server-clock',

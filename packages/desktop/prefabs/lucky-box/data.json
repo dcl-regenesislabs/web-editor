@@ -1,0 +1,25 @@
+{
+  "id": "211f3680-0b8f-43d4-8a64-2dcd4625fef0",
+  "name": "Lucky Box",
+  "description": "A box players click to open: the lid swings up and one of its messages appears on screen for a few seconds, then the box closes after its cooldown. Single player, no Multiplayer Server.",
+  "category": "custom",
+  "tags": [
+    "box",
+    "chest",
+    "click",
+    "random",
+    "message",
+    "fortune",
+    "interactivity"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: click to open the lid with a short animation and show one random line from Messages for 3 seconds; the box closes after Cooldown seconds and ignores clicks until then."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}
