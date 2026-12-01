@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { browserSceneRequest } from './scene'
 import { state } from '@scene/state'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
@@ -193,6 +193,20 @@ describe('assistant scene requests', () => {
     for (const script of ['src/index.ts', 'models/src/../chair.js', 'models/chair.js']) {
       await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script }, signal)).rejects.toThrow('saved model script')
     }
+  })
+
+  it('keeps the original source path when rebuilding a renamed entity', async () => {
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [] } as unknown as ReturnType<typeof inspectModel>)
+    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
+    vi.mocked(dataLayerReadFile).mockResolvedValueOnce('models/src/\n')
+    onTestFinished(() => { vi.mocked(dataLayerSaveFileBytes).mockClear() })
+    const script = 'models/src/oak-chair.js'
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('root.clear()'))
+    vi.mocked(dataLayerSaveFileBytes).mockClear()
+    const result = await browserSceneRequest({ type: 'buildModel', into: '512', name: 'Chair 1', script }, new AbortController().signal)
+    expect(result).toMatchObject({ id: '512', script })
+    expect(vi.mocked(dataLayerSaveFileBytes).mock.calls.map(([path]) => path).filter((path) => path.startsWith('models/src/'))).toEqual([])
   })
 
   it('finds library sounds by words and kind, and refuses a kind it does not have', async () => {

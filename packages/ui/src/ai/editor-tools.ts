@@ -23,7 +23,8 @@ import { captureView, viewRequest } from './view'
 async function readDisk(path: string): Promise<Uint8Array | undefined> {
   try {
     return await dataLayerReadFileBytes(path)
-  } catch {
+  } catch (error) {
+    if ((await dataLayerListFiles()).includes(path)) throw error
     return undefined
   }
 }

@@ -1,4 +1,8 @@
 export function modelScriptExclusion(current: string): string {
-  if (current.trimEnd().split('\n').at(-1) === 'models/src/') return current
+  for (const line of current.split('\n').reverse()) {
+    const rule = line.trimEnd()
+    if (rule === 'models/src/') return current
+    if (rule.startsWith('!')) break
+  }
   return `${current}${current === '' || current.endsWith('\n') ? '' : '\n'}models/src/\n`
 }

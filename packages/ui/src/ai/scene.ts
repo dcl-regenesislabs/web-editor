@@ -294,11 +294,13 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
     const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
+    let scriptPath = `models/src/${slug}.js`
     let code = request.code
     if (request.script !== undefined) {
       if (code !== undefined) throw new Error('Give code or script, not both.')
       if (!isModelScriptPath(request.script)) throw new Error('script must be a saved model script: models/src/<name>.js.')
-      code = new TextDecoder('utf-8', { fatal: true }).decode(await dataLayerReadFileBytes(request.script))
+      scriptPath = request.script
+      code = new TextDecoder('utf-8', { fatal: true }).decode(await dataLayerReadFileBytes(scriptPath))
     }
     if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
     const buildStarted = performance.now()
@@ -326,7 +328,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     // a rebuild gets a new path, so the engine loads it instead of a cached copy
     const rel = `models/${slug}-${[...digest.slice(0, 4)].map((b) => b.toString(16).padStart(2, '0')).join('')}.glb`
     await ignoreModelScripts()
-    await dataLayerSaveFileBytes(`models/src/${slug}.js`, new TextEncoder().encode(code))
+    if (request.script === undefined) await dataLayerSaveFileBytes(scriptPath, new TextEncoder().encode(code))
     // the shared material files first, so the model never loads without them
     for (const uri of info.sharedImages) {
       const { name, map } = allowed.get(uri)!
@@ -350,7 +352,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const scene = await sceneBudget()
     const overMaterials = materialsGrowthWarning(before, scene)
     const told = overMaterials === null ? warnings : [...warnings, overMaterials]
-    return { ...placed, script: `models/src/${slug}.js`, stats, clips, materials: library, modelBuildMs, preview, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, kb: Math.round(bytes.length / 1024), scene }
+    return { ...placed, script: scriptPath, stats, clips, materials: library, modelBuildMs, preview, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, kb: Math.round(bytes.length / 1024), scene }
   }
   if (request.type === 'createEntity') {
     if (typeof request.name !== 'string' || !request.name.trim() || request.name.length > 100) throw new Error('Choose an entity name of 1–100 characters.')

@@ -34,6 +34,18 @@ describe('editing saved model scripts', () => {
     expect(publishableFiles(files.keys(), ignored).filter((path) => path.startsWith('models/src/'))).toEqual([])
   })
 
+  it('keeps an existing exclusion and restores it after a later inclusion', async () => {
+    const { files, run } = fixture()
+    const ignore = 'models/src/  \r\nnotes/\r\n'
+    files.set('.dclignore', encode(ignore))
+    await run('edit_file', { path: 'models/src/chair.js', old: '0.9', new: '1.1' })
+    expect(new TextDecoder().decode(files.get('.dclignore'))).toBe(ignore)
+    files.set('.dclignore', encode(ignore + '!models/src/\n'))
+    await run('edit_file', { path: 'models/src/chair.js', old: '1.1', new: '1.2' })
+    const rules = new TextDecoder().decode(files.get('.dclignore'))
+    expect(publishableFiles(files.keys(), rules)).not.toContain('models/src/chair.js')
+  })
+
   it('refuses a script write when its publish exclusion cannot be saved', async () => {
     const write = vi.fn(async (path: string) => { if (path === '.dclignore') throw new Error('Write conflict') })
     const run = createFileTools({ paths: async () => [], read: async () => undefined, write })
