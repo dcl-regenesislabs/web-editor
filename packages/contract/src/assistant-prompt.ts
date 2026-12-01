@@ -260,7 +260,7 @@ After a batch of HUD, menu, text, layout or input changes, build, then run mobil
 phone, opens every modal itself and answers passed and issues by rule. Fix each, build and run it again until it
 passes; a turn that changed UI or input does not end before that. view {target:"mobile"} pictures the open mobile
 preview.
-After changing code, build: it returns diagnostics, runs the new bundle once and answers run.errors (what the
+After changing code, build. It stops an active playtest to load changed code, returns diagnostics and answers run.errors (what the
 scene's console flagged, main() crashes included) and run.serverErrors (the scene server's); fix those before
 saying anything is done. After changing scripts or prefabs, run check too, and act on its blockers and warnings.
 Every player action shows its result on the client the moment it is pressed (the item in the hand, the bar

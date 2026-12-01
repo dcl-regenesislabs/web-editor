@@ -76,6 +76,10 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>): Promise<Bui
   if (hash !== undefined && sceneNeedsReload() && !state.frozen && stopPlay !== undefined) {
     await stopPlay().catch((e: unknown) => log.warn('could not stop Play before running the build', e))
     stoppedPlay = state.frozen
+    if (!sceneNeedsReload()) {
+      reloaded = stoppedPlay
+      if (!stoppedPlay) reason = 'The new build is running but the editor could not pause it. Run playtest stop before editing.'
+    }
   }
   if (hash !== undefined && sceneNeedsReload() && !state.frozen) {
     reason = 'The scene is playing, so the new build was not loaded. Stop the playtest, then build again.'
