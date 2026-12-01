@@ -4,7 +4,8 @@
 export const MESSAGE_SECONDS = 3
 export const OPEN_SECONDS = 0.4
 export const OPEN_DEGREES = 110
-export const MAX_TEXT_CHARS = 140
+// two lines of the 340 px HUD notice at its size-20 text
+export const MAX_TEXT_CHARS = 60
 export const MIN_COOLDOWN_S = 1
 export const MAX_COOLDOWN_S = 600
 

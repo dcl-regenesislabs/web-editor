@@ -6,6 +6,7 @@ import { readPrefabFile as read } from './builtin-fixtures'
 import { ASSET_PATH_TOKEN, SCRIPT_COMPONENT, isRecord, parsePrefabComposite, parsePrefabData } from './format'
 import {
   CLOSED_BOX,
+  MAX_TEXT_CHARS,
   MESSAGE_SECONDS,
   OPEN_DEGREES,
   OPEN_SECONDS,
@@ -91,7 +92,7 @@ describe('the lucky box decisions', () => {
 
   it('picks every line and only real lines', () => {
     expect([0, 0.34, 0.67, 0.999].map((r) => pickLine(LINES, r))).toEqual(['one', 'two', 'three', 'three'])
-    expect(messageLines(['  hi  there ', '', 3, 'x'.repeat(200)])).toEqual(['hi there', `${'x'.repeat(139)}…`])
+    expect(messageLines(['  hi  there ', '', 3, 'x'.repeat(200)])).toEqual(['hi there', `${'x'.repeat(MAX_TEXT_CHARS - 1)}…`])
     expect(press(CLOSED_BOX, [], 5, 0.5)).toMatchObject({ open: true, text: '' })
   })
 })

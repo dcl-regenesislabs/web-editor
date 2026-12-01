@@ -758,8 +758,8 @@ folder there with a `data.json`). To add one, follow the
   (eased, 0.4 s) and shows one random line of `messages` for 3 seconds as a
   themed notice in the HUD's top slot (`~runtime/hudLayout`); the box closes
   when `cooldown` (seconds, default 5, 1–600) ends, and clicks before then do
-  nothing. The decisions are `scripts/pure/box.ts`, tested in
-  `builtin-lucky-box.test.ts`. Client only: no `requiresSdk`, no group, no
+  nothing. Lines are cut at 60 characters, two lines of the notice. The
+  decisions are `scripts/pure/box.ts`, tested in `builtin-lucky-box.test.ts`. Client only: no `requiresSdk`, no group, no
   permissions, nothing synced. Ships `ai.md`.
 
 ### The Multiplayer Server kit
