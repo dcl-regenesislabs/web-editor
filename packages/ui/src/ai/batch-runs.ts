@@ -2,6 +2,8 @@
 // requests that touch only their own files and entity.
 import { object } from '@dcl-editor/contract'
 import { state } from '@scene/state'
+import { entityName, nameKey } from '@scene/custom-components'
+import { resolveEntityRef } from './request-format'
 import { buildFromSchema, getSchema, toEngineValue, type ComponentSchema } from '@scene/schema'
 import { isAllowedComponent } from '@scene/allowed-components'
 import { cmd } from '../engine/cmd'
@@ -37,27 +39,31 @@ export function createsInOnePass(item: unknown): item is CreateRequest {
     object(item.components.Transform.position)
 }
 
-// Requests that touch only their own files and entity: a run of one kind, each on a different target, runs at
-// once (a dozen models or sounds in the time of one). The key is what two of them must not share.
-function ownWork(item: unknown): string | null {
-  if (!object(item)) return null
-  if (item.type === 'addSound' && typeof item.name === 'string') return `addSound:${item.name}`
-  if (item.type === 'buildModel' && item.parent === undefined) {
-    const target = typeof item.into === 'string' ? item.into : typeof item.name === 'string' ? item.name : null
-    return target === null ? null : `buildModel:${target.trim().toLowerCase()}`
-  }
-  return null
+export function modelSlug(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
-/** How many requests from `start` run at once: one kind, each on its own target. 0 when the first is not such work. */
+function batchResources(item: unknown): { kind: string; keys: string[] } | null {
+  if (!object(item)) return null
+  if (item.type === 'addSound' && typeof item.name === 'string') return { kind: 'sound', keys: [item.name] }
+  if (item.type !== 'buildModel' || item.parent !== undefined) return null
+  const ref = item.into ?? item.name
+  if (typeof ref !== 'string') return null
+  const id = resolveEntityRef(state.snapshot, ref)
+  const name = typeof item.name === 'string' && item.name.trim() !== '' ? item.name
+    : (id === null ? undefined : entityName(state.snapshot, id)) ?? ref
+  return { kind: 'model', keys: [`entity:${id ?? nameKey(ref)}`, `source:${modelSlug(name)}`] }
+}
+
 export function ownRun(items: unknown[], start: number): number {
-  const first = ownWork(items[start])
+  const first = batchResources(items[start])
   if (first === null) return 0
-  const taken = new Set([first])
+  const taken = new Set(first.keys)
   let count = 1
-  for (let next = ownWork(items[start + count]); next !== null && !taken.has(next) && next.split(':')[0] === first.split(':')[0]; next = ownWork(items[start + count])) {
-    taken.add(next)
-    count++
+  for (; start + count < items.length; count++) {
+    const next = batchResources(items[start + count])
+    if (next === null || next.kind !== first.kind || next.keys.some((key) => taken.has(key))) break
+    for (const key of next.keys) taken.add(key)
   }
   return count
 }

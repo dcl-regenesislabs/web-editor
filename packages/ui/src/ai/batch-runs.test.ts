@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { state } from '@scene/state'
+import { NAME_COMPONENT } from '@scene/custom-components'
 import { ownRun, reserved, reserveTextures } from './batch-runs'
 
 vi.mock('@scene/state', () => ({ state: { snapshot: {} } }))
@@ -15,6 +17,22 @@ describe('ownRun', () => {
 
   it('never runs two builds for the same entity at once, whatever the case of its name', () => {
     expect(ownRun([model('Stove'), model('stove '), model('Bin')], 0)).toBe(1)
+  })
+
+  it('keeps writes to the same model source in request order', () => {
+    const first = { ...model('North door'), name: 'Red Gate' }
+    const second = { ...model('South door'), name: 'Red-Gate' }
+    expect(ownRun([first, second], 0)).toBe(1)
+  })
+
+  it('serializes a name and an ID for the same stand-in even with distinct source names', () => {
+    const previous = state.snapshot
+    state.snapshot = { '512': { [NAME_COMPONENT]: { value: 'North door' } } }
+    try {
+      expect(ownRun([{ ...model('512'), name: 'First' }, { ...model('North door'), name: 'Second' }], 0)).toBe(1)
+    } finally {
+      state.snapshot = previous
+    }
   })
 
   it('leaves a build under a parent, and every other request, to run in order', () => {

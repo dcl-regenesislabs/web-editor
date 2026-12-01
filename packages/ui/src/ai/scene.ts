@@ -29,7 +29,7 @@ import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText } from './requests'
 import { batchAnswer, type BatchOutcome } from './batch-answer'
-import { createInOnePass, createsInOnePass, engineJson, ownRun, reserved, reserveTextures, type CreateRequest } from './batch-runs'
+import { createInOnePass, createsInOnePass, engineJson, modelSlug, ownRun, reserved, reserveTextures, type CreateRequest } from './batch-runs'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
 import { invalidateSceneCheckCache, refreshSceneChecks } from '../features/editor/scene-check-context'
@@ -277,7 +277,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     // building into a stand-in may leave out the name: the stand-in's own name is the model's
     const name = typeof request.name === 'string' && request.name.trim() !== '' ? request.name
       : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
-    const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const slug = modelSlug(name)
     if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
     if (typeof request.code !== 'string' || request.code.length > 60_000) throw new Error('buildModel needs code: the model script, under 60,000 characters.')
     const code = request.code
