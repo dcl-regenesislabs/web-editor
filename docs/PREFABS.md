@@ -754,7 +754,8 @@ folder there with a `data.json`). To add one, follow the
 
 - **lucky-box** ("Lucky Box") — a single-player clickable box built from two
   primitive boxes: a body and a lid under a "Lid Hinge" child of the root that
-  `scripts/lucky-box.tsx` turns. A click on the body or lid swings the lid open
+  `scripts/lucky-box.tsx` turns (found as the root's child that has children,
+  since a Spawner clone carries no Name). A click on the body or lid swings the lid open
   (eased, 0.4 s) and shows one random line of `messages` for 3 seconds as a
   themed notice in the HUD's top slot (`~runtime/hudLayout`); the box closes
   when `cooldown` (seconds, default 5, 1–600) ends, and clicks before then do

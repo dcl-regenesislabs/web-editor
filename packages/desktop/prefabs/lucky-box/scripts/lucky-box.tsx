@@ -1,5 +1,5 @@
 import ReactEcs from '@dcl/sdk/react-ecs'
-import { engine, InputAction, MeshCollider, Name, pointerEventsSystem, Transform, type Entity } from '@dcl/sdk/ecs'
+import { engine, InputAction, MeshCollider, pointerEventsSystem, Transform, type Entity } from '@dcl/sdk/ecs'
 import { Quaternion } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
 import { sceneUiTheme } from '~runtime/uiTheme'
@@ -28,7 +28,8 @@ export class LuckyBox {
   start(): void {
     if (isServer()) { return }
     const children = this.childrenOf(this.entity)
-    this.hinge = children.find((child) => /hinge/i.test(Name.getOrNull(child)?.value ?? '')) ?? null
+    // by structure, not Name: a Spawner clone carries no Name
+    this.hinge = children.find((child) => this.childrenOf(child).length > 0) ?? null
     if (this.hinge !== null) {
       const { x, y, z, w } = Transform.get(this.hinge).rotation
       this.closedRotation = Quaternion.create(x, y, z, w)

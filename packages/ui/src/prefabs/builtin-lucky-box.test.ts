@@ -49,12 +49,9 @@ describe('the lucky box prefab', () => {
       const json = component('core::Transform')[id]?.json
       return isRecord(json) ? json.parent : undefined
     }
-    const hinge = Object.keys(names).find((id) => {
-      const json = names[id]?.json
-      return isRecord(json) && typeof json.value === 'string' && /hinge/i.test(json.value)
-    })
-    expect(hinge).toBe('514')
-    expect(parent('514')).toBe(512)
+    const ids = Object.keys(names)
+    const hinges = ids.filter((id) => parent(id) === 512 && ids.some((other) => parent(other) === Number(id)))
+    expect(hinges).toEqual(['514'])
     const colliders = Object.keys(component('core::MeshCollider'))
     expect(colliders.map((id) => parent(id)).sort()).toEqual([512, 514])
   })
