@@ -6,7 +6,7 @@ import { inspectModel } from '../model-info'
 import { sceneBudget, sceneTextures } from '../scene-budget'
 import { buildCodeModel } from './code-model'
 import { materialFile } from '../three/materials'
-import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
+import { dataLayerListFiles, dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
 import { previewCodeModel } from './model-preview'
 import { previewCatalogModels } from './catalog-preview'
 import { soundBytes } from './library-bytes'
@@ -161,7 +161,7 @@ describe('assistant scene requests', () => {
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [] } as unknown as ReturnType<typeof inspectModel>)
     vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
-    vi.mocked(dataLayerReadFile).mockResolvedValueOnce('models/src/\n')
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
     vi.mocked(previewCodeModel).mockImplementationOnce(async () => { controller.abort(new Error('Stopped')); throw controller.signal.reason })
     vi.mocked(sceneBudget).mockClear()
     try {
@@ -199,10 +199,11 @@ describe('assistant scene requests', () => {
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [] } as unknown as ReturnType<typeof inspectModel>)
     vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
-    vi.mocked(dataLayerReadFile).mockResolvedValueOnce('models/src/\n')
     onTestFinished(() => { vi.mocked(dataLayerSaveFileBytes).mockClear() })
     const script = 'models/src/oak-chair.js'
-    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('root.clear()'))
+    vi.mocked(dataLayerReadFileBytes)
+      .mockResolvedValueOnce(new TextEncoder().encode('root.clear()'))
+      .mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
     vi.mocked(dataLayerSaveFileBytes).mockClear()
     const result = await browserSceneRequest({ type: 'buildModel', into: '512', name: 'Chair 1', script }, new AbortController().signal)
     expect(result).toMatchObject({ id: '512', script })

@@ -1,3 +1,4 @@
+import { readOptionalProjectFile } from '../engine/read-project-file'
 import { isModelScriptPath, isReservedEntity, object } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { buildFromSchema, getSchema, toEngineValue, type ComponentSchema } from '@scene/schema'
@@ -500,11 +501,7 @@ async function placeGltf(request: Record<string, unknown>, rel: string, fallback
 
 // model scripts are for editing, not for players: keep them out of the published scene
 async function ignoreModelScripts(): Promise<void> {
-  // only a missing file counts as empty: any other read error must not overwrite the creator's list
-  const current = await dataLayerReadFile('.dclignore').catch(async (error: unknown) => {
-    if ((await dataLayerListFiles()).includes('.dclignore')) throw error
-    return ''
-  })
+  const current = new TextDecoder('utf-8', { fatal: true }).decode(await readOptionalProjectFile('.dclignore'))
   const next = modelScriptExclusion(current)
   if (next !== current) await dataLayerSaveFile('.dclignore', next)
 }

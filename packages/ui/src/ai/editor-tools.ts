@@ -1,3 +1,4 @@
+import { readOptionalProjectFile } from '../engine/read-project-file'
 // The editor tools as the desktop assistant reaches them: the editor's MCP server in the main
 // process forwards each call here. The web assistant runs the same modules through its browser
 // tools (packages/web/src/ai/tools.ts), with the browser project as the files.
@@ -20,21 +21,12 @@ import type { SceneSdk } from './ui-measure'
 import { launchParam } from '../boot/launch-params'
 import { captureView, viewRequest } from './view'
 
-async function readDisk(path: string): Promise<Uint8Array | undefined> {
-  try {
-    return await dataLayerReadFileBytes(path)
-  } catch (error) {
-    if ((await dataLayerListFiles()).includes(path)) throw error
-    return undefined
-  }
-}
-
 // The project on disk, through the scene's data layer: a write lands like a save and starts a rebuild.
 const disk: ProjectFiles = {
   paths: () => dataLayerListFiles(),
-  read: readDisk,
+  read: readOptionalProjectFile,
   write: async (path, bytes, expected) => {
-    if (!sameBytes(await readDisk(path), expected)) throw new Error('This file changed since you read it: read it again.')
+    if (!sameBytes(await readOptionalProjectFile(path), expected)) throw new Error('This file changed since you read it: read it again.')
     await dataLayerSaveFileBytes(path, bytes)
   },
   written: refreshWrittenScript
@@ -44,7 +36,7 @@ const fileTools = createFileTools(disk)
 
 async function diskSources(): Promise<ReadonlyMap<string, Uint8Array>> {
   const paths = (await dataLayerListFiles()).filter((path) => /\.tsx?$/.test(path))
-  const read = await Promise.all(paths.map(async (path) => [path, await readDisk(path)] as const))
+  const read = await Promise.all(paths.map(async (path) => [path, await readOptionalProjectFile(path)] as const))
   return new Map(read.filter((entry): entry is readonly [string, Uint8Array] => entry[1] !== undefined))
 }
 
