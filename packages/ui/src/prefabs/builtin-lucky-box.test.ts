@@ -94,5 +94,7 @@ describe('the lucky box decisions', () => {
     expect([0, 0.34, 0.67, 0.999].map((r) => pickLine(LINES, r))).toEqual(['one', 'two', 'three', 'three'])
     expect(messageLines(['  hi  there ', '', 3, 'x'.repeat(200)])).toEqual(['hi there', `${'x'.repeat(MAX_TEXT_CHARS - 1)}…`])
     expect(press(CLOSED_BOX, [], 5, 0.5)).toMatchObject({ open: true, text: '' })
+    const clover = `${'x'.repeat(MAX_TEXT_CHARS - 2)}🍀 and more`
+    expect(messageLines([clover])).toEqual([`${'x'.repeat(MAX_TEXT_CHARS - 2)}🍀…`])
   })
 })

@@ -33,7 +33,8 @@ export function messageLines(messages: unknown): string[] {
     if (typeof value !== 'string') continue
     const text = value.replace(/\s+/g, ' ').trim()
     if (text === '') continue
-    lines.push(text.length > MAX_TEXT_CHARS ? `${text.slice(0, MAX_TEXT_CHARS - 1)}…` : text)
+    const chars = Array.from(text)
+    lines.push(chars.length > MAX_TEXT_CHARS ? `${chars.slice(0, MAX_TEXT_CHARS - 1).join('')}…` : text)
   }
   return lines
 }
