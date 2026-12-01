@@ -36,7 +36,7 @@ overlapping them.
 The lid hangs under "… Lid Hinge", the root's child with no mesh of its own that holds the lid; the
 script finds it by that shape, not by name, and turns it. Keep the hinge bare (no mesh or collider), and
 keep the body and lid colliders, or the box stops opening or stops taking clicks. Recolour the body and
-lid freely; to resize the box, scale the root, not the body (the hinge sits on the body's top edge).
+lid freely; to resize the box, scale the root evenly on all three axes, not the body (the hinge sits on the body's top edge).
 
 ## Do / Don't
 

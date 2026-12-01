@@ -15,6 +15,7 @@ export class LuckyBox {
   private closedRotation = Quaternion.Identity()
   private drawnDegrees = 0
   private removeHud: (() => void) | null = null
+  private clickable: Entity[] = []
 
   constructor(
     public src: string,
@@ -37,8 +38,8 @@ export class LuckyBox {
       const { x, y, z, w } = Transform.get(this.hinge).rotation
       this.closedRotation = Quaternion.create(x, y, z, w)
     }
-    const clickable = [...children, ...(this.hinge === null ? [] : this.childrenOf(this.hinge))].filter((child) => MeshCollider.has(child))
-    for (const part of clickable) {
+    this.clickable = [...children, ...(this.hinge === null ? [] : this.childrenOf(this.hinge))].filter((child) => MeshCollider.has(child))
+    for (const part of this.clickable) {
       pointerEventsSystem.onPointerDown(
         { entity: part, opts: { button: InputAction.IA_POINTER, hoverText: 'Open', maxDistance: MAX_DISTANCE } },
         () => { this.state = press(this.state, messageLines(this.messages), this.cooldown, Math.random()) }
@@ -60,7 +61,12 @@ export class LuckyBox {
   detach(): void {
     this.removeHud?.()
     this.removeHud = null
+    for (const part of this.clickable) pointerEventsSystem.removeOnPointerDown(part)
+    this.clickable = []
     this.state = CLOSED_BOX
+    const transform = this.hinge === null ? null : Transform.getMutableOrNull(this.hinge)
+    if (transform !== null) transform.rotation = this.closedRotation
+    this.drawnDegrees = 0
   }
 
   private childrenOf(parent: Entity): Entity[] {
