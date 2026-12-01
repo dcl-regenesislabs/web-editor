@@ -289,8 +289,10 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
     if (pressable && Math.min(node.rect[2], node.rect[3]) < MIN_TARGET * scale - 0.5) {
       issues.push({ rule: 'L3', state, node: label(node), detail: `${Math.round(node.rect[2] / scale)}x${Math.round(node.rect[3] / scale)}, under ${MIN_TARGET} on its short side (uiSizes(...).button)` })
     }
-    if (node.fontSize !== undefined && node.fontSize < MIN_TEXT) {
-      issues.push({ rule: 'L4', state, node: label(node), detail: `text size ${node.fontSize}, under ${MIN_TEXT} (uiSizes(...).small)` })
+    // a text size arrives scaled with the canvas, like the rects, and UiText keeps whole numbers: 20 on the
+    // phone's 1600 wide canvas measures 18 on a 1512 wide one
+    if (node.fontSize !== undefined && node.fontSize < Math.floor(MIN_TEXT * scale)) {
+      issues.push({ rule: 'L4', state, node: label(node), detail: `text size ${Math.round(node.fontSize / scale)}, under ${MIN_TEXT} (uiSizes(...).small)` })
     }
     if (node.clipped === true && node.text !== undefined) {
       issues.push({ rule: 'L4', state, node: label(node), detail: 'its text is clipped by its box' })
