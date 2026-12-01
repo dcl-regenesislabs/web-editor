@@ -8,7 +8,7 @@
 // This file re-exports exactly the surface it had before the split, so the
 // scene's own modules and the ui package (via @scene/inspector) are unchanged.
 export { refresh, startInspector } from './boot'
-export { addComponent, addEntity, allocateNamedEntities, applyStructuredEdits, captureEntityDelete, captureEntityTree, clearParentOfSelection, createEntities, deleteComponent, deleteEntity, deleteEntityRecursive, deleteEntityReparent, duplicateEntityTree, instantiateEntityTree, reparentEntitiesTo, reparentSelectionToActive, replayEntityDelete, restoreEntityDelete, setComponentValue } from './entities'
+export { addComponent, addEntity, allocateNamedEntities, applyStructuredEdits, captureEntityDelete, captureEntityTree, clearParentOfSelection, createEntities, createEntitiesTogether, deleteComponent, deleteEntity, deleteEntityRecursive, deleteEntityReparent, duplicateEntityTree, instantiateEntityTree, reparentEntitiesTo, reparentSelectionToActive, replayEntityDelete, restoreEntityDelete, setComponentValue } from './entities'
 export type { DeleteMode, EntityClip, EntityRestore } from './entities'
 export { isLocalScene, saveCompositeDirect, setCompositeWriter } from './save'
 export type { CompositeWriter } from './save'
