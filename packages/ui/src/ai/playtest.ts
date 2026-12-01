@@ -340,7 +340,8 @@ async function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise
   await wait(1200, signal)
 }
 
-async function stopPlay(): Promise<void> {
+/** Back to edit mode on desktop, whoever started Play. */
+export async function stopPlay(): Promise<void> {
   forget()
   await usePlatform('desktop')
   await restartScene()

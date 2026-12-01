@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { EDITOR_TOOL_DESCRIPTIONS } from '@dcl-editor/contract'
 import { NAME_COMPONENT } from '@scene/custom-components'
 import { leavePhone, playtest } from './playtest'
 
@@ -313,6 +314,27 @@ describe('a playtest run as steps', () => {
 
     const late = await run({ steps: [{ action: 'waitFor', path: 'score', changes: true, timeoutMs: 1000 }, { action: 'wait' }] })
     expect(late).toMatchObject({ ok: false, failedStep: 1, skipped: 1, error: 'game.state.score did not change within 1 s: it is 5.' })
+  })
+
+  it.each([
+    ['immediate', 0], ['delayed', 2200], ['unsuccessful', null]
+  ] as const)('verifies an %s delivery with the example supplied to the assistant', async (_kind, delay) => {
+    const example = EDITOR_TOOL_DESCRIPTIONS.playtest.split('\n').find((line) => line.startsWith('{"action":"steps"'))
+    if (example === undefined) throw new Error('Missing playtest example')
+    mock.game = answer({ kitchen: { served: 0 } })
+    const serve = () => { mock.game = answer({ kitchen: { served: 1 } }) }
+    document.querySelector('canvas')!.addEventListener('keydown', () => {
+      if (delay === 0) serve()
+      else if (delay !== null) setTimeout(serve, delay)
+    })
+    const result = await run(JSON.parse(example))
+    if (delay === null) {
+      expect(result).toMatchObject({ ok: false, failedStep: 2, steps: [{ ok: true }, { ok: false, changed: {} }] })
+    } else {
+      expect(result).toMatchObject({ ok: true, steps: [{ ok: true }, {
+        ok: true, changed: { 'kitchen.served': { before: 0, after: 1 } }
+      }] })
+    }
   })
 
   it('says there is no game state rather than reporting nothing', async () => {
