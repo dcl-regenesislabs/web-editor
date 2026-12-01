@@ -304,7 +304,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const gate = mobileGate()
       let current: AgentSession | undefined
-      const builds = createModelBuilds({ write: sessionWriter(runtime, model, () => current), call, logger })
+      let acceptingBuilds = false
+      const builds = createModelBuilds({ write: sessionWriter(runtime, model, () => current), call, logger, canStart: () => acceptingBuilds })
       const tools: ToolDefinition[] = (Object.keys(schema) as BrowserToolName[]).map((name) => ({
         name, label: name, description: descriptions[name], parameters: schema[name],
         execute: async (_id, args, signal) => {
@@ -425,20 +426,34 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           })
           retryCancelled = false
           const run = async () => {
-            await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
-            // the turn does not end over models still being built, or over results the assistant has not seen
-            for (let round = 0; round < MAX_BUILD_ROUNDS; round++) {
+            acceptingBuilds = true
+            try {
+              await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
+              let buildRounds = 0
+              let requestedMobileCheck = false
+              for (;;) {
+                await builds.settled()
+                const ended = session.messages.at(-1)
+                if (ended?.role !== 'assistant' || ended.stopReason !== 'stop') break
+                const followUps: string[] = []
+                const report = builds.takeReport()
+                if (report !== null) {
+                  followUps.push(report)
+                  buildRounds++
+                  acceptingBuilds = buildRounds < MAX_BUILD_ROUNDS
+                }
+                if (gate.pending() && !requestedMobileCheck) {
+                  requestedMobileCheck = true
+                  gate.reset()
+                  followUps.push(MOBILE_GATE_PROMPT)
+                }
+                if (followUps.length === 0) break
+                await session.prompt(followUps.join('\n\n'))
+              }
+            } finally {
+              acceptingBuilds = false
               await builds.settled()
-              const report = builds.takeReport()
-              const last = session.messages.at(-1)
-              if (report === null || last?.role !== 'assistant' || last.stopReason !== 'stop') break
-              await session.prompt(report)
-            }
-            const ended = session.messages.at(-1)
-            if (gate.pending() && ended?.role === 'assistant' && ended.stopReason === 'stop') {
-              logger?.info('assistant mobile gate: screen UI changed without a mobile check, asking for one')
-              gate.reset()
-              await session.prompt(MOBILE_GATE_PROMPT)
+              builds.takeReport()
             }
           }
           await (claude && accounts !== undefined ? accounts.scope(run) : run())

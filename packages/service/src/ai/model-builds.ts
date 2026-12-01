@@ -6,7 +6,7 @@ import { normalizeContext, Type, uuidv7 } from '@earendil-works/pi-ai'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import type { AgentSession, ModelRuntime, ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { ASSISTANT_EFFORT, object } from '../../../contract/src/assistant.ts'
-import { ASSISTANT_PROMPT } from '../../../contract/src/assistant-prompt.ts'
+import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 import type { BrowserCall } from './types.ts'
 
 export const MAX_MODEL_BUILDS = 16
@@ -14,14 +14,6 @@ const DEFAULT_AT_ONCE = 4
 // a script the editor refused gets its reason once
 const ATTEMPTS = 2
 
-function buildRules(): string {
-  const from = ASSISTANT_PROMPT.indexOf('code is a function body')
-  const to = ASSISTANT_PROMPT.indexOf('When the creator asks for one specific thing')
-  if (from < 0 || to < from) throw new Error('The model-building rules moved in the assistant prompt.')
-  return ASSISTANT_PROMPT.slice(from, to).trim()
-}
-
-/** What a model writer is told: the same building rules the assistant has, and nothing of the scene. */
 export const MODEL_WRITER_PROMPT = `You write one three.js model script for a Decentraland scene, from a brief. Reply with the script
 only: the function body, no code fence, no explanation. Keep to the size the brief gives. The scene shares one
 budget between every piece, so two limits are hard: stay under the triangle count the brief gives (few segments on
@@ -29,7 +21,7 @@ round parts, no hidden faces, no detail smaller than a hand), and use only the m
 exactly as the style writes them (same name, colour, roughness and metalness, so each is one material for the whole
 scene). Make no other material.
 
-The script: ${buildRules()}`
+The script: ${MODEL_SCRIPT_RULES}`
 
 export interface WriterUsage { cost: number; input: number; output: number; cacheRead: number; cacheWrite: number }
 export interface WriterTurn { role: 'user' | 'assistant'; text: string }
@@ -130,6 +122,7 @@ export function createModelBuilds(options: {
   call: BrowserCall
   logger?: { info(message: string): void }
   atOnce?: number
+  canStart?: () => boolean
 }): ModelBuilds {
   const atOnce = options.atOnce ?? DEFAULT_AT_ONCE
   const waiting: Array<() => Promise<void>> = []
@@ -214,6 +207,7 @@ export function createModelBuilds(options: {
         { minItems: 1, maxItems: MAX_MODEL_BUILDS })
     }),
     execute: async (_id, args) => {
+      if (options.canStart?.() === false) throw new Error('The model-build limit for this turn was reached. Report the completed builds.')
       if (!object(args) || typeof args.style !== 'string' || !Array.isArray(args.models)) throw new Error('build_models needs style and models.')
       const models = args.models.filter((item): item is { into: string; brief: string; triangles: number } =>
         object(item) && typeof item.into === 'string' && item.into.trim() !== '' && typeof item.brief === 'string' && item.brief.trim() !== '' &&
