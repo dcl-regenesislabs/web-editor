@@ -1,11 +1,11 @@
 import ReactEcs from '@dcl/sdk/react-ecs'
-import { engine, InputAction, MeshCollider, pointerEventsSystem, Transform, type Entity } from '@dcl/sdk/ecs'
+import { engine, InputAction, MeshCollider, MeshRenderer, pointerEventsSystem, Transform, type Entity } from '@dcl/sdk/ecs'
 import { Quaternion } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
 import { sceneUiTheme } from '~runtime/uiTheme'
 import { UiNotice } from '~runtime/uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from '~runtime/hudLayout'
-import { CLOSED_BOX, lidDegrees, messageLines, press, tick, type BoxState } from './pure/box'
+import { CLOSED_BOX, findHinge, lidDegrees, messageLines, press, tick, type BoxState } from './pure/box'
 
 const MAX_DISTANCE = 8
 
@@ -28,8 +28,11 @@ export class LuckyBox {
   start(): void {
     if (isServer()) { return }
     const children = this.childrenOf(this.entity)
-    // by structure, not Name: a Spawner clone carries no Name
-    this.hinge = children.find((child) => this.childrenOf(child).length > 0) ?? null
+    this.hinge = findHinge(children.map((child) => ({
+      id: child,
+      drawn: MeshRenderer.has(child) || MeshCollider.has(child),
+      hasChildren: this.childrenOf(child).length > 0
+    })))
     if (this.hinge !== null) {
       const { x, y, z, w } = Transform.get(this.hinge).rotation
       this.closedRotation = Quaternion.create(x, y, z, w)

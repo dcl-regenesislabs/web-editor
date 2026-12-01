@@ -10,6 +10,7 @@ import {
   MESSAGE_SECONDS,
   OPEN_DEGREES,
   OPEN_SECONDS,
+  findHinge,
   lidDegrees,
   messageLines,
   pickLine,
@@ -85,6 +86,14 @@ describe('the lucky box decisions', () => {
     expect(closed.open).toBe(false)
     expect(closed.openness).toBe(0)
     expect(press(closed, LINES, 5, 0.99).text).toBe('three')
+  })
+
+  it('finds the hinge by shape, never by name, and never the body', () => {
+    const body = { id: 513, drawn: true, hasChildren: false }
+    const hinge = { id: 514, drawn: false, hasChildren: true }
+    expect(findHinge([body, hinge])).toBe(514)
+    expect(findHinge([{ ...body, hasChildren: true }, hinge])).toBe(514)
+    expect(findHinge([body])).toBeNull()
   })
 
   it('picks every line and only real lines', () => {

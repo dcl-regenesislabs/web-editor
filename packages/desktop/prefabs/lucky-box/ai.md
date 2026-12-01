@@ -33,8 +33,8 @@ The message uses the scene's UI Theme and sits in the shared HUD's top slot (`ad
 module header in `src/scripts/runtime/hudLayout.tsx`), so it stacks with other HUDs instead of
 overlapping them.
 
-The lid hangs under "… Lid Hinge", the root's one child that has a child of its own; the script turns
-it. Keep that structure (nothing parented under the body, or the script may turn the wrong child), and
+The lid hangs under "… Lid Hinge", the root's child with no mesh of its own that holds the lid; the
+script finds it by that shape, not by name, and turns it. Keep the hinge bare (no mesh or collider), and
 keep the body and lid colliders, or the box stops opening or stops taking clicks. Recolour the body and
 lid freely; to resize the box, scale the root, not the body (the hinge sits on the body's top edge).
 

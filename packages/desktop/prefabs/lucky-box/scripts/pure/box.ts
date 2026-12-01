@@ -63,6 +63,22 @@ export function tick(state: BoxState, dt: number): BoxState {
   return { openness, open, cooldownLeft, text: textLeft > 0 ? state.text : '', textLeft }
 }
 
+export interface BoxPart<T> {
+  id: T
+  /** has a mesh or collider of its own */
+  drawn: boolean
+  hasChildren: boolean
+}
+
+/**
+ * The lid hinge among the root's children: the bare group that holds the lid. Chosen by
+ * structure because a Spawner clone carries no Name, and skipping drawn parts keeps the body
+ * from being picked when something (a Spawner the editor adds, say) is parented under it.
+ */
+export function findHinge<T>(children: Array<BoxPart<T>>): T | null {
+  return children.find((part) => !part.drawn && part.hasChildren)?.id ?? null
+}
+
 /** The lid's angle in degrees for an openness, eased so it pops up and settles. */
 export function lidDegrees(openness: number): number {
   const t = Math.min(1, Math.max(0, openness))
