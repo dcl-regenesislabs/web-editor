@@ -38,6 +38,7 @@ describe('ownRun', () => {
   it('leaves a build under a parent, and every other request, to run in order', () => {
     expect(ownRun([{ type: 'placeModel', id: 'tree' }, model('Bin')], 0)).toBe(0)
     expect(ownRun([{ ...model('Lid'), parent: 'Bin' }], 0)).toBe(0)
+    expect(ownRun([model('Chair'), { type: 'buildModel', into: 'Seat', script: 'models/src/chair.js' }], 0)).toBe(1)
   })
 })
 
