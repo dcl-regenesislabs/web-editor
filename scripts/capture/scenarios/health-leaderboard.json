@@ -1,0 +1,19 @@
+{
+  "scene": { "template": "Blank", "player": "Host" },
+  "steps": [
+    { "place": "health-respawn", "params": { "maxHealth": 100 } },
+    { "place": "run-progress" },
+    { "place": "leaderboard", "name": "Kills Board", "params": { "title": "Kills", "display": "2D UI" } },
+    { "place": "video-screen", "name": "Target", "position": { "x": 16, "y": 0, "z": 26 } },
+    { "shot": "1-editor" },
+    { "play": true },
+    { "waitFor": "No scores yet" },
+    { "guest": { "at": { "x": 12, "y": 0, "z": 18 } } },
+    { "aim": { "x": 14, "y": 2, "z": 26 }, "from": { "x": 21, "y": 0, "z": 19 } },
+    { "wait": 2000 },
+    { "shot": "2-host-aims-beside-target" },
+    { "click": [0.5, 0.5] },
+    { "wait": 1000 },
+    { "shot": "3-guest-player", "window": "guest" }
+  ]
+}
