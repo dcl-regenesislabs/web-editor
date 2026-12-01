@@ -15,6 +15,7 @@ import type { AgentFactory } from './types.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
+import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -150,7 +151,7 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT}\n\n${SERVICE_GUARDRAILS}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
+    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT}\n\n${MODEL_BUILDS_RULE}\n\n${SERVICE_GUARDRAILS}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [],
     getAppendSystemPromptSources: () => [],
@@ -182,6 +183,10 @@ export function mobileGate() {
     reset(): void { changed = false }
   }
 }
+
+const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_check', 'ui_layout'])
+// reports the assistant may answer with more builds, before the turn ends anyway
+const MAX_BUILD_ROUNDS = 4
 
 // one model for every turn, and no choice to make in the composer (contract/assistant.ts)
 export { ASSISTANT_MODEL }
@@ -298,16 +303,22 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       // the browser's tools are the editor tools both assistants share
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const gate = mobileGate()
+      let current: AgentSession | undefined
+      const builds = createModelBuilds({ write: sessionWriter(runtime, model, () => current), call, logger })
       const tools: ToolDefinition[] = (Object.keys(schema) as BrowserToolName[]).map((name) => ({
         name, label: name, description: descriptions[name], parameters: schema[name],
         execute: async (_id, args, signal) => {
           if (!object(args)) throw new Error('Invalid tool arguments')
+          // what looks at the scene sees the models, not the stand-ins their builds are still replacing
+          if (LOOKS_AT_SCENE.has(name)) await builds.settled()
           const text = await call(name, args, signal)
           gate.saw(name, args)
-          if (isEditorTool(name)) return { content: editorToolContent(name, text), details: {} }
-          return { content: [{ type: 'text' as const, text }], details: {} }
+          const report = builds.takeReport()
+          const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
+          return { content: report === null ? content : [...content, { type: 'text' as const, text: report }], details: {} }
         }
       }))
+      tools.push(builds.tool)
       tools.push({
         name: 'read_skill', label: 'Read SDK skill',
         description: 'Read bundled Decentraland SDK guidance or references. Paths are relative to the skill library, not the project. Follow nextOffset for more; query searches a document and returns matching lines with offsets.',
@@ -337,7 +348,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
         } : {}
       })
-      let current: AgentSession | undefined
       const summarize = async (preparation: CompactionPreparation, signal: AbortSignal): Promise<CompactionResult> => {
         if (current === undefined) throw new Error('No assistant session yet')
         const auth = await runtime.getAuth(model, { signal })
@@ -416,6 +426,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           retryCancelled = false
           const run = async () => {
             await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
+            // the turn does not end over models still being built, or over results the assistant has not seen
+            for (let round = 0; round < MAX_BUILD_ROUNDS; round++) {
+              await builds.settled()
+              const report = builds.takeReport()
+              const last = session.messages.at(-1)
+              if (report === null || last?.role !== 'assistant' || last.stopReason !== 'stop') break
+              await session.prompt(report)
+            }
             const ended = session.messages.at(-1)
             if (gate.pending() && ended?.role === 'assistant' && ended.stopReason === 'stop') {
               logger?.info('assistant mobile gate: screen UI changed without a mobile check, asking for one')
@@ -436,10 +454,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const stats = session.getSessionStats()
           const next = { cost: stats.cost, ...stats.tokens }
           const delta = (key: 'input' | 'output' | 'cacheRead' | 'cacheWrite') => Math.max(0, next[key] - counted[key])
+          const writers = builds.takeUsage()
           const usage = {
-            cost: Math.max(0, next.cost - counted.cost),
-            tokens: { input: delta('input'), output: delta('output'), cacheRead: delta('cacheRead'), cacheWrite: delta('cacheWrite') },
-            calls, unreported, responseModel
+            cost: Math.max(0, next.cost - counted.cost) + writers.cost,
+            tokens: {
+              input: delta('input') + writers.input, output: delta('output') + writers.output,
+              cacheRead: delta('cacheRead') + writers.cacheRead, cacheWrite: delta('cacheWrite') + writers.cacheWrite
+            },
+            calls: calls + writers.calls, unreported, responseModel
           }
           counted = next
           calls = 0
@@ -447,8 +469,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           return usage
         },
         model: chosen,
-        abort: () => session.abort(),
-        dispose: () => session.dispose(),
+        abort: () => {
+          builds.abort()
+          return session.abort()
+        },
+        dispose: () => {
+          builds.abort()
+          session.dispose()
+        },
         snapshot: () => {
           const header = sessionManager.getHeader()
           return header === null ? sessionManager.getEntries() : [header, ...sessionManager.getEntries()]
