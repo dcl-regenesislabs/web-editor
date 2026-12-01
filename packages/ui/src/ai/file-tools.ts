@@ -92,6 +92,8 @@ export function createFileTools(project: ProjectFiles, reads: FileReads = new Ma
     const path = args.path
     if (typeof path !== 'string' || !assistantReadable(path)) throw new Error('This path is not an assistant-readable project file.')
     const bytes = await project.read(path)
+    const known = reads.get(path)
+    const knownWhole = known?.whole === true && sameBytes(bytes, known.bytes)
     if (tool === 'read_file') {
       if (bytes === undefined) return JSON.stringify({ path, content: null, revision: null })
       if (bytes.byteLength > ASSISTANT_MAX_FILE_BYTES) throw new Error('This file is too large for the assistant.')
@@ -100,7 +102,7 @@ export function createFileTools(project: ProjectFiles, reads: FileReads = new Ma
       const offset = lineArg(args.offset, 'offset')
       const limit = lineArg(args.limit, 'limit')
       const whole = offset === undefined && limit === undefined && args.query === undefined
-      reads.set(path, { revision, bytes: bytes.slice(), whole })
+      reads.set(path, { revision, bytes: bytes.slice(), whole: whole || knownWhole })
       if (whole) return JSON.stringify({ path, content, revision })
       const lines = content.split('\n')
       const numbered = (i: number): string => `${i + 1}| ${lines[i]}`
@@ -127,7 +129,7 @@ export function createFileTools(project: ProjectFiles, reads: FileReads = new Ma
       await project.write(path, next, bytes.slice(), signal)
       signal.throwIfAborted()
       const revision = crypto.randomUUID()
-      reads.set(path, { revision, bytes: next, whole: reads.get(path)?.whole ?? false })
+      reads.set(path, { revision, bytes: next, whole: knownWhole })
       await project.written?.(path, changed)
       return JSON.stringify({ path, revision, replaced: found > 1 && args.all === true ? found : 1 })
     }
