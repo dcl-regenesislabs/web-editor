@@ -100,7 +100,9 @@ export function createFileTools(project: ProjectFiles, reads: FileReads = new Ma
       const offset = lineArg(args.offset, 'offset')
       const limit = lineArg(args.limit, 'limit')
       const whole = offset === undefined && limit === undefined && args.query === undefined
-      reads.set(path, { revision, bytes: bytes.slice(), whole })
+      // a look at part of a file it already knows whole (it wrote it, or read it all) leaves it knowing all of it
+      const known = reads.get(path)
+      reads.set(path, { revision, bytes: bytes.slice(), whole: whole || (known?.whole === true && sameBytes(bytes, known.bytes)) })
       if (whole) return JSON.stringify({ path, content, revision })
       const lines = content.split('\n')
       const numbered = (i: number): string => `${i + 1}| ${lines[i]}`

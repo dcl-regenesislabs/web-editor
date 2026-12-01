@@ -92,6 +92,17 @@ describe('assistant browser tools', () => {
   })
 
   // a new script runs nowhere until the model attaches it: the selection is often not where it belongs
+  it('lets the assistant replace a file it wrote after looking at part of it, but not once the creator changed it', async () => {
+    const { files, run, encoder } = setup()
+    await run('write_file', { path: 'src/scripts/Hud.tsx', revision: null, content: 'one\ntwo\nthree' })
+    const looked = JSON.parse(await run('read_file', { path: 'src/scripts/Hud.tsx', query: 'two' }))
+    await expect(run('write_file', { path: 'src/scripts/Hud.tsx', revision: looked.revision, content: 'one\n2\nthree' })).resolves.toContain('"created":false')
+
+    files.set('src/scripts/Hud.tsx', encoder.encode('one\n2\nthree\nthe creator added this'))
+    const again = JSON.parse(await run('read_file', { path: 'src/scripts/Hud.tsx', query: 'three' }))
+    await expect(run('write_file', { path: 'src/scripts/Hud.tsx', revision: again.revision, content: 'x' })).rejects.toThrow('edit_file')
+  })
+
   it('leaves a newly created script unattached', async () => {
     const { run, written } = setup()
     expect(JSON.parse(await run('write_file', { path: 'src/scripts/Lamp.ts', revision: null, content: 'v1' }))).toEqual({ path: 'src/scripts/Lamp.ts', revision: expect.any(String), created: true })
