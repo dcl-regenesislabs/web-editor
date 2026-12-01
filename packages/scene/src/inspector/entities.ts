@@ -139,22 +139,49 @@ export async function createEntities(
         await writeComponent(eid, n, JSON.stringify(value))
       }
     }
-
-    // Running scenes: wait (bounded) for the scene to tick the new entities in
-    // before refetching, so a refetch doesn't briefly drop them. Frozen scenes
-    // must NOT refetch — /crdt_snapshot is stale there and would clobber the
-    // optimistic components just written (e.g. the Transform parent).
-    if (!state.frozen) {
-      const last = ids.length > 0 ? String(ids[ids.length - 1]) : null
-      for (let attempt = 0; attempt < 6; attempt++) {
-        await sleep(SETTLE_MS)
-        await reloadSnapshot()
-        if (last === null || state.snapshot[last] !== undefined) break
-      }
-    }
+    await settleCreated(ids)
   } catch (e) {
     console.error('create_entities failed:', e)
   }
+  return ids
+}
+
+// Running scenes: wait (bounded) for the scene to tick the new entities in
+// before refetching, so a refetch doesn't briefly drop them. Frozen scenes
+// must NOT refetch — /crdt_snapshot is stale there and would clobber the
+// optimistic components just written (e.g. the Transform parent).
+async function settleCreated(ids: number[]): Promise<void> {
+  if (state.frozen) return
+  const last = ids.length > 0 ? String(ids[ids.length - 1]) : null
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await sleep(SETTLE_MS)
+    await reloadSnapshot()
+    if (last === null || state.snapshot[last] !== undefined) break
+  }
+}
+
+// Many unrelated entities at once, for a caller that reports on each: every engine call is sent
+// without waiting for the one before, so the lot costs a few frames instead of a few per component.
+// Answers 1:1 with `specs`, null where an entity was not created; a component the engine refused is
+// missing from that entity's snapshot.
+export async function createEntitiesTogether(
+  specs: Array<Record<string, unknown>>
+): Promise<Array<number | null>> {
+  const ids = await Promise.all(specs.map(async (components) => {
+    const name = (components[NAME_COMPONENT] ?? { value: 'Entity' }) as { value: string }
+    const [id] = await allocateNamedEntities([name]).catch(() => [null])
+    return id ?? null
+  }))
+  await Promise.all(specs.flatMap((components, index) => {
+    const id = ids[index]
+    if (id === null) return []
+    return Object.entries(components).filter(([n]) => n !== NAME_COMPONENT).map(([n, value]) =>
+      writeComponent(String(id), n, JSON.stringify(value)).catch((e: unknown) => {
+        console.error('create_entities failed:', n, e)
+        deleteSnapshotComponent(String(id), n)
+      }))
+  }))
+  await settleCreated(ids.filter((id) => id !== null)).catch((e: unknown) => console.error('create_entities failed:', e))
   return ids
 }
 

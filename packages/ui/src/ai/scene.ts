@@ -1,7 +1,7 @@
 import { readOptionalProjectFile } from '../engine/read-project-file'
 import { isModelScriptPath, isReservedEntity, object } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
-import { buildFromSchema, getSchema, toEngineValue, type ComponentSchema } from '@scene/schema'
+import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
 import { entityName, nameKey, NAME_COMPONENT } from '@scene/custom-components'
 import { isAllowedComponent } from '@scene/allowed-components'
@@ -35,6 +35,7 @@ import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText } from './requests'
 import { batchAnswer, type BatchOutcome } from './batch-answer'
+import { createInOnePass, createsInOnePass, engineJson, modelSlug, ownRun, reserved, reserveTextures, type CreateRequest } from './batch-runs'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
 import { invalidateSceneCheckCache, refreshSceneChecks } from '../features/editor/scene-check-context'
@@ -46,19 +47,6 @@ function entity(ref: unknown): string {
   const id = resolveEntityRef(state.snapshot, ref)
   if (id === null || isReservedEntity(id) || isUiEntity(state.snapshot, id)) throw new Error('No editable entity matches that reference.')
   return id
-}
-
-const schemas = new Map<string, Promise<ComponentSchema | null>>()
-
-function schemaOf(name: string): Promise<ComponentSchema | null> {
-  const cached = getSchema(name)
-  if (cached !== undefined) return Promise.resolve(cached)
-  let pending = schemas.get(name)
-  if (pending === undefined) {
-    pending = cmd.componentSchema(name).then((reply) => JSON.parse(reply) as ComponentSchema, () => null)
-    schemas.set(name, pending)
-  }
-  return pending
 }
 
 // a patch lays its fields over the current value, object by object: {position:{y:3}} moves one axis
@@ -78,10 +66,7 @@ async function setComponent(id: string, name: unknown, value: unknown, expected:
   let engineValue = toEngineValue(patch ? merged(previous, value) : value)
   // Transform has no engine schema to fill from; every entity already has a whole one
   if (name === 'Transform' && object(engineValue) && object(previous)) engineValue = { ...previous, ...engineValue }
-  // the engine refuses a value missing any field, as the inspector's own writes never are
-  const schema = await schemaOf(name)
-  const built = schema === null ? null : buildFromSchema(key, schema, engineValue)
-  await uiSetComponentValue(key, id, name, built?.ok === true ? built.json : JSON.stringify(engineValue))
+  await uiSetComponentValue(key, id, name, await engineJson(key, name, engineValue))
   if (state.editStatus.get(key) !== '✓ set') throw new Error('The editor could not apply that component.')
 }
 
@@ -127,15 +112,37 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
     // one failure doesn't stop the rest: each later request may not depend on it
     if (request.requests.some((item) => object(item) && item.type === 'batch')) throw new Error('Batches do not nest.')
     const results: Array<{ type: string; outcome: BatchOutcome }> = []
-    for (const item of request.requests) {
-      // stopped part way: the edits that ran are already in the scene, so say which, not just that it failed
-      if (signal.aborted) return { ...batchAnswer(results), cutShort: cutShort(results.length, request.requests.length, signal.reason) }
-      const type = object(item) && typeof item.type === 'string' ? item.type : ''
+    const items: unknown[] = request.requests
+    const outcomeOf = async (item: unknown): Promise<BatchOutcome> => {
       try {
-        results.push({ type, outcome: { ok: true, result: await browserSceneRequest(item, signal, settings) } })
+        return { ok: true, result: await browserSceneRequest(item, signal, settings) }
       } catch (e) {
-        results.push({ type, outcome: { ok: false, error: signal.aborted ? 'Stopped while running; it may have applied in part.' : e instanceof Error ? e.message : String(e) } })
+        return { ok: false, error: signal.aborted ? 'Stopped while running; it may have applied in part.' : e instanceof Error ? e.message : String(e) }
       }
+    }
+    for (let i = 0; i < items.length; i++) {
+      // stopped part way: the edits that ran are already in the scene, so say which, not just that it failed
+      if (signal.aborted) return { ...batchAnswer(results), cutShort: cutShort(results.length, items.length, signal.reason) }
+      const item = items[i]
+      const type = object(item) && typeof item.type === 'string' ? item.type : ''
+      if (createsInOnePass(item)) {
+        const run: CreateRequest[] = [item]
+        for (let next = items[i + 1]; createsInOnePass(next); next = items[i + 1]) {
+          run.push(next)
+          i++
+        }
+        if (run.length > 1) {
+          for (const outcome of await createInOnePass(run, outcomeOf)) results.push({ type, outcome })
+          continue
+        }
+      }
+      const together = ownRun(items, i)
+      if (together > 0) {
+        for (const outcome of await Promise.all(items.slice(i, i + together).map(outcomeOf))) results.push({ type, outcome })
+        i += together - 1
+        continue
+      }
+      results.push({ type, outcome: await outcomeOf(item) })
     }
     return batchAnswer(results)
   }
@@ -293,7 +300,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     // building into a stand-in may leave out the name: the stand-in's own name is the model's
     const name = typeof request.name === 'string' && request.name.trim() !== '' ? request.name
       : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
-    const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const slug = modelSlug(name)
     if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
     let scriptPath = `models/src/${slug}.js`
     let code = request.code
@@ -318,11 +325,14 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     if (over.length > 0) throw new Error(`The model is over budget (${over.join(', ')}); simplify it and build again.`)
     // shared materials cost the scene's texture limit, once each however many models use them
     const textures = await sceneTextures()
-    const adds = stats.textures + info.sharedImages.filter((uri) => !textures.shared.has(`models/${uri}`)).length
-    if (textures.used + adds > textures.limit) {
-      throw new Error(`The scene has ${Math.max(0, textures.limit - textures.used)} of its ${textures.limit} textures left and this model would add ${adds}. ` +
+    const newShared = info.sharedImages.filter((uri) => !textures.shared.has(`models/${uri}`) && !reserved.shared.has(uri))
+    const adds = stats.textures + newShared.length
+    const used = textures.used + reserved.textures
+    if (used + adds > textures.limit) {
+      throw new Error(`The scene has ${Math.max(0, textures.limit - used)} of its ${textures.limit} textures left and this model would add ${adds}. ` +
         'Reuse materials the scene already has, give parts seen from afar relief:false, use fewer materials, or grow the parcels.')
     }
+    const save = async (): Promise<unknown> => {
     // materials are not refused like textures, but a build that spends them past the limit says so
     const before = await sceneBudget()
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
@@ -354,6 +364,13 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const overMaterials = materialsGrowthWarning(before, scene)
     const told = overMaterials === null ? warnings : [...warnings, overMaterials]
     return { ...placed, script: scriptPath, stats, clips, materials: library, modelBuildMs, preview, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, kb: Math.round(bytes.length / 1024), scene }
+    }
+    const release = reserveTextures(adds, info.sharedImages)
+    try {
+      return await save()
+    } finally {
+      release()
+    }
   }
   if (request.type === 'createEntity') {
     if (typeof request.name !== 'string' || !request.name.trim() || request.name.length > 100) throw new Error('Choose an entity name of 1–100 characters.')
@@ -500,7 +517,14 @@ async function placeGltf(request: Record<string, unknown>, rel: string, fallback
 }
 
 // model scripts are for editing, not for players: keep them out of the published scene
-async function ignoreModelScripts(): Promise<void> {
+// one at a time: two builds at once would each read the list without the line and both add it
+let ignoring: Promise<void> = Promise.resolve()
+function ignoreModelScripts(): Promise<void> {
+  ignoring = ignoring.then(addModelScriptsIgnore, addModelScriptsIgnore)
+  return ignoring
+}
+
+async function addModelScriptsIgnore(): Promise<void> {
   const current = new TextDecoder('utf-8', { fatal: true }).decode(await readOptionalProjectFile('.dclignore'))
   const next = modelScriptExclusion(current)
   if (next !== current) await dataLayerSaveFile('.dclignore', next)

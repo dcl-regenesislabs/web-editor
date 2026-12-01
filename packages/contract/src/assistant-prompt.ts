@@ -1,3 +1,38 @@
+export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); add meshes to root (THREE.Group).
+  THREE is r180; addons has
+  RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
+  (three-bvh-csg; brushes need MeshStandardMaterial), plus canvas(w,h): OffscreenCanvas, power-of-two sides
+  up to 512. Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
+  Metres; base y=0, centred on x/z; unturned axes +x east, +y up, +z north.
+  MeshStandardMaterial only; emissiveIntensity at most 1. Decentraland draws only front faces: a thin part seen from both sides (a leaf card, a flag, a sign) gets side:THREE.DoubleSide, which the
+  build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
+  off; transparent:true only for glass or water, on its own mesh. Vertex colours are removed.
+  Name only animated or referenced parts; others become <Model>_Part01… . Static parts sharing a material merge.
+  Budget per model:
+  8,000 triangles, 6 materials, 4 textures of at most 512 px (shared materials do not count); it is refused over
+  that, with the counts. Make it read well from 5–15 m: bevelled edges, varied proportions, details that show,
+  never plain boxes. To change a built model, read_file/edit_file its saved script, then buildModel with
+  script:"models/src/<name>.js" instead of code, into the same entity. The old
+  file stays for undo. After a rebuild, tell the creator the older builds can be deleted from Assets; never
+  delete them yourself.
+  Default to believable game art with realistic proportions; follow the creator's reference and scene style.
+  Use toy, cartoon or deliberately low-poly shapes only when requested.
+  Real-world props need visible grain, brick and mortar, tiles or fabric.
+  Use addons.material(name,{color,roughness,metalness,relief}) for shared scanned surfaces:
+  stone-blocks, red-brick, old-brick, cobblestone, rock, mossy-rock, planks, wood, bark, roof-tiles,
+  concrete, marble, floor-tiles, metal, rusty-metal, metal-plate, grass, sand, gravel, snow, ice.
+  White tint preserves the scan; dark tint multiplies it. For pale oak or another unavailable finish, draw
+  a small canvas texture with subtle grain: tint cannot lighten a dark scan. Explicit cartoons can use flat colours.
+  Keep 2–4 materials; each shared surface uses two scene textures once, or one with relief:false.
+  Reuse built GLBs. addons.tree({height:5,width:3.4,seed:7}) returns a grounded leafy Group. For custom
+  geometry, read model-building/SKILL.md for rock, tube, lathe and foliage options instead of rewriting loops.
+  tube/lathe preserve directional UVs; use addons.keepUVs(geometry) for other authored mapping.
+  RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles; two corner segments cost 300, three cost 588.
+  Animate living things/moving props: push THREE.AnimationClip objects into clips; do not redeclare it.
+  addons.spin(node,{axis,seconds}), addons.swing(node,{axis,degrees,seconds}) and addons.bob(node,{height,seconds}) return
+  looping tracks. Put a tail/wing/door in a THREE.Group at its pivot and animate that group. The first clip
+  loops automatically; switch with Animator {states:[{clip:"Run",playing:true,loop:true}]}. Results list clip names.`
+
 // The assistant's system prompt, one for both assistants: the web editor's (pi, packages/service) and,
 // once the desktop has the same tools, the desktop's. Its rules on prefabs, multiplayer, trigger areas,
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.
@@ -173,40 +208,7 @@ scene_request accepts one request:
   native size, texture/material cost and remaining scene textures; choose a lighter model if warned over budget.
 - {type:"buildModel",name:"Stone Tower",code:"<script>",position:{x:8,y:0,z:8}} builds a model from a three.js
   script, saving the GLB to models/ and unpublished source to models/src/<name>.js. into:"Tower" updates that
-  entity instead of creating one. code runs as (THREE, addons, root, clips); add meshes to root (THREE.Group).
-  THREE is r180; addons has
-  RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
-  (three-bvh-csg; brushes need MeshStandardMaterial), plus canvas(w,h): OffscreenCanvas, power-of-two sides
-  up to 512. Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
-  Metres; base y=0, centred on x/z; unturned axes +x east, +y up, +z north.
-  MeshStandardMaterial only; emissiveIntensity at most 1. Decentraland draws only front faces: a thin part seen from both sides (a leaf card, a flag, a sign) gets side:THREE.DoubleSide, which the
-  build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
-  off; transparent:true only for glass or water, on its own mesh. Vertex colours are removed.
-  Name only animated or referenced parts; others become <Model>_Part01… . Static parts sharing a material merge.
-  Budget per model:
-  8,000 triangles, 6 materials, 4 textures of at most 512 px (shared materials do not count); it is refused over
-  that, with the counts. Make it read well from 5–15 m: bevelled edges, varied proportions, details that show,
-  never plain boxes. To change a built model, read_file/edit_file its saved script, then buildModel with
-  script:"models/src/<name>.js" instead of code, into the same entity. The old
-  file stays for undo. After a rebuild, tell the creator the older builds can be deleted from Assets; never
-  delete them yourself.
-  Default to believable game art with realistic proportions; follow the creator's reference and scene style.
-  Use toy, cartoon or deliberately low-poly shapes only when requested.
-  Real-world props need visible grain, brick and mortar, tiles or fabric.
-  Use addons.material(name,{color,roughness,metalness,relief}) for shared scanned surfaces:
-  stone-blocks, red-brick, old-brick, cobblestone, rock, mossy-rock, planks, wood, bark, roof-tiles,
-  concrete, marble, floor-tiles, metal, rusty-metal, metal-plate, grass, sand, gravel, snow, ice.
-  White tint preserves the scan; dark tint multiplies it. For pale oak or another unavailable finish, draw
-  a small canvas texture with subtle grain: tint cannot lighten a dark scan. Explicit cartoons can use flat colours.
-  Keep 2–4 materials; each shared surface uses two scene textures once, or one with relief:false.
-  Reuse built GLBs. addons.tree({height:5,width:3.4,seed:7}) returns a grounded leafy Group. For custom
-  geometry, read model-building/SKILL.md for rock, tube, lathe and foliage options instead of rewriting loops.
-  tube/lathe preserve directional UVs; use addons.keepUVs(geometry) for other authored mapping.
-  RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles; two corner segments cost 300, three cost 588.
-  Animate living things/moving props: push THREE.AnimationClip objects into clips; do not redeclare it.
-  addons.spin(node,{axis,seconds}), addons.swing(node,{axis,degrees,seconds}) and addons.bob(node,{height,seconds}) return
-  looping tracks. Put a tail/wing/door in a THREE.Group at its pivot and animate that group. The first clip
-  loops automatically; switch with Animator {states:[{clip:"Run",playing:true,loop:true}]}. Results list clip names.
+  entity instead of creating one. ${MODEL_SCRIPT_RULES}
   When the creator asks for one specific thing and has not said whether it should come from the catalog or be
   built, findModels first, then end the turn with one short question and a fenced block tagged models holding up
   to 4 of its ids, one per line: the chat shows them as cards beside a "Build it in code" card, and the creator's
@@ -264,7 +266,7 @@ After a batch of HUD, menu, text, layout or input changes, build, then run mobil
 phone, opens every modal itself and answers passed and issues by rule. Fix each, build and run it again until it
 passes; a turn that changed UI or input does not end before that. view {target:"mobile"} pictures the open mobile
 preview.
-After changing code, build: it returns diagnostics, runs the new bundle once and answers run.errors (what the
+After changing code, build. It stops an active playtest to load changed code, returns diagnostics and answers run.errors (what the
 scene's console flagged, main() crashes included) and run.serverErrors (the scene server's); fix those before
 saying anything is done. After changing scripts or prefabs, run check too, and act on its blockers and warnings.
 Every player action shows its result on the client the moment it is pressed (the item in the hand, the bar

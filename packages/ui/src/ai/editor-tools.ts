@@ -15,7 +15,7 @@ import { setLibraryBytes } from './library-bytes'
 import { browserSceneRequest } from './scene'
 import { materialFile } from '../three/materials'
 import { soundFile } from '../sounds'
-import { leavePhone, playtest } from './playtest'
+import { leavePhone, playtest, stopPlay } from './playtest'
 import { uiLayout } from './ui-layout'
 import type { SceneSdk } from './ui-measure'
 import { launchParam } from '../boot/launch-params'
@@ -69,7 +69,7 @@ async function desktopBuild(signal: AbortSignal): Promise<unknown> {
   signal.throwIfAborted()
   const health = currentSceneHealth()
   if (health?.kind === 'build') return { ok: false, diagnostics: health.lines }
-  const run = await runFreshBuild()
+  const run = await runFreshBuild(stopPlay)
   signal.throwIfAborted()
   return { ok: true, diagnostics: [], run }
 }
