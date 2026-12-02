@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -32,20 +33,36 @@ import {
 const modulesDir = path.resolve(__dirname, '../runtime-modules')
 const read = (rel: string): string => fs.readFileSync(path.join(modulesDir, rel), 'utf8')
 
-// The file spawner.ts shadows. It ships inside sdk-commands, whose channel moves
-// without notice, so the parity assertions below read the real thing rather than
-// trusting a copy of it in someone's memory.
+// The file spawner.ts shadows, from the SDK build user scenes are pinned to. The
+// repo installs that build as @dcl/sdk-auth; the root @dcl/sdk-commands is the
+// editor scene's older pin and is not what a scene runs.
+const RUNNER = path.resolve(__dirname, '../../../node_modules/@dcl/sdk-auth/node_modules/@dcl/sdk-commands')
+const runnerFile = path.join(RUNNER, 'dist/logic/runtime-script.js')
+
 function runnerSource(): string {
-  const candidates = [
-    '../../../node_modules/@dcl/sdk-commands/dist/logic/runtime-script.js',
-    '../../../node_modules/@dcl/sdk-auth/node_modules/@dcl/sdk-commands/dist/logic/runtime-script.js'
-  ]
-  for (const rel of candidates) {
-    const file = path.resolve(__dirname, rel)
-    if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8')
-  }
-  throw new Error('runtime-script.js not found — install dependencies before running the parity tests')
+  if (!fs.existsSync(runnerFile)) throw new Error('runtime-script.js not found — install dependencies before running the parity tests')
+  return fs.readFileSync(runnerFile, 'utf8')
 }
+
+describe('the SDK script runner spawner.ts was checked against', () => {
+  const fingerprint = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../runner-fingerprint.json'), 'utf8')) as {
+    pin: string
+    sha256: string
+  }
+
+  it('is the build both templates pin', () => {
+    for (const template of ['blank', 'starter']) {
+      const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../templates/${template}/package.json`), 'utf8'))
+      expect(pkg.devDependencies['@dcl/sdk-commands'], `templates/${template} moved its @dcl/sdk-commands pin: re-verify spawner.ts, then runner-fingerprint.json`).toBe(fingerprint.pin)
+    }
+    expect(JSON.parse(fs.readFileSync(path.join(RUNNER, 'package.json'), 'utf8')).version).toBe(fingerprint.pin)
+  })
+
+  it('has the bytes it had when it was checked', () => {
+    const sha256 = createHash('sha256').update(fs.readFileSync(runnerFile)).digest('hex')
+    expect(sha256, 'runtime-script.js changed: re-verify spawner.ts against it, then runner-fingerprint.json').toBe(fingerprint.sha256)
+  })
+})
 
 describe('_runtime scriptInit', () => {
   it('passes the script DIRECTORY as src, the way sdk-commands does', () => {

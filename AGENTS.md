@@ -70,7 +70,8 @@ when you skip it.
   only and revert on Stop (Unity-style). Don't persist runtime state. See
   `packages/ui/src/autosave.ts`.
 - **The suite must pass on Windows too** — and `npm run validate` on macOS or
-  Linux (CI is Linux-only) cannot tell you it will. This is the most repeated way
+  Linux cannot tell you it will; CI runs on Linux, and on Windows only when the
+  `validate` workflow is run by hand (Actions → validate → Run workflow). This is the most repeated way
   a green run turned red for someone else (`bc1de6e`: CRLF checkouts vs
   byte-exact goldens; `05f469f`: `path.delimiter` on a POSIX `$PATH`). Two rules:
   - **A test must build its expectation the same way the code builds the value.**
@@ -81,9 +82,9 @@ when you skip it.
     `.composite` — stays `':'` and `'/'` on every platform. `path.delimiter`
     and `path.sep` are for paths that came from *this* machine. Getting this
     backwards passes locally and fails only on Windows.
-  Windows-only branches (`process.platform === 'win32'`) are worth a line in the
-  PR body saying how you convinced yourself, since neither CI nor a macOS
-  reviewer will exercise them.
+  A change to paths, separators, line endings or a Windows-only branch
+  (`process.platform === 'win32'`) is worth a hand-run of that workflow, and a
+  line in the PR body saying how you convinced yourself.
 - **State & re-renders** — write with `state.x = y` (auto-notifies, no `bump()`);
   read in a component with `useStore(() => state.x)` (one per slice; selector must
   return a stable raw value). Sets/Maps and the snapshot are written through
