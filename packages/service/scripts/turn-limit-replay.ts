@@ -11,7 +11,7 @@ import { countedChars, MAX_TURN_RESULT_CHARS, TURN_PICTURE_CHARS, TURN_PICTURE_P
 // the largest result the service accepts, and the size its step logs for the result that passed the limit
 const MAX_RESULT_CHARS = 600_000
 const REFUSAL = 'The tool results for this turn are too large.'
-// what pi.ts adds after the browser's own answer: never counted, the browser did not send it
+// what pi.ts adds after the browser's own answer, or added when a recording was made: never counted, the browser did not send it
 const ADDED = ['Playable checkpoint: ', '[Model builds finished]']
 
 type Json = Record<string, unknown>

@@ -16,8 +16,8 @@ import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
-import { gameReview, gameReviewPrompt } from './game-review.ts'
-import { GAME_CHECKS, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, modelTargets, restoredGamePlan } from './game-plan.ts'
+import { gameReview, validationPrompt } from './game-review.ts'
+import { GAME_PLAN_DESCRIPTION, GAME_PLAN_RECORDED, GAME_PLAN_RULE, GAME_PLAN_SCHEMA } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -183,34 +183,6 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
   }
 }
 
-// A turn that changed screen UI or player input is not finished until mobile_check ran after the last such
-// change: the prompt asks for it, and this asks once more when the model ended the turn without it.
-const MOBILE_GATE_PROMPT = 'You changed screen UI or player input in this turn and did not run mobile_check after the last change. ' +
-  'Run mobile_check now, fix what it reports and run it again; if an issue cannot be fixed, say which and why in your reply.'
-
-function touchesUi(args: Record<string, unknown>): boolean {
-  const path = typeof args.path === 'string' ? args.path : ''
-  if (!path.startsWith('src/') || /(^|\/)runtime\//.test(path)) return false
-  const text = [args.content, args.new].filter((value): value is string => typeof value === 'string').join('\n')
-  return path.endsWith('.tsx') || /addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/.test(text)
-}
-
-export function mobileGate() {
-  let changed = false
-  return {
-    saw(tool: string, args: Record<string, unknown>, text: string): void {
-      if ((tool === 'write_file' || tool === 'edit_file') && touchesUi(args)) changed = true
-      if (tool === 'mobile_check') {
-        let result: unknown
-        try { result = JSON.parse(text) } catch { return }
-        if (object(result) && result.passed === true) changed = false
-      }
-    },
-    pending: (): boolean => changed,
-    reset(): void { changed = false }
-  }
-}
-
 const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_check', 'ui_layout'])
 // reports the assistant may answer with more builds, before the turn ends anyway
 const MAX_BUILD_ROUNDS = 4
@@ -309,7 +281,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         playtest: Type.Object({
           action: Type.Union(['start', 'stop', 'status', 'input', 'wait', 'walk', 'click', 'steps', 'touch'].map((value) => Type.Literal(value))),
           touches: Type.Optional(Type.Array(Type.Object({ ...touchPoint.properties, moveTo: Type.Optional(touchPoint) }), { minItems: 1, maxItems: 2 })),
-          check: Type.Optional(Type.Union(GAME_CHECKS.map(value => Type.Literal(value)))),
           ...playtestAction,
           steps: Type.Optional(Type.Array(Type.Object({
             action: Type.Union(['start', 'stop', 'input', 'wait', 'walk', 'click', 'waitFor'].map((value) => Type.Literal(value))),
@@ -332,33 +303,29 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }
       // the browser's tools are the editor tools both assistants share
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
-      const gate = mobileGate()
       const review = gameReview()
-      const restoredPlan = restoredGamePlan(restore ?? [])
-      if (restoredPlan !== null) review.plan(restoredPlan)
       for (const entry of restore ?? []) {
-        if (!object(entry) || !object(entry.message) || entry.message.role !== 'assistant' || !Array.isArray(entry.message.content)) continue
-        for (const part of entry.message.content) {
+        if (!object(entry) || !object(entry.message)) continue
+        const message = entry.message
+        // whatever shape its answer was saved in: an earlier service put the plan's checks and model lists there
+        if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true) review.plan()
+        if (message.role !== 'assistant' || !Array.isArray(message.content)) continue
+        for (const part of message.content) {
           if (object(part) && part.type === 'toolCall' && part.name === 'read_skill' && object(part.arguments) && typeof part.arguments.path === 'string') review.skill(part.arguments.path)
         }
       }
       const observedCall: typeof call = async (name, args, signal, options) => {
-        if (name === 'scene_request') review.models(modelTargets(args.request))
         let text = ''
         let refused = false
         try {
           text = await call(name, args, signal, options)
           return text
         } catch (error) {
-          // unlike a call that failed, one a closing turn refused never reached the editor: it changed nothing to review
+          // unlike a call that failed, one a closing turn refused never reached the editor: it changed nothing to validate
           refused = error instanceof ToolRefused
           throw error
         } finally {
-          if (!refused) {
-            gate.saw(name, args, text)
-            review.saw(name, args, text)
-            if (name === 'playtest' && review.status().active) logger?.info(`assistant checkpoint ${JSON.stringify(review.status())}`)
-          }
+          if (!refused) review.saw(name, args, text)
         }
       }
       let current: AgentSession | undefined
@@ -373,24 +340,16 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const text = await observedCall(name, args, signal)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
           const report = builds.takeReport(content)
-          const checkpoint = review.status()
-          if (checkpoint.active && (name === 'playtest' || name === 'build' || name === 'view')) {
-            content.push({ type: 'text', text: `Playable checkpoint: ${JSON.stringify(checkpoint)}` })
-          }
           return { content: report === null ? content : [...content, ...report.content], details: {} }
         }
       }))
-      tools.push({ ...builds.tool, execute: async (id, args, signal, onUpdate, context) => {
-        if (object(args) && Array.isArray(args.models)) review.models(args.models.flatMap(item => object(item) && typeof item.into === 'string' ? [item.into] : []))
-        return builds.tool.execute(id, args, signal, onUpdate, context)
-      } })
+      tools.push(builds.tool)
       tools.push({
-        name: 'plan_game', label: 'Plan playable checkpoint', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
+        name: 'plan_game', label: 'Record game brief', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
         execute: async (_id, args) => {
-          await builds.settled()
-          review.plan(args)
+          review.plan()
           logger?.info(`assistant game plan ${JSON.stringify(args)}`)
-          return { content: [{ type: 'text', text: JSON.stringify({ ...review.status(), plan: args }) }], details: {} }
+          return { content: [{ type: 'text', text: GAME_PLAN_RECORDED }], details: {} }
         }
       })
       tools.push({
@@ -503,7 +462,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           turn = close
           emittedText = false
           separator = false
-          gate.reset()
           review.begin()
           const images = next.images?.map((image) => {
             const match = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(image.dataUrl)
@@ -513,11 +471,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           retryCancelled = false
           // a closing turn refuses the writers' calls: what they still write could not be placed
           const stopBuilds = () => builds.abort()
-          const unverified = () => {
-            const unfinished = review.missing()
-            if (unfinished.length > 0) emit({ text: `\n\nThis game remains a prototype. Still unverified: ${unfinished.join('; ')}.` })
-            // the look review only reports: a game that holds its evidence is not a prototype for lacking it
-            else if (review.presentationPending()) emit({ text: '\n\nThe game\'s look was not reviewed this turn.' })
+          const notDone = () => {
+            const missing = review.missing()
+            if (missing.length > 0) emit({ text: `\n\nNot done this turn: ${missing.join('; ')}.` })
           }
           const run = async () => {
             acceptingBuilds = true
@@ -525,22 +481,15 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             try {
               await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
               let buildRounds = 0
-              let requestedMobileCheck = false
-              let reviewRounds = 0
-              let reviewed = false
+              let sentBack = false
               for (;;) {
                 await builds.settled()
                 const ended = session.messages.at(-1)
                 if (ended?.role !== 'assistant' || ended.stopReason !== 'stop') break
                 // a turn at its limit ends with this reply: nothing sends the assistant back to work
                 if (close?.signal.aborted === true) {
-                  // the line on what is unverified adds to a reply; alone it would pass for one
-                  if (ended.content.some(part => part.type === 'text' && part.text.trim() !== '')) unverified()
-                  break
-                }
-                // so does the reply to the look review: what the assistant changed after it is named as unverified, not sent back for
-                if (reviewed) {
-                  unverified()
+                  // the line on what was not done adds to a reply; alone it would pass for one
+                  if (ended.content.some(part => part.type === 'text' && part.text.trim() !== '')) notDone()
                   break
                 }
                 const followUps: string[] = []
@@ -553,30 +502,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   acceptingBuilds = buildRounds < MAX_BUILD_ROUNDS
                 }
                 const missing = review.missing()
-                if (missing.length > 0 && reviewRounds < 2) {
-                  reviewRounds++
-                  requestedMobileCheck = true
-                  followUps.push(gameReviewPrompt(missing))
+                // once a turn: after it the reply stands, with a line on what was not done
+                if (missing.length > 0 && !sentBack) {
+                  sentBack = true
+                  followUps.push(validationPrompt(missing))
                   close?.sentBack()
-                }
-                if (gate.pending() && !requestedMobileCheck) {
-                  requestedMobileCheck = true
-                  gate.reset()
-                  followUps.push(MOBILE_GATE_PROMPT)
-                }
-                // last and alone: beside other work, its "do not edit" would forbid that work
-                const presentation = followUps.length === 0 && missing.length === 0 ? review.presentation() : null
-                if (presentation !== null) {
-                  reviewed = true
-                  // an assistant that edits instead of replying would otherwise re-prove and edit until the time limit
-                  close?.sentBack()
-                  // a model commissioned now would land after the reply
-                  acceptingBuilds = false
-                  followUps.push(presentation.prompt)
-                  previews.push(...presentation.images)
                 }
                 if (followUps.length === 0) {
-                  unverified()
+                  notDone()
                   break
                 }
                 await session.prompt(followUps.join('\n\n'), { images: previews })

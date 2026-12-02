@@ -25,7 +25,7 @@ const TURN_LIMIT_MS = 60 * 60_000
 const TURN_CLOSING_MS = 5 * 60_000
 // messages asking for tools a closing turn's assistant may still send once told to stop, each refused, before the turn is paused instead
 const CLOSING_REFUSALS = 3
-// how long a turn may go on once its assistant, having said it was done, was first sent back for evidence the game lacks or for the look review
+// how long a turn may go on once its assistant, having said it was done, was sent back for the validation its changes lack
 const REVIEW_TAIL_MS = 15 * 60_000
 const REVIEW_TAIL = `${REVIEW_TAIL_MS / 60_000} minutes`
 const CLOSING_REASON: Record<TurnLimit, string> = {
