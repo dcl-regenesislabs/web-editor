@@ -568,6 +568,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 const presentation = followUps.length === 0 && missing.length === 0 ? review.presentation() : null
                 if (presentation !== null) {
                   reviewed = true
+                  // an assistant that edits instead of replying would otherwise re-prove and edit until the time limit
+                  close?.sentBack()
                   // a model commissioned now would land after the reply
                   acceptingBuilds = false
                   followUps.push(presentation.prompt)

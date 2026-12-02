@@ -776,8 +776,12 @@ const EDIT = fauxToolCall('edit_file', { path: 'src/scripts/hud.tsx', old: 'left
 const PAUSED = { kind: 'error', turnId: 'one', message: 'The turn read as much as one turn can hold.', resumable: true }
 const DONE = { kind: 'done', turnId: 'one', ok: true }
 
-/** One turn of the real agent on a real connection. The browser answers every call at once; a phone check's answer passes the turn's reading limit. */
-async function liveTurn(responses: FauxResponseStep[], turnTimeoutMs?: number) {
+/** What a browser whose phone check passes the turn's reading limit answers. */
+const overread = (tool: string): string => tool !== 'mobile_check' ? '{}'
+  : JSON.stringify({ passed: true, states: Array.from({ length: Math.ceil(2_000_000 / TURN_PICTURE_CHARS) }, () => ({ view: { mimeType: 'image/jpeg', image: 'A' } })) })
+
+/** One turn of the real agent on a real connection. The browser answers every call at once. */
+async function liveTurn(responses: FauxResponseStep[], turnTimeoutMs?: number, answers: (tool: string) => string = overread) {
   const faux = registerTestModel()
   faux.setResponses(responses)
   const events: AssistantServerMessage[] = []
@@ -788,9 +792,7 @@ async function liveTurn(responses: FauxResponseStep[], turnTimeoutMs?: number) {
     send: (event) => {
       events.push(event)
       if (event.kind !== 'call') return
-      const text = event.tool !== 'mobile_check' ? '{}'
-        : JSON.stringify({ passed: true, states: Array.from({ length: Math.ceil(2_000_000 / TURN_PICTURE_CHARS) }, () => ({ view: { mimeType: 'image/jpeg', image: 'A' } })) })
-      queueMicrotask(() => connection.receive({ kind: 'result', turnId: event.turnId, callId: event.callId, ok: true, text }))
+      queueMicrotask(() => connection.receive({ kind: 'result', turnId: event.turnId, callId: event.callId, ok: true, text: answers(event.tool) }))
     }
   })
   connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'scene', params: { provider: 'claude', model: 'test', text: 'Add a HUD' } })
@@ -919,4 +921,24 @@ it('pauses a turn that goes on asking for tools after its 15 minutes of checking
     sent: ['write_file', 'build', 'playtest'], turn: { outcome: 'timed_out', limit: 'review' },
     ended: [{ kind: 'error', turnId: 'one', message: 'The turn used the 15 minutes it had to finish checking the game.', resumable: true }, { ...DONE, ok: false }]
   })
+})
+
+it('closes a game turn 15 minutes after its look review when the assistant, never sent back for evidence, edits instead of replying', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const late = held(asks([['edit_file', { path: 'src/scripts/Game.ts', old: 'export {}', new: 'export const changed = true' }]])[0])
+    let told = ''
+    const turn = await liveTurn([...asks(PLAYED_GAME), fauxAssistantMessage('The game works.'), late.step, (context) => {
+      told = JSON.stringify(context.messages.filter(message => message.role === 'toolResult').at(-1)?.content)
+      return fauxAssistantMessage('Next step: the worktops read blue.')
+    }], undefined, played)
+    await late.reached
+    await vi.advanceTimersByTimeAsync(15 * 60_000 + 1000)
+    late.release()
+    expect(await turn()).toMatchObject({
+      sent: ['write_file', 'build', 'playtest', 'view', 'mobile_check'], ended: [DONE], turn: { outcome: 'completed', limit: 'review' },
+      reply: 'The game works.\n\nNext step: the worktops read blue.'
+    })
+    expect(told).toMatch(/did not run: the 15 minutes this turn had to finish checking the game are over\. Call no more tools/)
+  } finally { vi.useRealTimers() }
 })

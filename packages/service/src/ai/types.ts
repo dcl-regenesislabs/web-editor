@@ -4,7 +4,7 @@ import type { WalletImages } from './thumbnail.ts'
 
 /**
  * The limit a turn reached: what it may read of tool results, how long it may run, or how long it may go on once its
- * assistant, having said it was done, was sent back for evidence the game lacks.
+ * assistant, having said it was done, was sent back for evidence the game lacks or for the look review.
  */
 export type TurnLimit = 'reading' | 'time' | 'review'
 
@@ -17,7 +17,7 @@ export interface TurnClose {
    * turn is closing, and stops the turn when the assistant, told so, goes on sending messages that ask for tools.
    */
   admit(tool: string, message: number): void
-  /** Called each time the assistant is sent back for evidence its game lacks. The first starts the time the turn has left to get it. */
+  /** Called each time the assistant is sent back for evidence its game lacks or for the look review. The first starts the time the turn has left. */
   sentBack(): void
 }
 

@@ -310,7 +310,7 @@ disconnects cancel outstanding requests. Project transitions drain any in-flight
 browser action before opening another scene. Completed edits remain saved; an
 interrupted request is never replayed automatically. A turn that reaches its tool-result
 limit, comes within 5 minutes of its time limit, or is still running 15 minutes after its assistant
-was first sent back for evidence its game lacks, closes: calls already in the browser finish,
+was first sent back for evidence its game lacks or for the look review, closes: calls already in the browser finish,
 later tools are refused, model writers stop, no review follow-up restarts the assistant, and the
 turn completes with its reply on what is built, checked and unfinished. A closing turn is cut
 instead when its assistant, already told by a refusal or the withheld result, sends a fourth message
@@ -339,8 +339,8 @@ log credential headers. Deploy the updated browser client and service together.
 
 Fixed limits: 32 connections per service, 3 per wallet, 10 turns and 10 connection
 tickets per minute per wallet; 60 minutes per turn, and 15 minutes from the first time a game's assistant, having said
-it was done, is sent back for missing evidence (the reply then says the game remains a prototype and names what is
-unverified); 15 minutes per browser build, edit or write,
+it was done, is sent back for missing evidence or for the look review (the reply then names what is unverified, if
+anything, and calls that game a prototype); 15 minutes per browser build, edit or write,
 and 60 seconds per file read or listing. A turn reads at most 2,000,000 characters of tool results:
 text at its length, a picture as 3,000 plus what it has over 200,000, and of what the editor answers a
 model writer only its preview picture or its failure. The result that passes that limit is withheld
