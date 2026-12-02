@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ALL_CONTROLS, actionButtons, edgeIssues, keyHintIssues, layoutIssues, touchIssues, touchLayout, unionArea, usedActions, visibleButtons, windowIssues,
+  ALL_CONTROLS, actionButtons, edgeIssues, keyHintIssues, layoutIssues, stateIssues, touchIssues, touchLayout, unionArea, usedActions, visibleButtons, windowIssues,
   type Canvas, type MeasuredNode, type TouchLayout
 } from './mobile-rules'
+import { checkedNodes } from './ui-measure'
 
 const PHONE: Canvas = { width: 1600, height: 720, interactable: { left: 436, top: 32, right: 108, bottom: 45 } }
 const rules = (nodes: MeasuredNode[], controls: TouchLayout | null = ALL_CONTROLS) => layoutIssues('hud', PHONE, nodes, controls).map((issue) => issue.rule)
@@ -42,6 +43,13 @@ describe('layoutIssues', () => {
       { entity: 2, elementId: 'tiny', rect: [700, 400, 120, 30], text: 'hint', fontSize: 12 },
       { entity: 3, elementId: 'letter', rect: [700, 450, 120, 30], text: 'long letter', fontSize: 20, clipped: true }
     ])).toEqual(['L3', 'L4', 'L4'])
+  })
+
+  it('reads text size in the canvas units react-ecs wrote it in, so the smallest allowed size passes on a narrower canvas', () => {
+    const laptop: Canvas = { width: 1512, height: 680, interactable: { left: 412, top: 30, right: 102, bottom: 42 } }
+    const sizes = (fontSize: number) => layoutIssues('hud', laptop, [{ entity: 1, elementId: 'label', rect: [700, 300, 200, 30], text: 'ROUND 1', fontSize }], null)
+    expect(sizes(18)).toEqual([])
+    expect(sizes(17).map((issue) => issue.detail)).toEqual(['text size 18, under 20 (uiSizes(...).small)'])
   })
 
   it('flags a pressable covered by a later pressable that is not its child', () => {
@@ -101,6 +109,68 @@ describe('windows', () => {
       { entity: 11, parent: 10, elementId: 'shop-choice-0', rect: [448, 124, 512, 96], pointer: ['pointer_events'] },
       { entity: 12, parent: 10, elementId: 'shop-title', rect: [448, 44, 900, 80], text: 'Shop', fontSize: 32 }
     ], null)).toEqual([])
+  })
+})
+
+describe("the kit's window", () => {
+  // UiWindow with a close button, a paragraph and two actions (runtime-modules/uiWindow.tsx) as the engine reports it
+  // open on a phone: only nodes with an elementId are measured, so the header row, the body, the actions row and each
+  // action's wrapper arrive with no layout. The ids are the ones desktop's ui-kit-ids.test.ts reads off the components
+  const laid = (x: number, y: number, width: number, height: number, drawOrder: number) => ({ rect: { x, y, width, height }, drawOrder, visible: true })
+  const button = (parent: number, elementId: string, feedback: unknown) => ({ UiTransform: { parent, elementId, pointerFilter: 1 }, PointerEvents: { pointerEvents: [] }, UiLayoutFeedback: feedback })
+  const text = (parent: number, elementId: string, value: string, feedback: unknown) => ({ UiTransform: { parent, elementId }, UiText: { value, fontSize: 24 }, UiLayoutFeedback: feedback })
+  const kitWindow = (secondAction = laid(972, 563, 504, 96, 9)) => ({
+    '0': {},
+    '598': { UiTransform: { parent: 0 } },
+    '599': { UiTransform: { parent: 598, elementId: 'hud:modal:0', pointerFilter: 1 }, UiLayoutFeedback: laid(0, 0, 1600, 720, 1) },
+    '600': { UiTransform: { parent: 599 } },
+    '601': { UiTransform: { parent: 600, elementId: 'welcome', pointerFilter: 1 }, UiLayoutFeedback: laid(436, 32, 1056, 643, 2) },
+    '602': { UiTransform: { parent: 601 } },
+    '603': { UiTransform: { parent: 602, elementId: 'welcome-title' }, UiText: { value: 'Welcome', fontSize: 32 }, UiLayoutFeedback: laid(452, 48, 944, 80, 3) },
+    '604': button(602, 'welcome-close', laid(1396, 48, 80, 80, 4)),
+    '605': text(604, 'welcome-close-label', 'X', laid(1396, 74, 80, 28, 5)),
+    '606': { UiTransform: { parent: 601 } },
+    '607': text(606, 'window-text', 'Serve soup before the clock runs out.', laid(452, 136, 1024, 32, 6)),
+    '608': { UiTransform: { parent: 606 } },
+    '609': { UiTransform: { parent: 608 } },
+    '610': button(609, 'welcome-action-0', laid(452, 563, 504, 96, 7)),
+    '611': text(610, 'welcome-action-0-label', 'How to play', laid(452, 597, 504, 28, 8)),
+    '612': { UiTransform: { parent: 608 } },
+    '613': button(612, 'welcome-action-1', secondAction),
+    '614': text(613, 'welcome-action-1-label', 'Start', laid(972, 597, 504, 28, 10))
+  })
+  const issues = (snapshot: Record<string, Record<string, unknown>>, state = 'modal 0', controls: TouchLayout | null = null) =>
+    stateIssues(state, PHONE, checkedNodes(snapshot), controls).map((issue) => `${issue.rule}${issue.node === undefined ? '' : ` ${issue.node}`}: ${issue.detail}`)
+
+  it('passes every rule of a window state: its buttons are inside the panel, not over it, and its texts are measured', () => {
+    expect(issues(kitWindow())).toEqual([])
+  })
+
+  it('still flags two of its buttons that overlap each other', () => {
+    expect(issues(kitWindow(laid(900, 563, 576, 96, 9)))).toEqual(['L5 welcome-action-0: covered by welcome-action-1, which also takes presses'])
+  })
+
+  it('still reports a text the scene drew in it with no elementId, which the engine does not measure', () => {
+    const found = issues({ ...kitWindow(), '615': { UiTransform: { parent: 606 }, UiText: { value: 'Best shift: 0', fontSize: 24 } } })
+    expect(found).toHaveLength(1)
+    expect(found[0]).toContain('U1: 1 UI nodes with text or presses were not measured')
+    expect(found[0]).toContain('"Best shift: 0"')
+  })
+
+  // Pickup Item and Work Station read E and F through runtime/interactPrompt and declare them there
+  // (declareInteractButtons), so the scene's own code names no InputAction; hudLayout hides the buttons nobody declared
+  it('passes the play state of a game whose buttons its prefabs declared, with the interaction hint on screen', () => {
+    const touch = { touchInputs: [0, 1, 2, 8, 10, 11, 12, 13].map((inputAction) => ({ inputAction, hide: ![1, 2, 8].includes(inputAction) })), mainAction: 1, hideJoystick: false }
+    const playing = {
+      '0': { TouchScreenControls: touch },
+      '598': { UiTransform: { parent: 0 } },
+      '599': { UiTransform: { parent: 598, elementId: 'hud:modals:1' }, UiLayoutFeedback: laid(436, 32, 1, 1, 1) },
+      '600': { UiTransform: { parent: 598, elementId: 'hud:bottom:0' }, UiLayoutFeedback: laid(744, 591, 440, 64, 2) },
+      '601': { UiTransform: { parent: 600, elementId: 'interact-hint' }, UiLayoutFeedback: laid(744, 591, 440, 64, 3) },
+      '602': { UiTransform: { parent: 601, elementId: 'interact-hint-text' }, UiText: { value: 'New order: Salad', fontSize: 20 }, UiLayoutFeedback: laid(764, 599, 400, 48, 4) }
+    }
+    const sources: Array<[string, string]> = [['src/scripts/PickupItem.ts', "import { declareInteractButtons } from './runtime/interactPrompt'\ndeclareInteractButtons(this.throwable ? 'throw' : undefined)"]]
+    expect([...issues(playing, 'hud', touchLayout(touch)), ...touchIssues(usedActions(sources), visibleButtons(touch)).map((issue) => `${issue.rule}: ${issue.detail}`)]).toEqual([])
   })
 })
 

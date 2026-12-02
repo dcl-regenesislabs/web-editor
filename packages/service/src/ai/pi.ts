@@ -15,6 +15,7 @@ import type { AgentFactory } from './types.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
+import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -45,8 +46,8 @@ type CompactionPreparation = SessionBeforeCompactEvent['preparation']
 
 const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator through editor tools. Keep: the creator\'s requests, ' +
   'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
-  'the scene entity, component, prefab and asset names in use; and every build, playtest, ui_layout or mobile_check failure that is ' +
-  'not fixed yet, with its exact message.'
+  'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
+  'word for word; and every build, playtest, ui_layout or mobile_check failure that is not fixed yet, with its exact message.'
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
@@ -82,6 +83,25 @@ function editorCompactionInput(event: SessionBeforeCompactEvent): CompactionPrep
   }
 }
 
+// The art direction exists only as the style argument of a build_models call, and a summary rewords it.
+function artDirection(branch: SessionBeforeCompactEvent['branchEntries']): string | undefined {
+  let style: string | undefined
+  for (const entry of branch) {
+    if (entry.type !== 'message' || entry.message.role !== 'assistant') continue
+    for (const block of entry.message.content) {
+      if (block.type !== 'toolCall' || block.name !== 'build_models') continue
+      const given: unknown = block.arguments.style
+      if (typeof given === 'string' && given.trim() !== '') style = given
+    }
+  }
+  return style
+}
+
+function withArtDirection(compaction: CompactionResult, style: string | undefined): CompactionResult {
+  if (style === undefined) return compaction
+  return { ...compaction, summary: `${compaction.summary}\n\n<art-direction>\nThe style last given to build_models, word for word:\n${style}\n</art-direction>` }
+}
+
 function isCompactEvent(event: unknown): event is SessionBeforeCompactEvent {
   return object(event) && event.type === 'session_before_compact' && object(event.preparation) && Array.isArray(event.branchEntries) &&
     event.signal instanceof AbortSignal
@@ -97,7 +117,8 @@ function editorCompaction(summarize: (preparation: CompactionPreparation, signal
     handlers: new Map([['session_before_compact', [async (event: unknown) => {
       if (!isCompactEvent(event)) return undefined
       try {
-        return { compaction: await summarize(editorCompactionInput(event), event.signal) }
+        const compaction = await summarize(editorCompactionInput(event), event.signal)
+        return { compaction: withArtDirection(compaction, artDirection(event.branchEntries)) }
       } catch (error) {
         if (event.signal.aborted) return undefined
         logger?.info(`assistant compaction: editor summary failed, pi summarizes instead: ${error instanceof Error ? error.message : String(error)}`)
@@ -150,7 +171,7 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT}\n\n${SERVICE_GUARDRAILS}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
+    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT}\n\n${MODEL_BUILDS_RULE}\n\n${SERVICE_GUARDRAILS}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [],
     getAppendSystemPromptSources: () => [],
@@ -182,6 +203,10 @@ export function mobileGate() {
     reset(): void { changed = false }
   }
 }
+
+const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_check', 'ui_layout'])
+// reports the assistant may answer with more builds, before the turn ends anyway
+const MAX_BUILD_ROUNDS = 4
 
 // one model for every turn, and no choice to make in the composer (contract/assistant.ts)
 export { ASSISTANT_MODEL }
@@ -244,7 +269,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const playtestAction = {
         platform: Type.Optional(Type.Union([Type.Literal('desktop'), Type.Literal('mobile')])),
         keys: Type.Optional(Type.Array(Type.String(), { maxItems: 2 })),
-        durationMs: Type.Optional(Type.Number({ minimum: 0, maximum: 5000 })),
+        durationMs: Type.Optional(Type.Number({ minimum: 0 })),
         waitFor: Type.Optional(Type.String()),
         to: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
         entity: Type.Optional(Type.String()),
@@ -298,16 +323,23 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       // the browser's tools are the editor tools both assistants share
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const gate = mobileGate()
+      let current: AgentSession | undefined
+      let acceptingBuilds = false
+      const builds = createModelBuilds({ write: sessionWriter(runtime, model, () => current), call, logger, canStart: () => acceptingBuilds })
       const tools: ToolDefinition[] = (Object.keys(schema) as BrowserToolName[]).map((name) => ({
         name, label: name, description: descriptions[name], parameters: schema[name],
         execute: async (_id, args, signal) => {
           if (!object(args)) throw new Error('Invalid tool arguments')
+          // what looks at the scene sees the models, not the stand-ins their builds are still replacing
+          if (LOOKS_AT_SCENE.has(name)) await builds.settled()
           const text = await call(name, args, signal)
           gate.saw(name, args)
-          if (isEditorTool(name)) return { content: editorToolContent(name, text), details: {} }
-          return { content: [{ type: 'text' as const, text }], details: {} }
+          const report = builds.takeReport()
+          const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
+          return { content: report === null ? content : [...content, { type: 'text' as const, text: report }], details: {} }
         }
       }))
+      tools.push(builds.tool)
       tools.push({
         name: 'read_skill', label: 'Read SDK skill',
         description: 'Read bundled Decentraland SDK guidance or references. Paths are relative to the skill library, not the project. Follow nextOffset for more; query searches a document and returns matching lines with offsets.',
@@ -337,7 +369,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
         } : {}
       })
-      let current: AgentSession | undefined
       const summarize = async (preparation: CompactionPreparation, signal: AbortSignal): Promise<CompactionResult> => {
         if (current === undefined) throw new Error('No assistant session yet')
         const auth = await runtime.getAuth(model, { signal })
@@ -415,12 +446,34 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           })
           retryCancelled = false
           const run = async () => {
-            await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
-            const ended = session.messages.at(-1)
-            if (gate.pending() && ended?.role === 'assistant' && ended.stopReason === 'stop') {
-              logger?.info('assistant mobile gate: screen UI changed without a mobile check, asking for one')
-              gate.reset()
-              await session.prompt(MOBILE_GATE_PROMPT)
+            acceptingBuilds = true
+            try {
+              await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
+              let buildRounds = 0
+              let requestedMobileCheck = false
+              for (;;) {
+                await builds.settled()
+                const ended = session.messages.at(-1)
+                if (ended?.role !== 'assistant' || ended.stopReason !== 'stop') break
+                const followUps: string[] = []
+                const report = builds.takeReport()
+                if (report !== null) {
+                  followUps.push(report)
+                  buildRounds++
+                  acceptingBuilds = buildRounds < MAX_BUILD_ROUNDS
+                }
+                if (gate.pending() && !requestedMobileCheck) {
+                  requestedMobileCheck = true
+                  gate.reset()
+                  followUps.push(MOBILE_GATE_PROMPT)
+                }
+                if (followUps.length === 0) break
+                await session.prompt(followUps.join('\n\n'))
+              }
+            } finally {
+              acceptingBuilds = false
+              await builds.settled()
+              builds.takeReport()
             }
           }
           await (claude && accounts !== undefined ? accounts.scope(run) : run())
@@ -436,10 +489,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const stats = session.getSessionStats()
           const next = { cost: stats.cost, ...stats.tokens }
           const delta = (key: 'input' | 'output' | 'cacheRead' | 'cacheWrite') => Math.max(0, next[key] - counted[key])
+          const writers = builds.takeUsage()
           const usage = {
-            cost: Math.max(0, next.cost - counted.cost),
-            tokens: { input: delta('input'), output: delta('output'), cacheRead: delta('cacheRead'), cacheWrite: delta('cacheWrite') },
-            calls, unreported, responseModel
+            cost: Math.max(0, next.cost - counted.cost) + writers.cost,
+            tokens: {
+              input: delta('input') + writers.input, output: delta('output') + writers.output,
+              cacheRead: delta('cacheRead') + writers.cacheRead, cacheWrite: delta('cacheWrite') + writers.cacheWrite
+            },
+            calls: calls + writers.calls, unreported, responseModel
           }
           counted = next
           calls = 0
@@ -447,8 +504,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           return usage
         },
         model: chosen,
-        abort: () => session.abort(),
-        dispose: () => session.dispose(),
+        abort: () => {
+          builds.abort()
+          return session.abort()
+        },
+        dispose: () => {
+          builds.abort()
+          session.dispose()
+        },
         snapshot: () => {
           const header = sessionManager.getHeader()
           return header === null ? sessionManager.getEntries() : [header, ...sessionManager.getEntries()]

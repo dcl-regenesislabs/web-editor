@@ -77,8 +77,9 @@ const LOCAL_RPC: Record<string, (...args: unknown[]) => unknown> = {
   cameraDrop: () => cameraDropLocal(),
   gizmoDebug: () => gizmoDebugReport(),
   // world position: this scene's base parcel is 0,0, so relative to it is the same
-  movePlayerTo: async (x, y, z) => {
-    await movePlayerTo({ newRelativePosition: { x: Number(x), y: Number(y), z: Number(z) } })
+  movePlayerTo: async (x, y, z, tx, ty, tz) => {
+    const newRelativePosition = { x: Number(x), y: Number(y), z: Number(z) }
+    await movePlayerTo(tx === undefined ? { newRelativePosition } : { newRelativePosition, cameraTarget: { x: Number(tx), y: Number(ty), z: Number(tz) } })
   }
 }
 

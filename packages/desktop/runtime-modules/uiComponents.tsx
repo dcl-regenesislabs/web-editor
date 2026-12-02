@@ -13,6 +13,8 @@
 // pressable, primary the window's main action. On a phone nothing goes under 20 for text or 80 for a press: those
 // floors are what the editor's mobile check measures. dense is for a window with a lot to fit.
 // UiButton is uiSizes('window').button tall unless its uiTransform says otherwise.
+// The check measures only nodes with a uiTransform elementId. Give a UiButton one and its label is `<id>-label`;
+// a UiNotice's text is `<id>-text` (`notice-text` when the notice has no id).
 import type { Entity } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { bindUiTheme } from './uiTheme'
@@ -76,12 +78,14 @@ export function UiPanel(props: { theme: UiTheme; children?: ReactEcs.JSX.ReactNo
 export function UiButton(props: { theme: UiTheme; label: string; onClick(): void; secondary?: boolean; disabled?: boolean; uiTransform?: UiTransformProps }) {
   const [hovered, setHovered] = ReactEcs.useState(false)
   const t = props.theme
+  const id = props.uiTransform?.elementId
   return <ThemedEntity uiTransform={{ width: '100%', height: uiSizes('window').button, flexShrink: 0, borderRadius: 8,
     alignItems: 'center', justifyContent: 'center', pointerFilter: 'block', ...props.uiTransform }}
     uiBackground={{ color: props.disabled ? t.surface : props.secondary ? (hovered ? t.hover : t.surface) : (hovered ? t.accentHover : t.accent) }}
     onMouseDown={() => { if (!props.disabled) props.onClick() }}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-    <UiText value={props.label} color={props.disabled ? t.muted : props.secondary ? t.text : t.onAccent} size={uiSizes('window').text} align="middle-center" />
+    <UiText value={props.label} color={props.disabled ? t.muted : props.secondary ? t.text : t.onAccent} size={uiSizes('window').text} align="middle-center"
+      uiTransform={id === undefined ? undefined : { elementId: `${id}-label` }} />
   </ThemedEntity>
 }
 
@@ -98,6 +102,7 @@ export function UiNotice(props: { theme: UiTheme; text: string; fontSize?: numbe
   return <ThemedEntity uiTransform={{ width: 520, height: 64, padding: { left: 20, right: 20 }, borderRadius: 10,
     borderColor: props.theme.border, borderWidth: 1, alignItems: 'center', pointerFilter: 'none', ...props.uiTransform }}
     uiBackground={{ color: props.theme.tint }}>
-    <UiText value={props.text} color={props.theme.accentText} height={48} size={props.fontSize ?? 20} align="middle-center" />
+    <UiText value={props.text} color={props.theme.accentText} height={48} size={props.fontSize ?? 20} align="middle-center"
+      uiTransform={{ elementId: `${props.uiTransform?.elementId ?? 'notice'}-text` }} />
   </ThemedEntity>
 }

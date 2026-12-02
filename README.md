@@ -263,7 +263,9 @@ building, fix visible layout problems and recheck. When the preview is closed, i
 **Preview → As a phone** for a mobile check. It reports unavailable checks instead of claiming they passed.
 When nothing in the catalog fits, or you ask for something specific, it builds the model in code (three.js,
 run in a sandbox with no network) and saves the script next to it in `models/src/`, so "make the roof taller"
-edits and rebuilds it. Built models can move (a looping clip plays on its own) and share a library of 21
+edits and rebuilds it. On the web, when a scene needs several built models, the assistant places a stand-in
+for each and hands every one a brief: the scripts are written by separate model calls, four at a time, and each
+stand-in turns into its model as its build lands while the assistant goes on with the game's code. Built models can move (a looping clip plays on its own) and share a library of 21
 photo-scanned materials (stone, brick, wood, metal, grass, snow and more, with relief; CC0 from ambientCG)
 stored once in `models/materials/` as `T_<Name>_D.jpg` / `T_<Name>_N.jpg`; each costs the scene two textures, so a build that would go over the
 parcels' texture limit is refused. For sound it has a library of 25 CC0 sounds from Kenney (coin, jump, win, door,

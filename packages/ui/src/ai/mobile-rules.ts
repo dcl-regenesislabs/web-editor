@@ -28,6 +28,9 @@ export interface Canvas {
 
 export interface Issue { rule: string; state: string; node?: string; detail: string }
 
+/** A node the engine did not measure that shows text or takes presses. */
+export interface Unmeasured { entity: number; text?: string; pointer?: string[] }
+
 // The explorer's own controls on a 1600x720 phone (runtime-modules/pure/phoneControls.ts, which the HUD layout places
 // itself by), scaled to other canvases: bevy-explorer draws none (its /mobile_ui only reshapes the canvas).
 // A `touch` zone only clashes with what takes presses: the chat opens over its column on a tap, and the HUD's left
@@ -145,11 +148,11 @@ function unit(canvas: Canvas): number {
   return Math.min(canvas.width / PHONE.width, canvas.height / PHONE.height)
 }
 
-function ancestor(nodes: Map<number, MeasuredNode>, of: MeasuredNode, candidate: MeasuredNode): boolean {
+function ancestor(parents: ReadonlyMap<number, number>, of: MeasuredNode, candidate: MeasuredNode): boolean {
   let at = of.parent
   for (let hops = 0; at !== undefined && at !== 0 && hops < 64; hops++) {
     if (at === candidate.entity) return true
-    at = nodes.get(at)?.parent
+    at = parents.get(at)
   }
   return false
 }
@@ -249,8 +252,9 @@ export function edgeIssues(state: string, canvas: Canvas, nodes: MeasuredNode[])
   return issues
 }
 
-/** The layout rules for one screen state: `hud` with the phone's controls as the scene set them, or a modal (null: hidden). */
-export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[], controls: TouchLayout | null): Issue[] {
+/** The layout rules for one screen state: `hud` with the phone's controls as the scene set them, or a modal (null: hidden).
+ * `parents` is every UI entity's parent, the unmeasured ones too; left out, a node's ancestors are followed through measured nodes only. */
+export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[], controls: TouchLayout | null, parents?: ReadonlyMap<number, number>): Issue[] {
   const issues: Issue[] = []
   const area: Rect = [canvas.interactable.left, canvas.interactable.top,
     canvas.width - canvas.interactable.left - canvas.interactable.right,
@@ -261,7 +265,7 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
   const sy = canvas.height / PHONE.height
   const safe: Rect = [PHONE_SCREEN_INSET.left * sx, PHONE_SCREEN_INSET.top * sy,
     canvas.width - (PHONE_SCREEN_INSET.left + PHONE_SCREEN_INSET.right) * sx, canvas.height - (PHONE_SCREEN_INSET.top + PHONE_SCREEN_INSET.bottom) * sy]
-  const byEntity = new Map(nodes.map((node) => [node.entity, node]))
+  const up = parents ?? new Map(nodes.flatMap((node): Array<[number, number]> => node.parent === undefined ? [] : [[node.entity, node.parent]]))
   const measured = nodes.filter((node) => !marker(node))
   for (const node of measured) {
     const pressable = (node.pointer?.length ?? 0) > 0
@@ -289,8 +293,10 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
     if (pressable && Math.min(node.rect[2], node.rect[3]) < MIN_TARGET * scale - 0.5) {
       issues.push({ rule: 'L3', state, node: label(node), detail: `${Math.round(node.rect[2] / scale)}x${Math.round(node.rect[3] / scale)}, under ${MIN_TARGET} on its short side (uiSizes(...).button)` })
     }
-    if (node.fontSize !== undefined && node.fontSize < MIN_TEXT) {
-      issues.push({ rule: 'L4', state, node: label(node), detail: `text size ${node.fontSize}, under ${MIN_TEXT} (uiSizes(...).small)` })
+    // a text size arrives scaled with the canvas, like the rects, and UiText keeps whole numbers: 20 on the
+    // phone's 1600 wide canvas measures 18 on a 1512 wide one
+    if (node.fontSize !== undefined && node.fontSize < Math.floor(MIN_TEXT * scale)) {
+      issues.push({ rule: 'L4', state, node: label(node), detail: `text size ${Math.round(node.fontSize / scale)}, under ${MIN_TEXT} (uiSizes(...).small)` })
     }
     if (node.clipped === true && node.text !== undefined) {
       issues.push({ rule: 'L4', state, node: label(node), detail: 'its text is clipped by its box' })
@@ -300,7 +306,7 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
   for (const below of pressables) {
     for (const above of pressables) {
       if (above === below || (above.order ?? 0) <= (below.order ?? 0)) continue
-      if (ancestor(byEntity, above, below) || ancestor(byEntity, below, above)) continue
+      if (ancestor(up, above, below) || ancestor(up, below, above)) continue
       if (intersects(above.rect, below.rect)) {
         issues.push({ rule: 'L5', state, node: label(below), detail: `covered by ${label(above)}, which also takes presses` })
       }
@@ -316,6 +322,21 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
     issues.push(...coverageIssues(state, canvas, measured))
     issues.push(...edgeIssues(state, canvas, measured))
     issues.push(...windowIssues(state, canvas, nodes))
+  }
+  return issues
+}
+
+/** Every rule on one screen state, with what the engine could not measure: an unmeasured node is unchecked, not passed. */
+export function stateIssues(state: string, canvas: Canvas, checked: { nodes: MeasuredNode[]; parents: ReadonlyMap<number, number>; skipped: Unmeasured[] },
+  controls: TouchLayout | null): Issue[] {
+  const { nodes, skipped } = checked
+  const issues = [...layoutIssues(state, canvas, nodes, controls, checked.parents), ...keyHintIssues(state, nodes)]
+  if (state.startsWith('modal') && !nodes.some((node) => node.elementId !== undefined && !node.elementId.startsWith('hud:'))) {
+    issues.push({ rule: 'M1', state, detail: 'nothing inside this dialog is measured: give its panel a uiTransform elementId, and make its render draw the dialog whenever it is called (open() decides when it shows)' })
+  }
+  if (skipped.length > 0) {
+    const what = skipped.slice(0, 6).map((node) => node.text !== undefined ? `"${node.text}"` : `entity ${node.entity} (${node.pointer?.join(', ')})`).join(', ')
+    issues.push({ rule: 'U1', state, detail: `${skipped.length} UI nodes with text or presses were not measured (no elementId, or the engine has not laid them out), so L3/L4 were not checked on them: ${what}${skipped.length > 6 ? ', …' : ''}. Give each a uiTransform elementId and check again` })
   }
   return issues
 }
@@ -414,8 +435,11 @@ export function touchLayout(touch: unknown): TouchLayout {
 /** C1/C2: every visible button does something, and every action the code reads has a way in on a phone. */
 export function touchIssues(used: string[], visible: string[]): Issue[] {
   const issues: Issue[] = []
-  // jumping is movement, which the code never names; taps on world objects work with no pointer button
-  const unused = visible.filter((name) => !used.includes(name) && name !== 'IA_JUMP' && name !== 'IA_POINTER')
+  // The layout hides every button nothing declared, so once one is hidden the visible ones were all declared, by the
+  // scene's code (which names them) or by a prefab through a runtime module (which reads them itself, where `used`
+  // does not look). Jumping is movement, which the code never names; taps on world objects need no pointer button.
+  const declared = TOUCH_BUTTONS.some((name) => !visible.includes(name))
+  const unused = declared ? [] : visible.filter((name) => !used.includes(name) && name !== 'IA_JUMP' && name !== 'IA_POINTER')
   if (unused.length > 0) {
     issues.push({ rule: 'C2', state: 'hud', detail: `the phone shows buttons the scene never reads: ${unused.join(', ')}. Declare the ones it uses with declareTouchButtons from './runtime/hudLayout'` })
   }

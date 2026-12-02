@@ -59,8 +59,9 @@ const TOUCH_BUTTONS = [InputAction.IA_POINTER, InputAction.IA_PRIMARY, InputActi
   InputAction.IA_ACTION_3, InputAction.IA_ACTION_4, InputAction.IA_ACTION_5, InputAction.IA_ACTION_6]
 
 // The editor's mobile check writes this on the root entity to open one modal (by its index) and measure it,
-// or ALL_CLOSED to measure the HUD as it looks during play.
-const ALL_CLOSED = -2
+// or -2 to measure the HUD as it looks during play. Under either, a modal's own open() is not asked, so a
+// window that is open at the start is not measured inside every other one.
+const NO_PREVIEW = -1
 const HudPreview = (engine.getComponentOrNull('editor::HudPreview') ?? engine.defineComponent('editor::HudPreview', {
   modal: Schemas.Int
 })) as LastWriteWinElementSetComponentDefinition<{ modal: number }>
@@ -133,13 +134,13 @@ export function declareTouchButtons(buttons: Array<InputAction | TouchButton>, o
 }
 
 function previewedModal(): number {
-  return HudPreview.getOrNull(engine.RootEntity)?.modal ?? -1
+  return HudPreview.getOrNull(engine.RootEntity)?.modal ?? NO_PREVIEW
 }
 
 function modalOpen(item: HudItem, index: number): boolean {
   const previewed = previewedModal()
-  if (previewed === ALL_CLOSED) return item.open === undefined
-  return index === previewed || item.open?.() !== false
+  if (previewed === NO_PREVIEW) return item.open?.() !== false
+  return index === previewed || item.open === undefined
 }
 
 function declaredButtons(): number {

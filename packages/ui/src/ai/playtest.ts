@@ -18,6 +18,8 @@ const MAX_STEPS = 20
 const STEPS_MS = 180_000
 const WAIT_FOR_STATE_MS = 10_000
 const MAX_WAIT_FOR_MS = 60_000
+const MAX_HOLD_MS = 5000
+const MAX_WAIT_MS = 60_000
 const STATE_POLL_MS = 250
 const WALK_TO_ENTITY_MS = 10_000
 const MAX_WALK_MS = 20_000
@@ -107,6 +109,12 @@ function duration(value: unknown, fallback: number, max = 5000, name = 'duration
   return value
 }
 
+// A hold or a wait over its limit runs for the limit and says so: one number does not refuse a whole chain.
+function capped(value: unknown, fallback: number, max: number, instead: string): { ms: number; note?: string } {
+  if (typeof value === 'number' && Number.isFinite(value) && value > max) return { ms: max, note: `durationMs ${value} is over the limit of ${max}: this ran for ${max} ms. ${instead}` }
+  return { ms: duration(value, fallback, max) }
+}
+
 async function wait(ms: number, signal: AbortSignal): Promise<void> {
   const until = Date.now() + ms
   while (Date.now() < until) {
@@ -171,7 +179,7 @@ async function pressing(press: () => Promise<void>, measure: boolean, signal: Ab
   return {}
 }
 
-function inputAction(keys: unknown, ms: number, waitFor: unknown, signal: AbortSignal, measure: boolean): PlayerAction {
+function inputAction(keys: unknown, hold: { ms: number; note?: string }, waitFor: unknown, signal: AbortSignal, measure: boolean): PlayerAction {
   if (!Array.isArray(keys) || keys.length > 2 || keys.some((key) => typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(KEYS, key))) {
     throw new Error('input presses the interaction keys E or F. Move the player with walk.')
   }
@@ -181,14 +189,15 @@ function inputAction(keys: unknown, ms: number, waitFor: unknown, signal: AbortS
     run: async (budgetMs) => {
       if (typeof waitFor === 'string') await untilText(waitFor, signal, Math.min(WAIT_FOR_TEXT_MS, budgetMs))
       const target = canvas()
-      return pressing(async () => {
+      const detail = await pressing(async () => {
         try {
           for (const key of held) target.dispatchEvent(new KeyboardEvent('keydown', { ...KEYS[key], bubbles: true }))
-          await wait(ms, signal)
+          await wait(hold.ms, signal)
         } finally {
           for (const key of held) target.dispatchEvent(new KeyboardEvent('keyup', { ...KEYS[key], bubbles: true }))
         }
       }, measure, signal)
+      return hold.note === undefined ? detail : { ...detail, note: hold.note }
     }
   }
 }
@@ -272,10 +281,17 @@ function clickAction(x: unknown, y: unknown, signal: AbortSignal, measure: boole
 
 function playerAction(request: Record<string, unknown>, signal: AbortSignal, measure = false): PlayerAction {
   switch (request.action) {
-    case 'input': return inputAction(request.keys, duration(request.durationMs, 300), request.waitFor, signal, measure)
+    case 'input': return inputAction(request.keys, capped(request.durationMs, 300, MAX_HOLD_MS, 'A press needs no longer.'), request.waitFor, signal, measure)
     case 'wait': {
-      const ms = duration(request.durationMs, 1000)
-      return { run: async () => { await wait(ms, signal); return {} } }
+      const limit = capped(request.durationMs, 1000, MAX_WAIT_MS, 'Wait for what should happen with waitFor instead.')
+      return {
+        run: async (budgetMs) => {
+          const ms = Math.min(limit.ms, Math.max(0, budgetMs))
+          await wait(ms, signal)
+          if (ms < limit.ms) return { note: `The steps' ${STEPS_MS / 1000} s ran out: this waited ${Math.round(ms)} ms.` }
+          return limit.note === undefined ? {} : { note: limit.note }
+        }
+      }
     }
     case 'walk': {
       if (request.entity === undefined) return walkAction(request.to)
@@ -303,7 +319,7 @@ async function observed(): Promise<{ position: unknown; hud: string[]; errors: s
   }
 }
 
-async function status(signal: AbortSignal, before: ProbeAnswer | null, since: string, path?: string): Promise<unknown> {
+async function status(signal: AbortSignal, before: ProbeAnswer | null, since: string, path?: string): Promise<Record<string, unknown>> {
   const answer = await probeGame(signal)
   const { position, hud, errors, serverErrors } = await observed()
   if (answer !== null) lastGame = answer
@@ -340,7 +356,8 @@ async function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise
   await wait(1200, signal)
 }
 
-async function stopPlay(): Promise<void> {
+/** Back to edit mode on desktop, whoever started Play. */
+export async function stopPlay(): Promise<void> {
   forget()
   await usePlatform('desktop')
   await restartScene()
@@ -351,6 +368,9 @@ async function stopPlay(): Promise<void> {
 interface Steps {
   /** the game's answer the next step's changes are measured from */
   last: ProbeAnswer | null
+  /** what a wait for a change compares with: `last`, or right after a press what `last` was before it, so a change
+   * the press made at once, already reported by its own step, still counts */
+  from: ProbeAnswer | null
   /** an answer a step read itself, which stands for the read after it */
   fresh: ProbeAnswer | null
   deadline: number
@@ -392,8 +412,8 @@ function shown(value: unknown): string {
 // Read the game until the condition holds: the state as this client sees it, polled, never a fixed sleep.
 async function untilState(path: string, want: StateCondition, ms: number, steps: Steps, signal: AbortSignal): Promise<Record<string, unknown>> {
   const started = Date.now()
-  let start = steps.last === null ? undefined : statePath(steps.last.state, path)
-  let baseline = steps.last !== null
+  let start = steps.from === null ? undefined : statePath(steps.from.state, path)
+  let baseline = steps.from !== null
   let value: unknown
   for (;;) {
     const answer = await probeGame(signal)
@@ -401,7 +421,7 @@ async function untilState(path: string, want: StateCondition, ms: number, steps:
       steps.record(answer)
       value = statePath(answer.state, path)
       if (!baseline && 'changes' in want) start = value
-      else if (holds(want, value, start)) return { path, value: bounded(value).value, waitedMs: Date.now() - started }
+      else if (holds(want, value, start)) return { path, ...('changes' in want && start !== undefined ? { before: bounded(start).value } : {}), value: bounded(value).value, waitedMs: Date.now() - started }
       baseline = true
     } else if (!gameAnswered) {
       throw new Error(`waitFor reads game.state, and there is none. ${NO_GAME} Wait for HUD text with hud instead.`)
@@ -502,7 +522,7 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   if (chain[0].action !== 'start') needPlay()
   let requests: ProbeRequest[] = []
   const steps: Steps = {
-    last: null, fresh: null, deadline: Date.now() + STEPS_MS,
+    last: null, from: null, fresh: null, deadline: Date.now() + STEPS_MS,
     record: (answer) => {
       steps.fresh = answer
       requests = mergeRequests(requests, answer.requests)
@@ -517,8 +537,13 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   }
   const outcomes: Array<Record<string, unknown>> = []
   let failed: { step: number; error: string } | null = null
+  let pressed = false
+  let beforePress: ProbeAnswer | null = null
   for (const [i, current] of chain.entries()) {
     const started = Date.now()
+    steps.from = pressed ? beforePress : steps.last
+    pressed = current.action === 'input' || current.action === 'click'
+    if (pressed) beforePress = steps.last
     const outcome: Record<string, unknown> = { step: i + 1, action: current.action }
     outcomes.push(outcome)
     try {
@@ -589,8 +614,9 @@ export async function playtest(request: Record<string, unknown>, signal: AbortSi
     const act = playerAction(request, signal)
     if (!gameSilent) before = await probeGame(signal)
     since = `before this ${String(action)}`
-    await act.run(Infinity)
+    const { note } = await act.run(Infinity)
     await wait(SETTLE_MS, signal)
+    if (note !== undefined) return { ...(await status(signal, before, since, path)), note }
   }
   return status(signal, before, since, path)
 }

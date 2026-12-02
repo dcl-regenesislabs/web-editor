@@ -9,7 +9,8 @@
 // attack, talk, and close and check (dcl-one's close and check icons, for a close button and a checkbox).
 // <ActionIcon name="chop" size={40} color={theme.text} /> draws one in UI (white, tinted by `color`).
 // <ActionHint icon="chop" label="Chop" desktopKey="F" theme={theme} /> is a hint for the same action on both
-// platforms: the icon and the word on a phone, the key and the word on desktop, never "F" on a phone.
+// platforms: the icon and the word on a phone, the key and the word on desktop, never "F" on a phone. Its text's
+// elementId is `id` (default `hint-<icon>`), so the editor's mobile check measures it.
 import ReactEcs, { UiEntity, type UiTransformProps } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { UiText } from './uiComponents'
@@ -29,16 +30,17 @@ export function ActionIcon(props: { name: ActionIconName; size?: number; color?:
     uiBackground={{ texture: { src: actionIcon(props.name) }, textureMode: 'stretch', color: props.color }} />
 }
 
-export function ActionHint(props: { icon: ActionIconName; label: string; desktopKey?: string; theme: UiTheme; size?: number; width?: number }) {
+export function ActionHint(props: { icon: ActionIconName; label: string; desktopKey?: string; theme: UiTheme; size?: number; width?: number; id?: string }) {
   const size = props.size ?? 20
+  const id = props.id ?? `hint-${props.icon}`
   const mark = Math.round(size * 1.8)
   const key = !isMobile() && props.desktopKey !== undefined
   return <UiEntity uiTransform={{ width: props.width ?? 'auto', height: mark, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
     {key
       ? <UiEntity uiTransform={{ width: mark, height: mark, borderRadius: 6, borderWidth: 2, borderColor: props.theme.text, alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-        <UiText value={props.desktopKey ?? ''} color={props.theme.text} size={size} align="middle-center" height={mark} />
+        <UiText value={props.desktopKey ?? ''} color={props.theme.text} size={size} align="middle-center" height={mark} uiTransform={{ elementId: `${id}-key` }} />
       </UiEntity>
       : <ActionIcon name={props.icon} size={mark} color={props.theme.text} />}
-    <UiText value={props.label} color={props.theme.text} size={size} height={mark} uiTransform={{ width: 'auto', margin: { left: 10 } }} />
+    <UiText value={props.label} color={props.theme.text} size={size} height={mark} uiTransform={{ width: 'auto', margin: { left: 10 }, elementId: id }} />
   </UiEntity>
 }
