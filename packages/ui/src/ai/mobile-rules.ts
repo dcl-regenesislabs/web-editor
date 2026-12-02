@@ -145,11 +145,11 @@ function unit(canvas: Canvas): number {
   return Math.min(canvas.width / PHONE.width, canvas.height / PHONE.height)
 }
 
-function ancestor(nodes: Map<number, MeasuredNode>, of: MeasuredNode, candidate: MeasuredNode): boolean {
+function ancestor(parents: ReadonlyMap<number, number>, of: MeasuredNode, candidate: MeasuredNode): boolean {
   let at = of.parent
   for (let hops = 0; at !== undefined && at !== 0 && hops < 64; hops++) {
     if (at === candidate.entity) return true
-    at = nodes.get(at)?.parent
+    at = parents.get(at)
   }
   return false
 }
@@ -249,8 +249,9 @@ export function edgeIssues(state: string, canvas: Canvas, nodes: MeasuredNode[])
   return issues
 }
 
-/** The layout rules for one screen state: `hud` with the phone's controls as the scene set them, or a modal (null: hidden). */
-export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[], controls: TouchLayout | null): Issue[] {
+/** The layout rules for one screen state: `hud` with the phone's controls as the scene set them, or a modal (null: hidden).
+ * `parents` is every UI entity's parent, the unmeasured ones too; left out, a node's ancestors are followed through measured nodes only. */
+export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[], controls: TouchLayout | null, parents?: ReadonlyMap<number, number>): Issue[] {
   const issues: Issue[] = []
   const area: Rect = [canvas.interactable.left, canvas.interactable.top,
     canvas.width - canvas.interactable.left - canvas.interactable.right,
@@ -261,7 +262,7 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
   const sy = canvas.height / PHONE.height
   const safe: Rect = [PHONE_SCREEN_INSET.left * sx, PHONE_SCREEN_INSET.top * sy,
     canvas.width - (PHONE_SCREEN_INSET.left + PHONE_SCREEN_INSET.right) * sx, canvas.height - (PHONE_SCREEN_INSET.top + PHONE_SCREEN_INSET.bottom) * sy]
-  const byEntity = new Map(nodes.map((node) => [node.entity, node]))
+  const up = parents ?? new Map(nodes.flatMap((node): Array<[number, number]> => node.parent === undefined ? [] : [[node.entity, node.parent]]))
   const measured = nodes.filter((node) => !marker(node))
   for (const node of measured) {
     const pressable = (node.pointer?.length ?? 0) > 0
@@ -302,7 +303,7 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
   for (const below of pressables) {
     for (const above of pressables) {
       if (above === below || (above.order ?? 0) <= (below.order ?? 0)) continue
-      if (ancestor(byEntity, above, below) || ancestor(byEntity, below, above)) continue
+      if (ancestor(up, above, below) || ancestor(up, below, above)) continue
       if (intersects(above.rect, below.rect)) {
         issues.push({ rule: 'L5', state, node: label(below), detail: `covered by ${label(above)}, which also takes presses` })
       }
