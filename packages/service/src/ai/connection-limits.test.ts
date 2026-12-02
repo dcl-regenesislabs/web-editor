@@ -6,6 +6,7 @@ import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import type { UsageBalance } from './usage.ts'
 import { createConnection, parsePrompt } from './connection.ts'
 import { ProviderLimited } from './types.ts'
+import type { BrowserCall } from './types.ts'
 import { createUsageMeter } from './usage.ts'
 
 const params = { provider: 'claude' as const, text: 'Build a game' }
@@ -184,4 +185,43 @@ it('tells the creator when every Claude account is at its limit, and keeps the c
   connection.receive({ kind: 'prompt', turnId: 'later', projectId: 'scene', params })
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'later', ok: true } }))
   expect([create.mock.calls.length, dispose.mock.calls.length]).toEqual([1, 0])
+})
+
+function reader(reads: number, got: number[]) {
+  return {
+    providers: async () => [],
+    create: async (_params: unknown, call: BrowserCall) => ({
+      prompt: async () => { for (let read = 0; read < reads; read++) got.push((await call('read_file', { path: 'src/a.ts' })).length) },
+      abort: async () => {}, dispose() {}, snapshot: () => [], takeUsage: () => ({ cost: 0 })
+    })
+  }
+}
+
+it('pauses the turn when its tool results pass 2,000,000 characters in total', async () => {
+  const got: number[] = []
+  const client = setup({ factory: reader(5, got) })
+  client.send('one')
+  for (const [index, size] of [600_000, 600_000, 600_000, 200_000, 1].entries()) {
+    await vi.waitFor(() => expect(client.events.filter((event) => event.kind === 'call')).toHaveLength(index + 1))
+    const call = client.events.filter((event) => event.kind === 'call')[index]
+    client.connection.receive({ kind: 'result', turnId: 'one', callId: call.callId, ok: true, text: 'x'.repeat(size) })
+  }
+  await vi.waitFor(() => expect(client.events.some((event) => event.kind === 'event' && event.event.kind === 'done')).toBe(true))
+  expect({ got, errors: client.events.flatMap((event) => event.kind === 'event' && event.event.kind === 'error' ? [event.event] : []) }).toEqual({
+    got: [600_000, 600_000, 600_000, 200_000],
+    errors: [{ kind: 'error', turnId: 'one', message: 'The turn read as much as one turn can hold.', resumable: true }]
+  })
+})
+
+it('ignores a single tool result over 600,000 characters and leaves its call waiting', async () => {
+  const got: number[] = []
+  const client = setup({ factory: reader(1, got) })
+  client.send('one')
+  await vi.waitFor(() => expect(client.events.some((event) => event.kind === 'call')).toBe(true))
+  const call = client.events.find((event) => event.kind === 'call')
+  for (const size of [600_001, 600_000]) {
+    client.connection.receive({ kind: 'result', turnId: 'one', callId: call?.callId, ok: true, text: 'x'.repeat(size) })
+  }
+  await client.done('one')
+  expect(got).toEqual([600_000])
 })
