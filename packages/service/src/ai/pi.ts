@@ -525,7 +525,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               let buildRounds = 0
               let requestedMobileCheck = false
               let reviewRounds = 0
-              let presentationRounds = 0
+              let reviewed = false
               for (;;) {
                 await builds.settled()
                 const ended = session.messages.at(-1)
@@ -534,6 +534,11 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 if (close?.signal.aborted === true) {
                   // the line on what is unverified adds to a reply; alone it would pass for one
                   if (ended.content.some(part => part.type === 'text' && part.text.trim() !== '')) unverified()
+                  break
+                }
+                // so does the reply to the look review: what the assistant changed after it is named as unverified, not sent back for
+                if (reviewed) {
+                  unverified()
                   break
                 }
                 const followUps: string[] = []
@@ -556,9 +561,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   gate.reset()
                   followUps.push(MOBILE_GATE_PROMPT)
                 }
-                const presentation = presentationRounds < 2 ? review.presentation() : null
+                // last and alone: beside other work, its "do not edit" would forbid that work
+                const presentation = followUps.length === 0 && missing.length === 0 ? review.presentation() : null
                 if (presentation !== null) {
-                  presentationRounds++
+                  reviewed = true
+                  // a model commissioned now would land after the reply
+                  acceptingBuilds = false
                   followUps.push(presentation.prompt)
                   previews.push(...presentation.images)
                 }

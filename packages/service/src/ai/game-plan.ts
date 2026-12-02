@@ -70,7 +70,8 @@ A changes:true wait immediately after input or click compares with the state bef
 use actual jump/action input for those mechanics. Model generation outside coreModels and setting (decorative sets, extra levels,
 variants, a fourth piece of the place) waits for the first three checks and that view, not full completion. A genuinely missing
 functional target or setting piece can be added by revising plan_game, which clears behavioral/view evidence
-but retains a current build. Once the loop works, expand to the full request and refine the art. Final review requires all four checks
+but retains a current build. Once the loop works, expand to the full request and refine the art before the final checks:
+the look review that ends the turn only reports, so fix nothing then. Final review requires all four checks
 after the latest change that can alter play: a code edit, or a scene change to a transform, parent, collider, script, scene settings
 (sceneSettings) or the set of entities. Those clear the build and every passed check. A change of look only keeps the build, the passed checks and the
 phone layout pass, and needs only new desktop and mobile views: a model whose answer says lookOnly:true or whose build report

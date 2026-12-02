@@ -355,10 +355,10 @@ supplied the evidence. Restarts, edits, failures, platform changes, other checks
 discard partial evidence. This preserves the full objective without increasing per-call limits.
 The web runner also asks for
 missing build, desktop/mobile view and passing-layout evidence; unresolved results remain labeled prototypes. This
-checks review coverage, not visual quality or fun. Before finishing a changed game, it also replays the latest desktop
-and actual mobile gameplay captures together for an assembled-scene review, requesting visible corrections and another
-comparison. Edits and builds invalidate those captures. At most two such review continuations run per turn; requesting a review
-does not certify its judgment or prove a polished result. The [cooking acceptance brief](packages/service/skills/game-feel/cooking-review.md)
+checks review coverage, not visual quality or fun. Once a changed game holds that evidence, it also replays the latest desktop
+and actual mobile gameplay captures together for an assembled-scene review. The review reports: the assistant names up to three
+visible defects in its reply as next steps and changes nothing more in that turn. Edits and builds invalidate those captures. One such
+review runs per turn; requesting it does not certify its judgment or prove a polished result. The [cooking acceptance brief](packages/service/skills/game-feel/cooking-review.md)
 provides a concrete example. These are generation and review instructions; passing
 compilation or automated layout checks alone does not establish game quality.
 Dialog layout checks require visible measured content inside that dialog; unrelated

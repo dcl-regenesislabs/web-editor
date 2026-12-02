@@ -75,7 +75,7 @@ export function gameReview() {
   const checks = new Set<GameCheck>()
   // the pictures are evidence of the look; what was played is not
   function clearLook(): void {
-    desktop = mobile = presentationRequested = false
+    desktop = mobile = false
     desktopView = mobileView = undefined
     inProgress = undefined
     lastCheck = undefined
@@ -91,7 +91,7 @@ export function gameReview() {
       ? { type: 'image', mimeType: 'image/jpeg', data: value.image } : undefined
   }
   return {
-    begin(): void { changed = false; unbuilt = true; invalidate(); playing = false; platform = '' },
+    begin(): void { changed = false; unbuilt = true; presentationRequested = false; invalidate(); playing = false; platform = '' },
     skill(path: string): void { if (path.startsWith('game-feel/')) enabled = true },
     plan(value: unknown): void {
       const next = parseGamePlan(value)
@@ -186,6 +186,7 @@ export function gameReview() {
       }
       if (plan !== null && built && desktop && FIRST_LOOP_CHECKS.every(name => checks.has(name))) expanded = true
     },
+    // once a turn: asked again after a change, it would send the assistant back to fix, build and prove with no end
     presentation() {
       if (!enabled || !changed || !built || presentationRequested || desktopView === undefined || mobileView === undefined) return null
       presentationRequested = true
@@ -206,18 +207,14 @@ export function gameReview() {
   }
 }
 
-export const GAME_PRESENTATION_PROMPT = 'Review the assembled game before finishing. The final two attached images are, in order, the latest desktop gameplay-camera capture ' +
-  'and the latest actual mobile-runtime capture, both after the latest build. These are evidence to inspect, not a visual pass. ' +
-  'If a result window or another overlay hides gameplay, close it with player input and capture the playable scene again. ' +
-  'Inspect camera framing, action-target size and HUD occlusion on both screens; visible worker/tool/target contact and feedback; ' +
-  'and coherent materials, silhouettes, grounding and surface repetition. Name concrete visible locations for defects. ' +
-  'Choose up to three consequential defects that are actually present, fix them with the existing scene tools, and compare the same gameplay views again. ' +
-  'Prioritize reading and playing the core interaction over decorative expansion. Do not add detail that remains invisible at gameplay distance. ' +
-  'A still cannot prove animation or a working loop: inspect active and released action frames and use real controls for the complete loop in each runtime. ' +
-  'Do not treat a passing layout check as proof of readable composition. A fix to looks alone (a model answered with lookOnly:true or reported as look only; Material, MeshRenderer or TextShape) ' +
-  'keeps the passed behavior checks and needs only the same views again; repeat the checks after any other change. ' +
-  'If visible defects or required evidence remain unresolved, report them and call the result a prototype instead of offering more content as the next step. ' +
-  'Do not invent defects, infer unseen effects from code, award a quality score, or claim that this review guarantees good art or fun.'
+export const GAME_PRESENTATION_PROMPT = 'The game holds the evidence this turn required, and your reply above stands. One thing is left: look at the final two attached images. ' +
+  'They are, in order, the latest desktop gameplay-camera capture and the latest actual mobile-runtime capture, both after the latest build. ' +
+  'Do not edit, build or play again in this turn, and call no tool: a change now clears what was just proven, and nothing sends you back to prove it again. ' +
+  'Add a short note to your reply: name up to three consequential defects that are actually visible in these two pictures, each with its place on screen ' +
+  '(which picture, and where in it), as next steps the creator can ask for. Look at camera framing, action-target size and HUD occlusion on both screens; ' +
+  'worker, tool and target contact; and materials, silhouettes, grounding and surface repetition. If a window or another overlay hides the gameplay, say that instead of capturing again. ' +
+  'If nothing is visibly wrong, say so in one line. Do not repeat your reply, invent defects, infer unseen effects from code, award a quality score, ' +
+  'or take a still for proof of animation, of a working loop or of good art.'
 
 export function gameReviewPrompt(missing: string[]): string {
   return `The changed game still lacks review evidence: ${missing.join('; ')}. Complete the missing checks using the existing tools; evidence not listed still stands, so do not repeat it. ` +

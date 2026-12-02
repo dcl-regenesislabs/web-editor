@@ -97,8 +97,10 @@ an asset; it does not establish how the whole game reads.
 | Clipped highlights, unreadable dark surfaces or unstable cutouts | Inspect both runtimes and distinguish an asset defect from a renderer setting before rebuilding. |
 
 Choose the two or three defects that most affect the player's view, fix them and
-compare the same views again. Do not force every scene to contain glossy and matte
-extremes, bloom or weathering. Match the requested style and material construction.
+compare the same views again, before you say the work is finished. The review the
+service sends at the end of a game turn only reports: name what is left in your
+reply, each with its place on screen, and change nothing then. Do not force every
+scene to contain glossy and matte extremes, bloom or weathering. Match the requested style and material construction.
 Check active motion separately at multiple points; a still cannot establish it.
 Recheck the usable route and interactions after changes to geometry or placement.
 

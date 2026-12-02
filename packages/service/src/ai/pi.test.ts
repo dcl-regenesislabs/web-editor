@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -9,6 +10,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
+import { GAME_PRESENTATION_PROMPT } from './game-review.ts'
 import { createPiFactory } from './pi.ts'
 import type { TurnRecord } from './session-log.ts'
 import { ProviderLimited, ToolRefused } from './types.ts'
@@ -354,7 +356,7 @@ it('defers both model writers and inline expansion until the declared loop passe
     play('success'), play('rejection'), play('restart'), tool('view', {}), tool('build_models', scenery),
     tool('build', {}), play('success'), play('rejection'), play('restart'), tool('view', {}),
     tool('view', { target: 'mobile' }), tool('mobile_check', {}), fauxAssistantMessage('First loop checked.'),
-    play('completion'), fauxAssistantMessage('Full game checked.')
+    play('completion'), fauxAssistantMessage('Full game checked.'), fauxAssistantMessage('Nothing looks wrong in either picture.')
   ]
   let writers = 0
   faux.setResponses(Array.from({ length: 30 }, () => context => {
@@ -552,7 +554,7 @@ it('requests an image-grounded visual review even after behavior and layout cove
   try {
     await agent.prompt(params)
     expect(reviewed).toBe(true)
-    expect(reviewText).toContain('Prioritize reading and playing the core interaction')
+    expect(reviewText).toBe(GAME_PRESENTATION_PROMPT)
     expect(reviewImages).toEqual([true, true])
     expect(faux.state.callCount).toBe(8)
   } finally { agent.dispose() }
@@ -637,12 +639,22 @@ const PLAYED_GAME = [
 type Asked = readonly [string, Parameters<typeof fauxToolCall>[1]]
 const asks = (steps: readonly Asked[]) => steps.map(([name, args]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' }))
 
+// a real picture: the agent drops one it cannot decode from a message it sends
+const PICTURE = { image: readFileSync(new URL('./avatar-lineup.jpg', import.meta.url)).toString('base64'), mimeType: 'image/jpeg' }
+
+/** What the browser answers a game that plays, shows on both screens and fits a phone. */
+function played(tool: string, layoutPasses = true): string {
+  if (tool === 'playtest') return JSON.stringify({ ok: true, playing: true, platform: 'desktop', view: PICTURE,
+    steps: [{ action: 'input', ok: true }, { action: 'waitFor', path: 'won', ok: true }] })
+  if (tool === 'view') return JSON.stringify({ ...PICTURE, framed: 'mobile preview' })
+  return tool === 'mobile_check' ? JSON.stringify({ passed: layoutPasses }) : '{"ok":true}'
+}
+
 /** A turn that reaches its limit while `at` is in the browser, or queued behind it when `refused`; the assistant then replies. */
 async function closingTurn(steps: readonly Asked[], at: string, refused = false) {
   const faux = registerTestModel()
   faux.setResponses([...asks(steps), fauxAssistantMessage('Closing reply.')])
   const closing = new AbortController()
-  const picture = { image: 'fixture', mimeType: 'image/jpeg' }
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
   const params = { provider: 'claude' as const, model: 'test', text: 'Build a game.' }
   let answer = ''
@@ -651,16 +663,65 @@ async function closingTurn(steps: readonly Asked[], at: string, refused = false)
       closing.abort()
       if (refused) throw new ToolRefused('This call did not run.')
     }
-    if (tool === 'playtest') return JSON.stringify({ ok: true, playing: true, platform: 'desktop', view: picture,
-      steps: [{ action: 'input', ok: true }, { action: 'waitFor', path: 'won', ok: true }] })
-    if (tool === 'view') return JSON.stringify({ ...picture, framed: 'mobile preview' })
-    return tool === 'mobile_check' ? '{"passed":true}' : '{"ok":true}'
+    return played(tool)
   }, event => { answer += event.text })
   try {
     await agent.prompt(params, { signal: closing.signal, admit: () => {} })
     return { answer, modelCalls: faux.state.callCount }
   } finally { agent.dispose() }
 }
+
+/** A game turn to its end: what the service sent the assistant back with after each reply, and the model writers it started. */
+async function gameTurn(responses: FauxResponseStep[], layoutPasses: () => boolean = () => true) {
+  const faux = registerTestModel()
+  let writers = 0
+  faux.setResponses(Array.from({ length: responses.length + 8 }, (): FauxResponseFactory => (context, options, state, model) => {
+    if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
+      writers++
+      return fauxAssistantMessage('root.clear()')
+    }
+    const next = responses.shift() ?? fauxAssistantMessage('Sent back once more.')
+    return typeof next === 'function' ? next(context, options, state, model) : next
+  }))
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a game.' }
+  let answer = ''
+  const agent = await factory.create(params, async tool => played(tool, tool !== 'mobile_check' || layoutPasses()), event => { answer += event.text })
+  try {
+    await agent.prompt(params)
+    const followUps = (agent.snapshot() as FileEntry[]).flatMap(entry => entry.type === 'message' && entry.message.role === 'user' ? [entry.message.content] : [])
+      .slice(1).map(content => typeof content === 'string' ? { text: content, pictures: 0 } : {
+        text: content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'), pictures: content.filter(part => part.type === 'image').length
+      })
+    return { answer, followUps, writers, unasked: responses.length }
+  } finally { agent.dispose() }
+}
+
+it('holds the look review until no evidence is missing, then sends it alone and lets the reply to it stand', async () => {
+  let layoutChecks = 0
+  const turn = await gameTurn([
+    ...asks(PLAYED_GAME), fauxAssistantMessage('The game works.'),
+    ...asks([['mobile_check', {}]]), fauxAssistantMessage('The phone layout passes now.'),
+    fauxAssistantMessage('Next step: the worktops read blue, top left of the desktop picture.')
+  ], () => ++layoutChecks > 1)
+  expect(turn.followUps).toEqual([
+    { text: expect.stringContaining('still lacks review evidence: a passing mobile layout check.'), pictures: 0 },
+    { text: GAME_PRESENTATION_PROMPT, pictures: 2 }
+  ])
+  expect(turn.followUps[0].text).not.toContain(GAME_PRESENTATION_PROMPT)
+  expect(turn.answer).toMatch(/top left of the desktop picture\.$/)
+})
+
+it('lets the reply stand once the look review was sent, when the assistant edits and commissions a model after it', async () => {
+  const turn = await gameTurn([
+    ...asks(PLAYED_GAME), fauxAssistantMessage('The game works.'),
+    ...asks([HUD, ['build_models', { style: 'Steel', models: [{ into: 'Worktop', brief: 'A neutral steel worktop', triangles: 100 }] }]]),
+    fauxAssistantMessage('I moved the score.')
+  ])
+  expect(turn.followUps).toEqual([{ text: GAME_PRESENTATION_PROMPT, pictures: 2 }])
+  expect(turn).toMatchObject({ writers: 0, unasked: 0 })
+  expect(turn.answer).toMatch(/^The game works\.\n\nI moved the score\.\n\nThis game remains a prototype\. Still unverified: a successful build after the latest edits; /)
+})
 
 it.each([
   { follow: 'missing review evidence', steps: PLAYED_GAME.slice(0, 3), at: 'build',

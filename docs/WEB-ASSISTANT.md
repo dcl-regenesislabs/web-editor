@@ -255,12 +255,14 @@ components; see the [service README](../packages/service/README.md).
   calls and steps. Status and views may intervene. Edits, builds, start/stop, failures, platform changes,
   other named checks and unlabelled input discard partial evidence. Reasserting the declared baseline
   starts fresh input evidence. Individual playtest limits remain unchanged.
-  Before a changed game finishes, the runner replays its latest desktop gameplay and actual mobile
+  Once a changed game holds all its evidence, the runner replays its latest desktop gameplay and actual mobile
   captures together and requests an assembled-scene review of framing, action readability and art.
-  It requests fixes and comparison views, not a self-awarded quality score. Edits and builds discard
-  cached captures; studio views and phone-shaped desktop layout images cannot substitute for them.
-  This adds at most two visual-review continuations per turn. It establishes that the review was
-  requested with current images, not that the resulting game is visually acceptable.
+  The review reports and does not edit: the assistant names up to three visible defects in its reply, each
+  with its place on screen, as next steps for the creator. It is sent once per turn, alone, and the reply to
+  it ends the turn: nothing is sent back after it, model writers no longer start, and what the assistant
+  changes anyway is named as unverified. Looks are fixed during the build, before the assistant first says it is done.
+  Edits and builds discard cached captures; studio views and phone-shaped desktop layout images cannot substitute
+  for them. It establishes that the review was requested with current images, not that the resulting game is visually acceptable.
 - `playtest`: start or stop Play, read the player's position, camera, HUD and runtime errors,
   walk with the movement controller, hold W/A/S/D, Space, Shift, E/F or 1–4 keys, or click
   a viewport position. Input holds and simple waits last at most five seconds. Steps can

@@ -867,9 +867,14 @@ the play area. A still is not proof of animation or a complete mobile loop.
 
 Edits, builds and new turns discard those cached captures. Studio close-ups and
 phone-shaped desktop layout images cannot substitute for the two runtime views.
-At most two visual-review continuations run per turn; if further edits invalidate
-the last review, the runner reports the missing review. This tracks a requested
+At most two visual-review continuations ran per turn. This tracks a requested
 inspection, not a trustworthy aesthetic verdict or verified quality improvement.
+
+Since the 60-minute cooking run (the review's "fix them, compare again, repeat the
+checks" cleared the evidence with every fix, and the last 1,282 s never reached a
+reply), the review reports and no longer requests corrections: one per turn, sent
+alone once nothing is missing, answered with up to three named defects as next
+steps. The reply to it ends the turn.
 
 The new integration regression fails against the previous runner, which sends
 no review follow-up, and passes with both image payloads reaching the model

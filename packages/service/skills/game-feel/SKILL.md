@@ -211,8 +211,10 @@ measures them; this is the look:
 - Inspect the same gameplay camera with the HUD visible on both target runtimes. Every required station
   and the held item must be readable; no core control may be hidden or covered. Test the first press and a
   sustained action with real input. `mobile_check` passing is layout evidence, not a judgment of fun or art.
-- For the art pass, use model-building/art-direction.md's assembled-game review: gameplay, close-up and
-  oblique views, then repair the most visible defects and compare again. Use techniques the target
+- Do the art pass before the final checks, not after them: use model-building/art-direction.md's
+  assembled-game review (gameplay, close-up and oblique views), repair the most visible defects and compare
+  again. The review the service sends once the evidence is complete only reports: name what still looks
+  wrong in your reply and edit, build or play nothing more in that turn. Use techniques the target
   runtime supports; adding a Three.js post-processing pass to a model script cannot change DCL rendering.
 - Movement games can use playtest input with W/A/S/D, Space, Shift and numbered actions in bounded holds.
   Use the reported camera.forward/right to choose direction and motion.delta/minY/maxY to inspect the
