@@ -101,6 +101,16 @@ describe('editorToolContent', () => {
     expect(JSON.parse(report.text)).toMatchObject({ passed: false, states })
     expect(report.text).not.toContain('AAAA')
   })
+
+  // an editor page loaded before this change still sends a picture for every state, and no passed per state
+  it('says a phone-check picture has issues only for a state that failed', () => {
+    const view = { mimeType: 'image/jpeg', image: 'AAAA', width: 1024, height: 461 }
+    const captions = (states: unknown[]): string[] => editorToolContent('mobile_check', JSON.stringify({ passed: false, issues: [], states }))
+      .slice(0, -1).flatMap((item) => item.type === 'text' ? [item.text] : [])
+    expect(captions([{ state: 'hud', passed: true, view }, { state: 'modal 0', passed: false, view }, { state: 'narrow', view }])).toEqual([
+      'Phone layout of state "hud".', 'Phone layout of state "modal 0", which has issues.', 'Phone layout of state "narrow".'
+    ])
+  })
 })
 
 describe('editorResultTooLarge', () => {

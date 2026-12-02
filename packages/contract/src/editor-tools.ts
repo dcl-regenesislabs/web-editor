@@ -285,9 +285,10 @@ export function editorToolContent(name: EditorToolName, text: string): EditorToo
   }
   if (name === 'mobile_check') {
     const states = Array.isArray(answer.states) ? answer.states.filter(object) : []
-    // a state that passed has no picture, so each picture says which state it shows
+    // a state that passed has no picture, so each picture says which state it shows; an editor page loaded before
+    // that still sends one for every state
     const pictures = states.filter((s) => s.view !== undefined).flatMap((s): EditorToolContent[] => [
-      { type: 'text', text: `Phone layout of state "${String(s.state)}", which has issues.` },
+      { type: 'text', text: `Phone layout of state "${String(s.state)}"${s.passed === false ? ', which has issues' : ''}.` },
       { type: 'image', mimeType: 'image/jpeg', data: picture(s.view) }
     ])
     const report = { ...answer, states: states.map(({ view: _view, ...rest }) => rest) }
