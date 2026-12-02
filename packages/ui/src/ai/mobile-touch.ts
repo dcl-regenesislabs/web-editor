@@ -1,4 +1,5 @@
 import { previewTouchRequest } from '@dcl-editor/contract'
+import { framesWithinResult, holdFrameOffsets } from './hold-frames'
 import { captureMobileView } from './mobile-view'
 
 const now = (): number => performance.timeOrigin + performance.now()
@@ -37,10 +38,7 @@ export async function mobileTouch(args: Record<string, unknown>, signal: AbortSi
     const pending = shell.touchPhonePreview(request, controller.signal).then(
       value => ({ value }), (error: unknown) => { controller.abort(error); return { error } }
     )
-    // Capture short actions early and stagger phases of repeating motion.
-    const shots = args.view === true && request.durationMs >= 500
-      ? [Math.min(150, request.durationMs * 0.17), Math.min(730, request.durationMs * 0.43), request.durationMs * 0.733].map(capture)
-      : []
+    const shots = args.view === true ? holdFrameOffsets(request.durationMs).map(capture) : []
     const outcome = await pending
     const frames = await Promise.all(shots)
     if ('error' in outcome) throw outcome.error
@@ -50,7 +48,7 @@ export async function mobileTouch(args: Record<string, unknown>, signal: AbortSi
     const input = outcome.value
     return {
       ok: true, platform: 'mobile-runtime', input,
-      frames: frames.map(frame => ({ ...frame, duringTouch: frame.view !== undefined && frame.requestedAtMs >= input.startedAtMs && frame.receivedAtMs <= input.endedAtMs })),
+      frames: framesWithinResult(frames.map(frame => ({ ...frame, duringTouch: frame.view !== undefined && frame.requestedAtMs >= input.startedAtMs && frame.receivedAtMs <= input.endedAtMs }))),
       note: 'Touches were dispatched through the actual mobile canvas. A held button can outlast the action: check visible work and its state, not only duringTouch. These captures do not prove a game outcome or physical-phone behavior.'
     }
   } finally { signal.removeEventListener('abort', abort) }

@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { browserSceneRequest } from './scene'
+import { playChange } from './play-change'
 import { state } from '@scene/state'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
 import { inspectModel } from '../model-info'
@@ -421,6 +422,35 @@ describe('a batch that creates a run of placed entities', () => {
     expect(uiAddEntity).toHaveBeenCalledTimes(1)
     expect(JSON.stringify(result)).toContain('Material: The editor could not apply that component.')
     expect(JSON.stringify(result)).toContain('"950"')
+  })
+
+  // a recorded run: two walls made in the running scene were answered ok, and were gone after the stop that followed
+  it('refuses the run while the scene plays instead of creating it in the instance a stop throws away', async () => {
+    vi.mocked(uiAddEntities).mockReset().mockImplementation(async (specs) => specs.map((_, i) => String(970 + i)))
+    state.frozen = false
+    onTestFinished(() => { state.frozen = true })
+    const result = await browserSceneRequest({ type: 'batch', requests: [box('West Wall', 2), box('East Wall', 4)] }, new AbortController().signal)
+    expect(result).toEqual({ results: [{ ok: false, error: expect.stringContaining('The scene is playing.') }, { ok: false, error: 'As request 1.' }] })
+    expect(uiAddEntities).not.toHaveBeenCalled()
+  })
+
+  it('answers a batch cancelled while a play-test stop is still restarting the scene at once, with what ran and none of the run', async () => {
+    vi.mocked(uiAddEntities).mockReset().mockImplementation(async (specs) => specs.map((_, i) => String(980 + i)))
+    state.snapshot['512'] = { Transform: { position: { x: 1, y: 0, z: 1 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 1, y: 1, z: 1 }, parent: 0 } }
+    let restarted = (): void => {}
+    let stop: Promise<void> | null = null
+    // the stop begins once the move before the run has been applied
+    const west = { ...box('West Wall', 2), get name() { stop ??= playChange(() => new Promise<void>((resolve) => { restarted = resolve })); return 'West Wall' } }
+    const cancelled = new AbortController()
+    const batch = browserSceneRequest({ type: 'batch', requests: [{ type: 'move', to: '512', by: { y: 1 } }, west, box('East Wall', 4)] }, cancelled.signal)
+    const answered = vi.fn()
+    batch.then(answered, answered)
+    await vi.waitFor(() => expect(stop).not.toBeNull())
+    cancelled.abort(new Error('the deadline passed'))
+    await vi.waitFor(() => expect(answered).toHaveBeenCalled()).finally(() => restarted())
+    await stop
+    expect(await batch).toMatchObject({ results: [{ ok: true }], cutShort: expect.stringContaining('Stopped after 1 of 3 requests') })
+    expect(uiAddEntities).not.toHaveBeenCalled()
   })
 
   it('leaves an entity with a parent, or with no position, to the single way', async () => {

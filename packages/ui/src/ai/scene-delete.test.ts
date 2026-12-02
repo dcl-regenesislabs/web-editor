@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { browserSceneRequest } from './scene'
+import { playChange } from './play-change'
 import { state } from '@scene/state'
 import { uiDeleteEntityRecursive } from '../actions/entities'
 
@@ -111,9 +112,40 @@ describe('the assistant deleting an entity', () => {
     expect(deleteRecursive).not.toHaveBeenCalled()
   })
 
-  it('waits for edit mode, as every other edit does', async () => {
+  it('waits for edit mode, as every other edit does, and is told to send the stop on its own first', async () => {
     state.frozen = false
-    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)).rejects.toThrow('The scene is playing.')
+    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal))
+      .rejects.toThrow(/^The scene is playing\. Run playtest stop in a message of its own.*same message/)
+    expect(deleteRecursive).not.toHaveBeenCalled()
+  })
+
+  it('waits for a play-test stop still restarting the scene, then deletes in edit mode', async () => {
+    state.frozen = false
+    let restarted = (): void => {}
+    const stop = playChange(() => new Promise<void>((resolve) => { restarted = () => { state.frozen = true; resolve() } }))
+    const answered = vi.fn()
+    const edit = browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)
+    edit.then(answered, answered)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(answered).not.toHaveBeenCalled()
+    restarted()
+    await stop
+    await expect(edit).resolves.toMatchObject({ id: '512' })
+    expect(deleteRecursive).toHaveBeenCalledWith('512')
+  })
+
+  it('leaves the scene alone when the edit is cancelled while a play-test stop is still restarting it', async () => {
+    state.frozen = false
+    let restarted = (): void => {}
+    const stop = playChange(() => new Promise<void>((resolve) => { restarted = () => { state.frozen = true; resolve() } }))
+    const cancelled = new AbortController()
+    const edit = browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, cancelled.signal)
+    edit.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    cancelled.abort(new Error('The creator stopped the turn.'))
+    restarted()
+    await stop
+    await expect(edit).rejects.toThrow('The creator stopped the turn.')
     expect(deleteRecursive).not.toHaveBeenCalled()
   })
 

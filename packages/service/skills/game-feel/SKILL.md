@@ -225,7 +225,7 @@ measures them; this is the look:
   phone-shaped desktop viewport do not verify the mobile runtime's touch controls. Inspect `view` with
   target `mobile`, then use `playtest` action `touch` with one or two `touches` at normalized x/y positions
   from that image. `moveTo` drags a contact before holding it, useful for the joystick or camera. Holds
-  last at most 5000 ms. With `view:true`, holds of at least 500 ms attempt three staggered captures
+  last at most 5000 ms. With `view:true`, holds of at least 500 ms attempt two staggered captures
   during the hold, including early work, and one after release. A held button can outlast the action;
   check that the work is still active in each frame. Only frames marked `duringTouch:true` were obtained during the hold; compare
   the visible action and interruption rather than treating dispatch as success. This action uses the
