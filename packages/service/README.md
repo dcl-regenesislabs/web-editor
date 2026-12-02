@@ -532,7 +532,8 @@ encrypted memory (`memory/`) cannot do that: only the creator's browser holds it
 so it is for development deployments; the service warns at startup while it is on.
 
 ```
-sessions/<wallet>/<conversation>/turns.jsonl    one line per turn: prompt, outcome, tokens and cost, and per
+sessions/<wallet>/<conversation>/turns.jsonl    one line per turn: prompt, outcome, tokens and cost, when the
+                                                creator got the reply's first text (firstTextMs), and per
                                                 tool step the model's think time, the tool's time, ok, size; a
                                                 compaction is a step with tool "compaction", its time, the
                                                 summary's size and the context tokens before and after
