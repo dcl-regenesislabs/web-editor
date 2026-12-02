@@ -101,7 +101,8 @@ export function gameReview() {
       clearReview()
     },
     status() {
-      return { active: plan !== null, stage: expanded ? 'expansion' : 'first loop', checks: Object.fromEntries(GAME_CHECKS.map(name => [name, checks.has(name)])), desktop, built,
+      return { active: plan !== null, stage: expanded ? 'expansion' : 'first loop', checks: Object.fromEntries(GAME_CHECKS.map(name => [name, checks.has(name)])),
+        desktop, mobileView: mobile, mobileLayout: layout, built,
         ...lastCheck ? { lastCheck } : {}, ...inProgress ? { inProgress } : {} }
     },
     models(targets: string[]): void {

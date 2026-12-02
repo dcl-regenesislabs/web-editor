@@ -77,7 +77,8 @@ after the latest change that can alter play: a code edit, or a scene change to a
 phone layout pass, and needs only new desktop and mobile views: a model whose answer says lookOnly:true or whose build report
 says "look only" (its target kept its place, size and colliders, and the model collides with nothing), or Material, MeshRenderer
 or TextShape set or removed on an existing entity. A build with nothing new to compile keeps them too; a failed build or an unclean playtest clears them. The Playable
-checkpoint in each build, playtest and view result lists what still stands: do not repeat a check it reports as passed.
+checkpoint in each build, playtest and view result lists what still stands, the phone view (mobileView) and the phone layout pass
+(mobileLayout) included: do not repeat a check it reports as passed, and do not report as held what it shows as false.
 Passing this checkpoint proves test coverage, not animation quality, good art, mobile input or fun.`
 
 function text(value: unknown): value is string { return typeof value === 'string' && value.trim().length > 0 && value.length <= 1000 }

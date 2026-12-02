@@ -241,6 +241,8 @@ components; see the [service README](../packages/service/README.md).
   repeated name or one also in `coreModels` is refused. The first three checks and a desktop gameplay view unlock
   every other model;
   final review requires all four checks after the latest change that can alter play. This tracks evidence, not fun or art quality.
+  Each build, playtest and view result carries the checkpoint: the four checks, the desktop view, the phone
+  view (`mobileView`), the phone layout pass (`mobileLayout`) and the build, as they stand after the latest change.
   Named playtests return `lastCheck` with the recorded result, expected starting state and outcome,
   and a reason when evidence is missing. Assertions must match those conditions in order with player
   input between them. A failed named sequence with clean runtime logs invalidates that check while
