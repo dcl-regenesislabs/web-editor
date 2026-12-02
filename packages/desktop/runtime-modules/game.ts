@@ -17,12 +17,12 @@ import { previewLog, protectSynced } from './protectedSync'
 import { serverState, type ServerState } from './serverState'
 import { FlushDebouncer } from './playerStore'
 import { playerPosition } from './playerPositions'
-import { entityWorld } from './sceneNames'
 import { interval } from './schedule'
 import { knowsSpawnable, pool, snapshotRootComponent, spawnableName, type Pool } from './spawner'
 import { getServerTime, initTimeSync } from './timeSync'
 import { isInZone, onZone, zoneNames as publishedZones } from './zoneBus'
 import { createRng, type Rng } from './pure/rng'
+import { mulQuat, rotateVec } from './pure/worldTransform'
 import { zoneKey } from './pure/zoneRegistry'
 import {
   GameCore,
@@ -35,6 +35,7 @@ import {
   type CorePorts,
   type ErrorCard,
   type Player,
+  type Quat,
   type RoundInfo,
   type Vec3,
   type ZoneVolume
@@ -500,6 +501,36 @@ function nameComponent(): NameComponent {
   return engine.defineComponent('core-schema::Name', { value: Schemas.String })
 }
 
+const MAX_PARENT_DEPTH = 64
+
+// The engine multiplies whole matrices. Carrying the centre and the area's own
+// axes through each parent gives its box, except under an uneven or mirrored
+// parent scale over a turn that is not a multiple of 90°.
+function areaVolume(entity: Entity): Omit<ZoneVolume, 'shape'> | null {
+  const own = Transform.getOrNull(entity)
+  if (own === null) return null
+  let center: Vec3 = own.position
+  let rotation: Quat = own.rotation
+  let axes = {
+    x: rotateVec(own.rotation, { x: own.scale.x, y: 0, z: 0 }),
+    y: rotateVec(own.rotation, { x: 0, y: own.scale.y, z: 0 }),
+    z: rotateVec(own.rotation, { x: 0, y: 0, z: own.scale.z })
+  }
+  let parent = own.parent
+  for (let depth = 0; depth < MAX_PARENT_DEPTH && parent !== undefined && parent !== engine.RootEntity; depth++) {
+    const up = Transform.getOrNull(parent)
+    if (up === null) break // the engine keeps a parent with no Transform unmoved at the root
+    const map = (v: Vec3): Vec3 => rotateVec(up.rotation, { x: up.scale.x * v.x, y: up.scale.y * v.y, z: up.scale.z * v.z })
+    const moved = map(center)
+    center = { x: up.position.x + moved.x, y: up.position.y + moved.y, z: up.position.z + moved.z }
+    axes = { x: map(axes.x), y: map(axes.y), z: map(axes.z) }
+    rotation = mulQuat(up.rotation, rotation)
+    parent = up.parent
+  }
+  const size = (v: Vec3): number => Math.hypot(v.x, v.y, v.z)
+  return { center, rotation, scale: { x: size(axes.x), y: size(axes.y), z: size(axes.z) } }
+}
+
 // Zones are resolved by NAME, matched the way zoneBus matches on the client
 // (trimmed, case-insensitive) — the name is the only id a zone has. Several
 // areas may share a name; being inside any of them is being inside the zone.
@@ -509,17 +540,9 @@ function findZoneVolumes(key: string): ZoneVolume[] {
   const names = nameComponent()
   for (const [entity, name] of engine.getEntitiesWith(names, TriggerArea)) {
     if (zoneKey(name.value) !== key) continue
-    // the volume the engine fires: the area's world transform, parents included
-    const world = entityWorld(entity)
-    if (world === null) continue
-    const { scale } = world
-    found.push({
-      shape: TriggerArea.getOrNull(entity)?.mesh === SPHERE_MESH ? 'sphere' : 'box',
-      center: world.position,
-      rotation: world.rotation,
-      // a mirrored axis is the same volume, and insideZone refuses a negative one
-      scale: { x: Math.abs(scale.x), y: Math.abs(scale.y), z: Math.abs(scale.z) }
-    })
+    const volume = areaVolume(entity)
+    if (volume === null) continue
+    found.push({ shape: TriggerArea.getOrNull(entity)?.mesh === SPHERE_MESH ? 'sphere' : 'box', ...volume })
   }
   return found
 }
