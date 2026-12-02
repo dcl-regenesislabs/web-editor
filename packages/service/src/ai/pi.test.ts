@@ -666,7 +666,7 @@ async function closingTurn(steps: readonly Asked[], at: string, refused = false)
     return played(tool)
   }, event => { answer += event.text })
   try {
-    await agent.prompt(params, { signal: closing.signal, admit: () => {} })
+    await agent.prompt(params, { signal: closing.signal, admit: () => {}, sentBack: () => {} })
     return { answer, modelCalls: faux.state.callCount }
   } finally { agent.dispose() }
 }
@@ -766,7 +766,7 @@ it('stops the model writers when the turn reaches its limit, so the reply does n
     return '{}'
   }, () => {})
   try {
-    await agent.prompt(params, { signal: closing.signal, admit: () => {} })
+    await agent.prompt(params, { signal: closing.signal, admit: () => {}, sentBack: () => {} })
     expect(sent).toEqual(['write_file'])
   } finally { agent.dispose() }
 }, 4000)
@@ -865,4 +865,58 @@ it.each([
 ])('pauses a closing turn whose assistant wrote $wrote', async ({ responses, reply }) => {
   const turn = await liveTurn(responses)
   expect(await turn()).toMatchObject({ reply, ended: [PAUSED, { ...DONE, ok: false }] })
+})
+
+/** A model answer the test lets through by hand, to place it in the turn's time. */
+function held(answer: ReturnType<typeof fauxAssistantMessage>) {
+  let release = () => {}
+  let reach = () => {}
+  const reached = new Promise<void>((resolve) => { reach = resolve })
+  const step: FauxResponseFactory = () => new Promise((resolve) => {
+    release = () => resolve(answer)
+    reach()
+  })
+  return { step, reached, release: () => release() }
+}
+
+/**
+ * A game the assistant calls done after 10 minutes with nothing played, so the service sends it back. It asks for a tool just
+ * before 15 minutes more have passed, is sent back a second time, asks for another just after them, and goes on as `then` says.
+ */
+async function sentBackTurn(then: FauxResponseStep[]) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const done = held(fauxAssistantMessage('The game is built.'))
+    const [inTime, late] = [{ action: 'status' }, { action: 'start' }].map(args => held(asks([['playtest', args]])[0]))
+    const turn = await liveTurn([...asks(PLAYED_GAME.slice(0, 3)), done.step, inTime.step, fauxAssistantMessage('Not played yet.'), late.step, ...then])
+    await done.reached
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    done.release()
+    await inTime.reached
+    await vi.advanceTimersByTimeAsync(15 * 60_000 - 1000)
+    inTime.release()
+    await late.reached
+    await vi.advanceTimersByTimeAsync(2000)
+    late.release()
+    return await turn()
+  } finally { vi.useRealTimers() }
+}
+
+it('closes a game turn 15 minutes after the assistant was first sent back for evidence, with a reply that names what is unverified', async () => {
+  let told = ''
+  const turn = await sentBackTurn([(context) => {
+    told = JSON.stringify(context.messages.filter(message => message.role === 'toolResult').at(-1)?.content)
+    return fauxAssistantMessage('Built, but not played.')
+  }])
+  expect(turn).toMatchObject({ sent: ['write_file', 'build', 'playtest'], ended: [DONE], turn: { outcome: 'completed', limit: 'review' } })
+  expect(told).toMatch(/did not run: the 15 minutes this turn had to finish checking the game are over\. Call no more tools/)
+  expect(turn.reply).toMatch(/Built, but not played\.\n\nThis game remains a prototype\. Still unverified: a successful build after the latest edits; /)
+})
+
+it('pauses a turn that goes on asking for tools after its 15 minutes of checking, as one that ran out of time', async () => {
+  const turn = await sentBackTurn([...asks(Array.from({ length: 4 }, () => ['playtest', { action: 'start' }] as const)), fauxAssistantMessage('Built.')])
+  expect(turn).toMatchObject({
+    sent: ['write_file', 'build', 'playtest'], turn: { outcome: 'timed_out', limit: 'review' },
+    ended: [{ kind: 'error', turnId: 'one', message: 'The turn used the 15 minutes it had to finish checking the game.', resumable: true }, { ...DONE, ok: false }]
+  })
 })

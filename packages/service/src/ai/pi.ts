@@ -555,6 +555,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   reviewRounds++
                   requestedMobileCheck = true
                   followUps.push(gameReviewPrompt(missing))
+                  close?.sentBack()
                 }
                 if (gate.pending() && !requestedMobileCheck) {
                   requestedMobileCheck = true

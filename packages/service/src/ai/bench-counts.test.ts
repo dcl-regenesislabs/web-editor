@@ -82,7 +82,7 @@ describe('the benchmark counts', () => {
     expect(countRecording(cleanTurns, clean)).toEqual(countRecording(turns, transcript))
     expect(sanitizeTurns([turn(0, 1, [], { steps: [{ n: 1, tool: 'view', thinkMs: 0, toolMs: 0, ok: true, chars: 90_000, counted: 3_060 }] })])[0].steps)
       .toEqual([{ n: 1, tool: 'view', thinkMs: 0, toolMs: 0, ok: true, chars: 90_000, counted: 3_060 }])
-    expect(sanitizeTurns([turn(0, 1, [], { limit: 'reading' }), turn(1, 2, [])]).map(({ limit }) => limit)).toEqual(['reading', undefined])
+    expect(sanitizeTurns([turn(0, 1, [], { limit: 'reading' }), turn(1, 2, []), turn(2, 3, [], { limit: 'review' })]).map(({ limit }) => limit)).toEqual(['reading', undefined, 'review'])
     const text = JSON.stringify([cleanTurns, clean])
     for (const secret of [WALLET, 'someone', 'creator', 'Alice', 'kitchen', 'my-scene', 'private-turn', 'c2NyZWVuc2hvdA', 'Stations', 'Validation']) expect(text).not.toContain(secret)
   })

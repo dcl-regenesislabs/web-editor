@@ -25,8 +25,12 @@ const TURN_LIMIT_MS = 60 * 60_000
 const TURN_CLOSING_MS = 5 * 60_000
 // messages asking for tools a closing turn's assistant may still send once told to stop, each refused, before the turn is paused instead
 const CLOSING_REFUSALS = 3
+// how long a turn may go on once its assistant, having said it was done, was first sent back for evidence the game lacks
+const REVIEW_TAIL_MS = 15 * 60_000
+const REVIEW_TAIL = `${REVIEW_TAIL_MS / 60_000} minutes`
 const CLOSING_REASON: Record<TurnLimit, string> = {
-  reading: 'this turn has read as much as one turn can hold', time: 'this turn is at its time limit'
+  reading: 'this turn has read as much as one turn can hold', time: 'this turn is at its time limit',
+  review: `the ${REVIEW_TAIL} this turn had to finish checking the game are over`
 }
 // ran: the call that reached the reading limit did its work in the editor, only its result is withheld
 const closingNote = (limit: TurnLimit, ran: boolean): string =>
@@ -87,6 +91,12 @@ function resultChars(tool: BrowserToolName, ok: boolean, text: string, writerOnl
 
 /** Why a turn was stopped before it finished on its own. */
 type StopCause = Exclude<AssistantTurnOutcome, 'completed'>
+
+const PAUSED: Record<TurnLimit, { message: string; cause: StopCause }> = {
+  reading: { message: 'The turn read as much as one turn can hold.', cause: 'failed' },
+  time: { message: 'The turn reached its 60-minute limit.', cause: 'timed_out' },
+  review: { message: `The turn used the ${REVIEW_TAIL} it had to finish checking the game.`, cause: 'timed_out' }
+}
 
 interface ActiveTurn {
   id: string
@@ -193,8 +203,7 @@ export function createConnection(options: {
   // paused and resumable: how a limit ends a turn that does not close with a reply
   function pause(turn: ActiveTurn, limit: TurnLimit): void {
     if (active !== turn) return
-    if (limit === 'time') abort('The turn reached its 60-minute limit.', true, 'timed_out')
-    else abort('The turn read as much as one turn can hold.', true, 'failed')
+    abort(PAUSED[limit].message, true, PAUSED[limit].cause)
   }
 
   function close(turn: ActiveTurn, limit: TurnLimit): void {
@@ -316,6 +325,7 @@ export function createConnection(options: {
     // a limit shorter than twice that time closes halfway
     const closer = setTimeout(() => close(turn, 'time'), limit - Math.min(TURN_CLOSING_MS, limit / 2))
     const timer = setTimeout(() => pause(turn, 'time'), limit)
+    let reviewTail: ReturnType<typeof setTimeout> | undefined
     try {
       if (options.usage !== undefined && await options.usage.exhausted()) {
         options.operations?.rejected('allowance')
@@ -365,7 +375,7 @@ export function createConnection(options: {
           // text written before asking for a tool is not the reply, also when the tool never reaches call()
           turn.replied = false
           admit(turn, tool, message)
-        } })
+        }, sentBack: () => { reviewTail ??= setTimeout(() => close(turn, 'review'), REVIEW_TAIL_MS) } })
       // a closing turn is complete with the assistant's reply; one that ends without it leaves the creator the pause
       if (turn.limit !== undefined && !turn.replied) pause(turn, turn.limit)
       ok = !turn.controller.signal.aborted
@@ -388,6 +398,7 @@ export function createConnection(options: {
     } finally {
       clearTimeout(closer)
       clearTimeout(timer)
+      clearTimeout(reviewTail)
       const cause = turn.cause ?? (closed ? 'disconnected' : undefined)
       turn.controller.abort()
       // A stopped, paused or cut-off turn stays in the conversation: its edits are in the scene, so the model has to

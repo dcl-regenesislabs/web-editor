@@ -533,7 +533,7 @@ so it is for development deployments; the service warns at startup while it is o
 
 ```
 sessions/<wallet>/<conversation>/turns.jsonl    one line per turn: prompt, outcome, the limit it reached if any
-                                                (`limit`: reading or time; with outcome completed the turn
+                                                (`limit`: reading, time or review; with outcome completed the turn
                                                 closed with the assistant's reply), tokens and cost, when the
                                                 creator got the reply's first text (firstTextMs), and per
                                                 tool step the model's think time, the tool's time, ok, size,
