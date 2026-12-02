@@ -13,8 +13,12 @@
     "ui"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "changelog": [
+    {
+      "version": "1.4.0",
+      "notes": "Draws the same notice Game Flow now shows on its own, so placing both shows a line once. A long line wraps onto a second one, and the notice leaves the line to a script of yours that listens for announcements itself."
+    },
     {
       "version": "1.3.0",
       "notes": "Announcements take their place in the shared HUD layout at the bottom centre, narrow enough to stay clear of the phone touch buttons and of other HUDs."

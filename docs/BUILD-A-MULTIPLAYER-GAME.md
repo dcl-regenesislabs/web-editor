@@ -75,7 +75,7 @@ Select an entity and its **Script** card in the Inspector shows the item's setti
 | **Health & Respawn** | respawn at **BaseSpawn** · max health `100` · die below height `1` |
 | **Leaderboard** #1 | title `Best Times` · Board Key `leaderboard` · sort **lowest wins** · rows `8` |
 | **Leaderboard** #2 | title `Season Points` · Board Key `seasonBoard` · sort **highest wins** · rows `8` |
-| **Announcer** | stock — hold seconds `4`, font size `32` |
+| **Announcer** | stock — hold seconds `4`, font size `20` |
 | **Start** (Trigger Area) | stock — the block is titled **Area settings**, not shown as a file (`packages/ui/src/panels/views/script-view.tsx:226`) |
 
 Two dropdowns read as words rather than as their stored values: **Ends When** offers *this clock* / *your own script*, and **Sort** offers *lowest wins* / *highest wins* (`packages/ui/src/panels/views/enum-words.ts:11-20`).

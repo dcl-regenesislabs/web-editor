@@ -794,12 +794,15 @@ project copy filed to the library cannot vanish with it.
   double-fire prevention: with `endsWhen: 'script'` a creator's
   `game.newRound()` owns the end, `roundSeconds` is only the ceiling that keeps
   a forgotten call from wedging the loop, and the sign hides a clock it does not
-  own. At the end of a round it reads `boardKey` off `game.state` and tells every
-  player the winners with `game.broadcast('announce', …)` — the Announcer's channel,
-  dropped quietly when none is placed. A second placed copy paints its sign and
-  drives nothing. Params: `roundSeconds`, `countdownSeconds`,
-  `intermissionSeconds`, `minPlayers`, `endsWhen` (`timer` / `script`),
-  `boardKey`.
+  own. When the timer ends a round it reads `boardKey` off `game.state` and tells every
+  player the winners with `game.broadcast('announce', { text, key, vars })`. Its client
+  half mounts `runtime/announce.tsx`, so the line shows and a bell rings
+  (`sounds/round-over.mp3`, the sound library's CC0 `bell`) with no Announcer placed;
+  the notice stays quiet while another script listens for `announce`, which is how a
+  project holding an Announcer copy older than 1.4.0 keeps showing the line once. A
+  second placed copy paints its sign and drives nothing. Params: `roundSeconds`,
+  `countdownSeconds`, `intermissionSeconds`, `minPlayers`, `endsWhen` (`timer` /
+  `script`), `boardKey`, `roundOverSound`.
 - **health-respawn** ("Health & Respawn") — server-owned hit points in
   `game.state.health` and death/life state in `game.state.healthLife`. Server
   scripts can damage, heal or kill a player. The sweep detects lethal damage or
@@ -834,13 +837,13 @@ project copy filed to the library cannot vanish with it.
   same palette and pass `UI_CANVAS` so they keep clear of the Explorer's
   reserved screen space. Params: `accentColor`, `appearance`.
 - **announcer** ("Announcer") — one line on every player's client for a few
-  seconds, drawn with `@dcl/sdk/react-ecs`. It registers the single blue handler
-  for the `announce` name; green code anywhere calls
+  seconds. It mounts the shared notice in `runtime/announce.tsx` (the one
+  listener for the `announce` name, drawn in the HUD layout's bottom slot with
+  element ids for the mobile check), which Game Flow mounts too, so both in one
+  scene show a line once. Server code anywhere calls
   `game.broadcast('announce', { text })`. A moment, never a fact: a player who arrives
-  afterwards never sees it. It draws through
-  `ReactEcsRenderer.addUiRenderer(this.entity, …)`, which is additive and
-  per-entity, so it and admin-tools both draw in one scene with nothing to
-  claim. Params: `holdSeconds`, `fontSize`.
+  afterwards never sees it. Its own part is the Trigger Area message and the two
+  presentation params. Params: `holdSeconds`, `fontSize`, `zone`, `message`, `when`.
 
 - **leaderboard** ("Leaderboard") — a GLB panel plus a `TextShape` child showing
   one board. A pure reader: it paints whatever sits under the

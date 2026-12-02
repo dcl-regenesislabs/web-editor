@@ -1,20 +1,10 @@
-import ReactEcs from '@dcl/sdk/react-ecs'
 import type { Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
-import { game } from '~runtime/game'
-import { sceneUiTheme } from '~runtime/uiTheme'
-import { UiNotice } from '~runtime/uiComponents'
-import { addHudItem, HUD_NOTICE_WIDTH } from '~runtime/hudLayout'
+import { announce, mountAnnouncer } from '~runtime/announce'
 import { onZone } from '~runtime/zoneBus'
 import type { ZoneName } from '~runtime/authoring'
-import { clampHold, toastText } from './pure/toast'
-
-const ANNOUNCE = 'announce'
 
 export class Announcer {
-  private text = ''
-  private leftS = 0
-
   constructor(
     public src: string,
     public entity: Entity,
@@ -29,29 +19,9 @@ export class Announcer {
 
   start(): void {
     if (isServer()) { return }
-    addHudItem('bottom', () => this.render())
-    game.onBroadcast(ANNOUNCE, (data: unknown) => this.show(data))
+    mountAnnouncer({ style: () => ({ holdSeconds: this.holdSeconds, fontSize: this.fontSize }) })
     if (this.zone !== '') onZone(this.zone, this.when, (event) => {
-      if (event.local) this.show({ text: this.message })
+      if (event.local) announce(this.message)
     })
-  }
-
-  update(dt: number): void {
-    if (isServer()) { return }
-    if (this.leftS <= 0) return
-    this.leftS -= dt
-    if (this.leftS <= 0) this.text = ''
-  }
-
-  private show(data: unknown): void {
-    const text = toastText(data)
-    if (text === null) return
-    this.text = text
-    this.leftS = clampHold(this.holdSeconds)
-  }
-
-  private render(): ReactEcs.JSX.Element | null {
-    if (this.text === '') return null
-    return <UiNotice theme={sceneUiTheme()} text={this.text} fontSize={this.fontSize} uiTransform={{ width: HUD_NOTICE_WIDTH }} />
   }
 }

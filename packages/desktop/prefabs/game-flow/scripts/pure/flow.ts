@@ -209,11 +209,19 @@ export function fillLabel(template: string, values: Record<string, string | numb
   return template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? String(values[key]) : whole))
 }
 
-/** The winners line broadcast to every player at the end of a round. */
+export const ROUND_WINNERS = 'round.winners'
+export const ROUND_NOBODY = 'round.nobody'
+
+/** What every player is told at the end of a round: the line, which of the two it is, and the winners in it. */
+export function podium(value: unknown, places: number, labels: FlowLabels = DEFAULT_LABELS): { text: string; key: string; vars: { winners: string } } {
+  const winners = standingsOf(value).slice(0, Math.max(1, places)).map((row, i) => `${i + 1}. ${shortName(row.player)}`).join('  ')
+  if (winners === '') return { text: labels.noWinners, key: ROUND_NOBODY, vars: { winners } }
+  return { text: fillLabel(labels.winners, { winners }), key: ROUND_WINNERS, vars: { winners } }
+}
+
+/** The winners line on its own. */
 export function podiumLine(value: unknown, places: number, labels: FlowLabels = DEFAULT_LABELS): string {
-  const top = standingsOf(value).slice(0, Math.max(1, places))
-  if (top.length === 0) return labels.noWinners
-  return fillLabel(labels.winners, { winners: top.map((row, i) => `${i + 1}. ${shortName(row.player)}`).join('  ') })
+  return podium(value, places, labels).text
 }
 
 export function panelText(

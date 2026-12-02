@@ -1269,6 +1269,11 @@ export class GameCore {
     return tuple
   }
 
+  /** How many listeners a broadcast name has on this client. */
+  broadcastListeners(name: string): number {
+    return this.broadcastHandlers.get(name)?.length ?? 0
+  }
+
   /** Client dispatch of an incoming broadcast: every listener on the name, in
    * registration order, each contained so one that throws does not cost the
    * others their moment. Unmatched names are dropped quietly — a client may

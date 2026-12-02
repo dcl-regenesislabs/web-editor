@@ -7,7 +7,7 @@ import { state } from '@scene/state'
 import { dataLayerReadFile } from '../engine/datalayer'
 import { getScriptParams } from '../script/parser'
 import { log } from '../log'
-import { regenerateSpawnables } from './generate'
+import { ensureScriptRuntime, regenerateSpawnables } from './generate'
 import { hashPrefabFolder, readOriginHashes, writeOriginHashes } from './hashes'
 import { listLibrary, projectDir } from './library'
 import { listPrefabFolders, readPrefabFolder, writeJsonFile, type PrefabFolder } from './storage'
@@ -157,6 +157,10 @@ export async function updatePrefabCopy(
   await writeOriginHashes(updated, await hashPrefabFolder(updated))
 
   await remergePlacedLayouts(id)
+
+  // a new version may import a runtime module the project does not hold yet, with no
+  // layout change to trigger the generate pass that would vendor it
+  await ensureScriptRuntime()
 
   // the registry compiles its snapshots out of the folders, and this one just
   // changed underneath it
