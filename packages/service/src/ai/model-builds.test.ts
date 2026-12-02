@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds } from './model-builds.ts'
 import type { ModelWriter } from './model-builds.ts'
+import { MODEL_TARGET_HAS_ATTACHMENTS } from '../../../contract/src/model-placement.ts'
 
 const usage = { cost: 0.05, input: 10, output: 900, cacheRead: 0, cacheWrite: 0 }
 const built = JSON.stringify({ id: '512', stats: { triangles: 1200, materials: 3 }, kb: 22 })
@@ -33,15 +34,15 @@ it('answers at once, writes a few at a time, and turns each stand-in into its mo
   await vi.waitFor(() => expect(release).toHaveLength(2))
   release[0]()
   await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
-  expect(call.mock.calls[0].slice(0, 2)).toEqual(['scene_request', { request: { type: 'buildModel', into: 'Stove', code: '// Stove. A Stove, 1 m wide.\nLimits: at most 1500 triangles and 6 materials.' }, label: 'Building Stove' }])
-  expect(builds.takeReport()).toBe('[Model builds finished]\n- "Stove": built (1200 triangles, 3 materials, 22 kb)\n2 still building.')
+  expect(call.mock.calls[0].slice(0, 2)).toEqual(['scene_request', { request: { type: 'buildModel', into: 'Stove', code: '// Stove. A Stove, 1 m wide.\nAllocation: at most 1500 triangles. 6 materials recommended; up to 16 allowed when the construction needs them.' }, label: 'Building Stove' }])
+  expect(builds.takeReport()?.text).toBe('[Model builds finished]\n- "Stove": built (1200 triangles, 3 materials, 22 kb)\n2 still building.')
 
   await vi.waitFor(() => expect(release).toHaveLength(3))
   release[1]()
   release[2]()
   await builds.settled()
   expect(most).toBe(2)
-  expect(builds.takeReport()).toContain('All model builds are done')
+  expect(builds.takeReport()?.text).toContain('All model builds are done')
   expect(builds.takeUsage()).toEqual({ cost: 0.15000000000000002, input: 30, output: 2700, cacheRead: 0, cacheWrite: 0, calls: 3 })
   expect(builds.takeUsage().calls).toBe(0)
 })
@@ -59,7 +60,7 @@ it('sends a refused script back to its writer once, with the editor\'s reason, t
   const retry = write.mock.calls.find(([turns]) => turns.length === 3)?.[0]
   expect(retry?.[2]).toEqual({ role: 'user', text: 'The editor refused that script: The model is over budget (9,400 triangles).\nReply with the whole corrected script.' })
   expect(write).toHaveBeenCalledTimes(3)
-  expect(builds.takeReport()).toContain('- "Bin": NOT built, the editor refused its script: The model is over budget (9,400 triangles).. It is still a stand-in: build it yourself with buildModel.')
+  expect(builds.takeReport()?.text).toContain('- "Bin": NOT built, the editor refused its script: The model is over budget (9,400 triangles).. Inspect the target and repair it with buildModel.')
 })
 
 it('reports a writer that failed, and refuses two briefs for one stand-in', async () => {
@@ -67,7 +68,7 @@ it('reports a writer that failed, and refuses two briefs for one stand-in', asyn
   await expect(start(builds, ['Stove', 'stove'])).rejects.toThrow('same stand-in')
   await start(builds, ['Stove'])
   await builds.settled()
-  expect(builds.takeReport()).toContain('- "Stove": NOT built, its script was not written (429 rate limited)')
+  expect(builds.takeReport()?.text).toContain('- "Stove": NOT built, its script was not written (429 rate limited)')
 })
 
 it('drops the builds that have not started when the turn is stopped', async () => {
@@ -94,7 +95,71 @@ it('sends a build that is far over its share back once, and keeps the second wit
   await start(builds, ['Stove'])
   await builds.settled()
 
-  expect(write.mock.calls[1][0][2].text).toBe('That built, but it is over this piece\'s share of the scene: 5200 triangles (this piece may use 1500) and 7 materials (a piece may use 6). Reply with the whole script again, simpler.')
+  expect(write.mock.calls[1][0][2].text).toBe('That built, but it is over this piece\'s share of the scene: 5200 triangles (this piece may use 1500). Reply with the whole script again, simpler.')
   expect(call).toHaveBeenCalledTimes(2)
-  expect(builds.takeReport()).toContain('- "Stove": built (5200 triangles, 7 materials, 80 kb); OVER its share: 5200 triangles (this piece may use 1500) and 7 materials (a piece may use 6)')
+  expect(builds.takeReport()?.text).toContain('- "Stove": built (5200 triangles, 7 materials, 80 kb); OVER its share: 5200 triangles (this piece may use 1500)')
+})
+
+it('keeps an accepted model above the material recommendation without commissioning a simplification', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const warning = '7 materials exceeds the recommendation of 6.'
+  const call = vi.fn(async () => JSON.stringify({ id: '512', stats: { triangles: 1200, materials: 7 }, kb: 80, warnings: [warning] }))
+  const builds = createModelBuilds({ write, call })
+  await start(builds, ['Stove'])
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(call).toHaveBeenCalledTimes(1)
+  const report = builds.takeReport()?.text
+  expect(report).toContain('built (1200 triangles, 7 materials, 80 kb)')
+  expect(report).toContain(warning)
+  expect(report).not.toContain('OVER its share')
+})
+
+it('returns the saved model source and clips so the coordinator can connect motion', async () => {
+  const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }),
+    call: async () => JSON.stringify({ id: '512', script: 'models/src/press.js', stats: { triangles: 900, materials: 2 }, kb: 20, clips: ['Rest', 'Work'] }) })
+  await start(builds, ['Press'])
+  await builds.settled()
+  const report = builds.takeReport()?.text
+  expect(report).toContain('models/src/press.js')
+  expect(report).toContain('Rest')
+  expect(report).toContain('Work')
+})
+
+it('keeps a visual model non-colliding through animation repair', async () => {
+  const call = vi.fn(async () => JSON.stringify({ stats: { triangles: 900, materials: 2 }, clips: [] }))
+  const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call })
+  await builds.tool.execute('call', { style: 'Steel.', models: [
+    { into: 'Press Visual', brief: 'A moving press.', triangles: 1500, collisions: 'none', requiredClips: ['Work'] }
+  ] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call).toHaveBeenCalledTimes(2)
+  for (const args of call.mock.calls) expect(args).toEqual([
+    'scene_request', { request: { type: 'buildModel', into: 'Press Visual', code: 'root.add(mesh)', collisions: 'none' }, label: 'Building Press Visual' }, expect.any(AbortSignal)
+  ])
+})
+
+it('returns a hierarchy problem to the coordinator without asking the mesh writer to repair it', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const call = vi.fn(async () => { throw new Error(MODEL_TARGET_HAS_ATTACHMENTS) })
+  const builds = createModelBuilds({ write, call })
+  await start(builds, ['Door'])
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(call).toHaveBeenCalledTimes(1)
+  expect(builds.takeReport()?.text).toContain(MODEL_TARGET_HAS_ATTACHMENTS)
+})
+
+it('repairs a valid export missing required motion and reports an incomplete asset if repair still omits it', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const call = vi.fn(async () => JSON.stringify({ id: '512', stats: { triangles: 900, materials: 2 }, kb: 20, clips: [] }))
+  const builds = createModelBuilds({ write, call })
+  await builds.tool.execute('call', { style: 'Steel press.', models: [{ into: 'Press', brief: 'A moving press, one metre wide.', triangles: 1500, requiredClips: ['Rest', 'Work'] }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(2)
+  expect(write.mock.calls[0][0][0].text).toContain('Rest')
+  expect(write.mock.calls[1][0][2].text).toContain('missing required animation clips: Rest, Work')
+  const report = builds.takeReport()?.text
+  expect(report).toContain('NOT ready')
+  expect(report).not.toContain('still a stand-in')
 })

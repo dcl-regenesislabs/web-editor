@@ -1,5 +1,5 @@
 import { readOptionalProjectFile } from '../engine/read-project-file'
-import { isModelScriptPath, isReservedEntity, object } from '@dcl-editor/contract'
+import { isModelScriptPath, isReservedEntity, MODEL_TARGET_HAS_ATTACHMENTS, object } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -279,6 +279,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     return { path, durationSeconds, loop, ...(mapped ? {} : { mapped, note: 'The file is saved; the running scene plays it after the next build.' }) }
   }
   if (request.type === 'placeModel') {
+    checkModelTarget(request)
     if (typeof request.id !== 'string') throw new Error('placeModel needs the id of a findModels result.')
     if (request.height !== undefined && request.scale !== undefined) throw new Error('Choose height or scale, not both.')
     await loadModelCatalog()
@@ -297,6 +298,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     return { ...placed, size: info?.bounds?.size ?? sizeOf(asset), bounds: info?.bounds ?? null, ...cost }
   }
   if (request.type === 'buildModel') {
+    checkModelTarget(request)
     // building into a stand-in may leave out the name: the stand-in's own name is the model's
     const name = typeof request.name === 'string' && request.name.trim() !== '' ? request.name
       : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
@@ -312,7 +314,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     }
     if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
     const buildStarted = performance.now()
-    const { bytes, clips, library, warnings } = await buildCodeModel(code, name, signal)
+    const { bytes, library, warnings } = await buildCodeModel(code, name, signal)
     const modelBuildMs = Math.round(performance.now() - buildStarted)
     // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
     const info = inspectModel(bytes)
@@ -334,7 +336,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
         'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
     }
     const save = async (): Promise<unknown> => {
-    // materials are not refused like textures, but a build that spends them past the limit says so
+    // Report material growth above the recommendation.
     const before = await sceneBudget()
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
     // a rebuild gets a new path, so the engine loads it instead of a cached copy
@@ -364,7 +366,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const scene = await sceneBudget()
     const overMaterials = materialsGrowthWarning(before, scene)
     const told = overMaterials === null ? warnings : [...warnings, overMaterials]
-    return { ...placed, script: scriptPath, stats, clips, materials: library, modelBuildMs, preview, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
+    return { ...placed, script: scriptPath, stats, clips: info.animations, materials: library, modelBuildMs, preview, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
     }
     const release = reserveTextures(adds, info.sharedImages)
     try {
@@ -492,18 +494,46 @@ async function catalogTextureCost(rel: string, info: ReturnType<typeof inspectMo
   }
 }
 
+function modelCollisions(value: unknown): Record<string, number> {
+  if (value === undefined) return {}
+  if (value !== 'none' && value !== 'model') throw new Error('collisions is none (visual only) or model (the model meshes).')
+  return { visibleMeshesCollisionMask: value === 'none' ? 0 : 3, invisibleMeshesCollisionMask: value === 'none' ? 0 : 3 }
+}
+
+function checkModelTarget(request: Record<string, unknown>): void {
+  modelCollisions(request.collisions)
+  if (request.into === undefined || object(request.scale) || request.height !== undefined) return
+  const id = entity(request.into)
+  const components = state.snapshot[id]
+  if (!object(components?.MeshRenderer) || object(components.GltfContainer) && components.GltfContainer.src) return
+  const transform = components.Transform
+  const scale = object(transform) && object(transform.scale) ? transform.scale : {}
+  if (['x', 'y', 'z'].every((axis) => scale[axis] === undefined || scale[axis] === 1)) return
+  if (Object.values(state.snapshot).some((child) => object(child.Transform) && String(child.Transform.parent) === id)) {
+    throw new Error(`${MODEL_TARGET_HAS_ATTACHMENTS} Put the model on a separate empty visual entity so its scale reset cannot move gameplay attachments, or supply an explicit scale after checking those attachments.`)
+  }
+}
+
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.
 async function placeGltf(request: Record<string, unknown>, rel: string, fallbackName: string, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<Record<string, unknown>> {
-  // the model's own meshes collide
-  const gltf = { src: rel, visibleMeshesCollisionMask: 3 }
+  checkModelTarget(request)
+  const collision = modelCollisions(request.collisions)
+  const gltf = { src: rel, visibleMeshesCollisionMask: 3, ...collision }
   const pose = Object.fromEntries((['position', 'rotation', 'scale'] as const).filter((k) => object(request[k])).map((k) => [k, request[k]]))
   try {
     if (request.into !== undefined) {
       const id = entity(request.into)
-      await setComponent(id, 'GltfContainer', gltf, null, true)
-      for (const name of ['MeshRenderer', 'Material', 'MeshCollider']) if (state.snapshot[id]?.[name] !== undefined) uiDeleteComponent(id, name)
-      // a stand-in's scale was its size; the model has its own
-      await setComponent(id, 'Transform', { scale: { x: 1, y: 1, z: 1 }, ...pose }, null, true)
+      const previous = state.snapshot[id]?.GltfContainer
+      const replacingModel = object(previous) && typeof previous.src === 'string' && previous.src !== ''
+      const replacingPrimitive = !replacingModel && object(state.snapshot[id]?.MeshRenderer)
+      await setComponent(id, 'GltfContainer', replacingModel ? { src: rel, ...collision } : gltf, null, true)
+      if (replacingPrimitive) {
+        for (const name of ['MeshRenderer', 'Material', 'MeshCollider']) if (state.snapshot[id]?.[name] !== undefined) uiDeleteComponent(id, name)
+        // Empty model slots can compensate for a scaled parent; only primitive dimensions are normalized.
+        await setComponent(id, 'Transform', { scale: { x: 1, y: 1, z: 1 }, ...pose }, null, true)
+      } else if (Object.keys(pose).length > 0) {
+        await setComponent(id, 'Transform', pose, null, true)
+      }
       return { id, model: rel, components: state.snapshot[id] }
     }
     const created = await browserSceneRequest({

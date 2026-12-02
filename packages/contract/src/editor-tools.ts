@@ -193,8 +193,8 @@ export interface ModelPreview {
 
 export const MODEL_PREVIEW_OMITTED = 'Preview omitted. Use view to inspect this model in the scene.'
 
-export function modelPreviewLimit(): (value: unknown) => value is ModelPreview {
-  let images = 0, characters = 0
+export function modelPreviewLimit(used: { images: number; characters: number } = { images: 0, characters: 0 }): (value: unknown) => value is ModelPreview {
+  let { images, characters } = used
   return (value): value is ModelPreview => {
     if (!object(value) || value.mimeType !== 'image/jpeg' || typeof value.image !== 'string' || value.image.length === 0 ||
       typeof value.width !== 'number' || !Number.isInteger(value.width) || value.width <= 0 ||

@@ -14,6 +14,7 @@ import { createPrefabFrom } from '../actions/prefabs'
 import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
+import { worldTransformOf } from '@scene/world-pos'
 
 const { setValue, deleteValue, status } = vi.hoisted(() => {
   const status = new Map<string, string>()
@@ -186,6 +187,90 @@ describe('assistant scene requests', () => {
     await expect(browserSceneRequest({ type: 'buildModel', into: '512', code: 'root' }, new AbortController().signal)).rejects.toThrow('built')
   })
 
+  it('preserves a placed model\'s size, collision settings and attached trigger when refining its art', async () => {
+    const budget = await sceneBudget()
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    const snapshot = state.snapshot
+    const set = setValue.getMockImplementation()
+    state.snapshot = {
+      '5': { Transform: { position: { x: 0, y: 0, z: 0 } } },
+      '512': { Transform: { position: { x: 4, y: 1, z: 8 }, scale: { x: 2, y: 3, z: 4 } },
+        GltfContainer: { src: 'models/door-old.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 1 },
+        MeshCollider: { mesh: { box: {} } } },
+      '513': { Transform: { parent: 512, position: { x: 1, y: 1, z: 0 }, scale: { x: 0.5, y: 1, z: 0.5 } } }
+    }
+    onTestFinished(() => { state.snapshot = snapshot; setValue.mockImplementation(set!) })
+    const attached = worldTransformOf(state.snapshot, '513')
+    expect(attached).not.toBeNull()
+    setValue.mockImplementation(async (key: string, ...args: unknown[]) => {
+      const [id, component, json] = args
+      if (typeof id !== 'string' || typeof component !== 'string' || typeof json !== 'string') throw new Error('Invalid component write')
+      state.snapshot[id][component] = JSON.parse(json)
+      status.set(key, '✓ set')
+    })
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
+    await browserSceneRequest({ type: 'buildModel', into: '512', code: 'root' }, new AbortController().signal)
+    expect(state.snapshot['512'].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 1,
+      src: expect.stringMatching(/^models\/box-.*\.glb$/) })
+    expect(worldTransformOf(state.snapshot, '513')).toEqual(attached)
+    expect(state.snapshot['512'].MeshCollider).toEqual({ mesh: { box: {} } })
+  })
+
+  it('keeps an empty model slot aligned under a scaled gameplay collider when its first model arrives', async () => {
+    const budget = await sceneBudget()
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    const snapshot = state.snapshot
+    const set = setValue.getMockImplementation()
+    state.snapshot = {
+      '5': { Transform: {} },
+      '511': { Transform: { position: { x: 5, y: 3, z: 5 }, scale: { x: 8, y: 6, z: 8 } }, MeshCollider: { mesh: { box: {} } } },
+      '512': { Transform: { parent: 511, position: { x: 0, y: -0.5, z: 0 }, scale: { x: 0.125, y: 1 / 6, z: 0.125 } } },
+      '513': { Transform: { parent: 512, position: { x: 2, y: 6, z: 0 } } }
+    }
+    onTestFinished(() => { state.snapshot = snapshot; setValue.mockImplementation(set!) })
+    const slot = worldTransformOf(state.snapshot, '512')
+    const attached = worldTransformOf(state.snapshot, '513')
+    expect(slot?.scale).toEqual({ x: 1, y: 1, z: 1 })
+    expect(attached?.position).toEqual({ x: 7, y: 6, z: 5 })
+    setValue.mockImplementation(async (key: string, ...args: unknown[]) => {
+      const [id, component, json] = args
+      if (typeof id !== 'string' || typeof component !== 'string' || typeof json !== 'string') throw new Error('Invalid component write')
+      state.snapshot[id][component] = JSON.parse(json)
+      status.set(key, '✓ set')
+    })
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
+    await browserSceneRequest({ type: 'buildModel', into: '512', code: 'root', collisions: 'none' }, new AbortController().signal)
+    expect(worldTransformOf(state.snapshot, '512')).toEqual(slot)
+    expect(worldTransformOf(state.snapshot, '513')).toEqual(attached)
+    expect(state.snapshot['512'].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    expect(state.snapshot['511'].MeshCollider).toEqual({ mesh: { box: {} } })
+  })
+
+  it('refuses implicit rescaling of a primitive with attached gameplay entities before building or downloading', async () => {
+    const snapshot = state.snapshot
+    state.snapshot = {
+      '512': { Transform: { scale: { x: 2, y: 3, z: 4 } }, MeshRenderer: { mesh: { box: {} } } },
+      '513': { Transform: { parent: 512, position: { x: 1, y: 1, z: 0 } } }
+    }
+    onTestFinished(() => { state.snapshot = snapshot })
+    vi.mocked(buildCodeModel).mockClear()
+    vi.mocked(importCatalogFile).mockClear()
+    for (const type of ['buildModel', 'placeModel']) {
+      await expect(browserSceneRequest({ type, into: '512', id: 'Tree', code: 'root' }, new AbortController().signal))
+        .rejects.toThrow('separate empty visual entity')
+    }
+    expect(buildCodeModel).not.toHaveBeenCalled()
+    expect(importCatalogFile).not.toHaveBeenCalled()
+  })
+
   it('rebuilds the saved model script without resending its code', async () => {
     const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));'
     const signal = new AbortController().signal
@@ -198,9 +283,9 @@ describe('assistant scene requests', () => {
     }
   })
 
-  it('keeps the original source path when rebuilding a renamed entity', async () => {
-    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
-    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [] } as unknown as ReturnType<typeof inspectModel>)
+  it('keeps the source path and reports exported clips rather than worker claims when rebuilding', async () => {
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Phantom'], library: [], warnings: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: ['Rest'] } as unknown as ReturnType<typeof inspectModel>)
     vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
     onTestFinished(() => { vi.mocked(dataLayerSaveFileBytes).mockClear() })
     const script = 'models/src/oak-chair.js'
@@ -209,7 +294,7 @@ describe('assistant scene requests', () => {
       .mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
     vi.mocked(dataLayerSaveFileBytes).mockClear()
     const result = await browserSceneRequest({ type: 'buildModel', into: '512', name: 'Chair 1', script }, new AbortController().signal)
-    expect(result).toMatchObject({ id: '512', script })
+    expect(result).toMatchObject({ id: '512', script, clips: ['Rest'] })
     expect(vi.mocked(dataLayerSaveFileBytes).mock.calls.map(([path]) => path).filter((path) => path.startsWith('models/src/'))).toEqual([])
   })
 

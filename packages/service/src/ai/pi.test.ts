@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent'
@@ -299,5 +299,46 @@ it('drains builds submitted during the mobile follow-up and caps further writer 
     await agent.prompt(params)
     expect(props).toEqual(['Building Prop 1', 'Building Prop 2', 'Building Prop 3', 'Building Prop 4'])
     expect(requests).toHaveLength(0)
+  } finally { agent.dispose() }
+})
+
+it.each(['tool response', 'continuation'] as const)('delivers parallel-model previews to the coordinator through %s', async (delivery) => {
+  const faux = registerTestModel()
+  const image = (await readFile(new URL('./avatar-lineup.jpg', import.meta.url))).toString('base64')
+  const requests = [
+    fauxAssistantMessage(fauxToolCall('build_models', { style: 'Steel', models: [{ into: 'Press', brief: 'A working press', triangles: 1000 }] }), { stopReason: 'toolUse' }),
+    delivery === 'tool response' ? fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }) : fauxAssistantMessage('Built.'),
+    fauxAssistantMessage('Inspected the model.')
+  ]
+  const roles: string[] = []
+  let writers = 0
+  const response: FauxResponseFactory = context => {
+    if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
+      writers++
+      return fauxAssistantMessage('root.clear()')
+    }
+    for (const message of context.messages) {
+      if (Array.isArray(message.content) && message.content.some(part => part.type === 'image' && part.data === image)) roles.push(message.role)
+    }
+    const next = requests.shift()
+    if (!next) throw new Error('Unexpected coordinator call')
+    return next
+  }
+  faux.setResponses(Array.from({ length: 6 }, () => response))
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a press' }
+  const agent = await factory.create(params, async name => JSON.stringify(name === 'view'
+    ? { mimeType: 'image/jpeg', image: 'scene-frame' }
+    : { id: '512', script: 'models/src/press.js', stats: { triangles: 100, materials: 1 },
+        preview: { mimeType: 'image/jpeg', image, width: 1024, height: 655 } }), () => {})
+  try {
+    await agent.prompt(params)
+    expect(roles).toContain(delivery === 'tool response' ? 'toolResult' : 'user')
+    expect(requests).toHaveLength(0)
+    expect(writers).toBe(1)
+    const saved = (agent.snapshot() as FileEntry[]).flatMap(entry =>
+      entry.type === 'message' && (entry.message.role === 'user' || entry.message.role === 'toolResult') && Array.isArray(entry.message.content)
+        ? entry.message.content : [])
+    expect(saved.filter(part => part.type === 'image' && part.data === image)).toHaveLength(1)
   } finally { agent.dispose() }
 })

@@ -8,7 +8,7 @@ import { Type } from '@earendil-works/pi-ai'
 import { ASSET_KINDS, ASSISTANT_EFFORT, ASSISTANT_MODEL, object } from '../../../contract/src/assistant.ts'
 import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
-import { EDITOR_TOOL_DESCRIPTIONS, editorToolContent, isEditorTool } from '../../../contract/src/editor-tools.ts'
+import { EDITOR_TOOL_DESCRIPTIONS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import type { AccountPool } from './accounts.ts'
 import { ProviderLimited } from './types.ts'
 import type { AgentFactory } from './types.ts'
@@ -314,9 +314,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (LOOKS_AT_SCENE.has(name)) await builds.settled()
           const text = await call(name, args, signal)
           gate.saw(name, args)
-          const report = builds.takeReport()
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
-          return { content: report === null ? content : [...content, { type: 'text' as const, text: report }], details: {} }
+          const report = builds.takeReport(content)
+          return { content: report === null ? content : [...content, ...report.content], details: {} }
         }
       }))
       tools.push(builds.tool)
@@ -436,9 +436,11 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 const ended = session.messages.at(-1)
                 if (ended?.role !== 'assistant' || ended.stopReason !== 'stop') break
                 const followUps: string[] = []
+                const previews: Extract<EditorToolContent, { type: 'image' }>[] = []
                 const report = builds.takeReport()
                 if (report !== null) {
-                  followUps.push(report)
+                  followUps.push(report.content.filter(part => part.type === 'text').map(part => part.text).join('\n'))
+                  previews.push(...report.content.filter(part => part.type === 'image'))
                   buildRounds++
                   acceptingBuilds = buildRounds < MAX_BUILD_ROUNDS
                 }
@@ -448,7 +450,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   followUps.push(MOBILE_GATE_PROMPT)
                 }
                 if (followUps.length === 0) break
-                await session.prompt(followUps.join('\n\n'))
+                await session.prompt(followUps.join('\n\n'), { images: previews })
               }
             } finally {
               acceptingBuilds = false

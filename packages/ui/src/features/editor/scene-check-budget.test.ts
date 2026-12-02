@@ -23,7 +23,7 @@ describe('the parcel budget as a scene check', () => {
       id: 'scene-over-budget',
       level: 'warning',
       title: 'Too many materials (82 of 46)',
-      detail: expect.stringMatching(/^The scene has 82 materials; 4 parcels allow 46\. Over the 4-parcel soft limit.*Reuse one material per colour across models.*or add parcels\.$/)
+      detail: expect.stringMatching(/^The scene has 82 materials; 4 parcels allow 46\. Above the 4-parcel recommendation.*Reuse existing model files/)
     }])
   })
 
@@ -42,7 +42,7 @@ describe('the parcel budget as a scene check', () => {
 
 describe('the materials warning a build carries', () => {
   it('speaks when the build takes the scene over the limit or further over it', () => {
-    expect(materialsGrowthWarning(budget(4, { materials: 45 }), budget(4, { materials: 50 }))).toMatch(/^The scene now has 50 of its 46 materials\. Reuse one material/)
+    expect(materialsGrowthWarning(budget(4, { materials: 45 }), budget(4, { materials: 50 }))).toMatch(/^The scene now has 50 of its 46 materials\. Reuse existing model files/)
     expect(materialsGrowthWarning(budget(4, { materials: 50 }), budget(4, { materials: 52 }))).toMatch(/52 of its 46/)
   })
 
