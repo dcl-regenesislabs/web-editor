@@ -46,8 +46,8 @@ type CompactionPreparation = SessionBeforeCompactEvent['preparation']
 
 const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator through editor tools. Keep: the creator\'s requests, ' +
   'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
-  'the scene entity, component, prefab and asset names in use; and every build, playtest, ui_layout or mobile_check failure that is ' +
-  'not fixed yet, with its exact message.'
+  'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
+  'word for word; and every build, playtest, ui_layout or mobile_check failure that is not fixed yet, with its exact message.'
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
@@ -83,6 +83,25 @@ function editorCompactionInput(event: SessionBeforeCompactEvent): CompactionPrep
   }
 }
 
+// The art direction exists only as the style argument of a build_models call, and a summary rewords it.
+function artDirection(branch: SessionBeforeCompactEvent['branchEntries']): string | undefined {
+  let style: string | undefined
+  for (const entry of branch) {
+    if (entry.type !== 'message' || entry.message.role !== 'assistant') continue
+    for (const block of entry.message.content) {
+      if (block.type !== 'toolCall' || block.name !== 'build_models') continue
+      const given: unknown = block.arguments.style
+      if (typeof given === 'string' && given.trim() !== '') style = given
+    }
+  }
+  return style
+}
+
+function withArtDirection(compaction: CompactionResult, style: string | undefined): CompactionResult {
+  if (style === undefined) return compaction
+  return { ...compaction, summary: `${compaction.summary}\n\n<art-direction>\nThe style last given to build_models, word for word:\n${style}\n</art-direction>` }
+}
+
 function isCompactEvent(event: unknown): event is SessionBeforeCompactEvent {
   return object(event) && event.type === 'session_before_compact' && object(event.preparation) && Array.isArray(event.branchEntries) &&
     event.signal instanceof AbortSignal
@@ -98,7 +117,8 @@ function editorCompaction(summarize: (preparation: CompactionPreparation, signal
     handlers: new Map([['session_before_compact', [async (event: unknown) => {
       if (!isCompactEvent(event)) return undefined
       try {
-        return { compaction: await summarize(editorCompactionInput(event), event.signal) }
+        const compaction = await summarize(editorCompactionInput(event), event.signal)
+        return { compaction: withArtDirection(compaction, artDirection(event.branchEntries)) }
       } catch (error) {
         if (event.signal.aborted) return undefined
         logger?.info(`assistant compaction: editor summary failed, pi summarizes instead: ${error instanceof Error ? error.message : String(error)}`)
@@ -249,7 +269,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const playtestAction = {
         platform: Type.Optional(Type.Union([Type.Literal('desktop'), Type.Literal('mobile')])),
         keys: Type.Optional(Type.Array(Type.String(), { maxItems: 2 })),
-        durationMs: Type.Optional(Type.Number({ minimum: 0, maximum: 5000 })),
+        durationMs: Type.Optional(Type.Number({ minimum: 0 })),
         waitFor: Type.Optional(Type.String()),
         to: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
         entity: Type.Optional(Type.String()),
