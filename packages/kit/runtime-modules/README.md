@@ -85,12 +85,13 @@ Rules for modules in this folder:
 | `interactPrompt`, `interactHint` | one floating "[E] Verb" label over the nearest usable thing (the bare verb on phones), E/F press and hold dispatch, and the bottom-slot hint and notice; `interactHint` is `.tsx` |
 | `pure/interactPick` | nearest candidate within range, prompt text per device, and where a kind goes in a verb |
 
-`spawner.ts` reproduces `node_modules/@dcl/sdk-commands/dist/logic/runtime-script.js`
-so a clone's scripts start exactly the way a placed entity's do. That file is
-pinned per-commit and moves without notice, which is why
-`packages/kit/src/runtime-spawner.test.ts` reads the installed runner and asserts
-the expressions `spawner.ts` copies from it: when it fails, re-verify `spawner.ts`
-against the new runner before touching the assertions.
+`spawner.ts` reproduces `@dcl/sdk-commands/dist/logic/runtime-script.js` (the
+templates' pin, installed in the repo under `@dcl/sdk-auth`) so a clone's scripts
+start exactly the way a placed entity's do. That file is pinned per-commit and moves
+without notice, which is why `packages/kit/src/runtime-spawner.test.ts` asserts the
+expressions `spawner.ts` copies from it and pins the runner's version and sha256 in
+`packages/kit/runner-fingerprint.json`: when it fails, re-verify `spawner.ts` against
+the new runner before touching the assertions or the fingerprint.
 
 `engine.addSystem(fn, priority)` sorts **descending**, so priority `-100` runs
 LAST among update systems, not first. Neither `start()` nor `update()` ordering
