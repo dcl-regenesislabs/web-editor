@@ -5,7 +5,7 @@ import { object } from '@dcl-editor/contract'
 import { writeCustomComponent } from '@scene/inspector'
 import { state } from '@scene/state'
 import { cmd } from '../engine/cmd'
-import { keyHintIssues, layoutIssues, touchIssues, touchLayout, usedActions, visibleButtons, type Canvas, type Issue } from './mobile-rules'
+import { stateIssues, touchIssues, touchLayout, usedActions, visibleButtons, type Canvas, type Issue } from './mobile-rules'
 import { playtest, playtestPlatform } from './playtest'
 import { checkedNodes, unmeasurable, type SceneSdk } from './ui-measure'
 import { captureView } from './view'
@@ -58,19 +58,12 @@ interface StateResult { state: string; measured: number; unmeasured: number; vie
 async function measureState(name: string, controlsShown: boolean, signal: AbortSignal): Promise<{ result: StateResult; issues: Issue[]; snapshot: Snapshot }> {
   const snapshot = await cmd.crdtSnapshot()
   const canvas = canvasOf(snapshot)
-  const { nodes, parents, unnamed, skipped } = checkedNodes(snapshot)
+  const checked = checkedNodes(snapshot)
   const issues: Issue[] = canvas === null
     ? [{ rule: 'setup', state: name, detail: 'the engine reported no UiCanvasInformation' }]
-    : [...layoutIssues(name, canvas, nodes, controlsShown ? touchLayout(snapshot['0']?.TouchScreenControls) : null, parents), ...keyHintIssues(name, nodes)]
-  if (name.startsWith('modal') && !nodes.some((node) => node.elementId !== undefined && !node.elementId.startsWith('hud:'))) {
-    issues.push({ rule: 'M1', state: name, detail: 'nothing inside this dialog is measured: give its panel a uiTransform elementId, and make its render draw the dialog whenever it is called (open() decides when it shows)' })
-  }
-  if (skipped.length > 0) {
-    const what = skipped.slice(0, 6).map((node) => node.text !== undefined ? `"${node.text}"` : `entity ${node.entity} (${node.pointer?.join(', ')})`).join(', ')
-    issues.push({ rule: 'U1', state: name, detail: `${skipped.length} UI nodes with text or presses were not measured (no elementId, or the engine has not laid them out), so L3/L4 were not checked on them: ${what}${skipped.length > 6 ? ', …' : ''}. Give each a uiTransform elementId and check again` })
-  }
+    : stateIssues(name, canvas, checked, controlsShown ? touchLayout(snapshot['0']?.TouchScreenControls) : null)
   const view = await captureView({ entity: null, from: null, lookAt: null }, signal)
-  return { result: { state: name, measured: nodes.length, unmeasured: unnamed, view }, issues, snapshot }
+  return { result: { state: name, measured: checked.nodes.length, unmeasured: checked.unnamed, view }, issues, snapshot }
 }
 
 /** The project's files, for the input actions its code reads. */

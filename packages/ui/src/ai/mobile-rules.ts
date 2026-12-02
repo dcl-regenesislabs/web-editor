@@ -28,6 +28,9 @@ export interface Canvas {
 
 export interface Issue { rule: string; state: string; node?: string; detail: string }
 
+/** A node the engine did not measure that shows text or takes presses. */
+export interface Unmeasured { entity: number; text?: string; pointer?: string[] }
+
 // The explorer's own controls on a 1600x720 phone (runtime-modules/pure/phoneControls.ts, which the HUD layout places
 // itself by), scaled to other canvases: bevy-explorer draws none (its /mobile_ui only reshapes the canvas).
 // A `touch` zone only clashes with what takes presses: the chat opens over its column on a tap, and the HUD's left
@@ -323,6 +326,21 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
   return issues
 }
 
+/** Every rule on one screen state, with what the engine could not measure: an unmeasured node is unchecked, not passed. */
+export function stateIssues(state: string, canvas: Canvas, checked: { nodes: MeasuredNode[]; parents: ReadonlyMap<number, number>; skipped: Unmeasured[] },
+  controls: TouchLayout | null): Issue[] {
+  const { nodes, skipped } = checked
+  const issues = [...layoutIssues(state, canvas, nodes, controls, checked.parents), ...keyHintIssues(state, nodes)]
+  if (state.startsWith('modal') && !nodes.some((node) => node.elementId !== undefined && !node.elementId.startsWith('hud:'))) {
+    issues.push({ rule: 'M1', state, detail: 'nothing inside this dialog is measured: give its panel a uiTransform elementId, and make its render draw the dialog whenever it is called (open() decides when it shows)' })
+  }
+  if (skipped.length > 0) {
+    const what = skipped.slice(0, 6).map((node) => node.text !== undefined ? `"${node.text}"` : `entity ${node.entity} (${node.pointer?.join(', ')})`).join(', ')
+    issues.push({ rule: 'U1', state, detail: `${skipped.length} UI nodes with text or presses were not measured (no elementId, or the engine has not laid them out), so L3/L4 were not checked on them: ${what}${skipped.length > 6 ? ', …' : ''}. Give each a uiTransform elementId and check again` })
+  }
+  return issues
+}
+
 /** W1: during play no window covers the screen; a window shows only while it is open. */
 export function windowIssues(state: string, canvas: Canvas, nodes: MeasuredNode[]): Issue[] {
   const issues: Issue[] = []
@@ -417,8 +435,11 @@ export function touchLayout(touch: unknown): TouchLayout {
 /** C1/C2: every visible button does something, and every action the code reads has a way in on a phone. */
 export function touchIssues(used: string[], visible: string[]): Issue[] {
   const issues: Issue[] = []
-  // jumping is movement, which the code never names; taps on world objects work with no pointer button
-  const unused = visible.filter((name) => !used.includes(name) && name !== 'IA_JUMP' && name !== 'IA_POINTER')
+  // The layout hides every button nothing declared, so once one is hidden the visible ones were all declared, by the
+  // scene's code (which names them) or by a prefab through a runtime module (which reads them itself, where `used`
+  // does not look). Jumping is movement, which the code never names; taps on world objects need no pointer button.
+  const declared = TOUCH_BUTTONS.some((name) => !visible.includes(name))
+  const unused = declared ? [] : visible.filter((name) => !used.includes(name) && name !== 'IA_JUMP' && name !== 'IA_POINTER')
   if (unused.length > 0) {
     issues.push({ rule: 'C2', state: 'hud', detail: `the phone shows buttons the scene never reads: ${unused.join(', ')}. Declare the ones it uses with declareTouchButtons from './runtime/hudLayout'` })
   }
