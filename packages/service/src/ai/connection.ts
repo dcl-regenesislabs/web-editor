@@ -11,8 +11,8 @@ import type { WalletUsage } from './usage.ts'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
 import type { SessionOperations } from './operations.ts'
 import type { StepRecord, WalletSessionLog } from './session-log.ts'
-import { ProviderLimited } from './types.ts'
-import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep } from './types.ts'
+import { ProviderLimited, ToolRefused } from './types.ts'
+import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep, TurnLimit } from './types.ts'
 import type { WalletImages } from './thumbnail.ts'
 
 export const MAX_TURN_RESULT_CHARS = 2_000_000
@@ -20,6 +20,18 @@ export const MAX_TURN_RESULT_CHARS = 2_000_000
 export const TURN_PICTURE_CHARS = 3_000
 // above the largest picture the editor sends; what a picture has beyond it counts in full, so the limit still bounds the data held
 export const TURN_PICTURE_PLAIN_CHARS = 200_000
+const TURN_LIMIT_MS = 60 * 60_000
+// how long before its time limit a turn stops taking tool calls, so the assistant still has time to write its reply
+const TURN_CLOSING_MS = 5 * 60_000
+// messages asking for tools a closing turn's assistant may still send once told to stop, each refused, before the turn is paused instead
+const CLOSING_REFUSALS = 3
+const CLOSING_REASON: Record<TurnLimit, string> = {
+  reading: 'this turn has read as much as one turn can hold', time: 'this turn is at its time limit'
+}
+// ran: the call that reached the reading limit did its work in the editor, only its result is withheld
+const closingNote = (limit: TurnLimit, ran: boolean): string =>
+  `${ran ? 'This call ran, but its result is withheld' : 'This call did not run'}: ${CLOSING_REASON[limit]}. ` +
+  'Call no more tools: none will run. Write your closing reply to the creator now: what is built, what you checked, and what is untested or unfinished.'
 const MAX_LABEL_CHARS = 80
 // the model sees the stopped turn's finished calls; this says why the rest never ran
 const STOPPED_NOTE = '[The creator stopped your previous reply before it finished. What it already changed in the project stays.]'
@@ -79,6 +91,17 @@ type StopCause = Exclude<AssistantTurnOutcome, 'completed'>
 interface ActiveTurn {
   id: string
   controller: AbortController
+  /** Aborted when the turn reaches `limit`: it takes no more tool calls and ends with the reply the assistant writes. */
+  closing: AbortController
+  limit?: TurnLimit
+  /** The assistant's latest message that asked for a tool, as its agent numbers them. */
+  message: number
+  /** The first message to have a tool answered with the closing instruction: the assistant wrote it before it knew. */
+  told?: number
+  /** The messages after `told` that asked for tools. */
+  refused: Set<number>
+  /** The assistant wrote to the creator after the last tool it asked for. */
+  replied: boolean
   chars: number
   resumable: boolean
   steps: number
@@ -167,12 +190,42 @@ export function createConnection(options: {
     stopping = agent?.abort().catch(() => send({ kind: 'failure', message: 'Unable to stop the assistant.' }))
   }
 
+  // paused and resumable: how a limit ends a turn that does not close with a reply
+  function pause(turn: ActiveTurn, limit: TurnLimit): void {
+    if (active !== turn) return
+    if (limit === 'time') abort('The turn reached its 60-minute limit.', true, 'timed_out')
+    else abort('The turn read as much as one turn can hold.', true, 'failed')
+  }
+
+  function close(turn: ActiveTurn, limit: TurnLimit): void {
+    if (turn.limit !== undefined || turn.controller.signal.aborted) return
+    turn.limit = limit
+    options.logger.info(`assistant closing turn=${turn.id} limit=${limit} ms=${Date.now() - turn.startedAt} steps=${turn.steps}`)
+    turn.closing.abort()
+  }
+
+  // message: which of the assistant's messages asks for the tool; none for a model writer's call, which tells the assistant nothing.
+  // Refusals count by message, from the one after the assistant was told, so a model that goes on asking cannot loop.
+  function admit(turn: ActiveTurn, tool: string, message?: number): void {
+    if (turn.limit === undefined) return
+    if (message !== undefined) {
+      turn.told ??= message
+      if (message > turn.told) turn.refused.add(message)
+    }
+    options.logger.info(`assistant refused turn=${turn.id} tool=${tool} limit=${turn.limit} refused=${turn.refused.size}`)
+    if (turn.refused.size > CLOSING_REFUSALS) pause(turn, turn.limit)
+    throw new ToolRefused(closingNote(turn.limit, false))
+  }
+
   function call(tool: BrowserToolName, { label: said, ...args }: Record<string, unknown>, signal?: AbortSignal, { writerOnly = false }: BrowserCallOptions = {}): Promise<string> {
     const turn = active
+    const message = writerOnly ? undefined : turn?.message
+    if (turn !== null && !writerOnly) turn.replied = false
     const label = typeof said === 'string' && said.trim() !== '' ? said.trim().slice(0, MAX_LABEL_CHARS) : undefined
     // The browser serializes edits; queued calls must not spend their timeout waiting for earlier ones.
     return browserCalls.run(isCatalogSearch(tool, args), () => {
       if (turn === null || active !== turn || turn.controller.signal.aborted || signal?.aborted) throw new Error('Turn cancelled')
+      admit(turn, tool, message)
       const live = turn
       const controller = turn.controller
       const callId = crypto.randomUUID()
@@ -250,7 +303,8 @@ export function createConnection(options: {
   async function prompt(turnId: string, projectId: string, params: AiSendParams, ref: MemoryRef | null): Promise<void> {
     const startedAt = Date.now()
     const turn: ActiveTurn = {
-      id: turnId, controller: new AbortController(), chars: 0, resumable: false, discarded: false, steps: 0, lastStepAt: startedAt, startedAt,
+      id: turnId, controller: new AbortController(), closing: new AbortController(), message: 0, refused: new Set(), replied: false,
+      chars: 0, resumable: false, discarded: false, steps: 0, lastStepAt: startedAt, startedAt,
       tools: { toolCalls: 0, failedToolCalls: 0, builds: 0, failedBuilds: 0 }, stepLog: []
     }
     active = turn
@@ -258,7 +312,10 @@ export function createConnection(options: {
     let turnAgent: AssistantAgent | null = null
     let ok = false
     let tracked: string | undefined
-    const timer = setTimeout(() => abort('The turn reached its 60-minute limit.', true, 'timed_out'), options.turnTimeoutMs ?? 60 * 60_000)
+    const limit = options.turnTimeoutMs ?? TURN_LIMIT_MS
+    // a limit shorter than twice that time closes halfway
+    const closer = setTimeout(() => close(turn, 'time'), limit - Math.min(TURN_CLOSING_MS, limit / 2))
+    const timer = setTimeout(() => pause(turn, 'time'), limit)
     try {
       if (options.usage !== undefined && await options.usage.exhausted()) {
         options.operations?.rejected('allowance')
@@ -287,6 +344,7 @@ export function createConnection(options: {
           if (active === null || active.controller.signal.aborted) return
           // the agent outlives the turn that created it: the turn timed is the running one
           active.firstTextMs ??= Date.now() - active.startedAt
+          active.replied = true
           send({ kind: 'event', event: { kind: 'text', turnId: active.id, text } })
         }, restore ?? undefined, options.images, compacted)
         if (closed || turn.controller.signal.aborted) {
@@ -301,7 +359,15 @@ export function createConnection(options: {
       turn.controller.signal.throwIfAborted()
       const note = stoppedBefore
       stoppedBefore = false
-      await agent.prompt(note ? { ...params, text: `${STOPPED_NOTE}\n\n${params.text}` } : params)
+      await agent.prompt(note ? { ...params, text: `${STOPPED_NOTE}\n\n${params.text}` } : params,
+        { signal: turn.closing.signal, admit: (tool, message) => {
+          turn.message = message
+          // text written before asking for a tool is not the reply, also when the tool never reaches call()
+          turn.replied = false
+          admit(turn, tool, message)
+        } })
+      // a closing turn is complete with the assistant's reply; one that ends without it leaves the creator the pause
+      if (turn.limit !== undefined && !turn.replied) pause(turn, turn.limit)
       ok = !turn.controller.signal.aborted
     } catch (error) {
       if (!turn.controller.signal.aborted) {
@@ -310,6 +376,9 @@ export function createConnection(options: {
           turn.resumable = true
           const after = error.until === null ? 'an operator adds a Claude account' : new Date(error.until).toUTCString()
           send({ kind: 'event', event: { kind: 'error', turnId, message: `The assistant's Claude accounts have all reached their usage limit. Try again after ${after}.`, resumable: true } })
+        } else if (started && turn.limit !== undefined) {
+          // only the reply failed: paused, so the conversation stays for Continue
+          pause(turn, turn.limit)
         } else if (started) send({ kind: 'event', event: { kind: 'error', turnId, message: 'The assistant could not finish. Check the service connection and provider sign-in, then retry.' } })
         else {
           options.operations?.rejected('unavailable')
@@ -317,6 +386,7 @@ export function createConnection(options: {
         }
       }
     } finally {
+      clearTimeout(closer)
       clearTimeout(timer)
       const cause = turn.cause ?? (closed ? 'disconnected' : undefined)
       turn.controller.abort()
@@ -339,13 +409,15 @@ export function createConnection(options: {
         const sessions = options.sessions
         const record = {
           turnId, projectId, conversation, startedAt: new Date(startedAt).toISOString(), endedAt: new Date().toISOString(),
-          ms: Date.now() - startedAt, outcome, model: turnAgent?.model ?? params.model, prompt: params.text,
+          ms: Date.now() - startedAt, outcome, ...turn.limit === undefined ? {} : { limit: turn.limit },
+          model: turnAgent?.model ?? params.model, prompt: params.text,
           ...turn.firstTextMs === undefined ? {} : { firstTextMs: turn.firstTextMs }, steps: turn.stepLog, ...turn.tools, usage: spent
         }
         void sessions.record(record, snapshot).catch(() => { options.logger.error('Assistant session log write failed') })
       }
       // a slow turn shows where it went: no prompt or scene content, only shape and timing
-      options.logger.info(`assistant turn=${turnId} ms=${Date.now() - startedAt} ok=${ok} steps=${turn.steps}`)
+      options.logger.info(`assistant turn=${turnId} ms=${Date.now() - startedAt} ok=${ok} steps=${turn.steps}` +
+        (turn.limit === undefined ? '' : ` limit=${turn.limit}`))
       if (tracked !== undefined) {
         options.operations?.turnFinished(tracked, { outcome, ...turn.tools, usage: spent })
       }
@@ -383,8 +455,9 @@ export function createConnection(options: {
         active.chars += counted
         tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && message.ok, message.text)
         if (active.chars > MAX_TURN_RESULT_CHARS) {
-          request.finish(false, 'The tool results for this turn are too large.', counted)
-          abort('The turn read as much as one turn can hold.', true, 'failed')
+          request.finish(false, closingNote('reading', true), counted)
+          if (!request.writerOnly) active.told ??= active.message
+          close(active, 'reading')
           return
         }
         request.finish(message.ok, message.text, counted)

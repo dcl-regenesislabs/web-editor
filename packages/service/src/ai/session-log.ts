@@ -4,7 +4,7 @@
 import { appendFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
-import type { TurnUsage } from './types.ts'
+import type { TurnLimit, TurnUsage } from './types.ts'
 
 const WALLET = /^0x[a-f0-9]{40}$/
 export const CONVERSATION_ID = /^[a-f0-9]{32}$/
@@ -44,6 +44,8 @@ export interface TurnRecord {
   /** When the creator received the first text of the reply, from the turn's start; absent when none was sent. */
   firstTextMs?: number
   outcome: AssistantTurnOutcome
+  /** The limit the turn reached. With outcome `completed`, it closed with the assistant's reply. */
+  limit?: TurnLimit
   model?: string
   prompt: string
   steps: StepRecord[]

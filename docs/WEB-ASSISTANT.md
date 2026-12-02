@@ -295,8 +295,13 @@ couldn't open is never written over. Save and deletion failures are logged under
 without conversation content or keys. Stop, New chat, project changes, account changes and
 disconnects cancel outstanding requests. Project transitions drain any in-flight
 browser action before opening another scene. Completed edits remain saved; an
-interrupted request is never replayed automatically. When a turn reaches its time or
-tool-result limit, the service keeps the conversation and the chat shows it as paused;
+interrupted request is never replayed automatically. A turn that reaches its tool-result
+limit, or comes within 5 minutes of its time limit, closes: calls already in the browser finish,
+later tools are refused, model writers stop, no review follow-up restarts the assistant, and the
+turn completes with its reply on what is built, checked and unfinished. A closing turn is cut
+instead when its assistant, already told by a refusal or the withheld result, sends a fourth message
+that asks for tools, when it ends without a reply or the reply fails, or when it runs to the time limit:
+the service keeps the conversation and the chat shows it as paused;
 Continue sends a short continue prompt to that same conversation. If the connection
 closed meanwhile, Continue starts the original request over and says so.
 
@@ -322,7 +327,8 @@ Fixed limits: 32 connections per service, 3 per wallet, 10 turns and 10 connecti
 tickets per minute per wallet; 60 minutes per turn; 15 minutes per browser build, edit or write,
 and 60 seconds per file read or listing. A turn reads at most 2,000,000 characters of tool results:
 text at its length, a picture as 3,000 plus what it has over 200,000, and of what the editor answers a
-model writer only its preview picture or its failure.
+model writer only its preview picture or its failure. The result that passes that limit is withheld
+and the turn closes with the assistant's reply.
 Browser calls are dispatched one at a time, so queued
 work does not spend another action's timeout. Idle connections expire after 15 minutes; active
 turns remain connected. These limits live in one process. Prompts allow four images of at most 2 MiB each.

@@ -2,10 +2,27 @@ import type { AiEvent, AiProviderInfo, AiSendParams } from '../../../contract/sr
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import type { WalletImages } from './thumbnail.ts'
 
+/** The limit a turn reached: what it may read of tool results, or how long it may run. */
+export type TurnLimit = 'reading' | 'time'
+
+/** A turn that reaches a limit closes: no more tools run, and it ends with the reply the assistant writes next. */
+export interface TurnClose {
+  /** Aborted when the turn starts closing. From then nothing may send the assistant back to work. */
+  signal: AbortSignal
+  /**
+   * Called for each tool the assistant asks for, with the number of its message that asks. Throws ToolRefused once the
+   * turn is closing, and stops the turn when the assistant, told so, goes on sending messages that ask for tools.
+   */
+  admit(tool: string, message: number): void
+}
+
+/** Answers a tool that did not run because its turn is closing. */
+export class ToolRefused extends Error {}
+
 export interface AssistantAgent {
   /** The model id the agent was created with. */
   readonly model?: string
-  prompt(params: AiSendParams): Promise<void>
+  prompt(params: AiSendParams, close?: TurnClose): Promise<void>
   abort(): Promise<void>
   dispose(): void
   /** Model calls since the last take, including compaction. */

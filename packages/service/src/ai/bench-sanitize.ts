@@ -4,12 +4,14 @@
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
 import { DEFAULT_SCORED, scoredIn, type CountOptions } from './bench-counts.ts'
 import type { StepRecord, TurnRecord } from './session-log.ts'
+import type { TurnLimit } from './types.ts'
 
 type Json = Record<string, unknown>
 
 const record = (value: unknown): value is Json => value !== null && typeof value === 'object' && !Array.isArray(value)
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : []
 const OUTCOMES: readonly AssistantTurnOutcome[] = ['completed', 'failed', 'cancelled', 'disconnected', 'timed_out']
+const LIMITS: readonly TurnLimit[] = ['reading', 'time']
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/
 const HEX = /^(0x)?[0-9a-f]{16,}$/i
 const name = (value: unknown): string | undefined => typeof value === 'string' && NAME.test(value) && !HEX.test(value) ? value : undefined
@@ -68,6 +70,7 @@ export function sanitizeTurns(turns: TurnRecord[]): TurnRecord[] {
     startedAt: time(turn.startedAt) ?? '', endedAt: time(turn.endedAt) ?? '', ms: numeric(turn.ms) ?? 0,
     ...(numeric(turn.firstTextMs) === undefined ? {} : { firstTextMs: turn.firstTextMs }),
     outcome: OUTCOMES.find((outcome) => outcome === turn.outcome) ?? 'failed',
+    ...(LIMITS.some((limit) => limit === turn.limit) ? { limit: turn.limit } : {}),
     prompt: '',
     steps: list(turn.steps).filter(record).map((step): StepRecord => ({
       n: numeric(step.n) ?? 0, tool: name(step.tool) ?? 'tool', thinkMs: numeric(step.thinkMs) ?? 0, toolMs: numeric(step.toolMs) ?? 0,

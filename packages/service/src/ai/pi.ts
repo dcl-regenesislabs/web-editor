@@ -10,8 +10,8 @@ import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import { EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import type { AccountPool } from './accounts.ts'
-import { ProviderLimited } from './types.ts'
-import type { AgentFactory } from './types.ts'
+import { ProviderLimited, ToolRefused } from './types.ts'
+import type { AgentFactory, TurnClose } from './types.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
@@ -345,13 +345,20 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const observedCall: typeof call = async (name, args, signal, options) => {
         if (name === 'scene_request') review.models(modelTargets(args.request))
         let text = ''
+        let refused = false
         try {
           text = await call(name, args, signal, options)
           return text
+        } catch (error) {
+          // unlike a call that failed, one a closing turn refused never reached the editor: it changed nothing to review
+          refused = error instanceof ToolRefused
+          throw error
         } finally {
-          gate.saw(name, args, text)
-          review.saw(name, args, text)
-          if (name === 'playtest' && review.status().active) logger?.info(`assistant checkpoint ${JSON.stringify(review.status())}`)
+          if (!refused) {
+            gate.saw(name, args, text)
+            review.saw(name, args, text)
+            if (name === 'playtest' && review.status().active) logger?.info(`assistant checkpoint ${JSON.stringify(review.status())}`)
+          }
         }
       }
       let current: AgentSession | undefined
@@ -402,6 +409,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
       })
       tools.push(thumbnailTool(call, images ?? createWalletImages(undefined, undefined, 0)))
+      let turn: TurnClose | undefined
+      // numbers the assistant's messages: a closing turn counts those that ask for tools, however many each asks for
+      let asking = 0
+      // asked first, so a closing turn's tool neither waits for the model builds nor runs where it never reaches the browser
+      const admitted: ToolDefinition[] = tools.map((tool) => ({ ...tool, execute: async (id, args, signal, onUpdate, context) => {
+        turn?.admit(tool.name, asking)
+        return tool.execute(id, args, signal, onUpdate, context)
+      } }))
       const sessionManager = SessionManager.inMemory(undefined, undefined, restore as FileEntry[] | undefined)
       // pi compacts once the context passes the window minus the reserve, also between the tool calls of one prompt
       // (prepareNextTurn). Rare and large, so the prompt cache is rebuilt once per compaction, not on every call.
@@ -429,7 +444,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const { session } = await createAgentSession({
         modelRuntime: runtime, model,
         resourceLoader: resources(skillLibrary, [editorCompaction(summarize, logger)], claude ? accounts : undefined),
-        sessionManager, settingsManager, tools: tools.map((tool) => tool.name), customTools: tools
+        sessionManager, settingsManager, tools: tools.map((tool) => tool.name), customTools: admitted
       })
       current = session
       if (session.getActiveToolNames().some((name) => !tools.some((tool) => tool.name === name))) {
@@ -468,6 +483,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           queueMicrotask(() => session.abortRetry())
         }
         if (event.type === 'message_end' && event.message.role === 'assistant') {
+          asking++
           calls++
           if (event.message.usage.totalTokens === 0) unreported++
           responseModel = event.message.responseModel ?? event.message.model
@@ -482,8 +498,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
       })
       return {
-        async prompt(next: AiSendParams) {
+        async prompt(next: AiSendParams, close?: TurnClose) {
           blocked()
+          turn = close
           emittedText = false
           separator = false
           gate.reset()
@@ -494,8 +511,15 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             return { type: 'image' as const, mimeType: match[1], data: match[2] }
           })
           retryCancelled = false
+          // a closing turn refuses the writers' calls: what they still write could not be placed
+          const stopBuilds = () => builds.abort()
+          const unverified = () => {
+            const unfinished = [...review.missing(), ...review.presentationPending() ? ['assembled-game visual review after the latest changes'] : []]
+            if (unfinished.length > 0) emit({ text: `\n\nThis game remains a prototype. Still unverified: ${unfinished.join('; ')}.` })
+          }
           const run = async () => {
             acceptingBuilds = true
+            close?.signal.addEventListener('abort', stopBuilds, { once: true })
             try {
               await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
               let buildRounds = 0
@@ -506,6 +530,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 await builds.settled()
                 const ended = session.messages.at(-1)
                 if (ended?.role !== 'assistant' || ended.stopReason !== 'stop') break
+                // a turn at its limit ends with this reply: nothing sends the assistant back to work
+                if (close?.signal.aborted === true) {
+                  // the line on what is unverified adds to a reply; alone it would pass for one
+                  if (ended.content.some(part => part.type === 'text' && part.text.trim() !== '')) unverified()
+                  break
+                }
                 const followUps: string[] = []
                 const previews: Extract<EditorToolContent, { type: 'image' }>[] = []
                 const report = builds.takeReport()
@@ -533,13 +563,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   previews.push(...presentation.images)
                 }
                 if (followUps.length === 0) {
-                  const unfinished = [...missing, ...review.presentationPending() ? ['assembled-game visual review after the latest changes'] : []]
-                  if (unfinished.length > 0) emit({ text: `\n\nThis game remains a prototype. Still unverified: ${unfinished.join('; ')}.` })
+                  unverified()
                   break
                 }
                 await session.prompt(followUps.join('\n\n'), { images: previews })
               }
             } finally {
+              close?.signal.removeEventListener('abort', stopBuilds)
               acceptingBuilds = false
               await builds.settled()
               builds.takeReport()

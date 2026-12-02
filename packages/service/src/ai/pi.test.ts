@@ -3,12 +3,15 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { FileEntry } from '@earendil-works/pi-coding-agent'
-import { createAssistantMessageEventStream, fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai'
-import type { FauxResponseFactory, Provider } from '@earendil-works/pi-ai'
+import { createAssistantMessageEventStream, fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from '@earendil-works/pi-ai'
+import type { FauxResponseFactory, FauxResponseStep, Provider } from '@earendil-works/pi-ai'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import { createAccountPool } from './accounts.ts'
+import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { createPiFactory } from './pi.ts'
-import { ProviderLimited } from './types.ts'
+import type { TurnRecord } from './session-log.ts'
+import { ProviderLimited, ToolRefused } from './types.ts'
 import type { AssistantAgent, CompactionStep } from './types.ts'
 
 const directories: string[] = []
@@ -575,4 +578,182 @@ it('requires fresh review after a tool throws with possibly applied edits', asyn
     expect(answer).toContain('This game remains a prototype')
     expect(answer).toContain('a successful build after the latest edits')
   } finally { agent.dispose() }
+})
+
+const PLAYED_GAME = [
+  ['read_skill', { path: 'game-feel/SKILL.md' }],
+  ['write_file', { path: 'src/scripts/Game.ts', content: 'export {}', revision: null }],
+  ['build', {}], ['playtest', { action: 'steps', steps: [{ action: 'input', keys: ['E'] }, { action: 'waitFor', path: 'won', equals: true }] }],
+  ['view', { target: 'mobile' }], ['mobile_check', {}]
+] as const
+type Asked = readonly [string, Parameters<typeof fauxToolCall>[1]]
+const asks = (steps: readonly Asked[]) => steps.map(([name, args]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' }))
+
+/** A turn that reaches its limit while `at` is in the browser, or queued behind it when `refused`; the assistant then replies. */
+async function closingTurn(steps: readonly Asked[], at: string, refused = false) {
+  const faux = registerTestModel()
+  faux.setResponses([...asks(steps), fauxAssistantMessage('Closing reply.')])
+  const closing = new AbortController()
+  const picture = { image: 'fixture', mimeType: 'image/jpeg' }
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a game.' }
+  let answer = ''
+  const agent = await factory.create(params, async tool => {
+    if (tool === at) {
+      closing.abort()
+      if (refused) throw new ToolRefused('This call did not run.')
+    }
+    if (tool === 'playtest') return JSON.stringify({ ok: true, playing: true, platform: 'desktop', view: picture,
+      steps: [{ action: 'input', ok: true }, { action: 'waitFor', path: 'won', ok: true }] })
+    if (tool === 'view') return JSON.stringify({ ...picture, framed: 'mobile preview' })
+    return tool === 'mobile_check' ? '{"passed":true}' : '{"ok":true}'
+  }, event => { answer += event.text })
+  try {
+    await agent.prompt(params, { signal: closing.signal, admit: () => {} })
+    return { answer, modelCalls: faux.state.callCount }
+  } finally { agent.dispose() }
+}
+
+it.each([
+  { follow: 'missing review evidence', steps: PLAYED_GAME.slice(0, 3), at: 'build',
+    answer: expect.stringMatching(/^Closing reply\.\n\nThis game remains a prototype\. Still unverified: .*the actual mobile runtime view/) },
+  { follow: 'phone check', steps: [['write_file', { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }]] as const, at: 'write_file',
+    answer: 'Closing reply.' },
+  { follow: 'visual review', steps: PLAYED_GAME, at: 'mobile_check',
+    answer: 'Closing reply.\n\nThis game remains a prototype. Still unverified: assembled-game visual review after the latest changes.' }
+])('lets the reply of a turn at its limit stand instead of asking the assistant for the $follow', async ({ steps, at, answer }) => {
+  expect(await closingTurn(steps, at)).toEqual({ answer, modelCalls: steps.length + 1 })
+})
+
+it('does not take an edit a closing turn refused for a change that still needs a build', async () => {
+  const edit = ['edit_file', { path: 'src/scripts/Game.ts', old: 'export {}', new: 'export const changed = true' }] as const
+  const { answer } = await closingTurn([...PLAYED_GAME, edit], 'edit_file', true)
+  expect(answer).toBe('Closing reply.\n\nThis game remains a prototype. Still unverified: assembled-game visual review after the latest changes.')
+})
+
+it('stops the model writers when the turn reaches its limit, so the reply does not wait for work that cannot be placed', async () => {
+  const faux = registerTestModel()
+  const requests = asks([
+    ['build_models', { style: 'Steel', models: [{ into: 'Press', brief: 'A working press', triangles: 1000 }] }],
+    ['write_file', { path: 'src/game.ts', content: 'export {}', revision: null }]
+  ])
+  let started = () => {}
+  const writing = new Promise<void>((resolve) => { started = resolve })
+  faux.setResponses(Array.from({ length: 4 }, (): FauxResponseFactory => (context, options) => {
+    if (!context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
+      return requests.shift() ?? fauxAssistantMessage('Closing reply.')
+    }
+    started()
+    return new Promise((_resolve, reject) => { options?.signal?.addEventListener('abort', () => reject(new Error('Writer stopped'))) })
+  }))
+  const closing = new AbortController()
+  const sent: string[] = []
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a press' }
+  const agent = await factory.create(params, async tool => {
+    sent.push(tool)
+    await writing
+    closing.abort()
+    return '{}'
+  }, () => {})
+  try {
+    await agent.prompt(params, { signal: closing.signal, admit: () => {} })
+    expect(sent).toEqual(['write_file'])
+  } finally { agent.dispose() }
+}, 4000)
+
+const HUD = ['write_file', { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }] as const
+const EDIT = fauxToolCall('edit_file', { path: 'src/scripts/hud.tsx', old: 'left', new: 'right' })
+const PAUSED = { kind: 'error', turnId: 'one', message: 'The turn read as much as one turn can hold.', resumable: true }
+const DONE = { kind: 'done', turnId: 'one', ok: true }
+
+/** One turn of the real agent on a real connection. The browser answers every call at once; a phone check's answer passes the turn's reading limit. */
+async function liveTurn(responses: FauxResponseStep[], turnTimeoutMs?: number) {
+  const faux = registerTestModel()
+  faux.setResponses(responses)
+  const events: AssistantServerMessage[] = []
+  const record = vi.fn(async (_turn: TurnRecord) => {})
+  const connection = createConnection({
+    factory: await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token'), sessions: { record },
+    logger: { error: vi.fn(), info: vi.fn() }, allowTurn: () => true, turnTimeoutMs,
+    send: (event) => {
+      events.push(event)
+      if (event.kind !== 'call') return
+      const text = event.tool !== 'mobile_check' ? '{}'
+        : JSON.stringify({ passed: true, states: Array.from({ length: Math.ceil(2_000_000 / TURN_PICTURE_CHARS) }, () => ({ view: { mimeType: 'image/jpeg', image: 'A' } })) })
+      queueMicrotask(() => connection.receive({ kind: 'result', turnId: event.turnId, callId: event.callId, ok: true, text }))
+    }
+  })
+  connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'scene', params: { provider: 'claude', model: 'test', text: 'Add a HUD' } })
+  return async () => {
+    try {
+      await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ event: expect.objectContaining({ kind: 'done' }) })))
+      return {
+        sent: events.flatMap(event => event.kind === 'call' ? [event.tool] : []),
+        reply: events.flatMap(event => event.kind === 'event' && event.event.kind === 'text' ? [event.event.text] : []).join(''),
+        ended: events.flatMap(event => event.kind === 'event' && (event.event.kind === 'done' || event.event.kind === 'error') ? [event.event] : []),
+        modelCalls: faux.state.callCount, turn: record.mock.calls[0]?.[0]
+      }
+    } finally { await connection.close() }
+  }
+}
+
+it('ends a turn that read past its limit with the assistant\'s reply, refusing the tools it still asks for', async () => {
+  let told = ''
+  const ended = await liveTurn([
+    ...asks([HUD, ['mobile_check', {}], ['read_skill', { path: 'game-feel/SKILL.md' }]]),
+    context => {
+      told = JSON.stringify(context.messages.filter(message => message.role === 'toolResult').slice(-2).map(message => message.content))
+      return fauxAssistantMessage('Built the HUD. Its phone layout is unchecked.')
+    }
+  ])
+  expect(await ended()).toMatchObject({ sent: ['write_file', 'mobile_check'], ended: [DONE], modelCalls: 4, turn: { outcome: 'completed', limit: 'reading' } })
+  expect(told).toMatch(/Call no more tools.*did not run.*Call no more tools/)
+})
+
+it.each([
+  { more: 3, ends: 'still ends with its reply', ended: [DONE], reply: 'Built the HUD.' },
+  // paused by the fourth message, not when the limit was reached
+  { more: 4, ends: 'is paused', ended: [PAUSED, { ...DONE, ok: false }], reply: '' }
+])('counts against a closing turn each message that asks for tools after the assistant was told to stop: after $more it $ends', async ({ more, ended, reply }) => {
+  const turn = await liveTurn([
+    ...asks([['mobile_check', {}]]),
+    fauxAssistantMessage(Array.from({ length: 5 }, () => EDIT), { stopReason: 'toolUse' }),
+    ...asks(Array.from({ length: more - 1 }, () => ['read_skill', { path: 'game-feel/SKILL.md' }] as const)),
+    fauxAssistantMessage('Built the HUD.')
+  ])
+  expect(await turn()).toMatchObject({ sent: ['mobile_check'], ended, reply, modelCalls: 5 })
+})
+
+it('does not count against a turn that began closing at its time limit the tools the assistant asked for before it was told', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    let thinking = () => {}
+    const thought = new Promise<void>((resolve) => { thinking = resolve })
+    let decide = () => {}
+    const turn = await liveTurn([
+      () => new Promise((resolve) => {
+        decide = () => resolve(fauxAssistantMessage(Array.from({ length: 5 }, () => EDIT), { stopReason: 'toolUse' }))
+        thinking()
+      }),
+      ...asks(Array.from({ length: 3 }, () => HUD)),
+      fauxAssistantMessage('Built the HUD.')
+    ], 20 * 60_000)
+    await thought
+    await vi.advanceTimersByTimeAsync(15 * 60_000 + 1000)
+    decide()
+    expect(await turn()).toMatchObject({ sent: [], ended: [DONE], reply: 'Built the HUD.', turn: { outcome: 'completed', limit: 'time' } })
+  } finally { vi.useRealTimers() }
+})
+
+it.each([
+  { wrote: 'only a remark before a tool that was refused', reply: 'Now the UI fixes.', responses: [
+    ...asks([['mobile_check', {}]]), fauxAssistantMessage([fauxText('Now the UI fixes.'), EDIT], { stopReason: 'toolUse' }), fauxAssistantMessage([])
+  ] },
+  { wrote: 'nothing, though the service has a line to add on what is unverified', reply: '', responses: [
+    ...asks([...PLAYED_GAME.slice(0, 3), ['mobile_check', {}]]), fauxAssistantMessage([])
+  ] }
+])('pauses a closing turn whose assistant wrote $wrote', async ({ responses, reply }) => {
+  const turn = await liveTurn(responses)
+  expect(await turn()).toMatchObject({ reply, ended: [PAUSED, { ...DONE, ok: false }] })
 })
