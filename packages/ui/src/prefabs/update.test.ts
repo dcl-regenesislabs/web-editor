@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   written: new Map<string, unknown>(),
   hashed: [] as string[],
   regenerated: 0,
+  vendored: 0,
   state: { snapshot: {} as Record<string, Record<string, unknown>> },
   componentWrites: [] as Array<{ id: string; name: string; json: string }>
 }))
@@ -40,6 +41,10 @@ vi.mock('../script/parser', () => ({
   mergeLayout: (fresh: unknown) => fresh
 }))
 vi.mock('./generate', () => ({
+  ensureScriptRuntime: async () => {
+    h.vendored++
+    return {}
+  },
   regenerateSpawnables: async () => {
     h.regenerated++
     return {}
@@ -79,6 +84,7 @@ beforeEach(() => {
   h.written.clear()
   h.hashed = []
   h.regenerated = 0
+  h.vendored = 0
   h.state.snapshot = {}
   h.componentWrites = []
   h.data = { ...master(), version: '0.1.0', spawnable: { max: 4, instancing: 'perPlayer' } }
@@ -124,6 +130,15 @@ describe('updating a project copy of a built-in', () => {
     await updatePrefabCopy(ID, { force: true })
     expect(h.written.has(`${FOLDER}/data.json`)).toBe(false)
     expect(h.regenerated).toBe(0)
+  })
+
+  // Announcer 1.4.0 imports a runtime module 1.3.0 did not, with the same params: no layout
+  // changes, so nothing else would vendor it and the scene would stop building.
+  it('vendors the runtime modules the new version imports, even when no layout changes', async () => {
+    h.data = { ...master(), version: '0.1.0' }
+    await updatePrefabCopy(ID, { force: true })
+    expect(h.componentWrites).toEqual([])
+    expect(h.vendored).toBe(1)
   })
 })
 
