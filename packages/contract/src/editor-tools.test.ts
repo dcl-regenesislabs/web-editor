@@ -18,7 +18,7 @@ describe('editorToolDeadlineMs', () => {
     expect(short).toBe(2000 + 8000 + 8000 + 30_000)
     expect(long).toBe(120_000 + 60_000 + 2 * 8000 + 8000 + 45_000 + 30_000)
     // a value out of range counts as its maximum, not as unbounded
-    expect(editorToolDeadlineMs('playtest', { action: 'wait', durationMs: 1e9 })).toBe(5000 + 16_000 + 30_000)
+    expect(editorToolDeadlineMs('playtest', { action: 'wait', durationMs: 1e9 })).toBe(60_000 + 16_000 + 30_000)
     expect(editorToolDeadlineMs('build', {})).toBe(240_000)
     expect(editorToolDeadlineMs('write_file', {})).toBeUndefined()
   })
