@@ -2,6 +2,7 @@
 // (experimental) on every UI entity with an elementId, so the measurement is the scene's own CRDT:
 // nodes without an elementId are counted, not measured.
 import { object } from '@dcl-editor/contract'
+import type { MeasuredNode, Rect } from './mobile-rules'
 
 export type Components = Record<string, unknown>
 
@@ -69,6 +70,31 @@ export function measuredNodes(snapshot: Record<string, Components>): { nodes: Re
   }
   nodes.sort((a, b) => Number(a.order) - Number(b.order))
   return { nodes, unnamed, skipped }
+}
+
+/** The measured nodes as the layout rules read them, with every UI entity's parent, measured or not: the way from a
+ * button up to its window passes through rows the engine did not measure. */
+export function checkedNodes(snapshot: Record<string, Components>): { nodes: MeasuredNode[]; parents: Map<number, number>; unnamed: number; skipped: UnmeasuredNode[] } {
+  const measured = measuredNodes(snapshot)
+  const nodes = measured.nodes.flatMap((raw): MeasuredNode[] => {
+    const rect = raw.rect
+    if (!Array.isArray(rect) || rect.length !== 4 || !rect.every((n) => typeof n === 'number')) return []
+    return [{
+      entity: Number(raw.entity), parent: typeof raw.parent === 'number' ? raw.parent : undefined,
+      elementId: typeof raw.elementId === 'string' ? raw.elementId : undefined,
+      order: typeof raw.order === 'number' ? raw.order : undefined, rect: rect as Rect,
+      text: typeof raw.text === 'string' ? raw.text : undefined,
+      fontSize: typeof raw.fontSize === 'number' ? raw.fontSize : undefined,
+      clipped: raw.clipped === true,
+      pointer: Array.isArray(raw.pointer) ? raw.pointer.filter((p): p is string => typeof p === 'string') : undefined
+    }]
+  })
+  const parents = new Map<number, number>()
+  for (const [entity, components] of Object.entries(snapshot)) {
+    const transform = components.UiTransform
+    if (object(transform) && typeof transform.parent === 'number') parents.set(Number(entity), transform.parent)
+  }
+  return { nodes, parents, unnamed: measured.unnamed, skipped: measured.skipped }
 }
 
 /** What the scene's installed SDK carries, when the editor can tell (desktop probes the scene's node_modules). */

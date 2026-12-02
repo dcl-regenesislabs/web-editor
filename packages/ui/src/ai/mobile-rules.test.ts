@@ -3,6 +3,7 @@ import {
   ALL_CONTROLS, actionButtons, edgeIssues, keyHintIssues, layoutIssues, touchIssues, touchLayout, unionArea, usedActions, visibleButtons, windowIssues,
   type Canvas, type MeasuredNode, type TouchLayout
 } from './mobile-rules'
+import { checkedNodes } from './ui-measure'
 
 const PHONE: Canvas = { width: 1600, height: 720, interactable: { left: 436, top: 32, right: 108, bottom: 45 } }
 const rules = (nodes: MeasuredNode[], controls: TouchLayout | null = ALL_CONTROLS) => layoutIssues('hud', PHONE, nodes, controls).map((issue) => issue.rule)
@@ -108,6 +109,47 @@ describe('windows', () => {
       { entity: 11, parent: 10, elementId: 'shop-choice-0', rect: [448, 124, 512, 96], pointer: ['pointer_events'] },
       { entity: 12, parent: 10, elementId: 'shop-title', rect: [448, 44, 900, 80], text: 'Shop', fontSize: 32 }
     ], null)).toEqual([])
+  })
+})
+
+describe("the kit's window", () => {
+  // UiWindow with a close button and two actions (runtime-modules/uiWindow.tsx) as the engine reports it open on a
+  // phone: only nodes with an elementId are measured, so the header row, the body, the actions row and each action's
+  // wrapper arrive with no layout
+  const laid = (x: number, y: number, width: number, height: number, drawOrder: number) => ({ rect: { x, y, width, height }, drawOrder, visible: true })
+  const button = (parent: number, elementId: string, feedback: unknown) => ({ UiTransform: { parent, elementId, pointerFilter: 1 }, PointerEvents: { pointerEvents: [] }, UiLayoutFeedback: feedback })
+  const label = (parent: number, value: string) => ({ UiTransform: { parent }, UiText: { value, fontSize: 24 } })
+  const kitWindow = (secondAction = laid(972, 563, 504, 96, 8)) => ({
+    '0': {},
+    '598': { UiTransform: { parent: 0 } },
+    '599': { UiTransform: { parent: 598, elementId: 'hud:modal:0', pointerFilter: 1 }, UiLayoutFeedback: laid(0, 0, 1600, 720, 1) },
+    '600': { UiTransform: { parent: 599 } },
+    '601': { UiTransform: { parent: 600, elementId: 'welcome', pointerFilter: 1 }, UiLayoutFeedback: laid(436, 32, 1056, 643, 2) },
+    '602': { UiTransform: { parent: 601 } },
+    '603': { UiTransform: { parent: 602, elementId: 'welcome-title' }, UiText: { value: 'Welcome', fontSize: 32 }, UiLayoutFeedback: laid(452, 48, 944, 80, 3) },
+    '604': button(602, 'welcome-close', laid(1396, 48, 80, 80, 4)),
+    '605': label(604, 'X'),
+    '606': { UiTransform: { parent: 601 } },
+    '607': label(606, 'Serve soup before the clock runs out.'),
+    '608': { UiTransform: { parent: 606 } },
+    '609': { UiTransform: { parent: 608 } },
+    '610': button(609, 'welcome-action-0', laid(452, 563, 504, 96, 6)),
+    '611': label(610, 'How to play'),
+    '612': { UiTransform: { parent: 608 } },
+    '613': button(612, 'welcome-action-1', secondAction),
+    '614': label(613, 'Start')
+  })
+  const issues = (snapshot: Record<string, Record<string, unknown>>) => {
+    const { nodes, parents } = checkedNodes(snapshot)
+    return [...layoutIssues('modal 0', PHONE, nodes, null, parents), ...keyHintIssues('modal 0', nodes)].map((issue) => `${issue.rule} ${issue.node}: ${issue.detail}`)
+  }
+
+  it('passes the layout rules: its close and action buttons are inside the panel, not over it', () => {
+    expect(issues(kitWindow())).toEqual([])
+  })
+
+  it('still flags two of its buttons that overlap each other', () => {
+    expect(issues(kitWindow(laid(900, 563, 576, 96, 8)))).toEqual(['L5 welcome-action-0: covered by welcome-action-1, which also takes presses'])
   })
 })
 

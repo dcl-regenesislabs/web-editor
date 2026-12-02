@@ -5,9 +5,9 @@ import { object } from '@dcl-editor/contract'
 import { writeCustomComponent } from '@scene/inspector'
 import { state } from '@scene/state'
 import { cmd } from '../engine/cmd'
-import { keyHintIssues, layoutIssues, touchIssues, touchLayout, usedActions, visibleButtons, type Canvas, type Issue, type MeasuredNode, type Rect } from './mobile-rules'
+import { keyHintIssues, layoutIssues, touchIssues, touchLayout, usedActions, visibleButtons, type Canvas, type Issue } from './mobile-rules'
 import { playtest, playtestPlatform } from './playtest'
-import { measuredNodes, unmeasurable, type SceneSdk, type UnmeasuredNode } from './ui-measure'
+import { checkedNodes, unmeasurable, type SceneSdk } from './ui-measure'
 import { captureView } from './view'
 
 type Snapshot = Record<string, Record<string, unknown>>
@@ -43,24 +43,6 @@ function modalCount(snapshot: Snapshot): number | null {
   return null
 }
 
-function nodesOf(snapshot: Snapshot): { nodes: MeasuredNode[]; unnamed: number; skipped: UnmeasuredNode[] } {
-  const measured = measuredNodes(snapshot)
-  const nodes = measured.nodes.flatMap((raw): MeasuredNode[] => {
-    const rect = raw.rect
-    if (!Array.isArray(rect) || rect.length !== 4 || !rect.every((n) => typeof n === 'number')) return []
-    return [{
-      entity: Number(raw.entity), parent: typeof raw.parent === 'number' ? raw.parent : undefined,
-      elementId: typeof raw.elementId === 'string' ? raw.elementId : undefined,
-      order: typeof raw.order === 'number' ? raw.order : undefined, rect: rect as Rect,
-      text: typeof raw.text === 'string' ? raw.text : undefined,
-      fontSize: typeof raw.fontSize === 'number' ? raw.fontSize : undefined,
-      clipped: raw.clipped === true,
-      pointer: Array.isArray(raw.pointer) ? raw.pointer.filter((p): p is string => typeof p === 'string') : undefined
-    }]
-  })
-  return { nodes, unnamed: measured.unnamed, skipped: measured.skipped }
-}
-
 async function untilUi(signal: AbortSignal): Promise<Snapshot> {
   const until = Date.now() + UI_READY_MS
   for (;;) {
@@ -76,10 +58,10 @@ interface StateResult { state: string; measured: number; unmeasured: number; vie
 async function measureState(name: string, controlsShown: boolean, signal: AbortSignal): Promise<{ result: StateResult; issues: Issue[]; snapshot: Snapshot }> {
   const snapshot = await cmd.crdtSnapshot()
   const canvas = canvasOf(snapshot)
-  const { nodes, unnamed, skipped } = nodesOf(snapshot)
+  const { nodes, parents, unnamed, skipped } = checkedNodes(snapshot)
   const issues: Issue[] = canvas === null
     ? [{ rule: 'setup', state: name, detail: 'the engine reported no UiCanvasInformation' }]
-    : [...layoutIssues(name, canvas, nodes, controlsShown ? touchLayout(snapshot['0']?.TouchScreenControls) : null), ...keyHintIssues(name, nodes)]
+    : [...layoutIssues(name, canvas, nodes, controlsShown ? touchLayout(snapshot['0']?.TouchScreenControls) : null, parents), ...keyHintIssues(name, nodes)]
   if (name.startsWith('modal') && !nodes.some((node) => node.elementId !== undefined && !node.elementId.startsWith('hud:'))) {
     issues.push({ rule: 'M1', state: name, detail: 'nothing inside this dialog is measured: give its panel a uiTransform elementId, and make its render draw the dialog whenever it is called (open() decides when it shows)' })
   }
