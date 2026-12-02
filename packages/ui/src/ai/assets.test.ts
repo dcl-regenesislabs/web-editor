@@ -18,7 +18,7 @@ function setup() {
     if (expected !== null || files.has(path)) throw new Error('File changed.')
     files.set(path, bytes)
   })
-  const run = createAssetRequests({ files: () => files })
+  const run = createAssetRequests({ files: () => files, write })
   return { files, write, run: (request: Record<string, unknown>, signal = new AbortController().signal) => run(request, signal) }
 }
 

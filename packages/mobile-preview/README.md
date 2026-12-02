@@ -59,3 +59,11 @@ To validate, open **Preview → As a phone**, confirm grass and touch controls,
 minimize/restore, then move it to a tab. Capture both views. Drag an entity in the
 editor, confirm the mobile scene reloads, then undo. Minimize/restore should retain
 the instance URL; closing should remove its iframe and workers.
+
+The editor can also send bounded touch gestures through the same scoped bridge. Touches
+use canvas-relative coordinates, at most two fingers and a five-second hold. Optional
+movement supports joystick holds and camera drags. The adapter emits TouchEvents into
+the runtime canvas; it does not invoke scene actions or change game state directly.
+Cancellation, hiding, scene reload and close release the synthetic contacts. The runtime
+returns the input interval so the assistant can distinguish active captures from later
+images. A successful dispatch is not proof of a game outcome.

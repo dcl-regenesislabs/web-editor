@@ -1,0 +1,21 @@
+{
+  "tool": "scene_request",
+  "args": {
+    "request": {
+      "type": "batch",
+      "requests": [
+        {
+          "type": "createEntity", "name": "Platform",
+          "components": {
+            "Transform": {"position":{"x":4,"y":0.5,"z":4},"rotation":{"x":0,"y":0.7071068,"z":0,"w":0.7071068},"scale":{"x":2,"y":1,"z":2}},
+            "MeshRenderer": {"mesh":{"box":{}}},
+            "Material": {"material":{"pbr":{"albedoColor":{"r":0.08,"g":0.4,"b":0.85,"a":1},"metallic":0,"roughness":0.8}}}
+          }
+        },
+        {"type":"placePrefab","slug":"wooden-chair","name":"Attached Chair","parent":"Platform","position":{"x":0.5,"y":0.5,"z":0},"scale":{"x":0.5,"y":1,"z":0.5}},
+        {"type":"placePrefab","slug":"trigger-zone","name":"Attached Trigger","parent":"Platform","position":{"x":0.5,"y":1,"z":0},"scale":{"x":0.5,"y":1,"z":0.5}},
+        {"type":"inspect","match":"Attached"}
+      ]
+    }
+  }
+}

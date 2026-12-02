@@ -33,6 +33,19 @@ function setup() {
 }
 
 describe('mobile preview lifecycle', () => {
+  it.each(['minimize', 'close', 'rebuild'] as const)('cancels a held touch on %s before another preview can take over', async action => {
+    const { preview, open, identity } = setup()
+    await open()
+    const instance = identity()
+    channel.receive({ type: 'ready', ...instance })
+    const pending = expect(preview.touch({ touches: [{ x: 0.8, y: 0.8 }], durationMs: 5000 }, new AbortController().signal)).rejects.toThrow()
+    if (action === 'minimize') await open('minimized')
+    else if (action === 'close') preview.close()
+    else await preview.built('scene')
+    await pending
+    expect(channel.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'touch-cancel', ...instance }))
+    preview.dispose()
+  })
   it('embeds by default and reuses the active instance', async () => {
     const { preview, open } = setup()
     await expect(open()).resolves.toEqual({ ok: true })

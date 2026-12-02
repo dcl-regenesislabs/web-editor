@@ -49,9 +49,9 @@ const catalog = writePrefabCatalog(path.join(repo, 'packages/desktop/prefabs'), 
 integrity[catalog.file] = catalog.integrity
 
 // the shared materials buildModel and the sounds addSound write into a project, fetched only when used
-for (const [folder, source, ext] of [['materials', 'packages/ui/src/three/materials', '.jpg'], ['sounds', 'packages/ui/src/sounds', '.mp3']]) {
+for (const [folder, source, extensions] of [['materials', 'packages/ui/src/three/materials', ['.jpg', '.png']], ['sounds', 'packages/ui/src/sounds', ['.mp3']]]) {
   fs.mkdirSync(path.join(dist, folder), { recursive: true })
-  for (const file of fs.readdirSync(path.join(repo, source)).filter((f) => f.endsWith(ext))) {
+  for (const file of fs.readdirSync(path.join(repo, source)).filter((f) => extensions.some((ext) => f.endsWith(ext)))) {
     const rel = `${folder}/${file}`
     fs.copyFileSync(path.join(repo, source, file), path.join(dist, rel))
     integrity[rel] = sri(fs.readFileSync(path.join(dist, rel)))

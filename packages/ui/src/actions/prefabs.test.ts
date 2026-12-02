@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { uiAddSpawnerFor, uiCreatePrefabFromSelection, uiDeletePrefab, uiPlaceLibraryPrefab, uiPlacePrefab, uiRenamePrefab } from './prefabs'
+import { instantiatePrefab } from '../prefabs/instantiate'
 
 // One gesture, one action: Create prefab captures and, for "When spawned",
 // removes what it captured — in that order. The order is the whole test:
@@ -80,6 +81,7 @@ const {
 
 vi.mock('@scene/state', () => ({
   state,
+  isUiEntity: () => false,
   topLevelSelected: () => roots.ids,
   componentKey: (id: string, name: string) => `${id}:${name}`,
   setComponentExpanded: (key: string, expanded: boolean) => {
@@ -104,10 +106,10 @@ vi.mock('../analytics', () => ({ trackCreator }))
 vi.mock('../assets', () => ({ dropPosition: async () => ({ x: 0, y: 0, z: 0 }), uniqueEntityName: (n: string) => n }))
 const instantiated = vi.hoisted(() => ({ warnings: [] as string[], error: null as Error | null }))
 vi.mock('../prefabs/instantiate', () => ({
-  instantiatePrefab: async () => {
+  instantiatePrefab: vi.fn(async () => {
     if (instantiated.error !== null) throw instantiated.error
     return { rootId: '600', data: { id: 'sp1', name: 'Spawner' }, warnings: instantiated.warnings, permissionsAdded: [], hasScripts: true }
-  }
+  })
 }))
 vi.mock('../prefabs/update', () => ({ updatePrefabCopy: async () => ({ updated: false }) }))
 vi.mock('../prefabs/sdk-gate', () => ({ blockedBySdk: async () => false }))
@@ -420,6 +422,22 @@ describe('prefab placement analytics', () => {
 
 // The assistant reads the placement's result, not the status bar.
 describe('what a placement tells its caller', () => {
+  it('places a prefab in its parent frame and defaults to that origin without a ground lift', async () => {
+    state.snapshot['700'] = { Transform: { position: { x: 8, y: 2, z: 8 }, scale: { x: 2, y: 2, z: 2 }, parent: 0 } }
+    const instantiate = vi.mocked(instantiatePrefab)
+    instantiate.mockImplementationOnce(async (_folder, position) => {
+      state.snapshot['600'] = { Transform: { position, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 1, y: 1, z: 1 }, parent: 0 } }
+      return { rootId: '600', data: created.data, warnings: [], permissionsAdded: [], hasScripts: false }
+    })
+    await uiPlacePrefab('custom/trigger_zone', 'assistant', { parent: 700, scale: { x: 2, y: 1, z: 3 } })
+    expect(state.snapshot['600'].Transform).toEqual({ position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 2, y: 1, z: 3 }, parent: 700 })
+    instantiate.mockClear()
+    const invalid = { parent: 98765, problems: [] as string[] }
+    expect(await uiPlacePrefab('custom/trigger_zone', 'assistant', invalid)).toBeNull()
+    expect(instantiate).not.toHaveBeenCalled()
+    expect(invalid.problems).toEqual(['The prefab parent is no longer an editable scene entity.'])
+  })
+
   it('passes on the components that could not be written', async () => {
     instantiated.warnings = ['2 components could not be written: unknown variant `$case`']
     const placement = { problems: [] as string[] }

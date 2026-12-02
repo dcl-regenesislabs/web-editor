@@ -1,3 +1,4 @@
+import { readOptionalProjectFile } from '../engine/read-project-file'
 // The editor tools as the desktop assistant reaches them: the editor's MCP server in the main
 // process forwards each call here. The web assistant runs the same modules through its browser
 // tools (packages/web/src/ai/tools.ts), with the browser project as the files.
@@ -14,26 +15,19 @@ import { setLibraryBytes } from './library-bytes'
 import { browserSceneRequest } from './scene'
 import { materialFile } from '../three/materials'
 import { soundFile } from '../sounds'
+import { avatarAnimations, animationPath } from '../avatar-animations'
 import { leavePhone, playtest, stopPlay } from './playtest'
 import { uiLayout } from './ui-layout'
 import type { SceneSdk } from './ui-measure'
 import { launchParam } from '../boot/launch-params'
 import { captureView, viewRequest } from './view'
 
-async function readDisk(path: string): Promise<Uint8Array | undefined> {
-  try {
-    return await dataLayerReadFileBytes(path)
-  } catch {
-    return undefined
-  }
-}
-
 // The project on disk, through the scene's data layer: a write lands like a save and starts a rebuild.
 const disk: ProjectFiles = {
   paths: () => dataLayerListFiles(),
-  read: readDisk,
+  read: readOptionalProjectFile,
   write: async (path, bytes, expected) => {
-    if (!sameBytes(await readDisk(path), expected)) throw new Error('This file changed since you read it: read it again.')
+    if (!sameBytes(await readOptionalProjectFile(path), expected)) throw new Error('This file changed since you read it: read it again.')
     await dataLayerSaveFileBytes(path, bytes)
   },
   written: refreshWrittenScript
@@ -43,7 +37,7 @@ const fileTools = createFileTools(disk)
 
 async function diskSources(): Promise<ReadonlyMap<string, Uint8Array>> {
   const paths = (await dataLayerListFiles()).filter((path) => /\.tsx?$/.test(path))
-  const read = await Promise.all(paths.map(async (path) => [path, await readDisk(path)] as const))
+  const read = await Promise.all(paths.map(async (path) => [path, await readOptionalProjectFile(path)] as const))
   return new Map(read.filter((entry): entry is readonly [string, Uint8Array] => entry[1] !== undefined))
 }
 
@@ -83,8 +77,10 @@ async function desktopBuild(signal: AbortSignal): Promise<unknown> {
 
 // The files asset_request reads, from disk for this call: prefab data and guides, and the model asked about.
 async function assetFiles(args: Record<string, unknown>): Promise<Map<string, Uint8Array>> {
+  const animation = avatarAnimations.find(entry => entry.ref === args.ref)
+  const animationFile = animation === undefined ? null : animationPath(animation)
   const wanted = (await dataLayerListFiles()).filter((path) =>
-    /^custom\/[^/]+\/(data\.json|ai\.md)$/.test(path) || path === args.path)
+    /^custom\/[^/]+\/(data\.json|ai\.md)$/.test(path) || path === args.path || path === animationFile)
   return new Map(await Promise.all(wanted.map(async (path) => [path, await dataLayerReadFileBytes(path)] as const)))
 }
 
@@ -109,7 +105,10 @@ export async function runEditorTool(name: EditorToolName, args: Record<string, u
   // scene.json (parcels, permissions, the thumbnail) is the web host's to edit; here it answers so
   if (name === 'scene_request') return JSON.stringify(await browserSceneRequest(sceneRequest(args.request), signal))
   const files = await assetFiles(args)
-  return JSON.stringify(await createAssetRequests({ files: () => files })(args, signal))
+  return JSON.stringify(await createAssetRequests({ files: () => files, write: async (path, bytes, expected, signal) => {
+    signal.throwIfAborted()
+    await disk.write(path, bytes, expected, signal)
+  } })(args, signal))
 }
 
 function library(bytes: Uint8Array | undefined): Uint8Array<ArrayBuffer> {

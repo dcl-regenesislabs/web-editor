@@ -9,17 +9,20 @@ function object(value: unknown): value is Record<string, unknown> {
 
 export const EDITOR_TOOLS = ['list_files', 'search_files', 'read_file', 'edit_file', 'write_file', 'scene_request', 'asset_request', 'build', 'view', 'playtest', 'ui_layout', 'mobile_check'] as const
 export type EditorToolName = (typeof EDITOR_TOOLS)[number]
+export const PLAYTEST_KEYS = ['W', 'A', 'S', 'D', 'Space', 'Shift', 'E', 'F', '1', '2', '3', '4'] as const
+export const PLAYTEST_CHECKS = ['success', 'rejection', 'restart', 'completion'] as const
 
 export function isEditorTool(name: string): name is EditorToolName {
   return (EDITOR_TOOLS as readonly string[]).includes(name)
 }
 
 const point = { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] }
+const touchPoint = { type: 'object', properties: { x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 } }, required: ['x', 'y'] }
 
 // one playtest action's arguments, sent alone or as one of steps
 const playtestAction = {
   platform: { type: 'string', enum: ['desktop', 'mobile'] },
-  keys: { type: 'array', items: { type: 'string' }, maxItems: 2 },
+  keys: { type: 'array', items: { type: 'string', enum: PLAYTEST_KEYS }, minItems: 1, maxItems: 4 },
   durationMs: { type: 'number', minimum: 0 },
   waitFor: { type: 'string' },
   to: point,
@@ -63,7 +66,7 @@ export const EDITOR_TOOL_SCHEMAS: Record<EditorToolName, Record<string, unknown>
   asset_request: {
     type: 'object',
     properties: {
-      action: { type: 'string', enum: ['inspect_model', 'search_prefabs', 'import_prefab'] },
+      action: { type: 'string', enum: ['inspect_model', 'search_prefabs', 'import_prefab', 'search_animations', 'import_animation'] },
       query: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, path: { type: 'string' }, ref: { type: 'string' }
     },
     required: ['action']
@@ -73,14 +76,16 @@ export const EDITOR_TOOL_SCHEMAS: Record<EditorToolName, Record<string, unknown>
     type: 'object',
     properties: {
       target: { type: 'string', enum: ['editor', 'mobile'] },
-      openIfClosed: { type: 'boolean', description: 'Open the mobile preview if closed. Use only when the creator asks to see or check mobile UI.' },
+      openIfClosed: { type: 'boolean', description: 'Open the mobile preview if closed for requested mobile inspection or required game-runtime validation.' },
       entity: { type: 'string' }, from: point, lookAt: point
     }
   },
   playtest: {
     type: 'object',
     properties: {
-      action: { type: 'string', enum: ['start', 'stop', 'status', 'input', 'wait', 'walk', 'click', 'steps'] },
+      action: { type: 'string', enum: ['start', 'stop', 'status', 'input', 'wait', 'walk', 'click', 'steps', 'touch'] },
+      touches: { type: 'array', minItems: 1, maxItems: 2, items: { ...touchPoint, properties: { ...touchPoint.properties, moveTo: touchPoint } } },
+      check: { type: 'string', enum: PLAYTEST_CHECKS, description: 'For a declared game plan, identify which check these steps exercise. Assert its before state, perform player input/click/walk, then assert its outcome. Long checks may span bounded steps calls with the same check name on the same running playtest; inProgress retains observed evidence. completion proves the full requested objective, beyond the first-loop success.' },
       ...playtestAction,
       steps: {
         type: 'array', maxItems: 20,
@@ -110,10 +115,10 @@ export const EDITOR_TOOL_DESCRIPTIONS: Record<EditorToolName, string> = {
   read_file: 'Read a project file and its revision. Missing files have a null revision. Whole by default; for a long file read lines offset..offset+limit (1-based), or only the lines matching query, each numbered.',
   edit_file: 'Change part of an existing source file: replace the exact text old (unique in the file, or every one with all) with new. Needs no revision; fails when old is not there exactly once.',
   write_file: 'Create a source file (revision null), or replace one you read whole, only if its revision still matches.',
-  asset_request: 'Search the prefab library, import a returned ref into the project without placing it, or inspect a local model for dimensions, pivot, animation names, colliders and dependencies. Search results have nextOffset.',
+  asset_request: 'Search prefabs or avatar animations, import an exact returned ref without placing an entity, or inspect a local model for dimensions, pivot, animation names, colliders and dependencies. search_animations searches a fixed Creator Hub clip catalog; import_animation verifies the bytes and returns a local _emote.glb path for triggerSceneEmote. Existing different files are never overwritten. Build after import and inspect actual motion in both runtimes. Search results have nextOffset.',
   scene_request: 'Inspect or change the live scene using the editor actions documented in the system prompt.',
   build: 'Compile and run the project once. Return compiler diagnostics and runtime errors (on the web, also the mobile preview status); does not publish it.',
-  playtest: 'Check the running game with the real player controller and UI: a quick run after a build, or reproducing what the creator reports. start reloads the client scene at spawn and plays, as on desktop or, with platform mobile, as on a 1600×720 phone (the scene is told it runs on mobile, gets the mobile interactable area, and the viewport becomes phone-shaped) until stop; stop restores edit mode on desktop and discards client runtime changes. The multiplayer server can retain progress across reloads: click the game restart button and verify its initial HUD before a fresh attempt. status reports player world position, HUD text and runtime errors, and in a scene that uses the game module, game: game.state as this client holds it (round, now and the server life apart; long values cut and marked), changed (the state paths that moved, with before and after: since the action for input, wait, walk and click, since the previous result for status; paths that differ in one key, such as the x of every mover, are one entry like movers.*.x with paths, how many moved, and example, the one that moved most; at most 12 entries, the rest counted) and requests (the last few game.request calls from this client, each with its reply or refused reason; new marks those made during the action). To claim a mechanic works, show it in changed or in a reply, not in HUD text or position alone: an action whose changed is empty and whose request was refused or never sent did nothing. input holds the interaction keys E/F for durationMs (at most 5000), and with waitFor first waits (up to 15 s) for HUD text containing it, for presses inside a short window; wait advances time by durationMs (at most 60000; a longer hold or wait is cut to its limit with a note; to wait for something to happen use waitFor); walk uses the controller towards to in world metres, on the ground only. walk with entity instead of to walks straight at that entity (a name from the outline) and succeeds within `within` m of it (default 1.5), reporting distance. click presses at x/y fractions of the viewport: a scene UI button, or a 3D object under that point (an NPC, a lever) found in a view picture first. With path (a game.state path such as movers or movers.3), game adds read: that value with far more of it than state shows, or exists false. Does not grant progress. Use view during play to see the HUD and route. steps runs up to 20 of these actions in one call, in order, within 180 s, and stops at the first that fails (ok false, failedStep, error; the rest skipped); start may be the first step and stop the last. Each step reports ok, ms, and the changed and requests since the step before it (the game is read after every step unless it has observe false); input and click report hudChangedAfterMs, the first HUD change after the press (null when none came within 1 s). The result adds game, changed since before the first step with every request of the run and its reply or refused reason, then position, HUD and errors, and a picture with view true. A step waitFor waits up to timeoutMs (default 10000, at most 60000) for game.state at path to equals a value, to change (changes true) or to exist (exists true or false), or for hud text: use it instead of a fixed wait. Check a core loop in one steps call. For a press that should change a state path, follow the input or click with a waitFor on that path with changes:true: it compares with the state before the press (before in its result), so a change made during the press counts. Inspect completed steps before repeating a scored action. This example starts at a serving counter that increments kitchen.served.\n' +
+  playtest: 'For actual mobile controls, use action touch after opening and inspecting view target mobile: touches is one or two {x,y,moveTo?:{x,y}} contacts in 0–1 fractions of that canvas. Each starts at x/y, optionally moves to moveTo, then holds until durationMs (default 150, maximum 5000) and releases. Use moveTo for joystick or camera dragging. view:true returns frames during holds of at least 500 ms and after release; duringTouch is true only when capture completed inside the input interval. Inspect visible responses and motion; dispatch alone proves no outcome. This is a separate actual-mobile action, not a step and not a desktop game-state check. Closing, minimizing, reloading or cancellation requests release. Otherwise: check the running game with the real player controller and UI: a quick run after a build, or reproducing what the creator reports. start reloads the client scene at spawn and plays, as on desktop or, with platform mobile, as on a 1600×720 phone (the scene is told it runs on mobile, gets the mobile interactable area, and the viewport becomes phone-shaped) until stop; stop restores edit mode on desktop and discards client runtime changes. The multiplayer server can retain progress across reloads: click the game restart button and verify its initial HUD before a fresh attempt. status reports player world position, camera rotation and its horizontal forward (W) / right (D) world directions (null when unavailable or vertical), HUD text and runtime errors, and in a scene that uses the game module, game: game.state as this client holds it (round, now and the server life apart; long values cut and marked), changed (the state paths that moved, with before and after: since the action for input, wait, walk and click, since the previous result for status; paths that differ in one key, such as the x of every mover, are one entry like movers.*.x with paths, how many moved, and example, the one that moved most; at most 12 entries, the rest counted) and requests (the last few game.request calls from this client, each with its reply or refused reason; new marks those made during the action). For a stateful mechanic, verify its intended state outcome or request reply. Movement can work without changing game.state: use motion observations and inspect the landing, camera and route. input holds one to four keys from W/A/S/D, Space, Shift, E/F and 1–4 for durationMs (default 300, capped at 5000 with a note), then releases them even on cancellation. Standalone input with view:true returns three staggered frames during holds of at least 500 ms and one after release (shorter holds return only the released frame). inputInterval and frame requestedAtMs/receivedAtMs/duringInput identify captures inside the key hold. Capture errors do not replay input. A held key may outlast active work: inspect visible motion and its outcome. In steps, view:true still returns only the final gameplay image; use standalone input for motion review. Movement-key input returns motion sampled about every 100 ms through the hold and 300 ms after release: from/to, delta, minY/maxY, samples and durationMs; unavailable marks incomplete observations. These measure displacement, not successful jumps, safe landings or the cause of motion. Step ok means the action ran, even if delta is zero. Successful walk steps report their ending position. Movement is relative to the gameplay camera; ["W","Space"] tests a forward jump and ["W","A","Space","Shift"] tests a sprinting diagonal jump. These are desktop keyboard events, not proof of mobile touch controls, and with waitFor first waits (up to 15 s) for HUD text containing it, for presses inside a short window; wait advances time for durationMs (default 1000, capped at 60000 with a note); walk uses the controller towards to in world metres, on the ground only. walk with entity instead of to walks straight at that entity (a name from the outline) and succeeds within `within` m of it (default 1.5), reporting distance. click presses at x/y fractions of the viewport: a scene UI button, or a 3D object under that point (an NPC, a lever) found in a view picture first. With path (a game.state path such as movers or movers.3), game adds read: that value with far more of it than state shows, or exists false. Does not grant progress. Use view during play to see the HUD and route. steps runs up to 20 of these actions in one call, in order, within 180 s, and stops at the first that fails (ok false, failedStep, error; the rest skipped); start may be the first step and stop the last. Each step reports ok, ms, and the changed and requests since the step before it (the game is read after every step unless it has observe false); input and click report hudChangedAfterMs, the first HUD change after the press (null when none came within 1 s). The result adds game, changed since before the first step with every request of the run and its reply or refused reason, then position, HUD and errors, and a picture with view true. A step waitFor waits up to timeoutMs (default 10000, at most 60000) for game.state at path to equals a value, to change (changes true) or to exist (exists true or false), or for hud text: use it instead of a fixed wait. Check a short core loop in one steps call. With a declared game plan, a longer check can span bounded steps calls carrying the same check name on the same running playtest; follow its inProgress report without replacing the original starting state. For a press that should change a state path, follow input or click with waitFor that path with changes:true. The wait compares with the state before the press, including changes that happened immediately. Inspect completed steps before repeating a scored action. This example starts at a serving counter that increments kitchen.served.\n' +
     '{"action":"steps","steps":[{"action":"input","keys":["E"],"observe":false},{"action":"waitFor","path":"kitchen.served","changes":true}]}',
   ui_layout: 'Measure the screen UI as the engine laid it out right now, for the layout checks of the scene-ui skill (L1–L8). Needs a running playtest: start it with platform mobile to measure the phone layout. Changes nothing, so open each dialog or panel (playtest click or input) and measure it open too. Returns the platform, the canvas the scene was told (width, height, interactableArea, in canvas units), every visible UI node that has an elementId (entity, parent, elementId, draw order, rect [x, y, w, h] in canvas units from the top-left, pointer when it takes presses, text, fontSize, visibleRect when clipped; nodes without one are only counted, so name every node you need to check) and a picture. Native touch controls are not drawn. When nothing can be measured it returns measured false, unmeasurable (no-ui, no-element-ids, sdk-has-no-element-id or explorer-has-no-layout-feedback), why and instead, with the picture: that is not a pass, do what instead says.',
   mobile_check: 'Check the screen UI on a phone, the same way every time: plays the scene as on a 1600×720 phone (it restarts a playtest if none runs as mobile), measures the HUD as it looks during play (every modal closed, the touch buttons the scene declares shown), opens every modal placed with addHudItem and measures it, and applies the layout rules (L1–L5, L8, overlapping HUD items; L2 against the native buttons the scene left visible, which the HUD never sits on; L3 presses at least 80 and L4 text at least 20 in scene units), the HUD budget (H2-coverage: the HUD covers at most 25% of the phone screen; H3-centre: no HUD item sits in the middle third of the screen; H5-edge: every HUD slot keeps to a screen edge), W1-window-open (a window covers the screen only while it is open) and the touch-button rules (C1, C2: the native buttons a phone shows against the input actions the code reads; C3-key-letter: text that tells a phone player to press E, F or 1–4) in code, and U1-unmeasured: text or press targets with no elementId, which the rules could not check. Returns passed, issues (rule, state, node, detail), the buttons used and visible, and a picture per state; when nothing can be measured, a setup issue says why and what to do instead. Leaves the mobile playtest running. Run it after any change to screen UI, HUD, menus or player input, fix every issue, and run it again until it passes.',
@@ -145,7 +150,7 @@ function playtestActionMs(raw: unknown): number {
   if (!object(raw)) return 0
   switch (raw.action) {
     case 'start': case 'stop': return RESTART_MS
-    case 'input': return within(raw.durationMs, 300, 5000) + (raw.waitFor === undefined ? 0 : 15_000) + 1000
+    case 'input': return within(raw.durationMs, 300, 5000) + (raw.waitFor === undefined ? 0 : 15_000) + (raw.view === true ? VIEW_MS : 0) + 1000
     case 'wait': return within(raw.durationMs, 1000, 60_000)
     case 'walk': return raw.entity === undefined ? 10_000 : within(raw.timeoutMs, 10_000, 20_000)
     case 'click': return 2000
@@ -156,6 +161,7 @@ function playtestActionMs(raw: unknown): number {
 
 // A steps run starts no step after STEPS_MS, but the one that started last runs to its own end.
 function playtestDeadlineMs(args: Record<string, unknown>): number {
+  if (args.action === 'touch') return 10_000 + (args.view === true ? 30_000 : 0) + PLAYTEST_MARGIN_MS
   if (args.action !== 'steps' || !Array.isArray(args.steps)) return playtestActionMs(args) + 2 * PROBE_MS + PLAYTEST_MARGIN_MS
   const steps = args.steps.slice(0, 20).map(playtestActionMs)
   const chain = steps.reduce((sum, ms) => sum + ms + PROBE_MS, 0)
@@ -184,6 +190,28 @@ export type EditorToolContent =
   | { type: 'text'; text: string }
   | { type: 'image'; mimeType: 'image/jpeg'; data: string }
 
+export interface ModelPreview {
+  mimeType: 'image/jpeg'
+  image: string
+  width: number
+  height: number
+}
+
+export const MODEL_PREVIEW_OMITTED = 'Preview omitted. Use view to inspect this model in the scene.'
+
+export function modelPreviewLimit(used: { images: number; characters: number } = { images: 0, characters: 0 }): (value: unknown) => value is ModelPreview {
+  let { images, characters } = used
+  return (value): value is ModelPreview => {
+    if (!object(value) || value.mimeType !== 'image/jpeg' || typeof value.image !== 'string' || value.image.length === 0 ||
+      typeof value.width !== 'number' || !Number.isInteger(value.width) || value.width <= 0 ||
+      typeof value.height !== 'number' || !Number.isInteger(value.height) || value.height <= 0 ||
+      images >= 4 || characters + value.image.length > 400_000) return false
+    images++
+    characters += value.image.length
+    return true
+  }
+}
+
 function picture(value: unknown): string {
   if (!object(value) || typeof value.image !== 'string' || value.mimeType !== 'image/jpeg') throw new Error('The editor sent no picture.')
   return value.image
@@ -191,10 +219,45 @@ function picture(value: unknown): string {
 
 // What the model reads from a tool's JSON answer: pictures as images, not as base64 text.
 export function editorToolContent(name: EditorToolName, text: string): EditorToolContent[] {
+  if (name === 'scene_request') {
+    const images: EditorToolContent[] = []
+    const acceptPreview = modelPreviewLimit()
+    let stripped = false
+    const extract = (value: unknown): unknown => {
+      if (!object(value)) return value
+      const { preview, ...result } = value
+      if (preview !== undefined) {
+        stripped = true
+        if (acceptPreview(preview)) {
+          const caption = Array.isArray(result.models) ? 'Catalog thumbnails. Compare the labelled models before choosing.'
+            : `Exported model ${String(result.path ?? result.script ?? '')}: three studio views. Check shape and materials; scene lighting is separate.`
+          images.push({ type: 'text', text: caption },
+            { type: 'image', mimeType: 'image/jpeg', data: preview.image })
+        } else result.previewNote = MODEL_PREVIEW_OMITTED
+      }
+      if (Array.isArray(result.results)) result.results = result.results.map((item: unknown) => object(item) ? { ...item, result: extract(item.result) } : item)
+      return result
+    }
+    const result = extract(JSON.parse(text))
+    return [...images, { type: 'text', text: stripped ? JSON.stringify(result) : text }]
+  }
   if (name !== 'view' && name !== 'ui_layout' && name !== 'mobile_check' && name !== 'playtest') return [{ type: 'text', text }]
   const answer: unknown = JSON.parse(text)
   if (!object(answer)) throw new Error('The editor sent no answer.')
   if (name === 'playtest') {
+    if (Array.isArray(answer.frames)) {
+      const accept = modelPreviewLimit()
+      const content: EditorToolContent[] = []
+      const frames = answer.frames.filter(object).map(({ view, ...frame }) => {
+        const imageIncluded = accept(view)
+        const mobile = answer.platform === 'mobile-runtime'
+        const during = mobile ? frame.duringTouch === true : frame.duringInput === true
+        if (imageIncluded) content.push({ type: 'text', text: `${mobile ? 'Mobile' : 'Desktop'} frame captured ${during ? 'during' : 'outside'} the ${mobile ? 'touch' : 'key'} hold.` },
+          { type: 'image', mimeType: 'image/jpeg', data: view.image })
+        return { ...frame, captured: object(view), imageIncluded, ...(object(view) ? { width: view.width, height: view.height } : {}) }
+      })
+      return [...content, { type: 'text', text: JSON.stringify({ ...answer, frames }) }]
+    }
     if (!object(answer.view)) return [{ type: 'text', text }]
     const { view, ...run } = answer
     return [{ type: 'image', mimeType: 'image/jpeg', data: picture(view) }, { type: 'text', text: JSON.stringify(run) }]
