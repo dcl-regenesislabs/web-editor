@@ -4,7 +4,7 @@
 // The HUD state is the screen during play, every window closed; each window is then measured open on its own.
 import {
   PHONE_ACTION_CLUSTER, PHONE_CHAT_COLUMN, PHONE_EXPLORER_BUTTONS, PHONE_JOYSTICK, PHONE_JOYSTICK_ZONE, PHONE_SCREEN, PHONE_SCREEN_INSET
-} from '../../../desktop/runtime-modules/pure/phoneControls'
+} from '../../../kit/runtime-modules/pure/phoneControls'
 
 export type Rect = [number, number, number, number]
 

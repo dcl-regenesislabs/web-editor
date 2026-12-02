@@ -75,7 +75,7 @@ const GATED = 'custom/zzz/composite.json'
 // The masters are bundled into this build (prefabs/runtime-masters.ts), so every
 // test here reads the same bytes the app vendors. Reading them off disk is how
 // the assertions name the expected content without restating it.
-const MASTERS = new URL('../../../desktop/runtime-modules/', import.meta.url)
+const MASTERS = new URL('../../../kit/runtime-modules/', import.meta.url)
 
 const readMaster = (rel: string): string | null => {
   const file = fileURLToPath(new URL(rel, MASTERS))

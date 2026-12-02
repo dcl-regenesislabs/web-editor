@@ -1,5 +1,4 @@
-# Typecheck, unit tests and build on every PR and push to main, on Linux. The desktop images
-# (desktop-images.yml) are built by hand.
+# Typecheck, unit tests and build on every PR and push to main, on Linux.
 name: validate
 
 on:

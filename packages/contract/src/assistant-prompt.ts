@@ -400,14 +400,3 @@ what you verified and how, how it plays (mark "untested" each rule not exercised
 problem. A turn that built or changed something ends with this closing block, in order: scene-ui's mobile line
 if screen UI or touch controls changed; then one last question with one concrete next idea, also offering a
 thumbnail and its style after a new game's first build without one.`
-
-// The desktop app (Decentraland Studio, a dev tool for testing this assistant) runs the same prompt in
-// the Claude CLI, on a project on disk; this says only what differs there.
-export const DESKTOP_PROMPT_ADAPTER = `IN THE DESKTOP APP — where this differs from the browser wording above:
-- The project is on disk; the file tools above read and write it there, the same way.
-- read_skill is your Skill tool: the same skills, invoked by name. Read a skill's references (files beside its
-  SKILL.md) with Read, in ranges; Read is for skill files only.
-- Saving a file starts a rebuild; build waits for it and runs the new bundle once.
-- Not here: scene_request sceneSettings, the thumbnail requests and make_thumbnail. Say what to change in the
-  scene settings instead.
-- There is no mobile preview: check phones with playtest platform mobile, ui_layout and view.`

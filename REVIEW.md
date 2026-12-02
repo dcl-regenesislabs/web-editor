@@ -13,8 +13,8 @@ one line. A review is of one commit: say which.
 
 - The body says what was run and what was not. A claim with no observed evidence (command
   output, a screenshot, a log line) is unproven.
-- `npm run validate` passed on the head commit. A change to runtime behaviour either ran
-  `npm run validate:e2e` or says why it could not.
+- `npm run validate` passed on the head commit. A change to runtime behaviour was checked
+  in the running editor (the verify skill) or says why it could not.
 - A bug fix ships a reproduction or a test that fails before and passes after.
 - Anything a person sees has a before and an after screenshot of the same screen, taken from the
   running editor on a hardware GPU, not described from the code. A screenshot from a software
@@ -28,7 +28,7 @@ one line. A review is of one commit: say which.
 
 - **The engine is stock upstream.** No forks, patches or vendored engine code: a capability the
   editor needs is built scene-side or proposed upstream.
-- **`packages/contract` is the source of truth** for the message bus and the IPC shell. A change
+- **`packages/contract` is the source of truth** for the message bus and the `EditorShell` interface. A change
   to a message has both ends changed in the same pull request and the contract's types updated.
 - **A change lives in the package that owns it** (the table in AGENTS.md). Editor logic in the
   explorer, or explorer logic here, is a finding.

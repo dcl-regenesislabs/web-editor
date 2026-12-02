@@ -59,6 +59,6 @@ describe('this working tree', () => {
   it('records every built-in prefab against the version it ships under', () => {
     const plan = digestPlan(currentDigests(), recordedDigests())
     expect(plan.stale, `run \`node scripts/sync-prefab-digests.mjs\` after bumping: ${plan.stale.join(', ')}`).toEqual([])
-    expect(plan.changed, 'packages/desktop/prefab-digests.json is out of date — run `node scripts/sync-prefab-digests.mjs`').toBe(false)
+    expect(plan.changed, 'packages/kit/prefab-digests.json is out of date — run `node scripts/sync-prefab-digests.mjs`').toBe(false)
   })
 })

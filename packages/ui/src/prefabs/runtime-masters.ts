@@ -1,6 +1,6 @@
 // The runtime-module masters, bundled into the ui build.
 //
-// `packages/desktop/runtime-modules` is the single source every scene's
+// `packages/kit/runtime-modules` is the single source every scene's
 // `src/scripts/runtime/` is written from. It used to reach the renderer over IPC,
 // which meant the web build and vitest had no masters at all — and a project
 // opened there could not be given the runtime its scripts import. A static glob
@@ -9,7 +9,7 @@
 //
 // Static, not dynamic import(): the identical pattern types the in-app editor's
 // TypeScript libs (script/ts-env.ts).
-const SOURCES = import.meta.glob('../../../desktop/runtime-modules/**/*.{ts,tsx}', {
+const SOURCES = import.meta.glob('../../../kit/runtime-modules/**/*.{ts,tsx}', {
   eager: true,
   query: '?raw',
   import: 'default'

@@ -1,7 +1,7 @@
 # Decentraland Studio
 
-A desktop app for building and publishing [Decentraland](https://decentraland.org)
-scenes and worlds — a modern take on the Creator Hub, powered by the
+A web editor for building and publishing [Decentraland](https://decentraland.org)
+scenes and worlds, opened from **Create** in the Decentraland web explorer — a modern take on the Creator Hub, powered by the
 [Bevy](https://bevyengine.org)-based [bevy-explorer](https://github.com/decentraland/dcl-one/tree/main/rendering/bevy-explorer)
 engine. Edit your scene in a live 3D viewport, write scripts with the built-in
 assistant, and publish straight to your Decentraland world.
@@ -10,48 +10,18 @@ For a public web deployment, follow the [service deployment guide](packages/serv
 and [security policy](SECURITY.md). The web assistant uses server-held OAuth and
 browser-scoped tools; it does not run a shell on the service.
 
-## Download & install
+## Open it
 
-Grab the installer for your platform from the
-[**latest release**](https://github.com/dcl-regenesislabs/bevy-editor/releases):
-
-- **macOS** — `.dmg` for Apple Silicon or Intel (~205 MB download, ~525 MB
-  installed). Not sure which chip you have? Apple menu → **About This Mac** —
-  Macs from 2021 on are Apple Silicon.
-- **Windows** — 64-bit installer `.exe` (~165 MB download, ~580 MB installed)
-
-The installer is self-contained — nothing else to install to build and publish
-scenes. (The optional [AI assistant](#ai-assistant-optional) is the one
-exception; it needs one extra tool.) You'll want a GPU that can drive a 3D
-viewport and about 600 MB of disk.
-
-### macOS: "Decentraland Studio is damaged and can't be opened"
-
-Current builds aren't signed with an Apple certificate yet, so macOS shows this
-dialog for any copy downloaded with a browser — the app isn't actually damaged.
-
-1. If the dialog is up, click **Cancel** (not *Move to Trash*).
-2. Make sure the app is in your **Applications** folder.
-3. Open **Terminal** (press ⌘Space, type "Terminal", press Enter).
-4. Paste this line and press Enter (no output means it worked):
-
-   ```bash
-   xattr -d com.apple.quarantine "/Applications/Decentraland Studio.app"
-   ```
-
-5. Open the app normally.
-
-First install only — auto-updates arrive without the quarantine flag, so you'll
-never see the dialog again.
-
-### Windows: "Windows protected your PC"
-
-For the same reason (unsigned builds), SmartScreen may warn on first run. Click
-**More info → Run anyway**.
+Open **Create** in the Decentraland web explorer. On `decentraland.zone` and
+`decentraland.org` it is offered when the page's URL has
+`?editor-features=experimental`; add `advanced` (`?editor-features=experimental,advanced`)
+for the full editor — without it, the editor is the assistant alone. There is
+nothing to install. You'll want a GPU that can drive a 3D viewport (the engine
+uses WebGPU).
 
 ## Your first scene
 
-1. Open the app and pick **New scene** — start from a **blank** plot of land or
+1. On the **Create** page pick **New scene** — start from a **blank** plot of land or
    the bundled **starter** (a small example scene to poke at).
 2. The scene opens paused in the editor: drag in models, move them with the
    gizmos, tweak them in the inspector. The **Assets** panel has a catalog of
@@ -64,8 +34,9 @@ For the same reason (unsigned builds), SmartScreen may warn on first run. Click
    your own cross-scene library, or shipped with the editor.
 3. Press **▶** to run the scene and walk around in it; **⏹** stops it and puts
    everything back the way you authored it.
-4. Everything saves as a normal Decentraland scene folder on disk — other
-   Decentraland tools can open the same project.
+4. Your scene is a normal Decentraland scene project. Signed in, it syncs to
+   your account; as a guest it stays in this browser. Export it as a `.zip` to
+   open it in other Decentraland tools.
 
 ## Editing a scene
 
@@ -158,14 +129,9 @@ When you ask to see the mobile UI, the assistant can open a closed preview and w
 
 ## Sign in with Decentraland
 
-Publishing needs a Decentraland account. In Home's **Account** section hit
-**Sign in**: your browser opens decentraland.org, you log in there, and it
-bounces you back into the app. The app stores the resulting identity locally
-and signs your deployments with it — no passwords or keys ever touch the app.
-
-> If you also have the official Creator Hub installed, the browser's
-> bounce-back link may open it instead of this app. Uninstalling or closing it
-> works around the clash for now.
+Publishing needs a Decentraland account. The editor uses the explorer's
+sign-in: Decentraland's page signs your deployments for your wallet, and no
+keys ever reach the editor.
 
 ## Publish to a world
 
@@ -174,16 +140,15 @@ and signs your deployments with it — no passwords or keys ever touch the app.
 costs MANA) or a collaborator invite from someone who owns one — every world
 lives on a NAME. If your Worlds tab is empty, you don't have either yet.
 
-The **Worlds** tab in Home shows every world you can publish to — worlds on
+The **Worlds** tab on the **Create** page shows every world you can publish to — worlds on
 NAMEs you own, plus worlds where someone added you as a collaborator. It's
 always fetched live from the servers, so what you see is what's actually
 deployed, no matter which tool or machine deployed it.
-In the web editor the same tab sits on the **Create** page, and Decentraland's
-page signs for your wallet. Server storage and Analytics only work there when
-the page is served from decentraland.org.
+Server storage and Analytics only work when the page is served from
+decentraland.org.
 
 - **Publish** from a scene card, the in-editor topbar button, or a world's
-  page: pick the world, the app builds and uploads, then offers to jump in.
+  page: pick the world, the editor builds and uploads, then offers to jump in.
   Scenes remember the world they publish to and show it as a badge. A world
   can hold several scenes side by side, so publishing adds yours next to
   what's already there — you're only asked to confirm if another scene sits on
@@ -221,25 +186,8 @@ files, open any of them side by side with the chat, and edit them yourself.
 You can also paste or attach screenshots and reference images — "make the door
 look like this" — and the assistant sees them.
 
-In the desktop app, it works through an AI coding tool installed on your machine, billed to **that
-tool's subscription** (Claude Pro/Max for Claude Code, a ChatGPT plan for
-Codex) — no API key, no per-token charges. Setting one up is the one terminal
-moment in this app:
-
-1. Install [Node.js](https://nodejs.org) (the LTS installer) if you've never
-   had it — it provides the `npm` command used below.
-2. Open Terminal (macOS) or PowerShell (Windows), paste one of these, press
-   Enter:
-   - **Claude Code**: `npm i -g @anthropic-ai/claude-code`, then run `claude`
-     once and follow its sign-in.
-   - **Codex**: `npm i -g @openai/codex`, then `codex login`.
-
-Install either or both — the assistant panel offers whichever is available, and if
-none is set up it tells you what's missing; the rest of the editor works fine
-without it.
-
-In the **web editor**, the assistant connects through the editor service. You
-don't install a coding tool on your computer: it reads and edits the project open
+The assistant connects through the editor service. You don't install a coding
+tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
 For a new game its guidance calls for a short inferred design brief and a representative playable
@@ -402,11 +350,6 @@ The Studio speaks editor: **⌘P** jumps to any file, **⌘F** finds in the open
 one, **⌘S** saves, **⌘W** closes the tab, **⌘⇧[** / **⌘⇧]** cycle tabs, and
 **Esc** closes the Studio (your unsaved edits are flushed first).
 
-> **A word of caution for the desktop assistant:** it can change any file in your scene
-> project — and run commands on your computer — without asking first. Only use
-> it on scenes and prompts you trust, especially scenes downloaded from other
-> people. Details in [`docs/AI-ASSISTANT.md`](./docs/AI-ASSISTANT.md).
-
 The assistant's visual workflow is organized into a discoverable **art-direction** skill,
 **model-building** with a focused material reference, and the existing lighting, animation,
 game-feel and scene-UI guides. Materials remain reusable library assets rather than one
@@ -422,24 +365,16 @@ These changes improve authoring and review; complete-game visual quality remains
 
 ## Staying up to date
 
-The app updates itself: it checks GitHub for new releases in the background,
-downloads silently, and shows a passive **Restart to update** notice when one
-is staged — ignore it and the update simply installs the next time you quit.
-After an update, a one-time **What's new** toast links to the release notes
-([all releases](https://github.com/dcl-regenesislabs/bevy-editor/releases)).
+There is nothing to update: Create loads the editor's current release each time
+it opens ([all releases](https://github.com/dcl-regenesislabs/bevy-editor/releases)).
 
 ## Troubleshooting
 
 - **Older web scene fails on `@dcl/asset-packs/dist/events`** — reload the editor
   and reopen the scene. It repairs the missing entry point in older Blank/Example
   runtime stubs automatically and saves the repair with the project.
-- **macOS says the app is damaged** — it's the unsigned-build quarantine flag;
-  see [the install note](#macos-bevy-scene-editor-is-damaged-and-cant-be-opened).
-- **Sign-in never returns to the app** — check whether the official Creator
-  Hub is installed; it can capture the sign-in link (see
-  [Sign in](#sign-in-with-decentraland)).
-- **Blank or black viewport** — the 3D engine needs a working GPU; update your
-  graphics drivers, and avoid running over remote desktop.
+- **Blank or black viewport** — the 3D engine needs a working GPU with WebGPU;
+  update your graphics drivers and browser, and avoid running over remote desktop.
 
 Stuck on something else? [Open an issue](https://github.com/dcl-regenesislabs/bevy-editor/issues) —
 it helps us and the next creator.
@@ -453,8 +388,8 @@ it helps us and the next creator.
 
 ## For developers
 
-This repo is an npm-workspaces monorepo (React UI + Electron shell + an SDK7
-scene that implements the editor gizmos, on top of an unmodified prebuilt
+This repo is an npm-workspaces monorepo (React UI + the web target the explorer
+loads + an SDK7 scene that implements the editor gizmos, on top of an unmodified prebuilt
 bevy-explorer engine). To build from source or contribute:
 
 - [`docs/SETUP.md`](./docs/SETUP.md) — clone-to-running runbook

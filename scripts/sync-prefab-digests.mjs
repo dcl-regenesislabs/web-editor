@@ -72,10 +72,10 @@ export function staleMessage(stale) {
 // --- fs driver ---
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const prefabsDir = path.join(root, 'packages/desktop/prefabs')
-// beside the folders, not inside them: the prefabs directory ships in the app
-// (electron-builder.yml) and this is repo bookkeeping
-const digestFile = path.join(root, 'packages/desktop/prefab-digests.json')
+const prefabsDir = path.join(root, 'packages/kit/prefabs')
+// beside the folders, not inside them: the prefabs directory ships to the web
+// build's prefab catalog and this is repo bookkeeping
+const digestFile = path.join(root, 'packages/kit/prefab-digests.json')
 
 function listFiles(dir, base = dir, out = []) {
   for (const name of fs.readdirSync(dir).sort()) {

@@ -9,7 +9,7 @@ import { ProjectStore } from '../store/project-store'
 import { createBuiltinPrefabs } from './builtin-prefabs'
 import { type ProjectFiles, createPrefabLibrary } from './prefab-library'
 
-const BUILTINS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../desktop/prefabs')
+const BUILTINS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../kit/prefabs')
 const BASE = 'https://cdn.example/editor/'
 const dist = mkdtempSync(path.join(tmpdir(), 'dcl-editor-prefabs-'))
 afterAll(() => rmSync(dist, { recursive: true, force: true }))

@@ -145,7 +145,7 @@ paragraph under it on every resize.
 The ramp is **px, and device pixels on purpose**: the editor is fixed chrome, so it
 does not track the browser/OS root font size. Do not "restore" `rem` — that is the
 mismatch (every step rendering 1.231× what the file said) this ladder was built to
-close. App-wide scaling is `webContents.setZoomFactor`, not CSS.
+close. App-wide scaling is the browser's page zoom, not CSS.
 There is no rung below `2xs`: the ~20 raw 10px type sites are the staged migration
 above, and the rung that names them lands with them. A ladder step whose comment
 claims surfaces it does not own is how the next author concludes the ramp is
@@ -236,8 +236,8 @@ a red test instead of a review someone loses — the rename input that kept its 
 while every sibling grew is the rule that got lost.
 
 And "make the whole app bigger" is not a CSS problem: it is
-`webContents.setZoomFactor` in `packages/desktop` — one call, every metric including
-the JSX-sized ones, no ladder forked.
+the browser's page zoom — every metric including the JSX-sized ones, no ladder
+forked.
 
 ## Components over classes
 Before writing markup with a bare `eui-` class, check `ds/index.tsx`. Modals use `Modal`;

@@ -1,4 +1,4 @@
-// Guards the prefabs shipped in packages/desktop/prefabs against drift: they are
+// Guards the prefabs shipped in packages/kit/prefabs against drift: they are
 // plain folders that nothing in the app imports, so a bad component name or a
 // stale {assetPath} would only surface when a creator places one.
 import { existsSync, readFileSync } from 'node:fs'
@@ -15,10 +15,10 @@ import {
   readPrefabFile as read,
   runtimeSpecifiers
 } from './builtin-fixtures'
-import { adminIcons } from '../../../desktop/prefabs/admin-tools/scripts/icons'
-import { announcementIcons } from '../../../desktop/prefabs/admin-tools/scripts/tabs/announcements/icons'
-import { moderationIcons } from '../../../desktop/prefabs/admin-tools/scripts/tabs/moderation/icons'
-import { videoIcons } from '../../../desktop/prefabs/admin-tools/scripts/tabs/video/icons'
+import { adminIcons } from '../../../kit/prefabs/admin-tools/scripts/icons'
+import { announcementIcons } from '../../../kit/prefabs/admin-tools/scripts/tabs/announcements/icons'
+import { moderationIcons } from '../../../kit/prefabs/admin-tools/scripts/tabs/moderation/icons'
+import { videoIcons } from '../../../kit/prefabs/admin-tools/scripts/tabs/video/icons'
 import {
   ASSET_PATH_TOKEN,
   SCRIPT_COMPONENT,
@@ -486,11 +486,11 @@ describe('built-in trigger-zone prefab', () => {
 })
 
 describe('the shared runtime', () => {
-  // A prefab used to carry its own copy of packages/desktop/runtime-modules/*, and
+  // A prefab used to carry its own copy of packages/kit/runtime-modules/*, and
   // a byte-identity test kept the copies from drifting. There is one copy per
   // project now, reached through `~runtime/`, so drift is impossible and what is
   // left to guard is that no copy comes back and that every specifier resolves.
-  const MASTERS = new URL('../../../desktop/runtime-modules/', import.meta.url)
+  const MASTERS = new URL('../../../kit/runtime-modules/', import.meta.url)
 
   it('no prefab carries runtime modules of its own', () => {
     const carriers = prefabDirs().filter((folder) =>

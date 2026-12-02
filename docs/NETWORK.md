@@ -1,5 +1,9 @@
 # Network Request Audit — dcl-editor
 
+> A point-in-time audit of the Electron app, which has since been removed: the main-process,
+> CLI-publish, relay and deep-link rows no longer exist. The web editor publishes and signs
+> through the hosting page ([WORLDS.md](./WORLDS.md), [HOST-CONTRACT.md](./HOST-CONTRACT.md)).
+
 Scope: renderer (`packages/ui/src`) + main process (`packages/desktop/src`), branch `feat/script-component`. All hosts flip prod → `.zone` (Sepolia) when `localStorage['dcl-auth-env'] === 'zone'` (`worlds.ts:16-36`, `auth.ts:38-40`).
 
 Auth legend: **none** = plain fetch; **signed** = ADR-44 `signedFetch` (`worlds.ts:47-70`) with `x-identity-*` headers; **signed+relay** = same, relayed through main's `signed-relay` IPC for the `RELAY_HOSTS` (`storage.decentraland.org|.zone`, `creators-data.decentraland.org`) whose CORS allowlists reject localhost (`signed-fetch.ts:28-29`, `relay-host.ts`); **body chain** = signed authChain in JSON body.

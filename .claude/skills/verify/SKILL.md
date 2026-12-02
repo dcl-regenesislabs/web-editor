@@ -16,9 +16,10 @@ npm install
 npm run validate        # lint, typecheck, unit tests, build. Must pass.
 ```
 
-Run `npm run validate:e2e` as well when the change touches runtime behaviour and the machine
-can run it. Node must be 24 or another even release (`validate` refuses odd ones). A failing
-or flaky test is fixed or removed, never retried until it passes.
+Run `npm run validate -w @dcl-editor/web` as well when the change touches the hosted page
+(scene list, new scene, import/export, publish): it builds `packages/web` and walks it in headless
+Chromium against a fake host, no engine. Node must be 24 or another even release (`validate`
+refuses odd ones). A failing or flaky test is fixed or removed, never retried until it passes.
 
 ## 2. Start the editor with its 3D view
 
@@ -44,7 +45,7 @@ pnpm install
 
 # this repository's stack, in the background, logging to a file
 cd <this repository>
-npm run dev:web -- --bevy /tmp/ext/dcl-one > /tmp/stack.log 2>&1 &
+npm run dev -- --bevy /tmp/ext/dcl-one > /tmp/stack.log 2>&1 &
 ```
 
 The first start builds the editor (about a minute); `--no-build` skips that on a restart.
@@ -102,7 +103,7 @@ node scripts/capture/capture.mjs scripts/capture/scenarios/health-leaderboard.js
 
 It uses the stack on `--page` (default `http://localhost:5173`) and the Chrome on `--cdp` (default
 9222) when they answer; otherwise it starts them as sections 2 and 3 do and stops them at the end:
-`npm run dev:web` on the slot `--page` names (port 5173 + 100 × slot), and `fleet-chrome start` where
+`npm run dev` on the slot `--page` names (port 5173 + 100 × slot), and `fleet-chrome start` where
 it exists, else a headed Chrome with fleet-chrome's flags, which on Linux run the GPU process outside
 its sandbox. `--keep` leaves the windows, Chrome and the stack up to look
 at. It refuses a software WebGPU adapter. Each run signs in a fresh guest in a fresh browser

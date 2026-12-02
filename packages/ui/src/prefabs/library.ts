@@ -1,8 +1,7 @@
 // Renderer half of the cross-scene prefab library. The folders themselves live
-// outside the project, so every operation is a shell call: desktop main owns
-// app resources and the userData dir (packages/desktop/src/prefab-library.ts),
-// the web shell the built-ins next to editor.js and the wallet's library on the
-// project service (packages/web/src/shell/prefab-library.ts). This module only
+// outside the project, so every operation is a shell call: the web shell owns
+// the built-ins next to editor.js and the wallet's library on the project
+// service (packages/web/src/shell/prefab-library.ts). This module only
 // names entries by `ref`, parses their data.json with the shared prefab parser,
 // and copies a library prefab into the open project before it is instantiated.
 import type {
@@ -83,13 +82,13 @@ export interface ProjectPrefabCopy extends PrefabCopyResult {
   copyId?: string
 }
 
-// Copy a library prefab into `custom/` so the scene stays self-contained. Main
-// answers with the project's existing copy when it already has this prefab.
+// Copy a library prefab into `custom/` so the scene stays self-contained. The
+// shell answers with the project's existing copy when it already has this prefab.
 // A fresh copy also gets its origin-hash manifest, so a later update can tell
 // local edits from pristine master files.
 export async function copyLibraryPrefabIntoProject(ref: string): Promise<ProjectPrefabCopy> {
   const copyIn = window.editorShell?.prefabLibraryCopyIn
-  if (copyIn === undefined) throw new Error('the prefab library needs the desktop app')
+  if (copyIn === undefined) throw new Error('the prefab library is not available here')
   const result = await copyIn(ref, requireProject())
   if (result === null) throw new Error('that prefab is no longer in the library')
   if (!result.reused) {
@@ -115,31 +114,31 @@ export async function copyLibraryPrefabIntoProject(ref: string): Promise<Project
 
 export async function savePrefabToLibrary(folder: string): Promise<LibraryEntry> {
   const copyOut = window.editorShell?.prefabLibraryCopyOut
-  if (copyOut === undefined) throw new Error('the prefab library needs the desktop app')
+  if (copyOut === undefined) throw new Error('the prefab library is not available here')
   return toLibraryEntry(await copyOut(requireProject(), folder))
 }
 
 export async function deleteLibraryPrefab(ref: string): Promise<void> {
   const remove = window.editorShell?.prefabLibraryDelete
-  if (remove === undefined) throw new Error('the prefab library needs the desktop app')
+  if (remove === undefined) throw new Error('the prefab library is not available here')
   if (!(await remove(ref))) throw new Error('built-in prefabs cannot be removed')
 }
 
 export async function pickPrefabImport(kind: 'folder' | 'zip'): Promise<PrefabImportInspect | null> {
   const pick = window.editorShell?.prefabImportPick
-  if (pick === undefined) throw new Error('importing prefabs needs the desktop app')
+  if (pick === undefined) throw new Error('importing prefabs is not available here')
   return pick(kind)
 }
 
 export async function importPrefabFromGithub(url: string): Promise<PrefabImportInspect> {
   const fromGithub = window.editorShell?.prefabImportGithub
-  if (fromGithub === undefined) throw new Error('importing prefabs needs the desktop app')
+  if (fromGithub === undefined) throw new Error('importing prefabs is not available here')
   return fromGithub(url)
 }
 
 export async function commitPrefabImport(token: string): Promise<LibraryEntry> {
   const commit = window.editorShell?.prefabImportCommit
-  if (commit === undefined) throw new Error('importing prefabs needs the desktop app')
+  if (commit === undefined) throw new Error('importing prefabs is not available here')
   return toLibraryEntry(await commit(token))
 }
 
@@ -147,7 +146,7 @@ export function cancelPrefabImport(token: string): void {
   void window.editorShell?.prefabImportCancel?.(token)
 }
 
-// Composite component names this editor cannot write. Main reports the names an
+// Composite component names this editor cannot write. The shell reports the names an
 // import carries; only the renderer holds the registry that knows them, and an
 // unknown one means those components are dropped when the prefab is placed.
 export function unknownComponents(names: string[]): string[] {

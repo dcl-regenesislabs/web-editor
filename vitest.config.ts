@@ -16,9 +16,9 @@ export default defineConfig({
       // the web target's own alias for the ui sources (packages/web/vite.config.ts)
       '@ui': path.resolve(here, 'packages/ui/src'),
       // the alias prefab scripts import the runtime through — mirrors
-      // packages/desktop/prefabs/tsconfig.json so a suite that loads a prefab
+      // packages/kit/prefabs/tsconfig.json so a suite that loads a prefab
       // script resolves it to the same master module the suite imports directly
-      '~runtime': path.resolve(here, 'packages/desktop/runtime-modules')
+      '~runtime': path.resolve(here, 'packages/kit/runtime-modules')
     }
   },
   test: {
@@ -27,15 +27,10 @@ export default defineConfig({
     // config they check
     include: ['packages/**/src/**/*.test.ts', 'packages/web/validate/*.test.ts', 'scripts/*.test.mjs'],
     // the scene build (sdk-commands) and engine assets are not test inputs.
-    // staging/ and release/ are COPIES of packages/scene made while packaging —
-    // without them excluded the same tests run three times, and a stale copy can
-    // fail a run that the sources pass.
     exclude: [
       '**/node_modules/**',
       '**/dist/**',
-      '**/bin/**',
-      'packages/desktop/staging/**',
-      'packages/desktop/release/**'
+      '**/bin/**'
     ]
   }
 })

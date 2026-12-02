@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { state, type Snapshot } from '@scene/state'
-import { createUiTheme } from '../../../desktop/runtime-modules/pure/uiTheme'
+import { createUiTheme } from '../../../kit/runtime-modules/pure/uiTheme'
 import { startThemePreview } from './theme-preview'
 
 const host = vi.hoisted(() => ({ setComponent: vi.fn(async (_id: string, _name: string, _json: string) => '') }))

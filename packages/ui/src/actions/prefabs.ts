@@ -339,7 +339,7 @@ const liftOntoGround = async (entityId: string): Promise<void> => {
 // --- the right-click Spawner gesture ---
 
 // The two `when` values this gesture picks between. They are the Spawner script's
-// own enum members (packages/desktop/prefabs/spawner/scripts/spawner.ts) — the
+// own enum members (packages/kit/prefabs/spawner/scripts/spawner.ts) — the
 // param is a dropdown of exactly these strings, so a typo here writes a value the
 // script will never match and the Spawner silently never fires.
 const WHEN_CLICKED = 'when clicked'

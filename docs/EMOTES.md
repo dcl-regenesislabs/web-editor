@@ -23,11 +23,11 @@ The Pickup Item's `pickAnimation`: "from a table" (a reach, 1.2 s) and "from the
 1.9 s, the player held still with an InputModifier while it plays). Off by default: an
 animation on every pick slows a fast game.
 
-The two files are keyframed, not mocap: `packages/desktop/scripts/make-pickup-emotes.mjs` writes
+The two files are keyframed, not mocap: `packages/kit/scripts/make-pickup-emotes.mjs` writes
 them onto the seat emote's rig. Edit the poses there and run it again:
 
 ```bash
-node packages/desktop/scripts/make-pickup-emotes.mjs
+node packages/kit/scripts/make-pickup-emotes.mjs
 ```
 
 ## TODO
