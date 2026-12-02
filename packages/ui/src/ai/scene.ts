@@ -1,15 +1,17 @@
 import { isReservedEntity, object } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
-import { buildFromSchema, getSchema, toEngineValue, type ComponentSchema } from '@scene/schema'
+import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
-import { entityName, NAME_COMPONENT } from '@scene/custom-components'
+import { entityName, nameKey, NAME_COMPONENT } from '@scene/custom-components'
 import { isAllowedComponent } from '@scene/allowed-components'
-import { uiAddEntity } from '../actions/entities'
+import { uiAddEntity, uiDeleteEntityRecursive } from '../actions/entities'
 import { uiDeleteComponent, uiSetComponentValue } from '../actions/components'
 import { createPrefabFrom } from '../actions/prefabs'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { asAssistant, flushPendingSave } from '../core/autosave'
 import { prefabStore, refreshPrefabs } from '../panels/prefab-store'
+import { isCodeEntity } from '../panels/hierarchy-model'
+import { authoredFromComposite } from '../panels/authored-ids'
 import { prefabAssetId } from '../prefabs/provenance'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
 import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
@@ -26,6 +28,8 @@ import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, se
 import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText } from './requests'
+import { batchAnswer, type BatchOutcome } from './batch-answer'
+import { createInOnePass, createsInOnePass, engineJson, modelSlug, ownRun, reserved, reserveTextures, type CreateRequest } from './batch-runs'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
 import { invalidateSceneCheckCache, refreshSceneChecks } from '../features/editor/scene-check-context'
@@ -37,19 +41,6 @@ function entity(ref: unknown): string {
   const id = resolveEntityRef(state.snapshot, ref)
   if (id === null || isReservedEntity(id) || isUiEntity(state.snapshot, id)) throw new Error('No editable entity matches that reference.')
   return id
-}
-
-const schemas = new Map<string, Promise<ComponentSchema | null>>()
-
-function schemaOf(name: string): Promise<ComponentSchema | null> {
-  const cached = getSchema(name)
-  if (cached !== undefined) return Promise.resolve(cached)
-  let pending = schemas.get(name)
-  if (pending === undefined) {
-    pending = cmd.componentSchema(name).then((reply) => JSON.parse(reply) as ComponentSchema, () => null)
-    schemas.set(name, pending)
-  }
-  return pending
 }
 
 // a patch lays its fields over the current value, object by object: {position:{y:3}} moves one axis
@@ -69,10 +60,7 @@ async function setComponent(id: string, name: unknown, value: unknown, expected:
   let engineValue = toEngineValue(patch ? merged(previous, value) : value)
   // Transform has no engine schema to fill from; every entity already has a whole one
   if (name === 'Transform' && object(engineValue) && object(previous)) engineValue = { ...previous, ...engineValue }
-  // the engine refuses a value missing any field, as the inspector's own writes never are
-  const schema = await schemaOf(name)
-  const built = schema === null ? null : buildFromSchema(key, schema, engineValue)
-  await uiSetComponentValue(key, id, name, built?.ok === true ? built.json : JSON.stringify(engineValue))
+  await uiSetComponentValue(key, id, name, await engineJson(key, name, engineValue))
   if (state.editStatus.get(key) !== '✓ set') throw new Error('The editor could not apply that component.')
 }
 
@@ -102,12 +90,9 @@ export type SceneSettingsEditor = (settings: AssistantSceneSettings) => Promise<
 
 const MAX_BATCH = 200
 
-// A batch answers what the request did, not the components it just wrote: echoing them back
-// filled the conversation with the assistant's own input. inspect reads them when needed.
-function brief(result: unknown): unknown {
-  if (!object(result)) return result
-  const { components: _components, value: _value, ...rest } = result
-  return rest
+function cutShort(ran: number, of: number, reason: unknown): string {
+  const why = reason instanceof Error && reason.name !== 'AbortError' ? ` (${reason.message})` : ''
+  return `Stopped after ${ran} of ${of} requests${why}: those are in the scene now, the rest never ran. Check with outline before sending the rest.`
 }
 
 export async function browserSceneRequest(request: unknown, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<unknown> {
@@ -118,17 +103,41 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
       throw new Error(`A batch needs 1–${MAX_BATCH} requests.`)
     }
     // one failure doesn't stop the rest: each later request may not depend on it
-    const results: unknown[] = []
-    for (const item of request.requests) {
-      if (object(item) && item.type === 'batch') throw new Error('Batches do not nest.')
+    if (request.requests.some((item) => object(item) && item.type === 'batch')) throw new Error('Batches do not nest.')
+    const results: Array<{ type: string; outcome: BatchOutcome }> = []
+    const items: unknown[] = request.requests
+    const outcomeOf = async (item: unknown): Promise<BatchOutcome> => {
       try {
-        results.push({ ok: true, result: brief(await browserSceneRequest(item, signal, settings)) })
+        return { ok: true, result: await browserSceneRequest(item, signal, settings) }
       } catch (e) {
-        signal.throwIfAborted()
-        results.push({ ok: false, error: e instanceof Error ? e.message : String(e) })
+        return { ok: false, error: signal.aborted ? 'Stopped while running; it may have applied in part.' : e instanceof Error ? e.message : String(e) }
       }
     }
-    return { results }
+    for (let i = 0; i < items.length; i++) {
+      // stopped part way: the edits that ran are already in the scene, so say which, not just that it failed
+      if (signal.aborted) return { ...batchAnswer(results), cutShort: cutShort(results.length, items.length, signal.reason) }
+      const item = items[i]
+      const type = object(item) && typeof item.type === 'string' ? item.type : ''
+      if (createsInOnePass(item)) {
+        const run: CreateRequest[] = [item]
+        for (let next = items[i + 1]; createsInOnePass(next); next = items[i + 1]) {
+          run.push(next)
+          i++
+        }
+        if (run.length > 1) {
+          for (const outcome of await createInOnePass(run, outcomeOf)) results.push({ type, outcome })
+          continue
+        }
+      }
+      const together = ownRun(items, i)
+      if (together > 0) {
+        for (const outcome of await Promise.all(items.slice(i, i + together).map(outcomeOf))) results.push({ type, outcome })
+        i += together - 1
+        continue
+      }
+      results.push({ type, outcome: await outcomeOf(item) })
+    }
+    return batchAnswer(results)
   }
   if (request.type === 'sceneSettings') {
     if (settings === undefined) throw new Error('Scene settings cannot be changed here.')
@@ -268,10 +277,11 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     // building into a stand-in may leave out the name: the stand-in's own name is the model's
     const name = typeof request.name === 'string' && request.name.trim() !== '' ? request.name
       : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
-    const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const slug = modelSlug(name)
     if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
     if (typeof request.code !== 'string' || request.code.length > 60_000) throw new Error('buildModel needs code: the model script, under 60,000 characters.')
-    const { bytes, clips, library, warnings } = await buildCodeModel(request.code, name, signal)
+    const code = request.code
+    const { bytes, clips, library, warnings } = await buildCodeModel(code, name, signal)
     // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
     const info = inspectModel(bytes)
     // the only files a built model may point at are the shared materials written beside it
@@ -283,18 +293,21 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     if (over.length > 0) throw new Error(`The model is over budget (${over.join(', ')}); simplify it and build again.`)
     // shared materials cost the scene's texture limit, once each however many models use them
     const textures = await sceneTextures()
-    const adds = stats.textures + info.sharedImages.filter((uri) => !textures.shared.has(`models/${uri}`)).length
-    if (textures.used + adds > textures.limit) {
-      throw new Error(`The scene has ${Math.max(0, textures.limit - textures.used)} of its ${textures.limit} textures left and this model would add ${adds}. ` +
+    const newShared = info.sharedImages.filter((uri) => !textures.shared.has(`models/${uri}`) && !reserved.shared.has(uri))
+    const adds = stats.textures + newShared.length
+    const used = textures.used + reserved.textures
+    if (used + adds > textures.limit) {
+      throw new Error(`The scene has ${Math.max(0, textures.limit - used)} of its ${textures.limit} textures left and this model would add ${adds}. ` +
         'Reuse materials the scene already has, give parts seen from afar relief:false, use fewer materials, or grow the parcels.')
     }
+    const save = async (): Promise<unknown> => {
     // materials are not refused like textures, but a build that spends them past the limit says so
     const before = await sceneBudget()
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
     // a rebuild gets a new path, so the engine loads it instead of a cached copy
     const rel = `models/${slug}-${[...digest.slice(0, 4)].map((b) => b.toString(16).padStart(2, '0')).join('')}.glb`
     await ignoreModelScripts()
-    await dataLayerSaveFileBytes(`models/src/${slug}.js`, new TextEncoder().encode(request.code))
+    await dataLayerSaveFileBytes(`models/src/${slug}.js`, new TextEncoder().encode(code))
     // the shared material files first, so the model never loads without them
     for (const uri of info.sharedImages) {
       const { name, map } = allowed.get(uri)!
@@ -311,6 +324,13 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const overMaterials = materialsGrowthWarning(before, scene)
     const told = overMaterials === null ? warnings : [...warnings, overMaterials]
     return { ...placed, script: `models/src/${slug}.js`, stats, clips, materials: library, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, kb: Math.round(bytes.length / 1024), scene }
+    }
+    const release = reserveTextures(adds, info.sharedImages)
+    try {
+      return await save()
+    } finally {
+      release()
+    }
   }
   if (request.type === 'createEntity') {
     if (typeof request.name !== 'string' || !request.name.trim() || request.name.length > 100) throw new Error('Choose an entity name of 1–100 characters.')
@@ -359,6 +379,8 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     uiDeleteComponent(id, name)
     return { id, component: name, components: state.snapshot[id] }
   }
+  // the other edits name their target `to`; taking it too saves a failed call
+  if (request.type === 'deleteEntity') return deleteEntity(request.entity ?? request.to)
   if (request.type === 'createPrefab') {
     const id = entity(request.from)
     const spawnedOnly = request.spawnedOnly !== false
@@ -382,6 +404,36 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
   if (!['attachScript', 'setParams', 'placePrefab'].includes(String(request.type))) throw new Error('Unsupported scene request.')
   if (request.type !== 'placePrefab') entity(request.to)
   return runRequestText(JSON.stringify({ version: 1, requests: [request] }), state.activeEntity)
+}
+
+// The entity and everything under it, parents first: what the Delete key takes.
+function subtree(id: string): string[] {
+  const out = [id]
+  for (let i = 0; i < out.length; i++) {
+    for (const [child, components] of Object.entries(state.snapshot)) {
+      if (object(components.Transform) && String(components.Transform.parent) === out[i]) out.push(child)
+    }
+  }
+  return out
+}
+
+// The Delete key's path, so it is one undo step and autosaves like a hand delete, children included.
+async function deleteEntity(ref: unknown): Promise<unknown> {
+  const id = entity(ref)
+  const name = entityName(state.snapshot, id) ?? null
+  // a name shared by two entities would delete whichever came first
+  if (state.snapshot[String(ref)] === undefined) {
+    const same = Object.keys(state.snapshot).filter((other) => nameKey(entityName(state.snapshot, other) ?? '') === nameKey(String(ref)))
+    if (same.length > 1) throw new Error(`${same.length} entities are called "${String(ref)}" (ids ${same.join(', ')}): delete one by its id.`)
+  }
+  // the hierarchy refuses these too: the code makes them again on every run
+  if (isCodeEntity(state.snapshot, id, provenanceBaseline(), authoredFromComposite())) {
+    throw new Error(`"${name ?? id}" is made by the scene's code on every run, so deleting it here would not stick. Change the code that creates it.`)
+  }
+  const deleted = subtree(id).map((each) => ({ id: each, name: entityName(state.snapshot, each) ?? null }))
+  await uiDeleteEntityRecursive(id)
+  if (state.snapshot[id] !== undefined) throw new Error(`"${name ?? id}" could not be deleted.`)
+  return { id, name, deleted }
 }
 
 // A catalog model is placed whatever its textures cost: the answer says what it spends of the scene's limit.
@@ -430,7 +482,14 @@ async function placeGltf(request: Record<string, unknown>, rel: string, fallback
 const MODEL_SCRIPTS = 'models/src/'
 
 // model scripts are for editing, not for players: keep them out of the published scene
-async function ignoreModelScripts(): Promise<void> {
+// one at a time: two builds at once would each read the list without the line and both add it
+let ignoring: Promise<void> = Promise.resolve()
+function ignoreModelScripts(): Promise<void> {
+  ignoring = ignoring.then(addModelScriptsIgnore, addModelScriptsIgnore)
+  return ignoring
+}
+
+async function addModelScriptsIgnore(): Promise<void> {
   // only a missing file counts as empty: any other read error must not overwrite the creator's list
   const current = await dataLayerReadFile('.dclignore').catch(async (error: unknown) => {
     if ((await dataLayerListFiles()).includes('.dclignore')) throw error

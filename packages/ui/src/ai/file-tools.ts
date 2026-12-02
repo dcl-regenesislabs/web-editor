@@ -52,9 +52,12 @@ function lineArg(value: unknown, name: string): number | undefined {
   return value
 }
 
-// One per conversation: write_file checks against what this conversation last read.
-export function createFileTools(project: ProjectFiles) {
-  const reads = new Map<string, { revision: string; bytes: Uint8Array; whole: boolean }>()
+/** What a conversation last read of each file. write_file must name that read's revision, which only the
+ * conversation that read the file was given, and the write still fails if the file changed since. */
+export type FileReads = Map<string, { revision: string; bytes: Uint8Array; whole: boolean }>
+
+// `reads` lives as long as the conversation, so a file read in an earlier turn can be written without reading it again.
+export function createFileTools(project: ProjectFiles, reads: FileReads = new Map()) {
   return async (tool: FileToolName, args: Record<string, unknown>, signal: AbortSignal): Promise<string> => {
     signal.throwIfAborted()
     if (tool === 'list_files') {
@@ -89,6 +92,8 @@ export function createFileTools(project: ProjectFiles) {
     const path = args.path
     if (typeof path !== 'string' || !assistantReadable(path)) throw new Error('This path is not an assistant-readable project file.')
     const bytes = await project.read(path)
+    const known = reads.get(path)
+    const knownWhole = known?.whole === true && sameBytes(bytes, known.bytes)
     if (tool === 'read_file') {
       if (bytes === undefined) return JSON.stringify({ path, content: null, revision: null })
       if (bytes.byteLength > ASSISTANT_MAX_FILE_BYTES) throw new Error('This file is too large for the assistant.')
@@ -97,7 +102,7 @@ export function createFileTools(project: ProjectFiles) {
       const offset = lineArg(args.offset, 'offset')
       const limit = lineArg(args.limit, 'limit')
       const whole = offset === undefined && limit === undefined && args.query === undefined
-      reads.set(path, { revision, bytes: bytes.slice(), whole })
+      reads.set(path, { revision, bytes: bytes.slice(), whole: whole || knownWhole })
       if (whole) return JSON.stringify({ path, content, revision })
       const lines = content.split('\n')
       const numbered = (i: number): string => `${i + 1}| ${lines[i]}`
@@ -124,7 +129,7 @@ export function createFileTools(project: ProjectFiles) {
       await project.write(path, next, bytes.slice(), signal)
       signal.throwIfAborted()
       const revision = crypto.randomUUID()
-      reads.set(path, { revision, bytes: next, whole: reads.get(path)?.whole ?? false })
+      reads.set(path, { revision, bytes: next, whole: knownWhole })
       await project.written?.(path, changed)
       return JSON.stringify({ path, revision, replaced: found > 1 && args.all === true ? found : 1 })
     }

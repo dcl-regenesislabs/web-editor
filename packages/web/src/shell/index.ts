@@ -27,7 +27,8 @@ import { createBrowserAssistant } from '../ai/client'
 import { refreshWrittenScript } from '@ui/ai/attach'
 import { state } from '@scene/state'
 import { browserSceneRequest } from '@ui/ai/scene'
-import { sameBytes } from '../ai/tools'
+import { sameBytes, type BrowserProject } from '../ai/tools'
+import { installAutomation } from './automation-hook'
 import { captureView } from '@ui/ai/view'
 import { createAssetRequests } from '@ui/ai/assets'
 import { iconBlockBytes, iconIndexBytes, materialBytes, setLibraryBase, soundBytes } from '../ai/library-files'
@@ -36,7 +37,7 @@ import { runFreshBuild, saveBeforeBuild } from '@ui/actions/verify-build'
 import { flushPendingSave } from '@ui/core/autosave'
 import { ensureScriptRuntime } from '@ui/prefabs/generate'
 import { updateSpawnPoints } from '@ui/spawn-points'
-import { leavePhone, playtest } from '@ui/ai/playtest'
+import { leavePhone, playtest, stopPlay } from '@ui/ai/playtest'
 import { uiLayout } from '@ui/ai/ui-layout'
 import { externalDependencies } from '../archive/dependencies'
 import { createPublisher } from '../publish/publish'
@@ -48,6 +49,8 @@ import { createPrefabsApi, createProjectsApi } from '../sync/api'
 import { createSyncEngine } from '../sync/engine'
 import { canPickFolder, downloadZip, importProject, pickFile } from './archive'
 import { createBuildTool } from './build-tool'
+import { createSharing } from './share'
+import { createAssistantOffer } from './assistant-offer'
 import { createBuiltinPrefabs } from './builtin-prefabs'
 import { runtimeTypes, sceneTemplates, templateFiles } from './bundled'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
@@ -63,6 +66,7 @@ import { publishedSize } from './deploy-size'
 import {
   COMPOSITE_CANDIDATES,
   IMG_MIME,
+  compositeFixes,
   type RawSceneJson,
   applySettings,
   applyAssistantSettings,
@@ -179,6 +183,56 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   let transitions: Promise<void> = Promise.resolve()
   let fileWrites: Promise<unknown> = Promise.resolve()
 
+  const assistantProject = (open: Preview): { id: string; tools: BrowserProject } => ({
+    id: open.id,
+    tools: {
+      files: () => open.files,
+      write: (path, bytes, expected, signal) => writeFile(open.id, path, bytes, { expected, signal }),
+      assets: createAssetRequests({ files: () => open.files }),
+      scene: (request, signal) =>
+        browserSceneRequest(request, signal, async (settings) => {
+          const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
+          await flushPendingSave()
+          const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
+          await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings))
+          const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
+          const moved = layout(raw) !== before
+          const parcels = raw?.scene?.parcels ?? []
+          const live = state.scene?.parcels.map(p => `${p.x},${p.y}`).sort().join(';')
+          if (moved || live !== [...parcels].sort().join(';')) {
+            if (!(await open.flush())) throw new Error('The scene did not build. Fix the code and retry sceneSettings to load the new parcels.')
+            signal.throwIfAborted()
+            const realmId = await previewIdOf(open.id)
+            ready = previewReady(raw ?? {}, previews.realmUrl(realmId))
+            await waitForPreviewLayout(parcels, () => {
+              for (const listener of readyListeners) listener(ready!)
+            }, signal)
+          } else if (ready !== null) {
+            const fresh = previewReady(raw ?? {}, ready.realm)
+            if (fresh.spawn !== ready.spawn || fresh.spawnPoints !== ready.spawnPoints) {
+              ready = { ...ready, spawn: fresh.spawn, spawnPoints: fresh.spawnPoints }
+              updateSpawnPoints(fresh.spawn, fresh.spawnPoints)
+            }
+          }
+          return {
+            requiredPermissions: raw?.requiredPermissions ?? [], spawnPoints: raw?.spawnPoints ?? [],
+            parcels, base: raw?.scene?.base ?? null, previewReady: true
+          }
+        }),
+      written: refreshWrittenScript,
+      view: (request, signal) => captureView(request, signal),
+      playtest, uiLayout, turnEnded: leavePhone,
+      build: createBuildTool({
+        saveScene: saveBeforeBuild,
+        fileWrites: () => fileWrites,
+        vendorRuntime: ensureScriptRuntime,
+        compile: () => previews.build(open.id, new Map(open.files)),
+        run: () => runFreshBuild(stopPlay),
+        mobilePreview: phone.status
+      })
+    }
+  })
+
   const assistant = createBrowserAssistant({
     service: services?.services.projects ?? null,
     fetch: (url, init) => {
@@ -194,59 +248,9 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       },
       write: (projectId, account, ref) => store.setAssistantMemory(projectId, account, ref)
     },
-    project: () => {
-      const open = project()
-      return {
-        id: open.id,
-        tools: {
-          files: () => open.files,
-          write: (path, bytes, expected, signal) => writeFile(open.id, path, bytes, { expected, signal }),
-          assets: createAssetRequests({ files: () => open.files }),
-          scene: (request, signal) =>
-            browserSceneRequest(request, signal, async (settings) => {
-              const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
-              await flushPendingSave()
-              const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
-              await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings))
-              const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
-              const moved = layout(raw) !== before
-              const parcels = raw?.scene?.parcels ?? []
-              const live = state.scene?.parcels.map(p => `${p.x},${p.y}`).sort().join(';')
-              if (moved || live !== [...parcels].sort().join(';')) {
-                if (!(await open.flush())) throw new Error('The scene did not build. Fix the code and retry sceneSettings to load the new parcels.')
-                signal.throwIfAborted()
-                const realmId = await previewIdOf(open.id)
-                ready = previewReady(raw ?? {}, previews.realmUrl(realmId))
-                await waitForPreviewLayout(parcels, () => {
-                  for (const listener of readyListeners) listener(ready!)
-                }, signal)
-              } else if (ready !== null) {
-                const fresh = previewReady(raw ?? {}, ready.realm)
-                if (fresh.spawn !== ready.spawn || fresh.spawnPoints !== ready.spawnPoints) {
-                  ready = { ...ready, spawn: fresh.spawn, spawnPoints: fresh.spawnPoints }
-                  updateSpawnPoints(fresh.spawn, fresh.spawnPoints)
-                }
-              }
-              return {
-                requiredPermissions: raw?.requiredPermissions ?? [], spawnPoints: raw?.spawnPoints ?? [],
-                parcels, base: raw?.scene?.base ?? null, previewReady: true
-              }
-            }),
-          written: refreshWrittenScript,
-          view: (request, signal) => captureView(request, signal),
-          playtest, uiLayout, turnEnded: leavePhone,
-          build: createBuildTool({
-            saveScene: saveBeforeBuild,
-            fileWrites: () => fileWrites,
-            vendorRuntime: ensureScriptRuntime,
-            compile: () => previews.build(open.id, new Map(open.files)),
-            run: runFreshBuild,
-            mobilePreview: phone.status
-          })
-        }
-      }
-    }
+    project: () => assistantProject(project())
   })
+  installAutomation(() => current, (open) => assistantProject(open).tools)
 
   function leave(): void {
     assistant.reset()
@@ -344,17 +348,9 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       return copy
     }
   })
-  // hidden until the service says this account may use it
-  let aiOffered = false
-  let aiProbe = 0
-  async function probeAssistant(): Promise<void> {
-    const probe = ++aiProbe
-    const offered = wallet() !== null && (await assistant.shell.aiProviders()).some((provider) => provider.available)
-    if (probe !== aiProbe || offered === aiOffered) return
-    aiOffered = offered
-    notify()
-  }
-  void probeAssistant()
+  const sharing = services?.services.projects == null ? null : createSharing({ base: services.services.projects, signedFetch: (url, init) => services.signedFetch(url, init), store, sync, wallet, install: (id, files) => previews.install(id, files) })
+  const assistantOffer = createAssistantOffer({ wallet, providers: () => assistant.shell.aiProviders(), changed: notify })
+  void assistantOffer.probe()
   // signing in or out changes whose copy the projects are compared with
   let signedInAs = wallet()
   const accountPoll = setInterval(() => {
@@ -363,7 +359,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     signedInAs = now
     assistant.reset()
     notify()
-    void probeAssistant()
+    void assistantOffer.probe()
     void sync.refresh(true)
     void clearPreviews(currentRealm).catch((error: unknown) => console.warn('[editor] could not clear the previews', error))
   }, ACCOUNT_POLL_MS)
@@ -377,7 +373,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   async function editSceneJson(id: string, edit: (raw: RawSceneJson) => RawSceneJson): Promise<void> {
     const raw = parseSceneJson(await readFile(id, 'scene.json'))
     if (raw === null) throw new Error('scene.json is missing or is not valid JSON')
-    await writeFile(id, 'scene.json', sceneJsonBytes(edit(raw)))
+    const scene = sceneJsonBytes(edit(raw))
+    await writeFile(id, 'scene.json', scene)
+    // Rename and Scene settings change the composite's copy of the metadata too
+    for (const [path, bytes] of await compositeFixes(scene, (path) => readFile(id, path).catch(() => undefined))) await writeFile(id, path, bytes)
   }
 
   async function thumbnail(id: string, path: string | null | undefined): Promise<string | null> {
@@ -422,7 +421,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         return
       }
       const files = await store.readAll(id).then(async (files) => {
-        for (const [path, bytes] of assetPacksStubUpgrades(files)) {
+        // a composite whose scene metadata is not scene.json's (the inspector's default) is fixed from it
+        for (const [path, bytes] of [...assetPacksStubUpgrades(files), ...await compositeFixes(files.get('scene.json'), (path) => files.get(path))]) {
           await writeFile(id, path, bytes)
           files.set(path, bytes)
         }
@@ -561,7 +561,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   const shell: EditorShell = {
     ...(services?.services.projects == null ? {} : {
       ...assistant.shell,
-      aiOffered: () => aiOffered,
+      aiOffered: assistantOffer.offered,
+      aiAnswered: assistantOffer.answered,
       // read on every store notify, so it uses the polled account rather than asking the host
       aiTranscript: () => {
         const signedIn = signedInAs
@@ -685,8 +686,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
           publishWorlds: async () => publishWorlds(wallet(), services.services.worldsContent)
         }),
     canImportFolder: canPickFolder(),
-    renameProject: (id, title) =>
-      editSceneJson(id, (raw) => ({ ...raw, display: { ...(raw.display ?? {}), title: title.trim() } })),
+    ...(sharing?.shell ?? {}),
+    renameProject: (id, title) => editSceneJson(id, (raw) => ({ ...raw, display: { ...(raw.display ?? {}), title: title.trim() } })),
     duplicateProject: (id) => duplicate(id, 'copy'),
     sceneTemplates: async () => sceneTemplates(),
     createScene: async (_parent, name, template) => {
@@ -694,6 +695,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       const scene = parseSceneJson(files.get('scene.json'))
       if (scene === null) throw new Error(`template not found: ${template}`)
       files.set('scene.json', sceneJsonBytes({ ...scene, display: { ...(scene.display ?? {}), title: name.trim() } }))
+      for (const [path, bytes] of await compositeFixes(files.get('scene.json'), (path) => files.get(path))) files.set(path, bytes)
       const record = await store.create(name, files, { taken: sync.remoteIds() })
       sync.touched(record.id, 'scene.json')
       return record.id
@@ -782,6 +784,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     shell,
     projects,
     dataLayer,
+    ...(sharing === null ? {} : { copyShared: sharing.copyShared }),
     dispose: () => {
       phone.dispose()
       assistant.dispose()

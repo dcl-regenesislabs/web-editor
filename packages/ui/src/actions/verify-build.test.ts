@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { state, cmd, pauseScene, reloadSnapshot } = vi.hoisted(() => ({
   state: { scene: { hash: 'b64-scene' } as { hash: string } | null, frozen: true },
-  cmd: { reload: vi.fn(async () => {}), setScene: vi.fn(async () => {}), sceneLogs: vi.fn(async () => '') },
+  cmd: { reload: vi.fn(async (_hash: string) => {}), setScene: vi.fn(async () => {}), sceneLogs: vi.fn(async () => '') },
   pauseScene: vi.fn(async () => true),
   reloadSnapshot: vi.fn(async () => {})
 }))
@@ -11,7 +11,8 @@ vi.mock('../engine/cmd', () => ({ cmd }))
 vi.mock('../engine/hosted', () => ({ hostV1: () => null }))
 vi.mock('@scene/inspector', () => ({ pauseScene, reloadSnapshot, syncFrozenState: async () => {} }))
 vi.mock('../features/editor/log-roles', () => ({ errorLines: () => [], isServerError: () => false }))
-vi.mock('../features/editor/scene-health', () => ({ flushServerRestart: () => {}, noteSceneUpToDate: () => {}, sceneNeedsReload: () => true }))
+const dirty = vi.hoisted(() => ({ value: true }))
+vi.mock('../features/editor/scene-health', () => ({ flushServerRestart: () => {}, noteSceneUpToDate: () => {}, sceneNeedsReload: () => dirty.value }))
 vi.mock('../core/autosave', () => ({ flushPendingSave: async () => ({ pending: false, ok: true }) }))
 vi.mock('../log', () => ({ log: { warn: () => {}, debug: () => {}, error: () => {} } }))
 
@@ -22,6 +23,7 @@ const NOT_YET = "no scene matching 'b64-scene'"
 
 describe('running a fresh build', () => {
   beforeEach(() => {
+    dirty.value = true
     vi.useFakeTimers()
     state.frozen = true
     cmd.reload.mockClear()
@@ -62,4 +64,29 @@ describe('running a fresh build', () => {
     expect(result).toMatchObject({ reloaded: false, reason: expect.stringContaining('Stop the playtest') })
     expect(cmd.reload).not.toHaveBeenCalled()
   })
+
+  it('stops Play when it can, then loads the build', async () => {
+    state.frozen = false
+    const stopPlay = vi.fn(async () => {
+      state.frozen = true
+    })
+    const run = runFreshBuild(stopPlay)
+    await vi.advanceTimersByTimeAsync(20_000)
+    await expect(run).resolves.toMatchObject({ reloaded: true, stoppedPlay: true })
+    expect(stopPlay).toHaveBeenCalledTimes(1)
+    expect(cmd.reload).toHaveBeenCalled()
+  })
+  it('reports the fresh bundle that the playtest stop actually loaded', async () => {
+    state.frozen = false
+    const stopPlay = async () => {
+      await cmd.reload('b64-scene')
+      state.frozen = true
+      dirty.value = false
+    }
+    const run = runFreshBuild(stopPlay)
+    await vi.advanceTimersByTimeAsync(20_000)
+    await expect(run).resolves.toMatchObject({ reloaded: true, stoppedPlay: true })
+    expect(cmd.reload).toHaveBeenCalledTimes(1)
+  })
+
 })

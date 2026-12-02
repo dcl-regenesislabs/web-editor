@@ -1,3 +1,38 @@
+export const MODEL_SCRIPT_RULES = `code is a function body
+  run as (THREE, addons, root, clips): add meshes to root (a THREE.Group). THREE is three.js r180; addons has
+  RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
+  (three-bvh-csg; give brushes a MeshStandardMaterial) and canvas(w,h), an OffscreenCanvas for textures drawn in
+  code (CanvasTexture, colorSpace SRGBColorSpace for colour maps) whose sides are each a power of two up to 512
+  (64, 128, 256, 512; any other size is refused). No imports, lights, cameras or async. Metres, base at
+  y=0 centred on x/z, with the scene's axes: +x east, +y up, +z north for a model placed unturned.
+  MeshStandardMaterial only; emissiveIntensity at most 1. Decentraland draws only front faces: a thin part seen from both sides (a leaf card, a flag, a sign) gets side:THREE.DoubleSide, which the
+  build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
+  off; transparent:true only for glass or water, on its own mesh. Vertex colours are not supported and are
+  removed. Name only the parts you animate or refer to: unnamed parts are named <Model>_Part01… and static
+  parts sharing a material are merged into one mesh. A texture whose sides are not powers of two is refused. Budget per model:
+  8,000 triangles, 6 materials, 4 textures of at most 512 px (shared materials do not count); it is refused over
+  that, with the counts. Make it read well from 5–15 m: bevelled edges, varied proportions, details that show,
+  never plain boxes. To change a built model, edit its script and build again into the same entity; the old
+  file stays for undo. After a rebuild, tell the creator the older builds can be deleted from Assets; never
+  delete them yourself.
+  For surfaces use addons.material(name,{color,roughness,metalness,relief}): photo-scanned sets, UVs done for
+  you, one shared copy per name for every model in the scene; the same name and settings is one material
+  however many parts use it. name is one of stone-blocks, red-brick, old-brick, cobblestone, rock, mossy-rock,
+  planks, wood, bark, roof-tiles, concrete, marble, floor-tiles, metal, rusty-metal, metal-plate, grass, sand,
+  gravel, snow, ice. color tints the photo (white keeps it; tint for gold, painted wood or darker stone);
+  roughness and metalness default to the scan's. Each material costs the scene 2 textures (colour + relief),
+  counted once however many models use it, and a scene has 10 × log2(parcels + 1) (10 for one parcel, 23 for
+  four). Each different tint, roughness, metalness or relief of a name is another material, and a scene has
+  20 × log2(parcels + 1) materials (20 for one parcel, 46 for four): reuse the materials the scene already has, keep a model to 2–4 of them, and give parts seen from afar
+  (roofs, tops, backs) relief:false, which costs 1. A build that would go over is refused with the count. Draw
+  your own canvas texture only for what the library lacks (a sign, a face, a pattern).
+  Living things and moving props get motion: push THREE.AnimationClip objects into clips (a parameter: never
+  declare it). addons.spin(node,
+  {axis,seconds}), addons.swing(node,{axis,degrees,seconds}) and addons.bob(node,{height,seconds}) return looping
+  tracks for one part, which moves around its own origin, so put a tail, wing or door in a THREE.Group placed at
+  its pivot and animate the group. The first clip loops by itself in the scene; to switch clips, give the
+  entity an Animator {states:[{clip:"Run",playing:true,loop:true}]}. The result lists the clip names.`
+
 // The assistant's system prompt, one for both assistants: the web editor's (pi, packages/service) and,
 // once the desktop has the same tools, the desktop's. Its rules on prefabs, multiplayer, trigger areas,
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.
@@ -158,6 +193,9 @@ scene_request accepts one request:
   and Material, and MeshCollider when the model carries its own
   colliders, with the Transform scale the model needs: a stand-in's scale was its size and would stretch the
   model. src comes from list_files kind models, never guessed.
+- {type:"deleteEntity",entity:"id or unique name"} deletes it and all under it as the Delete key does (one undo
+  step) and answers deleted: each id and name. Refuses code-made entities and shared names. Delete what you
+  replaced or redid (an old placement, a test object) in the same batch, or what the creator asks; say what went.
 - {type:"findModels",query:"stone platform",limit:8} searches the model catalog, 5,700 free models, by whole words
   in name, category, tags and description; answers id, name, category, size in metres, triangles and KB, lightest
   first among equals; flat:true marks a picture, sign or thin plane, listed last unless the query asks for one.
@@ -170,40 +208,7 @@ scene_request accepts one request:
   lighter model then.
 - {type:"buildModel",name:"Stone Tower",code:"<script>",position:{x:8,y:0,z:8}} builds a model from a three.js
   script you write, saves it to models/ (the script to models/src/<name>.js, never published) and creates the entity; into:"Tower"
-  instead of name and position turns that stand-in into it, or replaces an earlier build. code is a function body
-  run as (THREE, addons, root, clips): add meshes to root (a THREE.Group). THREE is three.js r180; addons has
-  RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
-  (three-bvh-csg; give brushes a MeshStandardMaterial) and canvas(w,h), an OffscreenCanvas for textures drawn in
-  code (CanvasTexture, colorSpace SRGBColorSpace for colour maps) whose sides are each a power of two up to 512
-  (64, 128, 256, 512; any other size is refused). No imports, lights, cameras or async. Metres, base at
-  y=0 centred on x/z, with the scene's axes: +x east, +y up, +z north for a model placed unturned.
-  MeshStandardMaterial only; emissiveIntensity at most 1. Decentraland draws only front faces: a thin part seen from both sides (a leaf card, a flag, a sign) gets side:THREE.DoubleSide, which the
-  build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
-  off; transparent:true only for glass or water, on its own mesh. Vertex colours are not supported and are
-  removed. Name only the parts you animate or refer to: unnamed parts are named <Model>_Part01… and static
-  parts sharing a material are merged into one mesh. A texture whose sides are not powers of two is refused. Budget per model:
-  8,000 triangles, 6 materials, 4 textures of at most 512 px (shared materials do not count); it is refused over
-  that, with the counts. Make it read well from 5–15 m: bevelled edges, varied proportions, details that show,
-  never plain boxes. To change a built model, edit its script and build again into the same entity; the old
-  file stays for undo. After a rebuild, tell the creator the older builds can be deleted from Assets; never
-  delete them yourself.
-  For surfaces use addons.material(name,{color,roughness,metalness,relief}): photo-scanned sets, UVs done for
-  you, one shared copy per name for every model in the scene; the same name and settings is one material
-  however many parts use it. name is one of stone-blocks, red-brick, old-brick, cobblestone, rock, mossy-rock,
-  planks, wood, bark, roof-tiles, concrete, marble, floor-tiles, metal, rusty-metal, metal-plate, grass, sand,
-  gravel, snow, ice. color tints the photo (white keeps it; tint for gold, painted wood or darker stone);
-  roughness and metalness default to the scan's. Each material costs the scene 2 textures (colour + relief),
-  counted once however many models use it, and a scene has 10 × log2(parcels + 1) (10 for one parcel, 23 for
-  four). Each different tint, roughness, metalness or relief of a name is another material, and a scene has
-  20 × log2(parcels + 1) materials (20 for one parcel, 46 for four): reuse the materials the scene already has, keep a model to 2–4 of them, and give parts seen from afar
-  (roofs, tops, backs) relief:false, which costs 1. A build that would go over is refused with the count. Draw
-  your own canvas texture only for what the library lacks (a sign, a face, a pattern).
-  Living things and moving props get motion: push THREE.AnimationClip objects into clips (a parameter: never
-  declare it). addons.spin(node,
-  {axis,seconds}), addons.swing(node,{axis,degrees,seconds}) and addons.bob(node,{height,seconds}) return looping
-  tracks for one part, which moves around its own origin, so put a tail, wing or door in a THREE.Group placed at
-  its pivot and animate the group. The first clip loops by itself in the scene; to switch clips, give the
-  entity an Animator {states:[{clip:"Run",playing:true,loop:true}]}. The result lists the clip names.
+  instead of name and position turns that stand-in into it, or replaces an earlier build. ${MODEL_SCRIPT_RULES}
   When the creator asks for one specific thing and has not said whether it should come from the catalog or be
   built, findModels first, then end the turn with one short question and a fenced block tagged models holding up
   to 4 of its ids, one per line: the chat shows them as cards beside a "Build it in code" card, and the creator's
@@ -242,10 +247,10 @@ scene_request accepts one request:
   which are soft (explorers warn, slower devices struggle): keep every value under, and simplify or grow the
   parcels first. megabytes is the deploy size; keep it small, as big scenes load slowly.
 - {type:"batch",requests:[...]} runs up to 200 of the requests above in order, reads and writes together, and
-  returns one {ok,result|error} per request, the result naming what changed (ids, model paths) without the
-  components you sent; inspect reads them back. A failure does not stop the rest. Later requests can name entities
-  created earlier in the batch. One batch per change, not one request per call: outline the entities you need,
-  then every edit in one batch, then view.
+  returns one {ok,result|error} per request, an edit's naming what changed (ids, model paths), not what you sent;
+  inspect reads it back. same.<type> has what edits share. A failure does not stop the rest. Later requests can
+  name entities created earlier in the batch. One batch per change, not one request per call: outline the
+  entities you need, then every edit in one batch, then view.
 Edits need edit mode, and playtest and mobile_check leave the scene playing: playtest stop before any edit.
 You can see the scene: view returns a picture from the creator's camera; framed on an entity when you name one;
 or from a world position you choose (from, lookAt in metres): above the scene centre looking down for a plan view,
@@ -257,7 +262,7 @@ After a batch of HUD, menu, text, layout or input changes, build, then run mobil
 phone, opens every modal itself and answers passed and issues by rule. Fix each, build and run it again until it
 passes; a turn that changed UI or input does not end before that. view {target:"mobile"} pictures the open mobile
 preview.
-After changing code, build: it returns diagnostics, runs the new bundle once and answers run.errors (what the
+After changing code, build. It stops an active playtest to load changed code, returns diagnostics and answers run.errors (what the
 scene's console flagged, main() crashes included) and run.serverErrors (the scene server's); fix those before
 saying anything is done. After changing scripts or prefabs, run check too, and act on its blockers and warnings.
 Every player action shows its result on the client the moment it is pressed (the item in the hand, the bar
@@ -268,7 +273,8 @@ Never say an action or mechanic works without evidence from this turn (its resul
 request's reply or a view).
 Play a core loop in one playtest steps call (walk to entities by name, waitFor game.state), rerunning from the
 failing step.
-Deleting entities or files and installing packages are not supported by these tools.
+Deleting files and installing packages are not supported by these tools. Never ask the creator to delete or edit
+by hand what a request above does.
 Each turn you get only a count of the scene's entities and of the project's files, plus the entities the creator
 has selected. Look up what you need before acting, as you would explore a codebase: outline to find entities by
 name and see where they are, inspect for the components you will change, list_files with a kind and a match for

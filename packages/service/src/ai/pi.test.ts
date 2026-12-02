@@ -226,7 +226,7 @@ it('moves a turn to the next Claude account when one reaches its limit, and says
   } finally { agent.dispose() }
 }, 30_000)
 
-it('asks once for mobile_check when a turn changed screen UI without one, and not when it ran', async () => {
+function registerTestModel() {
   const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', contextWindow: 40_000, maxTokens: 1024 }] })
   const originalCreate = ModelRuntime.create.bind(ModelRuntime)
   vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
@@ -236,6 +236,11 @@ it('asks once for mobile_check when a turn changed screen UI without one, and no
     runtime.registerNativeProvider({ ...faux.provider, auth })
     return runtime
   })
+  return faux
+}
+
+it('asks once for mobile_check when a turn changed screen UI without one, and not when it ran', async () => {
+  const faux = registerTestModel()
   const hud = { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }
   faux.setResponses([
     fauxAssistantMessage(fauxToolCall('write_file', hud), { stopReason: 'toolUse' }),
@@ -260,5 +265,39 @@ it('asks once for mobile_check when a turn changed screen UI without one, and no
     await agent.prompt(params)
     expect(calls).toEqual(['write_file', 'mobile_check', 'write_file', 'mobile_check'])
     expect(faux.state.callCount).toBe(7)
+  } finally { agent.dispose() }
+})
+
+it('drains builds submitted during the mobile follow-up and caps further writer rounds', async () => {
+  const faux = registerTestModel()
+  const hud = { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }
+  const requests = [
+    fauxAssistantMessage(fauxToolCall('write_file', hud), { stopReason: 'toolUse' }),
+    fauxAssistantMessage('HUD ready.')
+  ]
+  for (let index = 1; index <= 5; index++) {
+    const args = { style: 'steel', models: [{ into: `Prop ${index}`, brief: 'A stove', triangles: 100 }] }
+    requests.push(fauxAssistantMessage(fauxToolCall('build_models', args), { stopReason: 'toolUse' }), fauxAssistantMessage('Done.'))
+  }
+  const response: FauxResponseFactory = (context) => {
+    if (context.messages.some((msg) => msg.role === 'system' && JSON.stringify(msg.content).includes('You write one three.js model script'))) {
+      return fauxAssistantMessage('root.clear()')
+    }
+    const next = requests.shift()
+    if (next === undefined) throw new Error('Unexpected coordinator call')
+    return next
+  }
+  faux.setResponses(Array.from({ length: 24 }, () => response))
+  const props: unknown[] = []
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Add a HUD and props' }
+  const agent = await factory.create(params, async (tool, args) => {
+    if (tool === 'scene_request') props.push(args.label)
+    return '{}'
+  }, () => {})
+  try {
+    await agent.prompt(params)
+    expect(props).toEqual(['Building Prop 1', 'Building Prop 2', 'Building Prop 3', 'Building Prop 4'])
+    expect(requests).toHaveLength(0)
   } finally { agent.dispose() }
 })

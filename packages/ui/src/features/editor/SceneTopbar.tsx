@@ -14,12 +14,14 @@ import { SceneSettingsModal } from '../scene-settings/SceneSettingsModal'
 import { MobilePreviewModal } from '../preview/MobilePreviewModal'
 import { backLabel, backToProjects, reloadEditor, useLeaving } from './nav'
 import { openCodeEditor } from '../../panels/ai-store'
-import { IconCode } from '../../icons'
+import { IconCode, IconPlay } from '../../icons'
+import { uiPlay } from '../../actions/playback'
 import { SyncChip } from '../sync/SyncChip'
 import { getHost } from '../../engine/hosted'
 import { useRevealNearPointer } from './topbar-reveal'
 import { setAdvanced } from '../../core/chrome'
 import { canAskAssistant } from '../../panels/ai-store'
+import { advancedOffered } from './entry-mode'
 
 const TerminalIcon = (): JSX.Element => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -105,7 +107,9 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
   const barRef = useRef<HTMLDivElement>(null)
   useRevealNearPointer(barRef)
   const phone = window.editorShell?.phonePreview
-  const modeSwitch = canAskAssistant() && (
+  // entry mode has no toolbar: Play is here, and Stop is the play bar's own
+  const canPlay = useStore(() => state.status === 'ready' && state.frozen)
+  const modeSwitch = canAskAssistant() && advancedOffered() && (
     <button
       className="eui-topbar-btn wide"
       data-tip={entry ? 'Show the whole editor: hierarchy, inspector, assets, logs' : 'Show only the assistant'}
@@ -145,6 +149,11 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
         <span className="eui-topbar-entry-note" role="status">
           {previewFail === 'no-scene' ? 'The scene is still starting. Try again in a moment.' : 'The phone preview couldn’t open on this page.'}
         </span>
+      )}
+      {entry && canPlay && (
+        <button className="eui-topbar-btn wide" data-tip="Play the scene as a player" onClick={() => void uiPlay()}>
+          <IconPlay /> Play
+        </button>
       )}
       {entry ? modeSwitch : null}
       {canPublish(window.editorShell) && project !== null && (

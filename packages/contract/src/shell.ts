@@ -211,6 +211,17 @@ export type DeployCapability =
   | { kind: 'destructive' }
   | { kind: 'unknown' }
 
+// What the scene's installed SDK carries, probed from its typings in node_modules.
+export interface SdkCapability {
+  authServer: boolean
+  /** false when the scene has no node_modules yet: unknown, not incapable */
+  installed: boolean
+  /** uiTransform has elementId, without which the explorer measures no screen UI (ui_layout); absent when unknown */
+  uiElementId?: boolean
+  /** the installed @dcl/sdk version */
+  version?: string
+}
+
 // ---- Scene settings (scene.json) ----
 // The editable subset of a project's scene.json. Reading collapses spawn-point
 // axis ranges ([min,max]) to their midpoint; saving writes plain numbers and
@@ -412,6 +423,11 @@ export interface EditorShell {
   importProject?: (kind: 'zip' | 'folder') => Promise<ProjectImportResult | null>
   // false where the browser cannot pick a folder
   canImportFolder?: boolean
+  // ---- Sharing a copy (web, signed in) ----
+  // the link another account opens to make its own copy of the scene; null while it is not shared
+  projectShareLink?: (dir: string) => Promise<string | null>
+  // on: answers the link, the same one each time; off: null, and that link stops working for good
+  setProjectShared?: (dir: string, shared: boolean) => Promise<string | null>
   // ---- npm packages (see ProjectPackages) ----
   // where the project's packages stand; null when it asks for none
   projectPackages?: (dir: string) => Promise<ProjectPackages | null>
@@ -474,8 +490,8 @@ export interface EditorShell {
       reports. Empty array when the project has no composite yet. */
   compositeEntityIds?: (dir: string) => Promise<number[]>
 
-  /** whether the scene's installed SDK carries the auth-server API surface */
-  sdkCapability?: (dir: string) => Promise<{ authServer: boolean; installed: boolean }>
+  /** whether the scene's installed SDK carries the auth-server API surface, and uiTransform's elementId */
+  sdkCapability?: (dir: string) => Promise<SdkCapability>
 
   /** npm install @dcl/sdk@auth-server in the scene */
   installAuthServerSdk?: (dir: string) => Promise<{ ok: boolean; message: string }>
@@ -525,6 +541,9 @@ export interface EditorShell {
   // false while nobody here can use the assistant (a guest, no service, an account not let in),
   // which hides it; absent means it is always offered
   aiOffered?: () => boolean
+  // false until the shell has asked whether the assistant is offered: aiOffered is false meanwhile,
+  // which says nothing yet; absent means the answer is known from the start
+  aiAnswered?: () => boolean
   aiSend?: (params: AiSendParams) => Promise<{ turnId: string }>
   aiStop?: () => Promise<void>
   aiReset?: () => Promise<void>

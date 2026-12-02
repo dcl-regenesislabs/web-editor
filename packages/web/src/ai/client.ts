@@ -3,6 +3,8 @@ import type { AiEvent, AiProviderInfo, AiSendParams, AssistantClientMessage, Ass
 import { trackCreator } from '@ui/analytics'
 import type { HostFetchInit } from '@ui/engine/hosted'
 import { createBrowserTools } from './tools'
+import { withDeadline } from './deadline'
+import type { FileReads } from '@ui/ai/file-tools'
 import type { BrowserProject } from './tools'
 
 type AssistantShell = Required<Pick<EditorShell, 'aiProviders' | 'aiSend' | 'aiStop' | 'aiReset' | 'aiForget' | 'aiCanResume' | 'onAiEvent'>>
@@ -30,6 +32,8 @@ export function createBrowserAssistant(options: {
     started: number; model: string | null; error: string | null
   } | null = null
   let toolQueue: Promise<void> = Promise.resolve()
+  // what the conversation has read, across its turns: a new chat, account or project starts over
+  let reads: { of: string; files: FileReads } = { of: '', files: new Map() }
   // the connection whose service still holds a conversation a limit paused
   let paused: WebSocket | null = null
   const emit = (event: AiEvent) => { for (const listener of listeners) listener(event) }
@@ -112,7 +116,7 @@ export function createBrowserAssistant(options: {
           shown = true
         }
       }
-      text = await turn.execute(call, turn.controller.signal)
+      text = await withDeadline(turn.execute, call, turn.controller.signal)
       if (text.length > 500_000) throw new Error('The tool result is too large. Ask for a smaller part of the project.')
       turn.controller.signal.throwIfAborted()
       ok = true
@@ -223,9 +227,14 @@ export function createBrowserAssistant(options: {
     }
   }
 
-  function reset(): Promise<void> {
+  // `discard`: the service drops the conversation too. A Stop keeps it, so the next message knows what the stopped
+  // turn already changed and reads the same history from cache.
+  function reset(discard = true): Promise<void> {
     connectionGeneration++
-    send({ kind: 'reset' })
+    if (discard) {
+      send({ kind: 'reset' })
+      reads = { of: '', files: new Map() }
+    }
     finish(false)
     const old = socket
     socket = null
@@ -254,8 +263,11 @@ export function createBrowserAssistant(options: {
       if (wallet === null) throw new Error('Sign in to use the assistant.')
       paused = null
       const project = options.project()
+      const of = `${wallet}/${project.id}`
+      if (reads.of !== of) reads = { of, files: new Map() }
       const turn = {
-        id: crypto.randomUUID(), wallet, projectId: project.id, controller: new AbortController(), calls: new Set<string>(), execute: createBrowserTools(project.tools), ended: project.tools.turnEnded,
+        id: crypto.randomUUID(), wallet, projectId: project.id, controller: new AbortController(), calls: new Set<string>(),
+        execute: createBrowserTools(project.tools, reads.files), ended: project.tools.turnEnded,
         started: Date.now(), model: params.model ?? null, error: null
       }
       active = turn
@@ -285,7 +297,7 @@ export function createBrowserAssistant(options: {
     },
     async aiStop() {
       if (active !== null) send({ kind: 'stop', turnId: active.id })
-      await reset()
+      await reset(false)
     },
     async aiReset() { await reset() },
     async aiForget() {

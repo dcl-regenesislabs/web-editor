@@ -15,15 +15,28 @@ import type { AgentFactory } from './types.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
+import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
 const PROVIDERS = { claude: 'anthropic', codex: 'openai-codex' } as const
 
-/** Context size at which older messages are summarized, far below the model's window. Off by default: at Opus
- * prices a summary costs about what the cache reads it saves on a 70-call turn, so it is on only where measured. */
-export const DEFAULT_COMPACT_AT_TOKENS = 0
+/** Context size at which older messages are summarized, far below the model's window. 200k, measured on the
+ * benchmark conversation (docs/ASSISTANT-BENCHMARK.md, "Compaction"): it compacts once or twice and keeps the long
+ * conversations that went to 300-560k under 200k. 150k cost a third more there: it compacts within a build turn,
+ * and the model then reads its files again. */
+export const DEFAULT_COMPACT_AT_TOKENS = 200_000
 export const MIN_COMPACT_AT_TOKENS = 50_000
+/**
+ * pi re-sends the last request with a one-token reply before its 5-minute cache expires. "idle" also does it between
+ * the creator's messages, for up to 30 minutes after the last one, and only while a cold rewrite would cost more than
+ * the pings (pi counts on a 15% chance the creator writes before the cache expires: from about 100k tokens of context
+ * at Opus prices). A closed page ends the session and its pings. "streaming" pings only while a turn runs.
+ */
+export const CACHE_WARMING_MODES = ['off', 'streaming', 'idle'] as const
+export type CacheWarming = typeof CACHE_WARMING_MODES[number]
+export const DEFAULT_CACHE_WARMING: CacheWarming = 'idle'
+export const isCacheWarming = (value: string): value is CacheWarming => (CACHE_WARMING_MODES as readonly string[]).includes(value)
 // the tail kept verbatim, so the files the current step works on stay as they were read
 const KEEP_RECENT_TOKENS = 50_000
 // pi's default reserve, for when compaction is left to pi
@@ -138,7 +151,7 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT}\n\n${SERVICE_GUARDRAILS}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
+    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT}\n\n${MODEL_BUILDS_RULE}\n\n${SERVICE_GUARDRAILS}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [],
     getAppendSystemPromptSources: () => [],
@@ -171,6 +184,10 @@ export function mobileGate() {
   }
 }
 
+const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_check', 'ui_layout'])
+// reports the assistant may answer with more builds, before the turn ends anyway
+const MAX_BUILD_ROUNDS = 4
+
 // one model for every turn, and no choice to make in the composer (contract/assistant.ts)
 export { ASSISTANT_MODEL }
 
@@ -179,7 +196,8 @@ export { ASSISTANT_MODEL }
  * compaction to pi, which waits until the model's window is nearly full.
  */
 export async function createPiFactory(authPath: string, preferredModel?: string, setupToken?: string, skills?: SkillsComponent,
-  logger?: { info(message: string): void }, accounts?: AccountPool, compactAtTokens = DEFAULT_COMPACT_AT_TOKENS): Promise<AgentFactory> {
+  logger?: { info(message: string): void }, accounts?: AccountPool, compactAtTokens = DEFAULT_COMPACT_AT_TOKENS,
+  cacheWarming: CacheWarming = DEFAULT_CACHE_WARMING): Promise<AgentFactory> {
   const skillLibrary = skills ?? await createSkillsComponent()
   if (setupToken !== undefined) await seedSetupToken(authPath, setupToken)
   const runtime = await ModelRuntime.create({ authPath, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })
@@ -269,7 +287,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             hud: Type.Optional(Type.String()), path: Type.Optional(Type.String()), equals: Type.Optional(Type.Unknown()),
             changes: Type.Optional(Type.Boolean()), exists: Type.Optional(Type.Boolean()), observe: Type.Optional(Type.Boolean())
           }), { maxItems: 20 })),
-          view: Type.Optional(Type.Boolean()), label
+          view: Type.Optional(Type.Boolean()), path: Type.Optional(Type.String()), label
         }),
         ui_layout: Type.Object({ label }),
         mobile_check: Type.Object({ label }),
@@ -285,16 +303,23 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       // the browser's tools are the editor tools both assistants share
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const gate = mobileGate()
+      let current: AgentSession | undefined
+      let acceptingBuilds = false
+      const builds = createModelBuilds({ write: sessionWriter(runtime, model, () => current), call, logger, canStart: () => acceptingBuilds })
       const tools: ToolDefinition[] = (Object.keys(schema) as BrowserToolName[]).map((name) => ({
         name, label: name, description: descriptions[name], parameters: schema[name],
         execute: async (_id, args, signal) => {
           if (!object(args)) throw new Error('Invalid tool arguments')
+          // what looks at the scene sees the models, not the stand-ins their builds are still replacing
+          if (LOOKS_AT_SCENE.has(name)) await builds.settled()
           const text = await call(name, args, signal)
           gate.saw(name, args)
-          if (isEditorTool(name)) return { content: editorToolContent(name, text), details: {} }
-          return { content: [{ type: 'text' as const, text }], details: {} }
+          const report = builds.takeReport()
+          const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
+          return { content: report === null ? content : [...content, { type: 'text' as const, text: report }], details: {} }
         }
       }))
+      tools.push(builds.tool)
       tools.push({
         name: 'read_skill', label: 'Read SDK skill',
         description: 'Read bundled Decentraland SDK guidance or references. Paths are relative to the skill library, not the project. Follow nextOffset for more; query searches a document and returns matching lines with offsets.',
@@ -316,6 +341,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const settingsManager = SettingsManager.inMemory({
         // pi retries the failed request itself, reading the credential again: after a 429 that is the next account
         retry: { enabled: true, maxRetries: 3, baseDelayMs: 2000, provider: { maxRetries: 0 } }, defaultThinkingLevel: ASSISTANT_EFFORT,
+        cacheWarming,
         ...early ? {
           compaction: {
             enabled: true, reserveTokens: model.contextWindow - compactAtTokens,
@@ -323,7 +349,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
         } : {}
       })
-      let current: AgentSession | undefined
       const summarize = async (preparation: CompactionPreparation, signal: AbortSignal): Promise<CompactionResult> => {
         if (current === undefined) throw new Error('No assistant session yet')
         const auth = await runtime.getAuth(model, { signal })
@@ -401,12 +426,34 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           })
           retryCancelled = false
           const run = async () => {
-            await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
-            const ended = session.messages.at(-1)
-            if (gate.pending() && ended?.role === 'assistant' && ended.stopReason === 'stop') {
-              logger?.info('assistant mobile gate: screen UI changed without a mobile check, asking for one')
-              gate.reset()
-              await session.prompt(MOBILE_GATE_PROMPT)
+            acceptingBuilds = true
+            try {
+              await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
+              let buildRounds = 0
+              let requestedMobileCheck = false
+              for (;;) {
+                await builds.settled()
+                const ended = session.messages.at(-1)
+                if (ended?.role !== 'assistant' || ended.stopReason !== 'stop') break
+                const followUps: string[] = []
+                const report = builds.takeReport()
+                if (report !== null) {
+                  followUps.push(report)
+                  buildRounds++
+                  acceptingBuilds = buildRounds < MAX_BUILD_ROUNDS
+                }
+                if (gate.pending() && !requestedMobileCheck) {
+                  requestedMobileCheck = true
+                  gate.reset()
+                  followUps.push(MOBILE_GATE_PROMPT)
+                }
+                if (followUps.length === 0) break
+                await session.prompt(followUps.join('\n\n'))
+              }
+            } finally {
+              acceptingBuilds = false
+              await builds.settled()
+              builds.takeReport()
             }
           }
           await (claude && accounts !== undefined ? accounts.scope(run) : run())
@@ -422,10 +469,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const stats = session.getSessionStats()
           const next = { cost: stats.cost, ...stats.tokens }
           const delta = (key: 'input' | 'output' | 'cacheRead' | 'cacheWrite') => Math.max(0, next[key] - counted[key])
+          const writers = builds.takeUsage()
           const usage = {
-            cost: Math.max(0, next.cost - counted.cost),
-            tokens: { input: delta('input'), output: delta('output'), cacheRead: delta('cacheRead'), cacheWrite: delta('cacheWrite') },
-            calls, unreported, responseModel
+            cost: Math.max(0, next.cost - counted.cost) + writers.cost,
+            tokens: {
+              input: delta('input') + writers.input, output: delta('output') + writers.output,
+              cacheRead: delta('cacheRead') + writers.cacheRead, cacheWrite: delta('cacheWrite') + writers.cacheWrite
+            },
+            calls: calls + writers.calls, unreported, responseModel
           }
           counted = next
           calls = 0
@@ -433,8 +484,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           return usage
         },
         model: chosen,
-        abort: () => session.abort(),
-        dispose: () => session.dispose(),
+        abort: () => {
+          builds.abort()
+          return session.abort()
+        },
+        dispose: () => {
+          builds.abort()
+          session.dispose()
+        },
         snapshot: () => {
           const header = sessionManager.getHeader()
           return header === null ? sessionManager.getEntries() : [header, ...sessionManager.getEntries()]
