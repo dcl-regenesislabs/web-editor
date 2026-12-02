@@ -417,6 +417,37 @@ describe('assistant tool bridge', () => {
     }
   })
 
+  it('records when the creator got the first text of each turn, and nothing for a turn that sent none', async () => {
+    vi.useFakeTimers()
+    const record = vi.fn(async (_turn: TurnRecord, _transcript: unknown[] | undefined) => {})
+    const waits = [300, 700, undefined]
+    const factory: AgentFactory = {
+      providers: async () => [],
+      create: async (_params, _call, emit) => ({
+        prompt: async () => {
+          const wait = waits.shift()
+          if (wait === undefined) return
+          await new Promise((resolve) => setTimeout(resolve, wait))
+          emit({ text: 'A picnic kitchen.' })
+          await new Promise((resolve) => setTimeout(resolve, 200))
+          emit({ text: ' Building it now.' })
+        },
+        abort: async () => {}, dispose: () => {}, snapshot: () => [], takeUsage: () => ({ cost: 0 })
+      })
+    }
+    const connection = createConnection({ factory, logger: { error: vi.fn(), info: vi.fn() }, send: () => {}, allowTurn: () => true, sessions: { record } })
+    try {
+      for (const turnId of ['one', 'two', 'three']) {
+        connection.receive({ kind: 'prompt', turnId, projectId: 'scene', params })
+        await vi.advanceTimersByTimeAsync(10_000)
+      }
+      expect(record.mock.calls.map(([turn]) => turn.firstTextMs)).toEqual([300, 700, undefined])
+    } finally {
+      await connection.close()
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps a stopped turn in the conversation and tells the model it was stopped', async () => {
     const events: AssistantServerMessage[] = []
     const asked: string[] = []
