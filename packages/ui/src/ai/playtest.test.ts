@@ -109,7 +109,7 @@ describe('assistant playtesting', () => {
   it('bounds durations and rejects arbitrary keys and nonfinite targets', async () => {
     for (const request of [
       { action: 'input', keys: ['Meta'] }, { action: 'input', keys: ['W'] }, { action: 'input', keys: ['E'], durationMs: Infinity },
-      { action: 'wait', durationMs: 5001 }, { action: 'walk', to: { x: NaN, y: 0, z: 0 } },
+      { action: 'wait', durationMs: -1 }, { action: 'walk', to: { x: NaN, y: 0, z: 0 } },
       { action: 'click', x: -1, y: 0.5 }
     ]) await expect(playtest(request, new AbortController().signal)).rejects.toThrow()
     expect(mock.command).not.toHaveBeenCalled()
@@ -352,6 +352,17 @@ describe('a playtest run as steps', () => {
     canvas.removeEventListener('keydown', serve)
     const nothing = await run({ steps })
     expect(nothing).toMatchObject({ ok: false, failedStep: 2, error: 'game.state.kitchen.served did not change within 4 s: it is 1.' })
+  })
+
+  it('shortens a wait or a hold that is too long, with a note, instead of refusing the chain', async () => {
+    const result = await run({ steps: [{ action: 'wait', durationMs: 12_000 }, { action: 'wait', durationMs: 90_000 }, { action: 'input', keys: ['E'], durationMs: 9000 }] })
+    expect(result.ok).toBe(true)
+    expect(result.steps[0]).not.toHaveProperty('note')
+    expect(result.steps[0].ms).toBeGreaterThanOrEqual(12_000)
+    expect(result.steps[1]).toMatchObject({ ok: true, note: expect.stringContaining('60000') })
+    expect(result.steps[1].ms).toBeLessThan(62_000)
+    expect(result.steps[2]).toMatchObject({ ok: true, note: expect.stringContaining('5000') })
+    expect(result.steps[2].ms).toBeLessThan(7000)
   })
 
   it('says there is no game state rather than reporting nothing', async () => {
