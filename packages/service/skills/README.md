@@ -36,3 +36,21 @@ both places and keeps its references, which `scene-ui` links to.
 The shared assistant prompt includes the essential model helper signatures, surface
 names and finish rules. Common model builds do not depend on a separate skill lookup;
 `model-building/SKILL.md` supplies the full options and longer examples when needed.
+
+## Visual workflow
+
+| Entry point | Scope |
+| --- | --- |
+| `art-direction/SKILL.md` | Style, composition, asset cohesion and assembled-scene review. |
+| `model-building/SKILL.md` | Geometry, pivots, collision-safe refinement and export. |
+| `model-building/materials.md` | Surface selection, PBR channels, UV scale and texture/material budgets. |
+| `lighting-environment/SKILL.md` | SDK lighting; `game-feel/lighting-review.md` records verified preview differences. |
+| `animations-tweens/SKILL.md`, `game-feel/SKILL.md` | Motion APIs and feedback tied to the player's actions. |
+| `scene-ui/SKILL.md` | HUD and control layout. |
+
+Material entries are data in the model library, not separate skills. Add a focused
+reference when a surface needs a distinct technique; add a skill only when it has
+an independently useful workflow and discovery trigger. The older
+`model-building/art-direction.md` path forwards readers to the new entry point.
+[Source mapping](../../../docs/MODEL-SKILLS.md) records the supplied guides and their
+runtime adaptations. No external renderer or paid asset service is installed.

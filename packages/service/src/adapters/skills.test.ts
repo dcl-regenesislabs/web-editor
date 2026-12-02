@@ -28,6 +28,18 @@ describe('packaged SDK skills', () => {
     expect(JSON.parse(skills.read('scene-ui/../build-ui/references/ui-components.md')).content).toContain('UiEntity')
   })
 
+  it('makes art direction discoverable and keeps its material and lighting references readable', () => {
+    expect(skills.catalog).toContain('art-direction/SKILL.md')
+    const art = JSON.parse(skills.read('art-direction/SKILL.md'))
+    const models = JSON.parse(skills.read('model-building/SKILL.md'))
+    const materials = JSON.parse(skills.read('model-building/materials.md'))
+    const lighting = JSON.parse(skills.read('art-direction/../game-feel/lighting-review.md'))
+    expect(art.nextOffset).toBeNull()
+    expect(models.references).toContain('model-building/materials.md')
+    expect(materials.nextOffset).toBeNull()
+    expect(lighting.nextOffset).toBeNull()
+  })
+
   it('advertises game sounds as a default for every game', () => {
     expect(skills.catalog).toContain('game-sounds/SKILL.md')
     const skill = JSON.parse(skills.read('game-sounds/SKILL.md'))

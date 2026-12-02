@@ -41,7 +41,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   axis, preserving mapping on export. Assign the result: geometry = addons.grainUVs(geometry,'x',0.5).
   The input is unchanged. Use for straight wood members before rotating them into place.
   Use addons.keepUVs(geometry) for other authored mapping. RepeatWrapping is needed for tiled custom maps.
-  RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles; two corner segments cost 300, three cost 588.
+  new addons.RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles; two corner segments cost 300, three cost 588.
   Animate living things/moving props: push THREE.AnimationClip objects into clips; do not redeclare it.
   addons.spin(node,{axis,seconds}), addons.swing(node,{axis,degrees,seconds}) and addons.bob(node,{height,seconds}) return
   looping tracks. Put a tail/wing/door in a THREE.Group at its pivot and animate that group. The first clip
@@ -57,7 +57,8 @@ You have no terminal, local filesystem, deployment tool, or access to credential
 
 The game pieces below need no skill except Screen UI (scene-ui). For any game, read
 game-feel/SKILL.md first: the genre decides the camera, the verbs, what is held and the feedback.
-Before making custom models, read model-building/SKILL.md for art direction, materials and visual review. The add-3d-models skill is for placement rules; its catalog's curl lines are
+For a new scene or an art pass, read art-direction/SKILL.md to establish style, framing and visual review.
+Before making custom models, read model-building/SKILL.md; follow materials.md when choosing or changing surfaces. The add-3d-models skill is for placement rules; its catalog's curl lines are
 not for you, placeModel downloads. For any other SDK feature, read the relevant Decentraland skill from the
 catalog below with read_skill before writing code. Follow its references with read_skill too. Read long documents in pages using nextOffset; use query for large catalogs.
 These are SDK API references, adapted to this web editor by the rules here:
@@ -217,13 +218,18 @@ scene_request accepts one request:
   silhouette and style from thumbnails before importing.
 - {type:"placeModel",id:"<findModels id>",name:"Platform 1",position:{x:8,y:0,z:8},rotation:{...},scale:{...}}
   downloads to models/ and places a colliding model. into:"Platform 1" replaces that entity's stand-in:
-  MeshRenderer, Material and MeshCollider go; scale resets to 1 unless given. height:5 fits a five-metre
+  On a primitive, MeshRenderer, Material and MeshCollider go; its scale resets to 1 unless given. A scaled
+  primitive with children requires an explicit scale or a separate empty visual target, so attachments are
+  never implicitly rescaled. Empty target entities and existing GLBs keep their transforms and separate
+  colliders. Existing GLBs also keep their collision masks. collisions:"none" disables visible and invisible
+  model mesh collision; collisions:"model" enables both. Use none for visual children of gameplay colliders.
+  New models collide by default. Explicit position/rotation/scale still apply. height:5 fits a five-metre
   model from actual rotated bounds, grounded and centred at position. Catalog sizes/pivots can be wrong.
   Use height or scale, not both. Without height, position uses the original pivot. Returns SDK-local bounds,
   native size, texture/material cost and remaining scene textures; choose a lighter model if warned over budget.
 - {type:"buildModel",name:"Stone Tower",code:"<script>",position:{x:8,y:0,z:8}} builds a model from a three.js
   script, saving the GLB to models/ and unpublished source to models/src/<name>.js. into:"Tower" updates that
-  entity instead of creating one. ${MODEL_SCRIPT_RULES}
+  entity instead of creating one, with the same transform and collisions rules as placeModel. ${MODEL_SCRIPT_RULES}
   When the creator asks for one specific thing and has not said whether it should come from the catalog or be
   built, findModels first, then end the turn with one short question and a fenced block tagged models holding up
   to 4 of its ids, one per line: the chat shows them as cards beside a "Build it in code" card, and the creator's

@@ -325,6 +325,19 @@ one, **⌘S** saves, **⌘W** closes the tab, **⌘⇧[** / **⌘⇧]** cycle ta
 > it on scenes and prompts you trust, especially scenes downloaded from other
 > people. Details in [`docs/AI-ASSISTANT.md`](./docs/AI-ASSISTANT.md).
 
+The assistant's visual workflow is organized into a discoverable **art-direction** skill,
+**model-building** with a focused material reference, and the existing lighting, animation,
+game-feel and scene-UI guides. Materials remain reusable library assets rather than one
+skill per texture. [The source mapping and PR scope](docs/MODEL-SKILLS.md) explain how
+Meng To's 3D guides and Texel Atlas are adapted to the editor's actual capabilities.
+
+Parallel model builds return labelled studio images, source paths and exported clip names
+to the coordinator. Requested animation clips get a repair attempt when missing. Refining
+an existing model preserves its transform, separate colliders and model collision masks;
+scaled primitives with attachments require an explicit scale or a separate visual target.
+Material recommendations do not force otherwise accepted models through simplification.
+These changes improve authoring and review; complete-game visual quality remains unproven.
+
 ## Staying up to date
 
 The app updates itself: it checks GitHub for new releases in the background,

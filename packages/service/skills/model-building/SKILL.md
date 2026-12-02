@@ -17,7 +17,7 @@ Do not replace a recognizable shape with a textured box or a tree with stacked c
 
 ## Set the art direction
 
-Read [art-direction.md](art-direction.md) before a new game or a substantial art pass.
+Read [art-direction/SKILL.md](../art-direction/SKILL.md) before a new game or a substantial art pass.
 Use the creator's style, intended camera and platform to choose proportions, palette,
 surface finish and which details need geometry. Realism and stylization both need
 finished silhouettes, coherent construction and lighting. Do not force a toy style,
@@ -27,6 +27,53 @@ For parallel `build_models`, include the closest viewing distance, real dimensio
 visible joints and openings, and the exact material palette in each brief. Workers
 receive the helper API but cannot read this guide or see the surrounding game.
 The coordinator must review the assembled scene and correct mismatched pieces.
+Inspect the gameplay camera with its HUD before expanding the scene: can the player identify the next
+target, held item and active motion? Correct framing, object size, distracting surface repetition or
+excess empty space at their cause, then compare the same view. Extra detail in a studio render does not
+resolve a prop that is unreadable in play. Use art-direction.md for close-up and material review.
+Choose and verify the scene lighting before changing a model's colors to compensate for it.
+Read lighting-environment/SKILL.md when setting the atmosphere. For a fixed time on mobile,
+also set `SkyboxTime` on `engine.RootEntity`; scene metadata alone did not apply it in the tested runtime.
+
+For a functional prop, include its action contract in the model brief: moving parts,
+pivot locations, resting pose, required clips and the states that start and stop them.
+State the local front direction and rotation axis explicitly for clues, dials and doors, including which
+symbol or face is visible at the resting angle. Verify that mapping at the gameplay camera before reusing
+the model. A valid export with backwards clues is still an unusable puzzle component.
+When using build_models, include requiredClips with those exact names so a static
+export triggers a repair instead of being accepted as the animated asset.
+A chopping station needs a working knife, not only a knife-shaped decoration. Keep
+food/state variants consistent in scale and origin so a change reads as one object.
+The worker creates the asset; the coordinator connects it to the game's existing
+state and verifies it in use. A successful GLB export does not complete that wiring.
+
+Use named pivot groups and `THREE.AnimationClip` entries in `clips` for baked prop
+motion; `addons.swing`, `addons.bob` and `addons.spin` provide looping tracks. The
+first clip autoplays without an Animator override, so explicitly establish the
+resting state for action-driven props. Start, interrupt and stop work from the
+station state, including reset and loss of the worker. Inspect returned clip names
+and the motion in the gameplay view. Read animations-tweens for scene-side control;
+an avatar pose needs the avatar-animation API and compatible rig, not a prop clip.
+
+## Keep gameplay stable while changing art
+
+For an interactive prop, keep scripts, triggers and physical collision on a stable root and appropriate
+collision children. Use a separate empty visual child as the `into` target. Prefer unit-scale roots and
+put dimensions on the primitive visual/collider children. The model uses local metres, base y=0 and a
+centred x/z origin; make the target's origin and orientation match the brief. If an existing parent is
+scaled, the visual child's compensating scale is authored data and must remain in place.
+
+Set `collisions:"none"` in buildModel/placeModel or each build_models entry when the existing gameplay
+colliders already own contact. This disables both visible and invisible model meshes as colliders.
+`collisions:"model"` deliberately uses the model's meshes. Omitting it preserves an existing GLB's masks;
+a new model collides by default. Decorative details must not introduce new obstacles into a tested route.
+Remove only the temporary visual after the model is placed; retain the proxy collider and gameplay root.
+Animate a dedicated visual group for recoil or feedback, rather than scaling every child including hitboxes.
+
+An empty target or placed GLB keeps its Transform. Replacing a primitive leaf still removes its renderer,
+material and collider and normalizes its scale; use that shortcut for isolated decoration, not a tested
+interactive object. Implicitly rescaling a primitive with children is refused. After an art swap, verify
+contact, attachment positions, moving parts and the same gameplay route again.
 
 ## Build with reusable geometry
 
@@ -86,65 +133,11 @@ root.add(new THREE.Mesh(addons.lathe(profile), clay));
 
 ## Materials and detail
 
-Use `addons.material(name)` for the shared scanned surfaces. White tint preserves
-the photograph; a dark tint multiplies it and can hide detail. Their normal map
-adds relief; it does not change the silhouette. Put geometry into the visible
-outline, openings, rims and joints, and surface detail into textures.
-
-Use `white-oak` for pale furniture wood; it includes matched scanned color, normal
-and finish maps. Its tile is 0.5 metres wide; use `grainUVs(geometry,axis,0.5)`
-for this scan. Prefer this over painting approximate grain. Tint cannot lighten
-a dark photograph or turn reddish wood into pale oak. If the
-library lacks the requested finish, make a small dedicated canvas texture with
-subtle grain in that finish, or choose an appropriate existing asset. Do not spend
-a rebuild trying a paler tint on the same unsuitable scan.
-
-Surface names: `stone-blocks`, `red-brick`, `old-brick`, `cobblestone`, `rock`,
-`mossy-rock`, `planks`, `wood`, `white-oak`, `bark`, `roof-tiles`, `concrete`, `marble`,
-`floor-tiles`, `metal`, `rusty-metal`, `metal-plate`, `grass`, `sand`, `gravel`,
-`snow`, `ice`. Optional settings are `{color,roughness,metalness,relief,finish}`.
-By default, color, normal and a packed roughness/metalness map preserve the scanned
-surface. Roughness and metalness settings multiply their maps; omit them to keep
-the original finish. `finish:false` uses the old scalar averages and one less image.
-`relief:false` removes the normal map. Use both only where distance hides the difference.
-For new custom surfaces, color maps use SRGBColorSpace; normal, roughness and
-metalness maps use NoColorSpace. A shared packed map puts roughness in green and
-metalness in blue, assigned to both slots. Keep their UVs and tiling in register.
-
-Library materials use box-projected UVs unless the geometry opts out. `tube` and
-`lathe` already preserve their directional UVs. For your own unwrapped geometry,
-call `addons.keepUVs(geometry)` before adding it; preserve only meaningful UVs.
-This keeps wood grain following the part instead of switching direction across faces.
-`tube` and `lathe` map V (texture y) along their length and U around the circumference.
-Draw custom grain vertically. Horizontal lines wrap around a leg like rings.
-For straight boards, `grainUVs(geometry,'x',1)` follows their local x direction;
-rotate the finished mesh into position. End faces keep a noncollapsed projection;
-use a separate end-grain map when the close-up needs growth rings on a cut end.
-
-Use a small palette of compatible materials and believable relative thicknesses.
-Variation should follow the object: thicker roots, thinner branch tips, wear at
-exposed edges. Random bumps and uniform scratches are not a substitute for its shape.
-The leaf helper supplies actual shaped leaves; do not cover them with the grass material.
-Use the same GLB for repeated identical objects; changing seeds is for deliberate variants.
-
-Scene recommendations are `10,000 × parcels` triangles, `10 × log2(parcels + 1)`
-textures and `20 × log2(parcels + 1)` materials. These are warnings, not authoring
-blocks. A shared scanned surface uses three images once across the scene (two with
-`finish:false`, one with both finish and relief false). Reuse surfaces and GLBs.
-Each material variant still costs a material; matching names alone does not make
-separately authored textures shared.
-
-The usual per-model allocation is 8,000 triangles, six materials and four custom
-textures. Allocate more to a close-up hero when needed, and less to distant props.
-Keep the whole scene responsive on its target devices, including repeated objects,
-shadow passes and transparency. Do not remove visible joinery to hit an arbitrary
-per-prop number. Warn and measure before expanding the scene further.
-
-Browser authoring safeguards still reject models above 100,000 triangles, 16 materials,
-16 custom textures or 20 MB GLB. Texture sides must be powers of two up to 1024 px;
-scaling beyond this is not portable through Decentraland's asset conversion.
-A larger source does not justify tiny invisible details. Deployment file-size and
-file-count limits remain separate from these authoring safeguards.
+Use `addons.material(name)` for the shared scanned surfaces. Read [materials.md](materials.md)
+when choosing or changing a finish: it lists the surfaces, map channels, color spaces,
+directional mapping, tile scale, texture limits and material reuse rules. Material names
+are library data, not separate skills. Inspect the result under the game's light before
+compensating with tint or extra geometry.
 
 ## Inspect and finish
 
