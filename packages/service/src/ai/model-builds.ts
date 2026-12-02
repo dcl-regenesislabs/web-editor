@@ -9,7 +9,7 @@ import { ASSISTANT_EFFORT, isModelScriptPath, object } from '../../../contract/s
 import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
 import { MODEL_BUDGET, MODEL_LIMITS } from '../../../contract/src/model-budget.ts'
-import { MODEL_COLLISION_MODES, MODEL_LOOK_ONLY, MODEL_TARGET_HAS_ATTACHMENTS, type ModelCollisionMode } from '../../../contract/src/model-placement.ts'
+import { MODEL_COLLISION_MODES, MODEL_TARGET_HAS_ATTACHMENTS, type ModelCollisionMode } from '../../../contract/src/model-placement.ts'
 import type { BrowserCall } from './types.ts'
 
 export const MAX_MODEL_BUILDS = 16
@@ -136,7 +136,6 @@ function summary(result: string): string {
     const stats = object(parsed.stats) ? parsed.stats : {}
     const warnings = Array.isArray(parsed.warnings) ? parsed.warnings.filter((w): w is string => typeof w === 'string') : []
     return short(`built (${String(stats.triangles ?? '?')} triangles, ${String(stats.materials ?? '?')} materials, ${String(parsed.kb ?? '?')} kb)` +
-      (parsed[MODEL_LOOK_ONLY] === true ? '; look only' : '') +
       (typeof parsed.script === 'string' ? `; source: ${parsed.script}` : '') +
       (Array.isArray(parsed.clips) ? `; clips: ${parsed.clips.filter((clip): clip is string => typeof clip === 'string').join(', ') || 'none'}` : '') +
       (warnings.length > 0 ? `; ${warnings.join('; ')}` : ''))

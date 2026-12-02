@@ -1,5 +1,5 @@
 import { readOptionalProjectFile } from '../engine/read-project-file'
-import { isModelScriptPath, isReservedEntity, MODEL_LOOK_ONLY, MODEL_TARGET_HAS_ATTACHMENTS, object } from '@dcl-editor/contract'
+import { isModelScriptPath, isReservedEntity, MODEL_TARGET_HAS_ATTACHMENTS, object } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -21,7 +21,7 @@ import { announceBuiltModel } from '../features/ai/built-models'
 import { announceThumbnail, announceThumbnailUsed } from '../features/ai/built-thumbnails'
 import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LIMITS } from './code-model'
 import { previewCodeModel } from './model-preview'
-import { fitModelHeight, lookOnlyPlacement } from './model-placement'
+import { fitModelHeight } from './model-placement'
 import { modelScriptExclusion } from './model-scripts'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
@@ -377,7 +377,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     } catch (error) {
       signal.throwIfAborted()
       log.warn('built model preview failed', error)
-      warnings.push('The model was saved, but its studio preview failed. Use view to inspect the placed entity; do not rebuild just to get a preview.')
+      warnings.push('The model was saved, but its studio preview failed; do not rebuild just to get a preview.')
     }
     const scene = await sceneBudget()
     const overMaterials = materialsGrowthWarning(before, scene)
@@ -542,7 +542,6 @@ async function placeGltf(request: Record<string, unknown>, rel: string, fallback
       const previous = state.snapshot[id]?.GltfContainer
       const replacingModel = object(previous) && typeof previous.src === 'string' && previous.src !== ''
       const replacingPrimitive = !replacingModel && object(state.snapshot[id]?.MeshRenderer)
-      const lookOnly = lookOnlyPlacement(state.snapshot[id], replacingModel ? { ...previous, src: rel, ...collision } : gltf, pose)
       await setComponent(id, 'GltfContainer', replacingModel ? { src: rel, ...collision } : gltf, null, true)
       if (replacingPrimitive) {
         for (const name of ['MeshRenderer', 'Material', 'MeshCollider']) if (state.snapshot[id]?.[name] !== undefined) uiDeleteComponent(id, name)
@@ -551,7 +550,7 @@ async function placeGltf(request: Record<string, unknown>, rel: string, fallback
       } else if (Object.keys(pose).length > 0) {
         await setComponent(id, 'Transform', pose, null, true)
       }
-      return { id, model: rel, components: state.snapshot[id], ...(lookOnly ? { [MODEL_LOOK_ONLY]: true } : {}) }
+      return { id, model: rel, components: state.snapshot[id] }
     }
     const created = await browserSceneRequest({
       type: 'createEntity', name: request.name ?? fallbackName, parent: request.parent,

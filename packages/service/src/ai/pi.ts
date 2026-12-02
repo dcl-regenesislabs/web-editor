@@ -294,7 +294,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         mobile_check: Type.Object({ label }),
         view: Type.Object({
           target: Type.Optional(Type.Union([Type.Literal('editor'), Type.Literal('mobile')])),
-          openIfClosed: Type.Optional(Type.Boolean({ description: 'Open the mobile preview if closed for requested mobile inspection or required game-runtime validation.' })),
+          openIfClosed: Type.Optional(Type.Boolean({ description: 'Open the mobile preview when it is closed.' })),
           entity: Type.Optional(Type.String()),
           from: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
           lookAt: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
