@@ -35,9 +35,13 @@ every script already has:
   `game.round.id`, never on the number: the number counts rounds inside one wake
   of the Multiplayer Server and starts again at 1 after it sleeps, so a token
   written down in one wake would read as current in the next.
-- `game.broadcast('announce', { text })` — Game Flow tells every player who won at
-  the end of a round. If an Announcer is placed it shows the line; if not,
-  nothing happens. Read custom/announcer/ai.md if one is placed.
+- `game.broadcast('announce', { text, key, vars })` — when the timer ends a round,
+  Game Flow tells every player who won: the winners line shows at the bottom
+  centre for a few seconds and a bell rings. No Announcer and no code is needed;
+  do NOT write a round-over toast or sound. Any server code can show its own line
+  the same way with `game.broadcast('announce', { text })`. A script that
+  registers `game.onBroadcast('announce', …)` takes the line over: Game Flow then
+  shows and plays nothing.
 
 WHICH SIDE: Game Flow decides everything on the SERVER and every client paints
 the sign from `game.state.flow`. Read the state on either side; write nothing,
@@ -65,6 +69,7 @@ Params of the prefab's script — set them in the placePrefab request:
   `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`),
   `winnersLabel` (`Round over — {winners}`), `noWinnersLabel`. Keep the
   `{…}` placeholders; an empty label falls back to English.
+- `roundOverSound`: `bell` (default) or `none`, heard with the winners line.
 
 For an individual obstacle-course timer use Run Progress. Game Flow owns shared
 rounds and restarts everyone on a new round; do not add it merely to show a stopwatch.
@@ -72,8 +77,9 @@ rounds and restarts everyone on a new round; do not add it merely to show a stop
 ## Ending a round from a script
 
 Set `endsWhen: 'script'` and call `game.newRound()` inside a server handler when
-your condition hits. Game Flow follows: it announces the winners of the round
-that just ended and starts the new one. Never call `game.newRound()` on a client
+your condition hits. Game Flow follows and starts the new round, but shows no
+winners line for a round your script ended: broadcast your own result with
+`game.broadcast('announce', { text })` before `game.newRound()`. Never call `game.newRound()` on a client
 and never both end the round and run your own intermission — the ceiling is the
 only other thing that can end it, and it exists so a forgotten call cannot wedge
 the round.

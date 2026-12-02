@@ -14,6 +14,7 @@
 import { TextShape, VisibilityComponent, type Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { game } from '~runtime/game'
+import { mountAnnouncer } from '~runtime/announce'
 import { mountStatusHud } from '~runtime/statusHud'
 import {
   advanceFlow,
@@ -23,7 +24,9 @@ import {
   intermissionState,
   lobbyState,
   panelText,
-  podiumLine,
+  podium,
+  ROUND_NOBODY,
+  ROUND_WINNERS,
   roundState,
   type FlowConfig,
   type FlowLabels,
@@ -35,6 +38,7 @@ const ANNOUNCE = 'announce'
 const TICK_S = 0.25
 const PAINT_S = 0.2
 const PODIUM_PLACES = 3
+const ROUND_OVER_CLIP = 'sounds/round-over.mp3'
 
 // One Game Flow runs the rounds. A second placed copy still paints its own sign,
 // but never drives the phases: two writers on one fact is a fight with no
@@ -81,7 +85,9 @@ export class GameFlow {
     public roundOverLabel: string = 'ROUND {round} OVER',
     /** The winners line; {winners} lists them. */
     public winnersLabel: string = 'Round over — {winners}',
-    public noWinnersLabel: string = 'Round over — nobody scored.'
+    public noWinnersLabel: string = 'Round over — nobody scored.',
+    /** What every player hears when the winners line shows. */
+    public roundOverSound: 'bell' | 'none' = 'bell'
   ) {}
 
   private labelsFor: readonly string[] = []
@@ -142,6 +148,9 @@ export class GameFlow {
       game.every(TICK_S, () => this.tick())
       return
     }
+    // src is the script's directory (custom/<slug>/scripts); the clip sits one level up
+    const clip = `${this.src.replace(/\/scripts\/?$/, '')}/${ROUND_OVER_CLIP}`
+    mountAnnouncer({ sounds: this.roundOverSound === 'none' ? {} : { [ROUND_WINNERS]: clip, [ROUND_NOBODY]: clip } })
     if (this.display === '2D UI') {
       VisibilityComponent.createOrReplace(this.entity, { visible: false })
       TextShape.deleteFrom(this.entity)
@@ -192,7 +201,7 @@ export class GameFlow {
   }
 
   private announcePodium(): void {
-    game.broadcast(ANNOUNCE, { text: podiumLine(game.state[this.boardKey], PODIUM_PLACES, this.labels) })
+    game.broadcast(ANNOUNCE, podium(game.state[this.boardKey], PODIUM_PLACES, this.labels))
   }
 
   private publish(): void {

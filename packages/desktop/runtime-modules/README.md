@@ -76,6 +76,7 @@ Rules for modules in this folder:
 | `hudLayout` | the one screen layout every HUD shares: stacking columns clear of the phone touch controls (the right one ends above the action buttons), full-screen windows that hide them, the touch buttons the scene declares, and an elementId on every item for the mobile check; `.tsx` |
 | `actionIcons` | the action-icon set (`actionIcon(name)`, `ActionIcon`, `ActionHint`) for touch buttons and HUD hints; its PNGs live in `../runtime-assets/action-icons/` and are copied into a scene's `assets/images/action-icons/` only when a script imports this module; `.tsx` |
 | `statusHud` | a one-line themed status readout in the shared HUD layout; `.tsx` |
+| `announce`, `pure/announce` | the one notice for `announce` broadcasts: a line at the bottom centre for a few seconds, a clip per message key, `announce()` for this player only; Game Flow and the Announcer both mount it, and it stays quiet while another script listens for the name; `.tsx` |
 | `pure/cameraRig` | the Camera Rig's fixed-camera framing: heading and pitch to a pose, and the distance that fits a box on a canvas of a given aspect (phone 1600x720 included) |
 | `authoring` | `ColorHex`, `EntityName(s)` and `ZoneName(s)` parameter types that get pickers in the inspector |
 | `seat` | the seats' shared behaviour (Creator Hub's Seat.ts): synced Free/Taken per sit spot, the taken message, `sit()` / `markAsFree()`, standing up by walking away; the only module a seat imports |
@@ -114,6 +115,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclServerLife_v1` | `serverLife.ts` — the one heartbeat driver and its pending-participant set |
 | `__dclCarry_v1` | `carry.ts` — registered items and stations, rules, server state and client visuals |
 | `__dclInteract_v1` | `interactPrompt.ts` — candidate providers, the label entity and the held button |
+| `__dclAnnounce_v1` | `announce.tsx` — the one notice, its line, sounds and speaker entity |
 | `__dclServerState_v1` | `serverState.ts` — store-key claims |
 | `__dclPlayerStoreKeys_v1` | `playerStore.ts` — store-key claims |
 | `__dclCameraRig_v1` | the Camera Rig prefab — which rig's camera owns the screen when several want it |
@@ -138,6 +140,7 @@ keys) do not touch the engine's message table but must not collide either:
 | Name | Owner |
 |---|---|
 | request `carry.act`, broadcast `carry.event`, state `game.state.carry` | `carry.ts` (claimed by the Pickup Item guide) |
+| broadcast `announce`, message `{ text, key?, vars? }` | `announce.tsx` (claimed by the Announcer guide); Game Flow sends keys `round.winners` and `round.nobody` |
 
 Synced-entity ids are hand-allocated and must not collide (admin-tools holds
 8000; the editor allocates scene entities from 8001):

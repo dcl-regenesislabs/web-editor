@@ -111,7 +111,8 @@ const host = vi.hoisted(() => {
   const transform = define('core::Transform')
   const triggerArea = define('core::TriggerArea')
   const textShape = define('core::TextShape')
-  const persistent = [identity, transform, triggerArea, textShape]
+  const audioSource = define('core::AudioSource')
+  const persistent = [identity, transform, triggerArea, textShape, audioSource]
 
   const storage = { world: new Map<string, unknown>(), players: new Map<string, unknown>() }
 
@@ -128,6 +129,7 @@ const host = vi.hoisted(() => {
     transform,
     triggerArea,
     textShape,
+    audioSource,
     moved,
     storage,
     isServer: (): boolean => server,
@@ -187,6 +189,10 @@ vi.mock('@dcl/sdk/ecs', () => ({
   Transform: host.transform,
   TriggerArea: host.triggerArea,
   TextShape: host.textShape,
+  AudioSource: {
+    ...host.audioSource,
+    playSound: (entity: number, audioClipUrl: string) => host.audioSource.createOrReplace(entity, { audioClipUrl, playing: true })
+  },
   pointerEventsSystem: {
     onPointerDown: (spec: { entity: number }, fn: () => void) => void host.pointer.push({ entity: spec.entity, fn })
   },
@@ -261,7 +267,8 @@ interface GameFlowModule {
     intermissionSeconds?: number,
     minPlayers?: number,
     endsWhen?: 'timer' | 'script',
-    boardKey?: string
+    boardKey?: string,
+    ...labels: string[]
   ) => Script
 }
 
@@ -325,7 +332,9 @@ const GLOBAL_KEYS = [
   '__dclPlayerStoreKeys_v1',
   '__dclSpawner_v1',
   '__dclOutcomes_v1',
-  '__dclCarry_v1'
+  '__dclCarry_v1',
+  '__dclHudLayout_v2',
+  '__dclAnnounce_v1'
 ]
 
 // Every deadline in the kit is `game.now()`, which is Date.now() on the server —
@@ -471,7 +480,12 @@ describe('Game Flow', () => {
     expect(flowFact(game)).toMatchObject({ phase: 'intermission', round: 1 })
     const broadcast = host.sent.find((message) => message.name === 'game.broadcast')
     expect(broadcast?.value).toMatchObject({ name: 'announce' })
-    expect(String((broadcast?.value as { body: string }).body)).toContain('Round over')
+    // `text` is what an Announcer copy from before the key reads; key and vars ride beside it
+    expect(JSON.parse((broadcast?.value as { body: string }).body)).toEqual({
+      text: 'Round over — 1. 0xada',
+      key: 'round.winners',
+      vars: { winners: '1. 0xada' }
+    })
 
     // the loop keeps going: the exact tick a phase flips is arithmetic, so the
     // assertion is that round 2 was reached, not which tick reached it
@@ -561,6 +575,85 @@ describe('Game Flow', () => {
     expect(String(host.textShape.get(5).text)).toContain('ROUND 1')
     // one machine, one fact: the second copy never bumped the round
     expect(flowFact(game).round).toBe(1)
+  })
+})
+
+describe('The round-over announcement', () => {
+  const WINNERS = { text: 'Round over — 1. 0xada', key: 'round.winners', vars: { winners: '1. 0xada' } }
+
+  async function client(): Promise<{
+    game: GameHandle & { onBroadcast(name: string, fn: (data: unknown) => void): void }
+    GameFlow: GameFlowModule['GameFlow']
+  }> {
+    const { game } = await vi.importActual<{ game: GameHandle & { onBroadcast(name: string, fn: (data: unknown) => void): void } }>(
+      '../runtime-modules/game'
+    )
+    const { GameFlow } = await vi.importActual<GameFlowModule>('../prefabs/game-flow/scripts/game-flow')
+    return { game, GameFlow }
+  }
+
+  function hear(message: unknown): void {
+    host.tick() // fork as a client
+    host.deliver('game.broadcast', { name: 'announce', body: JSON.stringify(message), to: '' })
+  }
+
+  interface Drawn { props?: { value?: string; size?: number; uiTransform?: { elementId?: string }; children?: Drawn | Drawn[] } }
+
+  // what the bottom of the screen shows: every text drawn there, with its size and the id the phone check measures
+  function notices(): Array<{ value: string; size?: number; elementId?: string }> {
+    const layout = (globalThis as unknown as Record<string, { items: Array<{ slot: string; render(): Drawn | null }> } | undefined>)
+      .__dclHudLayout_v2
+    const texts = (node: Drawn | null): Array<{ value: string; size?: number; elementId?: string }> =>
+      node === null ? [] : [
+        ...(typeof node.props?.value === 'string'
+          ? [{ value: node.props.value, size: node.props.size, elementId: node.props.uiTransform?.elementId }]
+          : []),
+        ...[node.props?.children ?? []].flat().flatMap(texts)
+      ]
+    return (layout?.items ?? []).filter((item) => item.slot === 'bottom').flatMap((item) => texts(item.render()))
+  }
+
+  function ringing(): string[] {
+    return [...host.audioSource.values.values()].filter((source) => source.playing === true).map((source) => String(source.audioClipUrl))
+  }
+
+  it('shows the winners line and rings the bell in a scene that places only Game Flow', async () => {
+    const { GameFlow } = await client()
+    new GameFlow('custom/game_flow/scripts', 4).start()
+    hear(WINNERS)
+
+    expect(notices()).toEqual([{ value: 'Round over — 1. 0xada', size: 20, elementId: 'announce-text' }])
+    expect(ringing()).toEqual(['custom/game_flow/sounds/round-over.mp3'])
+
+    clockOffsetMs += 5000
+    expect(notices()).toEqual([])
+  })
+
+  // An Announcer copy from before the shared notice, or a creator's own HUD, listens for the name itself.
+  it('leaves the line to a script that already listens for it', async () => {
+    const { game, GameFlow } = await client()
+    const heard: unknown[] = []
+    new GameFlow('custom/game_flow/scripts', 4).start()
+    game.onBroadcast('announce', (data) => void heard.push(data))
+    hear(WINNERS)
+
+    expect(heard).toEqual([WINNERS])
+    expect(notices()).toEqual([])
+    expect(ringing()).toEqual([])
+  })
+
+  it('shows one notice when an Announcer is placed too, at its size, and no bell once it is turned off', async () => {
+    const { GameFlow } = await client()
+    const { Announcer } = await vi.importActual<{
+      Announcer: new (src: string, entity: number, holdSeconds?: number, fontSize?: number) => Script
+    }>('../prefabs/announcer/scripts/announcer')
+    new Announcer('custom/announcer/scripts', 6, 4, 28).start()
+    const labels = ['', 'LOBBY', 'Waiting', '{present}/{needed}', 'Starting', 'ROUND {round}', 'OVER', '{winners}', 'Nobody']
+    new GameFlow('custom/game_flow/scripts', 4, 300, 10, 10, 1, 'timer', 'leaderboard', '3D text', 'top', ...labels, 'none').start()
+    hear(WINNERS)
+
+    expect(notices()).toEqual([{ value: 'Round over — 1. 0xada', size: 28, elementId: 'announce-text' }])
+    expect(ringing()).toEqual([])
   })
 })
 

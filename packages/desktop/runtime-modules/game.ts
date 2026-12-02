@@ -857,6 +857,10 @@ export const game = {
   onBroadcast<T = unknown>(name: string, fn: (data: T) => void): () => void {
     return driver().core.onBroadcast(name, fn as (data: unknown) => void)
   },
+  /** How many scripts on this client listen for that broadcast name. */
+  broadcastListeners(name: string): number {
+    return driver().core.broadcastListeners(name)
+  },
   /** The shared clock — the same number on the server and on every client. */
   now(): number {
     return Number(getServerTime())

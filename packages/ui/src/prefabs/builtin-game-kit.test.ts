@@ -37,7 +37,7 @@ import {
   clampMax,
   deadPlayers
 } from '../../../desktop/prefabs/health-respawn/scripts/pure/health'
-import { clampHold, toastText } from '../../../desktop/prefabs/announcer/scripts/pure/toast'
+import { clampHold, noticeHeight, readAnnouncement } from '../../../desktop/runtime-modules/pure/announce'
 
 function data(folder: string): PrefabData {
   return parsePrefabData(read(`${folder}/data.json`), folder, 'fallback')
@@ -93,7 +93,8 @@ describe('the game flow', () => {
       'roundLabel',
       'roundOverLabel',
       'winnersLabel',
-      'noWinnersLabel'
+      'noWinnersLabel',
+      'roundOverSound'
     ])
     expect(params.endsWhen.options).toEqual(['timer', 'script'])
     expect(params.boardKey.value).toBe('leaderboard')
@@ -103,13 +104,6 @@ describe('the game flow', () => {
     const text = composite(FOLDER).components.find((component) => component.name === 'core::TextShape')
     const json = text?.data['0']?.json
     expect(isRecord(json) && typeof json.text === 'string' && json.text.includes('--:--')).toBe(true)
-  })
-
-  // The winners line is the only thing Game Flow tells the clients, and the
-  // Announcer is what shows it. One string, two folders.
-  it('announces its winners on the name the announcer handles', () => {
-    expect(read(`${FOLDER}/scripts/game-flow.ts`)).toContain("const ANNOUNCE = 'announce'")
-    expect(read('announcer/scripts/announcer.tsx')).toContain("const ANNOUNCE = 'announce'")
   })
 
   it('parks the lobby while the scene is short of players, then counts down', () => {
@@ -308,18 +302,29 @@ describe('the announcer', () => {
   // the shared HUD layout and addUiRenderer are additive, so two UI prefabs in one scene both
   // draw. setUiRenderer is the single-owner call that used to need a claim.
   it('draws alongside the other UI prefabs instead of claiming the renderer', () => {
-    expect(read(`${FOLDER}/scripts/announcer.tsx`)).toContain("addHudItem('bottom'")
     expect(read('admin-tools/scripts/admin.tsx')).toContain('ReactEcsRenderer.addUiRenderer(this.entity')
     for (const file of [`${FOLDER}/scripts/announcer.tsx`, 'admin-tools/scripts/admin.tsx']) expect(read(file)).not.toContain('setUiRenderer')
   })
 
   it('shows a line and nothing that is not one', () => {
-    expect(toastText({ text: '  Round   over  ' })).toBe('Round over')
-    expect(toastText('plain')).toBe('plain')
-    expect(toastText({ text: '' })).toBeNull()
-    expect(toastText({ text: 42 })).toBeNull()
-    expect(toastText(undefined)).toBeNull()
-    expect(toastText({ text: 'x'.repeat(200) })?.length).toBe(140)
+    expect(readAnnouncement({ text: '  Round   over  ' })).toEqual({ text: 'Round over', key: '' })
+    expect(readAnnouncement('plain')).toEqual({ text: 'plain', key: '' })
+    expect(readAnnouncement({ text: 'Round over', key: 'round.winners', vars: { winners: '1. ana' } })).toEqual({ text: 'Round over', key: 'round.winners' })
+    expect(readAnnouncement({ text: 'Round over', key: 7 })?.key).toBe('')
+    expect(readAnnouncement({ text: '' })).toBeNull()
+    expect(readAnnouncement({ text: 42 })).toBeNull()
+    expect(readAnnouncement({ key: 'round.winners' })).toBeNull()
+    expect(readAnnouncement(undefined)).toBeNull()
+    expect(readAnnouncement({ text: 'x'.repeat(200) })?.text.length).toBe(140)
+  })
+
+  // The phone's bottom slot is 175 high and also holds the 64-high interact hint and a 12 gap.
+  it('gives three wallet winners a second line that still fits a phone beside the hint', () => {
+    const winners = 'Round over — 1. 0xabcd…6789  2. 0xabcd…6789  3. 0xabcd…6789'
+    expect(noticeHeight('Round over', 20, 400)).toBe(64)
+    const tall = noticeHeight(winners, 20, 400)
+    expect(tall).toBeGreaterThanOrEqual(2 * 20 * 1.3 + 16)
+    expect(tall + 12 + 64).toBeLessThanOrEqual(175)
   })
 
   it('clamps a hold a creator typed nonsense into', () => {
