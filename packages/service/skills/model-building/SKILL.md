@@ -147,6 +147,12 @@ excluding saving, preview and AI thinking). Read those images before another edi
 thickness, texture direction, visible seams, disconnected parts and excessive gaps.
 Fix a visible defect by rebuilding `into` the existing entity. Keep the seed fixed.
 Skip another build if no correction is needed; do not regenerate just to inspect it.
+To delegate the correction, call `build_models` with the existing `into`, returned
+`script` path, shared style and triangle allocation. In `brief`, name the observed
+defect and what must stay unchanged. The worker receives the saved script; its
+update uses a revision check and rebuilds the same target. If the file changed
+while it was thinking, inspect the current source before trying again. A failed
+export can leave the revised source saved while the last successful GLB remains.
 For a saved model, read and edit its `models/src/<name>.js` with the file tools,
 then call `buildModel` with `script:"models/src/<name>.js"` and `into` instead of
 resending the whole script as `code`. Use exactly one of `script` and `code`.

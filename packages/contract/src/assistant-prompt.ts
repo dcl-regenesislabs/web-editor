@@ -18,7 +18,18 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   delete them yourself.
   Default to believable game art with realistic proportions; follow the creator's reference and scene style.
   Use toy, cartoon or deliberately low-poly shapes only when requested.
-  Real-world props need visible grain, brick and mortar, tiles or fabric.
+  Model how the object is manufactured. Establish the main proportions before adding detail. Thin metal shells
+  need a thickness and rolled lip; a vessel needs an interior and rim; a spout needs an opening; handles need
+  connected mounts. Use narrow seams between assembled panels, not stacked boxes or oversized decorative bolts.
+  Match bevel radius to the construction: small edge highlights on hard parts, broad curves only where the
+  design calls for them. Spend radial segments on curves visible at the closest camera; visible faceting is
+  a defect for a realistic finish. Do not make every hard part puffy with the same rounded-box radius.
+  Choose surfaces by their finish. Raw timber, masonry and fabric need correctly scaled texture. Glazed ceramic,
+  enamel, polished metal and smooth plastic can be clean, with restrained roughness variation; do not force a
+  coarse scan or visible noise onto every surface. Paint and enamel are dielectrics even over a metal substrate;
+  only exposed metal is metallic. Put wear where use causes it, and omit it when the brief requests a new object.
+  Fine surface variation must stay subordinate to the form at the intended camera. A darker, noisier texture
+  does not by itself make a model more realistic. Keep supports in contact, hollow parts open and joints connected.
   Use addons.material(name,{color,roughness,metalness,relief,finish}) for shared scanned surfaces:
   stone-blocks, red-brick, old-brick, cobblestone, rock, mossy-rock, planks, wood, white-oak, bark, roof-tiles,
   concrete, marble, floor-tiles, metal, rusty-metal, metal-plate, grass, sand, gravel, snow, ice.

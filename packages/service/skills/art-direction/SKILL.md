@@ -30,6 +30,11 @@ Build the load-bearing form first, then the visible joints and functional parts.
 Chair legs meet the seat frame; a handle meets its socket; a rail has supports.
 Model visible undersides and interiors when the player can reach them. Hide
 overlapping branch starts inside the parent rather than leaving detached tubes.
+For manufactured objects, check shell thickness, rolled lips, openings, panel seams
+and connected mounts. A kettle spout has a bore; a mug has an interior; a handle
+attaches through a plausible joint. Use these cues before decorative rivets or noise.
+Hard parts need small edge highlights, while cushions and molded curves can have
+broader radii. A single rounded-box radius across every part produces a toy finish.
 Use seeded variation with a physical reason, such as worn exposed edges or tapered
 branches. Uniform noise and bolts scattered on every face do not add realism.
 
@@ -63,6 +68,10 @@ after parallel builds because individually attractive models can still clash.
 
 Name a visible defect and change its cause. Retain the prior screenshot and saved
 script so the comparison is reversible. Check protected views after the edit.
+Separate observations from guesses: a screenshot cannot establish exact camera
+coordinates or prove a hidden opening is missing. Check the source or another view
+before turning an uncertain critique into a geometry edit. Keep framing and lighting
+corrections with the scene coordinator; give model writers only the asset defects.
 Stop iterating when the requested target is met, or report the specific gap that
 remains. A passing export or a numerical score does not establish visual quality.
 

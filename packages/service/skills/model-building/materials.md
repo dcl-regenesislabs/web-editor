@@ -49,6 +49,12 @@ These are choices within one material workflow. Add a deeper reference when the
 available tools support a distinct technique; do not create a skill for every preset.
 
 Use a small palette of compatible materials and believable relative thicknesses.
+Specify a surface's finish as well as its color: cream enamel, glazed ceramic,
+unfinished timber and cream plastic are different materials. Keep paint and enamel
+nonmetallic; exposed metal is a separate finish. A smooth manufactured surface does
+not require visible noise or a coarse scan. Inspect highlight width and edge detail
+before adding texture. Parallel writers may choose construction-driven finish
+variants within the shared palette unless the brief specifies exact material values.
 Variation should follow the object: thicker roots, thinner branch tips, wear at
 exposed edges. Random bumps and uniform scratches are not a substitute for its shape.
 The leaf helper supplies actual shaped leaves; do not cover them with the grass material.

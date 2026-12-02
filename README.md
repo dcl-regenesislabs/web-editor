@@ -286,6 +286,15 @@ material scale and both realistic and stylized art. Usual model budgets (8,000 t
 four custom textures) produce warnings; browser safeguards remain at 100,000 triangles, 16 materials,
 16 custom textures and a 20 MB GLB. Custom textures can be up to 1024 pixels per side.
 [Model quality analysis](docs/MODEL-QUALITY.md) distinguishes authoring choices from runtime constraints.
+Parallel model writers also receive construction and surface-finish guidance: shell
+thickness, openings, joined parts and material choices appropriate to paint, bare
+metal, ceramic or timber. These instructions require visual validation; they do
+not establish a realism guarantee.
+For a targeted art correction, `build_models` accepts the returned saved `script`
+path together with the existing `into` target. It supplies that source to the writer,
+saves with a revision check, and rebuilds the same entity. A concurrent creator edit
+stops the refinement. See the [measured refinement comparison](docs/MODEL-REFINEMENT.md)
+for the observed gain and its limits.
 Its core geometry and material guidance is included in every turn, so common models
 can use those helpers and surfaces without another guide lookup.
 Content-map checks stop after ten seconds if Bevy does not confirm a saved file.
