@@ -75,7 +75,6 @@ describe('assistant playtesting', () => {
     expect(await pending).toMatchObject({ frames: [
       { duringInput: true, view: { image: 'working' } },
       { duringInput: true, view: { image: 'working' } },
-      { duringInput: true, view: { image: 'idle' } },
       { duringInput: false, view: { image: 'idle' } }
     ] })
     expect(released).toEqual([5000])
@@ -103,7 +102,7 @@ describe('assistant playtesting', () => {
     }
     expect(result).toMatchObject({ frames: [
       { duringInput: false, view: { image: 'late-frame' } },
-      { duringInput: true }, { duringInput: true }, { duringInput: false }
+      { duringInput: true }, { duringInput: false }
     ] })
   })
 

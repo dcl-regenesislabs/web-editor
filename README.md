@@ -369,14 +369,14 @@ movement, jump and action checks. It reports camera-relative directions and samp
 the input, so a dispatched key can be distinguished from an observed response. These observations do
 not certify a safe landing or establish mobile touch behavior. Playtest screenshots show the editor
 viewport being controlled, even when a separate mobile preview is open.
-Standalone keyboard input with `view: true` attempts three staggered captures during holds of at
-least 500 ms and one after release. Capture timestamps identify frames inside the actual key hold;
+Standalone keyboard input with `view: true` attempts two staggered captures during holds of at
+least 500 ms and one after release, which together fit one tool result. Capture timestamps identify frames inside the actual key hold;
 inspect the action itself because a held key can outlast the work. Captures never extend the key hold.
 Desktop playtests temporarily restore normal viewport activity while they run, so the embedded
 preview's background frame cap does not disrupt walking. The current preview policy resumes afterward.
 For the actual mobile runtime,
 `playtest` also supports bounded touch gestures on its canvas, including joystick drag-and-hold and
-two contacts together. It can return three staggered images during a hold and one after release; inspect these for action
+two contacts together. It can return two staggered images during a hold and one after release; inspect these for action
 feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
 touches follow the mobile input path but do not establish physical-device performance. Model
 batches are instructed to cover the next playable checkpoint and the plan's setting, so other scenery need not delay the first interaction test.

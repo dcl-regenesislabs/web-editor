@@ -273,15 +273,15 @@ components; see the [service README](../packages/service/README.md).
   viewport like a phone; use `view` with `target: 'mobile'` for the actual mobile runtime.
   Desktop playtests hold normal viewport activity for their duration, including failed or canceled
   sequences, then restore the current preview policy. Actual mobile touch does not take that hold.
-  Standalone `action: 'input'` with `view: true` attempts three staggered captures during a hold of
-  at least 500 ms, plus a frame after release. `inputInterval` and each frame's `duringInput` distinguish
+  Standalone `action: 'input'` with `view: true` attempts two staggered captures during a hold of
+  at least 500 ms, plus a frame after release: three pictures fit one tool result (500,000 characters), four did not. `inputInterval` and each frame's `duringInput` distinguish
   completed captures inside the key hold from later observations. Short holds return only the released
   frame. Capture errors are reported without replaying input; cancellation releases keys and cancels
   pending observations. A steps call's `view` remains the final gameplay image.
   `action: 'touch'` sends one or two `touches` to the actual mobile canvas, with x/y
   fractions, an optional `moveTo` point and a hold through `durationMs` (up to 5000).
   Open and inspect the preview first. This action is separate from desktop steps and
-  state assertions. With `view: true`, longer holds attempt three staggered captures during the hold and
+  state assertions. With `view: true`, longer holds attempt two staggered captures during the hold and
   one after release; the result records capture intervals and whether each was inside
   the touch interval. Inspect the visible response. Cancellation and preview lifecycle
   changes request release. Browser touch testing does not establish physical-phone behavior.

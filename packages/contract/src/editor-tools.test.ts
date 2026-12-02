@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage } from './editor-tools'
+import { editorResultTooLarge, editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage } from './editor-tools'
 
 describe('model preview tool results', () => {
   const preview = { mimeType: 'image/jpeg', image: 'AAAA', width: 1152, height: 384 }
@@ -63,7 +63,7 @@ describe('editorToolContent', () => {
     const view = { mimeType: 'image/jpeg', image: 'AAAA', width: 1024, height: 461 }
     const content = editorToolContent('playtest', JSON.stringify({ platform, frames: [
       { [during]: true, requestedAtMs: 100, receivedAtMs: 120, view },
-      { [during]: true, view: { ...view, image: 'B'.repeat(400001) } },
+      { [during]: true, view: { ...view, image: 'B'.repeat(450_001) } },
       { [during]: false, view }
     ] }))
     expect(content.filter(item => item.type === 'image')).toHaveLength(2)
@@ -77,6 +77,40 @@ describe('editorToolContent', () => {
       { [during]: true, imageIncluded: true, requestedAtMs: 100, receivedAtMs: 120 },
       { imageIncluded: false }, { [during]: false, imageIncluded: true }
     ])
+  })
+
+  // 136,936 characters: the largest phone frame of a recorded run
+  it('delivers the three frames of a phone hold at the size a phone preview gives', () => {
+    const view = { mimeType: 'image/jpeg', image: 'A'.repeat(136_936), width: 1024, height: 461 }
+    const content = editorToolContent('playtest', JSON.stringify({ platform: 'mobile-runtime', frames: [
+      { duringTouch: true, view }, { duringTouch: true, view }, { duringTouch: false, view }
+    ] }))
+    expect(content.filter(item => item.type === 'image')).toHaveLength(3)
+  })
+
+  it('reads a phone check whose passing states carry no picture, and names the state of each picture it has', () => {
+    const view = { mimeType: 'image/jpeg', image: 'AAAA', width: 1024, height: 461 }
+    const states = [{ state: 'hud', measured: 16, unmeasured: 0, passed: true }, { state: 'modal 0', measured: 4, unmeasured: 0, passed: false }]
+    const content = editorToolContent('mobile_check', JSON.stringify({ passed: false, issues: [{ rule: 'L4', state: 'modal 0', detail: 'text 12 < 20' }], states: [states[0], { ...states[1], view }] }))
+    expect(content.slice(0, -1)).toEqual([
+      { type: 'text', text: expect.stringContaining('"modal 0"') },
+      { type: 'image', mimeType: 'image/jpeg', data: 'AAAA' }
+    ])
+    const report = content.at(-1)
+    if (report?.type !== 'text') throw new Error('Missing check report')
+    expect(JSON.parse(report.text)).toMatchObject({ passed: false, states })
+    expect(report.text).not.toContain('AAAA')
+  })
+})
+
+describe('editorResultTooLarge', () => {
+  it('says the call ran, how large its result was against the limit, and how to see the outcome without repeating it', () => {
+    const touch = editorResultTooLarge('playtest', 548_123)
+    expect(touch).toContain('playtest ran')
+    expect(touch).toContain('548,123')
+    expect(touch).toContain('500,000')
+    expect(touch).toContain('status')
+    expect(editorResultTooLarge('read_file', 700_000)).toContain('offset')
   })
 })
 

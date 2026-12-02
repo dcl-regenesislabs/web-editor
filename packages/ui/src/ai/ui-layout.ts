@@ -8,6 +8,7 @@ import { mobileCheck, type ProjectSources } from './mobile-check'
 import { playtestPlatform } from './playtest'
 import { measuredNodes, unmeasurable, type Components, type SceneSdk } from './ui-measure'
 import { captureView } from './view'
+import { viewRequest } from './view-request'
 
 /** What the desktop editor knows about the scene's installed SDK; the web build uses the editor's own. */
 export type SceneSdkProbe = () => Promise<SceneSdk | null>
@@ -47,6 +48,7 @@ export async function uiLayout(request: Record<string, unknown>, signal: AbortSi
     layout = measure(await cmd.crdtSnapshot(), scene)
   }
   signal.throwIfAborted()
-  const view = await captureView({ entity: null, from: null, lookAt: null }, signal)
+  // the editor's own view: with no target an embedded phone preview is pictured, which is not what was measured
+  const view = await captureView(viewRequest({ target: 'editor' }), signal)
   return { platform: playtestPlatform(), ...layout, view }
 }

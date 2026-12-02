@@ -457,15 +457,14 @@ it('counts in full a failed result a model writer got, since its text goes on to
   expect({ counted: log.steps().map((step) => step.counted), errors: errors(client) }).toEqual({ counted: [600_000, 600_000, 600_000, 600_000], errors: [PAUSED] })
 })
 
-it('ignores a single tool result over 600,000 characters and leaves its call waiting', async () => {
-  const got: number[] = []
+// dropped, the call waited out its timeout: 15 minutes for a phone check
+it('answers a single tool result over 600,000 characters as a failure of its call, with the size', async () => {
+  const got: Array<number | string> = []
   const client = setup({ factory: reader(1, got) })
   client.send('one')
   await vi.waitFor(() => expect(client.events.some((event) => event.kind === 'call')).toBe(true))
   const call = client.events.find((event) => event.kind === 'call')
-  for (const size of [600_001, 600_000]) {
-    client.connection.receive({ kind: 'result', turnId: 'one', callId: call?.callId, ok: true, text: 'x'.repeat(size) })
-  }
+  client.connection.receive({ kind: 'result', turnId: 'one', callId: call?.callId, ok: true, text: 'x'.repeat(600_001) })
   await client.done('one')
-  expect(got).toEqual([600_000])
+  expect(got).toEqual([expect.stringMatching(/ran.*600,001 characters.*600,000/)])
 })

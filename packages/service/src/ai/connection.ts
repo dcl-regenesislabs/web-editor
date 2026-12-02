@@ -448,19 +448,26 @@ export function createConnection(options: {
       if (closed || !object(message)) return
       if (message.kind === 'result') {
         if (typeof message.callId !== 'string' || typeof message.turnId !== 'string' ||
-          typeof message.ok !== 'boolean' || typeof message.text !== 'string' || message.text.length > 600_000) return
+          typeof message.ok !== 'boolean' || typeof message.text !== 'string') return
         const request = pending.get(message.callId)
         if (request?.turnId !== message.turnId || active?.id !== message.turnId) return
-        const counted = resultChars(request.tool, message.ok, message.text, request.writerOnly)
+        // too large to pass on, but the call is over: dropped, it would wait out its timeout, 15 minutes for a phone check
+        const tooLarge = message.text.length > 600_000
+        const ok = message.ok && !tooLarge
+        const text = tooLarge
+          ? `${request.tool} ran, but its result was not returned: it is ${message.text.length.toLocaleString('en-US')} characters and the service takes 600,000. ` +
+            'Read the outcome with a smaller request instead of repeating the call.'
+          : message.text
+        const counted = resultChars(request.tool, ok, text, request.writerOnly)
         active.chars += counted
-        tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && message.ok, message.text)
+        tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && ok, text)
         if (active.chars > MAX_TURN_RESULT_CHARS) {
           request.finish(false, closingNote('reading', true), counted)
           if (!request.writerOnly) active.told ??= active.message
           close(active, 'reading')
           return
         }
-        request.finish(message.ok, message.text, counted)
+        request.finish(ok, text, counted)
         return
       }
       if (message.kind === 'stop' && message.turnId === active?.id) { abort(); return }

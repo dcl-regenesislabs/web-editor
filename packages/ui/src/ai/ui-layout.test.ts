@@ -21,7 +21,8 @@ const mock = vi.hoisted(() => ({
   state: { frozen: false },
   platform: 'mobile' as 'desktop' | 'mobile',
   snapshot: {} as Record<string, Record<string, unknown>>,
-  calls: [] as string[]
+  calls: [] as string[],
+  views: [] as unknown[]
 }))
 vi.mock('@scene/state', () => ({ state: mock.state }))
 vi.mock('../engine/cmd', () => ({
@@ -34,8 +35,9 @@ vi.mock('../engine/cmd', () => ({
 }))
 vi.mock('./playtest', () => ({ playtestPlatform: () => mock.platform }))
 vi.mock('./view', () => ({
-  captureView: async () => {
+  captureView: async (request: unknown) => {
     mock.calls.push('view')
+    mock.views.push(request)
     return { mimeType: 'image/jpeg', image: 'AAAA', width: 2, height: 1, framed: null }
   }
 }))
@@ -43,6 +45,7 @@ vi.mock('./view', () => ({
 describe('ui_layout', () => {
   beforeEach(() => {
     mock.calls.length = 0
+    mock.views.length = 0
     mock.state.frozen = false
     mock.snapshot = SNAPSHOT
   })
@@ -55,6 +58,12 @@ describe('ui_layout', () => {
     ])
     expect(result).toMatchObject({ platform: 'mobile', canvas: CANVAS, unmeasured: '1 UI nodes have no elementId and were not measured', notChecked: [{ entity: 515, text: 'no id' }], view: { image: 'AAAA' } })
     expect(mock.calls).toEqual(['snapshot', 'view'])
+  })
+
+  // with no target, view.ts pictures an embedded phone preview: another runtime than the one measured here
+  it('pictures the editor view it measured', async () => {
+    await uiLayout({}, new AbortController().signal)
+    expect(mock.views).toEqual([expect.objectContaining({ target: 'editor' })])
   })
 
   it('says nothing was measured, why and what to do instead, with the picture, when no node has an element id', async () => {
