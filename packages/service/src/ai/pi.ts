@@ -49,7 +49,7 @@ type CompactionPreparation = SessionBeforeCompactEvent['preparation']
 const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator through editor tools. Keep: the creator\'s requests, ' +
   'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
   'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
-  'word for word; and every build, playtest, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game brief, core model targets and declared checks; ' +
+  'word for word; and every build, playtest, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game brief, core model targets, setting targets and declared checks; ' +
   'distinguish intentions from observed results and keep the latest checkpoint status.'
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []

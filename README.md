@@ -340,12 +340,15 @@ gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took
 It keeps fixed and changing time under one explicit scene controller; builds do not inject lighting overrides.
 For new games and substantial redesigns, the web assistant records a
 `plan_game` brief with starting states and first-loop success, rejection/retry, restart and full-game completion outcomes. Custom model generation outside
-its declared functional targets waits for matching playtest assertions and a desktop gameplay view.
+its declared functional targets and its `setting` (up to three named pieces of the place: ground, edge, one tall or
+overhead piece) waits for matching playtest assertions and a desktop gameplay view.
 The first three checks unlock expansion; final review also requires the declared full-game completion.
-After expansion or other edits, final review requires fresh evidence.
+After expansion or other edits that can alter play, final review requires fresh evidence. A change of look only
+(a model the editor answers with `lookOnly`, or `Material`, `MeshRenderer` or `TextShape` on an existing entity) and a
+build with nothing new to compile keep the build, the passed checks and the layout pass, and need only new views.
 Each named playtest reports whether it counted and, if not, the missing evidence and exact declared
 starting state and outcome. A failed named sequence with clean runtime logs retains independent
-checks for the same build; edits, rebuilds and runtime errors invalidate them.
+checks for the same build; code edits, scene changes that can alter play, builds that compile a change or fail, and runtime errors invalidate them.
 Long checks can span bounded `steps` calls carrying the same check name on the same running playtest.
 `inProgress` reports the retained baseline and input; the final result reports how many calls and steps
 supplied the evidence. Restarts, edits, failures, platform changes, other checks and unlabelled input
@@ -354,7 +357,7 @@ The web runner also asks for
 missing build, desktop/mobile view and passing-layout evidence; unresolved results remain labeled prototypes. This
 checks review coverage, not visual quality or fun. Before finishing a changed game, it also replays the latest desktop
 and actual mobile gameplay captures together for an assembled-scene review, requesting visible corrections and another
-comparison. Edits invalidate those captures. At most two such review continuations run per turn; requesting a review
+comparison. Edits and builds invalidate those captures. At most two such review continuations run per turn; requesting a review
 does not certify its judgment or prove a polished result. The [cooking acceptance brief](packages/service/skills/game-feel/cooking-review.md)
 provides a concrete example. These are generation and review instructions; passing
 compilation or automated layout checks alone does not establish game quality.
@@ -376,7 +379,7 @@ For the actual mobile runtime,
 two contacts together. It can return three staggered images during a hold and one after release; inspect these for action
 feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
 touches follow the mobile input path but do not establish physical-device performance. Model
-batches are instructed to cover the next playable checkpoint, so scenery need not delay the first interaction test.
+batches are instructed to cover the next playable checkpoint and the plan's setting, so other scenery need not delay the first interaction test.
 
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export; the result
 includes clip names and the saved source for gameplay wiring. Refining an existing placed model keeps

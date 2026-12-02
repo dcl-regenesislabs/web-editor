@@ -365,7 +365,7 @@ that checkpoint's pieces, then wire and play them. A puzzle's clue faces may nee
 scenery and extra levels can wait. Check an intended success, a rejected or failed action, and the game's
 restart control before expanding. Show the actual gameplay camera with its HUD. Resolve failed checks
 before commissioning the next set of models. This is the first checkpoint, not a reduced substitute for
-the requested finished game. Once it works, expand the content and finish the art, then repeat the checks.
+the requested finished game. Once it works, expand the content, finish the art and repeat affected checks.
 For a place or a static scene, begin with the overall layout and its visual review instead.
 
 Use batches for each checkpoint's edits with every component inline. Stand-ins get their final names,

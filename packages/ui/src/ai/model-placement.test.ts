@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { fitModelHeight } from './model-placement'
+import { fitModelHeight, lookOnlyPlacement } from './model-placement'
 
 const bounds = {
   min: { x: -15.1598985, y: 33.6317639, z: -15.9243192 },
@@ -34,5 +34,26 @@ describe('fitting catalog models to a requested height', () => {
     expect(() => fitModelHeight({ min: bounds.min, max: bounds.min, size: { x: 0, y: 0, z: 0 } }, 5)).toThrow('no height')
     expect(() => fitModelHeight(bounds, 5, { y: NaN })).toThrow('finite')
     expect(() => fitModelHeight(bounds, 5, undefined, { x: 0, y: 0, z: 0, w: 0 })).toThrow('nonzero')
+  })
+})
+
+describe('saying when a model changed only the look of its target', () => {
+  const silent = { src: 'models/door.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 }
+  const box = { mesh: { box: {} } }
+  const slot = { Transform: { parent: 511, scale: { x: 0.125, y: 0.5, z: 0.125 } } }
+  const primitive = { Transform: { position: { x: 4, y: 1, z: 8 }, scale: { x: 1, y: 1, z: 1 } }, MeshRenderer: box, Material: {} }
+  const old = { src: 'models/old.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 }
+
+  it.each([
+    { on: 'a unit-scale primitive', unless: 'it loses a collider', look: [primitive, silent, {}], other: [{ ...primitive, MeshCollider: box }, silent, {}] },
+    { on: 'a unit-scale primitive', unless: 'it was scaled and is reset', look: [primitive, silent, {}], other: [{ ...primitive, Transform: { scale: { x: 0.3, y: 0.3, z: 0.3 } } }, silent, {}] },
+    { on: 'an empty child that compensates a scaled parent', unless: 'the model collides', look: [slot, silent, {}], other: [slot, { ...silent, visibleMeshesCollisionMask: 3 }, {}] },
+    { on: 'an empty child', unless: 'hidden collider meshes keep the engine default', look: [slot, silent, {}], other: [slot, { src: 'models/door.glb', visibleMeshesCollisionMask: 0 }, {}] },
+    { on: 'a model that did not collide', unless: 'it did', look: [{ Transform: {}, GltfContainer: old }, silent, {}], other: [{ Transform: {}, GltfContainer: { ...old, invisibleMeshesCollisionMask: 1 } }, silent, {}] },
+    { on: 'a scaled gameplay root that keeps its own collider', unless: 'the request also moves it',
+      look: [{ Transform: { scale: { x: 8, y: 6, z: 8 } }, MeshCollider: box }, silent, {}], other: [{ Transform: { scale: { x: 8, y: 6, z: 8 } }, MeshCollider: box }, silent, { position: { x: 1, y: 0, z: 1 } }] }
+  ])('is look-only on $on, unless $unless', ({ look, other }) => {
+    expect(lookOnlyPlacement(look[0], look[1], look[2])).toBe(true)
+    expect(lookOnlyPlacement(other[0], other[1], other[2])).toBe(false)
   })
 })

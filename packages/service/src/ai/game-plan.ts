@@ -16,8 +16,10 @@ export interface GamePlan {
   style: string
   feedback: string
   coreModels: string[]
+  setting?: string[]
   checks: Record<GameCheck, Check>
 }
+export const MAX_SETTING = 3
 
 const sentence = Type.String({ minLength: 1, maxLength: 1000 })
 const condition = Type.Union([
@@ -30,23 +32,34 @@ const check = Type.Object({ action: sentence, before: condition,
 export const GAME_PLAN_SCHEMA = Type.Object({
   loop: sentence, controls: sentence, camera: sentence, style: sentence, feedback: sentence,
   coreModels: Type.Array(Type.String({ minLength: 1, maxLength: 100 }), { uniqueItems: true }),
+  // no maxItems or uniqueItems: parseGamePlan refuses those, and says what to do instead
+  setting: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 100 }), {
+    description: 'Up to three target entity names for the place itself: its ground, its edge, one tall or overhead piece. None may also be in coreModels.'
+  })),
   checks: Type.Object({ success: check, rejection: check, restart: check, completion: check })
 })
 export const GAME_PLAN_DESCRIPTION = 'Set the playable checkpoint before building a new game or substantially redesigning one. ' +
   'Describe one representative loop, controls, camera, visual style and feedback. For sustained manual work, name the worker motion and tool contact; for automatic processes, name the mechanism or material that moves. ' +
   'coreModels lists exact target entity names for functional models needed to play that loop; use [] when prefabs or readable stand-ins suffice. ' +
+  'setting optionally lists up to three exact target entity names for the place the game happens in, so the first play is not on bare ground: its ground, its edge (one target can run along every side) and one tall or overhead piece. ' +
+  'Their models may be built with the core models. Make each an empty visual entity built with collisions "none", with the ground and wall colliders on separate entities, so its model lands as look only and clears no passed check. ' +
   'For first-loop success, rejection and restart, and full-game completion, describe the player action, its required before state and a distinct observable outcome: a game.state path with equals or exists, ' +
   'or specific HUD text (outcome also accepts changes:true). These are test intentions, not evidence. Run each with playtest action steps and check set to its name: ' +
   'waitFor matching before, then input/click/walk, then waitFor matching outcome. Inspect the desktop gameplay camera. ' +
   'A long check can span bounded steps calls with the same check name on the same running playtest. inProgress reports retained evidence; continue toward the original outcome without replacing its baseline with partial progress. ' +
   'Other model targets wait until the three first-loop checks and that view pass after a build; completion is required at final review. ' +
-  'Replanning clears behavioral and view evidence but preserves a current build. Finish all requested content and repeat the checks after later edits. Do not use it for a static scene or an isolated visual edit.'
+  'Replanning clears behavioral and view evidence but preserves a current build. Finish all requested content. Code edits and scene changes that can alter play clear the passed checks: build and repeat them. ' +
+  'A change of look only (a model answered with lookOnly:true or reported as look only; Material, MeshRenderer or TextShape on an existing entity) and a build with nothing new to compile keep them and need only new views. ' +
+  'Do not use it for a static scene or an isolated visual edit.'
 
 export const GAME_PLAN_RULE = `For a new game or substantial redesign, call plan_game before implementation. Infer its brief from the creator's
 request: one representative loop, controls, camera, style and visible feedback. Declare first-loop success, rejection/retry and restart
 outcomes, plus completion of the full requested objective. For a three-token course, completion means all three tokens and the finish,
 not the first pickup. For an endless game, name a representative complete round or cycle and its observable end state.
-Name only the functional model targets needed for the first loop in coreModels.
+Name only the functional model targets needed for the first loop in coreModels. In setting, name up to three targets that make
+the place the game happens in, so the first play is not on bare ground: the ground, the edge (one target can run along every side)
+and one tall or overhead piece. Commission them with the core models. Each is an empty visual entity built with collisions:"none",
+with the ground and wall colliders on separate entities, so its model lands as look only and clears no passed check.
 After a build, exercise each check with playtest action:"steps", check:"success"|"rejection"|"restart"|"completion": use real input/click/walk followed
 by waitFor matching its declared outcome. Start those steps with waitFor matching its declared before state, so a pre-existing value
 cannot masquerade as success. For long checks, keep the same check name across bounded steps calls on the same running playtest.
@@ -54,17 +67,35 @@ inProgress retains the original observed baseline and input; finish with the dec
 chunks. Edits, builds, start/stop, failures, platform changes, other checks or unlabelled input discard partial evidence.
 Use meaningful HUD text when game.state is unavailable. Inspect view during desktop play with the gameplay camera.
 A changes:true wait immediately after input or click compares with the state before that press. Walking tests ground traversal;
-use actual jump/action input for those mechanics. Model generation outside coreModels waits for the first three checks and that view,
-not full completion. A genuinely missing functional target can be added by revising plan_game, which clears behavioral/view evidence
+use actual jump/action input for those mechanics. Model generation outside coreModels and setting (decorative sets, extra levels,
+variants, a fourth piece of the place) waits for the first three checks and that view, not full completion. A genuinely missing
+functional target or setting piece can be added by revising plan_game, which clears behavioral/view evidence
 but retains a current build. Once the loop works, expand to the full request and refine the art. Final review requires all four checks
-after the latest edits. Passing this checkpoint proves test coverage, not animation quality, good art, mobile input or fun.`
+after the latest change that can alter play: a code edit, or a scene change to a transform, parent, collider, script, scene settings
+(sceneSettings) or the set of entities. Those clear the build and every passed check. A change of look only keeps the build, the passed checks and the
+phone layout pass, and needs only new desktop and mobile views: a model whose answer says lookOnly:true or whose build report
+says "look only" (its target kept its place, size and colliders, and the model collides with nothing), or Material, MeshRenderer
+or TextShape set or removed on an existing entity. A build with nothing new to compile keeps them too; a failed build or an unclean playtest clears them. The Playable
+checkpoint in each build, playtest and view result lists what still stands: do not repeat a check it reports as passed.
+Passing this checkpoint proves test coverage, not animation quality, good art, mobile input or fun.`
 
 function text(value: unknown): value is string { return typeof value === 'string' && value.trim().length > 0 && value.length <= 1000 }
+function targets(value: unknown): value is string[] { return Array.isArray(value) && value.every(name => text(name) && name.length <= 100) }
 
 export function parseGamePlan(value: unknown): GamePlan {
   if (!object(value) || !['loop', 'controls', 'camera', 'style', 'feedback'].every(key => text(value[key])) ||
-    !Array.isArray(value.coreModels) || !value.coreModels.every(name => text(name) && name.length <= 100) ||
+    !targets(value.coreModels) ||
     new Set(value.coreModels).size !== value.coreModels.length || !object(value.checks)) throw new Error('Give the loop, controls, camera, style, feedback, coreModels and four checks.')
+  const { coreModels, setting } = value
+  if (setting !== undefined) {
+    if (!targets(setting)) throw new Error('setting is a list of up to three target entity names.')
+    if (setting.length > MAX_SETTING) throw new Error(`setting names at most three pieces of the place (its ground, its edge, one tall or overhead piece) and got ${setting.length}. ` +
+      'One target can be the whole edge. Other scenery waits for the first-loop checks.')
+    const repeated = setting.find((name, index) => setting.indexOf(name) !== index)
+    if (repeated !== undefined) throw new Error(`setting repeats ${repeated}; name each piece once.`)
+    const core = setting.find(name => coreModels.includes(name))
+    if (core !== undefined) throw new Error(`${core} is in both coreModels and setting; name a target in one of them.`)
+  }
   for (const name of GAME_CHECKS) {
     const item = value.checks[name]
     if (!object(item) || !text(item.action)) throw new Error(`${name} needs a player action, before state and observable outcome.`)

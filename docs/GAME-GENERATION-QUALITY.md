@@ -49,7 +49,8 @@ must not secretly spend a solo player's deadline. Those decisions belong to the 
   cooking, repair, crafting and other station-based interactions; it does not animate every prop by itself.
 - After the game-feel guide is used, the web runner tracks minimum review coverage for edits: a fresh
   successful build, an exercised input with observed state or an asserted outcome, a desktop gameplay
-  image, an actual mobile-runtime image, and a passing layout check. Later edits invalidate the evidence.
+  image, an actual mobile-runtime image, and a passing layout check. Later edits that can alter play invalidate
+  the evidence; a change of look only invalidates the two images.
   Missing coverage prompts up to two follow-ups; unresolved coverage yields an explicit prototype label.
 - Refining an existing GLB preserves its placed scale, collision masks and separate collider, so
   attached gameplay entities retain their transforms. First placement into an empty visual target now also
@@ -290,7 +291,8 @@ for the capability mapping, source checks and the guidance added after candidate
    the loop, controls, camera, style, active feedback, functional model targets and success/rejection/restart
    checks, plus full-game completion. Each check declares a starting state and a distinct outcome. Recorded playtest steps must assert
    that starting state, perform input/click/walk and assert the planned outcome. Custom model generation outside
-   those targets waits for all three checks, a successful build and a desktop gameplay view. The prompt
+   those targets and the plan's `setting` (up to three named pieces of the place: ground, edge, one tall or overhead
+   piece) waits for all three checks, a successful build and a desktop gameplay view. The prompt
    requires this plan for new games and substantial redesigns. Evaluate adoption and resulting gameplay in
    fresh trials; the tool cannot judge whether the assistant chose a good plan or appropriate functional targets.
    The first three checks unlock art expansion; final review separately requires the declared completion

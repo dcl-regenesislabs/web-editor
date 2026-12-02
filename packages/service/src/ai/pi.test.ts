@@ -344,8 +344,10 @@ it('defers both model writers and inline expansion until the declared loop passe
     ]
   })
   const scenery = { style: 'brass', models: [{ into: 'Skyline', brief: 'Background towers', triangles: 100 }] }
+  const place = { style: 'brass', models: [{ into: 'Cell Floor', brief: 'Flagstone floor', triangles: 100 }] }
   const requests = [
-    tool('plan_game', plan), tool('build_models', scenery),
+    tool('plan_game', { ...plan, setting: ['Cell Floor', 'Cell Walls', 'Vault', 'Torch'] }),
+    tool('plan_game', { ...plan, setting: ['Cell Floor', 'Cell Walls', 'Vault'] }), tool('build_models', place), tool('build_models', scenery),
     tool('scene_request', { request: { type: 'batch', requests: [{ type: 'buildModel', into: 'Skyline', code: 'root.clear()' }] } }),
     tool('write_file', { path: 'src/game.ts', content: 'export {}', revision: null }), tool('build', {}),
     play('success', { path: 'clock', changes: true }), tool('build_models', scenery),
@@ -371,6 +373,8 @@ it('defers both model writers and inline expansion until the declared loop passe
     if (name === 'playtest') return JSON.stringify({ ok: true, playing: true, platform: 'desktop',
       steps: (args.steps as Array<{ action: string }>).map(step => ({ action: step.action, ok: true })) })
     if (name === 'view') return JSON.stringify({ ...picture, ...(args.target === 'mobile' ? { framed: 'mobile preview' } : {}) })
+    // the floor's writer can finish after the build: a look-only landing leaves that build standing
+    if (name === 'scene_request' && JSON.stringify(args.request).includes('Cell Floor')) return '{"ok":true,"lookOnly":true}'
     return name === 'mobile_check' ? '{"passed":true}' : '{"ok":true}'
   }
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
@@ -381,22 +385,66 @@ it('defers both model writers and inline expansion until the declared loop passe
   try {
     await agent.prompt(params)
     snapshot = agent.snapshot()
-    expect(writers).toBe(1)
-    expect(placements).toBe(1)
+    expect(writers).toBe(2)
+    expect(placements).toBe(2)
     expect(answer).not.toContain('remains a prototype')
     expect(requests).toHaveLength(0)
     const errors = (snapshot as FileEntry[]).filter(entry => entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.isError)
-    expect(errors).toHaveLength(3)
-    expect(JSON.stringify(errors)).toContain('Model expansion waits for the playable checkpoint')
+    expect(errors).toHaveLength(4)
+    expect(JSON.stringify(errors[0])).toContain('setting names at most three')
+    expect(JSON.stringify(errors.slice(1))).toContain('Model expansion waits for the playable checkpoint')
   } finally { agent.dispose() }
   requests.push(tool('build_models', scenery), fauxAssistantMessage('The loop needs checking again.'))
   const restored = await factory.create(params, call, () => {}, snapshot)
   try {
     await restored.prompt({ ...params, text: 'Continue.' })
-    expect(writers).toBe(1)
-    expect(placements).toBe(1)
+    expect(writers).toBe(2)
+    expect(placements).toBe(2)
     expect(requests).toHaveLength(0)
   } finally { restored.dispose() }
+})
+
+it('sends a reviewed game back only for new pictures when a writer\'s model lands as a look-only change', async () => {
+  const faux = registerTestModel()
+  const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
+  const plan = {
+    loop: 'Unlock the exit', controls: 'E to use a key', camera: 'Third person', style: 'Brass', feedback: 'The lock turns', coreModels: [],
+    checks: { success: flag('escaped'), rejection: flag('refused'), restart: flag('restarted'), completion: flag('finished') }
+  }
+  const tool = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
+  const play = (name: keyof typeof plan.checks) => tool('playtest', { action: 'steps', check: name, steps: [
+    { action: 'waitFor', ...plan.checks[name].before }, { action: 'input', keys: ['E'] }, { action: 'waitFor', ...plan.checks[name].outcome }
+  ] })
+  const requests = [
+    tool('plan_game', plan), tool('write_file', { path: 'src/game.ts', content: 'export {}', revision: null }), tool('build', {}),
+    play('success'), play('rejection'), play('restart'), play('completion'),
+    tool('view', {}), tool('view', { target: 'mobile' }), tool('mobile_check', {}),
+    tool('build_models', { style: 'brass', models: [{ into: 'Door Look', brief: 'A brass door', triangles: 100, collisions: 'none' }] }),
+    fauxAssistantMessage('The door has its model.'), fauxAssistantMessage('Nothing else to do.'), fauxAssistantMessage('Finished.')
+  ]
+  faux.setResponses(Array.from({ length: 20 }, () => context => {
+    if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) return fauxAssistantMessage('root.clear()')
+    const next = requests.shift()
+    if (next === undefined) throw new Error('Unexpected follow-up')
+    return next
+  }))
+  const picture = { mimeType: 'image/jpeg', image: 'fixture' }
+  const call = async (name: string, args: Record<string, unknown>) => {
+    if (name === 'scene_request') return '{"id":"530","model":"models/door-look-1a2b.glb","lookOnly":true}'
+    if (name === 'playtest') return JSON.stringify({ ok: true, playing: true, platform: 'desktop',
+      steps: (args.steps as Array<{ action: string }>).map(step => ({ action: step.action, ok: true })) })
+    if (name === 'view') return JSON.stringify({ ...picture, ...(args.target === 'mobile' ? { framed: 'mobile preview' } : {}) })
+    return name === 'mobile_check' ? '{"passed":true}' : '{"ok":true}'
+  }
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build an escape game.' }
+  let answer = ''
+  const agent = await factory.create(params, call, event => { answer += event.text })
+  try {
+    await agent.prompt(params)
+    expect(requests).toHaveLength(0)
+    expect(answer).toContain('Still unverified: the desktop gameplay camera with its HUD visible; the actual mobile runtime view.')
+  } finally { agent.dispose() }
 })
 
 it('asks once for mobile_check when a turn changed screen UI without one, and not when it ran', async () => {
