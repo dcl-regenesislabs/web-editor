@@ -78,7 +78,7 @@ as a reason to regenerate a GLB whose exported geometry is intact.
 ## Reproduce the source-edit contract
 
 ```sh
-npx vitest run packages/service/src/ai/model-refinement.test.ts
+npx vitest run packages/web/validate/model-refinement.test.ts
 npm run validate
 npm run build -w @dcl-editor/web
 ```

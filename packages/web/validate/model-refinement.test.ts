@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import { createFileTools, sameBytes } from '../../../ui/src/ai/file-tools.ts'
-import { createModelBuilds } from './model-builds.ts'
-import type { ModelWriter } from './model-builds.ts'
-import type { BrowserCall } from './types.ts'
+import { createFileTools, sameBytes } from '../../ui/src/ai/file-tools.ts'
+import { createModelBuilds } from '../../service/src/ai/model-builds.ts'
+import type { ModelWriter } from '../../service/src/ai/model-builds.ts'
+import type { BrowserCall } from '../../service/src/ai/types.ts'
 
 const script = 'models/src/kettle.js'
 const original = 'const body = makeBody(); const spout = makeStraightSpout(); root.add(body, spout);'
