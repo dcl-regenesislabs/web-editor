@@ -201,3 +201,17 @@ session actually ran under, so it shows how far the other columns can be trusted
 The replay replays the same calls, so it cannot see a policy change what the model does. It is sound for cache
 retention, which the model never sees, and not for compaction: on the two runs with compaction off it predicts
 150k would save 22%, where real runs with 150k cost 35% more.
+
+## Runs nobody attends
+
+A guest has no assistant, so a run without a person needs an account that is nobody's. With
+`EDITOR_BENCH_SIGN_IN=1` set, the preview driver (`npm run validate:preview -w @dcl-editor/web`,
+`docs/WEB-ASSISTANT.md`) signs the page's guest in as a wallet made for that run. The driver keeps the key and
+signs the page's requests to the project service one at a time; when it ends, the page is a guest again and
+the key is gone, so the turns of one conversation must be driven by one process.
+
+It refuses a page that is already signed in, and a page or a project service it does not reach on
+`localhost`. Nothing in the editor or the service changes for it: the service verifies that wallet like any
+other, so it works only where any wallet may use the assistant (`ASSISTANT_WALLETS` unset or `*`; a production
+service with a model session does not start until it is set). Publishing and Decentraland's own services are still signed by the
+host, which signs nothing for a guest.

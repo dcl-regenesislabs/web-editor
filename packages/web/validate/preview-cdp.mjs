@@ -7,8 +7,13 @@ export async function connectPreview(endpoint, framePath) {
   })
   let sequence = 0
   const pending = new Map()
+  const bindings = new Map()
   socket.addEventListener('message', ({ data }) => {
     const message = JSON.parse(data)
+    if (message.method === 'Runtime.bindingCalled') {
+      Promise.resolve(bindings.get(message.params.name)?.(message.params.payload)).catch((error) => console.warn(`[preview] ${message.params.name} failed: ${error.message}`))
+      return
+    }
     const call = pending.get(message.id)
     if (!call) return
     pending.delete(message.id)
@@ -70,6 +75,11 @@ export async function connectPreview(endpoint, framePath) {
       const result = await send('Page.captureScreenshot', { format: 'png' }, pageSession)
       await send('Target.detachFromTarget', { sessionId: pageSession })
       return Buffer.from(result.data, 'base64')
+    },
+    /** A function the page can call by name; `handler` gets the one string it was called with. */
+    async bind(name, handler) {
+      bindings.set(name, handler)
+      await send('Runtime.addBinding', { name }, sessionId)
     },
     close() { socket.close() }
   }
