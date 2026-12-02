@@ -387,7 +387,10 @@ with children is refused. Explicit placement overrides still apply. Workstation 
 `stationActivity(name)` from the carry runtime to drive active, paused and completed effects without
 a second progress clock. Generation quality is evaluated across genres with fresh, unassisted builds;
 see [the generation review](docs/GAME-GENERATION-QUALITY.md) and
-[reproducible PR evidence](docs/PR118-VALIDATION.md).
+[reproducible PR evidence](docs/PR118-VALIDATION.md). The
+[integrated cooking trial](docs/PR118-COOKING-TRIAL.md) demonstrates desktop
+completion and visible corrections; reliable automatic completion, the full
+phone loop and convincing action contact remain unverified.
 
 **Script Studio** (the Script component's *Edit code in Studio* button) opens
 the full view: your code and the chat side by side, with the 3D scene still

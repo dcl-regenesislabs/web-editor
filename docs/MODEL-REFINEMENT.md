@@ -75,6 +75,43 @@ Live replacement must preserve the complete model without it. Keep the quality
 review open until that behavior is reliable. Do not treat missing runtime geometry
 as a reason to regenerate a GLB whose exported geometry is intact.
 
+### Main-branch comparison
+
+The minimal fixture also reproduces on main `3f8f2c4`, using the same source host
+(`bed5ad0452`), hardware-GPU browser and existing guest session. The editor-scene
+sources and dependency lockfile match the candidate; main's web editor was built
+separately. This establishes a pre-existing live-replacement defect, not a new
+regression introduced by #118. Repeating the sequence on candidate `9defa9e`
+produced the same loss with identical exported model paths and transforms.
+It does not identify or fix its underlying cause.
+
+| Main: both parts initially visible | Main: after further live rebuilds |
+| --- | --- |
+| ![Two complete box-and-sphere instances on main](model-quality/replacement-main-before.jpg) | ![Both boxes disappear on main while spheres remain](model-quality/replacement-main-after.jpg) |
+
+To reproduce in a disposable blank scene, use `buildModel` with the code below
+and an explicit identity rotation/unit scale at `(8,0,8)`. Rebuild the same `into`
+entity with sphere radii `0.15`, `0.24`, `0.28`, `0.15`, `0.15`, capturing after
+each. After the second build, create another entity at `(8.8,0,8)` referencing
+that build's returned GLB, also with a complete transform. The observed sequence
+lost both unchanged boxes while preserving the spheres. The camera was
+`from: (9.8,1.3,6.3)`, `lookAt: (8.35,0.4,8)`.
+
+```js
+const body = new THREE.Mesh(
+  new THREE.BoxGeometry(0.5, 0.6, 0.4),
+  new THREE.MeshStandardMaterial({ color: 0xe96a38, roughness: 0.5 })
+);
+body.position.y = 0.3;
+root.add(body);
+const top = new THREE.Mesh(
+  new THREE.SphereGeometry(0.15, 32, 16),
+  new THREE.MeshStandardMaterial({ color: 0x92c94f, roughness: 0.4 })
+);
+top.position.y = 0.75;
+root.add(top);
+```
+
 ## Reproduce the source-edit contract
 
 ```sh

@@ -28,7 +28,7 @@ npm run build -w @dcl-editor/web
 ```
 
 The full local gate passes all six checks and **3,415 tests**. GitHub's validation
-and service-image checks pass at `51853cb`. The cross-package source-refinement
+and service-image checks pass at `9defa9e`. The cross-package source-refinement
 test lives in the web validation suite so the service-only install does not need
 browser workspace dependencies.
 
@@ -46,11 +46,14 @@ After, both goal lines fit. This is a HUD regression fix, not generated-game art
 
 The previous [model comparisons](MODEL-QUALITY.md) and source-refinement
 experiment demonstrate specific prop changes, not a general realism improvement.
-A live model-replacement rendering problem remains under investigation; its
-unaltered failing and reopened captures are retained in the refinement report.
+A live model-replacement rendering problem also reproduces on main `3f8f2c4`;
+the minimal reproduction, main-branch comparison and failing/reopened captures
+are retained in the refinement report. Its cause remains unresolved.
 
 Electron e2e was not run because workspace instructions prohibit launching
 Electron. Browser trials use the dedicated test browser; physical-phone
 performance and multiplayer acceptance remain unmeasured. The fresh integrated
-cooking trial is recorded separately, including failures. Audio was muted at the
+cooking trial is [recorded separately](PR118-COOKING-TRIAL.md), including the
+60-minute combined timeout, observed desktop completion, late rejection result
+and unfinished phone loop. Audio was muted at the
 creator's request, so this trial cannot certify sound quality.

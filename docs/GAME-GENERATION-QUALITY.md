@@ -8,6 +8,11 @@ For current checks, reproducible regressions and the phone HUD comparison, see
 [PR #118 validation](PR118-VALIDATION.md). The chronological trials below preserve
 failed attempts as well as improvements.
 
+The [integrated cooking trial](PR118-COOKING-TRIAL.md) records the final combined
+20+40-minute run, actual desktop completion, automatic visual corrections and
+the remaining mobile/motion gaps. It did not meet the requested whole-game
+quality bar.
+
 ## What failed
 
 The [kitchen investigation](COOKING-GAME-REVIEW.md) found missing visible work, an invisible first station,
