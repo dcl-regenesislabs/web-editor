@@ -386,7 +386,8 @@ The assistant can explicitly disable model mesh collision, and an implicit scale
 with children is refused. Explicit placement overrides still apply. Workstation scripts can use
 `stationActivity(name)` from the carry runtime to drive active, paused and completed effects without
 a second progress clock. Generation quality is evaluated across genres with fresh, unassisted builds;
-see [the generation review](docs/GAME-GENERATION-QUALITY.md).
+see [the generation review](docs/GAME-GENERATION-QUALITY.md) and
+[reproducible PR evidence](docs/PR118-VALIDATION.md).
 
 **Script Studio** (the Script component's *Edit code in Studio* button) opens
 the full view: your code and the chat side by side, with the 3D scene still

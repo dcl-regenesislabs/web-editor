@@ -4,6 +4,10 @@ The objective is a better game-building product. The kitchen is a failure sample
 not the deliverable. A manually repaired kitchen cannot establish that the editor now builds good games.
 Keep PR #118 unmerged until fresh generated results have been reviewed.
 
+For current checks, reproducible regressions and the phone HUD comparison, see
+[PR #118 validation](PR118-VALIDATION.md). The chronological trials below preserve
+failed attempts as well as improvements.
+
 ## What failed
 
 The [kitchen investigation](COOKING-GAME-REVIEW.md) found missing visible work, an invisible first station,
