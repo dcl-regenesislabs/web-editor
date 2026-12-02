@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { BENCH_SIGN_IN, benchSignIn } from './bench-sign-in.mjs'
 import { connectPreview } from './preview-cdp.mjs'
 import { movementKeys, playerPosition, steerJump } from './movement-keys.ts'
 
@@ -12,7 +13,7 @@ const { values } = parseArgs({ options: {
   timeout: { type: 'string', default: '120' }, help: { type: 'boolean' }
 } })
 if (values.help) {
-  console.log('Attach to an open local preview: --cdp URL --out DIR [--prompt FILE] [--scenario JSON] [--timeout SECONDS]. No prompt means no model call. Leaves the browser open.')
+  console.log('Attach to an open local preview: --cdp URL --out DIR [--prompt FILE] [--scenario JSON] [--timeout SECONDS]. No prompt means no model call. EDITOR_BENCH_SIGN_IN=1 signs a guest on a local stack in as a wallet made for the run. Leaves the browser open.')
   process.exit(0)
 }
 const endpoint = new URL(values.cdp)
@@ -25,6 +26,7 @@ const out = inputPath(values.out)
 await fs.mkdir(out, { recursive: true, mode: 0o700 })
 const report = { checks: [], gameplayAssertions: 0, assistant: null }
 let frame
+let signedIn
 const save = () => fs.writeFile(path.join(out, 'report.json'), JSON.stringify(report, null, 2), { mode: 0o600 })
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function check(name, run) {
@@ -55,6 +57,10 @@ try {
     if (!await frame.evaluate(() => !!window.editorShell && !!document.querySelector('#editor-ui-host'))) throw new Error('Enter the world and open a project in the editor before running preview checks.')
     await command('/player_position')
     return 'Existing browser and service; credentials stay in the service.'
+  })
+  if (process.env[BENCH_SIGN_IN] === '1') await check('benchmark sign-in', async () => {
+    signedIn = await benchSignIn(frame)
+    return { wallet: signedIn.address, note: 'Made for this run; the page is a guest again when it ends.' }
   })
   await check('repeated engine screenshots', async () => {
     const samples = []
@@ -204,6 +210,7 @@ try {
   }
 }
 await save()
+await signedIn?.signOut().catch((error) => console.warn(`[preview] The benchmark sign-in could not be undone: ${error.message}`))
 frame?.close()
 console.log(`${report.checks.filter((check) => check.ok).length}/${report.checks.length} checks passed; ${report.gameplayAssertions} gameplay assertions. Report: ${path.join(out, 'report.json')}`)
 // Disconnect CDP without closing the user's browser or its unsaved project.
