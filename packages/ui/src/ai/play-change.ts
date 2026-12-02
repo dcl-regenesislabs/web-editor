@@ -12,6 +12,14 @@ export function playChange<T>(work: () => Promise<T>): Promise<T> {
   return run
 }
 
-export async function playChangeSettled(): Promise<void> {
-  while (changes.size > 0) await Promise.all(changes)
+// Also over when the call is cancelled or past its deadline, so the caller checks its signal before it edits.
+export async function playChangeSettled(signal: AbortSignal): Promise<void> {
+  let cancel = (): void => {}
+  const cancelled = new Promise<void>((resolve) => { cancel = resolve })
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    while (changes.size > 0 && !signal.aborted) await Promise.race([Promise.all(changes), cancelled])
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
 }

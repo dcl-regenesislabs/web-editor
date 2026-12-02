@@ -134,6 +134,21 @@ describe('the assistant deleting an entity', () => {
     expect(deleteRecursive).toHaveBeenCalledWith('512')
   })
 
+  it('leaves the scene alone when the edit is cancelled while a play-test stop is still restarting it', async () => {
+    state.frozen = false
+    let restarted = (): void => {}
+    const stop = playChange(() => new Promise<void>((resolve) => { restarted = () => { state.frozen = true; resolve() } }))
+    const cancelled = new AbortController()
+    const edit = browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, cancelled.signal)
+    edit.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    cancelled.abort(new Error('The creator stopped the turn.'))
+    restarted()
+    await stop
+    await expect(edit).rejects.toThrow('The creator stopped the turn.')
+    expect(deleteRecursive).not.toHaveBeenCalled()
+  })
+
   it('says so when the entity is still there afterwards', async () => {
     deleteRecursive.mockResolvedValue(undefined)
     await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'New Station' }, signal)).rejects.toThrow('"New Station" could not be deleted.')

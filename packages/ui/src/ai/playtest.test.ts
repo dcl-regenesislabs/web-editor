@@ -302,7 +302,7 @@ describe('assistant playtesting', () => {
     mock.restart.mockImplementationOnce(() => new Promise<void>((resolve) => { restarted = resolve }))
     const stop = playtest({ action: 'stop' }, new AbortController().signal)
     const released = vi.fn()
-    void playChangeSettled().then(released)
+    void playChangeSettled(new AbortController().signal).then(released)
     await vi.waitFor(() => expect(mock.restart).toHaveBeenCalled())
     expect(released).not.toHaveBeenCalled()
     restarted()
