@@ -191,26 +191,28 @@ components; see the [service README](../packages/service/README.md).
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
   Finished reports include labelled studio previews as images, delivered through the next
   browser-tool response or a follow-up after the assistant stops. They share that response's
-  image-count and payload limits; omitted previews remain named for inspection with `view`.
-  The writer receives a text brief. The coordinator reviews the images and can revise saved
+  image-count and payload limits; omitted previews remain named.
+  The writer receives a text brief. The coordinator reads the images and can revise saved
   scripts; there is no automatic visual-quality score or extra writer call per asset. Studio
-  images show construction and materials; game captures still establish scale, motion and lighting.
+  images show construction and materials; scale and lighting show in the turn's two pictures of the
+  running game. A game's models are all ordered in one call, before its code is written, and no model
+  waits for a check.
 - `asset_request` also supports `search_animations` and `import_animation`. Search returns
   paginated Creator Hub avatar clips; import accepts an exact catalog ref, downloads its
   pinned bytes and writes a local `_emote.glb` without creating an entity. It refuses Play,
   changed content, arbitrary URLs and overwriting a different local file. Build before
-  playback, declare the returned permission and inspect the pose in both target runtimes.
+  playback and declare the returned permission. A turn that builds a game does not see the pose in play.
 - `view`: capture the viewport, optionally framing an entity or setting the camera pose.
   `target: 'mobile'` captures the open Godot mobile preview, including touch controls and scene UI,
   in the editor or a separate tab. Mobile capture uses the player's current camera. With no
   target or framing arguments, an embedded mobile preview is selected automatically;
   `target: 'editor'` always selects the editor camera.
   The turn context and build result include the current mobile preview mode and readiness.
-  After HUD/menu/layout changes, the assistant is instructed to capture an open preview automatically
-  after a successful build, check readability, clipping and overlap with touch controls, and recheck fixes.
-  For a new game, runtime review includes the mobile preview. Requested mobile inspection also uses
+  A turn that builds or changes a game takes two pictures of the running game, once each:
+  `view({ target: 'editor' })` during a desktop playtest (the gameplay camera with its HUD) and
   `view({ target: 'mobile', openIfClosed: true })`, which opens the preview if needed and waits
-  up to 60 seconds for readiness. Failed captures are reported as incomplete. These are assistant instructions,
+  up to 60 seconds for readiness. They are not taken again after the turn's fixes. Requested mobile
+  inspection uses the same call. Failed captures are reported as incomplete. These are assistant instructions,
   not a deterministic visual test or a substitute for interaction testing.
   Asking how mobile controls or UI look also uses this capture, without requiring a build.
   A minimized preview briefly resumes for a fresh picture, then pauses again even if capture fails.
@@ -234,46 +236,34 @@ components; see the [service README](../packages/service/README.md).
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.
   There is no shell, package installation, deletion or publishing tool.
-- `plan_game`: record the intended loop, controls, camera, style, feedback and functional model
-  targets. Declare starting states and outcomes for success, rejection, restart and full-game
-  completion. Optional `setting` names up to three targets that make the place (ground, edge, one tall or
-  overhead piece); their models may be built with the functional ones, before the first play. A fourth name, a
-  repeated name or one also in `coreModels` is refused. The first three checks and a desktop gameplay view unlock
-  every other model;
-  final review requires all four checks after the latest change that can alter play. This tracks evidence, not fun or art quality.
-  Each build, playtest and view result carries the checkpoint: the four checks, the desktop view, the phone
-  view (`mobileView`), the phone layout pass (`mobileLayout`) and the build, as they stand after the latest change.
-  Named playtests return `lastCheck` with the recorded result, expected starting state and outcome,
-  and a reason when evidence is missing. Assertions must match those conditions in order with player
-  input between them. A failed named sequence with clean runtime logs invalidates that check while
-  retaining independent checks for the same build. Code edits, scene changes that can alter play (transforms,
-  parents, colliders, scripts, settings, created or deleted entities), builds that compile a change or fail, and
-  runtime errors clear coverage. A change of look only keeps the build, the passed checks and the layout pass and
-  clears just the desktop and mobile views: a `placeModel` or `buildModel` the editor answers with `lookOnly: true`
-  (the target kept its place, size and colliders, and no model on it collides), or `Material`, `MeshRenderer` or
-  `TextShape` set or removed on an existing entity. So does a build with nothing new to compile.
-  A long check can span bounded `steps` calls with the same check name and platform while play continues.
-  `inProgress` reports retained starting-state and input evidence; `lastCheck.evidence` counts contributing
-  calls and steps. Status and views may intervene. Edits, builds, start/stop, failures, platform changes,
-  other named checks and unlabelled input discard partial evidence. Reasserting the declared baseline
-  starts fresh input evidence. Individual playtest limits remain unchanged.
-  Once a changed game holds all its evidence, the runner replays its latest desktop gameplay and actual mobile
-  captures together and requests an assembled-scene review of framing, action readability and art.
-  The review reports and does not edit: the assistant names up to three visible defects in its reply, each
-  with its place on screen, as next steps for the creator. It is sent once per turn, alone, and the reply to
-  it ends the turn: nothing is sent back after it, model writers no longer start, and what the assistant
-  changes anyway is named as unverified. A turn that closes with all its evidence before the review says the look was not
-  reviewed; it does not call that game a prototype. Looks are fixed during the build, before the assistant first says it is done.
-  Edits and builds discard cached captures; studio views and phone-shaped desktop layout images cannot substitute
-  for them. It establishes that the review was requested with current images, not that the resulting game is visually acceptable.
+- `plan_game`: record the design brief of a new game or a substantial redesign: one representative
+  loop, the controls, the camera, the style and the feedback, a sentence each. It declares no checks and
+  lists no models, and nothing waits for it. A plan saved by an earlier service, with its checks and model
+  lists, still marks the restored conversation as a game; nothing reads those fields.
+  **Validation, not play.** After the game-feel skill is read or a brief recorded, the runner tracks four
+  things in each turn that changes the game: a clean build since the last change; a phone layout check
+  that ran (`mobile_check` answered, pass or fail); a desktop picture of the running game (a `view` of the
+  editor during a desktop playtest, with no entity or camera pose, or the picture a desktop `playtest`
+  call returns); and a phone picture (a `view` of the mobile preview). An edit clears only the clean
+  build. A model landing, or `Material`, `MeshRenderer` or `TextShape` set or removed on an entity,
+  clears nothing: no build would find anything new after it. The phone check and the two pictures stand
+  for the turn once taken, so they can predate its last fixes. A turn outside a game that changed screen
+  UI or player input is tracked for the phone layout check alone.
+  When the assistant replies while something is missing, the runner sends it back once, naming what is
+  missing and the call that gives it. After that the reply stands, and the runner appends one line,
+  `Not done this turn: …`. No tool result carries a status, the runner asks for validation no second
+  time (the model writers' reports still arrive as their builds land) and for no review of the look.
+  This tracks that the validation ran, not that the game works: the assistant sends a game no input in
+  the turn that builds it, and its reply says so.
 - `playtest`: start or stop Play, read the player's position, camera, HUD and runtime errors,
   walk with the movement controller, hold W/A/S/D, Space, Shift, E/F or 1–4 keys, or click
   a viewport position. Input holds and simple waits last at most five seconds. Steps can
   chain up to 20 actions within three minutes, including state/HUD assertions.
   Stop restores the authored scene; actions do not grant progress or teleport the player.
-  A client reload can retain multiplayer server progress. Use the game's restart control
-  and verify its initial HUD before testing a fresh attempt. New-game generation includes
-  playtests before expansion and final review. A playtest image always captures its editor
+  A client reload can retain multiplayer server progress: restart through the game's own
+  control before a fresh attempt. A turn that builds or changes a game only starts and stops Play for
+  its two pictures; the assistant plays when the creator asks for a test or reports a bug. The tool
+  takes no check name. A playtest image always captures its editor
   viewport, even with a mobile preview open. `platform: 'mobile'` shapes that desktop
   viewport like a phone; use `view` with `target: 'mobile'` for the actual mobile runtime.
   Desktop playtests hold normal viewport activity for their duration, including failed or canceled
@@ -310,8 +300,8 @@ disconnects cancel outstanding requests. Project transitions drain any in-flight
 browser action before opening another scene. Completed edits remain saved; an
 interrupted request is never replayed automatically. A turn that reaches its tool-result
 limit, comes within 5 minutes of its time limit, or is still running 15 minutes after its assistant
-was first sent back for evidence its game lacks or for the look review, closes: calls already in the browser finish,
-later tools are refused, model writers stop, no review follow-up restarts the assistant, and the
+was sent back for the validation its changes lack, closes: calls already in the browser finish,
+later tools are refused, model writers stop, no follow-up restarts the assistant, and the
 turn completes with its reply on what is built, checked and unfinished. A closing turn is cut
 instead when its assistant, already told by a refusal or the withheld result, sends a fourth message
 that asks for tools, when it ends without a reply or the reply fails, or when it runs to the time limit:
@@ -338,9 +328,9 @@ must preserve paths, origins, protocol headers and WebSocket upgrades, and must 
 log credential headers. Deploy the updated browser client and service together.
 
 Fixed limits: 32 connections per service, 3 per wallet, 10 turns and 10 connection
-tickets per minute per wallet; 60 minutes per turn, and 15 minutes from the first time a game's assistant, having said
-it was done, is sent back for missing evidence or for the look review (the reply then names what is unverified, if
-anything, and calls that game a prototype); 15 minutes per browser build, edit or write,
+tickets per minute per wallet; 60 minutes per turn, and 15 minutes from the one time an assistant, having said
+it was done, is sent back for missing validation (the reply then names what was not done, if
+anything); 15 minutes per browser build, edit or write,
 and 60 seconds per file read or listing. A turn reads at most 2,000,000 characters of tool results:
 text at its length, a picture as 3,000 plus what it has over 200,000, and of what the editor answers a
 model writer only its preview picture or its failure. The result that passes that limit is withheld

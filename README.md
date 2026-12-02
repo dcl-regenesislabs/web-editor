@@ -242,13 +242,15 @@ In the **web editor**, the assistant connects through the editor service. You
 don't install a coding tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
-For a new game its guidance calls for a short inferred design brief and a representative playable
-loop before expanding the content and art. It asks when a consequential choice cannot be inferred.
-Its playtest tools can walk, click and hold movement, jump and action keys,
-then inspect the resulting game state. Generated games still need a human playthrough to judge their
-feel and presentation. Parcel changes load the new preview during the same turn, so it can keep building.
-Its visual-review guidance covers the assembled gameplay view, close-up detail and object contact,
-using effects supported by the target runtime; a model's studio preview is only one part of that review.
+For a new game its guidance calls for a short inferred design brief and then the whole requested game
+in one turn. It asks when a consequential choice cannot be inferred. It validates what it built without
+playing it: a clean build, the scene check, the phone layout check, and one desktop and one phone picture
+of the running game. Its reply says the game was not played, so its rules, feel and presentation still
+need a human playthrough. Its playtest tools can walk, click and hold movement, jump and action keys,
+then inspect the resulting game state; it uses them when you ask for a test or report a bug.
+Parcel changes load the new preview during the same turn, so it can keep building.
+Its art guidance covers the assembled gameplay view, construction and object contact,
+using effects supported by the target runtime; a model's studio preview shows the model, not the game.
 Ask it for a thumbnail and it paints the scene's 16:9 key art in the style you name and sets it as the scene's map image.
 If another edit changes a file while it is working, it must read the new version
 before saving. Service setup: [Web assistant](./docs/WEB-ASSISTANT.md).
@@ -330,42 +332,36 @@ Model files nothing uses, and older builds kept for undo, are counted in a dismi
 For self-hosting, use the [service Docker deployment](./packages/service/README.md#container-deployment).
 The web assistant includes [Decentraland SDK skills](./packages/service/skills/README.md)
 for scene scripting, interactions, UI, animation and other SDK features, loaded on demand.
-For games, the prompt asks the assistant to prove one complete playable loop before
-expanding content, including sustained action feedback, interruption, rejected actions,
-camera framing and the HUD. Manual-work guidance calls for coordinated character and tool motion;
-automatic processes animate their mechanism or material. Missing required motion remains a prototype limitation.
-Art guidance checks scene lighting in both runtimes before compensating with material changes.
+For games, the prompt asks the assistant to build the whole requested game and then validate it once,
+without playing it: a clean build after the last change, the scene check, the phone layout check, and two
+pictures of the running game, each taken once (the gameplay camera with its HUD on desktop, and the phone
+runtime). It fixes what those show in one batch and sends the game no input; it plays only when the creator
+asks for a test or reports a bug. Its reply says the game was not played, so its rules are untested by play.
+Play and visual testing of generated games are moving to an offline benchmark: see the 2026-12-02 section of
+[the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why.
+The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
+the HUD. Manual-work guidance calls for coordinated character and tool motion;
+automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.
+Art guidance settles scene lighting before compensating with material changes.
 The [lighting review](packages/service/skills/game-feel/lighting-review.md) covers a verified mobile
 gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took effect.
 It keeps fixed and changing time under one explicit scene controller; builds do not inject lighting overrides.
-For new games and substantial redesigns, the web assistant records a
-`plan_game` brief with starting states and first-loop success, rejection/retry, restart and full-game completion outcomes. Custom model generation outside
-its declared functional targets and its `setting` (up to three named pieces of the place: ground, edge, one tall or
-overhead piece) waits for matching playtest assertions and a desktop gameplay view.
-The first three checks unlock expansion; final review also requires the declared full-game completion.
-After expansion or other edits that can alter play, final review requires fresh evidence. A change of look only
-(a model the editor answers with `lookOnly`, or `Material`, `MeshRenderer` or `TextShape` on an existing entity) and a
-build with nothing new to compile keep the build, the passed checks and the layout pass, and need only new views.
-Each named playtest reports whether it counted and, if not, the missing evidence and exact declared
-starting state and outcome. A failed named sequence with clean runtime logs retains independent
-checks for the same build; code edits, scene changes that can alter play, builds that compile a change or fail, and runtime errors invalidate them.
-Long checks can span bounded `steps` calls carrying the same check name on the same running playtest.
-`inProgress` reports the retained baseline and input; the final result reports how many calls and steps
-supplied the evidence. Restarts, edits, failures, platform changes, other checks and unlabelled input
-discard partial evidence. This preserves the full objective without increasing per-call limits.
-The web runner also asks for
-missing build, desktop/mobile view and passing-layout evidence; unresolved results remain labeled prototypes. This
-checks review coverage, not visual quality or fun. Once a changed game holds that evidence, it also replays the latest desktop
-and actual mobile gameplay captures together for an assembled-scene review. The review reports: the assistant names up to three
-visible defects in its reply as next steps and changes nothing more in that turn. Edits and builds invalidate those captures. One such
-review runs per turn; requesting it does not certify its judgment or prove a polished result. The [cooking acceptance brief](packages/service/skills/game-feel/cooking-review.md)
-provides a concrete example. These are generation and review instructions; passing
-compilation or automated layout checks alone does not establish game quality.
+For new games and substantial redesigns, the web assistant records a `plan_game` brief: one representative
+loop, the controls, the camera, the style and the feedback. The brief declares no checks and gates no
+model: every custom model a game needs is ordered in one `build_models` call before the game's code is
+written, so the models build meanwhile.
+In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
+phone layout check that ran, a desktop gameplay picture and a phone-runtime picture. An edit clears only the
+clean build. A reply that lacks any of them is sent back once, naming what is missing; after that the reply
+stands and the service adds one line naming what was not done. A turn outside a game that changed screen UI
+or player input is asked the same way for the phone layout check alone. This tracks that the validation ran,
+not that the game works, looks good or is fun. The [cooking brief](packages/service/skills/game-feel/cooking-review.md)
+provides a worked example. Passing compilation or automated layout checks alone does not establish game quality.
 Dialog layout checks require visible measured content inside that dialog; unrelated
 HUD panels cannot stand in for a missing window.
 
-The playtest tool supports bounded W/A/S/D, Space, Shift, E/F and 1–4 key combinations for
-movement, jump and action checks. It reports camera-relative directions and samples movement during
+When a creator asks for a test or reports a bug, the playtest tool supports bounded W/A/S/D, Space,
+Shift, E/F and 1–4 key combinations for movement, jump and action checks. It reports camera-relative directions and samples movement during
 the input, so a dispatched key can be distinguished from an observed response. These observations do
 not certify a safe landing or establish mobile touch behavior. Playtest screenshots show the editor
 viewport being controlled, even when a separate mobile preview is open.
@@ -378,8 +374,7 @@ For the actual mobile runtime,
 `playtest` also supports bounded touch gestures on its canvas, including joystick drag-and-hold and
 two contacts together. It can return two staggered images during a hold and one after release; inspect these for action
 feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
-touches follow the mobile input path but do not establish physical-device performance. Model
-batches are instructed to cover the next playable checkpoint and the plan's setting, so other scenery need not delay the first interaction test.
+touches follow the mobile input path but do not establish physical-device performance.
 
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export; the result
 includes clip names and the saved source for gameplay wiring. Refining an existing placed model keeps

@@ -942,3 +942,76 @@ changed skill passes metadata validation, and the real service skill reader
 exposes the new reference from game-feel's first page. The reference fits in one
 read. No new runtime behavior was introduced; the original paired captures are
 the lighting evidence, and Electron was not launched.
+
+## 2026-12-02: validate, don't play (variant under test)
+
+The work recorded above made a game turn prove itself by play. The plan declared four checks (first-loop
+success, rejection, restart and completion of the whole game), each run with real input. A tracker in the
+service cleared that evidence on every edit, held most models back until the first checks passed, appended
+a checkpoint status to tool results and sent the assistant back while evidence was missing. On one plain
+cooking prompt a turn took 406 s before that work and 1,368 s after it (3,600 s before the same day's
+turn-limit fixes).
+
+Where the 1,368 s went, as counted from that run's recording (`worktrees/ceiling/runs/all-plain/recording/`
+in the parent workspace, with `worktrees/ceiling/runs/trust/ledger.py`); the listed parts add up to 1,349 s:
+
+| Spent on | Seconds |
+| --- | --- |
+| Proving, 31 calls | 602 |
+| Writing code | 210 |
+| Reading | 180 |
+| Scene edits | 133 |
+| Models | 71 |
+| Builds | 63 |
+| A conversation summary | 50 |
+| The plan | 40 |
+
+Of the proving, 25 play tests took 360 s of tool time and 124 s of the model writing their scripts; a phone
+check waited 77 s for a second wave of models; opening the phone preview took 26 s. The first loop was proven
+once (47 s), then every check was proven again twice (182 s and 131 s, the last round after a wording edit).
+
+What that proving found: the 25 play tests found a hint line that did not fit one recipe and an awkward
+Spanish article, and nothing in the game loop. One picture found a guide arrow hidden behind a crate. The
+automatic phone layout check found three real faults. The final phone picture found the wrong phone camera.
+The service sent no follow-up for missing evidence in that run: every proof call was made because the
+prompt, the skills and the tool descriptions asked for it.
+
+The direction taken from that: build and validate the code, do not run visual tests in every build, and
+hold retros on the games that fail, to add or fix skills. Play and visual testing move to an offline
+benchmark. The variant under test:
+
+- **The plan is a design brief.** One representative loop, the controls, the camera, the style and the
+  feedback. It declares no checks and gates no model. A plan saved with checks and model lists restores
+  without an error.
+- **Models are ordered once.** Every model the game needs goes into one `build_models` call as soon as its
+  target entities exist and before the game's code, so the models build while the code is written.
+- **The whole requested game is built**, and the build is clean after the last change.
+- **Then it is validated once and not played.** Machine checks: the scene check and `mobile_check`. Two
+  pictures of the running game, each taken and looked at once: the gameplay camera with its HUD on desktop,
+  and the phone runtime. No input, walk, wait or touch. What the checks and the pictures show is fixed in
+  one batch; after it the build runs again, `mobile_check` once more only if it had failed, the scene check
+  once more only if it had blockers, and no picture is taken again.
+- **Play is for what the creator asks.** A message that asks for a test or reports a bug is played to
+  reproduce it. A build turn is not that.
+- **The reply says what was not done.** What was built, what the machine checks said, what the two
+  pictures showed and what was fixed after them, and one plain sentence that the game was not played this
+  turn, so its rules are untested by play.
+
+The service keeps a small part of it. In a turn that changes a game it tracks a clean build since the last
+change, a phone layout check that ran, a desktop gameplay picture and a phone-runtime picture. An edit
+clears only the clean build. A reply that lacks any of them is sent back once, naming them; after that the
+reply stands with one line on what was not done. Removed: the declared checks and the `check` parameter of
+`playtest`, the model gate, the checkpoint status on tool results, the end-of-turn review of the look, the
+"prototype" label and the look-only answer of a placed model. The turn limits are unchanged; the 15 minutes
+a turn had to finish checking now start at that one follow-up.
+
+What this gives up. A turn that builds a game holds no evidence from play: a rule that never fires, a jump
+that cannot be made, an action nobody can read or a touch control that does nothing is found only when
+someone plays. The service asks that the phone check ran, not that it passed. The pictures can predate the
+turn's fixes, and a model that lands after them is not seen in the scene.
+
+This section records a change, not a result. The variant has not been run against a model. Its time on
+the cooking prompt, whether the assistant keeps to a single validation pass, and what the checks and the two
+pictures catch or miss are for the benchmark and the retros to measure. The unit tests of the service, the
+contract and the browser tools and the packages' typechecks pass; no model was called and no browser, engine
+or mobile preview was started.
