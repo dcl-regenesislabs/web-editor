@@ -70,9 +70,10 @@ The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobi
    named nodes. On an SDK without it, write none: it does not compile, and the layout is checked by hand.
 4. **Check the layout on both canvases** (`references/layout-check.md`): rules L1–L8, for every screen
    the player can reach — the HUD, each dialog and panel open, the end screen — on desktop and on mobile.
-   When the explorer gives you a layout dump (in the Decentraland editor: the `ui_layout` tool during a
-   playtest, started with `platform: "mobile"` for the phone), the check is mechanical: measure, fix,
-   measure again until no rule fails. Without a dump, check the same rules against the numbers in the code and a
+   When the explorer gives you a layout dump, the check is mechanical: measure once after the turn's UI
+   changes, fix every failure in one batch, and measure once more only if a rule had failed. In the
+   Decentraland editor that is `mobile_check`, which opens every modal itself; `ui_layout` gives the same
+   dump of whatever is on screen. Without a dump, check the same rules against the numbers in the code and a
    screenshot, and say which ones you could not measure. A dump that measured nothing is not a pass: `ui_layout`
    answers `measured: false` with `why` and `instead` (and `mobile_check` a `setup` issue) when the scene draws
    no UI, names no node, runs an SDK without `elementId` or an explorer that writes no layout. Do what
@@ -218,9 +219,10 @@ from the editor's icon catalog: `references/icons.md`. A modal's render draws th
 called, and its panel carries a `uiTransform` `elementId`. Style panels with
 `sceneUiTheme` from `./runtime/uiTheme` and the components from `./runtime/uiComponents`. In the editor,
 `mobile_check` measures the HUD on a phone as it looks during play (every window closed, the declared touch
-buttons shown), then each modal open, and checks L1–L5, L8, H1–H4, W1, C1, C2 and C3 in code: run it after
-every UI or input change, instead of judging a picture. It measures what is on screen when it runs, so run it
-during a round with the lists as long as they get. `UiButton` is `uiSizes('window').button` tall (80 on a
+buttons shown), then each modal open, and checks L1–L5, L8, H1–H4, W1, C1, C2 and C3 in code: run it once
+after the turn's UI and input changes, instead of judging a picture, and once more only if it had failed. It
+measures what is on screen when it runs: a list that grows during a round is measured at its starting
+length, so size it in code for its longest. `UiButton` is `uiSizes('window').button` tall (80 on a
 phone); give a window's main action `uiTransform={{ height: uiSizes('window').primary }}`.
 
 ## The creator's images

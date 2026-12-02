@@ -48,20 +48,17 @@ a brief for each and one shared style, instead of writing their scripts yourself
 behaviour and collision on a stable root, with an empty visual child for the model. Prefer unit-scale roots;
 if a parent is already scaled, the visual child's compensating scale is preserved. Temporary primitives can
 be separate children; remove their renderers after the model arrives. Use collisions:"none" for visuals when
-a separate collider or trigger owns contact. Such a build into an empty visual child is reported as "look only" and
-keeps a game's passed checks; one that collides, or replaces a stand-in that had a collider or was scaled, clears them.
-A decorative primitive leaf can still be replaced directly. For a game, batch only the pieces needed
-for the next playable checkpoint. Those include the plan's setting: up to three pieces that make the place (its
-ground, its edge, one tall or overhead piece), so the first play is not on bare ground. Playtest and view wait
-for the entire batch: queuing more scenery than that delays finding broken controls. Test the first objective,
-rejection/retry and camera with readable functional props before commissioning decorative sets, extra levels
-or variants. Keep the same style across later batches.
+a separate collider or trigger owns contact. A decorative primitive leaf can still be replaced directly.
+For a game, order every model it needs in ONE call, as soon as the target entities exist and before writing
+the game's code, so the models build while you write it. A call holds up to ${MAX_MODEL_BUILDS}: a game with more
+sends the rest in a second call straight after. A later call is only for a piece the first forgot or for a
+correction; keep the same style across calls.
 The scripts are written in parallel and each
 stand-in turns into its model as its build lands, so go straight on to the behaviours, sounds and HUD; the results
 reach you with your later tool results. Write a buildModel script yourself only for a single model.
 To delegate a correction, call build_models with the existing target, its returned script path, and a brief
 naming the visible defect and the parts to preserve. The writer receives the saved source; it must refine
-that model instead of starting over. Verify the correction in the returned preview and game view.`
+that model instead of starting over.`
 
 /** A writer is one more request of the conversation's model, through the session's own stream: its hooks credit
  *  the account that served it. */
@@ -262,14 +259,14 @@ export function createModelBuilds(options: {
       'brief says what it is, size in metres, visible construction details, closest camera distance and facing (-z is front), in two ' +
       'or three sentences: the writer sees only the brief and the style, never the scene. For functional props include moving parts, ' +
       'pivots and rest pose in the brief, and requiredClips with exact animation names. Missing clips trigger a repair; returned clips ' +
-      'still need gameplay wiring and visual review. collisions:"none" disables all model mesh collision when separate gameplay colliders own contact; "model" enables it. Omit it to preserve existing model settings (new models collide by default). Empty targets keep their authored transforms. triangles is this piece\'s share of the ' +
+      'still need gameplay wiring. collisions:"none" disables all model mesh collision when separate gameplay colliders own contact; "model" enables it. Omit it to preserve existing model settings (new models collide by default). Empty targets keep their authored transforms. triangles is this piece\'s share of the ' +
       'scene\'s planned triangle budget (10,000 per parcel is a recommendation, not an authoring block). Allocate by projected ' +
       'size and construction: a close-up hero can exceed 8,000, distant props need less. A build over its allocation is sent back once. style: art direction and ' +
       'the shared palette and surface finishes (for example painted steel, exposed steel, glazed ceramic or raw oak). ' +
       'Give exact material code where matching across assets matters; otherwise let writers choose construction-driven finish variants within the palette. ' +
       'addons.material(name) preserves a scanned surface; smooth manufactured finishes can use MeshStandardMaterial without a coarse texture. ' +
       `${MODEL_BUDGET.materials} materials per piece is a recommendation; up to ${MODEL_LIMITS.materials} are allowed when needed. ` +
-      'Share the palette for a consistent finish; reuse model files for repeated props to avoid separate material counts. Inspect the final scene\'s performance. ' +
+      'Share the palette for a consistent finish; reuse model files for repeated props to avoid separate material counts. scene_request check reports the scene\'s budget. ' +
       `Up to ${MAX_MODEL_BUILDS} models a call. Use it whenever two or more pieces need a built model; keep buildModel for ` +
       'one model. To refine an existing asset, include its returned models/src/<name>.js script path, reuse into, and describe the visible correction and what to preserve in brief. ' +
       'The writer reads that source and updates it with a revision check before rebuilding. Do not request an existing piece again without script.',
@@ -323,7 +320,7 @@ export function createModelBuilds(options: {
         let detail = result.detail
         if (result.preview !== undefined) {
           if (accept(result.preview)) {
-            previews.push({ type: 'text', text: `Studio preview ${++index}: "${result.into}". Three views of the exported model; inspect shape and materials, then verify its scale, motion and lighting in the game.` },
+            previews.push({ type: 'text', text: `Studio preview ${++index}: "${result.into}". Three views of the exported model: its shape and materials, not its scale or lighting in the scene.` },
               { type: 'image', mimeType: 'image/jpeg', data: result.preview.image })
           } else detail += `; ${MODEL_PREVIEW_OMITTED}`
         }
@@ -332,7 +329,7 @@ export function createModelBuilds(options: {
           : `- "${result.into}": NOT built, ${detail}. Inspect the target and repair it with buildModel.`
       })
       const left = running + waiting.length
-      const text = `[Model builds finished]\n${lines.join('\n')}${left > 0 ? `\n${left} still building.` : '\nAll model builds are done: view them and fix what looks off.'}`
+      const text = `[Model builds finished]\n${lines.join('\n')}${left > 0 ? `\n${left} still building.` : '\nAll model builds are done.'}`
       return { text, content: [{ type: 'text', text }, ...previews] }
     },
     takeUsage() {

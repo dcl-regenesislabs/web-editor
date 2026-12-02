@@ -24,7 +24,7 @@ function measure(snapshot: Record<string, Components>, sdk: SceneSdk | null): Re
     canvas: root.UiCanvasInformation,
     measured: true,
     nodes,
-    ...(nodes.length === 0 ? { note: 'no measured node is on screen now: open the panel or dialog (playtest click or input) and measure again' } : {}),
+    ...(nodes.length === 0 ? { note: 'no measured node is on screen now: mobile_check opens every modal itself and measures it open' } : {}),
     ...(unnamed > 0 ? { unmeasured: `${unnamed} UI nodes have no elementId and were not measured` } : {}),
     // text and press targets are what the layout rules check: name them so a short node list is not read as a pass
     ...(skipped.length > 0 ? { notChecked: skipped } : {})

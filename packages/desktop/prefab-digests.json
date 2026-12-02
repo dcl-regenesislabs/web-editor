@@ -40,8 +40,8 @@
     "digest": "96800d750087807af446af83f3afb9f82a08b3c69169b4d801db2d8242d9298b"
   },
   "health-respawn": {
-    "version": "1.3.1",
-    "digest": "57fb4f10f0ff600e49454b2f493bf6e6827585e0f0008d5902b0b608b9c3c16a"
+    "version": "1.3.2",
+    "digest": "23ce58ef40c442423c7a9a80c35b40b584c359ef04b88b4b96ab3e9993f4c51d"
   },
   "high-stool": {
     "version": "1.2.0",
@@ -72,8 +72,8 @@
     "digest": "f3489b7cbbdd9507bc38a973735a9a6b38816f4ebcc7abf1c06e8814d814592e"
   },
   "run-progress": {
-    "version": "1.4.1",
-    "digest": "9b395ac6df5c94b309cfe3d955758665308a67e646dc5af33722f45ec86bdbcc"
+    "version": "1.4.2",
+    "digest": "698f19e6b1bf790f793326417a0d507998bc4b2b09fff92e3b39997e1005ad68"
   },
   "rustic-bench": {
     "version": "1.2.0",
@@ -124,12 +124,12 @@
     "digest": "44c02833c4cbb500c76fe73cde9646bcb4269df542d6ee73c75eb0b13dca67e2"
   },
   "trigger-zone": {
-    "version": "1.1.1",
-    "digest": "ea879e29a7cb08806535872537c06e03c1d202db8288103e3fae330f84c1f404"
+    "version": "1.1.2",
+    "digest": "1ee5d3205340d3b60b98597b86cb901df611cb3f6b2f22d0418c91902b3be502"
   },
   "ui-theme": {
-    "version": "1.2.0",
-    "digest": "04c79c8d7c8e7f695d7def4f8fd8a4142ef06a8b75b7862c2935835bf2747f32"
+    "version": "1.2.1",
+    "digest": "81d33f5f372afc08dd9e6585095aa2cebb729c16dd3176ad0eaf546aa281bee7"
   },
   "video-screen": {
     "version": "1.0.0",

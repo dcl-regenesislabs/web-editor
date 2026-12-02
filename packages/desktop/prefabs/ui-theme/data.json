@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.2.0",
+  "version": "1.2.1",
   "changelog": [
+    {
+      "version": "1.2.1",
+      "notes": "The assistant's guide no longer asks for a screenshot of each HUD state in the turn that builds it."
+    },
     {
       "version": "1.2.0",
       "notes": "The guide points custom UI at the shared size set (uiSizes), the compact HUD pieces and the ready-made windows, so a HUD stays small and a shop or dialog is comfortable to tap on a phone."

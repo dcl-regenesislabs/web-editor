@@ -14,8 +14,9 @@
     "code": "onZone('Front Door', 'enter', (event) => { /* what happens */ })",
     "next": "Use the Add a reaction button below and the new Script arrives already listening to this area."
   },
-  "version": "1.1.1",
+  "version": "1.1.2",
   "changelog": [
+    { "version": "1.1.2", "notes": "The assistant's guide no longer asks for the game to be played in the turn that builds it." },
     { "version": "1.1.1", "notes": "Guide covers model bounds, active parcels and course prefab integration." },
     {
       "version": "1.0.0",

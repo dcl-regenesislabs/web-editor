@@ -42,17 +42,17 @@ after a gameplay event, explicitly restore that value through the owner.
 
 ## Judge the cause before changing the asset
 
-Compare the same model, camera and material under the intended light in desktop
-and actual mobile `view` captures. Let a sky transition settle before judging it.
-Check both the gameplay view and a useful close-up. A successful component write
-does not prove the requested appearance, and a phone-shaped desktop view does
-not test mobile lighting.
+A game turn's two pictures are the comparison: the same game under the intended
+light on desktop and in the actual mobile preview. A successful component write
+does not establish the requested appearance, and a phone-shaped desktop view does
+not show mobile lighting.
 
 A dark surface can be caused by environment light, material response, normals or
-missing textures. Change one cause and compare again. Preserve deliberate dark
+missing textures. Name the one cause the pictures and the model's own data point
+to and change that, in the turn's one batch of fixes. Preserve deliberate dark
 scenes while making action targets readable. Decorative lamps and emissive
-surfaces do not establish illumination of surrounding geometry; inspect that
-separately before adding or tuning `LightSource`.
+surfaces do not establish illumination of surrounding geometry; judge that in
+the pictures before adding or tuning `LightSource`.
 
 Do not infer the effective mobile quality profile from the local-preview footer:
 in the tested runtime its label used a default while profile initialization was

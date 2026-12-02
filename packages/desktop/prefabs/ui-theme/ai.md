@@ -23,7 +23,6 @@ For custom UI, import `sceneUiTheme` from `~runtime/uiTheme`, `UiPanel`, `UiText
 - Never put UI in the bottom corners or the screen's left edge: phones draw the joystick and the jump/E/F buttons there. Results, shops and rule cards are windows in the `modal` slot, which hides the touch controls while open.
 - No hover-only states and no emoji in text.
 - Do not write a separate palette for each prefab or use default pink SDK buttons.
-- Verify running and finished states in a real preview screenshot.
 
 ## Example
 
