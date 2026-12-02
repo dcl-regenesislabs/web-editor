@@ -262,7 +262,8 @@ components; see the [service README](../packages/service/README.md).
   The review reports and does not edit: the assistant names up to three visible defects in its reply, each
   with its place on screen, as next steps for the creator. It is sent once per turn, alone, and the reply to
   it ends the turn: nothing is sent back after it, model writers no longer start, and what the assistant
-  changes anyway is named as unverified. Looks are fixed during the build, before the assistant first says it is done.
+  changes anyway is named as unverified. A turn that closes with all its evidence before the review says the look was not
+  reviewed; it does not call that game a prototype. Looks are fixed during the build, before the assistant first says it is done.
   Edits and builds discard cached captures; studio views and phone-shaped desktop layout images cannot substitute
   for them. It establishes that the review was requested with current images, not that the resulting game is visually acceptable.
 - `playtest`: start or stop Play, read the player's position, camera, HUD and runtime errors,

@@ -514,8 +514,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           // a closing turn refuses the writers' calls: what they still write could not be placed
           const stopBuilds = () => builds.abort()
           const unverified = () => {
-            const unfinished = [...review.missing(), ...review.presentationPending() ? ['assembled-game visual review after the latest changes'] : []]
+            const unfinished = review.missing()
             if (unfinished.length > 0) emit({ text: `\n\nThis game remains a prototype. Still unverified: ${unfinished.join('; ')}.` })
+            // the look review only reports: a game that holds its evidence is not a prototype for lacking it
+            else if (review.presentationPending()) emit({ text: '\n\nThe game\'s look was not reviewed this turn.' })
           }
           const run = async () => {
             acceptingBuilds = true

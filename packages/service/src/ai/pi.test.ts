@@ -729,7 +729,7 @@ it.each([
   { follow: 'phone check', steps: [['write_file', { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }]] as const, at: 'write_file',
     answer: 'Closing reply.' },
   { follow: 'visual review', steps: PLAYED_GAME, at: 'mobile_check',
-    answer: 'Closing reply.\n\nThis game remains a prototype. Still unverified: assembled-game visual review after the latest changes.' }
+    answer: 'Closing reply.\n\nThe game\'s look was not reviewed this turn.' }
 ])('lets the reply of a turn at its limit stand instead of asking the assistant for the $follow', async ({ steps, at, answer }) => {
   expect(await closingTurn(steps, at)).toEqual({ answer, modelCalls: steps.length + 1 })
 })
@@ -737,7 +737,7 @@ it.each([
 it('does not take an edit a closing turn refused for a change that still needs a build', async () => {
   const edit = ['edit_file', { path: 'src/scripts/Game.ts', old: 'export {}', new: 'export const changed = true' }] as const
   const { answer } = await closingTurn([...PLAYED_GAME, edit], 'edit_file', true)
-  expect(answer).toBe('Closing reply.\n\nThis game remains a prototype. Still unverified: assembled-game visual review after the latest changes.')
+  expect(answer).toBe('Closing reply.\n\nThe game\'s look was not reviewed this turn.')
 })
 
 it('stops the model writers when the turn reaches its limit, so the reply does not wait for work that cannot be placed', async () => {
