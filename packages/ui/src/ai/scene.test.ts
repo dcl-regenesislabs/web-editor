@@ -423,6 +423,16 @@ describe('a batch that creates a run of placed entities', () => {
     expect(JSON.stringify(result)).toContain('"950"')
   })
 
+  // a recorded run: two walls made in the running scene were answered ok, and were gone after the stop that followed
+  it('refuses the run while the scene plays instead of creating it in the instance a stop throws away', async () => {
+    vi.mocked(uiAddEntities).mockReset().mockImplementation(async (specs) => specs.map((_, i) => String(970 + i)))
+    state.frozen = false
+    onTestFinished(() => { state.frozen = true })
+    const result = await browserSceneRequest({ type: 'batch', requests: [box('West Wall', 2), box('East Wall', 4)] }, new AbortController().signal)
+    expect(result).toEqual({ results: [{ ok: false, error: expect.stringContaining('The scene is playing.') }, { ok: false, error: 'As request 1.' }] })
+    expect(uiAddEntities).not.toHaveBeenCalled()
+  })
+
   it('leaves an entity with a parent, or with no position, to the single way', async () => {
     vi.mocked(uiAddEntities).mockReset()
     vi.mocked(uiAddEntity).mockReset().mockImplementation(async () => {

@@ -36,6 +36,7 @@ import { uiResyncScene } from '../actions/assets'
 import { runRequestText } from './requests'
 import { batchAnswer, type BatchOutcome } from './batch-answer'
 import { createInOnePass, createsInOnePass, engineJson, modelSlug, ownRun, reserved, reserveTextures, type CreateRequest } from './batch-runs'
+import { playChangeSettled } from './play-change'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
 import { invalidateSceneCheckCache, refreshSceneChecks } from '../features/editor/scene-check-context'
@@ -132,7 +133,10 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
           i++
         }
         if (run.length > 1) {
-          for (const outcome of await createInOnePass(run, outcomeOf)) results.push({ type, outcome })
+          await playChangeSettled()
+          // the one pass writes to the engine itself: while the scene plays each goes the single way, which refuses it
+          const outcomes = state.frozen ? await createInOnePass(run, outcomeOf) : await Promise.all(run.map(outcomeOf))
+          for (const outcome of outcomes) results.push({ type, outcome })
           continue
         }
       }
@@ -244,9 +248,18 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
     if (set !== undefined && index.sets[set] === undefined) throw new Error(`findIcons set is one of: ${Object.keys(index.sets).join(', ')}.`)
     return { icons: searchIcons(index, request.query, limit, set), total: index.icons.length }
   }
-  // edits made while it runs would be the running instance's only, gone on Stop
-  if (!state.frozen) throw new Error('The scene is playing. Run playtest stop, then make this change again.')
+  await needEditMode()
   return asAssistant(() => editScene(request, signal, settings))
+}
+
+// Edits made while it runs would be the running instance's only, gone on Stop. The calls of one message are not
+// sure to run in the order written, so a stop sent beside the edit may not have run yet: the refusal says so.
+async function needEditMode(): Promise<void> {
+  await playChangeSettled()
+  if (!state.frozen) {
+    throw new Error('The scene is playing. Run playtest stop in a message of its own, wait for its answer, then make this change again: ' +
+      'a stop sent in the same message as the change can run after it.')
+  }
 }
 
 async function editScene(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<unknown> {
