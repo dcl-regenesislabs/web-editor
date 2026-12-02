@@ -58,6 +58,8 @@ interface ActiveTurn {
   resumable: boolean
   steps: number
   lastStepAt: number
+  startedAt: number
+  firstTextMs?: number
   cause?: StopCause
   /** The creator reset or forgot the conversation while this turn ran: neither the agent nor its memory is kept. */
   discarded: boolean
@@ -220,7 +222,7 @@ export function createConnection(options: {
   async function prompt(turnId: string, projectId: string, params: AiSendParams, ref: MemoryRef | null): Promise<void> {
     const startedAt = Date.now()
     const turn: ActiveTurn = {
-      id: turnId, controller: new AbortController(), chars: 0, resumable: false, discarded: false, steps: 0, lastStepAt: startedAt,
+      id: turnId, controller: new AbortController(), chars: 0, resumable: false, discarded: false, steps: 0, lastStepAt: startedAt, startedAt,
       tools: { toolCalls: 0, failedToolCalls: 0, builds: 0, failedBuilds: 0 }, stepLog: []
     }
     active = turn
@@ -254,7 +256,10 @@ export function createConnection(options: {
         await saving
         const restore = ref === null ? null : await options.memory?.load(ref) ?? null
         const created = await options.factory.create(params, call, ({ text }) => {
-          if (active !== null && !active.controller.signal.aborted) send({ kind: 'event', event: { kind: 'text', turnId: active.id, text } })
+          if (active === null || active.controller.signal.aborted) return
+          // the agent outlives the turn that created it: the turn timed is the running one
+          active.firstTextMs ??= Date.now() - active.startedAt
+          send({ kind: 'event', event: { kind: 'text', turnId: active.id, text } })
         }, restore ?? undefined, options.images, compacted)
         if (closed || turn.controller.signal.aborted) {
           created.dispose()
@@ -307,7 +312,7 @@ export function createConnection(options: {
         const record = {
           turnId, projectId, conversation, startedAt: new Date(startedAt).toISOString(), endedAt: new Date().toISOString(),
           ms: Date.now() - startedAt, outcome, model: turnAgent?.model ?? params.model, prompt: params.text,
-          steps: turn.stepLog, ...turn.tools, usage: spent
+          ...turn.firstTextMs === undefined ? {} : { firstTextMs: turn.firstTextMs }, steps: turn.stepLog, ...turn.tools, usage: spent
         }
         void sessions.record(record, snapshot).catch(() => { options.logger.error('Assistant session log write failed') })
       }

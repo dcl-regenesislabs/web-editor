@@ -17,10 +17,12 @@
 //   given, then its children, which fill the rest. dense steps text and buttons down one size (uiSizes in
 //   ./uiComponents) for a window with a lot to fit. The panel's elementId is `id`.
 // <UiChoiceGrid id choices columns? dense?> is a grid of pressable tiles filling the width: label, optional detail
-//   line and image, `disabled` greyed out. Columns default to 2 on a phone and 3 on desktop. Tile i is `${id}-choice-i`.
+//   line and image, `disabled` greyed out. Columns default to 2 on a phone and 3 on desktop. Tile i is `${id}-choice-i`,
+//   its texts `${id}-choice-i-label` and `${id}-choice-i-detail`.
 // <UiWindowActions id actions dense?> is the bottom row of buttons, the primary one last (on the right, nearest
-//   the right thumb) and taller. At most three. Button i is `${id}-action-i`.
-// <UiWindowText text dense? muted?> is a paragraph sized for the window.
+//   the right thumb) and taller. At most three. Button i is `${id}-action-i`, its label `${id}-action-i-label`.
+// <UiWindowText text dense? muted? id?> is a paragraph sized for the window. Its elementId is `id`, or
+//   `window-text`: pass an id to tell one paragraph from another in the mobile check's report.
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { sceneUiTheme } from './uiTheme'
@@ -50,12 +52,12 @@ export function UiWindow(props: { id: string; title?: string; onClose?: () => vo
   </ThemedEntity>
 }
 
-export function UiWindowText(props: { text: string; dense?: boolean; muted?: boolean; lines?: number; theme?: UiTheme }) {
+export function UiWindowText(props: { text: string; dense?: boolean; muted?: boolean; lines?: number; id?: string; theme?: UiTheme }) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('window', { dense: props.dense })
   const fontSize = props.muted === true ? size.small : size.text
   return <UiText value={props.text} color={props.muted === true ? theme.muted : theme.text} size={fontSize}
-    height={Math.round(fontSize * 1.35 * (props.lines ?? 1))} uiTransform={{ flexShrink: 0 }} />
+    height={Math.round(fontSize * 1.35 * (props.lines ?? 1))} uiTransform={{ flexShrink: 0, elementId: props.id ?? 'window-text' }} />
 }
 
 export interface UiChoice { label: string; detail?: string; image?: string; disabled?: boolean; onClick(): void }
@@ -74,8 +76,8 @@ export function UiChoiceGrid(props: { id: string; choices: UiChoice[]; columns?:
         {choice.image !== undefined && <UiEntity uiTransform={{ width: image, height: image, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
           uiBackground={{ texture: { src: choice.image }, textureMode: 'stretch' }} />}
         <UiEntity uiTransform={{ width: 'auto', flexGrow: 1, height: '100%', flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
-          <UiText value={choice.label} color={choice.disabled === true ? theme.muted : theme.text} size={size.text} height={Math.round(size.text * 1.35)} />
-          {choice.detail !== undefined && <UiText value={choice.detail} color={theme.muted} size={size.small} height={Math.round(size.small * 1.35)} />}
+          <UiText value={choice.label} color={choice.disabled === true ? theme.muted : theme.text} size={size.text} height={Math.round(size.text * 1.35)} uiTransform={{ elementId: `${props.id}-choice-${i}-label` }} />
+          {choice.detail !== undefined && <UiText value={choice.detail} color={theme.muted} size={size.small} height={Math.round(size.small * 1.35)} uiTransform={{ elementId: `${props.id}-choice-${i}-detail` }} />}
         </UiEntity>
       </ThemedEntity>
     </UiEntity>)}

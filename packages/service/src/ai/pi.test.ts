@@ -177,6 +177,46 @@ it('summarizes the start of a long turn between its tool calls, keeping the requ
   } finally { agent.dispose() }
 })
 
+it('restates the art direction of build_models word for word after every summary', async () => {
+  const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', contextWindow: 200_000, maxTokens: 8192 }] })
+  const originalCreate = ModelRuntime.create.bind(ModelRuntime)
+  vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
+    const runtime = await originalCreate(options)
+    const auth = runtime.getProvider('anthropic')?.auth
+    if (auth === undefined) throw new Error('Missing synthetic OAuth provider')
+    runtime.registerNativeProvider({ ...faux.provider, auth })
+    return runtime
+  })
+  const style = "Chunky picnic toys. addons.material('oak',{color:'#8a5a2b'}); " +
+    "new THREE.MeshStandardMaterial({color:'#e63946',roughness:0.6}); new THREE.MeshStandardMaterial({color:'#f1faee',roughness:0.9})"
+  const script = [
+    fauxAssistantMessage(fauxToolCall('build_models', { style, models: [{ into: 'Stove', brief: 'A stove, 1 m wide', triangles: 300 }] }), { stopReason: 'toolUse' }),
+    ...Array.from({ length: 8 }, (_, index) => fauxAssistantMessage(fauxToolCall('read_file', { path: `src/part${index}.ts` }), { stopReason: 'toolUse' })),
+    fauxAssistantMessage('Done.')
+  ]
+  const text = (messages: Parameters<FauxResponseFactory>[0]['messages']) => messages.map((message) =>
+    typeof message.content === 'string' ? message.content : message.content.map((block) => block.type === 'text' ? block.text : '').join('')).join('\n')
+  let lastRequest = ''
+  faux.setResponses(Array.from({ length: 30 }, () => (context: Parameters<FauxResponseFactory>[0]) => {
+    const system = context.messages[0]?.role === 'system' ? text([context.messages[0]]) : ''
+    if (system.startsWith('You write one three.js model script')) return fauxAssistantMessage('root.clear()')
+    // the summarizer rewords the style, as the recorded ones did
+    if (system.startsWith('You are a context summarization assistant')) return fauxAssistantMessage('## Goal\nA kitchen in a cartoon style')
+    lastRequest = text(context.messages.slice(1))
+    return script.shift() ?? fauxAssistantMessage('Out of script.')
+  }))
+  const call = async (tool: string) => tool === 'read_file' ? 'r'.repeat(40_000) : '{}'
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, 30_000)
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a picnic kitchen' }
+  const agent = await factory.create(params, call, () => {})
+  try {
+    await agent.prompt(params)
+    const compactions = (agent.snapshot() as FileEntry[]).filter((entry) => entry.type === 'compaction')
+    expect(compactions.length).toBeGreaterThan(1)
+    expect(lastRequest).toContain(style)
+  } finally { agent.dispose() }
+})
+
 it('moves a turn to the next Claude account when one reaches its limit, and says so when all have', async () => {
   const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', contextWindow: 40_000, maxTokens: 1024 }] })
   const limited = new Set<string>()
