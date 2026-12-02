@@ -835,8 +835,10 @@ project copy filed to the library cannot vanish with it.
   reserved screen space. Params: `accentColor`, `appearance`.
 - **window** ("Window") — a window on each player's screen, in the "Scene UI"
   group beside the UI Theme and self-driving: a title, text, optional image and
-  up to three buttons, drawn by `runtime/screenWindow.tsx` in the Explorer HUD's
-  look. The colors, radii and spacing are `runtime/pure/dclUi.ts`, generated
+  up to three buttons, drawn by `runtime/screenWindow.tsx` as dcl-one's Modal
+  with `DclModal` from `runtime/dclKit.tsx`, the kit of dcl-one components
+  (modal, button, tag, progress bar, toast, switch, checkbox, tabs, dropdown,
+  input) a script can also build its own UI from. The colors, radii and spacing are `runtime/pure/dclUi.ts`, generated
   from dcl-one `library/ui/foundations` by `scripts/sync-dcl-ui.mjs` (this repo
   only reads dcl-one; a design change arrives by re-running it). Client only, no
   game module, so no Multiplayer Server SDK. A window's id is its entity Name;

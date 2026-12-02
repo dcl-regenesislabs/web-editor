@@ -57,6 +57,109 @@ export const dclColor = {
   }
 } as const
 
+// The raw palette the semantic colors are picked from: a component reads one only where its design does.
+export const dclPalette = {
+  primary: {
+    primary: { r: 1, g: 0.1765, b: 0.3333, a: 1 },
+    primaryDark1: { r: 0.9686, g: 0, b: 0.2196, a: 1 },
+    primaryDark2: { r: 0.8471, g: 0, b: 0.1608, a: 1 },
+    primaryLight1: { r: 1, g: 0.2902, b: 0.4235, a: 1 },
+    primaryLight2: { r: 1, g: 0.5765, b: 0.6588, a: 1 },
+    primary20: { r: 1, g: 0.1765, b: 0.3333, a: 0.2 }
+  },
+  neutrals: {
+    white: { r: 1, g: 1, b: 1, a: 1 },
+    snow: { r: 0.9882, g: 0.9882, b: 0.9882, a: 1 },
+    pearl: { r: 0.9255, g: 0.9216, b: 0.9294, a: 1 },
+    gray: { r: 0.8118, g: 0.8039, b: 0.8314, a: 1 },
+    silver: { r: 0.6275, g: 0.6078, b: 0.6588, a: 1 },
+    cloudySky: { r: 0.4431, g: 0.4196, b: 0.4863, a: 1 },
+    graffito: { r: 0.3686, g: 0.3569, b: 0.4039, a: 1 },
+    paleBlack: { r: 0.2627, g: 0.251, b: 0.2902, a: 1 },
+    onix: { r: 0.2078, g: 0.2, b: 0.2314, a: 1 },
+    onixDark1: { r: 0.1765, g: 0.1647, b: 0.2, a: 1 },
+    charcoal: { r: 0.1451, g: 0.1294, b: 0.1647, a: 1 },
+    shadow: { r: 0.0863, g: 0.0824, b: 0.0941, a: 1 },
+    black: { r: 0, g: 0, b: 0, a: 1 }
+  },
+  transparencies: {
+    white60: { r: 1, g: 1, b: 1, a: 0.6 },
+    white40: { r: 1, g: 1, b: 1, a: 0.4 },
+    white20: { r: 1, g: 1, b: 1, a: 0.2 },
+    white10: { r: 1, g: 1, b: 1, a: 0.1 },
+    black60: { r: 0, g: 0, b: 0, a: 0.6 },
+    black40: { r: 0, g: 0, b: 0, a: 0.4 },
+    black20: { r: 0, g: 0, b: 0, a: 0.2 },
+    black10: { r: 0, g: 0, b: 0, a: 0.1 },
+    overlay80: { r: 0.149, g: 0.149, b: 0.149, a: 0.8 },
+    shadow40: { r: 0.0863, g: 0.0824, b: 0.0941, a: 0.4 },
+    shadow75: { r: 0.0863, g: 0.0824, b: 0.0941, a: 0.75 }
+  },
+  primaryAlt: {
+    primaryAlt: { r: 1, g: 0.4549, b: 0.2235, a: 1 },
+    primaryAltDark1: { r: 0.9569, g: 0.3412, b: 0.0314, a: 1 },
+    primaryAltDark2: { r: 0.8471, g: 0.2863, b: 0, a: 1 },
+    primaryAltLight1: { r: 1, g: 0.6784, b: 0.5529, a: 1 },
+    primaryAltLight2: { r: 1, g: 0.8039, b: 0.7294, a: 1 },
+    primaryAlt20: { r: 1, g: 0.4549, b: 0.2235, a: 0.2 }
+  },
+  brand: {
+    yellow: { r: 1, g: 0.7882, b: 0.3569, a: 1 },
+    melon: { r: 1, g: 0.6353, b: 0.3529, a: 1 },
+    orange: { r: 1, g: 0.4549, b: 0.2235, a: 1 },
+    ruby: { r: 1, g: 0.1765, b: 0.3333, a: 1 },
+    lavender: { r: 0.7765, g: 0.251, b: 0.8039, a: 1 },
+    violet: { r: 0.6471, g: 0.1412, b: 0.702, a: 1 },
+    purple: { r: 0.4118, g: 0.1216, b: 0.6627, a: 1 },
+    purpleDark: { r: 0.298, g: 0.0784, b: 0.4863, a: 1 }
+  },
+  rarities: {
+    common: { r: 0.451, g: 0.8275, b: 0.8275, a: 1 },
+    commonLight: { r: 0.6745, g: 0.9725, b: 0.9725, a: 1 },
+    uncommon: { r: 1, g: 0.5137, b: 0.3843, a: 1 },
+    uncommonLight: { r: 1, g: 0.8784, b: 0.698, a: 1 },
+    rare: { r: 0.2039, g: 0.8078, b: 0.4627, a: 1 },
+    rareLight: { r: 0.451, g: 1, b: 0.6863, a: 1 },
+    epic: { r: 0.2627, g: 0.5608, b: 1, a: 1 },
+    epicLight: { r: 0.5059, g: 0.8824, b: 1, a: 1 },
+    legendary: { r: 0.6314, g: 0.2941, b: 0.9529, a: 1 },
+    legendaryLight: { r: 0.9098, g: 0.7255, b: 1, a: 1 },
+    exotic: { r: 0.6118, g: 0.8431, b: 0.1176, a: 1 },
+    exoticLight: { r: 0.8588, g: 0.9412, b: 0.6784, a: 1 },
+    mythic: { r: 1, g: 0.2941, b: 0.9294, a: 1 },
+    mythicLight: { r: 0.9647, g: 0.7569, b: 1, a: 1 },
+    unique: { r: 0.9961, g: 0.6353, b: 0.0902, a: 1 },
+    uniqueLight: { r: 1, g: 0.949, b: 0.502, a: 1 }
+  },
+  system: {
+    green: { r: 0.2039, g: 0.8078, b: 0.4667, a: 1 },
+    greenDark1: { r: 0, g: 0.7059, b: 0.3255, a: 1 },
+    greenDark2: { r: 0, g: 0.6314, b: 0.2745, a: 1 },
+    greenLight1: { r: 0.3961, g: 0.8471, b: 0.5647, a: 1 },
+    greenLight2: { r: 0.7569, g: 0.9333, b: 0.8118, a: 1 },
+    red: { r: 0.9843, g: 0.2314, b: 0.2314, a: 1 },
+    redDark1: { r: 0.9255, g: 0.1882, b: 0.2275, a: 1 },
+    redDark2: { r: 0.8, g: 0.1137, b: 0.1725, a: 1 },
+    redLight1: { r: 0.9137, g: 0.4431, b: 0.4667, a: 1 },
+    redLight2: { r: 1, g: 0.8039, b: 0.8314, a: 1 },
+    orange: { r: 0.9961, g: 0.6118, b: 0.1647, a: 1 },
+    orangeDark1: { r: 0.9529, g: 0.502, b: 0.1451, a: 1 },
+    orangeDark2: { r: 0.9255, g: 0.4431, b: 0.1333, a: 1 },
+    orangeLight1: { r: 1, g: 0.7255, b: 0.3569, a: 1 },
+    orangeLight2: { r: 1, g: 0.8039, b: 0.5333, a: 1 },
+    blue: { r: 0.1294, g: 0.5882, b: 0.9529, a: 1 },
+    blueDark1: { r: 0.102, g: 0.4588, b: 0.8235, a: 1 },
+    blueDark2: { r: 0.1412, g: 0.2941, b: 0.4902, a: 1 },
+    blueDark3: { r: 0.1412, g: 0.2196, b: 0.3216, a: 1 },
+    blueLight1: { r: 0.3882, g: 0.7059, b: 0.9647, a: 1 },
+    blueLight2: { r: 0.7333, g: 0.8706, b: 0.9843, a: 1 }
+  },
+  background: {
+    webLight: { r: 0.5843, g: 0.1765, b: 0.7765, a: 1 },
+    webDark: { r: 0.1961, g: 0.0745, b: 0.298, a: 1 }
+  }
+} as const
+
 export const dclRadius = {
   xs: 6,
   sm: 8,

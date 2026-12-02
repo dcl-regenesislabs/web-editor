@@ -240,7 +240,7 @@ describe('the window', () => {
     expect(source).toContain("from '~runtime/screenWindow'")
     const module = read('../runtime-modules/screenWindow.tsx')
     expect(module).not.toContain("from './game'")
-    expect(module).toContain("from './pure/dclUi'")
+    expect(module).toContain("from './dclKit'")
     expect(module).toContain('isPointerLocked: false')
   })
 

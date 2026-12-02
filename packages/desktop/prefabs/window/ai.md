@@ -6,9 +6,9 @@ claims-globals: __dclScreenWindows_v1
 # Window — AI guide
 
 A window on the player's screen: a title, a short text, an optional image and
-up to three buttons. It takes the scene's UI Theme colors when one is placed, so
-it matches the rest of the scene's UI, and Decentraland's own look (the Explorer
-HUD's colors) otherwise. Each player opens and closes their own; nothing goes through a server.
+up to three buttons, drawn as Decentraland's own Modal (dcl-one's design: the
+purple brand surface, centred text, buttons side by side). It takes the scene's
+UI Theme colors when one is placed, so it matches the rest of the scene's UI. Each player opens and closes their own; nothing goes through a server.
 
 The project copy is normally custom/window/ — check what is on disk, a second
 copy is custom/window_2/.

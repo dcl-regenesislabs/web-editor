@@ -189,8 +189,10 @@ mountCompactHud(() => ({ timer: secondsLeft(), objective: 'Deliver the soup', sc
 
 A message, rules card, dialog or choice of up to three buttons is not code: place the built-in Window prefab
 (`placePrefab` slug `"window"`, its title, text and buttons as params; its guide is the API) and react to a press
-with `onWindowButton` from `./runtime/screenWindow`. Write a window only for what it cannot show, like this
-shop: full interactable area on a phone, centred and at most 960 wide on desktop, closed by a tap
+with `onWindowButton` from `./runtime/screenWindow`. Write a window only for what it cannot show; build a
+dialog, settings panel or notice of your own from Decentraland's components in `./runtime/dclKit` (`DclModal`,
+`DclButton`, `DclTag`, `DclProgressBar`, `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs`, `DclDropdown`,
+`DclInput`; each sizes itself, its header is the API), and a grid like this shop: full interactable area on a phone, centred and at most 960 wide on desktop, closed by a tap
 on the dimmed screen or its close button:
 
 ```tsx

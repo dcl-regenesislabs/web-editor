@@ -13,7 +13,8 @@
 //   window. Both columns cut off what does not fit;
 // - 'top': status and notifications at the top centre, at most HUD_COLUMN_WIDTH wide;
 // - 'bottom': short hints and notices above the bottom centre, at most HUD_NOTICE_WIDTH wide, never interactive;
-// - 'modal': a window, drawn only while its `open()` answers true, centred in the interactable area over the
+// - 'modal': a window, drawn only while its `open()` answers true, centred in the interactable area (or, with
+//   `centred: true`, on the whole screen: a small dialog the phone's left controls cannot reach) over the
 //   game. With `close`, the whole screen behind it dims and a tap there calls close(). Its render draws the
 //   window whenever it is called (open() alone decides when it shows), so the editor's mobile check can open it
 //   to measure it; give the window's panel a uiTransform elementId so it is measured. While it is open the
@@ -71,6 +72,8 @@ interface HudItem {
   render(): ReactEcs.JSX.Element | null
   open?(): boolean
   close?(): void
+  /** A modal centred on the whole screen rather than in the interactable area. */
+  centred?: boolean
 }
 
 /** A native touch button the scene uses, with the image (a path in the scene) drawn on it instead of its glyph. */
@@ -110,9 +113,10 @@ export function controlsHint(): string {
 }
 
 export function addHudItem(slot: HudSlot, render: () => ReactEcs.JSX.Element | null,
-  options: { order?: number; open?: () => boolean; close?: () => void } = {}): () => void {
+  options: { order?: number; open?: () => boolean; close?: () => void; centred?: boolean } = {}): () => void {
   const state = layout()
-  const item: HudItem = { id: state.nextId++, slot, order: options.order ?? 0, render, open: options.open, close: options.close }
+  const item: HudItem = { id: state.nextId++, slot, order: options.order ?? 0, render, open: options.open, close: options.close,
+    centred: options.centred }
   state.items.push(item)
   mount(state)
   return () => { state.items = state.items.filter((other) => other !== item) }
@@ -249,7 +253,9 @@ function WindowLayer() {
     out.push(<UiEntity key={item.id} uiTransform={{ elementId: `hud:modal:${index}`, positionType: 'absolute', width: '100%', height: '100%',
       pointerFilter: close === undefined ? 'none' : 'block' }} uiBackground={close === undefined ? undefined : { color: WINDOW_DIM }}
       onMouseDown={close === undefined ? undefined : () => close()}>
-      <InteractableArea uiTransform={{ alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{element}</InteractableArea>
+      {item.centred === true
+        ? <UiEntity uiTransform={{ elementId: `hud:modal:${index}:centre`, width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{element}</UiEntity>
+        : <InteractableArea uiTransform={{ alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{element}</InteractableArea>}
     </UiEntity>)
   })
   return <UiEntity uiTransform={{ positionType: 'absolute', width: '100%', height: '100%', pointerFilter: 'none' }}>{out}</UiEntity>

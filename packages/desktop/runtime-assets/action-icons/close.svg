@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <g fill="none" stroke="white" stroke-width="8">
+    <line x1="32" y1="32" x2="96" y2="96"/>
+    <line x1="96" y1="32" x2="32" y2="96"/>
+  </g>
+</svg>

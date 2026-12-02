@@ -28,8 +28,9 @@ import { ThemedEntity, UiButton, UiText, uiSizes } from './uiComponents'
 import { addHudItem } from './hudLayout'
 import type { UiTheme } from './pure/uiTheme'
 
-export function mountWindow(options: { open(): boolean; close(): void; render(): ReactEcs.JSX.Element | null; order?: number }): () => void {
-  return addHudItem('modal', options.render, { open: options.open, close: options.close, order: options.order })
+export function mountWindow(options: { open(): boolean; close(): void; render(): ReactEcs.JSX.Element | null; order?: number;
+  centred?: boolean }): () => void {
+  return addHudItem('modal', options.render, { open: options.open, close: options.close, order: options.order, centred: options.centred })
 }
 
 export function UiWindow(props: { id: string; title?: string; onClose?: () => void; dense?: boolean; maxWidth?: number; theme?: UiTheme; children?: ReactEcs.JSX.ReactNode }) {
