@@ -8,7 +8,7 @@ import { Type } from '@earendil-works/pi-ai'
 import { ASSET_KINDS, ASSISTANT_EFFORT, ASSISTANT_MODEL, object } from '../../../contract/src/assistant.ts'
 import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
-import { EDITOR_TOOL_DESCRIPTIONS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
+import { EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import type { AccountPool } from './accounts.ts'
 import { ProviderLimited } from './types.ts'
 import type { AgentFactory } from './types.ts'
@@ -16,6 +16,8 @@ import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
+import { gameReview, gameReviewPrompt } from './game-review.ts'
+import { GAME_CHECKS, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, modelTargets, restoredGamePlan } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -47,7 +49,8 @@ type CompactionPreparation = SessionBeforeCompactEvent['preparation']
 const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator through editor tools. Keep: the creator\'s requests, ' +
   'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
   'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
-  'word for word; and every build, playtest, ui_layout or mobile_check failure that is not fixed yet, with its exact message.'
+  'word for word; and every build, playtest, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game brief, core model targets and declared checks; ' +
+  'distinguish intentions from observed results and keep the latest checkpoint status.'
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
@@ -171,7 +174,7 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT}\n\n${MODEL_BUILDS_RULE}\n\n${SERVICE_GUARDRAILS}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
+    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT}\n\n${MODEL_BUILDS_RULE}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [],
     getAppendSystemPromptSources: () => [],
@@ -195,9 +198,13 @@ function touchesUi(args: Record<string, unknown>): boolean {
 export function mobileGate() {
   let changed = false
   return {
-    saw(tool: string, args: Record<string, unknown>): void {
+    saw(tool: string, args: Record<string, unknown>, text: string): void {
       if ((tool === 'write_file' || tool === 'edit_file') && touchesUi(args)) changed = true
-      if (tool === 'mobile_check') changed = false
+      if (tool === 'mobile_check') {
+        let result: unknown
+        try { result = JSON.parse(text) } catch { return }
+        if (object(result) && result.passed === true) changed = false
+      }
     },
     pending: (): boolean => changed,
     reset(): void { changed = false }
@@ -266,9 +273,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         if (until !== null) throw new ProviderLimited(Number.isFinite(until) ? new Date(until).toISOString() : null)
       }
       const label = Type.Optional(Type.String({ description: 'What you are doing now, for the creator, at most six words' }))
+      const touchPoint = Type.Object({ x: Type.Number({ minimum: 0, maximum: 1 }), y: Type.Number({ minimum: 0, maximum: 1 }) })
       const playtestAction = {
         platform: Type.Optional(Type.Union([Type.Literal('desktop'), Type.Literal('mobile')])),
-        keys: Type.Optional(Type.Array(Type.String(), { maxItems: 2 })),
+        keys: Type.Optional(Type.Array(Type.Union(PLAYTEST_KEYS.map((key) => Type.Literal(key))), { minItems: 1, maxItems: 4 })),
         durationMs: Type.Optional(Type.Number({ minimum: 0 })),
         waitFor: Type.Optional(Type.String()),
         to: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
@@ -291,7 +299,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }),
         edit_file: Type.Object({ path: Type.String(), old: Type.String(), new: Type.String(), all: Type.Optional(Type.Boolean()), label }),
         asset_request: Type.Object({
-          action: Type.Union(['inspect_model', 'search_prefabs', 'import_prefab'].map((value) => Type.Literal(value))),
+          action: Type.Union(['inspect_model', 'search_prefabs', 'import_prefab', 'search_animations', 'import_animation'].map((value) => Type.Literal(value))),
           query: Type.Optional(Type.String()), offset: Type.Optional(Type.Integer({ minimum: 0 })),
           path: Type.Optional(Type.String()), ref: Type.Optional(Type.String()), label
         }),
@@ -299,7 +307,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         scene_request: Type.Object({ request: Type.Object({ type: Type.String() }, { additionalProperties: true }), label }),
         build: Type.Object({ label }),
         playtest: Type.Object({
-          action: Type.Union(['start', 'stop', 'status', 'input', 'wait', 'walk', 'click', 'steps'].map((value) => Type.Literal(value))),
+          action: Type.Union(['start', 'stop', 'status', 'input', 'wait', 'walk', 'click', 'steps', 'touch'].map((value) => Type.Literal(value))),
+          touches: Type.Optional(Type.Array(Type.Object({ ...touchPoint.properties, moveTo: Type.Optional(touchPoint) }), { minItems: 1, maxItems: 2 })),
+          check: Type.Optional(Type.Union(GAME_CHECKS.map(value => Type.Literal(value)))),
           ...playtestAction,
           steps: Type.Optional(Type.Array(Type.Object({
             action: Type.Union(['start', 'stop', 'input', 'wait', 'walk', 'click', 'waitFor'].map((value) => Type.Literal(value))),
@@ -313,7 +323,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         mobile_check: Type.Object({ label }),
         view: Type.Object({
           target: Type.Optional(Type.Union([Type.Literal('editor'), Type.Literal('mobile')])),
-          openIfClosed: Type.Optional(Type.Boolean({ description: 'Open the mobile preview if closed. Use only when the creator asks to see or check mobile UI.' })),
+          openIfClosed: Type.Optional(Type.Boolean({ description: 'Open the mobile preview if closed for requested mobile inspection or required game-runtime validation.' })),
           entity: Type.Optional(Type.String()),
           from: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
           lookAt: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
@@ -323,23 +333,59 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       // the browser's tools are the editor tools both assistants share
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const gate = mobileGate()
+      const review = gameReview()
+      const restoredPlan = restoredGamePlan(restore ?? [])
+      if (restoredPlan !== null) review.plan(restoredPlan)
+      for (const entry of restore ?? []) {
+        if (!object(entry) || !object(entry.message) || entry.message.role !== 'assistant' || !Array.isArray(entry.message.content)) continue
+        for (const part of entry.message.content) {
+          if (object(part) && part.type === 'toolCall' && part.name === 'read_skill' && object(part.arguments) && typeof part.arguments.path === 'string') review.skill(part.arguments.path)
+        }
+      }
+      const observedCall: typeof call = async (name, args, signal) => {
+        if (name === 'scene_request') review.models(modelTargets(args.request))
+        let text = ''
+        try {
+          text = await call(name, args, signal)
+          return text
+        } finally {
+          gate.saw(name, args, text)
+          review.saw(name, args, text)
+          if (name === 'playtest' && review.status().active) logger?.info(`assistant checkpoint ${JSON.stringify(review.status())}`)
+        }
+      }
       let current: AgentSession | undefined
       let acceptingBuilds = false
-      const builds = createModelBuilds({ write: sessionWriter(runtime, model, () => current), call, logger, canStart: () => acceptingBuilds })
+      const builds = createModelBuilds({ write: sessionWriter(runtime, model, () => current), call: observedCall, logger, canStart: () => acceptingBuilds })
       const tools: ToolDefinition[] = (Object.keys(schema) as BrowserToolName[]).map((name) => ({
         name, label: name, description: descriptions[name], parameters: schema[name],
         execute: async (_id, args, signal) => {
           if (!object(args)) throw new Error('Invalid tool arguments')
           // what looks at the scene sees the models, not the stand-ins their builds are still replacing
           if (LOOKS_AT_SCENE.has(name)) await builds.settled()
-          const text = await call(name, args, signal)
-          gate.saw(name, args)
+          const text = await observedCall(name, args, signal)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
           const report = builds.takeReport(content)
+          const checkpoint = review.status()
+          if (checkpoint.active && (name === 'playtest' || name === 'build' || name === 'view')) {
+            content.push({ type: 'text', text: `Playable checkpoint: ${JSON.stringify(checkpoint)}` })
+          }
           return { content: report === null ? content : [...content, ...report.content], details: {} }
         }
       }))
-      tools.push(builds.tool)
+      tools.push({ ...builds.tool, execute: async (id, args, signal, onUpdate, context) => {
+        if (object(args) && Array.isArray(args.models)) review.models(args.models.flatMap(item => object(item) && typeof item.into === 'string' ? [item.into] : []))
+        return builds.tool.execute(id, args, signal, onUpdate, context)
+      } })
+      tools.push({
+        name: 'plan_game', label: 'Plan playable checkpoint', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
+        execute: async (_id, args) => {
+          await builds.settled()
+          review.plan(args)
+          logger?.info(`assistant game plan ${JSON.stringify(args)}`)
+          return { content: [{ type: 'text', text: JSON.stringify({ ...review.status(), plan: args }) }], details: {} }
+        }
+      })
       tools.push({
         name: 'read_skill', label: 'Read SDK skill',
         description: 'Read bundled Decentraland SDK guidance or references. Paths are relative to the skill library, not the project. Follow nextOffset for more; query searches a document and returns matching lines with offsets.',
@@ -350,7 +396,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             (args.query !== undefined && typeof args.query !== 'string')) throw new Error('Invalid skill arguments')
           // the browser steps are logged by the connection; this one never reaches the browser
           logger?.info(`assistant skill read path=${args.path}${args.query === undefined ? '' : ` query=${JSON.stringify(args.query)}`}`)
-          return { content: [{ type: 'text', text: skillLibrary.read(args.path, args.offset, args.query) }], details: {} }
+          const text = skillLibrary.read(args.path, args.offset, args.query)
+          review.skill(args.path)
+          return { content: [{ type: 'text', text }], details: {} }
         }
       })
       tools.push(thumbnailTool(call, images ?? createWalletImages(undefined, undefined, 0)))
@@ -439,6 +487,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           emittedText = false
           separator = false
           gate.reset()
+          review.begin()
           const images = next.images?.map((image) => {
             const match = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(image.dataUrl)
             if (match === null) throw new Error('Invalid image')
@@ -451,6 +500,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
               let buildRounds = 0
               let requestedMobileCheck = false
+              let reviewRounds = 0
+              let presentationRounds = 0
               for (;;) {
                 await builds.settled()
                 const ended = session.messages.at(-1)
@@ -464,12 +515,28 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   buildRounds++
                   acceptingBuilds = buildRounds < MAX_BUILD_ROUNDS
                 }
+                const missing = review.missing()
+                if (missing.length > 0 && reviewRounds < 2) {
+                  reviewRounds++
+                  requestedMobileCheck = true
+                  followUps.push(gameReviewPrompt(missing))
+                }
                 if (gate.pending() && !requestedMobileCheck) {
                   requestedMobileCheck = true
                   gate.reset()
                   followUps.push(MOBILE_GATE_PROMPT)
                 }
-                if (followUps.length === 0) break
+                const presentation = presentationRounds < 2 ? review.presentation() : null
+                if (presentation !== null) {
+                  presentationRounds++
+                  followUps.push(presentation.prompt)
+                  previews.push(...presentation.images)
+                }
+                if (followUps.length === 0) {
+                  const unfinished = [...missing, ...review.presentationPending() ? ['assembled-game visual review after the latest changes'] : []]
+                  if (unfinished.length > 0) emit({ text: `\n\nThis game remains a prototype. Still unverified: ${unfinished.join('; ')}.` })
+                  break
+                }
                 await session.prompt(followUps.join('\n\n'), { images: previews })
               }
             } finally {

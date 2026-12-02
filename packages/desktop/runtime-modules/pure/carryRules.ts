@@ -46,6 +46,16 @@ export interface StationRule {
 }
 export interface CarryRules { sources: Record<string, SourceRule>; stations: Record<string, StationRule> }
 
+export interface StationActivity {
+  item: string
+  kind: string
+  mode: StationMode
+  output: string | null
+  active: boolean
+  worker?: string
+  progress: number
+}
+
 export type CarryAction =
   | { type: 'pick'; item: string }
   | { type: 'drop'; pos: Vec3 }
@@ -104,6 +114,22 @@ export function stationProgress(row: StationRow | undefined, recipeMs: number, n
   if (row === undefined || recipeMs <= 0) return 0
   const ms = row.work + (row.since === undefined ? 0 : Math.max(0, now - row.since))
   return Math.min(1, Math.max(0, ms / recipeMs))
+}
+
+export function stationActivity(state: CarryState, rules: CarryRules, station: string, now: number): StationActivity | null {
+  const id = kindKey(station)
+  const row = state.stations[id]
+  const rule = rules.stations[id]
+  const item = row?.item
+  const held = item === undefined ? undefined : state.items[item]
+  if (item === undefined || held === undefined || rule === undefined) return null
+  const recipe = recipeFor(rule, held.kind)
+  const active = recipe !== null && row.since !== undefined && (rule.mode === 'timed' || row.by !== undefined)
+  return {
+    item, kind: held.kind, mode: rule.mode, output: recipe?.out ?? null, active,
+    worker: active ? row.by : undefined,
+    progress: recipe === null ? 0 : stationProgress(row, recipe.ms, now)
+  }
 }
 
 function deny(state: CarryState, message = ''): CarryResult {

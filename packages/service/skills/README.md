@@ -37,6 +37,26 @@ The shared assistant prompt includes the essential model helper signatures, surf
 names and finish rules. Common model builds do not depend on a separate skill lookup;
 `model-building/SKILL.md` supplies the full options and longer examples when needed.
 
+The game prompt and `game-feel/SKILL.md` require one observed playable loop before
+content expansion. The skill's `cooking-review.md` gives an example request and
+acceptance evidence for active work, interruption, rejection and restart. A state
+transition and a passing layout check are separate from visible game quality. The web runner tracks
+minimum review coverage after the game-feel guide is read: fresh build, observed interaction, desktop
+player view, actual mobile view and passing layout check. It asks for missing evidence at most twice and
+labels unresolved results as prototypes. This is not an automated judgment of art, animation or fun.
+Parallel model briefs may name requiredClips; missing exports get a repair attempt and remain reported
+as incomplete. The coordinator still has to connect motion to gameplay and review it in use.
+The browser's `search_animations`/`import_animation` tools expose a fixed catalog of
+45 Creator Hub avatar clips. Game-feel routes sustained avatar work through those tools,
+with local-worker ownership, prop contact and interruption checks. The catalog is asset
+discovery, not a certification that every clip fits every avatar or target runtime.
+Model-building's art-direction reference also covers the assembled game's visual review, adapted from
+the Texel Atlas inspection method to the editor's GLB authoring and DCL runtimes. Three.js renderer
+recipes and material extensions require compatibility evidence before they become generation advice.
+Game-feel's `lighting-review.md` routes fixed-time and changing-time scenes through the verified
+scene-root API, with explicit ownership and runtime comparison. It documents the pinned mobile
+metadata gap without replacing the broader SDK lighting reference or forcing every game to daylight.
+
 ## Visual workflow
 
 | Entry point | Scope |

@@ -20,6 +20,8 @@ import { referencedNames } from './script/references'
 import { gltfExternalUris } from './gltf-refs'
 import { launchParam } from './boot/launch-params'
 import { log } from './log'
+import { readCapped } from './read-capped'
+export { readCapped } from './read-capped'
 
 const OPENDCL_ORIGIN = 'https://models.dclregenesislabs.xyz'
 const CATALOG_URL = `${OPENDCL_ORIGIN}/catalog/asset-catalog.json`
@@ -172,33 +174,6 @@ function withDeadline<T>(work: Promise<T>, deadline: number): Promise<T> {
 }
 
 const MAX_MODEL_BYTES = 50 * 1024 * 1024
-
-// streamed, so an oversized or lying content-length can't fill memory first
-export async function readCapped(res: Response, max: number): Promise<Uint8Array<ArrayBuffer>> {
-  if (Number(res.headers.get('content-length')) > max || res.body === null) {
-    await res.body?.cancel()
-    throw new Error(`File exceeds the ${max / 1024 / 1024} MB limit.`)
-  }
-  const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
-  let size = 0
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      size += value.byteLength
-      if (size > max) throw new Error(`File exceeds the ${max / 1024 / 1024} MB limit.`)
-      chunks.push(value)
-    }
-  } finally {
-    await reader.cancel()
-    reader.releaseLock()
-  }
-  const bytes = new Uint8Array(size)
-  let offset = 0
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length }
-  return bytes
-}
 
 // Download a catalog asset into the project and register it with the live
 // scene's content map — no entity is created. Returns the project-relative path.

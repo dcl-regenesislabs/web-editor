@@ -267,7 +267,7 @@ it('moves a turn to the next Claude account when one reaches its limit, and says
 }, 30_000)
 
 function registerTestModel() {
-  const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', contextWindow: 40_000, maxTokens: 1024 }] })
+  const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', input: ['text', 'image'], contextWindow: 40_000, maxTokens: 1024 }] })
   const originalCreate = ModelRuntime.create.bind(ModelRuntime)
   vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
     const runtime = await originalCreate(options)
@@ -278,6 +278,123 @@ function registerTestModel() {
   })
   return faux
 }
+
+it.each(['tool response', 'continuation'] as const)('delivers parallel-model previews to the coordinator through %s', async (delivery) => {
+  const faux = registerTestModel()
+  const image = (await readFile(new URL('./avatar-lineup.jpg', import.meta.url))).toString('base64')
+  const requests = [
+    fauxAssistantMessage(fauxToolCall('build_models', { style: 'Steel', models: [{ into: 'Press', brief: 'A working press', triangles: 1000 }] }), { stopReason: 'toolUse' }),
+    delivery === 'tool response' ? fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }) : fauxAssistantMessage('Built.'),
+    fauxAssistantMessage('Inspected the model.')
+  ]
+  const roles: string[] = []
+  let writers = 0
+  const response: FauxResponseFactory = context => {
+    if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
+      writers++
+      return fauxAssistantMessage('root.clear()')
+    }
+    for (const message of context.messages) {
+      if (Array.isArray(message.content) && message.content.some(part => part.type === 'image' && part.data === image)) roles.push(message.role)
+    }
+    const next = requests.shift()
+    if (!next) throw new Error('Unexpected coordinator call')
+    return next
+  }
+  faux.setResponses(Array.from({ length: 6 }, () => response))
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a press' }
+  const agent = await factory.create(params, async name => JSON.stringify(name === 'view'
+    ? { mimeType: 'image/jpeg', image: 'scene-frame' }
+    : { id: '512', script: 'models/src/press.js', stats: { triangles: 100, materials: 1 },
+        preview: { mimeType: 'image/jpeg', image, width: 1024, height: 655 } }), () => {})
+  try {
+    await agent.prompt(params)
+    expect(roles).toContain(delivery === 'tool response' ? 'toolResult' : 'user')
+    expect(requests).toHaveLength(0)
+    expect(writers).toBe(1)
+    const saved = (agent.snapshot() as FileEntry[]).flatMap(entry =>
+      entry.type === 'message' && (entry.message.role === 'user' || entry.message.role === 'toolResult') && Array.isArray(entry.message.content)
+        ? entry.message.content : [])
+    expect(saved.filter(part => part.type === 'image' && part.data === image)).toHaveLength(1)
+  } finally { agent.dispose() }
+})
+
+it('defers both model writers and inline expansion until the declared loop passes, then requires current final evidence', async () => {
+  const faux = registerTestModel()
+  const plan = {
+    loop: 'Unlock the exit', controls: 'E to use a key, click Retry', camera: 'Third person', style: 'Brass',
+    feedback: 'The lock turns and the door swings', coreModels: ['Key'],
+    checks: {
+      success: { action: 'Use the matching key', before: { path: 'escaped', equals: false }, outcome: { path: 'escaped', equals: true } },
+      rejection: { action: 'Use the wrong key', before: { hud: 'Door locked' }, outcome: { hud: 'Wrong key' } },
+      restart: { action: 'Click Retry after escaping', before: { path: 'escaped', equals: true }, outcome: { path: 'attempt', changes: true } },
+      completion: { action: 'Solve all rooms and leave the building', before: { path: 'finished', equals: false }, outcome: { path: 'finished', equals: true } }
+    }
+  }
+  const tool = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
+  const play = (name: keyof typeof plan.checks, outcome: Parameters<typeof fauxToolCall>[1] = plan.checks[name].outcome) => tool('playtest', {
+    action: 'steps', check: name, steps: [
+      { action: 'waitFor', ...plan.checks[name].before },
+      name === 'restart' ? { action: 'click', x: 0.5, y: 0.6 } : { action: 'input', keys: ['E'] },
+      { action: 'waitFor', ...outcome }
+    ]
+  })
+  const scenery = { style: 'brass', models: [{ into: 'Skyline', brief: 'Background towers', triangles: 100 }] }
+  const requests = [
+    tool('plan_game', plan), tool('build_models', scenery),
+    tool('scene_request', { request: { type: 'batch', requests: [{ type: 'buildModel', into: 'Skyline', code: 'root.clear()' }] } }),
+    tool('write_file', { path: 'src/game.ts', content: 'export {}', revision: null }), tool('build', {}),
+    play('success', { path: 'clock', changes: true }), tool('build_models', scenery),
+    play('success'), play('rejection'), play('restart'), tool('view', {}), tool('build_models', scenery),
+    tool('build', {}), play('success'), play('rejection'), play('restart'), tool('view', {}),
+    tool('view', { target: 'mobile' }), tool('mobile_check', {}), fauxAssistantMessage('First loop checked.'),
+    play('completion'), fauxAssistantMessage('Full game checked.')
+  ]
+  let writers = 0
+  faux.setResponses(Array.from({ length: 30 }, () => context => {
+    if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
+      writers++
+      return fauxAssistantMessage('root.clear()')
+    }
+    const next = requests.shift()
+    if (next === undefined) throw new Error('Unexpected follow-up')
+    return next
+  }))
+  let placements = 0
+  const picture = { mimeType: 'image/jpeg', image: 'fixture' }
+  const call = async (name: string, args: Record<string, unknown>) => {
+    if (name === 'scene_request') placements++
+    if (name === 'playtest') return JSON.stringify({ ok: true, playing: true, platform: 'desktop',
+      steps: (args.steps as Array<{ action: string }>).map(step => ({ action: step.action, ok: true })) })
+    if (name === 'view') return JSON.stringify({ ...picture, ...(args.target === 'mobile' ? { framed: 'mobile preview' } : {}) })
+    return name === 'mobile_check' ? '{"passed":true}' : '{"ok":true}'
+  }
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build an escape game.' }
+  let answer = ''
+  const agent = await factory.create(params, call, event => { answer += event.text })
+  let snapshot: unknown[] = []
+  try {
+    await agent.prompt(params)
+    snapshot = agent.snapshot()
+    expect(writers).toBe(1)
+    expect(placements).toBe(1)
+    expect(answer).not.toContain('remains a prototype')
+    expect(requests).toHaveLength(0)
+    const errors = (snapshot as FileEntry[]).filter(entry => entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.isError)
+    expect(errors).toHaveLength(3)
+    expect(JSON.stringify(errors)).toContain('Model expansion waits for the playable checkpoint')
+  } finally { agent.dispose() }
+  requests.push(tool('build_models', scenery), fauxAssistantMessage('The loop needs checking again.'))
+  const restored = await factory.create(params, call, () => {}, snapshot)
+  try {
+    await restored.prompt({ ...params, text: 'Continue.' })
+    expect(writers).toBe(1)
+    expect(placements).toBe(1)
+    expect(requests).toHaveLength(0)
+  } finally { restored.dispose() }
+})
 
 it('asks once for mobile_check when a turn changed screen UI without one, and not when it ran', async () => {
   const faux = registerTestModel()
@@ -342,43 +459,116 @@ it('drains builds submitted during the mobile follow-up and caps further writer 
   } finally { agent.dispose() }
 })
 
-it.each(['tool response', 'continuation'] as const)('delivers parallel-model previews to the coordinator through %s', async (delivery) => {
+it('requests an image-grounded visual review even after behavior and layout coverage passes', async () => {
   const faux = registerTestModel()
   const image = (await readFile(new URL('./avatar-lineup.jpg', import.meta.url))).toString('base64')
   const requests = [
-    fauxAssistantMessage(fauxToolCall('build_models', { style: 'Steel', models: [{ into: 'Press', brief: 'A working press', triangles: 1000 }] }), { stopReason: 'toolUse' }),
-    delivery === 'tool response' ? fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }) : fauxAssistantMessage('Built.'),
-    fauxAssistantMessage('Inspected the model.')
-  ]
-  const roles: string[] = []
-  let writers = 0
-  const response: FauxResponseFactory = context => {
-    if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
-      writers++
-      return fauxAssistantMessage('root.clear()')
+    ['read_skill', { path: 'game-feel/SKILL.md' }],
+    ['write_file', { path: 'src/scripts/Game.ts', content: 'export {}', revision: null }],
+    ['build', {}], ['playtest', { action: 'steps', steps: [{ action: 'input', keys: ['E'] }, { action: 'waitFor', path: 'won', equals: true }] }],
+    ['view', { target: 'mobile' }], ['mobile_check', {}]
+  ] as const
+  let reviewed = false
+  let reviewText = ''
+  let reviewImages: boolean[] = []
+  faux.setResponses([
+    ...requests.map(([name, args]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })),
+    fauxAssistantMessage('The game works. Should I add more content?'),
+    context => {
+      const message = context.messages.at(-1)
+      reviewed = message?.role === 'user'
+      if (Array.isArray(message?.content)) {
+        reviewText = message.content.filter(part => part.type === 'text').map(part => part.text).join('\n')
+        reviewImages = message.content.filter(part => part.type === 'image').map(part => part.data === image)
+      }
+      return fauxAssistantMessage('The work surface is obscured; the visual result remains a prototype.')
     }
-    for (const message of context.messages) {
-      if (Array.isArray(message.content) && message.content.some(part => part.type === 'image' && part.data === image)) roles.push(message.role)
-    }
-    const next = requests.shift()
-    if (!next) throw new Error('Unexpected coordinator call')
-    return next
-  }
-  faux.setResponses(Array.from({ length: 6 }, () => response))
+  ])
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
-  const params = { provider: 'claude' as const, model: 'test', text: 'Build a press' }
-  const agent = await factory.create(params, async name => JSON.stringify(name === 'view'
-    ? { mimeType: 'image/jpeg', image: 'scene-frame' }
-    : { id: '512', script: 'models/src/press.js', stats: { triangles: 100, materials: 1 },
-        preview: { mimeType: 'image/jpeg', image, width: 1024, height: 655 } }), () => {})
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a repair game.' }
+  const agent = await factory.create(params, async tool => {
+    if (tool === 'playtest') return JSON.stringify({ ok: true, playing: true, platform: 'desktop',
+      view: { image, mimeType: 'image/jpeg' },
+      steps: [{ action: 'input', ok: true }, { action: 'waitFor', path: 'won', ok: true }] })
+    if (tool === 'view') return JSON.stringify({ image, mimeType: 'image/jpeg', framed: 'mobile preview' })
+    if (tool === 'mobile_check') return '{"passed":true}'
+    return '{"ok":true}'
+  }, () => {})
   try {
     await agent.prompt(params)
-    expect(roles).toContain(delivery === 'tool response' ? 'toolResult' : 'user')
-    expect(requests).toHaveLength(0)
-    expect(writers).toBe(1)
-    const saved = (agent.snapshot() as FileEntry[]).flatMap(entry =>
-      entry.type === 'message' && (entry.message.role === 'user' || entry.message.role === 'toolResult') && Array.isArray(entry.message.content)
-        ? entry.message.content : [])
-    expect(saved.filter(part => part.type === 'image' && part.data === image)).toHaveLength(1)
+    expect(reviewed).toBe(true)
+    expect(reviewText).toContain('Prioritize reading and playing the core interaction')
+    expect(reviewImages).toEqual([true, true])
+    expect(faux.state.callCount).toBe(8)
+  } finally { agent.dispose() }
+})
+
+it('requests game review after an untested build and preserves an honest prototype status when evidence remains missing', async () => {
+  const faux = registerTestModel()
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('read_skill', { path: 'game-feel/SKILL.md' }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxToolCall('write_file', { path: 'src/scripts/Puzzle.ts', content: 'export {}', revision: null }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxToolCall('build', {}), { stopReason: 'toolUse' }),
+    fauxAssistantMessage('Finished.'),
+    fauxAssistantMessage('The runtime is unavailable.'),
+    fauxAssistantMessage('Still unavailable.')
+  ])
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build an escape game.' }
+  let answer = ''
+  const agent = await factory.create(params, async tool => tool === 'build' ? '{"ok":true}' : '{}', event => { answer += event.text })
+  try {
+    await agent.prompt(params)
+    expect(faux.state.callCount).toBe(6)
+    expect(answer).toContain('This game remains a prototype')
+    expect(answer).toContain('actual mobile runtime view')
+  } finally { agent.dispose() }
+})
+
+it('does not accept a failed mobile layout check as completion evidence', async () => {
+  const faux = registerTestModel()
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('write_file', { path: 'src/scripts/Hud.tsx', content: 'export {}', revision: null }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxToolCall('mobile_check', {}), { stopReason: 'toolUse' }),
+    fauxAssistantMessage('Done.'),
+    fauxAssistantMessage(fauxToolCall('mobile_check', {}), { stopReason: 'toolUse' }),
+    fauxAssistantMessage('Layout corrected.')
+  ])
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Add a HUD.' }
+  let checks = 0
+  const agent = await factory.create(params, async tool => tool === 'mobile_check' ? JSON.stringify({ passed: ++checks > 1 }) : '{}', () => {})
+  try { await agent.prompt(params); expect(checks).toBe(2) } finally { agent.dispose() }
+})
+
+it('requires fresh review after a tool throws with possibly applied edits', async () => {
+  const faux = registerTestModel()
+  const requests = [
+    ['read_skill', { path: 'game-feel/SKILL.md' }],
+    ['write_file', { path: 'src/scripts/Game.ts', content: 'export {}', revision: null }],
+    ['build', {}], ['playtest', { action: 'steps', steps: [{ action: 'input', keys: ['E'] }, { action: 'waitFor', path: 'won', equals: true }] }],
+    ['view', { target: 'mobile' }], ['mobile_check', {}],
+    ['edit_file', { path: 'src/scripts/Game.ts', old: 'export {}', new: 'export const changed = true' }]
+  ] as const
+  faux.setResponses([
+    ...requests.map(([name, args]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })),
+    fauxAssistantMessage('Done.'), fauxAssistantMessage('Unavailable.'), fauxAssistantMessage('Still unavailable.')
+  ])
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a game, then change its scoring.' }
+  const image = { image: 'fixture', mimeType: 'image/jpeg' }
+  let answer = ''
+  const agent = await factory.create(params, async tool => {
+    if (tool === 'edit_file') throw new Error('Disconnected after writing')
+    if (tool === 'playtest') return JSON.stringify({ ok: true, playing: true, platform: 'desktop', view: image,
+      steps: [{ action: 'input', ok: true }, { action: 'waitFor', path: 'won', ok: true }] })
+    if (tool === 'view') return JSON.stringify({ ...image, framed: 'mobile preview' })
+    if (tool === 'mobile_check') return '{"passed":true}'
+    return '{"ok":true}'
+  }, event => { answer += event.text })
+  try {
+    await agent.prompt(params)
+    expect(answer).toContain('This game remains a prototype')
+    expect(answer).toContain('a successful build after the latest edits')
   } finally { agent.dispose() }
 })

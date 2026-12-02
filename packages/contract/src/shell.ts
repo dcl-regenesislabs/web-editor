@@ -7,6 +7,7 @@
 import type { ProjectImportResult, ProjectPackages, ProjectSync, SyncConflictChoice, SyncStatus } from './projects'
 import type { PublishProgress, PublishWorld, PublishedScene, ScenePublishResult } from './publish'
 import type { EditorToolCall, EditorToolResult } from './editor-tools'
+import type { PreviewTouchRequest, PreviewTouchResult } from './preview-touch'
 
 // Per-project metadata shown on the home/picker screen.
 export interface ProjectInfo {
@@ -515,6 +516,7 @@ export interface EditorShell {
   onPhonePreviewState?: (listener: () => void) => () => void
   closePhonePreview?: () => void
   capturePhonePreview?: (signal: PreviewCaptureSignal) => Promise<PhonePreviewCapture>
+  touchPhonePreview?: (request: PreviewTouchRequest, signal: PreviewCaptureSignal) => Promise<PreviewTouchResult>
   // ---- App auto-update ----
   // installed app version ("0.2.0") for the Account section
   appVersion?: () => Promise<string>

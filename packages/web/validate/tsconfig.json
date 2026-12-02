@@ -4,6 +4,6 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "allowImportingTsExtensions": true
   },
-  "include": ["model-agent-turn.ts"],
+  "include": ["model-agent-turn.ts", "devtools-cli-probe.ts"],
   "exclude": []
 }

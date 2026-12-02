@@ -178,3 +178,13 @@ The next visual acceptance step is a complete playable scene with consistent
 lighting, animation, camera and HUD, followed by physical-phone profiling and
 additional game briefs. Keep the PR unmerged pending that quality review; this
 iteration does not establish arbitrary photorealistic characters or every genre.
+
+## Whole-game follow-up
+
+The [cooking-game review](COOKING-GAME-REVIEW.md) separates the source game's missing
+animation, incomplete station, tutorial and serving defects from renderer and
+model-generation constraints. The old models remain basic in a working Three.js
+port, and the attempted kitchen art pass did not replace them. The revised prompt
+requires one observed playable loop before content expansion; its effect still
+needs a controlled generation test. PR #118 remains a candidate, not a completed
+game-quality result.

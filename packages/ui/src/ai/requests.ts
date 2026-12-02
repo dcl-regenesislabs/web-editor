@@ -14,7 +14,8 @@
 // machinery to get wrong. And every failure is local: an unknown request type or
 // an entity name that doesn't resolve skips that one request and adds a notice
 // line — the rest of the batch still lands.
-import { state } from '@scene/state'
+import { isReservedEntity } from '@dcl-editor/contract'
+import { isUiEntity, state } from '@scene/state'
 import { entityName } from '@scene/custom-components'
 import { type PrefabPlacement, uiPlaceLibraryPrefab, uiPlacePrefab } from '../actions/prefabs'
 import { uiSyncSpawnSpotFromSnapshot } from '../actions/spawn-spot'
@@ -78,10 +79,20 @@ async function runPlace(
     out.problems.push(`there is no "${request.slug}" prefab, so nothing was placed`)
     return
   }
+  let parent: number | undefined
+  if (request.parent !== undefined && request.parent !== '0') {
+    const id = resolveEntityRef(state.snapshot, request.parent)
+    if (id === null || isReservedEntity(id) || isUiEntity(state.snapshot, id)) {
+      out.problems.push(`"${request.slug}" was not placed: no editable parent matches "${request.parent}"`)
+      return
+    }
+    parent = Number(id)
+  }
   const placement: PrefabPlacement = {
     position: request.position,
     scale: request.scale,
     name: request.name,
+    parent,
     problems: []
   }
   const rootId =

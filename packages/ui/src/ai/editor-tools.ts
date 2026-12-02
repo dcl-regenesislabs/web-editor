@@ -15,6 +15,7 @@ import { setLibraryBytes } from './library-bytes'
 import { browserSceneRequest } from './scene'
 import { materialFile } from '../three/materials'
 import { soundFile } from '../sounds'
+import { avatarAnimations, animationPath } from '../avatar-animations'
 import { leavePhone, playtest, stopPlay } from './playtest'
 import { uiLayout } from './ui-layout'
 import type { SceneSdk } from './ui-measure'
@@ -76,8 +77,10 @@ async function desktopBuild(signal: AbortSignal): Promise<unknown> {
 
 // The files asset_request reads, from disk for this call: prefab data and guides, and the model asked about.
 async function assetFiles(args: Record<string, unknown>): Promise<Map<string, Uint8Array>> {
+  const animation = avatarAnimations.find(entry => entry.ref === args.ref)
+  const animationFile = animation === undefined ? null : animationPath(animation)
   const wanted = (await dataLayerListFiles()).filter((path) =>
-    /^custom\/[^/]+\/(data\.json|ai\.md)$/.test(path) || path === args.path)
+    /^custom\/[^/]+\/(data\.json|ai\.md)$/.test(path) || path === args.path || path === animationFile)
   return new Map(await Promise.all(wanted.map(async (path) => [path, await dataLayerReadFileBytes(path)] as const)))
 }
 
@@ -102,7 +105,10 @@ export async function runEditorTool(name: EditorToolName, args: Record<string, u
   // scene.json (parcels, permissions, the thumbnail) is the web host's to edit; here it answers so
   if (name === 'scene_request') return JSON.stringify(await browserSceneRequest(sceneRequest(args.request), signal))
   const files = await assetFiles(args)
-  return JSON.stringify(await createAssetRequests({ files: () => files })(args, signal))
+  return JSON.stringify(await createAssetRequests({ files: () => files, write: async (path, bytes, expected, signal) => {
+    signal.throwIfAborted()
+    await disk.write(path, bytes, expected, signal)
+  } })(args, signal))
 }
 
 function library(bytes: Uint8Array | undefined): Uint8Array<ArrayBuffer> {

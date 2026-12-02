@@ -57,6 +57,27 @@ describe('editorToolContent', () => {
       { type: 'text', text: '{"ok":true}' }
     ])
   })
+
+  it.each(['mobile-runtime', 'desktop'])('delivers timed %s frames as images without embedding bytes in text', (platform) => {
+    const during = platform === 'mobile-runtime' ? 'duringTouch' : 'duringInput'
+    const view = { mimeType: 'image/jpeg', image: 'AAAA', width: 1024, height: 461 }
+    const content = editorToolContent('playtest', JSON.stringify({ platform, frames: [
+      { [during]: true, requestedAtMs: 100, receivedAtMs: 120, view },
+      { [during]: true, view: { ...view, image: 'B'.repeat(400001) } },
+      { [during]: false, view }
+    ] }))
+    expect(content.filter(item => item.type === 'image')).toHaveLength(2)
+    expect(content[0]).toEqual({ type: 'text', text: `${platform === 'mobile-runtime' ? 'Mobile' : 'Desktop'} frame captured during the ${platform === 'mobile-runtime' ? 'touch' : 'key'} hold.` })
+    const report = content.at(-1)
+    expect(report?.type).toBe('text')
+    if (report?.type !== 'text') throw new Error('Missing frame report')
+    expect(report.text).not.toContain('AAAA')
+    expect(report.text).not.toContain('BBBB')
+    expect(JSON.parse(report.text).frames).toMatchObject([
+      { [during]: true, imageIncluded: true, requestedAtMs: 100, receivedAtMs: 120 },
+      { imageIncluded: false }, { [during]: false, imageIncluded: true }
+    ])
+  })
 })
 
 describe('editorToolDeadlineMs', () => {

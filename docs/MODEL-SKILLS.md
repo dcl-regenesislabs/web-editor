@@ -45,13 +45,16 @@ The lighting reference distinguishes observed rendering from source-only finding
   when refining a model. Refuse implicit rescaling of primitives with attachments.
 - Treat the six-material budget as advice instead of automatically simplifying an
   accepted export; recommend reuse of model files for repeated props.
+- Refine a saved model script with revision-checked writes, preserving construction
+  outside the requested change; see [the comparison](MODEL-REFINEMENT.md).
 - Make art direction discoverable and separate detailed material guidance from
   the main modeling workflow.
 
-Broader local changes remain outside this PR: game-plan/completion tracking,
-avatar-animation discovery, desktop action capture, native mobile touch automation,
-HUD changes and browser-lifecycle fixes. They need focused follow-up review and
-their own evidence. Passing model tests does not establish polished whole games.
+The PR also includes game-plan/completion tracking, avatar-animation discovery,
+desktop action captures, actual mobile touch automation, HUD measurements and
+preview lifecycle fixes. The [game-generation report](GAME-GENERATION-QUALITY.md)
+records the diagnostic trials and remaining limits. Passing model or coverage
+tests does not establish polished whole games.
 
 ## Reproduce the fixes
 

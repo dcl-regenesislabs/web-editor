@@ -154,13 +154,16 @@ components; see the [service README](../packages/service/README.md).
   `buildModel` runs a three.js script the assistant writes and places the GLB it exports.
   The script runs in a worker inside a sandboxed frame with an origin of its own and a
   policy that allows no network; the page checks the reply (size caps, known material
-  names) and counts the model from the GLB against a per-model budget (8,000 triangles,
-  6 materials, 4 textures up to 512 px). It writes `models/<name>-<hash>.glb`, the script
+  names) and measures the exported GLB. The usual per-model budget (8,000 triangles,
+  6 materials, 4 custom textures) produces warnings. Browser safeguards reject more than
+  100,000 triangles, 16 materials, 16 custom textures or a 20 MB GLB; custom maps must
+  be power-of-two images through 1024 px. It writes `models/<name>-<hash>.glb`, the script
   to `models/src/` (kept out of the published scene) and the shared materials it
   uses to `models/materials/T_<Name>_D.jpg` (colour, 1024 px) and `T_<Name>_N.jpg` (relief,
-  512 px), Decentraland's naming, bundled with the editor; the worker never sees them. Each
-  costs the scene's texture limit once, and a build that would push the scene over it is
-  refused, as is any texture that is not a power of two. The build follows Decentraland's
+  512 px), plus `T_<Name>_RM.png` for packed roughness/metalness. These maps are
+  bundled with the editor; the worker never sees them. Shared maps count once against
+  the scene's texture recommendation. Exceeding it warns and calls for desktop/mobile
+  performance checks; it does not refuse placement. The build follows Decentraland's
   rules: double-sided parts become two front faces, vertex colours are removed, unnamed parts
   are named `<Model>_PartNN` and static parts sharing a material are merged. A rebuild keeps
   the previous file so undo still works; deleting a model also deletes material images
@@ -185,6 +188,18 @@ components; see the [service README](../packages/service/README.md).
   `check` also returns the scene's budget against the parcel limits and its deploy size.
 - `build`: compile the current browser project, run the bundle once and return compiler
   diagnostics plus scene/client/server errors. This does not simulate a full playthrough.
+- `build_models`: commission parallel model scripts from shared style and individual briefs.
+  Finished reports include labelled studio previews as images, delivered through the next
+  browser-tool response or a follow-up after the assistant stops. They share that response's
+  image-count and payload limits; omitted previews remain named for inspection with `view`.
+  The writer receives a text brief. The coordinator reviews the images and can revise saved
+  scripts; there is no automatic visual-quality score or extra writer call per asset. Studio
+  images show construction and materials; game captures still establish scale, motion and lighting.
+- `asset_request` also supports `search_animations` and `import_animation`. Search returns
+  paginated Creator Hub avatar clips; import accepts an exact catalog ref, downloads its
+  pinned bytes and writes a local `_emote.glb` without creating an entity. It refuses Play,
+  changed content, arbitrary URLs and overwriting a different local file. Build before
+  playback, declare the returned permission and inspect the pose in both target runtimes.
 - `view`: capture the viewport, optionally framing an entity or setting the camera pose.
   `target: 'mobile'` captures the open Godot mobile preview, including touch controls and scene UI,
   in the editor or a separate tab. Mobile capture uses the player's current camera. With no
@@ -193,8 +208,8 @@ components; see the [service README](../packages/service/README.md).
   The turn context and build result include the current mobile preview mode and readiness.
   After HUD/menu/layout changes, the assistant is instructed to capture an open preview automatically
   after a successful build, check readability, clipping and overlap with touch controls, and recheck fixes.
-  For automatic validation, a closed preview prompts an offer to check mobile. When the creator asks
-  to see mobile UI, `view({ target: 'mobile', openIfClosed: true })` opens the preview if needed and waits
+  For a new game, runtime review includes the mobile preview. Requested mobile inspection also uses
+  `view({ target: 'mobile', openIfClosed: true })`, which opens the preview if needed and waits
   up to 60 seconds for readiness. Failed captures are reported as incomplete. These are assistant instructions,
   not a deterministic visual test or a substitute for interaction testing.
   Asking how mobile controls or UI look also uses this capture, without requiring a build.
@@ -219,15 +234,49 @@ components; see the [service README](../packages/service/README.md).
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.
   There is no shell, package installation, deletion or publishing tool.
-- `playtest`: start or stop Play, read the player's position, HUD and runtime errors,
-  walk on the ground with the movement controller, press the E/F interaction keys,
-  or click a viewport position. It cannot jump or steer with movement keys: routes
-  that need a jump are left for the creator to try. Each movement or wait lasts at most five seconds. Stop restores the
-  authored scene; playtest actions do not grant progress or teleport the player.
-  A client reload can retain multiplayer server progress. Use the game's restart
-  control and verify its initial HUD before testing a fresh attempt.
-  The assistant plays only when the creator asks it to play or test something;
-  otherwise `build` and `check` are its verification and the creator plays.
+- `plan_game`: record the intended loop, controls, camera, style, feedback and functional model
+  targets. Declare starting states and outcomes for success, rejection, restart and full-game
+  completion. The first three checks and a desktop gameplay view unlock model expansion;
+  final review requires all four checks after the latest edits. This tracks evidence, not fun or art quality.
+  Named playtests return `lastCheck` with the recorded result, expected starting state and outcome,
+  and a reason when evidence is missing. Assertions must match those conditions in order with player
+  input between them. A failed named sequence with clean runtime logs invalidates that check while
+  retaining independent checks for the same build. Edits, rebuilds and runtime errors clear coverage.
+  A long check can span bounded `steps` calls with the same check name and platform while play continues.
+  `inProgress` reports retained starting-state and input evidence; `lastCheck.evidence` counts contributing
+  calls and steps. Status and views may intervene. Edits, builds, start/stop, failures, platform changes,
+  other named checks and unlabelled input discard partial evidence. Reasserting the declared baseline
+  starts fresh input evidence. Individual playtest limits remain unchanged.
+  Before a changed game finishes, the runner replays its latest desktop gameplay and actual mobile
+  captures together and requests an assembled-scene review of framing, action readability and art.
+  It requests fixes and comparison views, not a self-awarded quality score. Edits and builds discard
+  cached captures; studio views and phone-shaped desktop layout images cannot substitute for them.
+  This adds at most two visual-review continuations per turn. It establishes that the review was
+  requested with current images, not that the resulting game is visually acceptable.
+- `playtest`: start or stop Play, read the player's position, camera, HUD and runtime errors,
+  walk with the movement controller, hold W/A/S/D, Space, Shift, E/F or 1–4 keys, or click
+  a viewport position. Input holds and simple waits last at most five seconds. Steps can
+  chain up to 20 actions within three minutes, including state/HUD assertions.
+  Stop restores the authored scene; actions do not grant progress or teleport the player.
+  A client reload can retain multiplayer server progress. Use the game's restart control
+  and verify its initial HUD before testing a fresh attempt. New-game generation includes
+  playtests before expansion and final review. A playtest image always captures its editor
+  viewport, even with a mobile preview open. `platform: 'mobile'` shapes that desktop
+  viewport like a phone; use `view` with `target: 'mobile'` for the actual mobile runtime.
+  Desktop playtests hold normal viewport activity for their duration, including failed or canceled
+  sequences, then restore the current preview policy. Actual mobile touch does not take that hold.
+  Standalone `action: 'input'` with `view: true` attempts three staggered captures during a hold of
+  at least 500 ms, plus a frame after release. `inputInterval` and each frame's `duringInput` distinguish
+  completed captures inside the key hold from later observations. Short holds return only the released
+  frame. Capture errors are reported without replaying input; cancellation releases keys and cancels
+  pending observations. A steps call's `view` remains the final gameplay image.
+  `action: 'touch'` sends one or two `touches` to the actual mobile canvas, with x/y
+  fractions, an optional `moveTo` point and a hold through `durationMs` (up to 5000).
+  Open and inspect the preview first. This action is separate from desktop steps and
+  state assertions. With `view: true`, longer holds attempt three staggered captures during the hold and
+  one after release; the result records capture intervals and whether each was inside
+  the touch interval. Inspect the visible response. Cancellation and preview lifecycle
+  changes request release. Browser touch testing does not establish physical-phone behavior.
 - `read_skill`: server-side, read-only SDK guidance from the bundled library, with
   at most 16,000 characters per page or 20 search matches. This never requests a
   browser file and cannot read credentials or private project storage.
