@@ -249,7 +249,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const playtestAction = {
         platform: Type.Optional(Type.Union([Type.Literal('desktop'), Type.Literal('mobile')])),
         keys: Type.Optional(Type.Array(Type.String(), { maxItems: 2 })),
-        durationMs: Type.Optional(Type.Number({ minimum: 0, maximum: 5000 })),
+        durationMs: Type.Optional(Type.Number({ minimum: 0 })),
         waitFor: Type.Optional(Type.String()),
         to: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
         entity: Type.Optional(Type.String()),
