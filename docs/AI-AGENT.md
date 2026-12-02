@@ -7,7 +7,7 @@
 The editor exposes a clean, typed automation surface: an AI agent (Claude Code,
 the Anthropic API, or any script) can inspect and edit a scene by talking to the
 same seams the UI uses — no private hooks. This doc covers (1) that surface and
-how to drive it safely, and (2) the CDP end-to-end harness that already does this
+how to drive it safely, and (2) the scripts that already drive the running editor
 for testing.
 
 > The editor was deliberately built as *a privileged scene + a thin transport*,
@@ -97,102 +97,44 @@ infrastructure. (An in-product assistant panel is a roadmap item — see
 
 ---
 
-## Part 2 — The CDP end-to-end harness
+## Part 2 — Driving the running editor
 
-`packages/desktop/validate/validate.mjs` is a Chrome-DevTools-Protocol harness
-that launches the real Electron app and drives it like a user. It's both the
-regression test and a worked example of agent-style control.
+The [`verify`](../.claude/skills/verify/SKILL.md) skill is the runbook: start
+the stack with `npm run dev`, open the editor headed on a hardware GPU (the
+engine is WebGPU; a software adapter proves nothing), and drive it over CDP —
+the editor's panels by role and label, the explorer's own canvas screens by
+screenshot and position.
 
-### Run it
+Two scripts do it without clicking through:
 
-```bash
-npm run validate:e2e                       # build + full run, from the repo root
-# or, for a subset / specific scene:
-cd packages/desktop
-node validate/validate.mjs --steps=boot,picker,engine,scene
-BEVY_EDITOR_PROJECT=/path/to/scene node validate/validate.mjs
-```
-
-### What it checks (the steps)
-
-`boot` → `picker` → `engine` → `scene` → `select` → `move` → `worldclick` →
-`shortcut` → `tools` → `camera` → `selectbus` → `tooltip` → `assets` → `logs` → `home`:
-
-| Step | Asserts | Driven by |
-|---|---|---|
-| `boot` | app process up + CDP reachable | CDP |
-| `picker` | the React picker renders and is interactive | shadow-DOM hit-test |
-| `engine` | the engine iframe answers console-RPC | `__euiCmd('/help')` |
-| `scene` | the editor scene reaches "ready" | `__eui.status` |
-| `select` | clicking the hierarchy selects an entity | shadow-DOM click |
-| `move` | the avatar moves and reports its position | `/move_player_to` + `/player_position` (deterministic) |
-| `worldclick` | clicking a model in the viewport selects it | viewport tap → scene-side `Raycast` pick |
-| `shortcut` | a viewport-focused keystroke still drives a shortcut | CDP key → engine iframe → host forward |
-| `tools` | W/E/R from the viewport switch the active tool | forwarded keys → `__eui.activeAction` |
-| `camera` | the `` ` `` shortcut toggles the fly camera | forwarded key → `__eui.camMode` |
-| `selectbus` | the page↔scene bus round-trips a selection | `BroadcastChannel` set-selection → `__eui.selected` |
-| `tooltip` | hovering a `data-tip` control shows the custom tooltip | CDP hover → `.eui-tip` overlay |
-| `assets` | the catalog loads (validates the `/opendcl` proxy end-to-end) | shadow-DOM + `__eui.assetCatalog` |
-| `logs` | the logs drawer toggles and has content | shadow-DOM |
-| `home` | the back-to-picker control works | shadow-DOM |
-
-Exit code 0 = all requested steps passed. Screenshots/console artifacts land in
-`packages/desktop/validate/artifacts/`.
+- **`scripts/capture/capture.mjs`** runs a scenario file (place prefabs, set
+  params, Play, a guest window, aim, click, screenshots) through the
+  assistant's own tools, which `packages/web/src/shell/automation.ts` puts on
+  `window.__dclEditorAutomation` when the page URL has `editorAutomation`. The
+  step reference is in the verify skill.
+- **`packages/web/validate/smoke.mjs`** (`npm run validate -w @dcl-editor/web`)
+  loads the built editor into headless Chromium against a fake host, no engine,
+  and walks the hosted path (scene list, new scene, zip, publish).
 
 **Prefer deterministic driving over synthetic input.** Real clicks/keys are
-timing-flaky; reach for the engine's own commands and the editor bus first
-(that's why `move` uses `/move_player_to` instead of holding W). Synthetic input
-is only for the paths that *must* be exercised that way (e.g. `shortcut`/`tools`
-verify that a key landing on the engine iframe still reaches the host).
-
-### Requirements & caveats
-
-- **A real GPU** — the engine is WebGPU; it can't run headless.
-- **A test scene** via `BEVY_EDITOR_PROJECT` (any folder with a `scene.json`).
-- **macOS/Linux** — it uses a few POSIX conveniences (`caffeinate` keeps the
-  display awake on macOS so the frame clock doesn't suspend; guarded to darwin).
-- **Timing-sensitive** — treat green as strong evidence, red as "investigate".
-  The hard gate is `npm run validate` (typecheck + unit tests + build).
-
-### The driver (build feature tests on this)
-
-The harness has a small **DRIVER** layer (top of `validate.mjs`) of reusable
-primitives, so a new feature test is a few lines, not CDP boilerplate. Build on
-these rather than hand-rolling `Runtime.evaluate`:
-
-| Primitive | What it does |
-|---|---|
-| `cmd(name, ...args)` | call ANY engine console command → reply string (e.g. `cmd('scene_tree')`) |
-| `bus(msg)` | send a `PageToScene` editor bus message (tool/selection/camera/focus) by posting to the `dcl-editor-bus` `BroadcastChannel` |
-| `getState(expr)` | read editor state; `s` is `window.__eui` (e.g. `getState('s.camMode')`) |
-| `waitState(expr, ms)` | wait until a state expression is truthy |
-| `movePlayerTo(x,y,z,[dur])` / `walkPlayerTo(...)` | drive the avatar deterministically |
-| `playerPos()` | avatar position `[x,y,z]` (DCL coords) |
-| `crdtSnapshot()` | the inspected scene's live CRDT (note: **stale while the scene is frozen** — verify editor writes via `__eui.snapshot` or unfreeze first) |
-| `focusViewport()` | focus the engine canvas so dispatched keys/mouse target it |
-| `pressKey(key, code, vk, mods?)` | dispatch a key (forwarded engine→host if the viewport is focused) |
-| `expect(cond, msg)` | fail the step with a message |
-| `sceneReady()` | gate a step on the editor having reached ready |
+timing-flaky; reach for the engine's own commands and the editor bus first.
+Synthetic input is only for the paths that *must* be exercised that way (e.g.
+that a key landing on the engine iframe still reaches the host). Treat a green
+run as strong evidence and a red one as "investigate"; the hard gate is
+`npm run validate`.
 
 ### The command catalog (what you can drive)
 
 Anything `window.__euiCmd(name, args)` reaches — i.e. every engine console
 command. The useful ones for tests:
 
-- **Avatar (agent commands, bevy-explorer `agent_commands.rs`):** `move_player_to x y z [dur]`, `walk_player_to x y z [timeout]`, `player_position`, `teleport x y` (parcel), `emote urn`.
+- **Avatar (agent commands, bevy-explorer `agent_commands.rs`):** `walk_player_to x y z [timeout]`, `player_position`, `teleport x y` (parcel), `emote urn`. (`move_player_to` is not in the published engine.)
 - **Inspect:** `crdt_snapshot`, `scene_tree`, `scene_entities`, `entity_components <id>`, `scene_stats`, `scene_logs <n>`, `component_names`, `component_schema <Name>`.
 - **Edit (super-user writes):** `set_component <id> <Name> <json>`, `delete_component <id> <Name>`, `new_entity <componentId> <base64> [count]`, `delete_entity <id> [-r]`, `save_composite <base64>`.
 - **Scene control:** `freeze_scene`, `unfreeze_scene`, `tick_scene <n>`, `set_scene <hash>`, `reload [hash]`, `highlight <ids…>`.
 
-The editor bus (`bus(msg)`) drives: `set-tool`, `set-selection`, `set-camera`,
+The editor bus (`sendToScene(msg)`) drives: `set-tool`, `set-selection`, `set-camera`,
 `focus`, `set-flags`, `refresh` (see `packages/contract/src/bus-protocol.ts`).
-
-### Adding a feature test
-
-1. Add the step name to the default `STEPS` array.
-2. Add a guarded block: `if (STEPS.includes('myfeature') && sceneReady()) { try { … record('myfeature', ok, detail) } catch (e) { record('myfeature', false, e.message) } }`.
-3. **Drive it deterministically** (a `cmd`/`bus`, not a click) and **assert on ground truth** (`getState(...)`, `crdtSnapshot()`, a command reply). Use `waitFor`/`waitState` for anything async.
-4. Keep it **non-destructive** (revert writes) and **independent** (don't rely on a prior step's leftover state).
 
 Gotchas worth knowing: `select` (`Q`) is a *toggle*; `crdt_snapshot` is stale
 while frozen (the editor mirrors writes page-side over the bus); tool letters are

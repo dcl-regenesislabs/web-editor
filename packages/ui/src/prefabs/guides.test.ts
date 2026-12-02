@@ -1,4 +1,4 @@
-// Guards the per-prefab AI guides (packages/desktop/prefabs/<slug>/ai.md) and the
+// Guards the per-prefab AI guides (packages/kit/prefabs/<slug>/ai.md) and the
 // boundary between them and the assistant's core prompt. Two failure modes this
 // suite exists for: a guide that drifts from the params/API it documents (the
 // creator's copy is the one the assistant reads, and nothing else checks it), and
@@ -243,7 +243,7 @@ describe('per-prefab AI guides', () => {
     // prefab's own script — the prefab used to carry that module, and now reaches
     // the one shared copy through `~runtime/`. Either way it is code this prefab
     // ships, so both count as "its own".
-    const MASTERS = new URL('../../../desktop/runtime-modules/', import.meta.url)
+    const MASTERS = new URL('../../../kit/runtime-modules/', import.meta.url)
     for (const folder of guidedFolders) {
       const scripts = new URL(`${folder}/scripts/`, PREFABS_ROOT)
       const sources = [

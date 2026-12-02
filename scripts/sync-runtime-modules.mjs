@@ -5,9 +5,9 @@
 // src/scripts/runtime/ when the prefab is placed. This module is the node-side
 // resolver for that alias — the closure walk, and `plan()` over the real repo.
 //
-// It has no CLI. Its callers are sync-runtime-modules.test.mjs (which asserts
+// It has no CLI. Its caller is sync-runtime-modules.test.mjs, which asserts
 // which prefabs use the runtime, and fails when a specifier names a master that
-// does not exist) and the two probes under packages/desktop/validate/.
+// does not exist.
 import fs from 'node:fs'
 import path from 'node:path'
 import posix from 'node:path/posix'
@@ -122,7 +122,7 @@ export function transitiveModules(entries, read) {
     if (seen.has(rel)) continue
     const text = read(rel)
     if (text === null || text === undefined) {
-      throw new Error(`no master for runtime module '${rel}' in packages/desktop/runtime-modules/`)
+      throw new Error(`no master for runtime module '${rel}' in packages/kit/runtime-modules/`)
     }
     seen.add(rel)
     for (const spec of importSpecifiers(text)) {
@@ -136,8 +136,8 @@ export function transitiveModules(entries, read) {
 // --- fs driver ---
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const mastersDir = path.join(root, 'packages/desktop/runtime-modules')
-const prefabsDir = path.join(root, 'packages/desktop/prefabs')
+const mastersDir = path.join(root, 'packages/kit/runtime-modules')
+const prefabsDir = path.join(root, 'packages/kit/prefabs')
 
 function listFiles(dir, base = dir, out = []) {
   if (!fs.existsSync(dir)) return out

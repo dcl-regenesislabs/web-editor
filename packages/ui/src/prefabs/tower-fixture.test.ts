@@ -12,10 +12,10 @@ import { exportShape } from './codegen'
 // to that helper, silently, with the scene still building and nothing in the
 // console. That is why every shared function in that scene lives under pure/.
 //
-// The scene lives in packages/desktop/validate/fixtures/tower-of-madness/ and
-// its behaviour is tested there (packages/desktop/src/tower-of-madness.test.ts);
+// The scene lives in packages/kit/fixtures/tower-of-madness/ and
+// its behaviour is tested there (packages/kit/src/tower-of-madness.test.ts);
 // this reader is the editor's, so the shape check belongs on this side.
-const SCRIPTS = fileURLToPath(new URL('../../../desktop/validate/fixtures/tower-of-madness/scripts/', import.meta.url))
+const SCRIPTS = fileURLToPath(new URL('../../../kit/fixtures/tower-of-madness/scripts/', import.meta.url))
 const ATTACHED = ['tower-builder.ts', 'madness-race.ts', 'round-results.ts', 'clock-board.ts', 'tower-probe.ts']
 
 describe("Tower of Madness — the scene's attached scripts", () => {

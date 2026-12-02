@@ -2,13 +2,11 @@
 //
 // This is the check an agent (or CI, or a developer) runs after ANY change to
 // confirm nothing is broken: it lints, type-checks every package, runs the unit
-// suites and builds every bundle. Fast, hermetic, no engine/Electron needed.
-// For the slower end-to-end runtime check, see `npm run validate:e2e`.
+// suites and builds every bundle. Fast, hermetic, no engine needed.
 //
 // The steps run CONCURRENTLY. None of them reads another's output: the three
-// bundles land in separate dist dirs, and nothing consumes the scene bundle
-// until `stage-resources.mjs` copies it at packaging time. Their output is
-// buffered and replayed per step so concurrent writers can't interleave.
+// bundles land in separate dist dirs. Their output is buffered and replayed per
+// step so concurrent writers can't interleave.
 //
 // Usage: `npm run validate` (from the monorepo root). Exits non-zero if any step
 // fails, printing a compact per-step PASS/FAIL summary.
@@ -40,7 +38,7 @@ const steps = [
   { name: 'unit tests (vitest)', args: ['test'] },
   { name: 'build (scene)', args: ['run', 'build:scene'] },
   { name: 'build (ui)', args: ['run', 'build:ui'] },
-  { name: 'build (desktop main)', args: ['run', 'build:main', '-w', '@dcl-editor/desktop'] }
+  { name: 'build (web)', args: ['run', 'build', '-w', '@dcl-editor/web'] }
 ]
 
 function run(step) {

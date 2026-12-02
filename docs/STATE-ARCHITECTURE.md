@@ -158,7 +158,7 @@ stripped-down V8 sandbox (`dcl_deno`) with **no browser globals** (no `window`,
   init** with `Cannot read properties of undefined (reading 'bind')` — the utils
   barrel assumes a browser (its `devtools` reaches for `window`, and its typings
   reference the DOM `Window`). The scene never reaches `scene-ready`, so the editor
-  hangs at boot. (Confirmed: plain `proxy()` → e2e 10/10; add `proxySet`/`proxyMap`
+  hangs at boot. (Confirmed: plain `proxy()` → the editor boots; add `proxySet`/`proxyMap`
   → boot timeout.)
 
 We only needed `proxy` + `subscribe` + selectors anyway (the codebase reads state
@@ -190,4 +190,4 @@ scene by accident. See `reactive.ts` / `store.ts` for the full source.
 - [ ] Don't add `bump()` or a polling tick. Writes notify themselves. (Module-private
       state read through a selector may call `notify()` at the write — see above.)
 - [ ] Don't import anything browser-only into `reactive.ts`/`state.ts` (it ships in the scene).
-- [ ] `npm run validate` green, and `npm run validate:e2e` 10/10 if behavior changed.
+- [ ] `npm run validate` green, and the change checked in the running editor (the `verify` skill) if behavior changed.

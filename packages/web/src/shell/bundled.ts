@@ -2,8 +2,8 @@
 // templates, read at build time) and the SDK runtime's type declarations.
 import type { SceneTemplate } from '@dcl-editor/contract'
 
-const TEMPLATES_ROOT = '../../../desktop/templates/'
-const TEMPLATE_SOURCES = import.meta.glob<string>('../../../desktop/templates/**/*', {
+const TEMPLATES_ROOT = '../../../kit/templates/'
+const TEMPLATE_SOURCES = import.meta.glob<string>('../../../kit/templates/**/*', {
   eager: true,
   query: '?raw',
   import: 'default'

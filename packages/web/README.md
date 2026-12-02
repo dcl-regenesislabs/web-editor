@@ -1,8 +1,7 @@
 # @dcl-editor/web
 
-The editor for a page that already runs the engine (bevy-web). The desktop app puts the
-editor UI in the outer document and the engine in an iframe; here the engine's page is
-the outer document and loads the editor as one ES module.
+The editor for a page that already runs the engine (bevy-web): the engine's page is the
+outer document and loads the editor as one ES module.
 
 ```bash
 npm run build -w @dcl-editor/web      # writes dist/ (gitignored); also builds @dcl-editor/scene-compiler
@@ -28,12 +27,12 @@ node packages/web/validate/fake-worlds-server.mjs --port 8799 --world my.dcl.eth
 | `editor.js` | The editor UI (ESM, React 18 inside). Every URL it uses is relative to itself. |
 | `editor.css` | The UI font's `@font-face` rules, with the font files inlined. `editor.js` links it itself, with its hash. |
 | `scene-compiler/` | `index.js`, `worker.js`, `esbuild.wasm`, `sdk-snapshot.json` from `@dcl-editor/scene-compiler`. |
-| `prefabs/` | The desktop app's built-in prefabs (`packages/desktop/prefabs/`) and `catalog.json`: each folder's `data.json` and every file's sha384. `editor.js` holds the catalog's hash, the catalog every file's. |
+| `prefabs/` | The built-in prefabs (`packages/kit/prefabs/`) and `catalog.json`: each folder's `data.json` and every file's sha384. `editor.js` holds the catalog's hash, the catalog every file's. |
 | `scene/` | The editor scene's static export. Not written by this build, and kept across builds. |
 
 Serve the directory as it is; the host page decides where (`editorBase`).
 
-To run it hosted in the explorer's HUD (dcl-one) with a local project service: `npm run dev:web` from the
+To run it hosted in the explorer's HUD (dcl-one) with a local project service: `npm run dev` from the
 repository root (see CONTRIBUTING.md). It exports the editor scene once (its `about` names no
 host, so the same export works on any port), builds this package, and starts the service and
 the explorer's `react-web` dev server with `WEB_EDITOR_DIR` set. The end-to-end checks in the
@@ -62,8 +61,7 @@ window.__dclEditor = {
   shell scales it; it does not scale itself.
 - **Opening a scene** calls `api.close()`, then mounts the docked editor into `host.container`
   (a shadow root; the root is `pointer-events: none`, panels opt in, so a click between panels
-  reaches the canvas below). It is the desktop editor; hosted it differs only where the browser
-  or the host decides: no sign-in, Alt for the tool keys, no mute (the HUD owns the volume), the
+  reaches the canvas below). Where the browser or the host decides, it differs: no sign-in, Alt for the tool keys, no mute (the HUD owns the volume), the
   HUD draws the reticle, the sync chip, and no entry point for what has no backend here.
 - **Back to scenes** in the editor sets the mode to `'off'` and calls `host.openCreatePage()`
   (v1.1; a host without it gets `exit()`). **Back to Decentraland**, in the editor's menu, is
@@ -99,8 +97,7 @@ What the editor asks of the host:
 ## The shell
 
 `src/shell/index.ts` exports `createWebShell` (`src/seam.ts` has the types and the rules).
-Its `shell` is the editor's backend, the same `EditorShell` the desktop app provides over IPC,
-and its `dataLayer` is the open project's files.
+Its `shell` is the editor's backend, the `EditorShell` of `@dcl-editor/contract`, and its `dataLayer` is the open project's files.
 
 - **Projects** (`src/store/`) live in the Origin Private File System: `dcl-editor/projects/<id>/`
   and an index, `dcl-editor/index.json`. `node_modules/`, `bin/`, `.git/` and `.env*` files are
@@ -108,10 +105,10 @@ and its `dataLayer` is the open project's files.
   Ids are the name's slug plus a random four-character tail, so two devices never make the
   same id. Delete marks the project in the index and offers Undo; the Create page lists it
   under Trash with the days it has left and Restore, and it is removed for good 30 days later.
-- **New scene** copies a starter shipped in the bundle (the desktop app's `templates/`).
+- **New scene** copies a starter shipped in the bundle (`packages/kit/templates/`).
 - **Prefab library** (`src/shell/prefab-library.ts`, `builtin-prefabs.ts`): the built-ins from
   `prefabs/`, each file fetched against its hash. Placing one copies it into the open project's
-  `custom/<slug>/` as the desktop app does: one copy per prefab id, `~runtime/` imports resolved,
+  `custom/<slug>/`: one copy per prefab id, `~runtime/` imports resolved,
   and an update that keeps the creator's own files. Built-ins are read-only. Signed in on a host
   with a project service, **My library** (`src/shell/user-prefabs.ts`) is the wallet's own, kept
   by the service (`/prefabs`) under the same signed fetch and quota as its projects; a guest is
@@ -133,8 +130,7 @@ and its `dataLayer` is the open project's files.
   the error banner and Play's wait for a rebuild. The `onStackLog` lines are only displayed.
 - **The in-tab server copy** of an authoritative scene (`src/shell/server-logs.ts`): while a
   project is open the shell polls `scene_logs 200 --server` through `host.engineConsole` and
-  relays each new line once on `onStackLog`, so the Game tab shows its `[server]` lines as it does
-  desktop's Multiplayer Server output; an engine without a server copy rejects the command and
+  relays each new line once on `onStackLog`, so the Game tab shows its `[server]` lines; an engine without a server copy rejects the command and
   nothing is relayed. The logs drawer's Storage tab reads and writes the scene data the copy keeps
   at the preview realm's own storage routes (`<realm>/values`, `<realm>/players/<address>/values`,
   the shape `sdk-commands start` serves), through the host's `previewStorageFetch(path, init)`:

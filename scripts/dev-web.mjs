@@ -1,9 +1,9 @@
 // The web editor hosted in the explorer's HUD (dcl-one's rendering/bevy-explorer/source), with a
 // local project service, in one command:
 //
-//   npm run dev:web                                  # dcl-one next to this checkout
-//   npm run dev:web -- --bevy ../dcl-one --world gate.eth
-//   npm run dev:web -- --slot 1                      # a second stack beside the first: every port +100
+//   npm run dev                                      # dcl-one next to this checkout
+//   npm run dev -- --bevy ../dcl-one --world gate.eth
+//   npm run dev -- --slot 1                      # a second stack beside the first: every port +100
 //
 // It builds the editor scene's export and packages/web once, starts the project service on
 // :8787 (its data under .data/service), optionally a stand-in Worlds server on :8799 that lets

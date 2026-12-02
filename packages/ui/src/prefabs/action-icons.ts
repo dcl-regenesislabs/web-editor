@@ -3,7 +3,7 @@
 // A texture has to be a file in the scene, so these travel the way the runtime modules do, but only into
 // a project whose runtime holds actionIcons.tsx: a scene that never names an icon ships none. Written only
 // where no file stands, so a creator who redraws one keeps theirs. Sources and the script that renders
-// them: packages/desktop/runtime-assets/action-icons/, scripts/build-action-icons.mjs.
+// them: packages/kit/runtime-assets/action-icons/, scripts/build-action-icons.mjs.
 import { dataLayerSaveFileBytes } from '../engine/datalayer'
 import { ACTION_ICON_PNGS } from './action-icon-data'
 

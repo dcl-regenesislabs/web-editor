@@ -107,7 +107,7 @@ let registryUp = true
 
 // the starter, asking npm for a package and using it
 function packedSceneFiles() {
-  const template = path.resolve(dist, '../../desktop/templates/starter')
+  const template = path.resolve(dist, '../../kit/templates/starter')
   const files = []
   const walk = (dir, prefix) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

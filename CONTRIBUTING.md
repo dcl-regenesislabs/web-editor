@@ -3,59 +3,57 @@
 Read [`ARCHITECTURE.md`](./ARCHITECTURE.md) first — it explains the four layers
 and the rules. This file is the practical how-to.
 
-## Layout (engine is a prebuilt npm dependency)
+## Layout (engine is a prebuilt npm package)
 
 ```
 …/Decentraland/
-  └─ dcl-editor/       this monorepo
-       packages/{contract,scene,ui,desktop}
-       node_modules/@dcl-regenesislabs/bevy-explorer-web   ← stock upstream engine (prebuilt wasm)
-
-  (../dcl-one/         optional: the explorer (rendering/bevy-explorer/source), for dev:web and engine devs — see BEVY_WEB_DIR)
+  ├─ dcl-editor/       this monorepo
+  │    packages/{contract,scene,ui,kit,scene-compiler,web,service,mobile-preview}
+  └─ dcl-one/          the explorer (rendering/bevy-explorer/source) that hosts the editor, for `npm run dev`
 ```
 
 The engine is **stock, unmodified upstream `bevy-explorer`** — we do **not** fork
-or patch it. It arrives as the `@dcl-regenesislabs/bevy-explorer-web` npm package
-(the tarball includes the wasm), so `npm install` gives a runnable engine.
+or patch it. It is published as the `@dcl-regenesislabs/bevy-explorer-web` npm
+package (the tarball includes the wasm); for local development you copy that build
+into the `dcl-one` checkout ([`docs/WEB-EDITOR.md`](./docs/WEB-EDITOR.md)).
 
 ### Packages
 
 | Package | Name | What it is | Built by |
 |---|---|---|---|
-| `packages/contract` | `@dcl-editor/contract` | Shared cross-process types: the bus protocol + the Electron IPC shell. Zero runtime deps. **Source of truth for both seams.** | tsc (types only) |
+| `packages/contract` | `@dcl-editor/contract` | Shared cross-process types: the bus protocol + the `EditorShell` backend interface. Zero runtime deps. **Source of truth for both seams.** | tsc (types only) |
 | `packages/scene` | `@dcl-editor/scene` | The super-user SDK7 scene — the editor's in-engine agent (gizmos, markers, overlays, CRDT bridge). | `sdk-commands` → `bin/index.js` |
-| `packages/ui` | `@dcl-editor/ui` | React host-page UI (panels + orchestration). Bundles itself **and** the scene's logic modules. One entry (`main-embed.tsx`) serves both the Electron host and the no-Electron direct-attach route. | Vite → `packages/ui/dist/` (`editor-app.html` + hashed `assets/*`) |
-| `packages/desktop` | `@dcl-editor/desktop` | Electron shell: project picker, scene dev-servers, serves the UI dir + engine dir same-origin, hosts the UI with the engine in an iframe. | esbuild → `dist/main.cjs` |
+| `packages/ui` | `@dcl-editor/ui` | React host-page UI (panels + orchestration). Bundles itself **and** the scene's logic modules. Its own entry (`main-embed.tsx`) is the direct-attach route; the shipped bundle is `packages/web`'s. | Vite → `packages/ui/dist/` (`editor-app.html` + hashed `assets/*`) |
+| `packages/kit` | `@dcl-editor/kit` | What the editor puts into a creator's scene: built-in prefabs, runtime modules, action icons, new-scene templates. | not built (read by the ui, web and scene-compiler builds) |
+| `packages/web` | `@dcl-editor/web` | The editor as one ES module for the explorer's Create page, plus the in-page shell (projects, in-browser build, preview). See its README. | Vite → `packages/web/dist/editor.js` |
 
 ## Build & run
 
 ```bash
 # From the monorepo root — no engine compile needed:
-npm install        # also installs the prebuilt engine (@dcl-regenesislabs/bevy-explorer-web)
-npm run build      # scene → ui (packages/ui/dist) → desktop; served same-origin with the engine
-npm start          # build + launch the desktop app
+npm install
+npm run build      # scene → ui → web (packages/web/dist)
+npm run dev        # the editor hosted in the explorer, with a local project service (below)
 
 # Inner loops:
-npm run dev        # HMR: edit a panel/style -> hot-swaps in place (see docs/DECISIONS.md)
-npm run build:ui   # one-off rebuild of just the UI bundles (reload the editor after)
+npm run build -w @dcl-editor/web   # rebuild the shipped editor bundle (reload the page after)
+npm run build:ui   # one-off rebuild of just the UI bundles
 npm run build:scene # one-off rebuild of just the editor scene (sdk-commands build)
 ```
 
 There is **no engine build step** for editor work: the prebuilt npm package serves
 both normal play and the editor, and all editor behaviour lives in the scene layer.
-Engine resolution order: `BEVY_WEB_DIR` env → installed npm package →
-`../dcl-one/rendering/bevy-explorer/source/deploy/web` sibling fallback. Bump the engine by changing the
-package version in the root `package.json`.
 
 ### The web editor, with the project service
 
 The web target (`packages/web`) runs inside the explorer's HUD, so it needs a dcl-one
-checkout with an engine build (`just wasm` there). One command builds the editor, starts the
+checkout with an engine build (the published one copied in, or `just wasm` there). One command builds the editor, starts the
 project service and the HUD's dev server, and stops them all on Ctrl+C:
 
 ```bash
-npm run dev:web                                    # dcl-one next to this checkout
-npm run dev:web -- --bevy <dcl-one> --world gate.eth   # also a stand-in Worlds server to publish to
+npm run dev                                    # dcl-one next to this checkout
+npm run dev -- --bevy <dcl-one> --world gate.eth   # also a stand-in Worlds server to publish to
+npm run dev -- --slot 1                        # a second stack beside the first: every port +100
 ```
 
 Open the printed url (`http://localhost:5173/?editor`) and sign in to sync projects to the local
@@ -65,30 +63,25 @@ The assistant stays hidden until the service has a model session: put
 `ANTHROPIC_OAUTH_SETUP_TOKEN=<token from claude setup-token>` in `packages/service/.env`
 (git-ignored), or sign in once with
 `node packages/service/scripts/assistant-login.ts --provider claude --auth .data/assistant/.auth.json`,
-then add `--ai-auth .data/assistant/.auth.json` to `npm run dev:web`.
+then add `--ai-auth .data/assistant/.auth.json` to `npm run dev`.
 `node packages/service/scripts/session.ts --url http://localhost:8787 --origin http://localhost:5173`
 checks the service on its own.
 
 > **Engine devs only:** if you're building bevy-explorer itself, you need the Rust
-> toolchain + `wasm-pack`, then point the editor at your local build with
-> `BEVY_WEB_DIR=/path/to/dcl-one/rendering/bevy-explorer/source/deploy/web`. This is not part of editor
-> development.
+> toolchain + `wasm-pack`; build it in the `dcl-one` checkout and `npm run dev`
+> picks it up. This is not part of editor development.
 
 ## Test / validate
 
-Two tiers (full guide in [`docs/TESTING.md`](./docs/TESTING.md)):
+Full guide in [`docs/TESTING.md`](./docs/TESTING.md):
 ```bash
-npm run validate          # the gate: typecheck + unit tests (vitest) + build. Fast, hermetic.
+npm run validate          # the gate: lint + typecheck + unit tests (vitest) + build. Fast, hermetic.
 npm run typecheck         # just the type-check, every package (no build)
-npm test                  # just the unit tests (pure scene logic)
-npm run validate:e2e      # CDP-driven end-to-end harness (macOS/Linux, needs a GPU + test scene)
+npm test                  # just the unit tests
+npm run validate -w @dcl-editor/web   # build + headless Chromium smoke of the hosted page, no engine
 ```
-The e2e harness can run a subset of steps or target a specific scene:
-```bash
-cd packages/desktop
-node validate/validate.mjs --steps=boot,picker,engine,scene
-BEVY_EDITOR_PROJECT=/path/to/scene node validate/validate.mjs
-```
+To see a change in the running editor and its 3D view, follow the
+[`verify`](./.claude/skills/verify/SKILL.md) skill (hardware GPU, headed Chrome).
 You never need to compile the engine for editor work — it's a prebuilt npm
 dependency. (Engine devs verifying a local engine build do so in their own
 `bevy-explorer` checkout; that's outside this repo.)
@@ -145,48 +138,11 @@ automatically. Otherwise:
    `send()` and handle it in `packages/ui/src/boot.ts` `handleSceneMessage` (scene→page).
 3. Send it with `sendToScene({ type: … })` from the host UI.
 
-### A new desktop (Electron) capability
-1. Add an `ipcMain.handle('my-thing', …)` in `packages/desktop/src/main.ts`.
-2. Expose it on `window.editorShell` in `src/preload.ts`.
-3. Declare it on the `EditorShell` interface in
-   `packages/contract/src/shell.ts` (the single source of truth) and call it from
-   the renderer. (Keep the preload implementation and that interface in sync —
-   together they are the IPC contract.)
-
-## App size (gated against main's last build)
-
-Download size is part of the creator experience: the images are already ~205 MB
-(mac arm64 `.dmg`, 526 MB installed) and ~165 MB (win x64 `.exe`, 581 MB installed),
-so a careless dependency can quietly push them past what people will wait for.
-The `app size` CI job measures the images a PR builds and compares them against
-the size artifacts of the latest successful `main` build — nothing is committed,
-so there are no numbers to keep fresh. `app-size.json` at the repo root holds
-only the knobs:
-
-- `budgets` — absolute per-image ceilings (~10–15% headroom over today's size)
-- `maxGrowthMb` — the biggest installer/installed growth vs `main` a PR can
-  merge without touching the file
-
-The job **fails** when an image exceeds its budget or grows more than
-`maxGrowthMb`. Raising either is allowed — but it has to be a deliberate line
-in the diff. If `main` has no size artifacts to compare against (first run, or
-retention expired), the growth gate is skipped with a warning and budgets still
-apply.
-
-It also comments a sticky table on the PR with the delta versus `main` and a
-per-component breakdown (`engine-web`, `node`, `ui`, `editor-scene`,
-`templates`, `app.asar`, and `runtime` = Electron + helpers), so a jump points
-straight at what caused it.
-
-Two scripts (run after `npm run dist`):
-
-| Command | What it does |
-|---|---|
-| `npm run size` | Measure the packaged image in `packages/desktop/release/` (installer, installed, per-component breakdown). |
-| `npm run size:check` | Same, then check against the `app-size.json` budgets. The vs-main comparison needs CI (the baseline lives in its artifacts). |
-
-For packaging, CI images, and the release process, see
-[`docs/RELEASING.md`](./docs/RELEASING.md).
+### A new shell capability
+1. Declare it on the `EditorShell` interface in
+   `packages/contract/src/shell.ts` (the single source of truth).
+2. Implement it in the in-page shell (`packages/web/src/shell`).
+3. Call it from the UI through `window.editorShell`.
 
 ## Documentation index
 
@@ -197,13 +153,12 @@ For packaging, CI images, and the release process, see
 | [`docs/STATE-ARCHITECTURE.md`](./docs/STATE-ARCHITECTURE.md) | The reactive store: `reactive()` + `useStore(selector)`, replace-on-write helpers, why it's hand-rolled (SDK7-safe). |
 | [`docs/DECISIONS.md`](./docs/DECISIONS.md) | Why it's built this way + operational gotchas (the "why" log). |
 | [`docs/DEBUGGING.md`](./docs/DEBUGGING.md) | Bus tracing, logs, the boot watchdog, common failures. |
-| [`docs/TESTING.md`](./docs/TESTING.md) | `validate` vs `validate:e2e` vs unit tests; running subsets; writing tests. |
-| [`docs/AI-AGENT.md`](./docs/AI-AGENT.md) | Driving/testing the editor with an AI agent + the e2e/CDP harness. |
+| [`docs/TESTING.md`](./docs/TESTING.md) | `validate` vs the web smoke vs the verify skill; unit tests; writing tests. |
+| [`docs/AI-AGENT.md`](./docs/AI-AGENT.md) | Driving/testing the editor with an AI agent: the automation surface and the scripts that use it. |
 | [`docs/AI-ASSISTANT.md`](./docs/AI-ASSISTANT.md) | The in-app AI assistant: CLI providers (Claude/Codex), SDK7 skills, Script Studio. |
 | [`docs/WEB-ASSISTANT.md`](./docs/WEB-ASSISTANT.md) | Web assistant: deployment secrets, OAuth, browser tools and validation. |
-| [`docs/SIGN-IN.md`](./docs/SIGN-IN.md) | Sign in with Decentraland: auth deep-link flow, dev shim, packaged-scheme requirements. |
 | [`docs/WORLDS.md`](./docs/WORLDS.md) | Worlds: publish & manage — inventory, permissions, streaming, storage, logs, the deploy/linker flow. |
-| [`docs/RELEASING.md`](./docs/RELEASING.md) | Desktop images: packaging, CI builds, the release process, auto-update, signing. |
+| [`docs/RELEASING.md`](./docs/RELEASING.md) | CI (`validate.yml`, `web-package.yml`, `deploy-service.yml`) and the release process for the web editor and the project service. |
 | [`docs/NETWORK.md`](./docs/NETWORK.md) | Network request audit: every request per section, hot paths, caching plan. |
 | [`packages/ui/CONVENTIONS.md`](./packages/ui/CONVENTIONS.md) | UI architecture: design-system rules, shadow-root styling, where code goes. |
 | [`docs/PRODUCTION-READINESS.md`](./docs/PRODUCTION-READINESS.md) | Handoff backlog: what's hardened, what remains (packaging, distribution). |

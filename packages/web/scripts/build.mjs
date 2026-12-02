@@ -1,5 +1,5 @@
 // Builds dist/: editor.js (+ editor.css, chunks/, assets/), scene-compiler/ copied
-// from @dcl-editor/scene-compiler, and prefabs/ from the desktop app's built-ins.
+// from @dcl-editor/scene-compiler, and prefabs/ from the built-ins in packages/kit.
 // dist/scene/ belongs to the editor scene's static export and is left alone.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -45,7 +45,7 @@ await bundle({
 })
 integrity['three/worker.js'] = sri(fs.readFileSync(path.join(dist, 'three/worker.js')))
 
-const catalog = writePrefabCatalog(path.join(repo, 'packages/desktop/prefabs'), dist)
+const catalog = writePrefabCatalog(path.join(repo, 'packages/kit/prefabs'), dist)
 integrity[catalog.file] = catalog.integrity
 
 // the shared materials buildModel and the sounds addSound write into a project, fetched only when used

@@ -104,7 +104,7 @@ write the call in the release notes with the table.
 
 ## Compaction (#89)
 
-Measured on 2026-11-05, local service (`npm run dev:web` with `ASSISTANT_SESSION_LOG=1`), Opus 5.5 at medium effort,
+Measured on 2026-11-05, local service (`npm run dev` with `ASSISTANT_SESSION_LOG=1`), Opus 5.5 at medium effort,
 a new Blank 2×2 scene per run. The same five messages, each sent as soon as the previous turn ended, so no idle gap
 mixes the prompt cache's expiry into the result:
 

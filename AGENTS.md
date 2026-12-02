@@ -19,20 +19,22 @@ and what we ran into. Read it before touching `packages/web`, `packages/service`
 ```
 1. LOCATE   → decide which package the change belongs in (table below)
 2. MODIFY   → make the change, following the conventions below
-3. BUILD    → npm run build        (scene → ui → desktop)
-4. VALIDATE → npm run validate     (typecheck + unit tests + build; the gate — must pass)
-5. RUNTIME  → npm run validate:e2e (run it whenever behavior could change; every step green)
+3. BUILD    → npm run build        (scene → ui → web)
+4. VALIDATE → npm run validate     (lint + typecheck + unit tests + build; the gate — must pass)
+5. RUNTIME  → the verify skill     (the editor + its 3D view in a browser on a real GPU, with screenshots)
 6. REPORT   → summarize what changed + the validation result
 ```
 
-**`npm run validate` is the contract.** It type-checks every package, runs the
-unit tests, and runs the full build. If it passes, the change is structurally
+**`npm run validate` is the contract.** It lints, type-checks every package, runs
+the unit tests, and runs the full build. If it passes, the change is structurally
 sound. Never report a change as done without it passing.
 
-The e2e harness in step 5 is **not optional busywork** — if your change touches
-runtime behavior (anything a user clicks or sees), run it and expect a green
-15/15. It only gets skipped when the environment genuinely can't run it (no
-GPU/scene); say so explicitly when you skip it.
+Step 5 is **not optional busywork** — if your change touches runtime behavior
+(anything a user clicks or sees), follow the
+[`verify`](./.claude/skills/verify/SKILL.md) skill: open the affected screen in
+the running editor and capture before/after screenshots. It only gets skipped
+when the environment genuinely can't run it (no hardware GPU); say so explicitly
+when you skip it.
 
 ---
 
@@ -44,8 +46,7 @@ GPU/scene); say so explicitly when you skip it.
 | Selection, gizmos, world-click picking, overlays, the free camera, transform math | `packages/scene/src` | Runs *inside* the engine as an SDK7 scene. Engine input via `inputSystem`/`PrimaryPointerInfo`. |
 | Reading/writing the edited scene's entities (components, save, undo) | `packages/scene/src/inspector.ts` (+ `state.ts`) | The CRDT bridge + composite save live here; the UI calls these via `packages/ui/src/actions.ts`. |
 | A new message between the UI and the scene | `packages/contract/src/bus-protocol.ts` (single source of truth) | The scene re-exports it via `bridge-protocol.ts`, so you edit the type **once**. Handle it in `scene/src/page-ui.ts`; send it from `ui/src/`. |
-| Project picker, scene dev-servers, window/menu, IPC | `packages/desktop/src` | Electron main process (`main.ts`), preload bridge (`preload.ts`), server lifecycle (`servers.ts`). |
-| A new Electron IPC method exposed to the page | `packages/contract/src/shell.ts` (`EditorShell`) + `packages/desktop/src/{main.ts,preload.ts}` + consume in `packages/ui/src` | `contract` is the single source of truth for this type. |
+| Built-in prefabs, runtime modules, new-scene templates | `packages/kit` | What the editor puts into a creator's scene: `prefabs/`, `runtime-modules/`, `runtime-assets/`, `templates/`. Tests in `src/`. Adding a prefab: the `add-builtin-prefab` skill. |
 | Engine or explorer behavior | `decentraland/dcl-one`, its own PR | We own the engine and the explorer. When the editor needs something they don't do, fix it there rather than working around it here (`docs/WEB-EDITOR.md`). |
 
 ---
@@ -68,10 +69,10 @@ GPU/scene); say so explicitly when you skip it.
   `state.frozen`) autosave to `main.composite`; edits while *playing* are runtime
   only and revert on Stop (Unity-style). Don't persist runtime state. See
   `packages/ui/src/autosave.ts`.
-- **Windows CI runs the same suite you do** — and `npm run validate` on macOS
-  cannot tell you it will pass. This is the single most repeated way a green
-  local run turns into a red PR (`bc1de6e`: CRLF checkouts vs byte-exact
-  goldens; `05f469f`: `path.delimiter` on a POSIX `$PATH`). Two rules:
+- **The suite must pass on Windows too** — and `npm run validate` on macOS or
+  Linux (CI is Linux-only) cannot tell you it will. This is the most repeated way
+  a green run turned red for someone else (`bc1de6e`: CRLF checkouts vs
+  byte-exact goldens; `05f469f`: `path.delimiter` on a POSIX `$PATH`). Two rules:
   - **A test must build its expectation the same way the code builds the value.**
     Assert with `path.join(...)`, never a hand-written `'a/b'` — the fixture and
     the assertion then agree on both platforms.
@@ -81,8 +82,8 @@ GPU/scene); say so explicitly when you skip it.
     and `path.sep` are for paths that came from *this* machine. Getting this
     backwards passes locally and fails only on Windows.
   Windows-only branches (`process.platform === 'win32'`) are worth a line in the
-  PR body saying how you convinced yourself, since neither the local gate nor a
-  macOS reviewer will exercise them.
+  PR body saying how you convinced yourself, since neither CI nor a macOS
+  reviewer will exercise them.
 - **State & re-renders** — write with `state.x = y` (auto-notifies, no `bump()`);
   read in a component with `useStore(() => state.x)` (one per slice; selector must
   return a stable raw value). Sets/Maps and the snapshot are written through
@@ -96,40 +97,40 @@ GPU/scene); say so explicitly when you skip it.
 ## Validation in depth
 
 ### `npm run validate` — the gate (always run this)
-Type-checks all packages, runs the **unit tests** (`vitest`), and runs the full
-build (`scene → ui → desktop`). Deterministic, ~30–60s, no engine or Electron
+Lints, type-checks all packages, runs the **unit tests** (`vitest`), and builds
+every bundle (scene, ui, web). Deterministic, ~30–60s, no engine or browser
 needed. Output ends in `✅ ALL CHECKS PASSED` or `❌ VALIDATION FAILED` with a
 per-step summary. (`npm test` runs just the unit tests — see [`docs/TESTING.md`](./docs/TESTING.md).)
 
-### `npm run validate:e2e` — runtime check (when behavior matters)
-`packages/desktop/validate/validate.mjs` launches the desktop app with Chrome
-DevTools Protocol enabled, opens a scene, and drives it like a user (boot →
-picker → engine → scene → select → move → world-click → assets → logs → home),
-capturing screenshots to `packages/desktop/validate/artifacts/`.
+### The `verify` skill — runtime check (when behavior matters)
+[`.claude/skills/verify/SKILL.md`](./.claude/skills/verify/SKILL.md) starts
+the local stack (`npm run dev`, which needs a `decentraland/dcl-one` checkout
+with the engine build), opens the editor in a headed Chrome on a hardware GPU,
+and drives it like a user, with before/after screenshots as evidence.
+`scripts/capture/capture.mjs` runs a scripted path (sign in, new scene, place
+prefabs, Play) from a scenario file.
 
-- Point it at a scene with `BEVY_EDITOR_PROJECT=/path/to/some/dcl-scene`
-  (default: a `towerofmadness` sibling of the repo). Any folder with a
-  `scene.json` works. Leave it **unset** to let the harness drive the picker
-  (setting it makes the app auto-open the project and bypass the picker step).
-- Run a subset: `node packages/desktop/validate/validate.mjs --steps=boot,picker,engine,scene`.
-- **It needs a real GPU/WebGPU and is sensitive to timing** — treat a green run
-  as strong evidence and a red run as "investigate", not as a flaky-free oracle.
-  The `validate` gate is the hard requirement; e2e is corroboration.
-  See [`docs/AI-AGENT.md`](./docs/AI-AGENT.md) for the step-by-step reference.
+- **It needs a real GPU/WebGPU** — a software adapter (`swiftshader`,
+  `llvmpipe`) proves nothing about rendering; say so and stop.
+- `npm run validate -w @dcl-editor/web` is the engine-free complement: it builds
+  `packages/web` and walks the hosted page (scene list, new scene, zip
+  import/export, publish) in headless Chromium against a fake host.
+- The `validate` gate is the hard requirement; the runtime check is
+  corroboration. See [`docs/AI-AGENT.md`](./docs/AI-AGENT.md) for driving the
+  editor with an agent.
 
 ---
 
 ## Gotchas worth knowing
 
-- **Engine web build must be resolvable**, or the UI has nothing to attach to. It
-  comes from the `@dcl-regenesislabs/bevy-explorer-web` npm package after
-  `npm install` (no build step). Resolution order: `BEVY_WEB_DIR` env → installed
-  npm package → `../dcl-one/rendering/bevy-explorer/source/deploy/web` sibling fallback. The UI itself
-  builds into `packages/ui/dist`; the desktop server serves both dirs same-origin.
-- **Main-process changes need a full relaunch** — Cmd+R only reloads the page.
-- **Boot wedge**: a corrupt IndexedDB makes the engine hang at "logging-in"; the
-  app has a 40s watchdog that clears storage and reloads. The e2e harness clears
-  it pre-launch.
+- **The explorer checkout needs an engine build**, or `npm run dev` refuses to
+  start. The engine comes prebuilt from the `@dcl-regenesislabs/bevy-explorer-web`
+  npm package (no Rust build); copy it into the `dcl-one` checkout's
+  `rendering/bevy-explorer/source/deploy/web/engine`, at the commit it was built
+  from — the verify skill has the exact steps. A mismatch hangs at "Starting... 0%".
+- **Rebuild after editing the editor** — `npm run build -w @dcl-editor/web`, then
+  reload; a `packages/scene` change also needs
+  `npm run export-static -w @dcl-editor/scene` first.
 - **The scene is privileged** ("super-user") so it can read/write other scenes'
   CRDT and use the full SDK7 surface — this is a stock upstream capability (the
   system UI scene uses it too); the editor needs no engine changes to exploit it.
@@ -140,5 +141,5 @@ capturing screenshots to `packages/desktop/validate/artifacts/`.
 
 When done, report: (1) what changed and which package(s); (2) the `npm run
 validate` result (paste the summary line); (3) anything you couldn't verify
-(e.g. "behavior needs a manual e2e run with a real scene"). Be honest about what
+(e.g. "not checked in the running editor: no hardware GPU"). Be honest about what
 was and wasn't tested.

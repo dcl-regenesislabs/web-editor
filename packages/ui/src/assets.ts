@@ -25,8 +25,8 @@ const OPENDCL_ORIGIN = 'https://models.dclregenesislabs.xyz'
 const CATALOG_URL = `${OPENDCL_ORIGIN}/catalog/asset-catalog.json`
 
 // The catalog CDN lacks CORS/CORP headers, which strict crossOriginIsolated
-// pages (the electron host) refuse. The host's local server proxies it at
-// /opendcl/*; when that's present every catalog URL is rewritten through it,
+// pages refuse. A host whose local server proxies it at
+// /opendcl/* gets every catalog URL rewritten through it;
 // otherwise we fetch directly (works in lenient browsers).
 let proxyBase: string | null | undefined
 async function resolveProxy(): Promise<string | null> {
@@ -365,7 +365,7 @@ export interface ImportResult {
   skipped: string[]
 }
 
-// Import files from disk (HTML Files — the browser and the electron renderer alike). Models are
+// Import files from disk (HTML Files). Models are
 // saved with the files they reference at the exact relative path they use (that's how renderers
 // resolve them) and the first is placed. Everything else needs no model: images, sounds, videos and
 // data files land in assets/images, assets/audio, assets/video and assets/data.
