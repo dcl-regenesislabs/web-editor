@@ -45,9 +45,11 @@ be separate children; remove their renderers after the model arrives. Use collis
 a separate collider or trigger owns contact. Such a build into an empty visual child is reported as "look only" and
 keeps a game's passed checks; one that collides, or replaces a stand-in that had a collider or was scaled, clears them.
 A decorative primitive leaf can still be replaced directly. For a game, batch only the pieces needed
-for the next playable checkpoint. Playtest and view wait for the entire batch: queuing scenery first delays
-finding broken controls. Test the first objective, rejection/retry and camera with readable functional props
-before commissioning decorative sets, extra levels or variants. Keep the same style across later batches.
+for the next playable checkpoint. Those include the plan's setting: up to three pieces that make the place (its
+ground, its edge, one tall or overhead piece), so the first play is not on bare ground. Playtest and view wait
+for the entire batch: queuing more scenery than that delays finding broken controls. Test the first objective,
+rejection/retry and camera with readable functional props before commissioning decorative sets, extra levels
+or variants. Keep the same style across later batches.
 The scripts are written in parallel and each
 stand-in turns into its model as its build lands, so go straight on to the behaviours, sounds and HUD; the results
 reach you with your later tool results. Write a buildModel script yourself only for a single model.

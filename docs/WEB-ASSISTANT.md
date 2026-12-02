@@ -236,7 +236,10 @@ components; see the [service README](../packages/service/README.md).
   There is no shell, package installation, deletion or publishing tool.
 - `plan_game`: record the intended loop, controls, camera, style, feedback and functional model
   targets. Declare starting states and outcomes for success, rejection, restart and full-game
-  completion. The first three checks and a desktop gameplay view unlock model expansion;
+  completion. Optional `setting` names up to three targets that make the place (ground, edge, one tall or
+  overhead piece); their models may be built with the functional ones, before the first play. A fourth name, a
+  repeated name or one also in `coreModels` is refused. The first three checks and a desktop gameplay view unlock
+  every other model;
   final review requires all four checks after the latest change that can alter play. This tracks evidence, not fun or art quality.
   Named playtests return `lastCheck` with the recorded result, expected starting state and outcome,
   and a reason when evidence is missing. Assertions must match those conditions in order with player

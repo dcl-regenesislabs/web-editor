@@ -340,7 +340,8 @@ gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took
 It keeps fixed and changing time under one explicit scene controller; builds do not inject lighting overrides.
 For new games and substantial redesigns, the web assistant records a
 `plan_game` brief with starting states and first-loop success, rejection/retry, restart and full-game completion outcomes. Custom model generation outside
-its declared functional targets waits for matching playtest assertions and a desktop gameplay view.
+its declared functional targets and its `setting` (up to three named pieces of the place: ground, edge, one tall or
+overhead piece) waits for matching playtest assertions and a desktop gameplay view.
 The first three checks unlock expansion; final review also requires the declared full-game completion.
 After expansion or other edits that can alter play, final review requires fresh evidence. A change of look only
 (a model the editor answers with `lookOnly`, or `Material`, `MeshRenderer` or `TextShape` on an existing entity) and a
@@ -378,7 +379,7 @@ For the actual mobile runtime,
 two contacts together. It can return three staggered images during a hold and one after release; inspect these for action
 feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
 touches follow the mobile input path but do not establish physical-device performance. Model
-batches are instructed to cover the next playable checkpoint, so scenery need not delay the first interaction test.
+batches are instructed to cover the next playable checkpoint and the plan's setting, so other scenery need not delay the first interaction test.
 
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export; the result
 includes clip names and the saved source for gameplay wiring. Refining an existing placed model keeps

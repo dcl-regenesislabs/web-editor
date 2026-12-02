@@ -114,6 +114,35 @@ it('validates outcome alternatives and finds inline model generation inside batc
   expect(() => gameReview().models(['Skyline'])).not.toThrow()
 })
 
+it('refuses a setting of more than three pieces, a repeated piece, and a piece that is also a core model', () => {
+  expect(() => parseGamePlan({ ...plan, setting: ['Floor', 'Walls', 'Awning', 'Lamp'] })).toThrow('setting names at most three')
+  expect(() => parseGamePlan({ ...plan, setting: ['Floor', 'Floor'] })).toThrow('setting repeats Floor')
+  expect(() => parseGamePlan({ ...plan, setting: ['Floor', 'Door'] })).toThrow('Door is in both coreModels and setting')
+  expect(() => parseGamePlan({ ...plan, setting: 'Floor' })).toThrow('setting is a list')
+  expect(parseGamePlan({ ...plan, setting: ['Floor', 'Walls', 'Awning'] }).setting).toEqual(['Floor', 'Walls', 'Awning'])
+})
+
+it('models the plan\'s setting before the first play, still defers other scenery, and keeps a passed check when a setting model lands', () => {
+  const placed = { ...plan, setting: ['Floor Look', 'Walls Look', 'Awning'] }
+  const review = gameReview()
+  review.begin()
+  review.plan(placed)
+  expect(() => review.models(['Key', 'Floor Look', 'Awning'])).not.toThrow()
+  expect(() => review.models(['Floor Look', 'Skyline'])).toThrow('Deferred targets: Skyline. The plan\'s setting is Floor Look, Walls Look, Awning')
+  review.saw('write_file', {}, '{}')
+  review.saw('build', {}, '{"ok":true}')
+  exercise(review, 'success')
+  expect(() => review.models(['Walls Look'])).not.toThrow()
+  review.saw('scene_request', { request: { type: 'buildModel', into: 'Walls Look', code: 'root.clear()', collisions: 'none' } }, '{"id":"540","lookOnly":true}')
+  expect(review.status()).toMatchObject({ built: true, stage: 'first loop', checks: { success: true, rejection: false } })
+  expect(() => review.models(['Skyline'])).toThrow('rejection, restart')
+  const restored = gameReview()
+  restored.plan(restoredGamePlan([{ message: { role: 'toolResult', toolName: 'plan_game', content: [{ type: 'text', text: JSON.stringify({ plan: placed }) }] } }]))
+  restored.begin()
+  expect(() => restored.models(['Awning'])).not.toThrow()
+  expect(() => restored.models(['Skyline'])).toThrow('Deferred targets: Skyline.')
+})
+
 it('keeps compilation evidence when only the test plan changes, while requiring new behavioral checks', () => {
   const review = setup()
   checkpoint(review)

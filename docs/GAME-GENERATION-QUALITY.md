@@ -291,7 +291,8 @@ for the capability mapping, source checks and the guidance added after candidate
    the loop, controls, camera, style, active feedback, functional model targets and success/rejection/restart
    checks, plus full-game completion. Each check declares a starting state and a distinct outcome. Recorded playtest steps must assert
    that starting state, perform input/click/walk and assert the planned outcome. Custom model generation outside
-   those targets waits for all three checks, a successful build and a desktop gameplay view. The prompt
+   those targets and the plan's `setting` (up to three named pieces of the place: ground, edge, one tall or overhead
+   piece) waits for all three checks, a successful build and a desktop gameplay view. The prompt
    requires this plan for new games and substantial redesigns. Evaluate adoption and resulting gameplay in
    fresh trials; the tool cannot judge whether the assistant chose a good plan or appropriate functional targets.
    The first three checks unlock art expansion; final review separately requires the declared completion

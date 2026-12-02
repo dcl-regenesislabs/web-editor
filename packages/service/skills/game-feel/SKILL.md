@@ -28,7 +28,9 @@ three-token course and finish; an endless game needs a representative complete r
 Use the matching `playtest` check name with `waitFor` for that starting state, input/click/walk, then
 `waitFor` for the outcome. Walking establishes ground traversal; test jumping and action verbs with their inputs. A timer
 tick or a previously earned score cannot prove the action. List only functional first-loop model targets
-in `coreModels`; other custom models wait for the three first-loop checks and a desktop gameplay view.
+in `coreModels`, and in `setting` up to three targets that make the place (its ground, its edge, one tall or
+overhead piece) so the first play is not on bare ground; other custom models wait for the three first-loop
+checks and a desktop gameplay view.
 Final review needs all four checks after the latest change that can alter play. A look-only change (a model
 answered with `lookOnly:true` or reported as look only; `Material`, `MeshRenderer` or `TextShape` set or removed)
 or a build with nothing new to compile keeps the passed checks and needs only new desktop and mobile views.
@@ -227,7 +229,7 @@ measures them; this is the look:
   the visible action and interruption rather than treating dispatch as success. This action uses the
   actual mobile runtime, separately from desktop steps and game.state assertions. Reinspect after a
   timeout before repeating a scored action. It does not replace physical-phone validation.
-- Only expand recipes or scenery after this loop works and reads clearly. Report technical success,
+- Only expand recipes, or scenery beyond the plan's `setting`, after this loop works and reads clearly. Report technical success,
   observed presentation and remaining subjective review separately. If core evidence is unavailable, the
   deliverable is a prototype, not a finished game. Do not replace evidence with a self-awarded quality score.
 

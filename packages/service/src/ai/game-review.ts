@@ -1,7 +1,7 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import type { EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import { MODEL_LOOK_ONLY } from '../../../contract/src/model-placement.ts'
-import { gameCheckEvidence, FIRST_LOOP_CHECKS, GAME_CHECKS, gameCheck, parseGamePlan, type GameCheck, type GameCheckProgress, type GamePlan } from './game-plan.ts'
+import { gameCheckEvidence, FIRST_LOOP_CHECKS, GAME_CHECKS, MAX_SETTING, gameCheck, parseGamePlan, type GameCheck, type GameCheckProgress, type GamePlan } from './game-plan.ts'
 
 const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
 // no collider, script, parameter or position among them: writing or removing one changes how an entity looks
@@ -106,12 +106,17 @@ export function gameReview() {
     },
     models(targets: string[]): void {
       if (plan === null || expanded) return
-      const core = new Set(plan.coreModels)
-      const outside = targets.filter(target => !core.has(target))
+      const setting = plan.setting ?? []
+      const planned = new Set([...plan.coreModels, ...setting])
+      const outside = targets.filter(target => !planned.has(target))
       if (outside.length === 0) return
+      const free = MAX_SETTING - setting.length
       const missing = [...FIRST_LOOP_CHECKS.filter(name => !checks.has(name)), ...desktop ? [] : ['desktop gameplay view'], ...built ? [] : ['build']]
       throw new Error(`Model expansion waits for the playable checkpoint: ${missing.join(', ')}. Deferred targets: ${outside.join(', ')}. ` +
-        'Build and test the declared loop first. If a functional model is genuinely missing from that loop, revise plan_game; do not relabel scenery as core.')
+        (setting.length > 0 ? `The plan's setting is ${setting.join(', ')}: those exact names build now. ` : '') +
+        'Build and test the declared loop first. Revising plan_game clears the passed checks: do it only for a functional model genuinely missing from that loop' +
+        (free > 0 ? `, or to name in setting a piece of the place itself (its ground, its edge, one tall or overhead piece; ${free} of ${MAX_SETTING} free)` : '') +
+        '. Decorative sets, extra levels and variants wait: do not relabel them as core or setting.')
     },
     saw(tool: string, args: Record<string, unknown>, text: string): void {
       let result: unknown
