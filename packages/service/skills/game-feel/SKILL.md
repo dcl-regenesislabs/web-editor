@@ -29,7 +29,10 @@ Use the matching `playtest` check name with `waitFor` for that starting state, i
 `waitFor` for the outcome. Walking establishes ground traversal; test jumping and action verbs with their inputs. A timer
 tick or a previously earned score cannot prove the action. List only functional first-loop model targets
 in `coreModels`; other custom models wait for the three first-loop checks and a desktop gameplay view.
-Final review needs all four checks after the latest edits. Changing only the plan clears behavioral/view
+Final review needs all four checks after the latest change that can alter play. A look-only change (a model
+answered with `lookOnly:true` or reported as look only; `Material`, `MeshRenderer` or `TextShape` set or removed)
+or a build with nothing new to compile keeps the passed checks and needs only new desktop and mobile views.
+Changing only the plan clears behavioral/view
 evidence but preserves a current build. Assistants without this tool keep the same
 brief and evidence in their working plan.
 

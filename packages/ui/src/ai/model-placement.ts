@@ -44,3 +44,20 @@ export function fitModelHeight(bounds: Bounds, height: unknown, position?: unkno
   if (![...Object.values(pose.position), scale].every(Number.isFinite)) throw new Error('The fitted model transform is too large.')
   return pose
 }
+
+// the engine's defaults: visible meshes collide with nothing, hidden collider meshes with pointer and physics
+function collides(gltf: unknown): boolean {
+  return object(gltf) && typeof gltf.src === 'string' && gltf.src !== '' &&
+    ((gltf.visibleMeshesCollisionMask ?? 0) !== 0 || (gltf.invisibleMeshesCollisionMask ?? 3) !== 0)
+}
+
+/** Whether putting the model `gltf` on `target` changes only how it looks: the entity keeps its place, size and
+ *  colliders, and neither the model it had nor the new one collides. */
+export function lookOnlyPlacement(target: Record<string, unknown> | undefined, gltf: Record<string, unknown>, pose: Record<string, unknown>): boolean {
+  if (Object.keys(pose).length > 0 || collides(target?.GltfContainer) || collides(gltf)) return false
+  const hasModel = object(target?.GltfContainer) && typeof target.GltfContainer.src === 'string' && target.GltfContainer.src !== ''
+  if (hasModel || !object(target?.MeshRenderer)) return true
+  // a replaced primitive loses its collider and goes back to unit scale
+  const scale = object(target.Transform) && object(target.Transform.scale) ? target.Transform.scale : {}
+  return target.MeshCollider === undefined && ['x', 'y', 'z'].every((axis) => scale[axis] === undefined || scale[axis] === 1)
+}

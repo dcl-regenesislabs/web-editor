@@ -9,7 +9,7 @@ import { ASSISTANT_EFFORT, isModelScriptPath, object } from '../../../contract/s
 import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
 import { MODEL_BUDGET, MODEL_LIMITS } from '../../../contract/src/model-budget.ts'
-import { MODEL_COLLISION_MODES, MODEL_TARGET_HAS_ATTACHMENTS, type ModelCollisionMode } from '../../../contract/src/model-placement.ts'
+import { MODEL_COLLISION_MODES, MODEL_LOOK_ONLY, MODEL_TARGET_HAS_ATTACHMENTS, type ModelCollisionMode } from '../../../contract/src/model-placement.ts'
 import type { BrowserCall } from './types.ts'
 
 export const MAX_MODEL_BUILDS = 16
@@ -42,7 +42,9 @@ a brief for each and one shared style, instead of writing their scripts yourself
 behaviour and collision on a stable root, with an empty visual child for the model. Prefer unit-scale roots;
 if a parent is already scaled, the visual child's compensating scale is preserved. Temporary primitives can
 be separate children; remove their renderers after the model arrives. Use collisions:"none" for visuals when
-a separate collider or trigger owns contact. A decorative primitive leaf can still be replaced directly. For a game, batch only the pieces needed
+a separate collider or trigger owns contact. Such a build into an empty visual child is reported as "look only" and
+keeps a game's passed checks; one that collides, or replaces a stand-in that had a collider or was scaled, clears them.
+A decorative primitive leaf can still be replaced directly. For a game, batch only the pieces needed
 for the next playable checkpoint. Playtest and view wait for the entire batch: queuing scenery first delays
 finding broken controls. Test the first objective, rejection/retry and camera with readable functional props
 before commissioning decorative sets, extra levels or variants. Keep the same style across later batches.
@@ -126,6 +128,7 @@ function summary(result: string): string {
     const stats = object(parsed.stats) ? parsed.stats : {}
     const warnings = Array.isArray(parsed.warnings) ? parsed.warnings.filter((w): w is string => typeof w === 'string') : []
     return `built (${String(stats.triangles ?? '?')} triangles, ${String(stats.materials ?? '?')} materials, ${String(parsed.kb ?? '?')} kb)` +
+      (parsed[MODEL_LOOK_ONLY] === true ? '; look only' : '') +
       (typeof parsed.script === 'string' ? `; source: ${parsed.script}` : '') +
       (Array.isArray(parsed.clips) ? `; clips: ${parsed.clips.filter((clip): clip is string => typeof clip === 'string').join(', ') || 'none'}` : '') +
       (warnings.length > 0 ? `; ${warnings.join('; ')}` : '')

@@ -40,7 +40,9 @@ export const GAME_PLAN_DESCRIPTION = 'Set the playable checkpoint before buildin
   'waitFor matching before, then input/click/walk, then waitFor matching outcome. Inspect the desktop gameplay camera. ' +
   'A long check can span bounded steps calls with the same check name on the same running playtest. inProgress reports retained evidence; continue toward the original outcome without replacing its baseline with partial progress. ' +
   'Other model targets wait until the three first-loop checks and that view pass after a build; completion is required at final review. ' +
-  'Replanning clears behavioral and view evidence but preserves a current build. Finish all requested content and repeat the checks after later edits. Do not use it for a static scene or an isolated visual edit.'
+  'Replanning clears behavioral and view evidence but preserves a current build. Finish all requested content. Code edits and scene changes that can alter play clear the passed checks: build and repeat them. ' +
+  'A change of look only (a model answered with lookOnly:true or reported as look only; Material, MeshRenderer or TextShape on an existing entity) and a build with nothing new to compile keep them and need only new views. ' +
+  'Do not use it for a static scene or an isolated visual edit.'
 
 export const GAME_PLAN_RULE = `For a new game or substantial redesign, call plan_game before implementation. Infer its brief from the creator's
 request: one representative loop, controls, camera, style and visible feedback. Declare first-loop success, rejection/retry and restart
@@ -57,7 +59,13 @@ A changes:true wait immediately after input or click compares with the state bef
 use actual jump/action input for those mechanics. Model generation outside coreModels waits for the first three checks and that view,
 not full completion. A genuinely missing functional target can be added by revising plan_game, which clears behavioral/view evidence
 but retains a current build. Once the loop works, expand to the full request and refine the art. Final review requires all four checks
-after the latest edits. Passing this checkpoint proves test coverage, not animation quality, good art, mobile input or fun.`
+after the latest change that can alter play: a code edit, or a scene change to a transform, parent, collider, script, setting or
+the set of entities. Those clear the build and every passed check. A change of look only keeps the build, the passed checks and the
+phone layout pass, and needs only new desktop and mobile views: a model whose answer says lookOnly:true or whose build report
+says "look only" (its target kept its place, size and colliders, and the model collides with nothing), or Material, MeshRenderer
+or TextShape set or removed on an existing entity. A build with nothing new to compile keeps them too; a failed build or an unclean playtest clears them. The Playable
+checkpoint in each build, playtest and view result lists what still stands: do not repeat a check it reports as passed.
+Passing this checkpoint proves test coverage, not animation quality, good art, mobile input or fun.`
 
 function text(value: unknown): value is string { return typeof value === 'string' && value.trim().length > 0 && value.length <= 1000 }
 

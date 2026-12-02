@@ -63,6 +63,16 @@ it('sends a refused script back to its writer once, with the editor\'s reason, t
   expect(builds.takeReport()?.text).toContain('- "Bin": NOT built, the editor refused its script: The model is over budget (9,400 triangles).. Inspect the target and repair it with buildModel.')
 })
 
+it('says in its report which builds changed only the look of their target', async () => {
+  const call = vi.fn(async (_tool: string, args: Record<string, unknown>) =>
+    JSON.stringify({ ...JSON.parse(built), ...(JSON.stringify(args).includes('Door Look') ? { lookOnly: true } : {}) }))
+  const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call, atOnce: 1 })
+  await start(builds, ['Door Look', 'Crate'])
+  await builds.settled()
+  expect(builds.takeReport()?.text).toBe('[Model builds finished]\n- "Door Look": built (1200 triangles, 3 materials, 22 kb); look only\n' +
+    '- "Crate": built (1200 triangles, 3 materials, 22 kb)\nAll model builds are done: view them and fix what looks off.')
+})
+
 it('reports a writer that failed, and refuses two briefs for one stand-in', async () => {
   const builds = createModelBuilds({ write: async () => { throw new Error('429 rate limited') }, call: vi.fn(async () => built) })
   await expect(start(builds, ['Stove', 'stove'])).rejects.toThrow('same stand-in')

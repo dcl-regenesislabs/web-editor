@@ -396,6 +396,49 @@ it('defers both model writers and inline expansion until the declared loop passe
   } finally { restored.dispose() }
 })
 
+it('sends a reviewed game back only for new pictures when a writer\'s model lands as a look-only change', async () => {
+  const faux = registerTestModel()
+  const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
+  const plan = {
+    loop: 'Unlock the exit', controls: 'E to use a key', camera: 'Third person', style: 'Brass', feedback: 'The lock turns', coreModels: [],
+    checks: { success: flag('escaped'), rejection: flag('refused'), restart: flag('restarted'), completion: flag('finished') }
+  }
+  const tool = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
+  const play = (name: keyof typeof plan.checks) => tool('playtest', { action: 'steps', check: name, steps: [
+    { action: 'waitFor', ...plan.checks[name].before }, { action: 'input', keys: ['E'] }, { action: 'waitFor', ...plan.checks[name].outcome }
+  ] })
+  const requests = [
+    tool('plan_game', plan), tool('write_file', { path: 'src/game.ts', content: 'export {}', revision: null }), tool('build', {}),
+    play('success'), play('rejection'), play('restart'), play('completion'),
+    tool('view', {}), tool('view', { target: 'mobile' }), tool('mobile_check', {}),
+    tool('build_models', { style: 'brass', models: [{ into: 'Door Look', brief: 'A brass door', triangles: 100, collisions: 'none' }] }),
+    fauxAssistantMessage('The door has its model.'), fauxAssistantMessage('Nothing else to do.'), fauxAssistantMessage('Finished.')
+  ]
+  faux.setResponses(Array.from({ length: 20 }, () => context => {
+    if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) return fauxAssistantMessage('root.clear()')
+    const next = requests.shift()
+    if (next === undefined) throw new Error('Unexpected follow-up')
+    return next
+  }))
+  const picture = { mimeType: 'image/jpeg', image: 'fixture' }
+  const call = async (name: string, args: Record<string, unknown>) => {
+    if (name === 'scene_request') return '{"id":"530","model":"models/door-look-1a2b.glb","lookOnly":true}'
+    if (name === 'playtest') return JSON.stringify({ ok: true, playing: true, platform: 'desktop',
+      steps: (args.steps as Array<{ action: string }>).map(step => ({ action: step.action, ok: true })) })
+    if (name === 'view') return JSON.stringify({ ...picture, ...(args.target === 'mobile' ? { framed: 'mobile preview' } : {}) })
+    return name === 'mobile_check' ? '{"passed":true}' : '{"ok":true}'
+  }
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build an escape game.' }
+  let answer = ''
+  const agent = await factory.create(params, call, event => { answer += event.text })
+  try {
+    await agent.prompt(params)
+    expect(requests).toHaveLength(0)
+    expect(answer).toContain('Still unverified: the desktop gameplay camera with its HUD visible; the actual mobile runtime view.')
+  } finally { agent.dispose() }
+})
+
 it('asks once for mobile_check when a turn changed screen UI without one, and not when it ran', async () => {
   const faux = registerTestModel()
   const hud = { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }

@@ -49,7 +49,8 @@ must not secretly spend a solo player's deadline. Those decisions belong to the 
   cooking, repair, crafting and other station-based interactions; it does not animate every prop by itself.
 - After the game-feel guide is used, the web runner tracks minimum review coverage for edits: a fresh
   successful build, an exercised input with observed state or an asserted outcome, a desktop gameplay
-  image, an actual mobile-runtime image, and a passing layout check. Later edits invalidate the evidence.
+  image, an actual mobile-runtime image, and a passing layout check. Later edits that can alter play invalidate
+  the evidence; a change of look only invalidates the two images.
   Missing coverage prompts up to two follow-ups; unresolved coverage yields an explicit prototype label.
 - Refining an existing GLB preserves its placed scale, collision masks and separate collider, so
   attached gameplay entities retain their transforms. First placement into an empty visual target now also

@@ -337,6 +337,22 @@ describe('assistant scene requests', () => {
     expect(placed).toMatchObject({ model: 'models/catalog/stone-03.glb', textures: 3, materials: 1, sceneTexturesLeft: -1, warning: expect.stringContaining('11 of its 10 textures') })
   })
 
+  it('says when a model changed only the look of its target, and not when it took or added a collider', async () => {
+    const snapshot = state.snapshot
+    onTestFinished(() => { state.snapshot = snapshot })
+    const place = (target: Record<string, unknown>, collisions?: string) => {
+      state.snapshot = { '512': target }
+      vi.mocked(modelById).mockReturnValueOnce(asset({ name: 'Crate', category: 'props', tags: [] }))
+      vi.mocked(importCatalogFile).mockResolvedValueOnce('models/catalog/crate.glb')
+      vi.mocked(inspectModel).mockReturnValueOnce({ materials: [], textures: 0, sharedImages: [] } as unknown as ReturnType<typeof inspectModel>)
+      vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
+      return browserSceneRequest({ type: 'placeModel', id: 'Crate', into: '512', ...(collisions === undefined ? {} : { collisions }) }, new AbortController().signal)
+    }
+    await expect(place({ Transform: { parent: 511 } }, 'none')).resolves.toMatchObject({ model: 'models/catalog/crate.glb', lookOnly: true })
+    await expect(place({ Transform: {}, MeshRenderer: { mesh: { box: {} } }, MeshCollider: { mesh: { box: {} } } }, 'none')).resolves.not.toHaveProperty('lookOnly')
+    await expect(place({ Transform: { parent: 511 } })).resolves.not.toHaveProperty('lookOnly')
+  })
+
   it('places a requested height from the file bounds, including its offset pivot, without trusting catalog size', async () => {
     state.snapshot['512'] = { Transform: { position: { x: 16, y: 0, z: 16 }, rotation: { x: 0, y: 0, z: 0, w: 1 } } }
     vi.mocked(modelById).mockReturnValueOnce(asset({ name: 'Tree', category: 'nature', tags: [], height: 300 }))

@@ -237,11 +237,16 @@ components; see the [service README](../packages/service/README.md).
 - `plan_game`: record the intended loop, controls, camera, style, feedback and functional model
   targets. Declare starting states and outcomes for success, rejection, restart and full-game
   completion. The first three checks and a desktop gameplay view unlock model expansion;
-  final review requires all four checks after the latest edits. This tracks evidence, not fun or art quality.
+  final review requires all four checks after the latest change that can alter play. This tracks evidence, not fun or art quality.
   Named playtests return `lastCheck` with the recorded result, expected starting state and outcome,
   and a reason when evidence is missing. Assertions must match those conditions in order with player
   input between them. A failed named sequence with clean runtime logs invalidates that check while
-  retaining independent checks for the same build. Edits, rebuilds and runtime errors clear coverage.
+  retaining independent checks for the same build. Code edits, scene changes that can alter play (transforms,
+  parents, colliders, scripts, settings, created or deleted entities), builds that compile a change or fail, and
+  runtime errors clear coverage. A change of look only keeps the build, the passed checks and the layout pass and
+  clears just the desktop and mobile views: a `placeModel` or `buildModel` the editor answers with `lookOnly: true`
+  (the target kept its place, size and colliders, and no model on it collides), or `Material`, `MeshRenderer` or
+  `TextShape` set or removed on an existing entity. So does a build with nothing new to compile.
   A long check can span bounded `steps` calls with the same check name and platform while play continues.
   `inProgress` reports retained starting-state and input evidence; `lastCheck.evidence` counts contributing
   calls and steps. Status and views may intervene. Edits, builds, start/stop, failures, platform changes,
