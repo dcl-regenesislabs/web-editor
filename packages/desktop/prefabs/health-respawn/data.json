@@ -23,7 +23,7 @@
   },
   "version": "1.3.2",
   "changelog": [
-    { "version": "1.3.2", "notes": "The assistant's guide no longer asks for the game to be played in the turn that builds it." },
+    { "version": "1.3.2", "notes": "The assistant's guide no longer asks for the game to be played in the turn that builds it, and covers moving hazards: move them from the shared clock on both sides, so the server checks a hit where players see it." },
     { "version": "1.3.1", "notes": "The health bar is on by default again; turn Health Bar off for a game that never deals damage." },
     { "version": "1.3.0", "notes": "Health bar setting, off by default: a course that never deals damage shows no hit points." },
     { "version": "1.2.1", "notes": "Guide covers in-bounds respawn destinations, permissions and course playtesting." },

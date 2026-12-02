@@ -79,6 +79,9 @@ belongs to the area. `game.onEnterArea` is a server verb:
       }
     }
 
+A moving hazard is checked where the server's own copy has it: move the area, or
+what it is parented to, from `game.now()` in code both sides run.
+
 ## Do / Don't
 
 - DON'T call `damage` on the client. Only the server changes synced state, so the

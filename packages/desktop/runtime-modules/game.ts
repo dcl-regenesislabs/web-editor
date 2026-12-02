@@ -16,7 +16,8 @@ import { markServerReady, serverLifeState, startServerLife, type ServerLifeState
 import { previewLog, protectSynced } from './protectedSync'
 import { serverState, type ServerState } from './serverState'
 import { FlushDebouncer } from './playerStore'
-import { playerPosition, sceneLocalPosition } from './playerPositions'
+import { playerPosition } from './playerPositions'
+import { entityWorld } from './sceneNames'
 import { interval } from './schedule'
 import { knowsSpawnable, pool, snapshotRootComponent, spawnableName, type Pool } from './spawner'
 import { getServerTime, initTimeSync } from './timeSync'
@@ -508,16 +509,16 @@ function findZoneVolumes(key: string): ZoneVolume[] {
   const names = nameComponent()
   for (const [entity, name] of engine.getEntitiesWith(names, TriggerArea)) {
     if (zoneKey(name.value) !== key) continue
-    const transform = Transform.getOrNull(entity)
-    // Rotation and scale are the zone's own; the editor places zones at the
-    // scene root, and only the center needs the parent chain composed.
-    const center = sceneLocalPosition(entity)
-    if (transform === null || center === null) continue
+    // the volume the engine fires: the area's world transform, parents included
+    const world = entityWorld(entity)
+    if (world === null) continue
+    const { scale } = world
     found.push({
       shape: TriggerArea.getOrNull(entity)?.mesh === SPHERE_MESH ? 'sphere' : 'box',
-      center,
-      rotation: transform.rotation,
-      scale: transform.scale
+      center: world.position,
+      rotation: world.rotation,
+      // a mirrored axis is the same volume, and insideZone refuses a negative one
+      scale: { x: Math.abs(scale.x), y: Math.abs(scale.y), z: Math.abs(scale.z) }
     })
   }
   return found
