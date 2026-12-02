@@ -320,7 +320,10 @@ log credential headers. Deploy the updated browser client and service together.
 
 Fixed limits: 32 connections per service, 3 per wallet, 10 turns and 10 connection
 tickets per minute per wallet; 60 minutes per turn; 15 minutes per browser build, edit or write,
-and 60 seconds per file read or listing. Browser calls are dispatched one at a time, so queued
+and 60 seconds per file read or listing. A turn reads at most 2,000,000 characters of tool results:
+text at its length, a picture as 3,000 plus what it has over 200,000, and of what the editor answers a
+model writer only its preview picture or its failure.
+Browser calls are dispatched one at a time, so queued
 work does not spend another action's timeout. Idle connections expire after 15 minutes; active
 turns remain connected. These limits live in one process. Prompts allow four images of at most 2 MiB each.
 Each turn's cost, priced at the model's API rates, counts against the wallet's daily and weekly

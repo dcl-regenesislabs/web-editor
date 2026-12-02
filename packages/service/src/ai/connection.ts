@@ -3,7 +3,8 @@ import type { ILoggerComponent } from '@well-known-components/interfaces'
 import { ASSISTANT_ID, ASSISTANT_MAX_IMAGE_BYTES, isCatalogSearch, object } from '../../../contract/src/assistant.ts'
 import type { AssistantServerMessage, BrowserToolName } from '../../../contract/src/assistant.ts'
 import type { AiSendParams } from '../../../contract/src/shell.ts'
-import { editorToolDeadlineMs, editorToolTimeoutMessage } from '../../../contract/src/editor-tools.ts'
+import { editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage } from '../../../contract/src/editor-tools.ts'
+import type { EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import { MEMORY_ID, MEMORY_KEY } from './memory.ts'
 import type { MemoryRef, MemorySaveResult, WalletMemory } from './memory.ts'
 import type { WalletUsage } from './usage.ts'
@@ -11,10 +12,14 @@ import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
 import type { SessionOperations } from './operations.ts'
 import type { StepRecord, WalletSessionLog } from './session-log.ts'
 import { ProviderLimited } from './types.ts'
-import type { AgentFactory, AssistantAgent, CompactionStep } from './types.ts'
+import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep } from './types.ts'
 import type { WalletImages } from './thumbnail.ts'
 
-const MAX_TURN_RESULT_CHARS = 2_000_000
+export const MAX_TURN_RESULT_CHARS = 2_000_000
+// what a picture counts against that limit: it costs the model far less than its encoded size in text
+export const TURN_PICTURE_CHARS = 3_000
+// above the largest picture the editor sends; what a picture has beyond it counts in full, so the limit still bounds the data held
+export const TURN_PICTURE_PLAIN_CHARS = 200_000
 const MAX_LABEL_CHARS = 80
 // the model sees the stopped turn's finished calls; this says why the rest never ran
 const STOPPED_NOTE = '[The creator stopped your previous reply before it finished. What it already changed in the project stays.]'
@@ -45,7 +50,27 @@ export function toolTimeout(tool: BrowserToolName, args: Record<string, unknown>
 interface Pending {
   turnId: string
   tool: BrowserToolName
-  finish(ok: boolean, text: string): void
+  writerOnly: boolean
+  /** counted: what a result the browser sent took of the turn's reading limit. */
+  finish(ok: boolean, text: string, counted?: number): void
+}
+
+/** What a result's content counts against a turn's reading limit: its text in full, each picture a fixed amount plus its excess. */
+export function countedChars(content: EditorToolContent[]): number {
+  return content.reduce((sum, part) => sum + (part.type === 'image'
+    ? TURN_PICTURE_CHARS + Math.max(0, part.data.length - TURN_PICTURE_PLAIN_CHARS) : part.text.length), 0)
+}
+
+function resultChars(tool: BrowserToolName, ok: boolean, text: string, writerOnly: boolean): number {
+  if (!ok) return text.length
+  try {
+    const content = editorToolContent(tool, text)
+    // of a model writer's result the assistant gets the preview, and a short summary the writer's side caps
+    return countedChars(writerOnly ? content.filter((part) => part.type === 'image') : content)
+  } catch {
+    // not an answer the tool gives: no picture can be told from its text
+    return text.length
+  }
 }
 
 /** Why a turn was stopped before it finished on its own. */
@@ -142,7 +167,7 @@ export function createConnection(options: {
     stopping = agent?.abort().catch(() => send({ kind: 'failure', message: 'Unable to stop the assistant.' }))
   }
 
-  function call(tool: BrowserToolName, { label: said, ...args }: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
+  function call(tool: BrowserToolName, { label: said, ...args }: Record<string, unknown>, signal?: AbortSignal, { writerOnly = false }: BrowserCallOptions = {}): Promise<string> {
     const turn = active
     const label = typeof said === 'string' && said.trim() !== '' ? said.trim().slice(0, MAX_LABEL_CHARS) : undefined
     // The browser serializes edits; queued calls must not spend their timeout waiting for earlier ones.
@@ -172,19 +197,22 @@ export function createConnection(options: {
           // paused, not ended: the conversation keeps the failed call, so Continue picks up from it
           abort(`${label ?? TOOL_LABELS[tool]} timed out. Check the scene, then continue.`, true, 'timed_out')
         }, limit)
-        function finish(ok: boolean, text: string) {
+        function finish(ok: boolean, text: string, counted?: number) {
           if (!pending.delete(callId)) return
           clearTimeout(timer)
           const toolMs = Date.now() - asked
-          options.logger.info(`assistant step turn=${live.id} n=${step} tool=${tool} think=${thinking}ms tool_ms=${toolMs} ok=${ok} chars=${text.length}`)
-          if (live.stepLog.length < MAX_STEPS_LOGGED) live.stepLog.push({ n: step, tool, thinkMs: thinking, toolMs, ok, chars: text.length })
+          options.logger.info(`assistant step turn=${live.id} n=${step} tool=${tool} think=${thinking}ms tool_ms=${toolMs} ok=${ok} chars=${text.length}` +
+            (counted === undefined ? '' : ` counted=${counted}`))
+          if (live.stepLog.length < MAX_STEPS_LOGGED) {
+            live.stepLog.push({ n: step, tool, thinkMs: thinking, toolMs, ok, chars: text.length, ...counted === undefined ? {} : { counted } })
+          }
           live.lastStepAt = Date.now()
           signal?.removeEventListener('abort', cancel)
           controller.signal.removeEventListener('abort', cancel)
           if (ok) resolve(text)
           else reject(new Error(text))
         }
-        pending.set(callId, { turnId: turn.id, tool, finish })
+        pending.set(callId, { turnId: turn.id, tool, writerOnly, finish })
         signal?.addEventListener('abort', cancel, { once: true })
         turn.controller.signal.addEventListener('abort', cancel, { once: true })
         send({ kind: 'call', turnId: turn.id, callId, tool, args, ...(label === undefined ? {} : { label }) })
@@ -351,14 +379,15 @@ export function createConnection(options: {
           typeof message.ok !== 'boolean' || typeof message.text !== 'string' || message.text.length > 600_000) return
         const request = pending.get(message.callId)
         if (request?.turnId !== message.turnId || active?.id !== message.turnId) return
-        active.chars += message.text.length
+        const counted = resultChars(request.tool, message.ok, message.text, request.writerOnly)
+        active.chars += counted
         tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && message.ok, message.text)
         if (active.chars > MAX_TURN_RESULT_CHARS) {
-          request.finish(false, 'The tool results for this turn are too large.')
+          request.finish(false, 'The tool results for this turn are too large.', counted)
           abort('The turn read as much as one turn can hold.', true, 'failed')
           return
         }
-        request.finish(message.ok, message.text)
+        request.finish(message.ok, message.text, counted)
         return
       }
       if (message.kind === 'stop' && message.turnId === active?.id) { abort(); return }

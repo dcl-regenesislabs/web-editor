@@ -342,11 +342,11 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (object(part) && part.type === 'toolCall' && part.name === 'read_skill' && object(part.arguments) && typeof part.arguments.path === 'string') review.skill(part.arguments.path)
         }
       }
-      const observedCall: typeof call = async (name, args, signal) => {
+      const observedCall: typeof call = async (name, args, signal, options) => {
         if (name === 'scene_request') review.models(modelTargets(args.request))
         let text = ''
         try {
-          text = await call(name, args, signal)
+          text = await call(name, args, signal, options)
           return text
         } finally {
           gate.saw(name, args, text)

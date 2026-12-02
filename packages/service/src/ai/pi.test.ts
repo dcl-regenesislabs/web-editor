@@ -425,7 +425,7 @@ it('asks once for mobile_check when a turn changed screen UI without one, and no
   } finally { agent.dispose() }
 })
 
-it('drains builds submitted during the mobile follow-up and caps further writer rounds', async () => {
+it('drains builds submitted during the mobile follow-up, sent as the writers\' own, and caps further writer rounds', async () => {
   const faux = registerTestModel()
   const hud = { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }
   const requests = [
@@ -446,15 +446,19 @@ it('drains builds submitted during the mobile follow-up and caps further writer 
   }
   faux.setResponses(Array.from({ length: 24 }, () => response))
   const props: unknown[] = []
+  const writerOnly: string[] = []
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
   const params = { provider: 'claude' as const, model: 'test', text: 'Add a HUD and props' }
-  const agent = await factory.create(params, async (tool, args) => {
+  const agent = await factory.create(params, async (tool, args, _signal, options) => {
     if (tool === 'scene_request') props.push(args.label)
+    if (options?.writerOnly === true) writerOnly.push(tool)
     return '{}'
   }, () => {})
   try {
     await agent.prompt(params)
     expect(props).toEqual(['Building Prop 1', 'Building Prop 2', 'Building Prop 3', 'Building Prop 4'])
+    // the writers' builds reach the browser marked as theirs; the assistant's own write_file does not
+    expect(writerOnly).toEqual(['scene_request', 'scene_request', 'scene_request', 'scene_request'])
     expect(requests).toHaveLength(0)
   } finally { agent.dispose() }
 })

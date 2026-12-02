@@ -27,6 +27,8 @@ export interface StepRecord {
   ok: boolean
   /** The result's size; for a compaction, the summary's. */
   chars: number
+  /** What the browser's result counted against the turn's reading limit: a picture a fixed amount, a model writer's result only its picture or its failure. */
+  counted?: number
   /** Compaction only: estimated context tokens before and after. */
   tokensBefore?: number
   tokensAfter?: number

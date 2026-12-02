@@ -71,7 +71,7 @@ export function sanitizeTurns(turns: TurnRecord[]): TurnRecord[] {
     prompt: '',
     steps: list(turn.steps).filter(record).map((step): StepRecord => ({
       n: numeric(step.n) ?? 0, tool: name(step.tool) ?? 'tool', thinkMs: numeric(step.thinkMs) ?? 0, toolMs: numeric(step.toolMs) ?? 0,
-      ok: step.ok === true, chars: numeric(step.chars) ?? 0, ...numbers(step, ['tokensBefore', 'tokensAfter'])
+      ok: step.ok === true, chars: numeric(step.chars) ?? 0, ...numbers(step, ['counted', 'tokensBefore', 'tokensAfter'])
     })),
     toolCalls: numeric(turn.toolCalls) ?? 0, failedToolCalls: numeric(turn.failedToolCalls) ?? 0,
     builds: numeric(turn.builds) ?? 0, failedBuilds: numeric(turn.failedBuilds) ?? 0,

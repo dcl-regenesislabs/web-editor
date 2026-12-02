@@ -37,7 +37,8 @@ once it is in the table: a changed prompt or follow-up starts a new series.
    files as `<run>.md`.
 6. Compare: `node packages/service/scripts/bench-report.ts <folder>` prints one column per release with
    the mean and the min–max of each metric, and `node packages/service/scripts/bench-counts.ts <folder>`
-   one row per turn with what the turn did.
+   one row per turn with what the turn did. `node packages/service/scripts/turn-limit-replay.ts <recording>`
+   prints what each turn counted against its reading limit, before and after pictures had a fixed cost.
 7. Do not repair the generated project by hand. Fix a failure class in the editor and start a new run; keep failed runs in the record.
 
 For a direct browser-tool trial without the chat transport, the generation runner accepts `kind: "game"`;

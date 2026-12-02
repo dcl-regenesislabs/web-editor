@@ -46,7 +46,12 @@ export interface CompactionStep {
   summaryChars: number
 }
 
-export type BrowserCall =(tool: BrowserToolName, args: Record<string, unknown>, signal?: AbortSignal) => Promise<string>
+export interface BrowserCallOptions {
+  /** The result goes to a model writer: of it only a failure and a preview picture count against what a turn may read. */
+  writerOnly?: boolean
+}
+
+export type BrowserCall = (tool: BrowserToolName, args: Record<string, unknown>, signal?: AbortSignal, options?: BrowserCallOptions) => Promise<string>
 
 export interface AgentFactory {
   providers(): Promise<AiProviderInfo[]>

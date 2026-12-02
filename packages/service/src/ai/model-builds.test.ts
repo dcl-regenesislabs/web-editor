@@ -126,7 +126,20 @@ it('returns the saved model source and clips so the coordinator can connect moti
   expect(report).toContain('Work')
 })
 
-it('keeps a visual model non-colliding through animation repair', async () => {
+it('keeps what the editor answered a build short in the report, however long it was', async () => {
+  const long = 'x'.repeat(600_000)
+  const answers = [() => Promise.reject(new Error(long)), () => Promise.reject(new Error(long)),
+    () => Promise.resolve(JSON.stringify({ stats: { triangles: 900, materials: 2 }, kb: 30, warnings: [long] }))]
+  const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call: vi.fn(async () => answers.shift()!()), atOnce: 1 })
+  await start(builds, ['Bin', 'Stove'])
+  await builds.settled()
+  const report = builds.takeReport()?.text ?? ''
+  expect(report).toContain('- "Bin": NOT built, the editor refused its script: xxx')
+  expect(report).toContain('- "Stove": built (900 triangles, 2 materials, 30 kb); xxx')
+  expect(report.length).toBeLessThan(10_000)
+})
+
+it('keeps a visual model non-colliding through animation repair, each build marked as read by its writer only', async () => {
   const call = vi.fn(async () => JSON.stringify({ stats: { triangles: 900, materials: 2 }, clips: [] }))
   const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call })
   await builds.tool.execute('call', { style: 'Steel.', models: [
@@ -135,7 +148,8 @@ it('keeps a visual model non-colliding through animation repair', async () => {
   await builds.settled()
   expect(call).toHaveBeenCalledTimes(2)
   for (const args of call.mock.calls) expect(args).toEqual([
-    'scene_request', { request: { type: 'buildModel', into: 'Press Visual', code: 'root.add(mesh)', collisions: 'none' }, label: 'Building Press Visual' }, expect.any(AbortSignal)
+    'scene_request', { request: { type: 'buildModel', into: 'Press Visual', code: 'root.add(mesh)', collisions: 'none' }, label: 'Building Press Visual' }, expect.any(AbortSignal),
+    { writerOnly: true }
   ])
 })
 
