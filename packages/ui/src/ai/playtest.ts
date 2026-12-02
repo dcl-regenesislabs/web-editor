@@ -352,6 +352,9 @@ export async function stopPlay(): Promise<void> {
 interface Steps {
   /** the game's answer the next step's changes are measured from */
   last: ProbeAnswer | null
+  /** what a wait for a change compares with: `last`, or right after a press what `last` was before it, so a change
+   * the press made at once, already reported by its own step, still counts */
+  from: ProbeAnswer | null
   /** an answer a step read itself, which stands for the read after it */
   fresh: ProbeAnswer | null
   deadline: number
@@ -393,8 +396,8 @@ function shown(value: unknown): string {
 // Read the game until the condition holds: the state as this client sees it, polled, never a fixed sleep.
 async function untilState(path: string, want: StateCondition, ms: number, steps: Steps, signal: AbortSignal): Promise<Record<string, unknown>> {
   const started = Date.now()
-  let start = steps.last === null ? undefined : statePath(steps.last.state, path)
-  let baseline = steps.last !== null
+  let start = steps.from === null ? undefined : statePath(steps.from.state, path)
+  let baseline = steps.from !== null
   let value: unknown
   for (;;) {
     const answer = await probeGame(signal)
@@ -402,7 +405,7 @@ async function untilState(path: string, want: StateCondition, ms: number, steps:
       steps.record(answer)
       value = statePath(answer.state, path)
       if (!baseline && 'changes' in want) start = value
-      else if (holds(want, value, start)) return { path, value: bounded(value).value, waitedMs: Date.now() - started }
+      else if (holds(want, value, start)) return { path, ...('changes' in want && start !== undefined ? { before: bounded(start).value } : {}), value: bounded(value).value, waitedMs: Date.now() - started }
       baseline = true
     } else if (!gameAnswered) {
       throw new Error(`waitFor reads game.state, and there is none. ${NO_GAME} Wait for HUD text with hud instead.`)
@@ -503,7 +506,7 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   if (chain[0].action !== 'start') needPlay()
   let requests: ProbeRequest[] = []
   const steps: Steps = {
-    last: null, fresh: null, deadline: Date.now() + STEPS_MS,
+    last: null, from: null, fresh: null, deadline: Date.now() + STEPS_MS,
     record: (answer) => {
       steps.fresh = answer
       requests = mergeRequests(requests, answer.requests)
@@ -518,8 +521,13 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   }
   const outcomes: Array<Record<string, unknown>> = []
   let failed: { step: number; error: string } | null = null
+  let pressed = false
+  let beforePress: ProbeAnswer | null = null
   for (const [i, current] of chain.entries()) {
     const started = Date.now()
+    steps.from = pressed ? beforePress : steps.last
+    pressed = current.action === 'input' || current.action === 'click'
+    if (pressed) beforePress = steps.last
     const outcome: Record<string, unknown> = { step: i + 1, action: current.action }
     outcomes.push(outcome)
     try {

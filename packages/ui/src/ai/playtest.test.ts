@@ -337,6 +337,23 @@ describe('a playtest run as steps', () => {
     }
   })
 
+  it('counts a change an observed press already made when the next step waits for that change', async () => {
+    mock.game = answer({ kitchen: { served: 0 } })
+    const canvas = document.querySelector('canvas')!
+    const serve = () => { mock.game = answer({ kitchen: { served: 1 } }) }
+    canvas.addEventListener('keydown', serve)
+    const steps = [{ action: 'input', keys: ['F'] }, { action: 'waitFor', path: 'kitchen.served', changes: true, timeoutMs: 4000 }]
+    const served = await run({ steps })
+    expect(served).toMatchObject({ ok: true, steps: [
+      { ok: true, changed: { 'kitchen.served': { before: 0, after: 1 } } },
+      { ok: true, before: 0, value: 1 }
+    ] })
+
+    canvas.removeEventListener('keydown', serve)
+    const nothing = await run({ steps })
+    expect(nothing).toMatchObject({ ok: false, failedStep: 2, error: 'game.state.kitchen.served did not change within 4 s: it is 1.' })
+  })
+
   it('says there is no game state rather than reporting nothing', async () => {
     mock.game = null
     const result = await run({ steps: [{ action: 'wait', durationMs: 0 }, { action: 'waitFor', path: 'score', exists: true }] })
