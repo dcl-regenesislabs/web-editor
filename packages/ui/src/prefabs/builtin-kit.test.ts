@@ -264,6 +264,16 @@ describe('the window', () => {
     expect(params.buttons.type).toBe('array')
     expect(params.buttons.value).toEqual([{ label: 'OK', does: 'close', window: '' }])
   })
+
+  // A window shows one text and up to three buttons: a result is one when a script can set its text in play, a shop
+  // never is. The guide, the catalogue tags and the runtime have to agree, or the assistant follows whichever it read.
+  it('offers results with text set in play, and never a shop', () => {
+    const guide = read(`${FOLDER}/ai.md`)
+    expect(guide).toContain('setWindowText')
+    expect(guide).not.toMatch(/shop or quest offer/i)
+    expect(data(FOLDER).tags ?? []).not.toContain('shop')
+    expect(read('../runtime-modules/screenWindow.tsx')).toContain('export function setWindowText(')
+  })
 })
 
 // Which built-ins say how a creator drives them, and which say nothing.

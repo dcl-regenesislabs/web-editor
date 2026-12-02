@@ -3,10 +3,16 @@
 // (./dclKit) over the game. Client only: each player opens and
 // closes their own. The Window prefab registers itself; a creator script imports this module to drive one:
 //
-//   import { openWindow, closeWindow, onWindowButton } from './runtime/screenWindow'
+//   import { openWindow, closeWindow, setWindowText, onWindowButton } from './runtime/screenWindow'
 //
 // A window's id is its entity Name, matched trimmed and case-insensitively, like zone names.
-//   openWindow(name)          → boolean — shows it (and closes any other open window); false when no such window
+//   openWindow(name, { title?, text? }?)
+//                             → boolean — shows it (and closes any other open window); false when no such window.
+//                               With content, it says that instead of its inspector text (see setWindowText).
+//   setWindowText(name, { title?, text? })
+//                             → boolean — what it says from now on, open or not: a score or result known only in
+//                               play. A field left out keeps the inspector's; {} goes back to both.
+//                               openWindow('Results', { text: `You scored ${score}` })
 //   closeWindow(name)         → closes it
 //   isWindowOpen(name)        → boolean
 //   onWindowButton(name, fn)  → remover. fn({ window, label, index }) when the player presses one of its buttons,
@@ -52,7 +58,11 @@ interface WindowsHub {
   open: string | null
   relock: boolean
   listeners: Map<string, Set<(event: WindowButtonEvent) => void>>
+  /** Text a script set at runtime, over the title and text set in the inspector. */
+  texts?: Map<string, WindowText>
 }
+
+export interface WindowText { title?: string; text?: string }
 
 const KEY = '__dclScreenWindows_v1'
 const MAX_BUTTONS = 3
@@ -98,10 +108,11 @@ function restoreCursor(h: WindowsHub): void {
   PointerLock.createOrReplace(engine.CameraEntity, { isPointerLocked: true })
 }
 
-export function openWindow(name: string): boolean {
+export function openWindow(name: string, content?: WindowText): boolean {
   const h = hub()
   const id = zoneKey(name)
   if (!h.windows.has(id)) return false
+  if (content !== undefined) setWindowText(name, content)
   h.open = id
   freeCursor(h)
   return true
@@ -112,6 +123,18 @@ export function closeWindow(name: string): void {
   if (h.open !== zoneKey(name)) return
   h.open = null
   restoreCursor(h)
+}
+
+/** Replaces what the window says, open or not, until the next call: a score, a name, a result only known in play.
+ *  A field left out keeps the inspector's; pass {} to go back to both. */
+export function setWindowText(name: string, content: WindowText): boolean {
+  const h = hub()
+  const id = zoneKey(name)
+  if (!h.windows.has(id)) return false
+  const texts = h.texts ?? new Map<string, WindowText>()
+  h.texts = texts
+  texts.set(id, { ...content })
+  return true
 }
 
 export function isWindowOpen(name: string): boolean {
@@ -146,8 +169,9 @@ function press(h: WindowsHub, window: Registered, button: WindowButton, index: n
 function WindowView(props: { window: Registered }) {
   const h = hub()
   const { spec, name } = props.window
+  const set = h.texts?.get(props.window.id)
   const buttons = spec.buttons.filter((button) => button.label.trim() !== '').slice(0, MAX_BUTTONS)
-  return <DclModal id="window" title={spec.title} description={spec.text} image={spec.image.trim() === '' ? undefined : spec.image}
+  return <DclModal id="window" title={set?.title ?? spec.title} description={set?.text ?? spec.text} image={spec.image.trim() === '' ? undefined : spec.image}
     size={spec.size} onClose={spec.showClose ? () => closeWindow(name) : undefined}
     actions={buttons.map((button, i) => ({ label: button.label, onPress: () => press(h, props.window, button, i) }))} />
 }

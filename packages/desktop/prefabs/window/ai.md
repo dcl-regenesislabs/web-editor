@@ -15,9 +15,12 @@ copy is custom/window_2/.
 
 ## When to use
 
-Any message, dialog or menu a player reads and answers: a welcome, the rules of
-a game, "You found the key", an NPC line, a shop or quest offer, a results or
-"Play again?" screen. Place ONE Window per message and give each its own Name.
+Any message, dialog or choice a player reads and answers: a welcome, the rules
+of a game, "You found the key", an NPC line, a quest offer, a results or "Play
+again?" screen. Text known only in play (a score, a time, a name) is set from a
+script with setWindowText or openWindow's second argument. Place ONE Window per
+message and give each its own Name. Not a shop, an inventory or any list or
+grid of items: build those from `./runtime/dclKit` (its header is the API).
 Prefer this over writing React-ECS UI: the size, colors, phone layout and
 cursor handling are already right, and every window in the scene looks the same.
 
@@ -40,7 +43,8 @@ Params (set them in the placePrefab request):
 
 Script API: `src/scripts/runtime/screenWindow.tsx`, imported as
 `./runtime/screenWindow`. Read the module header in that file (openWindow,
-closeWindow, isWindowOpen, onWindowButton). Never restate it from memory.
+closeWindow, setWindowText, isWindowOpen, onWindowButton). Never restate it from
+memory.
 Windows are client-side: call them outside `if (isServer())`.
 
 ## Do / Don't
@@ -50,6 +54,10 @@ Windows are client-side: call them outside `if (isServer())`.
 - DO react to a choice with `onWindowButton(name, fn)` and the button's label
   or index; send anything the server must decide as a game request from there.
 - DON'T draw your own dialog, popup or modal UI for a message this covers.
+- DO show a result with the Window and set its text when it is known:
+  `openWindow('Results', { text: \`You finished in ${seconds} seconds\` })`.
+- DON'T use it for a shop or any list of items; it shows one text and up to
+  three buttons.
 - DON'T put more than about six lines of text in one window; split it.
 
 ## Example
