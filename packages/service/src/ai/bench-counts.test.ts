@@ -69,6 +69,19 @@ describe('the benchmark counts', () => {
     expect(countsTable([{ name: 'a', turns: [plan, build, followUp] }])).toContain('First scored: never in 1')
   })
 
+  it('takes the warnings left from the scene check a build answered, the last one run', () => {
+    const built = (blockers: number, warnings: number) => ({ ok: true, diagnostics: [], run: { errors: [], serverErrors: [], check: {
+      blockers: Array.from({ length: blockers }, () => ({ title: 'b', detail: 'b' })), warnings: Array.from({ length: warnings }, () => ({ title: 'w', detail: 'w' }))
+    } } })
+    const game = [turn(0, 60, ['build', 'build', 'build'])]
+    const builds = [
+      say(1, 10, [call('b1', 'build')]), answer(5, 'b1', built(1, 3)),
+      say(6, 10, [call('b2', 'build')]), answer(9, 'b2', built(0, 2)),
+      say(10, 10, [call('b3', 'build')]), answer(14, 'b3', { ok: true, diagnostics: [], run: { errors: [], serverErrors: [], check: { notRun: 'The scene is playing.' } } })
+    ]
+    expect(countRecording(game, builds)[0].left).toEqual({ blockers: 0, warnings: 2 })
+  })
+
   it('finds the loop by the counter a prompt names', () => {
     const relay = [turn(0, 60, ['playtest'])]
     const played = [say(1, 10, [call('p', 'playtest', { action: 'status' })]), answer(9, 'p', { game: { state: { relay: { shrinesLit: 1 } } } })]

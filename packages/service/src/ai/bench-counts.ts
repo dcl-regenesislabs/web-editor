@@ -25,7 +25,7 @@ export interface TurnCounts {
   output: { total: number; coordinator: number; compaction: number; writers: number }
   pictures: { view: number; playtest: number; phone: number }
   compactions: number
-  /** Findings of the turn's last scene check; null when it ran none. */
+  /** Findings of the turn's last scene check, its own call's or a build's; null when it ran none. */
   left: { blockers: number; warnings: number } | null
 }
 
@@ -82,6 +82,13 @@ function findings(check: unknown): { blockers: number; warnings: number } | null
   return { blockers: levels.filter((level) => level === 'blocker').length, warnings: levels.filter((level) => level === 'warning').length }
 }
 
+// a build answers its scene check already sorted, at most 20 of each
+function builtFindings(run: unknown): { blockers: number; warnings: number } | null {
+  const check = record(run) ? run.check : undefined
+  if (!record(check) || !Array.isArray(check.blockers) || !Array.isArray(check.warnings)) return null
+  return { blockers: check.blockers.length, warnings: check.warnings.length }
+}
+
 interface Call { name: string; request: Json | null; scripted: boolean }
 
 function countTurn(turn: TurnRecord, index: number, entries: Json[], scored: ReadonlySet<string>): { counts: TurnCounts; wrote: boolean } {
@@ -125,6 +132,7 @@ function countTurn(turn: TurnRecord, index: number, entries: Json[], scored: Rea
     const result = parsed(content.filter((part) => part.type === 'text').map((part) => String(part.text)).join(''))
     if (FILE_WRITES.has(call.name) && !failed) wrote = true
     if (call.name === 'view') counts.pictures.view += images
+    if (call.name === 'build' && !failed) counts.left = builtFindings(result?.run) ?? counts.left
     if (call.name === 'playtest') {
       counts.pictures.playtest += images
       if (call.scripted) {
