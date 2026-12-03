@@ -1,4 +1,4 @@
-// Files shipped inside the bundle: the New-scene starters (the desktop app's
+// Files shipped inside the bundle: the New-scene starters (packages/kit's
 // templates, read at build time) and the SDK runtime's type declarations.
 import type { SceneTemplate } from '@dcl-editor/contract'
 

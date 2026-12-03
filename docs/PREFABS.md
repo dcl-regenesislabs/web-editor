@@ -450,12 +450,6 @@ Copy-in is idempotent per project: if `custom/*/data.json` already holds that
 prefab id, the existing folder is reused. Consequence — if you edit your project
 copy and place the library prefab again, you get your edited copy.
 
-### Import
-
-Importing a folder, `.zip` or GitHub URL into the library needs a shell that
-offers `prefabImportPick`; the web shell does not, so the Prefabs panel shows no
-Import button (`importAvailable()` in `packages/ui/src/prefabs/library.ts`).
-
 ## Permissions
 
 A prefab that needs scene permissions declares them in

@@ -408,7 +408,6 @@
 .eui-ai-retry.ghost:hover { background: var(--hover); color: var(--text); }
 .eui-ai-errmodal { width: min(620px, 86vw); }
 .eui-ai-modal-hint { color: var(--text-2); font-size: 12.5px; }
-.eui-ai-errpre { margin: 0; padding: 12px; overflow: auto; max-height: 46vh; background: var(--input); border: 1px solid var(--divider-soft); border-radius: var(--r-control); font: 11.5px/1.5 var(--font-mono); color: var(--text-2); white-space: pre-wrap; word-break: break-word; }
 
 .eui-studio-entry {
   padding: 2px 7px; border-radius: 999px; font: 10.5px/1.5 var(--font-family);

@@ -3,12 +3,12 @@
 // shell/index.ts exports `createWebShell: CreateWebShell`. The entry calls it once
 // per mount and installs the result: `shell` becomes window.editorShell, which is
 // where the editor UI reads its backend from, and `dataLayer` is the project's
-// file store (engine/datalayer.ts stops dialing a dev server when hosted).
+// file store (engine/datalayer.ts).
 //
 // What the UI expects of `shell` in the browser:
 // - A plain object: the UI spreads it and calls its methods unbound.
-// - Projects are named by id (the preview realm's projectId), wherever the
-//   desktop shell uses a folder path.
+// - Projects are named by id (the preview realm's projectId), where the
+//   contract says `dir`.
 // - openProject(id): the entry has already switched the view to the loading
 //   screen. Drop the previous project's ready payload synchronously, build and
 //   publish the preview, then answer through onServersReady (and requestReady)

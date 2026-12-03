@@ -1,7 +1,8 @@
-import { act } from 'react'
+import { act, useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { EditorShell, HostState, ProjectInfo } from '@dcl-editor/contract'
-import { SceneCard } from './SceneCard'
+import { SceneMenu } from './SceneMenu'
+import { ShareSceneModal } from './ShareSceneModal'
 import { mount } from '../../test/render'
 
 const PROJECT: ProjectInfo = {
@@ -14,39 +15,30 @@ const PROJECT: ProjectInfo = {
 }
 
 const shell: EditorShell = {
-  pickProject: async () => {},
   openProject: async () => {},
   getState: () => new Promise<HostState>(() => {}),
   onStackLog: () => {}
 }
 
-const card = (p: ProjectInfo = PROJECT): ReturnType<typeof mount> =>
-  mount(
-    <SceneCard
-      p={p}
-      shell={shell}
-      onOpen={() => {}}
-      onChanged={() => {}}
-      onRemove={() => {}}
-      onPublish={() => {}}
-    />
+// the menu and its share dialog, wired the way the scene list wires them
+function Menu(props: { shell: EditorShell }): JSX.Element {
+  const [sharing, setSharing] = useState(false)
+  return (
+    <>
+      <SceneMenu
+        p={PROJECT}
+        shell={props.shell}
+        onOpen={() => {}}
+        onRename={() => {}}
+        onSettings={() => {}}
+        onShare={() => setSharing(true)}
+        onPublish={() => {}}
+        after={() => {}}
+      />
+      {sharing && <ShareSceneModal shell={props.shell} dir={PROJECT.path} title={PROJECT.title} onClose={() => setSharing(false)} />}
+    </>
   )
-
-describe('SceneCard menu stacking', () => {
-  // The card's :hover transform makes it a stacking context, so the menu's own
-  // z-index cannot lift it past the next card in the grid — the CARD has to
-  // out-stack its siblings, which it does through this class.
-  it('marks the card while its menu is open, so CSS can lift it over its neighbours', () => {
-    const view = card()
-    expect(view.find('.eui-scene-card')?.className).not.toMatch(/menu-open/)
-    view.click(view.byText('⋯', '.eui-scene-iact'))
-    expect(view.find('.eui-scene-menu')).not.toBeNull()
-    expect(view.find('.eui-scene-card')?.className).toMatch(/menu-open/)
-    view.click(view.byText('⋯', '.eui-scene-iact'))
-    expect(view.find('.eui-scene-card')?.className).not.toMatch(/menu-open/)
-    view.unmount()
-  })
-})
+}
 
 describe('sharing a copy from the scene menu', () => {
   const settle = () => act(async () => {
@@ -54,8 +46,7 @@ describe('sharing a copy from the scene menu', () => {
   })
 
   it('offers it only where the shell can share, and turns a link on and off', async () => {
-    const plain = card()
-    plain.click(plain.byText('⋯', '.eui-scene-iact'))
+    const plain = mount(<Menu shell={shell} />)
     expect(plain.byText('Share a copy…', '.eui-menu-item')).toBeNull()
     plain.unmount()
 
@@ -65,8 +56,7 @@ describe('sharing a copy from the scene menu', () => {
       projectShareLink: async () => shared,
       setProjectShared: async (_dir, on) => (shared = on ? 'https://decentraland.zone/bevy-web/?editor=copy-t' : null)
     }
-    const view = mount(<SceneCard p={PROJECT} shell={sharing} onOpen={() => {}} onChanged={() => {}} onRemove={() => {}} onPublish={() => {}} />)
-    view.click(view.byText('⋯', '.eui-scene-iact'))
+    const view = mount(<Menu shell={sharing} />)
     view.click(view.byText('Share a copy…', '.eui-menu-item'))
     await settle()
     view.click(view.byText('Create link', 'button'))

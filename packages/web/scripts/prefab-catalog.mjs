@@ -1,4 +1,4 @@
-// The built-in prefabs the desktop app ships, copied as files under
+// The built-in prefabs the editor ships, copied as files under
 // <out>/prefabs/ with a catalog of every folder's data.json and each file's
 // sha384. The build pins the catalog's own hash in editor.js, so one integrity
 // covers them all (src/shell/builtin-prefabs.ts).

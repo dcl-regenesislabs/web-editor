@@ -154,35 +154,13 @@
 .eui-prefab-card.doomed { border-color: var(--error); box-shadow: inset 0 0 0 1px var(--error); }
 .eui-prefab-card.doomed .glyph, .eui-prefab-card.doomed .name { opacity: 0.5; }
 
-/* import dialog */
-.eui-prefab-import-sources { display: flex; gap: 8px; margin-bottom: 10px; }
+/* the update dialog's warning and progress */
 .eui-prefab-import-busy { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; }
 .eui-prefab-import-error { color: var(--error-text); }
-.eui-prefab-import-meta {
-  display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px;
-  font-size: 11px; color: var(--text-3);
-}
-.eui-prefab-import-meta span:last-child { font-family: var(--font-mono); word-break: break-all; }
 .eui-prefab-import-warn {
   padding: 8px 10px; border-radius: var(--r-control);
   background: rgba(255, 116, 58, 0.08); border: 1px solid rgba(255, 116, 58, 0.28);
   color: var(--text-2); font-size: 11.5px;
-}
-.eui-prefab-import-scripts { list-style: none; margin: 0; padding: 0; }
-.eui-prefab-import-script {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 6px 8px; margin-top: 4px; border-radius: var(--r-control);
-  background: var(--fill-1); border: 1px solid var(--divider-soft);
-  color: var(--text-2); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer;
-}
-.eui-prefab-import-script:hover { border-color: var(--divider); color: var(--text); }
-.eui-prefab-import-script span { margin-left: auto; color: var(--text-3); font-family: var(--font-mono); font-size: 10px; }
-.eui-prefab-import-code {
-  max-height: 240px; overflow: auto; margin: 4px 0 0;
-  padding: 8px 10px; border-radius: var(--r-control);
-  background: var(--input); border: 1px solid var(--divider-soft);
-  color: var(--text-2); font-family: var(--font-mono); font-size: 10.5px; line-height: 1.5;
-  white-space: pre-wrap; word-break: break-word;
 }
 
 .eui-prefab-rename {
@@ -262,11 +240,6 @@
 /* the reassurance line above the file warning: quieter than body copy, but not
    so quiet it reads as fine print — it answers "do I lose my work?" */
 .eui-prefab-update-keeps { color: var(--text-2); }
-
-/* the auth-server install runs npm in the scene — say it is working, and why it
-   stopped if it did */
-.eui-sdk-gate-busy { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; }
-.eui-sdk-gate-error { color: var(--error-text); font-size: 12px; }
 
 /* The inspector's prefab view: content, not components — one note, one action. */
 

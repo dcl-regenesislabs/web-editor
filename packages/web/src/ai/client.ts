@@ -38,7 +38,7 @@ export function createBrowserAssistant(options: {
   let paused: WebSocket | null = null
   const emit = (event: AiEvent) => { for (const listener of listeners) listener(event) }
   const unavailable = (reason: string): AiProviderInfo[] => [{
-    id: 'claude', label: 'Claude', available: false, models: [], defaultModel: '', transport: 'service', reason
+    id: 'claude', label: 'Claude', available: false, models: [], defaultModel: '', reason
   }]
   const send = (message: AssistantClientMessage) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
@@ -254,7 +254,7 @@ export function createBrowserAssistant(options: {
         if (!Array.isArray(value)) return unavailable('The assistant service returned an invalid provider list.')
         return value.filter((p): p is AiProviderInfo => object(p) && (p.id === 'claude' || p.id === 'codex') &&
           typeof p.label === 'string' && typeof p.available === 'boolean' && typeof p.defaultModel === 'string' &&
-          Array.isArray(p.models) && p.models.every((m) => typeof m === 'string')).map((p) => ({ ...p, transport: 'service' }))
+          Array.isArray(p.models) && p.models.every((m) => typeof m === 'string'))
       } catch { return unavailable('Could not reach the assistant service. Recheck your connection.') }
     },
     async aiSend(params: AiSendParams) {

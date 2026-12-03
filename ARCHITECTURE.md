@@ -171,13 +171,8 @@ helpers in `state.ts`. See [`docs/STATE-ARCHITECTURE.md`](./docs/STATE-ARCHITECT
 ## 5. Build topology
 
 ```
-root: npm run build   (scene → ui → web)
+root: npm run build   (scene → web)
   ├─ packages/scene   sdk-commands build  → bin/index.js                          (in-engine scene)
-  ├─ packages/ui      vite build          → dist/editor-app.html + dist/assets/editor-app-<hash>.js
-  │     entries: editor-app.html → src/main-embed.tsx (the direct-attach route,
-  │     editor-app.html?realm=… ; window.editorShell is optional), and
-  │     engine.html → src/engine-host.ts, the iframe page that boots the
-  │     upstream engine via its boot contract (/engine/boot.js + __bevyLaunch).
   └─ packages/web     scripts/build.mjs   → dist/editor.js (+ editor.css), scene-compiler/, prefabs/
 
 bevy-explorer (engine wasm — external, prebuilt, NOT built here):

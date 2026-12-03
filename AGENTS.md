@@ -19,7 +19,7 @@ and what we ran into. Read it before touching `packages/web`, `packages/service`
 ```
 1. LOCATE   → decide which package the change belongs in (table below)
 2. MODIFY   → make the change, following the conventions below
-3. BUILD    → npm run build        (scene → ui → web)
+3. BUILD    → npm run build        (scene → web)
 4. VALIDATE → npm run validate     (lint + typecheck + unit tests + build; the gate — must pass)
 5. RUNTIME  → the verify skill     (the editor + its 3D view in a browser on a real GPU, with screenshots)
 6. REPORT   → summarize what changed + the validation result

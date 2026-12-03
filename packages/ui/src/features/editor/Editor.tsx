@@ -7,14 +7,12 @@ import { clearLaunchParams, setLaunchParams } from '../../boot/launch-params'
 import { useStore } from '../../core/store'
 import { state } from '@scene/state'
 import { pinTimeOfDay } from '@scene/inspector'
-import { setEngineWindow, engineReady } from '../../engine/console'
 import { getHost, startEditorScene } from '../../engine/hosted'
 import { installHostedInput } from '../../engine/hosted-input'
 import { installViewportQuality } from '../../engine/viewport-quality'
 import { cmd } from '../../engine/cmd'
 import { log } from '../../log'
-import { ENGINE_BOOT_WATCHDOG_MS, INSPECTOR_STALL_MS, SLOW_BOOT_HINT_MS } from '../../config'
-import { forwardEngineKeys } from '../../embed'
+import { INSPECTOR_STALL_MS, SLOW_BOOT_HINT_MS } from '../../config'
 import { Button, LinkButton, Spinner, labelTip } from '../../ds'
 import { isTyping } from '../../shortcuts'
 import { reloadEditor } from './nav'
@@ -22,7 +20,6 @@ import { BackButton } from './BackButton'
 import { SceneTopbar } from './SceneTopbar'
 import { PublishOutcomeToast } from '../publish/PublishOutcomeToast'
 import { SyncConflictGate } from '../sync/SyncChip'
-import { PlayPointer } from '../play/PlayPointer'
 import { PlayZones } from '../play/PlayZones'
 import { PlayGame } from '../play/PlayGame'
 import { PlayStop } from '../play/PlayStop'
@@ -37,14 +34,6 @@ import { chrome, toggleUiHidden } from '../../core/chrome'
 import { uiSetPlayInspect } from '../../actions/viewport'
 import { MOD, isPrimaryMod, keyCombo } from '../../lib/keys'
 
-export function engineUrl(params: URLSearchParams): string {
-  const q = new URLSearchParams()
-  q.set('position', params.get('position') ?? '0,0')
-  q.set('systemScene', params.get('systemScene') ?? 'http://localhost:8005')
-  q.set('realm', params.get('realm') ?? 'http://localhost:8004')
-  return `/engine.html?${q}`
-}
-
 // the shell's realm is <pageDir>preview/<id>: a random id, not the project's
 function previewRealmId(params: URLSearchParams): string {
   const realm = params.get('realm')
@@ -55,38 +44,7 @@ function previewRealmId(params: URLSearchParams): string {
 export function Editor(props: { params: URLSearchParams; preview?: number }): JSX.Element {
   const status = useStore(() => state.status)
   const scene = useStore(() => state.scene)
-  const booted = useRef(false)
-  const iframeRef = useRef<HTMLIFrameElement | null>(null)
-  const recovered = useRef(false)
-  const attach = (iframe: HTMLIFrameElement | null): void => {
-    iframeRef.current = iframe
-    if (iframe === null || booted.current) return
-    booted.current = true
-    const wire = (): void => {
-      if (iframe.contentWindow === null) {
-        setTimeout(wire, 100)
-        return
-      }
-      setEngineWindow(iframe.contentWindow)
-      forwardEngineKeys(iframe.contentWindow) // viewport-focused keystrokes → host shortcuts
-      // the host page URL carries only ?project — hand the launch params over
-      // explicitly so boot can find the scene's parcel and spawn point
-      setLaunchParams(props.params)
-      void boot()
-    }
-    wire()
-    // The iframe REPLACES its contentWindow when it navigates to engine.html, so
-    // the listeners wired above end up on a window nobody types into — which is
-    // why viewport-focused shortcuts silently did nothing and the toolbar had to
-    // be clicked first. Re-wire on every load; both calls are idempotent.
-    iframe.addEventListener('load', () => {
-      if (iframe.contentWindow === null) return
-      setEngineWindow(iframe.contentWindow)
-      forwardEngineKeys(iframe.contentWindow)
-    })
-  }
-
-  // Hosted: the engine is the host page's and already running. Ask the host to
+  // The engine is the host page's and already running. Ask the host to
   // put it on the project's preview realm and to spawn the editor scene.
   const host = getHost()
   useEffect(() => {
@@ -135,33 +93,6 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
     })()
   }, [props.preview])
 
-  // Engine boot watchdog. A corrupt IndexedDB makes the engine's indexedDB.open
-  // fail, so it never registers its console command and boot() spins forever at
-  // "logging-in". If the engine isn't ready in 40s, ask the shell to clear the
-  // bad storage, then reload the iframe and re-point the console at the fresh
-  // contentWindow — the still-running boot() loop then completes. Runs once.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      if (engineReady() || recovered.current) return
-      recovered.current = true
-      const shell = window.editorShell
-      const iframe = iframeRef.current
-      if (shell?.recoverEngineStorage === undefined || iframe === null) return
-      void shell.recoverEngineStorage().then((cleared) => {
-        if (!cleared || iframe.contentWindow === null) return
-        const onLoad = (): void => {
-          iframe.removeEventListener('load', onLoad)
-          if (iframe.contentWindow !== null) {
-            setEngineWindow(iframe.contentWindow)
-            forwardEngineKeys(iframe.contentWindow)
-          }
-        }
-        iframe.addEventListener('load', onLoad)
-        iframe.src = engineUrl(props.params)
-      })
-    }, ENGINE_BOOT_WATCHDOG_MS)
-    return () => clearTimeout(t)
-  }, [props.params])
   // The iframe mounts immediately but stays behind the engine-init overlay until
   // there is something worth looking at — never a half-rendered viewport.
   const ready = status === 'ready' && scene !== undefined
@@ -239,7 +170,6 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
   const frozen = useStore(() => state.frozen)
   // Lives here, not in shortcuts.ts: that hook is inside <App/>, which unmounts
   // while the chrome is hidden — the key that brings it back has to outlive it.
-  // Engine-focused keystrokes arrive re-dispatched on this window (embed.ts).
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (!isPrimaryMod(e) || e.altKey || e.key.toLowerCase() !== 'u' || isTyping(e)) return
@@ -271,25 +201,6 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
   const booting = !ready && !revealed
   return (
     <>
-      {host === null && (
-        <iframe
-          ref={attach}
-          src={engineUrl(props.params)}
-          title="bevy engine"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            width: '100vw',
-            height: '100vh',
-            border: 0,
-            zIndex: 0,
-            // .eui-root is pointer-events:none (panels opt back in); the engine
-            // viewport must receive real input — clicks focus the iframe so
-            // WASD/mouse reach winit directly
-            pointerEvents: 'auto'
-          }}
-        />
-      )}
       {booting && (health !== null ? (
         <SceneCodeErrorOverlay health={health} project={props.params.get('project')} />
       ) : (
@@ -314,11 +225,6 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
           </div>
         </>
       )}
-      {/* Player-facing, not editor chrome: the crosshair and "press E" prompts are
-          drawn by the page (the engine runs hud:false), so hiding the editor with
-          ⌘U must not take them away — that is exactly the view you hide it to get. */}
-      {/* hosted: the host's own HUD draws the reticle and the prompts */}
-      {!frozen && host === null && <PlayPointer />}
       {playing && (
         <PlayStop onLogs={() => openLogs('scene')} overLogs={logsOpen && logsInPlay}>
           <PlayZones />
@@ -378,7 +284,7 @@ function EngineInitOverlay(): JSX.Element {
       <div className="eui-loading-card">
         <Spinner size="xl" />
         <div className="eui-loading-title">{statusLabel()}</div>
-        {getHost() !== null && status === 'error' && state.error !== '' && (
+        {status === 'error' && state.error !== '' && (
           <div className="eui-loading-sub">{state.error}</div>
         )}
         {showLogs && (

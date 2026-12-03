@@ -3,6 +3,10 @@
 > A point-in-time audit of the Electron app, which has since been removed: the main-process,
 > CLI-publish, relay and deep-link rows no longer exist. The web editor publishes and signs
 > through the hosting page ([WORLDS.md](./WORLDS.md), [HOST-CONTRACT.md](./HOST-CONTRACT.md)).
+> Read **signed+relay** below as **signed by the hosting page** (`services.signed`): there is no
+> `RELAY_HOSTS` allowlist or `signed-relay` IPC any more. The Home section's `pickFolder` and
+> `Picker.tsx` are gone too: the web shell's scenes are ids in the browser's project store, and
+> NewSceneModal calls `createScene(name, template)`.
 
 Scope: renderer (`packages/ui/src`) + main process (`packages/desktop/src`), branch `feat/script-component`. All hosts flip prod → `.zone` (Sepolia) when `localStorage['dcl-auth-env'] === 'zone'` (`worlds.ts:16-36`, `auth.ts:38-40`).
 

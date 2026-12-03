@@ -15,7 +15,6 @@ import { type DclEditorHost, hostV1, hostedRoute, setHost } from '@ui/engine/hos
 import { setHostIdentity } from '@ui/features/account/auth'
 import { wireSceneHealth } from '@ui/features/editor/scene-health'
 import { CreateHome, captureHudTokens } from '@ui/features/home/CreateHome'
-import { welcomeGate } from '@ui/features/home/Welcome'
 import { mountEditorUi } from '@ui/mount'
 import { Root } from './Root'
 import type { WebShell } from './seam'
@@ -60,7 +59,6 @@ function start(): Session | null {
   setHost(host)
   setConsoleTransport((line) => host.engineConsole(line))
   setHostIdentity(() => host.identity())
-  welcomeGate.needed = false
 
   const web = createWebShell({ host, sceneCompiler: sceneCompilerFiles(host.editorBase) })
   window.editorShell = routed(web.shell, host)
@@ -88,16 +86,16 @@ function closeHome(): void {
   open?.unmount()
 }
 
-// Desktop's shell navigates the page to open a project. Here the Create page
-// closes and the docked editor takes over in place. Also where the Create page's
+// Opening a project does not navigate: the Create page closes and the docked
+// editor takes over in place. Also where the Create page's
 // project actions are tracked.
 function routed(shell: EditorShell, host: DclEditorHost): EditorShell {
   const { createScene, importProject, duplicateProject } = shell
   return {
     ...shell,
     ...(createScene === undefined ? {} : {
-      createScene: async (parent, name, template) => {
-        const id = await createScene(parent, name, template)
+      createScene: async (name, template) => {
+        const id = await createScene(name, template)
         if (id !== null) trackCreator('project_created', { project_id: id, source: 'template', template })
         return id
       }

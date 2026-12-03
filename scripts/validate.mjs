@@ -37,7 +37,6 @@ const steps = [
   { name: 'typecheck (all packages)', args: ['run', 'typecheck'] },
   { name: 'unit tests (vitest)', args: ['test'] },
   { name: 'build (scene)', args: ['run', 'build:scene'] },
-  { name: 'build (ui)', args: ['run', 'build:ui'] },
   { name: 'build (web)', args: ['run', 'build', '-w', '@dcl-editor/web'] }
 ]
 

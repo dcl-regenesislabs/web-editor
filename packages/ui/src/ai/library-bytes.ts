@@ -1,6 +1,5 @@
 // The shared material images, sounds and icons buildModel, addSound and addIcon copy into a project. Each host
-// fetches them its own way: the web editor from next to its bundle, held to the build's hashes;
-// the desktop app from its own files through the main process.
+// fetches them its own way: the web editor from next to its bundle, held to the build's hashes.
 import type { LibraryName, MaterialMap } from '../three/materials'
 import type { SoundName } from '../sounds'
 

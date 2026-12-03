@@ -6,11 +6,11 @@
 // still streaming all survive.
 // Chat/session state lives here so it follows the creator between modes: the
 // presentation pieces (features/ai/*) are stateless and are re-parented between
-// the two layouts, which would reset any state they owned. It drives the
-// Claude CLI (main process), which edits project files on disk — Scripts
-// under src/scripts/ and the scene's entry point src/index.ts; in Studio those
-// edits arrive as an accept/reject diff via the CodeEditor handle — nothing runs
-// in the scene until the creator accepts. The web shell runs tools in the browser.
+// the two layouts, which would reset any state they owned. The assistant edits
+// project files — scripts under src/scripts/ and the scene's entry point
+// src/index.ts; in Studio those edits arrive as an accept/reject diff via the
+// CodeEditor handle — nothing runs in the scene until the creator accepts. The
+// web shell runs its tools in the browser.
 import { useEffect, useRef, useState } from 'react'
 import type { AiEvent, AiImageAttachment, AiProvider, AiProviderInfo, AiTranscript } from '@dcl-editor/contract'
 import { ASSISTANT_MAX_IMAGE_BYTES } from '@dcl-editor/contract'
@@ -63,12 +63,11 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
   const fileRef = useRef<HTMLInputElement>(null)
   const addImages = (files: Iterable<File>): void => {
     const picked = [...files]
-    const hosted = current?.transport === 'service'
-    if (hosted && picked.some((f) => f.size > ASSISTANT_MAX_IMAGE_BYTES)) {
+    if (picked.some((f) => f.size > ASSISTANT_MAX_IMAGE_BYTES)) {
       setErrorDetail('Use images of at most 2 MB each.')
       return
     }
-    void readImages(picked, MAX_ATTACH - attachments.length, hosted ? ASSISTANT_MAX_IMAGE_BYTES : undefined).then(
+    void readImages(picked, MAX_ATTACH - attachments.length, ASSISTANT_MAX_IMAGE_BYTES).then(
       (imgs) => imgs.length > 0 && setAttachments((prev) => [...prev, ...imgs].slice(0, MAX_ATTACH))
     )
   }
@@ -334,10 +333,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
   // open. e.code, not e.key — shifted brackets produce different characters per
   // layout. Platform-primary modifier only: on a Mac, Ctrl+[ is an Escape alias
   // in text fields and CodeMirror.
-  // In the desktop app the main process claims ⌘P (play/pause outside the
-  // Studio) and it arrives as the 'goto-file' chord instead — this KeyP branch
-  // never fires there. It exists for the web bundle, where nothing intercepts
-  // the key and CodeMirror focus keeps it from the shortcuts dispatcher.
+  // CodeMirror focus keeps ⌘P from the shortcuts dispatcher, so it is handled here.
   useEffect(() => {
     if (mode !== 'studio') return
     const onKey = (e: KeyboardEvent): void => {
@@ -362,12 +358,10 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
     }
   }, [mode])
 
-  // ⌘W (close tab), ⌘F (find in file) and ⌘Z/⌘⇧Z (text undo) are intercepted by
-  // the main process; boot.ts offers them here first. ⌘W/⌘F are claimed even
-  // when they can't act (no file open, read-only preview) — falling through to
-  // "switch to the Move tool" / "fly the camera at the selection" behind an open
-  // Studio would be far more surprising than a no-op. Undo/redo are claimed only
-  // while the code editor has focus, so scene undo still works from the gutter.
+  // The scene shortcuts offer ⌘W (close tab) and ⌘F (find in file) here first. They
+  // are claimed even when they can't act (no file open, read-only preview) — falling
+  // through to "switch to the Move tool" / "fly the camera at the selection" behind
+  // an open Studio would be far more surprising than a no-op.
   useEffect(() => {
     if (mode !== 'studio') return
     setStudioChordHandler((c) => {
@@ -379,13 +373,6 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
         }
         case 'find':
           editorRef.current?.openSearch()
-          return true
-        case 'undo':
-          return editorRef.current?.textUndo() ?? false
-        case 'redo':
-          return editorRef.current?.textRedo() ?? false
-        case 'goto-file':
-          setShowQuickOpen((v) => !v)
           return true
       }
     })
@@ -537,12 +524,12 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
           <>
             <div className="eui-ai-note">Earlier conversation — the assistant doesn’t remember it</div>
             <div className="eui-ai-earlier">
-              <MessageList messages={history} hosted={current?.transport === 'service'} onShowDetail={setErrorDetail} onChoose={messages.length === 0 ? (text) => send(text) : undefined} />
+              <MessageList messages={history} onShowDetail={setErrorDetail} onChoose={messages.length === 0 ? (text) => send(text) : undefined} />
             </div>
             {messages.length > 0 && <div className="eui-ai-note">New conversation</div>}
           </>
         )}
-        <MessageList messages={messages} hosted={current?.transport === 'service'} onRetry={retry} onContinue={resume} onShowDetail={setErrorDetail} onChoose={(text) => send(text)} />
+        <MessageList messages={messages} onRetry={retry} onContinue={resume} onShowDetail={setErrorDetail} onChoose={(text) => send(text)} />
       </div>
       <Composer
         available={available}
@@ -583,7 +570,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
           </>
         }
       >
-        <ErrorDetails message={errorDetail} hosted={current?.transport === 'service'} />
+        <ErrorDetails message={errorDetail} />
       </Modal>
     ) : null
 

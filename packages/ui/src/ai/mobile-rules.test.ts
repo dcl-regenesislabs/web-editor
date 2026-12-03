@@ -115,7 +115,7 @@ describe('windows', () => {
 describe("the kit's window", () => {
   // UiWindow with a close button, a paragraph and two actions (runtime-modules/uiWindow.tsx) as the engine reports it
   // open on a phone: only nodes with an elementId are measured, so the header row, the body, the actions row and each
-  // action's wrapper arrive with no layout. The ids are the ones desktop's ui-kit-ids.test.ts reads off the components
+  // action's wrapper arrive with no layout. The ids are the ones the kit's components carry
   const laid = (x: number, y: number, width: number, height: number, drawOrder: number) => ({ rect: { x, y, width, height }, drawOrder, visible: true })
   const button = (parent: number, elementId: string, feedback: unknown) => ({ UiTransform: { parent, elementId, pointerFilter: 1 }, PointerEvents: { pointerEvents: [] }, UiLayoutFeedback: feedback })
   const text = (parent: number, elementId: string, value: string, feedback: unknown) => ({ UiTransform: { parent, elementId }, UiText: { value, fontSize: 24 }, UiLayoutFeedback: feedback })

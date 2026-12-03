@@ -107,7 +107,6 @@ vi.mock('../prefabs/instantiate', () => ({
     return { rootId: root, data: { name: 'Gate' }, warnings: [], permissionsAdded: [], hasScripts: false }
   }
 }))
-vi.mock('../prefabs/sdk-gate', () => ({ blockedBySdk: async () => false }))
 vi.mock('../engine/bus', () => ({ sendToScene: async () => {} }))
 vi.mock('../core/autosave', () => ({ flushPendingSave: async () => {} }))
 vi.mock('../engine/datalayer', () => ({}))

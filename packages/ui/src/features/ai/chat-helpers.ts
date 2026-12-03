@@ -37,24 +37,6 @@ export const QUICK_ACTIONS: Array<[string, string]> = [
 ]
 
 // Install + sign-in steps shown when a provider's CLI isn't available.
-export const SETUP: Record<AiProvider, { install: string; signIn: string }> = {
-  claude: { install: 'npm i -g @anthropic-ai/claude-code', signIn: 'claude' },
-  codex: { install: 'npm i -g @openai/codex', signIn: 'codex login' }
-}
-
-// The CLI's own error text is for developers; creators get the next action.
-export function friendlyError(raw: string, hosted = false): string {
-  if (hosted) return raw
-  const s = raw.toLowerCase()
-  if (s.includes('not found') || s.includes('enoent')) return "The assistant's CLI isn't installed or on PATH."
-  if (s.includes('logged in') || s.includes('login') || s.includes('unauthorized') || s.includes('401'))
-    return 'Not signed in — sign in to your subscription from a terminal, then try again.'
-  if (s.includes('open a scene')) return 'Open a scene first, then ask the assistant.'
-  if (s.includes('rate') && s.includes('limit')) return "You've hit your plan's rate limit — wait a moment and retry."
-  if (s.includes('timed out') || s.includes('timeout')) return 'The request timed out. Try again.'
-  return "The assistant hit an error. Retry, or check it's signed in."
-}
-
 export function composerPlaceholder(available: boolean, hasSelection: boolean): string {
   if (!available) return 'Assistant unavailable'
   if (hasSelection) return 'Ask about the selected code…'

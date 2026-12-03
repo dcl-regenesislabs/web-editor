@@ -1,6 +1,6 @@
 // What creators do in the web editor, sent through the hosting explorer's
-// Segment pipeline so the events share its session and common fields. Desktop
-// (no host) sends nothing. Tracking must never break the editor: every failure
+// Segment pipeline so the events share its session and common fields. Without a
+// host (unit tests) nothing is sent. Tracking must never break the editor: every failure
 // is logged at debug and the event dropped.
 import { CREATOR_ACTION_EVENT, type CreatorAction, type CreatorProps } from '@dcl-editor/contract'
 import { getHost, hostV1, hostedRoute } from './engine/hosted'

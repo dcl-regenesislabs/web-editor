@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ServersReady } from '@dcl-editor/contract'
 import { Button, Spinner } from '../../ds'
-import { setDataLayerRealm } from '../../engine/datalayer'
-import { isHosted } from '../../engine/hosted'
-import { folderName } from '../../lib/format'
 import { useStore } from '../../core/store'
 import { AiPanel } from '../../panels/AiPanel'
 import { aiStore, openCodeAt } from '../../panels/ai-store'
@@ -24,23 +21,17 @@ export function SceneLoader(props: { project: string }): JSX.Element {
   const applied = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [logs, setLogs] = useState<string[]>([])
-  // hosted the id is a slug the creator never typed: name the scene by its title
+  // the id is a slug the creator never typed: name the scene by its title
   const [title, setTitle] = useState<string | null>(null)
   const pre = useRef<HTMLPreElement>(null)
-  // A code error in the scene kills `sdk-commands start` at the bundling step,
-  // so the server never comes up and main gives up after its restarts. With the
-  // server dead there is NO file watcher — fixing the file triggers nothing —
-  // which is why this screen needs an explicit Try again, unlike the in-editor
-  // flow where a rebuild lands on save.
+  // A code error in the scene stops the first build, so nothing rebuilds on its
+  // own: this screen needs an explicit Try again, unlike the in-editor flow where
+  // a rebuild lands on save.
   const health = useSceneHealth()
   const studio = useStore(() => aiStore.mode === 'studio')
   useEffect(() => {
     if (shell === undefined) return
     const apply = (info: ServersReady): void => {
-      // the host page URL has no ?realm — give the data-layer the realm so model
-      // import/upload (which write files over the data-layer) can connect.
-      // Hosted, the project store is handed in and there is nothing to dial.
-      if (!isHosted()) setDataLayerRealm(info.realm)
       applied.current = true
       setSession((n) => n + 1)
       setReady(info)
@@ -74,9 +65,9 @@ export function SceneLoader(props: { project: string }): JSX.Element {
   }
   // the creator's own code stopped the server — lead with their error, not ours
   const codeError = error !== null && health !== null
-  // hosted, the project stays open after a failed first build, so its code can be fixed here
-  const where = codeError && isHosted() ? errorLocation(health) : null
-  if (studio && isHosted() && error !== null) {
+  // the project stays open after a failed first build, so its code can be fixed here
+  const where = codeError ? errorLocation(health) : null
+  if (studio && error !== null) {
     return (
       <div className="eui-loading-studio">
         <AiPanel shown fill height={360} />
@@ -91,16 +82,14 @@ export function SceneLoader(props: { project: string }): JSX.Element {
         {error === null ? <Spinner size="xl" /> : <div className="eui-loading-x">✖</div>}
         <div className="eui-loading-title">
           {error === null
-            ? `Starting ${isHosted() ? (title ?? 'your scene') : folderName(props.project)}…`
+            ? `Starting ${title ?? 'your scene'}…`
             : codeError
               ? 'Your scene has a code error'
               : 'Failed to start the scene'}
         </div>
         <div className="eui-loading-sub">
           {error === null
-            ? isHosted()
-              ? (downloading ?? 'Building the scene.')
-              : 'Building the scene and launching the local servers.'
+            ? (downloading ?? 'Building the scene.')
             : codeError
               ? 'The scene can’t build until it’s fixed. Fix the file, then try again.'
               : error}

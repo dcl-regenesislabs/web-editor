@@ -10,11 +10,8 @@ import {
   conflictConsequence,
   conflictRows,
   moveLine,
-  offlineOldSdkNote,
-  oldSdkNote,
   pickTimeLine,
   recoveryLine,
-  SDK_TOO_OLD_HEADING,
   successFallbackLine,
   successLine,
   UNREADABLE_CONSEQUENCE,
@@ -164,8 +161,6 @@ describe('the conflict step', () => {
 describe('a refusal states itself once', () => {
   const w = 'cozyfarm.dcl.eth'
   const pairs: Array<[string, string]> = [
-    [SDK_TOO_OLD_HEADING, oldSdkNote(w)],
-    [SDK_TOO_OLD_HEADING, offlineOldSdkNote(w)],
     [unreadableWorldHeading(w), UNREADABLE_CONSEQUENCE]
   ]
 
@@ -176,8 +171,6 @@ describe('a refusal states itself once', () => {
   })
 
   it('says what the refusal costs, in the world it is about', () => {
-    expect(oldSdkNote(w)).toBe('Publishing it now would remove everything else in cozyfarm.dcl.eth.')
-    expect(offlineOldSdkNote(w)).toBe("Couldn't check what's in cozyfarm.dcl.eth. Try again when you're back online.")
     expect(UNREADABLE_CONSEQUENCE).toBe('Publishing adds your scene without removing anything already there.')
   })
 })

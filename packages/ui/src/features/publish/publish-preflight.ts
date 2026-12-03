@@ -1,17 +1,15 @@
-// The questions asked BEFORE sdk-commands is spawned: where does this scene
-// sit, what can this build of the CLI do, and may this wallet write there.
-// Every one of them fails open except the capability probe — a check that
-// blocks on its own failure would be a worse bug than the one it guards.
-import type { DeployCapability, EditorShell } from '@dcl-editor/contract'
+// The questions asked BEFORE publishing: where does this scene sit, and may
+// this wallet write there. Every one of them fails open — a check that blocks
+// on its own failure would be a worse bug than the one it guards.
+import type { EditorShell } from '@dcl-editor/contract'
 import { worldsServer } from '../worlds/endpoints'
-import { fetchWorldPermissions, fetchWorldScenes } from '../worlds/inventory'
+import { fetchWorldPermissions } from '../worlds/inventory'
 import { footprintOf, type Footprint } from './publish-conflict'
 import { parcelPermissionMessage, worldPermissionMessage } from './publish-copy'
 
-// A shell publishes through the scene's CLI (desktop) or by itself (the web
-// target); one with neither gets no Publish entry point.
+// A shell that cannot publish gets no Publish entry point.
 export function canPublish(shell: EditorShell | undefined): boolean {
-  return shell?.publishStart !== undefined || shell?.publishScene !== undefined
+  return shell?.publishScene !== undefined
 }
 
 // The scene's own parcels, as scene.json holds them. Null when we can't read
@@ -27,16 +25,6 @@ export async function readLocalFootprint(dir: string): Promise<Footprint | null>
     return { base: footprintOf([s.base])[0] ?? parcels[0], parcels }
   } catch {
     return null
-  }
-}
-
-export async function readCapability(dir: string): Promise<DeployCapability> {
-  const probe = window.editorShell?.deployCapability
-  if (probe === undefined) return { kind: 'unknown' }
-  try {
-    return await probe(dir)
-  } catch {
-    return { kind: 'unknown' }
   }
 }
 
@@ -87,22 +75,4 @@ function coordList(body: unknown): string[] | null {
     }
   }
   return footprintOf(out)
-}
-
-// Exactly what the CLI's own destructive branch triggers on. Its condition is
-// three deep, not one: `isWorld && !multiScene && worldName`, THEN the world has
-// to hold scenes, THEN `getScenesOnOtherParcels` has to be non-empty — deployed
-// scenes this publish does not overlap. A build with no --multi-scene publishing
-// into an empty world (or onto its own parcels) never warns, never prompts and
-// never deletes, so blocking on the SDK version alone refuses a publish that was
-// never at risk and offers "update your SDK" as the only way out.
-//
-// This mirrors that last condition, and it is the thing worth checking: the
-// scenes such a build would remove.
-export async function destructiveVerdict(world: string, parcels: string[]): Promise<'ok' | 'block' | 'unreadable'> {
-  const { scenes, sceneCount } = await fetchWorldScenes(world)
-  if (!sceneCount.known) return 'unreadable'
-  const mine = new Set(footprintOf(parcels))
-  const others = scenes.filter((s) => !footprintOf(s.parcels).some((c) => mine.has(c)))
-  return others.length > 0 ? 'block' : 'ok'
 }

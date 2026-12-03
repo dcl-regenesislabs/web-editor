@@ -36,21 +36,12 @@ export function WorldsSection(props: {
           <div className="eui-signin">
             <div className="eui-account-empty-icon"><GlobeIcon size={22} /></div>
             <p className="t">Sign in to see your worlds</p>
-            {auth.external ? (
-              <>
-                <p className="s">
-                  You are in Decentraland as a guest. Your NAMEs are worlds you can publish to, and seeing them needs a
-                  wallet: sign out from your profile in Decentraland, then sign in with a wallet.
-                </p>
-                {host !== null && (
-                  <Button variant="primary" size="md" onClick={() => host.exit()}>Back to Decentraland</Button>
-                )}
-              </>
-            ) : (
-              <>
-                <p className="s">Your Decentraland NAMEs are worlds you can publish scenes to.</p>
-                <Button variant="primary" size="md" onClick={auth.signIn}>Sign in with Decentraland</Button>
-              </>
+            <p className="s">
+              You are in Decentraland as a guest. Your NAMEs are worlds you can publish to, and seeing them needs a
+              wallet: sign out from your profile in Decentraland, then sign in with a wallet.
+            </p>
+            {host !== null && (
+              <Button variant="primary" size="md" onClick={() => host.exit()}>Back to Decentraland</Button>
             )}
           </div>
         </div>

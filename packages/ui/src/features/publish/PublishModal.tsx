@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Shelf, StateBlock, useLoad } from '../../ds'
 import { getHost } from '../../engine/hosted'
-import { hasValidIdentity, useAuth } from '../account/auth'
+import { useAuth } from '../account/auth'
 import { ensureWorlds, refreshWorlds, useWorlds } from '../worlds/worlds-store'
 import { resetPublish, usePublish, watchPublish } from './publish-flow'
 import { readLocalFootprint } from './publish-preflight'
@@ -51,11 +51,8 @@ export function PublishModal(props: {
 
   const view = publishView({
     job,
-    // hosted, the page's wallet signs; here, only an identity that has not expired
-    wallet: auth.external || hasValidIdentity() ? auth.wallet : null,
-    signIn: auth.signIn,
-    external: auth.external,
-    exit: getHost() === null ? undefined : () => getHost()?.exit(),
+    wallet: auth.wallet,
+    exit: () => getHost()?.exit(),
     worlds,
     worldsStatus: status,
     worldsError,

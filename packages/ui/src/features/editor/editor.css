@@ -1,53 +1,25 @@
-
-/* Docked workspace: the desktop editor-app's root carries .eui-docked. A solid topbar
-   spans the top and the panels anchor flush to the window edges; --topbar-h is the
-   single source for every offset, --edge-pad zeroes the float inset the resize
-   handles compute against. In the web editor the panels keep base.css's floating
-   layout, over the world, below the topbar. */
+/* The panels float over the world, below the topbar; --topbar-h is the single
+   source for every offset. */
 .eui-root { --topbar-h: 52px; --logs-h: 240px; }
-.eui-root:not(.eui-docked) .eui-left, .eui-root:not(.eui-docked) .eui-right-col,
-.eui-root:not(.eui-docked) .eui-left-resize, .eui-root:not(.eui-docked) .eui-right-resize {
+.eui-root .eui-left, .eui-root .eui-right-col,
+.eui-root .eui-left-resize, .eui-root .eui-right-resize {
   top: calc(var(--topbar-h) + 12px);
 }
-/* web: the inspector and the assistant are one floating card, split by a divider;
+/* the inspector and the assistant are one floating card, split by a divider;
    with both minimized it shrinks to their two headers so the world shows below */
-.eui-root:not(.eui-docked) .eui-right-col {
+.eui-root .eui-right-col {
   gap: 0; pointer-events: auto; overflow: hidden;
   background: var(--surface); border: 1px solid var(--divider);
   border-radius: var(--r-panel); box-shadow: var(--shadow-panel);
 }
-.eui-root:not(.eui-docked) .eui-right-col > .eui-panel,
-.eui-root:not(.eui-docked) .eui-right-col > .eui-ai-panel:not(.studio) {
+.eui-root .eui-right-col > .eui-panel,
+.eui-root .eui-right-col > .eui-ai-panel:not(.studio) {
   border: 0; border-radius: 0; box-shadow: none; animation: none;
 }
-.eui-root:not(.eui-docked) .eui-right-col > .eui-ai-panel:not(.studio) { border-top: 1px solid var(--divider); }
-.eui-root:not(.eui-docked) .eui-right-col:not(:has(> .eui-panel:not(.min), > .eui-ai-panel:not(.min))) { bottom: auto; }
-.eui-docked { --edge-pad: 0px; }
-.eui-docked .eui-left, .eui-docked .eui-right-col, .eui-docked .eui-left-resize, .eui-docked .eui-right-resize { top: var(--topbar-h); bottom: 0; }
-.eui-docked .eui-left { left: 0; }
-/* The dock IS the surface: full height whatever its panels do, so minimizing
-   both leaves a title bar over its own column rather than two bars floating in
-   the viewport. It draws the edge and takes the clicks; the panels inside are
-   transparent partitions of it. */
-.eui-docked .eui-right-col {
-  right: 0; gap: 0; pointer-events: auto;
-  background: var(--paper); border-left: 1px solid var(--divider);
-}
-/* flush panels: square corners, no float chrome, no borders of their own —
-   the column owns the outer edge, each panel only its top divider */
-.eui-docked .eui-left, .eui-docked .eui-right-col > .eui-panel, .eui-docked .eui-ai-panel { border-radius: 0; box-shadow: none; animation: none; }
-.eui-docked .eui-left { border-width: 0 1px 0 0; }
-/* the docks fill the band under the auto-hidden topbar with its colour, so hiding it
-   leaves no strip of 3D view above them and nothing moves when it reappears */
-.eui-docked .eui-left, .eui-docked .eui-right-col { box-shadow: 0 calc(0px - var(--topbar-h)) 0 var(--paper); }
-.eui-docked .eui-right-col > .eui-panel { border: 0; }
-.eui-docked .eui-ai-panel { border-left: 0; }
+.eui-root .eui-right-col > .eui-ai-panel:not(.studio) { border-top: 1px solid var(--divider); }
+.eui-root .eui-right-col:not(:has(> .eui-panel:not(.min), > .eui-ai-panel:not(.min))) { bottom: auto; }
 .eui-toolbar { top: calc(var(--topbar-h) + 10px); }
 .eui-boot { top: calc(var(--topbar-h) + 10px); }
-/* docked tab strip: full-bleed tabs over a hairline, not a floating card's
-   rounded top edge */
-.eui-docked .eui-left-tabs { gap: 0; padding: 0; border-bottom: 1px solid var(--divider); }
-.eui-docked .eui-ltab { padding: 12px 0; border-radius: 0; margin-bottom: -1px; }
 
 /* ---- scene loading / engine-init overlay ----
    A full-window surface: it owns the whole window to say one short sentence, so
@@ -104,7 +76,7 @@
   }
   /* status the creator must always see keeps the bar up */
   .eui-topbar.near, .eui-topbar:hover, .eui-topbar:focus-within,
-  .eui-topbar:has(.eui-ctx, [role="dialog"], [role="alert"], .eui-sync-conflict, .eui-topbar-publish.busy, .eui-update-dot) {
+  .eui-topbar:has(.eui-ctx, [role="dialog"], [role="alert"], .eui-sync-conflict, .eui-topbar-publish.busy) {
     opacity: 1; pointer-events: auto;
   }
 }
@@ -182,3 +154,4 @@
   font-family: var(--font-mono); font-size: 11px; padding: 0 5px; margin: 0 1px;
   border: 1px solid var(--divider); border-radius: 4px; background: var(--input);
 }
+.eui-menu-note { display: block; padding: 2px 12px 8px; font: 500 10px/1.3 var(--font-family); color: var(--text-3); }

@@ -12,7 +12,7 @@ const h = vi.hoisted(() => {
     }))
   }
 })
-vi.mock('../../engine/hosted', () => ({ getHost: () => h.host, hostedRoute: { project: 'scene' }, isHosted: () => true }))
+vi.mock('../../engine/hosted', () => ({ getHost: () => h.host, hostedRoute: { project: 'scene' } }))
 vi.mock('../../core/autosave', () => ({ flushPendingSave: h.flushPendingSave }))
 vi.mock('../../boot/boot', () => ({ endSession: h.endSession, reattachScene: async () => {} }))
 

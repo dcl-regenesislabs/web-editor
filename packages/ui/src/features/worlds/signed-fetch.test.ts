@@ -1,12 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setHost, type DclEditorHostV1 } from '../../engine/hosted'
 
-const identity = { value: null as unknown }
-vi.mock('../account/auth', () => ({ getIdentity: () => identity.value }))
-vi.mock('@dcl/crypto', () => ({
-  Authenticator: { signPayload: () => [{ type: 'SIGNER', payload: '0xabc', signature: '' }] }
-}))
-
 import { SIGN_CANCELLED, SIGN_IN_REQUIRED, SIGN_UNAVAILABLE, signedFetch } from './signed-fetch'
 
 const STORAGE = 'https://storage.decentraland.zone'
@@ -32,7 +26,6 @@ function hostWith(signedFetchImpl: DclEditorHostV1['signedFetch']): DclEditorHos
 const fetchMock = vi.fn()
 
 beforeEach(() => {
-  identity.value = null
   fetchMock.mockReset().mockResolvedValue(new Response(null, { status: 204 }))
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('window', {})
@@ -72,21 +65,8 @@ describe('signedFetch', () => {
   it('hosted without signed services, refuses instead of asking a signed-in player to sign in', async () => {
     const host = hostWith(vi.fn())
     setHost({ ...host, services: { ...host.services, signed: undefined } })
-    identity.value = null
 
     await expect(signedFetch(STORAGE)).rejects.toMatchObject({ message: SIGN_UNAVAILABLE })
     expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('on desktop, signs with the renderer identity and fetches directly', async () => {
-    identity.value = { ephemeralIdentity: {}, authChain: [] }
-
-    await signedFetch(`${STORAGE}/values`, { method: 'GET' }, { parcel: '0,0' })
-
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-    const headers = init.headers as Record<string, string>
-    expect(url).toBe(`${STORAGE}/values`)
-    expect(headers['x-identity-auth-chain-0']).toBe(JSON.stringify({ type: 'SIGNER', payload: '0xabc', signature: '' }))
-    expect(headers['x-identity-metadata']).toBe('{"parcel":"0,0"}')
   })
 })
