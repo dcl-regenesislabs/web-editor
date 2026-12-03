@@ -81,7 +81,7 @@ leave a jump from it well inside the controller's reach.
 
 - DO use the existing Health & Respawn and Trigger Area guides.
 - DO size trigger areas generously enough for the moving avatar.
-- DO walk toward a safe takeoff edge before longer jumps; target landing centres.
+- DO give each longer jump a safe takeoff edge and a landing wide enough to aim at its centre.
 - DO keep jumps within the existing controller's reach.
 - DON'T add a second timer, checkpoint map, collectible counter or restart handler,
   and never rewrite the run in your own script to change its look: set `hud`.
