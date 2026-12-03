@@ -63,10 +63,19 @@ to choose simmer, ready and warning effects. Do not create another work timer.
   `setRecipe`.
 - DO validate a delivery against a live order inside the server's `onStation`
   handler before consuming it with `takeFromStation`. Hand a rejected dish back
-  to the player who brought it, with the reason: `takeFromStation`, then
-  `giveItem(event.player, kind)` and `game.broadcast('announce', { text },
-  event.player)` (with an Announcer). Left on the station, a rejected dish
-  blocks it: an occupied station refuses every later item.
+  to the player who brought it, with the reason (an Announcer shows it):
+
+  ```ts
+  const kind = takeFromStation('Serving Window')
+  if (kind !== null && event.player !== undefined) {
+    giveItem(event.player, kind)
+    game.broadcast('announce', { text: `No order wants ${kind}` }, event.player)
+  }
+  ```
+
+  Left on the station, a rejected dish blocks it: an occupied station refuses
+  every later item. A "one item" source with `returnSeconds` comes home while
+  the handed-back dish is still held, so the scene then holds that item twice.
 - DON'T put one Work Station on top of another; give each its own Name.
 
 ## Example
