@@ -175,6 +175,7 @@ describe('the built-in prefabs', () => {
       'spawner',
       'trigger-zone',
       'ui-theme',
+      'window',
       'work-station'
     ])
   })

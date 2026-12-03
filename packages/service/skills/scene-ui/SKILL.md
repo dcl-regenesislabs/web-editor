@@ -187,7 +187,13 @@ import { mountCompactHud } from './runtime/hudKit'
 mountCompactHud(() => ({ timer: secondsLeft(), objective: 'Deliver the soup', score: myScore(), status: holding() }))
 ```
 
-A shop window: full interactable area on a phone, centred and at most 960 wide on desktop, closed by a tap
+A message, rules card, dialog, result or choice of up to three buttons is not code: place the built-in Window
+prefab (`placePrefab` slug `"window"`, its title, text and buttons as params; its guide is the API), set text known
+only in play (a score, a time) with `setWindowText`, and react to a press with `onWindowButton` from
+`./runtime/screenWindow`. Write a window only for what it cannot show, a shop or any list of items; build a
+dialog, settings panel or notice of your own from Decentraland's components in `./runtime/dclKit` (`DclModal`,
+`DclButton`, `DclTag`, `DclProgressBar`, `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs`, `DclDropdown`,
+`DclInput`; each sizes itself, its header is the API), and a grid like this shop: full interactable area on a phone, centred and at most 960 wide on desktop, closed by a tap
 on the dimmed screen or its close button:
 
 ```tsx

@@ -833,6 +833,24 @@ project copy filed to the library cannot vanish with it.
   `runtime/uiComponents.tsx`. Edits preview while paused. Custom HUDs reuse the
   same palette and pass `UI_CANVAS` so they keep clear of the Explorer's
   reserved screen space. Params: `accentColor`, `appearance`.
+- **window** ("Window") — a window on each player's screen, in the "Scene UI"
+  group beside the UI Theme and self-driving: a title, text, optional image and
+  up to three buttons, drawn by `runtime/screenWindow.tsx` as dcl-one's Modal
+  with `DclModal` from `runtime/dclKit.tsx`, the kit of dcl-one components
+  (modal, button, tag, progress bar, toast, switch, checkbox, tabs, dropdown,
+  input) a script can also build its own UI from. The colors, radii and spacing are `runtime/pure/dclUi.ts`, generated
+  from dcl-one `library/ui/foundations` by `scripts/sync-dcl-ui.mjs` (this repo
+  only reads dcl-one; a design change arrives by re-running it). Client only, no
+  game module, so no Multiplayer Server SDK. A window's id is its entity Name;
+  `opens` is the scene start, a Trigger Zone's enter (`zoneBus`, the local
+  player only, with `closeOnLeave` on exit) or a script's `openWindow`. One is
+  open at a time. A button `close`s it, `open window`s another by Name or
+  `stay open`s, and always reaches `onWindowButton`. Every box has a fixed size
+  computed from the content (the text's wrapped lines estimated from the font
+  size), because the renderer does not grow an auto-height panel around its
+  children. On desktop it frees the cursor through `PointerLock` while open, so
+  its buttons can be clicked. Params: `title`, `text`, `image`, `size`,
+  `opens`, `zone`, `closeOnLeave`, `showClose`, `buttons`.
 - **announcer** ("Announcer") — one line on every player's client for a few
   seconds, drawn with `@dcl/sdk/react-ecs`. It registers the single blue handler
   for the `announce` name; green code anywhere calls

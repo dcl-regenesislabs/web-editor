@@ -1,0 +1,25 @@
+{
+  "id": "add69091-a846-4a08-9aa7-eedfe4b8dc5f",
+  "name": "Window",
+  "description": "A window on the player's screen, drawn as Decentraland's own Modal (or in the scene's UI Theme colors when one is placed): a title, a short text, an optional image and up to three buttons. It opens when the scene starts, when a player walks into a Trigger Zone, or when a script asks, which can also set its text (a score, a result); a button closes it, opens another window, or tells your scripts.",
+  "category": "custom",
+  "group": "Scene UI",
+  "tags": [
+    "ui",
+    "window",
+    "dialog",
+    "popup",
+    "message",
+    "hud"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: a title, text, optional image and up to three buttons drawn as Decentraland's Modal, opened when the scene starts, on entering a zone or from a script, with text a script can set in play, buttons that close it, open another window or tell scripts, and the desktop cursor freed while it is open."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

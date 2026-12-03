@@ -135,6 +135,10 @@
     "version": "1.0.0",
     "digest": "63e488eea76ad2c726e5ea94f2effb2324dcbc48972b79180177e43051548c3e"
   },
+  "window": {
+    "version": "1.0.0",
+    "digest": "60fc55fea1b9eb4cc6b512c4254b7b2056f61c00d6cdbda8c8dfebc0b50eab95"
+  },
   "wooden-chair": {
     "version": "1.2.0",
     "digest": "4bd31d38eafa7e7779d04e1b7f173045aefd2a9e8227e0502a12efd8145d5bf2"

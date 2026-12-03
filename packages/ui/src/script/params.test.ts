@@ -124,6 +124,36 @@ describe('setScriptParams', () => {
     expect(paramsOf(rows(writes[0].json)[0]).atMostAtOnce.value).toBe(5)
   })
 
+  // The Window's buttons: a list of rows whose fields the script declares. Each row is checked like its own settings,
+  // a field left out keeps its default, and a field the script does not have is refused.
+  const BUTTON = { type: 'object', value: { label: 'OK', does: 'close', window: '' }, fields: {
+    label: { type: 'string', value: 'OK' },
+    does: { type: 'enum', value: 'close', options: ['close', 'open window', 'stay open'] },
+    window: { type: 'string', value: '' }
+  } }
+
+  it('sets a list of rows field by field, filling what a row leaves out', async () => {
+    place({ buttons: { type: 'array', value: [BUTTON.value], item: BUTTON } }, 'custom/window/scripts/window.ts')
+    const problems: string[] = []
+    const applied = await setScriptParams('600', { buttons: [{ label: 'Not yet' }, { label: 'Next', does: 'open window', window: 'Rules 2' }] }, [], problems)
+    expect(problems).toEqual([])
+    expect(applied).toEqual(['buttons'])
+    expect(paramsOf(rows(writes[0].json)[0]).buttons.value).toEqual([
+      { label: 'Not yet', does: 'close', window: '' },
+      { label: 'Next', does: 'open window', window: 'Rules 2' }
+    ])
+  })
+
+  it('refuses a row with a field the script does not declare, or a value its field does not take', async () => {
+    place({ buttons: { type: 'array', value: [BUTTON.value], item: BUTTON } }, 'custom/window/scripts/window.ts')
+    const problems: string[] = []
+    await setScriptParams('600', { buttons: [{ label: 'Go', onClick: 'start' }] }, [], problems)
+    await setScriptParams('600', { buttons: [{ label: 'Go', does: 'explode' }] }, [], problems)
+    expect(writes).toHaveLength(0)
+    expect(problems[0]).toContain('has no field "onClick"; its fields are label, does, window')
+    expect(problems[1]).toContain('row 1: field "does" only accepts "close", "open window", "stay open"')
+  })
+
   it('refuses an enum value the param does not offer, with the choices', async () => {
     const problems: string[] = []
     await setScriptParams('600', { when: 'whenever' }, prefabs, problems)
