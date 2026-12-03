@@ -119,16 +119,28 @@ function kitchen(): void {
   host.state.carry = { items: { 'tomato crate#1': { kind: 'Tomato', at: 'hand', who: '0xada' } }, stations: {}, n: 1 }
 }
 
-function tick(frames = 1): void {
-  for (let frame = 0; frame < frames; frame++) {
-    for (const system of [...host.systems]) system()
-    host.pressed = false
-  }
+function tick(): void {
+  for (const system of [...host.systems]) system()
+  host.pressed = false
+}
+
+// one frame for carry's view of the synced state, one for the prompt drawn over it
+function standAt(x: number, z: number): void {
+  place(1, x, z)
+  tick()
+  tick()
 }
 
 function pressE(): void {
   host.pressed = true
   tick()
+}
+
+function label(): string {
+  for (const [entity, shape] of host.textShape.values) {
+    if (host.visibility.get(entity)?.visible === true) return String(shape.text)
+  }
+  return ''
 }
 
 beforeEach(() => {
@@ -142,12 +154,20 @@ beforeEach(() => {
 })
 
 describe('E at a station that refuses the held item', () => {
+  it('goes to a station in reach that takes the item, though the refusing one is nearer', () => {
+    kitchen()
+    // 1 m from the window, 1.2 m from the board
+    standAt(4.6, -0.8)
+    expect(label()).toBe('[E] Put down Tomato')
+    pressE()
+    expect(host.requests).toEqual([{ name: 'carry.act', data: { type: 'put', station: 'chopping board' } }])
+    expect(host.hint()).toBe('')
+  })
+
   it('keeps the item in hand and says why when no station in reach takes it', () => {
     kitchen()
     // only the window is in reach
-    place(1, 2.5, -0.8)
-    // one frame for carry's view, one for the prompt drawn over it
-    tick(2)
+    standAt(2.5, -0.8)
     pressE()
     expect(host.hint()).toBe('Tomato does not go here')
     expect(host.requests).toEqual([])

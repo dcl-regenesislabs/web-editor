@@ -14,16 +14,25 @@ const MAX_HEIGHT_GAP = 2.5
 
 export const KEY_LABEL: Record<PromptButton, string> = { primary: 'E', secondary: 'F' }
 
+function reachDistance(candidate: Placed, from: Vec3 | null): number | null {
+  const at = candidate.position
+  if (at === null || from === null || Math.abs(at.y - from.y) > MAX_HEIGHT_GAP) return null
+  const distance = Math.hypot(at.x - from.x, at.z - from.z)
+  return distance > (candidate.range ?? DEFAULT_RANGE) ? null : distance
+}
+
+/** Whether `from` is within the candidate's range, measured across the floor. */
+export function inReach(candidate: Placed, from: Vec3 | null): boolean {
+  return reachDistance(candidate, from) !== null
+}
+
 /** The closest candidate within its range of `from`, measured across the floor; null when none is. */
 export function nearestCandidate<T extends Placed>(candidates: T[], from: Vec3 | null): T | null {
-  if (from === null) return null
   let best: T | null = null
   let bestDistance = Infinity
   for (const candidate of candidates) {
-    const at = candidate.position
-    if (at === null || Math.abs(at.y - from.y) > MAX_HEIGHT_GAP) continue
-    const distance = Math.hypot(at.x - from.x, at.z - from.z)
-    if (distance > (candidate.range ?? DEFAULT_RANGE) || distance >= bestDistance) continue
+    const distance = reachDistance(candidate, from)
+    if (distance === null || distance >= bestDistance) continue
     best = candidate
     bestDistance = distance
   }

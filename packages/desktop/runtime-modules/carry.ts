@@ -93,9 +93,10 @@ import {
   type Recipe,
   type StationMode,
   type StationActivity,
+  type StationOffer,
   type Vec3
 } from './pure/carryRules'
-import { verbWith } from './pure/interactPick'
+import { inReach, verbWith } from './pure/interactPick'
 
 export type { CarryEvent, CarryEventType, StationMode, StationActivity }
 
@@ -615,12 +616,20 @@ function candidates(h: CarryHub): PromptCandidate[] {
       }] })
     }
   }
+  const feet = localPlayerPosition()
+  const reached: Array<{ station: Station; position: Vec3 | null; offer: StationOffer }> = []
   for (const station of h.stations.values()) {
+    const position = worldPosition(station.entity)
+    // only a station in reach can take the prompt, so only those run the put rule
+    if (!inReach({ position, range: station.range }, feet)) continue
+    reached.push({ station, position, offer: stationOffer(view, h.rules, station.id, me, now) })
+  }
+  const putInReach = reached.some(({ offer }) => offer?.type === 'put')
+  for (const { station, position, offer } of reached) {
     const rule = h.rules.stations[station.id]
     const row = view.stations[station.id]
     const onIt = row?.item === undefined ? undefined : view.items[row.item]
     const actions: PromptAction[] = []
-    const offer = stationOffer(view, h.rules, station.id, me, now)
     if (offer?.type === 'put' && mine !== null) {
       actions.push({ verb: verbWith(station.putVerb, mine.kind), button: 'primary', run: (pressed) => { if (pressed) act(h, { type: 'put', station: station.id }) } })
     } else if (offer?.type === 'take') {
@@ -630,16 +639,16 @@ function candidates(h: CarryHub): PromptCandidate[] {
       actions.push({ verb: verbWith(station.workVerb, onIt.kind), button: 'secondary', hold: true,
         run: (pressed) => act(h, { type: 'work', station: station.id, on: pressed }) })
     }
-    // A refused put still claims the button: left to the held item's Drop, it lands on the floor with no word.
-    if (offer?.type === 'refuse' && mine !== null) {
+    // A refusal claims E so the held item's Drop does not answer it and drop the item without a word, but only
+    // while no station in reach takes the item: a nearer refusal would hide that put.
+    if (offer?.type === 'refuse' && mine !== null && !putInReach) {
       const message = offer.message
       actions.push({ verb: '', button: 'primary', run: (pressed) => { if (pressed) sayNotice(message) } })
       if (!actions.some((action) => action.button === 'secondary')) {
         actions.push(...heldActions(h, mine.kind).filter((action) => action.button === 'secondary'))
       }
     }
-    out.push({ key: `station:${station.id}`, position: worldPosition(station.entity), range: station.range,
-      height: station.itemHeight + 0.7, actions })
+    out.push({ key: `station:${station.id}`, position, range: station.range, height: station.itemHeight + 0.7, actions })
   }
   if (mine !== null) out.push({ key: 'held', position: null, actions: heldActions(h, mine.kind) })
   return out
