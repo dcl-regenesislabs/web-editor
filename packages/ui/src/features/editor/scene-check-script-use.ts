@@ -14,8 +14,9 @@ const MODIFIERS = '(?:(?:public|private|protected|readonly)\\s+)*'
 const SCRIPT_CONSTRUCTOR = new RegExp(`constructor\\s*\\(\\s*${MODIFIERS}\\w+\\s*:\\s*string\\s*,\\s*${MODIFIERS}\\w+\\s*:\\s*Entity\\b`)
 const EXPORTED_CLASS = /^export\s+(?:default\s+)?class\s+(\w+)/
 const EXPORTED_FUNCTION = /^export\s+(?:async\s+)?function\s+(\w+)/
-const IMPORT = /import\s+([^;]*?)\s+from\s+['"]([^'"]+)['"]/g
-const BRACED = /\{([^}]*)\}/
+// matched part by part: one pattern spanning a whole import backtracks for seconds over a long run of spaces, and the
+// editor runs this over every script on its main thread
+const IMPORT_PART = /import\s|;|\sfrom\s+['"]([^'"]+)['"]/g
 const SPECIFIER = /^\s*(?:type\s+)?(\w+)(?:\s+as\s+\w+)?\s*$/
 
 function normalized(path: string): string {
@@ -40,6 +41,31 @@ function importedPath(from: string, spec: string): string | null {
   return withoutExtension(parts.join('/'))
 }
 
+// each import's clause with the path it names: an import runs to the first `from '<path>'` after it, unless a `;` ends it
+function importsOf(text: string): Array<[clause: string, spec: string]> {
+  const out: Array<[string, string]> = []
+  let start = -1
+  for (const part of text.matchAll(IMPORT_PART)) {
+    const [token, spec] = part
+    if (token === ';') {
+      start = -1
+    } else if (spec === undefined) {
+      if (start < 0) start = part.index + token.length
+    } else if (start >= 0) {
+      out.push([text.slice(start, part.index), spec])
+      start = -1
+    }
+  }
+  return out
+}
+
+// read by index: a pattern for `{...}` is retried from every `{`, which is quadratic on a clause of them
+function bracedNames(clause: string): string[] {
+  const open = clause.indexOf('{')
+  const close = open < 0 ? -1 : clause.indexOf('}', open)
+  return close < 0 ? [] : clause.slice(open + 1, close).split(',')
+}
+
 // Another script runs the file's entry when it builds or extends one of its classes (through a namespace import
 // too), or imports its start() or a function that builds one. Importing its state (a HUD reading the game's store)
 // runs nothing.
@@ -56,8 +82,8 @@ function usedElsewhere(path: string, scripts: Record<string, string>): boolean {
   return Object.entries(scripts).some(([other, text]) => {
     if (other === path) return false
     if (builds.some((use) => use.test(text))) return true
-    return [...text.matchAll(IMPORT)].some(([, clause, spec]) => importedPath(other, spec) === self &&
-      (BRACED.exec(clause)?.[1].split(',') ?? []).some((name) => entries.includes(SPECIFIER.exec(name)?.[1] ?? '')))
+    return importsOf(text).some(([clause, spec]) => importedPath(other, spec) === self &&
+      bracedNames(clause).some((name) => entries.includes(SPECIFIER.exec(name)?.[1] ?? '')))
   })
 }
 

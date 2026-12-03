@@ -90,6 +90,18 @@ describe('a game script attached to nothing', () => {
     expect(found).toEqual([])
   })
 
+  it.each([
+    ['a long run of spaces after an import', `import${' '.repeat(3000)}`],
+    ['thousands of imports with no from', 'import a '.repeat(40_000)],
+    ['an import of the script whose braces never close', `import ${'{'.repeat(100_000)} from '../../../src/scripts/spin'`]
+  ])('answers promptly beside a script holding %s', (_shape, text) => {
+    const scripts = { 'src/scripts/spin.ts': 'export function start() {}', 'custom/crate/scripts/crate.ts': text }
+    const start = performance.now()
+    const found = run(context({ scripts }))
+    expect(performance.now() - start).toBeLessThan(500)
+    expect(found.map((f) => f.title)).toEqual(['spin.ts runs on no entity'])
+  })
+
   it('leaves alone a module no Script component can run, and scripts outside src/scripts', () => {
     const found = run(context({
       scripts: {
