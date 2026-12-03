@@ -87,6 +87,26 @@ it('drops the builds that have not started when the turn is stopped', async () =
   expect(call).not.toHaveBeenCalled()
 })
 
+it('tells a build whether any model was ordered and which stand-ins still wait for theirs, none once the turn is stopped', async () => {
+  const release: Array<() => void> = []
+  const write: ModelWriter = async () => {
+    await new Promise<void>((resolve) => { release.push(resolve) })
+    return { text: 'root.add(mesh)', usage }
+  }
+  const builds = createModelBuilds({ write, call: async () => built, atOnce: 1 })
+  expect(builds.status()).toEqual({ started: false, building: [] })
+  await start(builds, ['Stove', 'Counter'])
+  expect(builds.status()).toEqual({ started: true, building: ['Stove', 'Counter'] })
+  await vi.waitFor(() => expect(release).toHaveLength(1))
+  release[0]()
+  await vi.waitFor(() => expect(builds.status().building).toEqual(['Counter']))
+  builds.abort()
+  expect(builds.status()).toEqual({ started: true, building: [] })
+  await vi.waitFor(() => expect(release).toHaveLength(2))
+  release[1]()
+  await builds.settled()
+})
+
 it('sends a build that is far over its share back once, and keeps the second with a note when it is still heavy', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
   const heavy = JSON.stringify({ stats: { triangles: 5200, materials: 7 }, kb: 80 })

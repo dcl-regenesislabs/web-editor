@@ -227,7 +227,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         fileWrites: () => fileWrites,
         vendorRuntime: ensureScriptRuntime,
         compile: () => previews.build(open.id, new Map(open.files)),
-        run: () => runFreshBuild(stopPlay),
+        run: (args) => runFreshBuild(stopPlay, args),
         mobilePreview: phone.status
       })
     }

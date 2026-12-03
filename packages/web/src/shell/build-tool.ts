@@ -10,12 +10,13 @@ export interface BuildToolDeps {
   // copies in the runtime modules the scripts import; after the writes, so it sees the script this build compiles
   vendorRuntime(): Promise<unknown>
   compile(): Promise<{ ok: boolean; diagnostics: BuildDiagnostic[] }>
-  run(): Promise<BuildRun>
+  // with the build call's arguments, where the assistant service names the models still being built
+  run(args: Record<string, unknown>): Promise<BuildRun>
   mobilePreview(): unknown
 }
 
-export function createBuildTool(deps: BuildToolDeps): (signal: AbortSignal) => Promise<unknown> {
-  return async (signal) => {
+export function createBuildTool(deps: BuildToolDeps): (signal: AbortSignal, args?: Record<string, unknown>) => Promise<unknown> {
+  return async (signal, args = {}) => {
     signal.throwIfAborted()
     // the save is itself a file write: it has to be queued before the queue is awaited
     await deps.saveScene()
@@ -25,7 +26,7 @@ export function createBuildTool(deps: BuildToolDeps): (signal: AbortSignal) => P
     signal.throwIfAborted()
     if (!result.ok) return { ok: false, diagnostics: result.diagnostics, mobilePreview: deps.mobilePreview() }
     // compiled is not working: run it once and report what it printed
-    const run = await deps.run()
+    const run = await deps.run(args)
     signal.throwIfAborted()
     return { ok: true, diagnostics: result.diagnostics, run, mobilePreview: deps.mobilePreview() }
   }

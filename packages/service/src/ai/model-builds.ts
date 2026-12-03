@@ -113,6 +113,8 @@ export interface ModelBuilds {
   tool: ToolDefinition
   /** Resolves when no build is running or waiting. */
   settled(): Promise<void>
+  /** For the scene check a build runs: whether any model was ordered, and the stand-ins still waiting for theirs. */
+  status(): { started: boolean; building: string[] }
   /** What finished since the last report, for the assistant; null when nothing did. */
   takeReport(existing?: EditorToolContent[]): ModelBuildReport | null
   /** What the writers cost since the last call, with how many model calls they made. */
@@ -159,6 +161,8 @@ export function createModelBuilds(options: {
   let idle: Array<() => void> = []
   let controller = new AbortController()
   let spent: WriterUsage & { calls: number } = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 }
+  let started = false
+  const building = new Set<string>()
 
   function charge(usage: WriterUsage): void {
     spent = {
@@ -296,12 +300,15 @@ export function createModelBuilds(options: {
       const style = args.style
       const signal = controller.signal
       for (const spec of models) {
+        building.add(spec.into)
         waiting.push(async () => {
           const result = await build(spec, style, signal)
           options.logger?.info(`assistant model build into=${JSON.stringify(spec.into)} ok=${result.ok} attempts=${result.attempts} ms=${result.ms}`)
           finished.push(result)
+          building.delete(spec.into)
         })
       }
+      started = true
       pump()
       return { content: [{ type: 'text', text: STARTED(models.length) }], details: {} }
     }
@@ -338,7 +345,9 @@ export function createModelBuilds(options: {
       spent = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 }
       return taken
     },
+    status: () => ({ started, building: [...building] }),
     abort() {
+      building.clear()
       waiting.length = 0
       controller.abort()
       controller = new AbortController()

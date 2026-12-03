@@ -18,11 +18,17 @@ function sceneEffect(request: unknown): Effect {
   const look = (request.type === 'setComponent' || request.type === 'removeComponent') && typeof request.component === 'string' && LOOK_COMPONENTS.has(request.component)
   return look ? 'look' : 'behaviour'
 }
+// a build's run carries its scene check: a blocker there leaves it unclean, a warning or a check that could not run does not
 function clean(result: Record<string, unknown>): boolean {
-  return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0)
+  return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0) &&
+    !(object(result.check) && Array.isArray(result.check.blockers) && result.check.blockers.length > 0)
 }
 function picture(value: unknown): value is { image: string; mimeType: string; framed?: unknown } {
   return object(value) && typeof value.image === 'string' && value.image.length > 0 && value.image.length <= 2_000_000 && value.mimeType === 'image/jpeg'
+}
+// a scene check the playing scene kept from running checked nothing: the verdict of the build before it stands
+function heldByPlay(result: unknown): boolean {
+  return object(result) && object(result.run) && object(result.run.check) && result.run.check.playing === true
 }
 function touchesUi(args: Record<string, unknown>): boolean {
   const path = typeof args.path === 'string' ? args.path : ''
@@ -55,6 +61,10 @@ export function gameReview() {
   let ui = false
   // code or behaviour changed since the last clean build, in this turn or an earlier one
   let unbuilt = false
+  // the files this turn wrote, and those written since the last clean build: a build's scene check holds a script
+  // among them to running on an entity, since one built clean can still lose its entity later in the turn
+  const turnWrites = new Set<string>()
+  const unbuiltWrites = new Set<string>()
   let layout = false
   let desktop = false
   let mobile = false
@@ -62,14 +72,16 @@ export function gameReview() {
   let platform = ''
   let noPhonePicture: string | undefined
   return {
-    begin(): void { changed = ui = layout = desktop = mobile = playing = false; platform = ''; noPhonePicture = undefined },
+    begin(): void { changed = ui = layout = desktop = mobile = playing = false; platform = ''; noPhonePicture = undefined; turnWrites.clear() },
     skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
     plan(): void { game = true },
     /** `failure` is what a call that failed answered. */
     saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void {
       let result: unknown
       try { result = JSON.parse(text) } catch { result = undefined }
+      const stillUnbuilt = tool === 'build' && unbuilt && heldByPlay(result)
       const edit = tool === 'write_file' || tool === 'edit_file'
+      if (edit && typeof args.path === 'string') for (const writes of [turnWrites, unbuiltWrites]) writes.add(args.path)
       // a model script reaches the scene only through the buildModel that follows it
       const effect: Effect = edit ? (isModelScriptPath(args.path) ? 'none' : 'behaviour') : tool === 'scene_request' ? sceneEffect(args.request) : 'none'
       if (effect !== 'none') changed = true
@@ -80,6 +92,8 @@ export function gameReview() {
       // a call the editor never answered is no check and no picture
       if (!object(result)) return
       if (tool === 'build') playing = false
+      if (stillUnbuilt) unbuilt = true
+      if (tool === 'build' && !unbuilt) unbuiltWrites.clear()
       if (tool === 'mobile_check') { layout = true; playing = true; platform = 'mobile' }
       if (tool === 'playtest') {
         playing = result.playing === true
@@ -102,7 +116,9 @@ export function gameReview() {
       ]
     },
     /** Why something missing cannot be had this turn; undefined while another try can still give it. */
-    cannot(name: Unvalidated): string | undefined { return name === PHONE_PICTURE ? noPhonePicture : undefined }
+    cannot(name: Unvalidated): string | undefined { return name === PHONE_PICTURE ? noPhonePicture : undefined },
+    /** The files this turn wrote and those written since the last clean build, which the next build's scene check is given. */
+    written(): string[] { return [...new Set([...turnWrites, ...unbuiltWrites])] }
   }
 }
 

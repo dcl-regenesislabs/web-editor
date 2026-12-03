@@ -173,13 +173,14 @@ measures them; this is the look:
 - For a newly joined player, explain whether the round is already live. A solo tutorial should not silently
   consume its first deadline behind a welcome screen. Preserve a shared multiplayer clock for late joiners.
 - Validate an attempted delivery before consuming the dish or awarding points. A rejected action should
-  preserve the player's work unless losing it is an explicit, signposted game rule.
+  preserve the player's work unless losing it is an explicit, signposted game rule: a rejected dish goes
+  back to the hand that brought it, not onto the station, where it would block every later delivery.
 - The end of a round says how it went (stars, served, missed), names the best score, and offers to play again
   with one press.
 
 ## 8. Before you reply
 
-The system prompt's VALIDATE, DON'T PLAY is the whole of it: a clean build, the scene check, `mobile_check`,
+The system prompt's VALIDATE, DON'T PLAY is the whole of it: a clean build with its scene check, `mobile_check`,
 and two pictures taken and looked at once, on desktop and on the phone runtime. A turn that builds a game
 sends it no input: its rules are read in the code, not played.
 

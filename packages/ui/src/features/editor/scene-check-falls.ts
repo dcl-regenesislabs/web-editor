@@ -1,0 +1,358 @@
+// Falls and hazards on raised floors. A player who walks, jumps or is knocked off a raised floor near the scene's
+// edge lands outside it, where nothing respawns them; a hazard whose reach covers a token, the finish, a spawn or
+// the way off a roof makes players take the hit there. Measured on one recorded rooftop game, whose falls and hits
+// were all found only by play. Geometry is boxes: a model's own colliders are not in the scene data.
+import { entityName, nameKey } from '@scene/custom-components'
+import { sceneScriptRows, type ScriptRow } from './scene-check-model'
+import { builtEntities, meshKind, parcelRects, parentOf, sceneSpace, type Bounds, type Rect, type SceneSpace, type Vec3 } from './scene-check-space'
+import type { SceneCheck, SceneCheckContext, SceneFinding } from './scene-checks'
+
+export const FALL_CHECK_IDS = { openEdge: 'raised-edge-open', hazardReach: 'hazard-reaches-target' } as const
+
+// a floor whose top is this high is a fall, and one this long on both sides is somewhere to stand
+const RAISED = 2.0
+const MIN_STAND = 1.5
+// a wall or rail this far above the floor's top, within PROBE outside its edge, stops a fall
+const GUARD_RISE = 0.8
+const PROBE = 0.3
+const NEAR_BOUNDARY = 3.0
+const STEP = 0.5
+// a passage: another floor within this many metres off an edge, its top within PASSAGE_RISE of this one's
+const PASSAGE_GAP = 6
+const PASSAGE_RISE = 3
+const EXIT_STRIP = 1.0
+const MARKER_HALF = 0.4
+const PLAYER_HEIGHT = 1.8
+const HEIGHT_SLACK = 0.5
+// how far a knock-back threw a player in the one game that measured it: 14 threw 7.3 m, 6 moved them 1.85 m
+const THROW_AT_6 = 1.85
+const THROW_AT_14 = 7.3
+// a shove with no knockback to read gets the strongest one measured
+const UNKNOWN_KNOCKBACK = 14
+
+const RUN_PROGRESS_TARGETS = [
+  { param: 'collectibleAreas', role: 'collectible', fallback: 'Orb 1, Orb 2, Orb 3, Orb 4, Orb 5' },
+  { param: 'finishArea', role: 'finish', fallback: 'Finish' },
+  { param: 'startMarker', role: 'spawn', fallback: 'Start Spawn' },
+  { param: 'checkpointMarkers', role: 'spawn', fallback: 'Spawn 1, Spawn 2, Spawn 3' }
+] as const
+
+type Side = 'west' | 'east' | 'south' | 'north'
+const SIDES: Side[] = ['west', 'east', 'south', 'north']
+interface Point { x: number; z: number; dx: number; dz: number }
+interface Collider { id: string; box: Bounds }
+interface Edge { surface: Collider; side: Side; points: Point[] }
+type Reach = { kind: 'box'; area: Rect } | { kind: 'disc'; x: number; z: number; radius: number }
+interface Hazard { id: string; name: string; low: number; high: number; reach: Reach; by?: string; shove: boolean; hurt: boolean; knockback: number }
+interface Target { role: 'collectible' | 'finish' | 'spawn' | 'exit'; label: string; area: Rect; low: number; high: number }
+
+interface Scene {
+  ctx: SceneCheckContext
+  space: SceneSpace
+  built: string[]
+  rows: Map<string, ScriptRow[]>
+  colliders: Collider[]
+}
+
+function sceneOf(ctx: SceneCheckContext): Scene {
+  const space = sceneSpace(ctx.snapshot)
+  const built = builtEntities(ctx.snapshot)
+  const rows = new Map<string, ScriptRow[]>()
+  for (const row of sceneScriptRows(ctx.snapshot)) {
+    if (row.entityId !== undefined) rows.set(row.entityId, [...(rows.get(row.entityId) ?? []), row])
+  }
+  const colliders = built
+    .filter((id) => meshKind(ctx.snapshot[id]?.MeshCollider) === 'box' && ctx.snapshot[id]?.TriggerArea === undefined)
+    .map((id) => ({ id, box: space.bounds(id) }))
+  return { ctx, space, built, rows, colliders }
+}
+
+const name = (scene: Scene, id: string): string => entityName(scene.ctx.snapshot, id) ?? id
+const top = (c: Collider): number => c.box.max.y
+const footprint = (b: Bounds): Rect => ({ x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z })
+
+function text(scene: Scene, row: ScriptRow): string {
+  return scene.ctx.scripts[row.path.replace(/^\.?\//, '')] ?? ''
+}
+
+function param(rows: ScriptRow[], key: string): unknown {
+  let value: unknown
+  for (const row of rows) for (const p of row.params) if (p.name === key) value = p.value
+  return value
+}
+
+function surfaces(scene: Scene): Collider[] {
+  return scene.colliders.filter((c) => top(c) >= RAISED && c.box.max.x - c.box.min.x >= MIN_STAND && c.box.max.z - c.box.min.z >= MIN_STAND)
+}
+
+function samples(from: number, to: number): number[] {
+  // a turned box is a hair longer than its exact size
+  const n = Math.max(2, Math.ceil((to - from) / STEP - 1e-6) + 1)
+  return Array.from({ length: n }, (_, i) => from + ((to - from) * i) / (n - 1))
+}
+
+function edgePoints(b: Bounds): Record<Side, Point[]> {
+  return {
+    west: samples(b.min.z, b.max.z).map((z) => ({ x: b.min.x, z, dx: -1, dz: 0 })),
+    east: samples(b.min.z, b.max.z).map((z) => ({ x: b.max.x, z, dx: 1, dz: 0 })),
+    south: samples(b.min.x, b.max.x).map((x) => ({ x, z: b.min.z, dx: 0, dz: -1 })),
+    north: samples(b.min.x, b.max.x).map((x) => ({ x, z: b.max.z, dx: 0, dz: 1 }))
+  }
+}
+
+// just outside the edge: a floor going on at about the same height, or a wall or rail rising above it
+function blocked(scene: Scene, surface: Collider, p: Point): boolean {
+  const x = p.x + p.dx * PROBE
+  const z = p.z + p.dz * PROBE
+  const height = top(surface)
+  return scene.colliders.some(({ id, box }) => {
+    if (id === surface.id) return false
+    if (x < box.min.x - PROBE || x > box.max.x + PROBE || z < box.min.z - PROBE || z > box.max.z + PROBE) return false
+    const under = box.min.x <= x && x <= box.max.x && box.min.z <= z && z <= box.max.z
+    return (under && height - 0.6 <= box.max.y && box.max.y <= height + 0.4) || (box.max.y >= height + GUARD_RISE && box.min.y <= height + 0.3)
+  })
+}
+
+function openEdges(scene: Scene): Edge[] {
+  const out: Edge[] = []
+  for (const surface of surfaces(scene)) {
+    const sides = edgePoints(surface.box)
+    for (const side of SIDES) {
+      const free = sides[side].filter((p) => !blocked(scene, surface, p))
+      if (free.length >= 2) out.push({ surface, side, points: free })
+    }
+  }
+  return out
+}
+
+// metres from the point to where the parcels end, going outward: 0 when it is already outside them
+function toSceneEdge(rects: Rect[], p: Point): number {
+  const along = p.dx !== 0 ? p.x : p.z
+  const spans = rects
+    .filter((r) => (p.dx !== 0 ? r.z0 <= p.z && p.z <= r.z1 : r.x0 <= p.x && p.x <= r.x1))
+    .map((r) => (p.dx !== 0 ? [r.x0, r.x1] : [r.z0, r.z1]))
+  const outward = p.dx !== 0 ? p.dx : p.dz
+  let end = along
+  if (!spans.some(([a, b]) => a <= end && end <= b)) return 0
+  for (let moved = true; moved;) {
+    moved = false
+    for (const [a, b] of spans) {
+      const far = outward > 0 ? b : a
+      if (a <= end && end <= b && (outward > 0 ? far > end : far < end)) {
+        end = far
+        moved = true
+      }
+    }
+  }
+  return Math.abs(end - along)
+}
+
+function throwMetres(knockback: number): number {
+  return knockback >= 6 ? THROW_AT_6 + ((knockback - 6) * (THROW_AT_14 - THROW_AT_6)) / 8 : (THROW_AT_6 * knockback) / 6
+}
+
+function ancestorOrSelf(scene: Scene, id: string, test: (rows: ScriptRow[]) => ScriptRow | undefined): { id: string; row: ScriptRow } | null {
+  const seen = new Set<string>()
+  for (let current: string | null = id; current !== null && !seen.has(current); current = parentOf(scene.ctx.snapshot, current)) {
+    seen.add(current)
+    const row = test(scene.rows.get(current) ?? [])
+    if (row !== undefined) return { id: current, row }
+  }
+  return null
+}
+
+function hazards(scene: Scene): Hazard[] {
+  const out: Hazard[] = []
+  for (const id of scene.built) {
+    if (scene.ctx.snapshot[id]?.TriggerArea === undefined) continue
+    const own = scene.rows.get(id) ?? []
+    const texts = own.map((row) => text(scene, row))
+    const shove = texts.some((t) => t.includes('applyImpulseToPlayer'))
+    const hurt = texts.some((t) => /\bdamage\s*\(/.test(t))
+    if (!shove && !hurt) continue
+    const set = Number(param(own, 'knockback') ?? Number.NaN)
+    const declared = texts.map((t) => /knockback\s*:\s*number\s*=\s*([\d.]+)/.exec(t)).find((match) => match !== null)
+    const knockback = Number.isFinite(set) ? set : declared !== undefined && declared !== null ? Number(declared[1]) : Number.NaN
+    const box = scene.space.bounds(id)
+    let reach: Reach = { kind: 'box', area: footprint(box) }
+    let by: string | undefined
+    const spinner = ancestorOrSelf(scene, id, (rows) => rows.find((row) => /update\s*\(/.test(text(scene, row)) && /\.rotation\s*=/.test(text(scene, row))))
+    if (spinner !== null) {
+      const c = scene.space.position(spinner.id)
+      const radius = Math.max(...[box.min.x, box.max.x].flatMap((x) => [box.min.z, box.max.z].map((z) => Math.hypot(x - c.x, z - c.z))))
+      reach = { kind: 'disc', x: c.x, z: c.z, radius }
+      by = name(scene, spinner.id)
+    }
+    const slider = ancestorOrSelf(scene, id, (rows) => rows.find((row) => row.path.includes('moving-platform') || text(scene, row).includes('MovingPlatform')))
+    const axis = slider === null ? undefined : param([slider.row], 'axis') ?? 'x'
+    if (slider !== null && (axis === 'x' || axis === 'z')) {
+      const distance = param([slider.row], 'distance')
+      const d = typeof distance === 'number' ? distance : 2
+      // it slides along its parent's axis, turned and stretched with that parent
+      const parent = parentOf(scene.ctx.snapshot, slider.id)
+      const unit: Vec3 = axis === 'x' ? { x: 1, y: 0, z: 0 } : { x: 0, y: 0, z: 1 }
+      const along = parent === null ? unit : scene.space.box(parent).axes[axis === 'x' ? 0 : 2]
+      const area = footprint(box)
+      reach = { kind: 'box', area: { x0: area.x0 - Math.abs(d * along.x), x1: area.x1 + Math.abs(d * along.x), z0: area.z0 - Math.abs(d * along.z), z1: area.z1 + Math.abs(d * along.z) } }
+      by = name(scene, slider.id)
+    }
+    out.push({
+      id, name: name(scene, id), low: box.min.y, high: box.max.y, reach, by, shove, hurt,
+      knockback: shove ? (Number.isFinite(knockback) ? knockback : UNKNOWN_KNOCKBACK) : 0
+    })
+  }
+  return out
+}
+
+function distanceToReach(reach: Reach, x: number, z: number): number {
+  if (reach.kind === 'disc') return Math.max(0, Math.hypot(x - reach.x, z - reach.z) - reach.radius)
+  const { x0, x1, z0, z1 } = reach.area
+  return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
+}
+
+function reaches(reach: Reach, r: Rect): boolean {
+  if (reach.kind === 'disc') {
+    const x = Math.min(Math.max(reach.x, r.x0), r.x1)
+    const z = Math.min(Math.max(reach.z, r.z0), r.z1)
+    return Math.hypot(x - reach.x, z - reach.z) <= reach.radius
+  }
+  return reach.area.x0 <= r.x1 && r.x0 <= reach.area.x1 && reach.area.z0 <= r.z1 && r.z0 <= reach.area.z1
+}
+
+function what(h: Hazard): string {
+  return `${h.hurt && h.shove ? 'hurts and shoves' : h.hurt ? 'hurts' : 'shoves'} players${h.by === undefined || h.by === h.name ? '' : `, swept by "${h.by}"`}`
+}
+
+export const raisedEdgeOpen: SceneCheck = (ctx) => {
+  const scene = sceneOf(ctx)
+  const rects = parcelRects(ctx.snapshot, ctx.parcels, scene.space)
+  const shoves = hazards(scene).filter((h) => h.shove)
+  const out: SceneFinding[] = []
+  for (const edge of openEdges(scene)) {
+    const height = top(edge.surface)
+    const outside = rects === null ? null : Math.min(...edge.points.map((p) => toSceneEdge(rects, p)))
+    const throws = shoves
+      .filter((h) => h.low <= height + 2 && h.high >= height && reaches(h.reach, footprint(edge.surface.box)))
+      .map((h) => ({ h, gap: Math.min(...edge.points.map((p) => distanceToReach(h.reach, p.x, p.z))), metres: throwMetres(h.knockback) }))
+      .filter(({ gap, metres }) => gap <= metres)
+    const boundary = outside !== null && outside <= NEAR_BOUNDARY
+    if (!boundary && throws.length === 0) continue
+    const floor = name(scene, edge.surface.id)
+    const reasons = [
+      ...(boundary ? [`it faces the scene's edge ${outside.toFixed(1)} m away, so a fall or a jump can land outside the scene, where nothing respawns the player`] : []),
+      ...throws.map(({ h, gap, metres }) => `"${h.name}" can throw a player over it${outside !== null && gap + outside < metres ? ' and out of the scene' : ''} ` +
+        `(its reach comes ${gap.toFixed(1)} m from the edge, and knockback ${h.knockback} throws about ${metres.toFixed(1)} m)`)
+    ]
+    const fixes = [
+      'put a wall or rail at least 0.8 m high along that edge',
+      ...(boundary ? ['move the floor further from the scene\'s edge'] : []),
+      ...(throws.length > 0 ? ['keep the hazard\'s reach and knockback short of the edge'] : [])
+    ]
+    out.push({
+      id: FALL_CHECK_IDS.openEdge,
+      level: 'warning',
+      title: `"${floor}" has an open ${edge.side} edge ${height.toFixed(1)} m up`,
+      detail: `"${floor}" is a floor ${height.toFixed(1)} m up, and ${(STEP * (edge.points.length - 1)).toFixed(1)} m of its ${edge.side} edge has ` +
+        `no wall, rail or floor beyond it: ${reasons.join('; ')}. To keep players on it, ${fixes.join(', or ')}.`,
+      entityId: edge.surface.id
+    })
+  }
+  return out
+}
+
+function listed(value: unknown): string[] {
+  const names = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []
+  return names.filter((item): item is string => typeof item === 'string').map((item) => item.trim()).filter((item) => item !== '')
+}
+
+function targets(scene: Scene): Target[] {
+  const { snapshot } = scene.ctx
+  const byName = new Map<string, string[]>()
+  for (const id of scene.built) {
+    const key = nameKey(entityName(snapshot, id) ?? '')
+    if (key !== '') byName.set(key, [...(byName.get(key) ?? []), id])
+  }
+  const out: Target[] = []
+  for (const [, rows] of scene.rows) {
+    const run = rows.filter((row) => row.path.includes('run-progress'))
+    if (run.length === 0) continue
+    for (const { param: key, role, fallback } of RUN_PROGRESS_TARGETS) {
+      const value = param(run, key)
+      for (const wanted of listed(value === undefined ? fallback : value)) {
+        for (const id of byName.get(nameKey(wanted)) ?? []) {
+          const label = `the ${role === 'spawn' ? 'spawn marker' : role} "${name(scene, id)}"`
+          if (snapshot[id]?.TriggerArea !== undefined) {
+            const box = scene.space.bounds(id)
+            out.push({ role, label, area: footprint(box), low: box.min.y, high: box.max.y })
+          } else {
+            const at = scene.space.position(id)
+            out.push({ role, label, area: square(at), low: at.y, high: at.y + PLAYER_HEIGHT })
+          }
+        }
+      }
+    }
+  }
+  for (const [i, at] of (scene.ctx.spawnPoints ?? []).entries()) {
+    out.push({ role: 'spawn', label: `the scene's spawn point ${i + 1}`, area: square(at), low: at.y, high: at.y + PLAYER_HEIGHT })
+  }
+  return [...out, ...exits(scene)]
+}
+
+function square(at: Vec3): Rect {
+  return { x0: at.x - MARKER_HALF, x1: at.x + MARKER_HALF, z0: at.z - MARKER_HALF, z1: at.z + MARKER_HALF }
+}
+
+// the strip inside an open edge that players cross to jump to another floor
+function exits(scene: Scene): Target[] {
+  const floors = surfaces(scene)
+  const out: Target[] = []
+  for (const edge of openEdges(scene)) {
+    const height = top(edge.surface)
+    const next = floors.find((other) => other.id !== edge.surface.id && Math.abs(top(other) - height) <= PASSAGE_RISE && edge.points.some((p) =>
+      Array.from({ length: PASSAGE_GAP / STEP }, (_, k) => (k + 1) * STEP).some((d) => {
+        const x = p.x + p.dx * d
+        const z = p.z + p.dz * d
+        return other.box.min.x <= x && x <= other.box.max.x && other.box.min.z <= z && z <= other.box.max.z
+      })))
+    if (next === undefined) continue
+    const { x0, x1, z0, z1 } = footprint(edge.surface.box)
+    const strip: Record<Side, Rect> = {
+      west: { x0, x1: x0 + EXIT_STRIP, z0, z1 }, east: { x0: x1 - EXIT_STRIP, x1, z0, z1 },
+      south: { x0, x1, z0, z1: z0 + EXIT_STRIP }, north: { x0, x1, z0: z1 - EXIT_STRIP, z1 }
+    }
+    out.push({ role: 'exit', label: `the ${edge.side} edge of "${name(scene, edge.surface.id)}" toward "${name(scene, next.id)}"`, area: strip[edge.side], low: height, high: height + PLAYER_HEIGHT })
+  }
+  return out
+}
+
+const EFFECT: Record<Target['role'], string> = {
+  collectible: 'players take the hit to collect it',
+  finish: 'players take the hit to finish',
+  spawn: 'players spawn into it',
+  exit: 'players crossing there take the hit'
+}
+
+export const hazardReachesTarget: SceneCheck = (ctx) => {
+  const scene = sceneOf(ctx)
+  const all = targets(scene)
+  const out: SceneFinding[] = []
+  for (const h of hazards(scene)) {
+    for (const t of all) {
+      if (t.low > h.high + HEIGHT_SLACK || h.low > t.high + HEIGHT_SLACK || !reaches(h.reach, t.area)) continue
+      out.push({
+        id: FALL_CHECK_IDS.hazardReach,
+        level: 'warning',
+        title: `"${h.name}" reaches ${t.label}`,
+        detail: `"${h.name}" ${what(h)}, and its reach covers ${t.label}: ${EFFECT[t.role]}. Move the hazard${t.role === 'exit' ? '' : ` or ${t.label}`} ` +
+          'so they no longer meet, unless taking that risk is the challenge.',
+        entityId: h.id
+      })
+    }
+  }
+  return out
+}
+
+export const FALL_SCENE_CHECKS: Array<[string, SceneCheck]> = [
+  [FALL_CHECK_IDS.openEdge, raisedEdgeOpen],
+  [FALL_CHECK_IDS.hazardReach, hazardReachesTarget]
+]

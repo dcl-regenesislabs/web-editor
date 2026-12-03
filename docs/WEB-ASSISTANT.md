@@ -188,6 +188,10 @@ components; see the [service README](../packages/service/README.md).
   `check` also returns the scene's budget against the parcel limits and its deploy size.
 - `build`: compile the current browser project, run the bundle once and return compiler
   diagnostics plus scene/client/server errors. This does not simulate a full playthrough.
+  It also runs the scene checks on what it built and answers them as `run.check`: blockers and
+  warnings, or `notRun` with the reason. The service adds the model builds still in flight, so the
+  warnings about stations and stand-ins wait for those models, and the files written in the turn or
+  since the last clean build: a script among them that runs on no entity is a blocker, where the card only warns.
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
   Finished reports include labelled studio previews as images, delivered through the next
   browser-tool response or a follow-up after the assistant stops. They share that response's
@@ -245,13 +249,15 @@ components; see the [service README](../packages/service/README.md).
   things in each turn that changes the game: a clean build since the last change; a phone layout check
   that ran (`mobile_check` answered, pass or fail); a desktop picture of the running game (a `view` of the
   editor during a desktop playtest, with no entity or camera pose, or the picture a desktop `playtest`
-  call returns); and a phone picture (a `view` of the mobile preview). An edit clears only the clean
-  build. So does a model landing: on a stand-in it takes the collider with the renderer and resets the
-  size, and the writers' last report says to build again if the build was earlier. `Material`,
-  `MeshRenderer` or `TextShape` set or removed on an entity clears nothing: a build would run nothing
-  new after it. The phone check and the two pictures stand for the turn once taken, so they can predate
-  its last fixes. A turn outside a game that changed screen UI or player input is tracked for the phone
-  layout check alone.
+  call returns); and a phone picture (a `view` of the mobile preview). A build is clean when it compiled,
+  ran without errors and its scene check found no blocker; warnings, or a check that could not run, never
+  count against it, except a check the playing scene kept from running: that one leaves the verdict of the
+  build before it. An edit clears only the clean build. So does a model landing: on a stand-in it takes
+  the collider with the renderer and resets the size, and the writers' last report says to build again if
+  the build was earlier. `Material`, `MeshRenderer` or `TextShape` set or removed on an entity clears
+  nothing: a build would run nothing new after it. The phone check and the two pictures stand for the
+  turn once taken, so they can predate its last fixes. A turn outside a game that changed screen UI or
+  player input is tracked for the phone layout check alone.
   When the assistant replies while something is missing, the runner sends it back once, naming what is
   missing and the call that gives it. After that the reply stands, and the runner appends one line,
   `Not done this turn: …`. A phone picture the editor answered it cannot give this turn (the mobile

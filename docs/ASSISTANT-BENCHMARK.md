@@ -89,7 +89,7 @@ The counts read the transcript too. Per turn, in seconds from its start:
 - **Output tokens**: the turn's total, the assistant's own replies, the model writers (what the turn was
   billed beyond its transcript) and summaries written by a compaction.
 - **Pictures** returned by `view`, `playtest` and `mobile_check`, **compactions**, and the **warnings left**
-  by the turn's last scene check.
+  by the turn's last scene check, its own call's or the one a build answered.
 
 Nine kitchen recordings from before this script (2026-12-01, patched builds) are the baseline it reproduces:
 first scene change at 60 to 93 s, first served order at a median of 508 s in the eight runs that served and

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { state } from '@scene/state'
 import { runSceneChecks } from './scene-checks'
-import { collectSceneCheckContext, isCheckedScript } from './scene-check-context'
+import { collectSceneCheckContext, invalidateSceneCheckCache, isCheckedScript } from './scene-check-context'
 
 describe('which files the scene checks read', () => {
   it('reads a .tsx script — the Announcer is one, and every rule was blind to it', () => {
@@ -22,9 +22,10 @@ describe('which files the scene checks read', () => {
   })
 })
 
+const projectFiles = vi.hoisted(() => new Map<string, string>())
 vi.mock('../../engine/datalayer', () => ({
   dataLayerAvailable: () => true, dataLayerListFiles: async () => [],
-  dataLayerWriteTick: () => 0, dataLayerReadFile: async () => '',
+  dataLayerWriteTick: () => 0, dataLayerReadFile: async (path: string) => projectFiles.get(path) ?? '',
   dataLayerReadFileBytes: async () => new Uint8Array(0), dataLayerRealm: () => 'project', dataLayerPathTick: () => 0
 }))
 
@@ -58,4 +59,19 @@ it('hands the rules the parcel budget, so an over-budget scene is a finding like
   expect(context?.budget).toMatchObject({ parcels: 1, over: ['materials'] })
   expect(runSceneChecks(context!).filter((f) => f.id === 'scene-over-budget').map((f) => f.title))
     .toEqual([`Too many materials (21 of ${context!.budget!.limits.materials})`])
+})
+
+it('hands the rules scene.json\'s title, and the spawn points it gives one position, where a hazard can be over them', async () => {
+  projectFiles.set('scene.json', JSON.stringify({ display: { title: 'My Scene' }, spawnPoints: [
+    { name: 'spawn1', default: true, position: { x: 8, y: 1, z: 8 }, cameraTarget: { x: 8, y: 1, z: 16 } },
+    { name: 'crowd', position: { x: [1, 5], y: 0, z: [1, 5] } }
+  ] }))
+  invalidateSceneCheckCache()
+  state.initialBaseline = { '0': {} }
+  state.savedBaseline = null
+  state.snapshot = { ...state.initialBaseline }
+  const context = await collectSceneCheckContext()
+  projectFiles.clear()
+  expect(context?.spawnPoints).toEqual([{ x: 8, y: 1, z: 8 }])
+  expect(context?.title).toBe('My Scene')
 })
