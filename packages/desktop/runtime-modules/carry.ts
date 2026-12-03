@@ -14,6 +14,7 @@
 //   holderOf(itemName)        → wallet | null — who holds that placed Pickup Item
 //   stationItem(station)      → { item, kind } | null — what sits on a station
 //   stationProgress(station)  → 0..1 — work done on what sits there
+//   stationActivity(station)  → { item, kind, mode, output, active, worker?, progress } | null — drive work effects
 //   onCarry(fn)               → remover. fn(event) for every accepted change: on the server as it happens, on each
 //                               client when the server tells it. event = { type, item, kind, player?, station?, was? },
 //                               type 'pick' | 'drop' | 'throw' | 'put' | 'take' | 'combine' | 'done' | 'give' | 'used' |
@@ -77,6 +78,7 @@ import {
   readCarry,
   recipeFor,
   setStationKind,
+  stationActivity as activityOf,
   stationProgress as progressOf,
   tickCarry,
   useHeld,
@@ -89,11 +91,12 @@ import {
   type ItemRow,
   type Recipe,
   type StationMode,
+  type StationActivity,
   type Vec3
 } from './pure/carryRules'
 import { verbWith } from './pure/interactPick'
 
-export type { CarryEvent, CarryEventType, StationMode }
+export type { CarryEvent, CarryEventType, StationMode, StationActivity }
 
 export type Supply = 'one item' | 'endless' | 'look only'
 
@@ -315,6 +318,11 @@ export function stationProgress(station: string): number {
   const onIt = row?.item === undefined ? undefined : state.items[row.item]
   const recipe = onIt === undefined ? null : recipeFor(h.rules.stations[id], onIt.kind)
   return recipe === null ? 0 : progressOf(row, recipe.ms, game.now())
+}
+
+export function stationActivity(station: string): StationActivity | null {
+  const h = hub()
+  return activityOf(current(h), h.rules, station, game.now())
 }
 
 export function onCarry(fn: (event: CarryEvent) => void): () => void {

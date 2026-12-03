@@ -29,7 +29,7 @@ async function fixture() {
   await mkdir(path.join(dir, 'scripts'))
   await mkdir(path.join(dir, 'src'))
   await mkdir(path.join(dir, 'export'))
-  for (const name of ['scripts/build.mjs', 'scripts/check-dist.mjs', 'src/bridge.js', 'src/realm-fetch.js', 'src/capture.js']) {
+  for (const name of ['scripts/build.mjs', 'scripts/check-dist.mjs', 'src/bridge.js', 'src/realm-fetch.js', 'src/capture.js', 'src/touch.js']) {
     await copyFile(new URL(name, adapter), path.join(dir, name))
   }
   await writeFile(path.join(dir, 'package.json'), JSON.stringify({ version: '0.1.0' }))
@@ -50,7 +50,7 @@ it('packages a runtime export that its own check then accepts, dropping files th
   expect(build).not.toThrow()
   expect(check).not.toThrow()
   const packaged = Object.keys((await manifest()).files).sort()
-  expect(packaged).toEqual([...EXPORT_FILES.filter((name) => !['sentry-bundle.js', 'manifest.json', 'notes.txt'].includes(name)), 'bridge.js', 'realm-fetch.js', 'capture.js'].sort())
+  expect(packaged).toEqual([...EXPORT_FILES.filter((name) => !['sentry-bundle.js', 'manifest.json', 'notes.txt'].includes(name)), 'bridge.js', 'realm-fetch.js', 'capture.js', 'touch.js'].sort())
 })
 
 it('rejects unlisted files, incomplete manifests, path escapes and modified artifacts', async () => {

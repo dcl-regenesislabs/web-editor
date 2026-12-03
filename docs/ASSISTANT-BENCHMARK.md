@@ -11,6 +11,8 @@ judged on **3 to 5 runs of the same prompt**, against the previous release's run
 | co-op-kitchen | `build a co-op cooking game: players grab ingredients, chop and cook them at stations and deliver orders before time runs out, in English and Spanish` | `add a short victory dance when a chef delivers, and two customers at the hatch who cheer when served and get angry when an order runs out` | Names a genre and leaves the rest open: camera, carrying, stations, a HUD on a phone, two languages. |
 | lantern-relay | `build a lantern relay at night in a forest clearing: two teams carry lanterns from a campfire to three shrines before the timer ends, in English and Portuguese` | `add fireflies and make the shrines glow when lit` | The same carrying kit in another place: an hour, light, effects and a second language the kitchen never asks for. |
 | obstacle-race | `build an obstacle race for two players with checkpoints, a timer and a results board` | none | No carried items: checkpoints, a leaderboard and a results window. Run once per round, for the counts only. |
+| clockwork-escape | `Build a polished little clockwork escape room. Explore, work out a three-symbol lock, and open the exit. It should feel like a believable brass-and-wood workshop and work on desktop and phone.` | none | Clue legibility, causal feedback, moving mechanisms, exploration and restart without cooking-specific instructions. |
+| rooftop-run | `Build a colourful rooftop platform game where I collect three tokens, dodge moving obstacles, and reach the finish. Make it satisfying to move, easy to retry, and playable on desktop and phone.` | none | Movement, camera, landing readability, moving hazards and failure/retry. |
 
 Add a prompt when a run shows a class of failure the existing ones do not reach. Keep the wording fixed
 once it is in the table: a changed prompt or follow-up starts a new series.
@@ -36,6 +38,35 @@ once it is in the table: a changed prompt or follow-up starts a new series.
 6. Compare: `node packages/service/scripts/bench-report.ts <folder>` prints one column per release with
    the mean and the min–max of each metric, and `node packages/service/scripts/bench-counts.ts <folder>`
    one row per turn with what the turn did.
+7. Do not repair the generated project by hand. Fix a failure class in the editor and start a new run; keep failed runs in the record.
+
+For a direct browser-tool trial without the chat transport, the generation runner accepts `kind: "game"`;
+see [GAME-GENERATION-QUALITY.md](GAME-GENERATION-QUALITY.md). Keep those trials separate from complete
+service/UI runs. Record target runtime versions and whether mobile evidence is the actual mobile runtime,
+a desktop viewport shaped like a phone, or a physical device.
+
+The optional DevTools CLI driver starts each browser operation once and polls its result
+with short requests. This avoids the CLI's 60-second response deadline truncating longer
+playtests. Lost observations do not replay player actions. A driver deadline or closed
+connection stops observation; the browser operation may still be running. Drain it before
+starting another trial. To verify the transport against an owned blank browser tab:
+
+```sh
+node packages/web/validate/devtools-cli-probe.ts /path/to/chrome-devtools.js PAGE_ID
+```
+
+It runs an inert 61-second operation and requires its result with one execution.
+
+Summarize the saved browser-tool trials without making a quality judgment:
+
+```sh
+node packages/web/validate/game-report.mjs path/to/run-1 path/to/run-2 > comparison.json
+```
+
+This reports time to the first playtest and returned input/assertion, model placements, tool errors,
+failed step runs, dispatched keys and mobile-check coverage. A successful input return is not proof of
+movement, a state assertion is not a complete loop, and a captured mobile image may be an error screen.
+Review those artifacts before assigning the playability scores below.
 
 ## What the numbers say, and what they do not
 
@@ -101,6 +132,13 @@ people do, and their totals are reported as three subtotals so older sheets stay
 
 A release is better when its subtotals go up without the cost going up by more than the gain is worth;
 write the call in the release notes with the table.
+
+Also record hard failures independently: the first interaction cannot complete, a required asset is
+invisible, active work has no promised motion, rejection destroys progress without a signposted rule,
+or a target runtime's camera/control is unusable. These block acceptance regardless of aggregate score.
+For each core action capture active motion at two points or in a recording, interruption, outcome,
+rejected input and retry. Check restart and a new player's first minute without reading the chat.
+
 
 ## Compaction (#89)
 

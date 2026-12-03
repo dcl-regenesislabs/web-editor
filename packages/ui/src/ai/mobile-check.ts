@@ -5,7 +5,7 @@ import { object } from '@dcl-editor/contract'
 import { writeCustomComponent } from '@scene/inspector'
 import { state } from '@scene/state'
 import { cmd } from '../engine/cmd'
-import { stateIssues, touchIssues, touchLayout, usedActions, visibleButtons, type Canvas, type Issue } from './mobile-rules'
+import { stateIssues, touchIssues, touchLayout, usedActions, visibleButtons, type Canvas, type Issue, type MeasuredNode } from './mobile-rules'
 import { playtest, playtestPlatform } from './playtest'
 import { checkedNodes, unmeasurable, type SceneSdk } from './ui-measure'
 import { captureView } from './view'
@@ -55,6 +55,23 @@ async function untilUi(signal: AbortSignal): Promise<Snapshot> {
 
 interface StateResult { state: string; measured: number; unmeasured: number; view: unknown }
 
+function hasModalContent(name: string, nodes: MeasuredNode[], snapshot: Snapshot): boolean {
+  const root = nodes.find(node => node.elementId === `hud:modal:${name.slice('modal '.length)}`)
+  if (root === undefined) return false
+  return nodes.some(node => {
+    if (node.elementId === undefined || node.elementId.startsWith('hud:') || node.rect[2] <= 0 || node.rect[3] <= 0) return false
+    let parent = node.parent
+    const seen = new Set<number>()
+    while (parent !== undefined && parent !== 0 && !seen.has(parent)) {
+      if (parent === root.entity) return true
+      seen.add(parent)
+      const transform = snapshot[String(parent)]?.UiTransform
+      parent = object(transform) && typeof transform.parent === 'number' ? transform.parent : undefined
+    }
+    return false
+  })
+}
+
 async function measureState(name: string, controlsShown: boolean, signal: AbortSignal): Promise<{ result: StateResult; issues: Issue[]; snapshot: Snapshot }> {
   const snapshot = await cmd.crdtSnapshot()
   const canvas = canvasOf(snapshot)
@@ -62,6 +79,9 @@ async function measureState(name: string, controlsShown: boolean, signal: AbortS
   const issues: Issue[] = canvas === null
     ? [{ rule: 'setup', state: name, detail: 'the engine reported no UiCanvasInformation' }]
     : stateIssues(name, canvas, checked, controlsShown ? touchLayout(snapshot['0']?.TouchScreenControls) : null)
+  if (name.startsWith('modal ') && !hasModalContent(name, checked.nodes, snapshot)) {
+    issues.push({ rule: 'M1', state: name, detail: 'no visible content was measured inside the requested dialog; unrelated HUD panels do not count. Give its panel a uiTransform elementId, and make its render draw the dialog whenever it is called (open() decides when it shows)' })
+  }
   const view = await captureView({ entity: null, from: null, lookAt: null }, signal)
   return { result: { state: name, measured: checked.nodes.length, unmeasured: checked.unnamed, view }, issues, snapshot }
 }

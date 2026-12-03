@@ -87,6 +87,14 @@ describe('the phone size floors', () => {
     expect(small.map((issue) => issue.rule)).toEqual(['L3'])
     expect(small[0].detail).toContain('219x66')
   })
+
+  it('allows pixel rounding of an 80-unit target, while rejecting the next smaller pixel size', () => {
+    const preview: Canvas = { width: 1512, height: 680, interactable: { left: 412, top: 30, right: 102, bottom: 43 } }
+    const button = (height: number): MeasuredNode => ({ entity: 1, elementId: 'restart', rect: [1229, 174, 162, height], pointer: ['pointer_events'] })
+    expect(layoutIssues('hud', preview, [button(75)], null)).toEqual([])
+    expect(layoutIssues('hud', preview, [button(74)], null).map(issue => issue.rule)).toEqual(['L3'])
+    expect(rules([{ ...button(79), rect: [700, 300, 172, 79] }], null)).toEqual(['L3'])
+  })
 })
 
 describe('windows', () => {

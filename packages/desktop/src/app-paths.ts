@@ -58,7 +58,7 @@ export function iconLibraryDir(): string {
 export function libraryFilePath(file: string): string | null {
   const icons = /^icons\/(icons\.index\.json|icons\.pack)$/.exec(file)
   if (icons !== null) return path.join(iconLibraryDir(), icons[1])
-  const material = /^materials\/(T_[A-Za-z]+_[DN]\.jpg)$/.exec(file)
+  const material = /^materials\/(T_[A-Za-z]+_(?:[DN]\.jpg|RM\.png))$/.exec(file)
   if (material !== null) return path.join(materialLibraryDir(), material[1])
   const sound = /^sounds\/([a-z-]+\.mp3)$/.exec(file)
   return sound === null ? null : path.join(soundLibraryDir(), sound[1])

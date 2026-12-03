@@ -8,7 +8,11 @@ import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh
 import type { ThreeReply, ThreeRequest } from './protocol'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
-import { boxProjectUVs, externalizeLibraryImages } from './library-glb'
+import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
+import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
+import { foliage, leafMaterial, tree, type TreeOptions } from './model-nature'
+import { renderModelPreview } from './model-preview'
+import { modelStudio } from './model-studio'
 import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 
 type Axis = 'x' | 'y' | 'z'
@@ -52,19 +56,21 @@ function standIn(name: LibraryName, map: MaterialMap): THREE.CanvasTexture {
 
 // one material per name and settings, so a material used on many parts counts once against the budget
 const libraryMaterials = new Map<string, THREE.MeshStandardMaterial>()
-function libraryMaterial(name: unknown, o: { color?: THREE.ColorRepresentation; roughness?: number; metalness?: number; relief?: boolean } = {}): THREE.MeshStandardMaterial {
+function libraryMaterial(name: unknown, o: { color?: THREE.ColorRepresentation; roughness?: number; metalness?: number; relief?: boolean; finish?: boolean } = {}): THREE.MeshStandardMaterial {
   if (!isLibraryName(name)) throw new Error(`addons.material takes one of ${LIBRARY.join(', ')}`)
   // to the hundredth, so the name built from the settings tells every material apart
-  const roughness = Math.round((o.roughness ?? surface(name).roughness) * 100) / 100
-  const metalness = Math.round((o.metalness ?? surface(name).metalness) * 100) / 100
+  const finish = o.finish !== false
+  const roughness = Math.round((o.roughness ?? (finish ? 1 : surface(name).roughness)) * 100) / 100
+  const metalness = Math.round((o.metalness ?? (finish ? 1 : surface(name).metalness)) * 100) / 100
   const relief = o.relief !== false
-  const settings = { color: new THREE.Color(o.color ?? 0xffffff).getHexString(), roughness, metalness, relief }
+  const settings = { color: new THREE.Color(o.color ?? 0xffffff).getHexString(), roughness, metalness, relief, finish }
   const key = libraryMaterialName(name, settings)
   const known = libraryMaterials.get(key)
   if (known !== undefined) return known
   // relief is the normal map: a second texture, worth it on what players see up close
   const material = new THREE.MeshStandardMaterial({
     map: standIn(name, 'color'), ...(relief ? { normalMap: standIn(name, 'normal') } : {}),
+    ...(finish ? { roughnessMap: standIn(name, 'finish'), metalnessMap: standIn(name, 'finish') } : {}),
     color: o.color ?? 0xffffff, roughness, metalness
   })
   material.userData.library = name
@@ -79,6 +85,11 @@ const libraryOf = (node: THREE.Mesh): LibraryName | undefined =>
 const addons = {
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial,
+  tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
+  tree: (options: Partial<TreeOptions> = {}) => tree({
+    ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
+    leafMaterial: options.leafMaterial ?? leafMaterial()
+  }),
   RoundedBoxGeometry, mergeGeometries: mergeParts, mergeVertices,
   Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION,
   canvas: (width: number, height: number) => {
@@ -141,9 +152,7 @@ async function build(code: string, model: string): Promise<void> {
     const key = `${node.geometry.uuid}|${metresPerTile(name)}|${turn.elements.map((n) => n.toFixed(4)).join(',')}`
     let geometry = projected.get(key)
     if (geometry === undefined) {
-      geometry = mergeVertices(boxProjectUVs(node.geometry, turn, metresPerTile(name)))
-      // normal maps need tangents, and the exporter writes only the ones the geometry has
-      if (geometry.getAttribute('normal') !== undefined) geometry.computeTangents()
+      geometry = libraryGeometry(node.geometry, turn, metresPerTile(name))
       projected.set(key, geometry)
     }
     node.geometry = geometry
@@ -167,7 +176,7 @@ function externalUris(glb: ArrayBuffer, given: Record<string, ArrayBuffer>): boo
     const rows: unknown = typeof json === 'object' && json !== null ? Reflect.get(json, key) : undefined
     return Array.isArray(rows) ? rows.map((row: unknown) => (typeof row === 'object' && row !== null ? Reflect.get(row, 'uri') : undefined)) : []
   }
-  return [...uris('buffers'), ...uris('images')].some((uri) => typeof uri === 'string' && !uri.startsWith('data:') && given[uri] === undefined)
+  return [...uris('buffers'), ...uris('images')].some((uri) => typeof uri === 'string' && !uri.startsWith('data:') && !Object.prototype.hasOwnProperty.call(given, uri))
 }
 
 let view: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; target: THREE.Vector3; yaw: number; pitch: number; distance: number } | null = null
@@ -216,10 +225,7 @@ function show(request: Extract<ThreeRequest, { kind: 'view' }>): void {
   renderer.setPixelRatio(request.dpr)
   renderer.setSize(request.width, request.height, false)
   const scene = new THREE.Scene()
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2))
-  const sun = new THREE.DirectionalLight(0xffffff, 2)
-  sun.position.set(3, 6, 4)
-  scene.add(sun)
+  modelStudio(renderer, scene)
   const camera = new THREE.PerspectiveCamera(40, request.width / request.height, 0.01, 2000)
   new GLTFLoader(manager).parse(request.bytes, '', (gltf) => {
     // Decentraland never draws *_collider meshes; they would wrap the model in a dark shell
@@ -242,12 +248,16 @@ function show(request: Extract<ThreeRequest, { kind: 'view' }>): void {
 function handle(event: MessageEvent<ThreeRequest>): void {
   const request = event.data
   try {
-    if (request.kind !== 'build' && request.kind !== 'view' && request.kind !== 'clip' && view === null) return
-    if ((request.kind === 'build' && mode !== 'build') || (request.kind === 'view' && mode !== 'view')) throw new Error(`a ${String(mode)} worker does not ${request.kind}`)
+    if (!['build', 'view', 'preview', 'clip'].includes(request.kind) && view === null) return
+    if ((request.kind === 'build' && mode !== 'build') || ((request.kind === 'view' || request.kind === 'preview') && mode !== 'view')) throw new Error(`a ${String(mode)} worker does not ${request.kind}`)
     if (request.kind === 'build') {
       build(request.code, request.name).catch((error: unknown) => reply({ kind: 'failed', error: error instanceof Error ? error.message : String(error) }))
     } else if (request.kind === 'view') {
       show(request)
+    } else if (request.kind === 'preview') {
+      if (externalUris(request.bytes, request.files)) throw new Error('The model refers to files outside it.')
+      renderModelPreview(request.bytes, request.files).then((preview) => reply({ kind: 'previewed', preview }))
+        .catch((error: unknown) => reply({ kind: 'failed', error: error instanceof Error ? error.message : String(error) }))
     } else if (request.kind === 'clip') {
       play(request.name)
     } else if (view !== null && request.kind === 'orbit') {

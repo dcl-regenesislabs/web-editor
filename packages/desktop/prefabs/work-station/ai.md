@@ -49,12 +49,20 @@ the module header there: `onStation(name, fn)` for put/take/combine/done events,
 `setRecipe` / `setCombine` (call on BOTH sides, outside `isServer()`),
 `putOnStation` / `takeFromStation` / `stationItem` / `stationProgress`.
 
+Use `stationActivity(name)` to drive visible work from the same predicted/shared
+state: `{ item, kind, mode, output, active, worker?, progress }`, or null when empty.
+Play the tool's animation only while `active`; stop it when work is released,
+the worker leaves, the item changes or the round resets. A paused board keeps its
+progress, so `progress > 0` does not mean it is working. Timed stations remain
+active during a second recipe such as Soup → Burnt Soup; use `kind` and `output`
+to choose simmer, ready and warning effects. Do not create another work timer.
+
 ## Do / Don't
 
 - DON'T count progress or swap kinds in your own `game.every`; use `turns` or
   `setRecipe`.
-- DO react to a delivery with `onStation` inside `if (isServer())`, then clear
-  the station with `takeFromStation`.
+- DO validate a delivery against a live order inside the server's `onStation`
+  handler before consuming it with `takeFromStation`. Retain a rejected dish.
 - DON'T put one Work Station on top of another; give each its own Name.
 
 ## Example

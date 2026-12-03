@@ -188,7 +188,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     tools: {
       files: () => open.files,
       write: (path, bytes, expected, signal) => writeFile(open.id, path, bytes, { expected, signal }),
-      assets: createAssetRequests({ files: () => open.files }),
+      assets: createAssetRequests({ files: () => open.files, write: (path, bytes, expected, signal) => writeFile(open.id, path, bytes, { expected, signal }) }),
       scene: (request, signal) =>
         browserSceneRequest(request, signal, async (settings) => {
           const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
@@ -627,6 +627,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     onPhonePreviewState: phone.subscribe,
     closePhonePreview: phone.close,
     capturePhonePreview: phone.capture,
+    touchPhonePreview: phone.touch,
     onServersError: (listener) => {
       errorListeners.push(listener)
     },
@@ -753,8 +754,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         })
   }
 
-  // The packages no project's lock names any more: only looked for when projects
-  // were purged, which is the one time a package can lose its last project.
+  // A package can lose its last project only when the trash is purged.
   async function prunePackages(): Promise<void> {
     const wanted = new Set<string>()
     for (const record of [...(await store.list()), ...(await store.trashed())]) {

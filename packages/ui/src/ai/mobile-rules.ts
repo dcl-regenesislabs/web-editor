@@ -290,7 +290,8 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
       }
     }
     const scale = unit(canvas)
-    if (pressable && Math.min(node.rect[2], node.rect[3]) < MIN_TARGET * scale - 0.5) {
+    // Layout snaps edges to pixels; an 80-unit target can measure floor(80 * scale).
+    if (pressable && Math.min(node.rect[2], node.rect[3]) < Math.floor(MIN_TARGET * scale)) {
       issues.push({ rule: 'L3', state, node: label(node), detail: `${Math.round(node.rect[2] / scale)}x${Math.round(node.rect[3] / scale)}, under ${MIN_TARGET} on its short side (uiSizes(...).button)` })
     }
     // a text size arrives scaled with the canvas, like the rects, and UiText keeps whole numbers: 20 on the

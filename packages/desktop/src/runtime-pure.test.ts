@@ -60,6 +60,7 @@ import {
   readAction,
   readCarry,
   setStationKind,
+  stationActivity,
   stationProgress,
   tickCarry,
   useHeld,
@@ -632,12 +633,16 @@ describe('_runtime carry rules', () => {
     state = apply(state, { type: 'work', station: 'board', on: true }, 'a', 1000).state
     expect(apply(state, { type: 'work', station: 'board', on: true }, 'b', 1100).message).toBe('Someone is already working here')
     expect(stationProgress(state.stations.board, 2000, 2000)).toBe(0.5)
+    expect(stationActivity(state, rules, 'board', 2000)).toMatchObject({ kind: 'Tomato', output: 'Chopped Tomato', active: true, worker: 'a', progress: 0.5 })
     state = apply(state, { type: 'work', station: 'board', on: false }, 'a', 2000).state
     expect(stationProgress(state.stations.board, 2000, 9000)).toBe(0.5)
+    expect(stationActivity(state, rules, 'board', 9000)).toMatchObject({ active: false, progress: 0.5 })
     state = apply(state, { type: 'work', station: 'board', on: true }, 'b', 3000).state
     const ticked = tickCarry(state, rules, 4000, () => true)
     expect(ticked.events).toEqual([{ type: 'done', item: 'tomato crate#1', kind: 'Chopped Tomato', was: 'Tomato', station: 'board', player: 'b' }])
     expect(ticked.state.stations.board).toEqual({ item: 'tomato crate#1', work: 0, since: undefined })
+    expect(stationActivity(ticked.state, rules, 'board', 4000)).toMatchObject({ kind: 'Chopped Tomato', output: null, active: false })
+    expect(stationActivity(freshCarry(), rules, 'board', 4000)).toBeNull()
   })
 
   it('stops a worker who walks away', () => {
@@ -646,6 +651,7 @@ describe('_runtime carry rules', () => {
     const away = tickCarry(state, rules, 500, () => false)
     expect(away.state.stations.board).toEqual({ item: 'tomato crate#1', work: 500 })
     expect(away.events).toEqual([])
+    expect(stationActivity(away.state, rules, 'board', 500)).toMatchObject({ active: false, progress: 0.25 })
   })
 
   it('cooks by itself on a timed station and keeps going into the next recipe', () => {
@@ -655,6 +661,7 @@ describe('_runtime carry rules', () => {
     const soup = tickCarry(state, rules, 4000, () => true).state
     expect(Object.values(soup.items)[0].kind).toBe('Soup')
     expect(soup.stations.stove.since).toBe(4000)
+    expect(stationActivity(soup, rules, 'stove', 6000)).toMatchObject({ kind: 'Soup', output: 'Burnt Soup', mode: 'timed', active: true, progress: 0.5 })
     expect(Object.values(tickCarry(soup, rules, 8000, () => true).state.items)[0].kind).toBe('Burnt Soup')
   })
 

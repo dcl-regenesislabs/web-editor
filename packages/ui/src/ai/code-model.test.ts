@@ -11,7 +11,7 @@ vi.mock('../three/client', () => ({
     return worker
   }
 }))
-import { buildCodeModel, overBudget } from './code-model'
+import { buildCodeModel, modelBudgetWarnings, overBudget } from './code-model'
 
 const built = (extra: Record<string, unknown>) => ({ kind: 'built', glb: new ArrayBuffer(8), clips: [], library: [], ...extra })
 
@@ -38,8 +38,17 @@ describe('a build reply the model script may have forged', () => {
 })
 
 describe('a built model against its budget', () => {
+  it('allows close-up detail above the guideline while retaining authoring safeguards', () => {
+    const hero = { triangles: 12000, materials: 8, textures: 5, largestTexture: 1024 }
+    expect(overBudget(hero)).toEqual([])
+    expect(modelBudgetWarnings(hero).join(' ')).toContain('12000 triangles')
+    expect(overBudget({ ...hero, triangles: 100001, largestTexture: 2048 })).toEqual([
+      'triangles 100001 > 100000', 'largestTexture 2048 > 1024'
+    ])
+  })
+
   it('lists a texture that is not a power of two with the sizes to use', () => {
     expect(overBudget({ triangles: 10, materials: 1, textures: 1, largestTexture: 300 }, ['300x150 is not a power of two']))
-      .toEqual(['300x150 is not a power of two; use 64/128/256/512'])
+      .toEqual(['300x150 is not a power of two; use 64/128/256/512/1024'])
   })
 })

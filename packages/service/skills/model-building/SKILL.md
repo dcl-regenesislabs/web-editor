@@ -1,0 +1,166 @@
+---
+name: model-building
+description: Build and refine custom 3D models with the editor's buildModel tool, reusable geometry helpers, scanned materials and automatic preview images.
+---
+
+# Build models in the editor
+
+Use `scene_request` with `type: "buildModel"`. The code receives `THREE`, `addons`,
+`root` and `clips`; it runs in the browser without imports, network or Blender.
+Create meshes and add them to `root`. A returned geometry is not a visible mesh.
+
+Choose the finish from the brief and gameplay camera. Aim for polished game art: human-scale proportions, shaped silhouettes,
+construction details and restrained surface variation. Match an attached reference
+and the scene's style; an explicit cartoon or low-poly request takes precedence.
+Catalog assets are also judged on silhouette and style, not just their triangle count.
+Do not replace a recognizable shape with a textured box or a tree with stacked cones.
+
+## Set the art direction
+
+Read [art-direction/SKILL.md](../art-direction/SKILL.md) before a new game or a substantial art pass.
+Use the creator's style, intended camera and platform to choose proportions, palette,
+surface finish and which details need geometry. Realism and stylization both need
+finished silhouettes, coherent construction and lighting. Do not force a toy style,
+a photorealistic scan, or a uniform polygon allocation onto every game.
+
+For parallel `build_models`, include the closest viewing distance, real dimensions,
+visible joints and openings, and the exact material palette in each brief. Workers
+receive the helper API but cannot read this guide or see the surrounding game.
+The coordinator must review the assembled scene and correct mismatched pieces.
+Inspect the gameplay camera with its HUD before expanding the scene: can the player identify the next
+target, held item and active motion? Correct framing, object size, distracting surface repetition or
+excess empty space at their cause, then compare the same view. Extra detail in a studio render does not
+resolve a prop that is unreadable in play. Use art-direction.md for close-up and material review.
+Choose and verify the scene lighting before changing a model's colors to compensate for it.
+Read lighting-environment/SKILL.md when setting the atmosphere. For a fixed time on mobile,
+also set `SkyboxTime` on `engine.RootEntity`; scene metadata alone did not apply it in the tested runtime.
+
+For a functional prop, include its action contract in the model brief: moving parts,
+pivot locations, resting pose, required clips and the states that start and stop them.
+State the local front direction and rotation axis explicitly for clues, dials and doors, including which
+symbol or face is visible at the resting angle. Verify that mapping at the gameplay camera before reusing
+the model. A valid export with backwards clues is still an unusable puzzle component.
+When using build_models, include requiredClips with those exact names so a static
+export triggers a repair instead of being accepted as the animated asset.
+A chopping station needs a working knife, not only a knife-shaped decoration. Keep
+food/state variants consistent in scale and origin so a change reads as one object.
+The worker creates the asset; the coordinator connects it to the game's existing
+state and verifies it in use. A successful GLB export does not complete that wiring.
+
+Use named pivot groups and `THREE.AnimationClip` entries in `clips` for baked prop
+motion; `addons.swing`, `addons.bob` and `addons.spin` provide looping tracks. The
+first clip autoplays without an Animator override, so explicitly establish the
+resting state for action-driven props. Start, interrupt and stop work from the
+station state, including reset and loss of the worker. Inspect returned clip names
+and the motion in the gameplay view. Read animations-tweens for scene-side control;
+an avatar pose needs the avatar-animation API and compatible rig, not a prop clip.
+
+## Keep gameplay stable while changing art
+
+For an interactive prop, keep scripts, triggers and physical collision on a stable root and appropriate
+collision children. Use a separate empty visual child as the `into` target. Prefer unit-scale roots and
+put dimensions on the primitive visual/collider children. The model uses local metres, base y=0 and a
+centred x/z origin; make the target's origin and orientation match the brief. If an existing parent is
+scaled, the visual child's compensating scale is authored data and must remain in place.
+
+Set `collisions:"none"` in buildModel/placeModel or each build_models entry when the existing gameplay
+colliders already own contact. This disables both visible and invisible model meshes as colliders.
+`collisions:"model"` deliberately uses the model's meshes. Omitting it preserves an existing GLB's masks;
+a new model collides by default. Decorative details must not introduce new obstacles into a tested route.
+Remove only the temporary visual after the model is placed; retain the proxy collider and gameplay root.
+Animate a dedicated visual group for recoil or feedback, rather than scaling every child including hitboxes.
+
+An empty target or placed GLB keeps its Transform. Replacing a primitive leaf still removes its renderer,
+material and collider and normalizes its scale; use that shortcut for isolated decoration, not a tested
+interactive object. Implicitly rescaling a primitive with children is refused. After an art swap, verify
+contact, attachment positions, moving parts and the same gameplay route again.
+
+## Build with reusable geometry
+
+The helpers are ordinary Three.js geometry and groups; combine and transform them.
+All dimensions are metres. Their defaults fit the usual 8,000-triangle model budget,
+but combining many helpers still costs their total triangles.
+
+| Helper | Returns | Use |
+|---|---|---|
+| `addons.tree({height:5,width:3.4,seed:1})` | Group | Broadleaf tree with roots, tapered curved branches and leaves attached along twigs. Defaults to 9 branches and 1,200 leaves. Height and maximum crown width are fitted to the requested dimensions; base is y=0. Optional `branches` (3–16), `leaves`, `trunkMaterial` and `leafMaterial`. Leave `leaves` unset to fit foliage automatically within the triangle budget for the chosen branch count. |
+| `addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18})` | BufferGeometry | Irregular coherent rock, grounded at y=0. `size` is its exact bounding size. Geometry roughness 0–0.45; detail 1–5. |
+| `addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true,metresPerTile:1})` | BufferGeometry | Curved, tapering branch, handle, pipe, horn or support. One positive radius per point, distinct neighboring points. Grain follows its length. |
+| `addons.lathe([[0,0],[0.3,0],[0.34,0.04],[0.28,0.1],[0.2,0.5],[0.18,0.55]],32)` | BufferGeometry | Revolve a radius/height profile: pottery, lamps, pedestals, bottles and turned furniture. Include interior profile points for an open vessel. |
+| `addons.foliage({size:[1.2,0.8,1.2],leaves:90,leafLength:0.22,seed:1})` | BufferGeometry | Curved leaf cluster centered on its origin. Use with `addons.leafMaterial()`. Size describes the distribution; leaf tips extend beyond it. Optional `path:[[x,y,z],...]` attaches leaves along a twig; use the same points for a tube. |
+| `addons.leafMaterial('#607b38')` | MeshStandardMaterial | Leaf color gradient and veins, roughness, two-sided leaves; one cached texture per color. |
+| `addons.random(7)` | Function | Seeded random values in [0,1). Use a fixed seed so an edit changes only what you intended. |
+| `addons.grainUVs(geometry,'y',1)` | BufferGeometry | Returns a NEW geometry; assign the result. Box-project a straight member with grain along local x/y/z and a tile size in metres. V follows the member; preserve this mapping through export. Apply before mesh rotation. Custom textures need RepeatWrapping. |
+
+For a tree or rock, start with its defaults and change only size and seed unless the
+request needs a different shape. Explicit leaf counts must be at least 6 × branches;
+the maximum depends on branch count (1,281 at 9 branches, 840 at 16).
+For a different species, assemble tubes and foliage with its characteristic branching pattern;
+the broadleaf helper is not a pine, palm or cactus. For props, use lathed profiles,
+curved supports, RoundedBoxGeometry and boolean openings instead of inventing those
+algorithms. Name only animated or externally referenced parts so static parts merge.
+
+For repeated rails, planks and trim, start with
+`new addons.RoundedBoxGeometry(width,height,depth,1,radius)` (108 triangles).
+Two corner segments cost 300 triangles per box and three cost 588; reserve those
+for a visible rounded silhouette such as a cushion. Leave room for later details
+and spend more on close-up silhouettes when the scene can afford it.
+
+### Tree and rock
+
+```js
+root.add(addons.tree({ height: 5, width: 3.4, seed: 7 }));
+```
+
+```js
+root.add(new THREE.Mesh(
+  addons.rock({ size: [1.8, 1.1, 1.4], seed: 12 }),
+  addons.material('rock')
+));
+```
+
+### A turned ceramic planter with a rim and interior
+
+```js
+const profile = [
+  [0,0], [0.23,0], [0.25,0.025], [0.27,0.08],
+  [0.36,0.49], [0.38,0.51], [0.38,0.55], [0.36,0.57],
+  [0.32,0.57], [0.30,0.53], [0.22,0.09], [0,0.09]
+];
+const clay = new THREE.MeshStandardMaterial({ color:'#ad694b', roughness:0.72, metalness:0 });
+root.add(new THREE.Mesh(addons.lathe(profile), clay));
+```
+
+## Materials and detail
+
+Use `addons.material(name)` for the shared scanned surfaces. Read [materials.md](materials.md)
+when choosing or changing a finish: it lists the surfaces, map channels, color spaces,
+directional mapping, tile scale, texture limits and material reuse rules. Material names
+are library data, not separate skills. Inspect the result under the game's light before
+compensating with tint or extra geometry.
+
+## Inspect and finish
+
+The build returns a three-angle studio contact sheet of the exported GLB, plus
+triangles, materials, textures, file KB and `modelBuildMs` (geometry/export time,
+excluding saving, preview and AI thinking). Read those images before another edit. Check silhouette, relative
+thickness, texture direction, visible seams, disconnected parts and excessive gaps.
+Fix a visible defect by rebuilding `into` the existing entity. Keep the seed fixed.
+Skip another build if no correction is needed; do not regenerate just to inspect it.
+To delegate the correction, call `build_models` with the existing `into`, returned
+`script` path, shared style and triangle allocation. In `brief`, name the observed
+defect and what must stay unchanged. The worker receives the saved script; its
+update uses a revision check and rebuilds the same target. If the file changed
+while it was thinking, inspect the current source before trying again. A failed
+export can leave the revised source saved while the last successful GLB remains.
+For a saved model, read and edit its `models/src/<name>.js` with the file tools,
+then call `buildModel` with `script:"models/src/<name>.js"` and `into` instead of
+resending the whole script as `code`. Use exactly one of `script` and `code`.
+The saved script runs through the same sandbox, budget checks and previews.
+
+Use `view` on the placed model for actual scene scale and lighting. The studio has its own reflection environment; it is not evidence of how Bevy lights it. If the preview fails, the model was
+still saved: use `view` instead of creating another copy. State any unverified view.
+
+For a whole scene, inspect each distinct asset, then reuse it. Do not spend a full
+modeling pass on every repeated chair, tree or rock. A feature too small to see
+from the intended camera is a poor use of both triangles and generation time.
