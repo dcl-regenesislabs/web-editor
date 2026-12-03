@@ -67,7 +67,7 @@ type Step = FauxResponseFactory | ReturnType<typeof fauxAssistantMessage>
  * from one entity; the model answers the reviewer with `REVIEWED` and the assistant with the steps of `script`, which may wait
  * for the review's outcome.
  */
-async function reviewedTurn(mode: CodeReviewMode, script: (reviewEnded: Promise<void>) => Step[], settings: CodeReviewSettings = {}) {
+async function reviewedTurn(mode: CodeReviewMode | undefined, script: (reviewEnded: Promise<void>) => Step[], settings: CodeReviewSettings = {}) {
   const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', input: ['text', 'image'], contextWindow: 200_000, maxTokens: 1024 }] })
   const originalCreate = ModelRuntime.create.bind(ModelRuntime)
   vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
@@ -236,3 +236,16 @@ it('tells the creator in the reply which break a live turn ends without deciding
   expect(turn.review).toMatchObject({ outcome: 'done', findings: [{ id: 'F1', state: 'not_offered' }] })
 })
 
+it('hands the review to the assistant when the service is given no mode', async () => {
+  const { turn, told } = await reviewedTurn(undefined, (reviewEnded) => [
+    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    asks('build', {}),
+    async () => {
+      await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])
+      return asks('scene_request', { request: { type: 'check' } })
+    },
+    fauxAssistantMessage('The kitchen is built.')
+  ])
+  expect(turn.review).toMatchObject({ mode: 'on', outcome: 'done' })
+  expect(told.filter((text) => text.includes('[Code review]'))).toHaveLength(1)
+})

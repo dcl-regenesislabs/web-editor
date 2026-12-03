@@ -19,7 +19,7 @@ import type { BrowserCall } from './types.ts'
 export const CODE_REVIEW_MODES = ['off', 'shadow', 'on'] as const
 /** off: no review. shadow: it runs and is recorded, and the assistant never sees it. on: the assistant gets its findings. */
 export type CodeReviewMode = typeof CODE_REVIEW_MODES[number]
-export const DEFAULT_CODE_REVIEW_MODE: CodeReviewMode = 'shadow'
+export const DEFAULT_CODE_REVIEW_MODE: CodeReviewMode = 'on'
 export const isCodeReviewMode = (value: string): value is CodeReviewMode => (CODE_REVIEW_MODES as readonly string[]).includes(value)
 
 // the page's reads for one review, however long they wait behind the assistant's calls
