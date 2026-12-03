@@ -88,6 +88,31 @@ the findings and how many edits apply. The bar for a recording: the fault it was
 least 4 runs of 5, at least 90% of edits valid, no unreadable reply, and at most one finding per run that a
 person reading the code at that point calls wrong.
 
+### The code reviewer, beside a turn
+
+`ASSISTANT_CODE_REVIEW` (`on` by default) runs the same review beside each turn
+(`packages/service/src/ai/code-review-turn.ts`), from the turn's first clean build after 2,000 characters of game
+source written in it. The game files come from the service's copy of what the assistant wrote and read. What the copy
+lacks, the review reads through read-only page calls labelled "Reviewing the code": the scene from `inspect` and
+`scene.json`, the guides of the prefabs whose scripts the scene runs, and the exports of the runtime modules the game
+imports. It never reads a game file through the page: the read would give the file a new revision, and the
+assistant's next write of it would be refused. Its one model request takes a model writer's place, so it never runs
+beside four writers as a fifth request, and it has 142 s.
+
+- `shadow`: what it found stays in the turn's record.
+- `on`: the findings reach the assistant once, appended to the first tool result after the review ends as a
+  `[Code review]` block, notes to check rather than instructions, and `apply_review` applies or skips each by id. A
+  reply given while the review still runs waits up to 60 s for it, unless something else already sends the assistant
+  back; the assistant is then sent back once to decide what it has not. A reply that ends with a break unfixed gets a
+  line naming the rule and the file.
+- `off`: no review.
+
+The turn's record keeps it as `review`: the mode, the outcome, its times (when the build that started it came, how
+long it took, how long it waited for a writer's place and at the turn's end), what it was given, its tokens, the rules
+it checked, and each finding's rule, severity, place and state, with whether an applied finding's edits were still in
+the game when the turn ended. A finding the assistant never saw keeps the reviewer's text. The review's reads are
+steps with `by: "reviewer"`, and the edits `apply_review` sent are steps with `by: "apply"`.
+
 ## What the numbers say, and what they do not
 
 The report counts what the session log records: turns before the build (a plan question is one), minutes,
@@ -105,6 +130,8 @@ The counts read the transcript too. Per turn, in seconds from its start:
 - **Play scripts failed (refused)**: playtest calls that carried steps, those that came back failed, and
   of those the ones answered with an error instead of a result.
 - **Phone checks failed**, with the rule ids of the turn's first failed check.
+- **Code review**: its outcome and when it answered, the findings it made, how many the assistant applied (and kept
+  to the turn's end) and skipped, and their rule ids. The reviewer's output tokens are counted apart from the writers'.
 - **Output tokens**: the turn's total, the assistant's own replies, the model writers (what the turn was
   billed beyond its transcript) and summaries written by a compaction.
 - **Pictures** returned by `view`, `playtest` and `mobile_check`, **compactions**, and the **warnings left**
