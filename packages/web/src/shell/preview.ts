@@ -257,7 +257,8 @@ export function createPreviews(options: {
           dirty.clear()
           lastOk = await cycle(paths, full)
           if (lastOk) unbuilt.clear()
-          else for (const path of paths) unbuilt.add(path)
+          // a failed build names nothing only while none has worked yet: then no file of the project is built
+          else for (const path of paths.length === 0 ? files.keys() : paths) unbuilt.add(path)
         }
         return lastOk && !stopped
       })().finally(() => { running = null })

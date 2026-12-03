@@ -13,7 +13,7 @@ vi.mock('@dcl-editor/scene-compiler', async (importOriginal) => ({
 const store: compiler.PackageStore = { has: () => false, list: () => [], read: () => undefined, write: () => {}, remove: () => {} }
 const served = { realmUrl: '', entityId: '' }
 
-function open(emit: (event: SceneBuildEvent) => void = () => {}) {
+function open(emit: (event: SceneBuildEvent) => void = () => {}, more: string[] = []) {
   vi.mocked(compiler.createSceneBuilder).mockReturnValue({
     ready: Promise.resolve({ sdkVersion: '7.0.0', esbuildVersion: '0.0.0', snapshot: { sdkVersion: '7.0.0', provided: {} } }),
     build: async () => ({ buildId: 1, ok: true, outputs: new Map(), diagnostics: [], events: [], ms: 1 }),
@@ -30,7 +30,9 @@ function open(emit: (event: SceneBuildEvent) => void = () => {}) {
     saveLock: async () => {},
     onPackages: () => {}
   })
-  return previews.open('project', new Map([['scene.json', new TextEncoder().encode('{"scene":{"parcels":["0,0"],"base":"0,0"}}')]]))
+  const files = new Map([['scene.json', new TextEncoder().encode('{"scene":{"parcels":["0,0"],"base":"0,0"}}')]])
+  for (const path of more) files.set(path, new TextEncoder().encode('export {}\n'))
+  return previews.open('project', files)
 }
 
 describe('the open project\'s preview', () => {
@@ -79,5 +81,17 @@ describe('the open project\'s preview', () => {
       ['src/game.ts', 'assets/scene/main.composite'],
       ['assets/scene/main.composite']
     ])
+  })
+
+  it('names every file in the build after a failed first build, which built none of them', async () => {
+    vi.mocked(compiler.publishPreview).mockRejectedValueOnce(new Error('The preview could not be stored')).mockResolvedValue(served)
+    const named: string[][] = []
+    const preview = open((event) => {
+      if (event.type === 'buildStarted') named.push(event.changed)
+    }, ['src/index.ts'])
+    await expect(preview.start()).resolves.toBe(false)
+    preview.changed('assets/scene/main.composite')
+    await expect(preview.flush()).resolves.toBe(true)
+    expect(named).toEqual([[], ['scene.json', 'src/index.ts', 'assets/scene/main.composite']])
   })
 })
