@@ -498,8 +498,8 @@ it('still knows a game was planned when its saved plan carries the checks and mo
   expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.${NOT_VALIDATED}`)
 })
 
-it('sends a game that replied without validating back once, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
-  const turn = await gameTurn([...asks(VALIDATED_GAME.slice(0, 3)), fauxAssistantMessage('Finished.'), fauxAssistantMessage('The phone preview is unavailable.')])
+it('sends a game known only by its brief back once when it replied without validating, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
+  const turn = await gameTurn([...asks([['plan_game', BRIEF], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('The phone preview is unavailable.')])
   expect(turn.followUps).toHaveLength(1)
   for (const missing of [LAYOUT, DESKTOP, PHONE]) expect(turn.followUps[0].text).toContain(missing)
   expect(turn.followUps[0].text).not.toContain(BUILD)

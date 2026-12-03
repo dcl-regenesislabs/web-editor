@@ -114,6 +114,11 @@ it('counts a phone check only when the editor answered it, and a picture only of
   saw('view', { target: 'editor' }, image)
   expect(review.missing()).toEqual([DESKTOP, PHONE])
   saw('playtest', { action: 'start' }, { playing: true, platform: 'desktop' })
+  // a build returns the scene to edit mode
+  saw('build', {}, BUILT)
+  saw('view', { target: 'editor' }, image)
+  expect(review.missing()).toEqual([DESKTOP, PHONE])
+  saw('playtest', { action: 'start' }, { playing: true, platform: 'desktop' })
   saw('view', { target: 'editor' }, image)
   saw('view', {}, { ...image, framed: 'mobile preview' })
   expect(review.missing()).toEqual([])
