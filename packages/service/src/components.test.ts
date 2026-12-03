@@ -20,7 +20,7 @@ import { createTestWallet } from './testing/wallet.ts'
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const stop of cleanup.splice(0).reverse()) await stop() })
 
-const asks = (name: string, args: Record<string, unknown>) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
+const asks = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
 
 /** One turn of the assistant the configuration starts, on a scripted model, that writes enough scene code for a review and builds it clean. */
 async function reviewedTurn(vars: Record<string, string>) {
@@ -177,7 +177,7 @@ describe('component service', () => {
     }) })).rejects.toThrow('ASSISTANT_SESSION_LOG=1')
   })
 
-  it.each([
+  it.each<{ log: string; vars: Record<string, string>; reviewed: number }>([
     { log: 'unset', vars: {}, reviewed: 0 },
     { log: 'on', vars: { ASSISTANT_SESSION_LOG: '1' }, reviewed: 1 }
   ])('reviews a turn\'s code by default only where the session log keeps the findings: ASSISTANT_SESSION_LOG $log', async ({ vars, reviewed }) => {
