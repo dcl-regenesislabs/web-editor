@@ -37,6 +37,11 @@ Params (set them in the placePrefab request):
 - `itemHeight`: where the item sits above the station's origin (the default
   box top is at 0.9).
 
+A game that switches language while it runs keeps these params in its first
+language and calls `setWords` from `./runtime/carry` once, with a lookup of the
+current language's words: verbs, kinds and the kit lines that module's header
+lists.
+
 The station's Name is its id. Its look is the "Work Station Top" child: replace
 that box with a model (or put a model on it). A progress bar floats over the
 station while work runs. Every round start empties every station.
