@@ -69,6 +69,25 @@ failed step runs, dispatched keys and mobile-check coverage. A successful input 
 movement, a state assertion is not a complete loop, and a captured mobile image may be an error screen.
 Review those artifacts before assigning the playability scores below.
 
+### The code reviewer, on a recording
+
+A second reader of a turn's code (`packages/service/src/ai/code-review.ts`) is measured on recorded runs before it
+runs beside real turns. The replay follows `session.jsonl` to the turn's first clean build after 2,000 characters
+of game source, rebuilds what the review would read there (the game files from the assistant's own writes and reads,
+the scene from its recorded requests, the guides and runtime exports from the kit) and asks for the review N times,
+one after another:
+
+```sh
+env -u ANTHROPIC_API_KEY node packages/service/scripts/review-replay.ts <recording> \
+  --auth <signed-in .auth.json> --runs 5 --out <folder>
+```
+
+`--dry` writes the request (`request.txt`), the replayed files and `point.json` without a model call. Each
+reply is saved as `run-<n>.reply.txt` before it is read; `run-<n>.json` holds the time, the tokens, the findings
+and how many edits apply. The bar for a recording: the fault it was chosen for reported as a break in at
+least 4 runs of 5, at least 90% of edits valid, no unreadable reply, and at most one finding per run that a
+person reading the code at that point calls wrong.
+
 ## What the numbers say, and what they do not
 
 The report counts what the session log records: turns before the build (a plan question is one), minutes,

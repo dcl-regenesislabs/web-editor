@@ -1,6 +1,7 @@
 import type { AiEvent, AiProviderInfo, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import type { WalletImages } from './thumbnail.ts'
+import type { ReviewInput, ReviewRun } from './code-review.ts'
 
 /**
  * The limit a turn reached: what it may read of tool results, how long it may run, or how long it may go on once its
@@ -34,6 +35,8 @@ export interface AssistantAgent {
   takeUsage(): TurnUsage
   /** What the model remembers so far, for `create` to start from again. */
   snapshot(): unknown[]
+  /** One reading of the game's code by the conversation's model, outside the conversation. It never rejects. */
+  review?(input: ReviewInput, signal: AbortSignal): Promise<ReviewRun>
 }
 
 export interface TurnUsage {

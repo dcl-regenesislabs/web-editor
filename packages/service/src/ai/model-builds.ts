@@ -62,7 +62,7 @@ that model instead of starting over.`
 
 /** A writer is one more request of the conversation's model, through the session's own stream: its hooks credit
  *  the account that served it. */
-export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session: () => AgentSession | undefined): ModelWriter {
+export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session: () => AgentSession | undefined, systemPrompt = MODEL_WRITER_PROMPT): ModelWriter {
   return async (turns, signal) => {
     const current = session()
     if (current === undefined) throw new Error('No assistant session yet')
@@ -72,7 +72,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
     const baseUrl = auth?.auth.baseUrl
     const empty = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
     const reply = await (await current.agent.streamFunction(baseUrl === undefined ? model : { ...model, baseUrl }, normalizeContext({
-      systemPrompt: MODEL_WRITER_PROMPT,
+      systemPrompt,
       messages: turns.map((turn) => turn.role === 'user'
         ? { role: 'user' as const, content: [{ type: 'text' as const, text: turn.text }], timestamp: Date.now() }
         : {

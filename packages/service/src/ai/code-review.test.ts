@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createFileTools, sameBytes, type FileToolName, type ProjectFiles } from '../../../ui/src/ai/file-tools.ts'
 import {
-  createMirror, gameApiSection, loadChecklist, parseReview, readChecklist, reportText, reviewRequest, sceneText, validate,
+  createMirror, gameApiSection, loadChecklist, parseReview, readChecklist, reportText, reviewRequest, runReview, sceneText, validate,
   type Checklist, type Mirror, type SourceFile
 } from './code-review.ts'
 
@@ -311,5 +311,37 @@ describe('the scene the reviewer reads', () => {
       '- "Sweeper Hazard" (id 2) — child of "Sweeper" — at 25 9.5 5 m — size 7.6 0.7 0.6 m — turned 0 90 0 degrees — has TriggerArea',
       '- "Sweeper Model" (id 4) — child of "Sweeper" — at 25 9 7 m — scale 2 2 2 — turned 0 90 0 degrees — has GltfContainer'
     ])
+  })
+})
+
+describe('one review request', () => {
+  const input = { files: [kitchen], guides: [], notes: [], missing: [] }
+  const usage = { cost: 0.5, input: 30_000, output: 4_000, cacheRead: 0, cacheWrite: 0 }
+  const review = (write: Parameters<typeof runReview>[0]['write'], signal = new AbortController().signal, limited = false) =>
+    runReview({ write, checklist: async () => checklist, input, signal, limited: () => limited })
+
+  it('sends the request as the one user message and keeps what it can check', async () => {
+    const sent: string[] = []
+    const run = await review(async (turns) => {
+      sent.push(...turns.map((turn) => `${turn.role}: ${turn.text}`))
+      return { text: REPLY, usage }
+    })
+    expect(sent).toEqual([`user: ${reviewRequest(checklist, input)}`])
+    expect(run).toMatchObject({ outcome: 'done', usage, checked: ['refusal_leaves_play_open', 'several_players', 'names_exist'], text: REPLY })
+    expect(run.findings.map((finding) => finding.id ?? finding.state)).toEqual(['F1', 'F2', 'Q1', 'waiting', 'F3'])
+  })
+
+  it('never rejects: a failed, limited, stopped, late or unreadable review is its outcome', async () => {
+    const fails = async (): Promise<never> => { throw new Error('overloaded') }
+    expect(await review(fails)).toMatchObject({ outcome: 'failed', reason: 'overloaded', findings: [] })
+    expect(await review(fails, new AbortController().signal, true)).toMatchObject({ outcome: 'limited' })
+    const stop = new AbortController()
+    stop.abort()
+    expect(await review(async () => ({ text: REPLY, usage }), stop.signal)).toMatchObject({ outcome: 'stopped', findings: [] })
+    const late = await review((_turns, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))), AbortSignal.timeout(5))
+    expect(late.outcome).toBe('timeout')
+    expect(await review(async () => ({ text: 'The code looks fine to me.', usage }))).toMatchObject({ outcome: 'unparsed', findings: [], text: 'The code looks fine to me.' })
+    expect((await runReview({ write: async () => ({ text: REPLY, usage }), checklist: async () => { throw new Error('no checklist') }, input, signal: new AbortController().signal }))
+      .outcome).toBe('failed')
   })
 })

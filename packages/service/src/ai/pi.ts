@@ -17,6 +17,7 @@ import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
+import { CODE_REVIEW_PROMPT, readChecklist, runReview, type Checklist } from './code-review.ts'
 import { GAME_PLAN_DESCRIPTION, GAME_PLAN_RECORDED, GAME_PLAN_RULE, GAME_PLAN_SCHEMA } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
@@ -458,6 +459,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           separator = false
         }
       })
+      const reviewer = sessionWriter(runtime, model, () => current, CODE_REVIEW_PROMPT)
+      let checklist: Promise<Checklist> | undefined
+      const readOnce = (): Promise<Checklist> => checklist ??= readChecklist().catch((error: unknown) => {
+        checklist = undefined
+        throw error
+      })
       return {
         async prompt(next: AiSendParams, close?: TurnClose) {
           blocked()
@@ -555,6 +562,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           return usage
         },
         model: chosen,
+        review: (input, signal) => {
+          const run = () => runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => claude && accounts?.blockedUntil() != null })
+          return claude && accounts !== undefined ? accounts.scope(run) : run()
+        },
         abort: () => {
           builds.abort()
           return session.abort()

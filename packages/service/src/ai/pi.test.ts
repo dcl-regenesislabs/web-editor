@@ -12,6 +12,7 @@ import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { createPiFactory } from './pi.ts'
+import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
 import type { TurnRecord } from './session-log.ts'
 import { ProviderLimited, ToolRefused } from './types.ts'
 import type { AssistantAgent, CompactionStep } from './types.ts'
@@ -283,6 +284,33 @@ function registerTestModel() {
   })
   return faux
 }
+
+it('reads the game\'s code in one request beside the conversation, and answers a failed one as its outcome', async () => {
+  const faux = registerTestModel()
+  const text = (messages: Parameters<FauxResponseFactory>[0]['messages']) => messages.map((message) =>
+    typeof message.content === 'string' ? message.content : message.content.map((block) => block.type === 'text' ? block.text : '').join('')).join('\n')
+  const asked: Array<{ system: string; user: string }> = []
+  const reply = 'CHECKED: names_exist\nFINDING\nrule: names_exist\nseverity: polish\nwhere: src/scripts/Game.ts:1\nplayer: The toast names no dish.\nbasis: none\nEND'
+  faux.setResponses([
+    (context) => {
+      asked.push({ system: context.messages[0]?.role === 'system' ? text([context.messages[0]]) : '', user: text(context.messages.slice(1)) })
+      return fauxAssistantMessage(reply)
+    },
+    () => fauxAssistantMessage('', { stopReason: 'error', errorMessage: 'overloaded' })
+  ])
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a kitchen' }
+  const agent = await factory.create(params, async () => '{}', () => {})
+  const input = { files: [{ path: 'src/scripts/Game.ts', text: 'toast("served")' }], guides: [], notes: [], missing: [] }
+  try {
+    const run = await agent.review?.(input, new AbortController().signal)
+    expect(asked).toEqual([{ system: CODE_REVIEW_PROMPT, user: reviewRequest(await readChecklist(), input) }])
+    expect(run).toMatchObject({ outcome: 'done', checked: ['names_exist'], text: reply })
+    expect(run?.findings.map((finding) => [finding.id, finding.rule, finding.severity])).toEqual([['F1', 'names_exist', 'polish']])
+    expect(await agent.review?.(input, new AbortController().signal)).toMatchObject({ outcome: 'failed', reason: 'overloaded', findings: [] })
+    expect((agent.snapshot() as FileEntry[]).filter((entry) => entry.type === 'message')).toEqual([])
+  } finally { agent.dispose() }
+})
 
 it.each(['tool response', 'continuation'] as const)('delivers parallel-model previews to the coordinator through %s', async (delivery) => {
   const faux = registerTestModel()

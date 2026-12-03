@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { posix } from 'node:path'
 import { assistantWritable, isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { ASSISTANT_PROMPT } from '../../../contract/src/assistant-prompt.ts'
-import type { WriterUsage } from './model-builds.ts'
+import type { ModelWriter, WriterUsage } from './model-builds.ts'
 
 /** How long one review may take; 1.25 times the slowest 90th percentile of measured runs. */
 export const DEADLINE_MS = 150_000
@@ -99,8 +99,8 @@ function parsed(value: string): unknown {
 
 const withoutExtension = (path: string): string => path.replace(/\.(ts|tsx|js|jsx)$/, '')
 
-// the runtime modules the given files import, by path without extension
-function importedModules(files: SourceFile[]): Set<string> {
+/** The runtime modules the files import, by project path without extension. */
+export function runtimeImports(files: SourceFile[]): Set<string> {
   const modules = new Set<string>()
   for (const file of files) {
     for (const match of file.text.matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]|\bimport\s+['"](\.{1,2}\/[^'"]+)['"]/g)) {
@@ -118,8 +118,8 @@ export interface Mirror {
   saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void
   /** Characters of game source written since begin(). */
   written(): number
-  /** scene.json as the assistant last read it whole. */
-  settings(): string | undefined
+  /** A game file as the copy holds it. */
+  file(path: string): string | undefined
   /** The game files, guides and notes a review reads now. */
   snapshot(): ReviewInput
 }
@@ -133,7 +133,6 @@ export function createMirror(limit = MIRROR_CHARS): Mirror {
   const lost = new Set<string>()
   const writtenNow = new Set<string>()
   let written = 0
-  let settings: string | undefined
 
   const keep = (path: string, content: string): void => { files.set(path, content); lost.delete(path) }
   const drop = (path: string): void => { files.delete(path); lost.add(path) }
@@ -185,7 +184,6 @@ export function createMirror(limit = MIRROR_CHARS): Mirror {
         if (typeof result.content === 'string') {
           if (isGameSource(path)) keep(path, result.content)
           else if (GUIDE.test(path)) guides.set(path, result.content)
-          else if (path === 'scene.json') settings = result.content
           else if (isNoteFolder(path)) note(answer, [path])
         } else if (result.content === null) {
           files.delete(path)
@@ -202,7 +200,7 @@ export function createMirror(limit = MIRROR_CHARS): Mirror {
       trim()
     },
     written: () => written,
-    settings: () => settings,
+    file: (path) => files.get(path),
     snapshot() {
       const missing = [...lost].sort().map((path) => `${path}: changed in a way the service's copy could not follow`)
       // files written this turn first, then the ones only read
@@ -219,7 +217,7 @@ export function createMirror(limit = MIRROR_CHARS): Mirror {
         given.push({ path, text: content })
       }
       given.sort((a, b) => a.path.localeCompare(b.path))
-      const modules = importedModules(given)
+      const modules = runtimeImports(given)
       const names = (paths: string[]): boolean => paths.some((path) => modules.has(withoutExtension(path)))
       const kept: string[] = []
       let noted = 0
@@ -665,4 +663,36 @@ export interface ReviewRun {
   findings: Finding[]
   /** The reply as the model wrote it. */
   text: string
+}
+
+const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
+/** One review request, which never rejects: what went wrong is its outcome. */
+export async function runReview(options: {
+  write: ModelWriter
+  checklist: () => Promise<Checklist>
+  input: ReviewInput
+  signal: AbortSignal
+  /** Every account is at its plan's limit. */
+  limited?: () => boolean
+  earlier?: EarlierReviews
+}): Promise<ReviewRun> {
+  const started = Date.now()
+  const ended = (outcome: ReviewOutcome, reason: string): ReviewRun => ({ outcome, reason, ms: Date.now() - started, checked: [], findings: [], text: '' })
+  let checklist: Checklist
+  let reply: { text: string; usage: WriterUsage }
+  try {
+    checklist = await options.checklist()
+    options.signal.throwIfAborted()
+    reply = await options.write([{ role: 'user', text: reviewRequest(checklist, options.input) }], options.signal)
+  } catch (error) {
+    const reason = options.signal.aborted ? options.signal.reason : error
+    if (options.signal.aborted) return ended(reason instanceof DOMException && reason.name === 'TimeoutError' ? 'timeout' : 'stopped', message(reason))
+    return ended(options.limited?.() === true ? 'limited' : 'failed', message(error))
+  }
+  const parsed = parseReview(reply.text, checklist)
+  return {
+    outcome: parsed.readable ? 'done' : 'unparsed', ms: Date.now() - started, usage: reply.usage, checked: parsed.checked,
+    findings: validate(parsed.drafts, options.input.files, options.earlier), text: reply.text
+  }
 }
