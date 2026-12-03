@@ -50,7 +50,7 @@ const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator 
   'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
   'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
   'word for word; and every build, scene check, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game brief, ' +
-  'and which of this turn\'s validation is already done (the clean build, the scene check, mobile_check, the desktop picture, the phone picture) with what each showed, so none is repeated.'
+  'and which of this turn\'s validation is already done (the clean build with its scene check, mobile_check, the desktop picture, the phone picture) with what each showed, so none is repeated.'
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
