@@ -74,6 +74,8 @@ export interface Preview {
   // first build: true when the realm serves this project's current files
   start(): Promise<boolean>
   flush(): Promise<boolean>
+  // why the last build failed, until one works
+  failure(): string | null
   // a build from before a failed one is still being served
   published(): Promise<boolean>
   changed(path: string): void
@@ -171,29 +173,35 @@ export function createPreviews(options: {
   function open(id: string, files: Map<string, Uint8Array>, realmId = id): Preview {
     const realmUrl = previewRealmUrl(options.pageDir, realmId)
     const dirty = new Set<string>()
+    // files whose build failed: the editor reloads the scene only for files a build names, so the next build names them
+    // again. Only a flush or a change starts that build: retried on their own, a compile error would loop.
+    const unbuilt = new Set<string>()
     let timer: ReturnType<typeof setTimeout> | null = null
     let running: Promise<boolean> | null = null
     let initial = true
     let lastOk = false
+    let lastFailure: string | null = null
     let stopped = false
     // what the worker held after this project's last mount
     let mountedHere: string | null = null
 
     const fail = (message: string): false => {
+      lastFailure = message
       emit({ type: 'failed', message })
       log(`✖ Build failed: ${message.split('\n')[0]}`)
       return false
     }
 
-    async function cycle(changed: string[]): Promise<boolean> {
+    // `full` freezes the packages again, as the first build and the one a flush forces after a failure do, whatever `changed` names
+    async function cycle(changed: string[], full: boolean): Promise<boolean> {
       const started = performance.now()
       emit({ type: 'buildStarted', changed })
       log(changed.length === 0 ? 'Building the scene…' : `Rebuilding: ${summary(changed)}`)
       try {
         const { builder: bundler, sdkVersion } = await sdk()
-        const pin = changed.length === 0 ? sdkPinWarning(files, sdkVersion) : null
+        const pin = full ? sdkPinWarning(files, sdkVersion) : null
         if (pin !== null) log(pin)
-        const repack = changed.length === 0 || changed.includes('package.json') || changed.includes(LOCK_FILE)
+        const repack = full || changed.includes('package.json') || changed.includes(LOCK_FILE)
         const { snapshot, result } = await inTurn(async () => {
           // another project's build may have left its packages in the worker
           if (repack || mounted !== mountedHere) {
@@ -229,6 +237,7 @@ export function createPreviews(options: {
           machineId: await options.machineId(realmId)
         })
         if (stopped) return false
+        lastFailure = null
         emit({ type: 'bundleSaved' })
         log(`✔ Built in ${Math.round(performance.now() - started)} ms`)
         return true
@@ -242,10 +251,13 @@ export function createPreviews(options: {
       if (running !== null) return running
       running = (async () => {
         while ((initial || dirty.size > 0) && !stopped) {
-          const paths = initial ? [] : [...dirty]
+          const full = initial
+          const paths = [...new Set([...unbuilt, ...dirty])]
           initial = false
           dirty.clear()
-          lastOk = await cycle(paths)
+          lastOk = await cycle(paths, full)
+          if (lastOk) unbuilt.clear()
+          else for (const path of paths) unbuilt.add(path)
         }
         return lastOk && !stopped
       })().finally(() => { running = null })
@@ -263,6 +275,7 @@ export function createPreviews(options: {
         if (!lastOk && running === null && dirty.size === 0) initial = true
         return drain()
       },
+      failure: () => lastFailure,
       async published() {
         const stored = await (await caches.open(PREVIEW_CACHE_NAME)).match(previewManifestUrl(realmUrl))
         const manifest: unknown = await stored?.json().catch(() => undefined)

@@ -13,6 +13,8 @@ export interface BuildToolDeps {
   // resolves once the preview serves every write so far, false when its build failed. The compile publishes nothing,
   // and the scene reloads from the preview: a reload before this runs the files from before the build.
   publish(): Promise<boolean>
+  // why the preview's last build failed, if one did
+  publishFailure(): string | null
   // with the build call's arguments, where the assistant service names the models still being built
   run(args: Record<string, unknown>): Promise<BuildRun>
   mobilePreview(): unknown
@@ -29,7 +31,9 @@ export function createBuildTool(deps: BuildToolDeps): (signal: AbortSignal, args
     signal.throwIfAborted()
     if (!result.ok) return { ok: false, diagnostics: result.diagnostics, mobilePreview: deps.mobilePreview() }
     if (!(await deps.publish())) {
-      const message = 'The preview did not take this build, so the scene still runs the one before. Build again.'
+      const reason = deps.publishFailure()
+      const message = 'The preview did not take this build, so the scene still runs the one before. ' +
+        (reason === null ? 'Build again.' : `It failed with: ${reason}. If the cause is in the project's files, fix it; otherwise build again.`)
       return { ok: false, diagnostics: [...result.diagnostics, { severity: 'error', message }], mobilePreview: deps.mobilePreview() }
     }
     signal.throwIfAborted()

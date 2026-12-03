@@ -1,5 +1,6 @@
+import type { SceneBuildEvent } from '@dcl-editor/contract'
 import * as compiler from '@dcl-editor/scene-compiler'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPreviews } from './preview'
 
 // the build worker and the Cache API belong to the browser
@@ -10,8 +11,9 @@ vi.mock('@dcl-editor/scene-compiler', async (importOriginal) => ({
 }))
 
 const store: compiler.PackageStore = { has: () => false, list: () => [], read: () => undefined, write: () => {}, remove: () => {} }
+const served = { realmUrl: '', entityId: '' }
 
-function open() {
+function open(emit: (event: SceneBuildEvent) => void = () => {}) {
   vi.mocked(compiler.createSceneBuilder).mockReturnValue({
     ready: Promise.resolve({ sdkVersion: '7.0.0', esbuildVersion: '0.0.0', snapshot: { sdkVersion: '7.0.0', provided: {} } }),
     build: async () => ({ buildId: 1, ok: true, outputs: new Map(), diagnostics: [], events: [], ms: 1 }),
@@ -22,7 +24,7 @@ function open() {
     pageDir: 'http://localhost:5173/',
     urls: { workerUrl: '', wasmUrl: '', snapshotUrl: '' },
     machineId: async () => 'machine',
-    emit: () => {},
+    emit,
     log: () => {},
     packages: store,
     saveLock: async () => {},
@@ -32,15 +34,50 @@ function open() {
 }
 
 describe('the open project\'s preview', () => {
+  beforeEach(() => {
+    vi.mocked(compiler.publishPreview).mockReset()
+  })
+
   it('builds again when flushed after a failed build, though no file changed', async () => {
     vi.mocked(compiler.publishPreview)
       .mockRejectedValueOnce(new Error('The preview could not be stored'))
-      .mockResolvedValue({ realmUrl: '', entityId: '' })
+      .mockResolvedValue(served)
     const preview = open()
     await expect(preview.start()).resolves.toBe(false)
+    expect(preview.failure()).toBe('The preview could not be stored')
     await expect(preview.flush()).resolves.toBe(true)
+    expect(preview.failure()).toBeNull()
     // once served, a flush with nothing new builds nothing
     await expect(preview.flush()).resolves.toBe(true)
     expect(compiler.publishPreview).toHaveBeenCalledTimes(2)
+  })
+
+  it('names a failed build\'s file in the builds after it until one works, never retrying it on its own', async () => {
+    vi.mocked(compiler.publishPreview)
+      .mockResolvedValueOnce(served)
+      .mockRejectedValueOnce(new Error('The preview could not be stored'))
+      .mockRejectedValueOnce(new Error('The preview could not be stored'))
+      .mockResolvedValue(served)
+    const named: string[][] = []
+    const preview = open((event) => {
+      if (event.type === 'buildStarted') named.push(event.changed)
+    })
+    await expect(preview.start()).resolves.toBe(true)
+    preview.changed('src/game.ts')
+    await expect(preview.flush()).resolves.toBe(false)
+    // the next build names it, whether a flush with nothing changed forces it or a change starts it
+    await expect(preview.flush()).resolves.toBe(false)
+    preview.changed('assets/scene/main.composite')
+    await expect(preview.flush()).resolves.toBe(true)
+    // served now: a later build names only its own files
+    preview.changed('assets/scene/main.composite')
+    await expect(preview.flush()).resolves.toBe(true)
+    expect(named).toEqual([
+      [],
+      ['src/game.ts'],
+      ['src/game.ts'],
+      ['src/game.ts', 'assets/scene/main.composite'],
+      ['assets/scene/main.composite']
+    ])
   })
 })
