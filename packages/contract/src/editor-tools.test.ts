@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EDITOR_TOOL_SCHEMAS, editorResultTooLarge, editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage } from './editor-tools'
+import { editorResultTooLarge, editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage } from './editor-tools'
 
 describe('model preview tool results', () => {
   const preview = { mimeType: 'image/jpeg', image: 'AAAA', width: 1152, height: 384 }
@@ -102,7 +102,7 @@ describe('editorToolContent', () => {
     expect(report.text).not.toContain('AAAA')
   })
 
-  // an editor page loaded before this change still sends a picture for every state, and no passed per state
+  // older editor pages send a picture for every state and no per-state passed
   it('says a phone-check picture has issues only for a state that failed', () => {
     const view = { mimeType: 'image/jpeg', image: 'AAAA', width: 1024, height: 461 }
     const captions = (states: unknown[]): string[] => editorToolContent('mobile_check', JSON.stringify({ passed: false, issues: [], states }))
@@ -139,12 +139,5 @@ describe('editorToolDeadlineMs', () => {
   it('tells the model why a call ran out of time and what to do next', () => {
     expect(editorToolTimeoutMessage('build', 240_000, 'the engine is busy'))
       .toBe('The build did not answer within 240 s; the engine is busy. Try again once, or carry on and tell the creator what is left.')
-  })
-})
-
-describe('playtest as the desktop assistant is offered it', () => {
-  it('takes steps and a picture, and has no check to name', () => {
-    expect(EDITOR_TOOL_SCHEMAS.playtest).toMatchObject({ properties: { steps: expect.anything(), view: { type: 'boolean' } } })
-    expect(EDITOR_TOOL_SCHEMAS.playtest).not.toHaveProperty('properties.check')
   })
 })

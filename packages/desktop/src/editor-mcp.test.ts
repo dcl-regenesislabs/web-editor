@@ -28,6 +28,9 @@ describe('editor MCP server', () => {
 
     const list = await (await rpc(server, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json()
     expect(list.result.tools.map((tool: { name: string }) => tool.name)).toEqual(['list_files', 'search_files', 'read_file', 'edit_file', 'write_file', 'scene_request', 'asset_request', 'build', 'view', 'playtest', 'ui_layout', 'mobile_check'])
+    const playtest = list.result.tools.find((tool: { name: string }) => tool.name === 'playtest')
+    expect(playtest.inputSchema).toMatchObject({ properties: { steps: expect.anything(), view: { type: 'boolean' } } })
+    expect(playtest.inputSchema).not.toHaveProperty('properties.check')
 
     const call = await (await rpc(server, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ui_layout', arguments: {} } })).json()
     expect(call.result.content).toEqual([
