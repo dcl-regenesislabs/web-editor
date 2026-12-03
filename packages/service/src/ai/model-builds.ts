@@ -113,14 +113,14 @@ export interface ModelBuilds {
   tool: ToolDefinition
   /** Resolves when no build is running or waiting. */
   settled(): Promise<void>
+  /** For the scene check a build runs: whether any model was ordered, and the stand-ins still waiting for theirs. */
+  status(): { started: boolean; building: string[] }
   /** What finished since the last report, for the assistant; null when nothing did. */
   takeReport(existing?: EditorToolContent[]): ModelBuildReport | null
   /** What the writers cost since the last call, with how many model calls they made. */
   takeUsage(): WriterUsage & { calls: number }
   /** Stops the writers; builds already sent to the editor finish there. */
   abort(): void
-  /** For the scene check a build runs: whether any model was ordered, and the stand-ins still waiting for theirs. */
-  status(): { started: boolean; building: string[] }
 }
 
 function scriptOf(reply: string): string {
