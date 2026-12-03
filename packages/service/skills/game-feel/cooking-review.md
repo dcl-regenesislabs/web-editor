@@ -14,7 +14,7 @@ two-ingredient special. Preserve the requested multiplayer support.
 The knife and cook should visibly work during chopping, with repeated cutting sounds and progress at
 the board. Cooking should simmer, become visibly ready, warn before burning and become visibly burnt.
 Pickups should read as held; valid deliveries should have a visible and audible reward. Releasing the
-button or walking away stops chopping. A rejected delivery explains why and retains the food.
+button or walking away stops chopping. A rejected delivery explains why and goes back to the cook's hands.
 
 Use compact orders with dish and ingredient icons, one clear contextual action, and localized wording.
 Teach the first successful order before adding pressure.
@@ -31,7 +31,7 @@ Build these into the first pass: they are what the code and the models are writt
 | Chop | Hold input advances work; the cook and knife visibly cut at the board with sound during work. Release and walk-away stop it. |
 | Cook | Active, ready, warning and burnt states are distinguishable without reading debug state. |
 | Serve | One matching live order yields one reward. Empty or repeated input yields no extra reward. |
-| Reject | Wrong or expired order retains the dish and gives a useful reason. |
+| Reject | A wrong or expired order hands the dish back to the cook with a useful reason; the station stays free. |
 | Restart | Clear work, carried items, effects and stale results; show the next valid objective. |
 
 Lay out the camera and HUD for these moments, including the farthest station and a full order queue: the

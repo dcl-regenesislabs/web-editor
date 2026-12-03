@@ -62,7 +62,11 @@ to choose simmer, ready and warning effects. Do not create another work timer.
 - DON'T count progress or swap kinds in your own `game.every`; use `turns` or
   `setRecipe`.
 - DO validate a delivery against a live order inside the server's `onStation`
-  handler before consuming it with `takeFromStation`. Retain a rejected dish.
+  handler before consuming it with `takeFromStation`. Hand a rejected dish back
+  to the player who brought it, with the reason: `takeFromStation`, then
+  `giveItem(event.player, kind)` and `game.broadcast('announce', { text },
+  event.player)` (with an Announcer). Left on the station, a rejected dish
+  blocks it: an occupied station refuses every later item.
 - DON'T put one Work Station on top of another; give each its own Name.
 
 ## Example

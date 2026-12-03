@@ -13,7 +13,7 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "changelog": [
     {
       "version": "1.0.0",
@@ -26,6 +26,10 @@
     {
       "version": "1.0.2",
       "notes": "Explain activity-driven work effects and preserving items when delivery is rejected."
+    },
+    {
+      "version": "1.0.3",
+      "notes": "A rejected delivery goes back to the player who brought it, with the reason, instead of staying on the station and blocking it."
     }
   ],
   "origin": {
