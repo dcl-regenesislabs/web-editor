@@ -25,7 +25,8 @@ const asks = (name: string, args: Record<string, unknown>) => fauxAssistantMessa
 /** One turn of the assistant the configuration starts, on a scripted model, that writes enough scene code for a review and builds it clean. */
 async function reviewedTurn(vars: Record<string, string>) {
   const dir = await mkdtemp(join(tmpdir(), 'dcl-review-config-'))
-  cleanup.push(() => rm(dir, { recursive: true, force: true }))
+  // the session log can still be writing the turn's files after the service stops
+  cleanup.push(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }))
   const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', input: ['text'], contextWindow: 200_000, maxTokens: 1024 }] })
   const create = ModelRuntime.create.bind(ModelRuntime)
   const runtime = vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
