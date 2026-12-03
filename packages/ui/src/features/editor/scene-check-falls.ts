@@ -15,6 +15,10 @@ const MIN_STAND = 1.5
 // a wall or rail this far above the floor's top, within PROBE outside its edge, stops a fall
 const GUARD_RISE = 0.8
 const PROBE = 0.3
+// the steepest top a player stands on: the mobile app's 46° (the explorer's is 46.5°)
+const STEEPEST = (46 * Math.PI) / 180
+// a turned box beyond an edge is a floor only if its top still holds a player this far out, not just a plank's end
+const GOES_ON = 1.0
 // the movement scene's jog speed (m/s) and gravity (m/s²)
 const JOG_SPEED = 8
 const GRAVITY = 10
@@ -47,8 +51,8 @@ const RUN_PROGRESS_TARGETS = [
 type Side = 'west' | 'east' | 'south' | 'north'
 const SIDES: Side[] = ['west', 'east', 'south', 'north']
 interface Point { x: number; z: number; dx: number; dz: number }
-// square to the scene's axes, turned only about the vertical, or tipped: a tipped box's bounds have no flat top
-interface Collider { id: string; box: Bounds; square: boolean }
+// square: turned by quarter turns only, so its bounds are its shape; level: its top is flat, so it can be a raised floor
+interface Collider { id: string; box: Bounds; square: boolean; level: boolean }
 interface Edge { surface: Collider; side: Side; points: Point[]; open: number }
 // what can end a jog off an edge inside the scene, and which of it is a floor the check measures for itself
 interface Stops { still: Collider[]; floors: Set<string> }
@@ -63,26 +67,31 @@ interface Scene {
   built: string[]
   rows: Map<string, ScriptRow[]>
   colliders: Collider[]
-  // colliders a spinning or sliding script moves, on themselves or a parent
-  moving: Set<string>
+  // a collider that a spinning or sliding script moves → the entity holding that script: itself or a parent
+  movers: Map<string, string>
   rects: Rect[] | null
 }
 
-// turned by quarter turns only, so its bounds are its shape
+const tiny = (v: number, a: Vec3): boolean => Math.abs(v) <= Math.hypot(a.x, a.y, a.z) * 1e-6
+
 function isSquare({ axes }: WorldBox): boolean {
-  const tiny = (v: number, a: Vec3): boolean => Math.abs(v) <= Math.hypot(a.x, a.y, a.z) * 1e-6
   return axes.every((a) => [a.x, a.y, a.z].filter((v) => !tiny(v, a)).length <= 1)
 }
 
+const upright = (a: Vec3): boolean => tiny(a.x, a) && tiny(a.z, a) && !tiny(a.y, a)
+
 const cross = (a: Vec3, b: Vec3): Vec3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x })
 
-// the height of a box's top straight above (x, z), or null where the box is not above it
+// the height of a turned box's top straight above (x, z), or null where the box is not above it or its top there is
+// steeper than a player stands on
 function topAt({ center, axes: [u, v, w] }: WorldBox, x: number, z: number): number | null {
   const det = u.x * (v.y * w.z - v.z * w.y) + u.y * (v.z * w.x - v.x * w.z) + u.z * (v.x * w.y - v.y * w.x)
   if (Math.abs(det) < 1e-12) return null
   let low = -Infinity
   let high = Infinity
-  // each row of the inverse gives one of the box's own coordinates at height y, which must stay within ±0.5
+  let face: Vec3 | null = null
+  // each row of the inverse gives one of the box's own coordinates at height y, which must stay within ±0.5; the row
+  // that sets the top is that face's normal
   for (const row of [cross(v, w), cross(w, u), cross(u, v)]) {
     const base = (row.x * (x - center.x) - row.y * center.y + row.z * (z - center.z)) / det
     const slope = row.y / det
@@ -93,9 +102,20 @@ function topAt({ center, axes: [u, v, w] }: WorldBox, x: number, z: number): num
     const a = (-0.5 - base) / slope
     const b = (0.5 - base) / slope
     low = Math.max(low, Math.min(a, b))
-    high = Math.min(high, Math.max(a, b))
+    if (Math.max(a, b) < high) {
+      high = Math.max(a, b)
+      face = row
+    }
   }
-  return low <= high + 1e-9 ? high : null
+  if (face === null || low > high + 1e-9) return null
+  return Math.abs(face.y) >= Math.hypot(face.x, face.y, face.z) * Math.cos(STEEPEST) ? high : null
+}
+
+// where a player stands on a box straight above (x, z): a square box's bounds' top, a turned one's top face
+function standAt(scene: Scene, c: Collider, x: number, z: number): number | null {
+  const b = c.box
+  if (c.square) return b.min.x <= x && x <= b.max.x && b.min.z <= z && z <= b.max.z ? b.max.y : null
+  return topAt(scene.space.box(c.id), x, z)
 }
 
 function sceneOf(ctx: SceneCheckContext): Scene {
@@ -107,10 +127,14 @@ function sceneOf(ctx: SceneCheckContext): Scene {
   }
   const colliders = built
     .filter((id) => meshKind(ctx.snapshot[id]?.MeshCollider) === 'box' && ctx.snapshot[id]?.TriggerArea === undefined)
-    .map((id) => ({ id, box: space.bounds(id), square: isSquare(space.box(id)) }))
-  const scene: Scene = { ctx, space, built, rows, colliders, moving: new Set(), rects: parcelRects(ctx.snapshot, ctx.parcels, space) }
+    .map((id) => {
+      const square = isSquare(space.box(id))
+      return { id, box: space.bounds(id), square, level: square || space.box(id).axes.some(upright) }
+    })
+  const scene: Scene = { ctx, space, built, rows, colliders, movers: new Map(), rects: parcelRects(ctx.snapshot, ctx.parcels, space) }
   for (const { id } of colliders) {
-    if (ancestorOrSelf(scene, id, (found) => found.find((row) => spins(scene, row) || slides(scene, row))) !== null) scene.moving.add(id)
+    const mover = ancestorOrSelf(scene, id, (found) => found.find((row) => spins(scene, row) || slides(scene, row)))
+    if (mover !== null) scene.movers.set(id, mover.id)
   }
   return scene
 }
@@ -133,7 +157,7 @@ const spins = (scene: Scene, row: ScriptRow): boolean => /update\s*\(/.test(text
 const slides = (scene: Scene, row: ScriptRow): boolean => row.path.includes('moving-platform') || text(scene, row).includes('MovingPlatform')
 
 function surfaces(scene: Scene): Collider[] {
-  return scene.colliders.filter((c) => top(c) >= RAISED && c.box.max.x - c.box.min.x >= MIN_STAND && c.box.max.z - c.box.min.z >= MIN_STAND)
+  return scene.colliders.filter((c) => c.level && top(c) >= RAISED && c.box.max.x - c.box.min.x >= MIN_STAND && c.box.max.z - c.box.min.z >= MIN_STAND)
 }
 
 const EVERYWHERE: Rect = { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: Infinity }
@@ -169,16 +193,21 @@ function edgePoints(b: Bounds, ground: Rect, most: number): Record<Side, Run> {
   return { west: alongZ(b.min.x, -1), east: alongZ(b.max.x, 1), south: alongX(b.min.z, -1), north: alongX(b.max.z, 1) }
 }
 
-// just outside the edge: a floor going on at about the same height, or a wall or rail rising above it, that stays put
+// just outside the edge: a floor going on at about the same height, or a wall or rail rising above it, either staying
+// put or riding with the floor
 function blocked(scene: Scene, surface: Collider, p: Point): boolean {
   const x = p.x + p.dx * PROBE
   const z = p.z + p.dz * PROBE
   const height = top(surface)
-  return scene.colliders.some(({ id, box }) => {
-    if (id === surface.id || scene.moving.has(id)) return false
+  const rides = scene.movers.get(surface.id)
+  return scene.colliders.some((c) => {
+    const { id, box } = c
+    if (id === surface.id || scene.movers.get(id) !== rides) return false
     if (x < box.min.x - PROBE || x > box.max.x + PROBE || z < box.min.z - PROBE || z > box.max.z + PROBE) return false
-    const floor = topAt(scene.space.box(id), x, z)
-    return (floor !== null && height - 0.6 <= floor && floor <= height + 0.4) || (box.max.y >= height + GUARD_RISE && box.min.y <= height + 0.3)
+    if (box.max.y >= height + GUARD_RISE && box.min.y <= height + 0.3) return true
+    const floor = standAt(scene, c, x, z)
+    if (floor === null || floor < height - 0.6 || floor > height + 0.4) return false
+    return c.square || standAt(scene, c, p.x + p.dx * GOES_ON, p.z + p.dz * GOES_ON) !== null
   })
 }
 
@@ -207,7 +236,7 @@ const landing = (height: number): number => JOG_SPEED * Math.sqrt((2 * height) /
 
 // a box's bounds are where it is only while it stands square and stays put
 function stopsOf(scene: Scene): Stops {
-  const still = scene.colliders.filter(({ id, square }) => square && !scene.moving.has(id))
+  const still = scene.colliders.filter(({ id, square }) => square && !scene.movers.has(id))
   return { still, floors: new Set(surfaces(scene).map(({ id }) => id)) }
 }
 

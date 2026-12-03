@@ -80,23 +80,40 @@ describe('a raised floor with an open edge', () => {
     for (const [what, extra] of passes) expect(roof(extra), what).toEqual(open)
   })
 
-  it('takes a floor as going on past an edge where its top really is, turned or tipped, and never one that moves', () => {
-    const titles = (snapshot: PrefabSnapshot, id: string): string[] =>
-      run(context({ snapshot: { ...ORIGIN, ...snapshot }, parcels: BLOCK })).filter((f) => f.entityId === id).map((f) => f.title)
-    // Roof C as above; a floor out to its south edge at its height, z 0.5..4, made of a box turned a quarter about x
+  it('takes a floor as going on past an edge where a player stands on it, square, turned or tipped, but not a plank\'s end', () => {
+    const titles = (snapshot: PrefabSnapshot, id?: string): string[] => run(context({ snapshot: { ...ORIGIN, ...snapshot }, parcels: BLOCK }))
+      .filter((f) => id === undefined || f.entityId === id).map((f) => f.title)
+    const turned = (part: PrefabSnapshot[string], position: Vec, degrees: number, scale: Vec): PrefabSnapshot[string] =>
+      ({ ...part, Transform: { position, rotation: aboutX(degrees), scale, parent: 0 } })
+    // Roof C as above, its south edge at z 4; beyond it at its height, z 0.5..4, a floor made of a box turned a quarter
+    // about x
     const roofC = floor('Roof C', at(8, 9.5, 5.5), at(6, 1, 3))
-    const turned = { ...floor('Roof D', at(8, 9.5, 2.25), at(6, 3.5, 1)), Transform: { position: at(8, 9.5, 2.25), rotation: aboutX(90), scale: at(6, 3.5, 1), parent: 0 } }
-    expect(titles({ '512': roofC, '513': turned }, '512')).toEqual([])
-    const slider = entityScripts([scriptRow('custom/run_progress/scripts/moving-platform.ts', { distance: { type: 'number', value: 12 } })])
-    const gondola = box('Gondola', at(8, 9.5, 2.25), at(6, 1, 3.5), { MeshCollider: COLLIDER, ...slider })
-    expect(titles({ '512': roofC, '513': gondola }, '512')).toEqual(['"Roof C" has an open south edge 10.0 m up'])
+    expect(titles({ '512': roofC, '513': turned(floor('Roof D', at(8, 9.5, 2.25), at(6, 3.5, 1)), at(8, 9.5, 2.25), 90, at(6, 3.5, 1)) }, '512')).toEqual([])
+    // a plank 0.2 m thick tipped 75° toward the edge: its end, 9.85 m up just past it, is all of it a player stands on
+    const plank = turned(floor('Plank', at(8, 8.3, 3.3), at(6, 0.2, 3.2)), at(8, 8.3, 3.3), -75, at(6, 0.2, 3.2))
+    expect(titles({ '512': roofC, '513': plank }, '512')).toEqual(['"Roof C" has an open south edge 10.0 m up'])
     // a roof 3 m up at x 5..11, z 6..12, 6 m from the scene's edge; a ramp 0.2 m thick rises from z 0.5 to its south edge
     const roofE = floor('Roof E', at(8, 2.5, 9), at(6, 1, 6))
-    expect(titles({ '512': roofE }, '512')).toEqual(['"Roof E" has an open south edge 3.0 m up'])
+    expect(titles({ '512': roofE })).toEqual(['"Roof E" has an open south edge 3.0 m up'])
     const slope = Math.atan2(3, 5.5)
     const centre = at(8, 1.5 - 0.1 * Math.cos(slope), 3.25 + 0.1 * Math.sin(slope))
-    const ramp = { ...floor('Ramp', centre, at(6, 0.2, Math.hypot(5.5, 3))), Transform: { position: centre, rotation: aboutX((-slope * 180) / Math.PI), scale: at(6, 0.2, Math.hypot(5.5, 3)), parent: 0 } }
-    expect(titles({ '512': roofE, '513': ramp }, '512')).toEqual([])
+    const ramp = turned(floor('Ramp', centre, at(6, 0.2, Math.hypot(5.5, 3))), centre, (-slope * 180) / Math.PI, at(6, 0.2, Math.hypot(5.5, 3)))
+    expect(titles({ '512': roofE, '513': ramp })).toEqual([])
+  })
+
+  it('takes what rides with a moving floor as part of it, and nothing that moves past an edge', () => {
+    const titles = (snapshot: PrefabSnapshot, id?: string): string[] => run(context({ snapshot: { ...ORIGIN, ...snapshot }, parcels: BLOCK }))
+      .filter((f) => id === undefined || f.entityId === id).map((f) => f.title)
+    const slider = entityScripts([scriptRow('custom/run_progress/scripts/moving-platform.ts', { distance: { type: 'number', value: 12 } })])
+    // Roof C, and a gondola docked flush with its south edge
+    const roofC = floor('Roof C', at(8, 9.5, 5.5), at(6, 1, 3))
+    const gondola = box('Gondola', at(8, 9.5, 2.25), at(6, 1, 3.5), { MeshCollider: COLLIDER, ...slider })
+    expect(titles({ '512': roofC, '513': gondola }, '512')).toEqual(['"Roof C" has an open south edge 10.0 m up'])
+    // a gondola's deck where Roof C was, and a rail along its south side, both moved by the group's script
+    const group = box('Gondola', at(0, 0, 0), at(1, 1, 1), slider)
+    const deck = floor('Deck', at(8, 9.5, 5.5), at(6, 1, 3), 600)
+    expect(titles({ '600': group, '512': deck })).toEqual(['"Deck" has an open south edge 10.0 m up'])
+    expect(titles({ '600': group, '512': deck, '513': floor('Rail', at(8, 10.5, 3.9), at(6, 1, 0.1), 600) })).toEqual([])
   })
 
   it('leaves a railed edge alone, and a floor in a scene it cannot place', () => {
@@ -117,6 +134,9 @@ describe('a raised floor with an open edge', () => {
     })
     const set = run(context({ snapshot: scene(6), parcels: ROW, scripts }))
     expect(set.map((f) => f.title)).toEqual(['"Roof B" has an open north edge 2.5 m up'])
+    // a sheet with no thickness beyond that edge, at the roof's height, z 10..13, goes on from it
+    const sheet = { ...scene(6), '514': floor('Sheet', at(8, 2.5, 11.5), at(6, 0, 3)) }
+    expect(run(context({ snapshot: sheet, parcels: ROW, scripts })).filter((f) => f.entityId === '512')).toEqual([])
     expect(set[0].detail).toContain('"Pusher" can throw a player over it (its reach comes 1.0 m from the edge, and knockback 6 throws about 1.9 m)')
     // the script's own default of 14 throws 7.3 m: past every edge, and out of the scene only over the north one, 1 + 6 m away
     const declared = run(context({ snapshot: scene(), parcels: ROW, scripts }))
