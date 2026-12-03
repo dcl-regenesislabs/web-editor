@@ -566,11 +566,11 @@ it('takes the design the creator wrote for Mercado Rush under its nine headings,
   expect(turn.errors[0]).toContain('- place: ')
 })
 
-it('answers a round whose top star one player cannot reach with the shortfall, as a recorded build of Mercado Rush shipped it', async () => {
-  // 3 minutes of an order every 20 s, each paying at most 20 + 10, against the 319 that build showed
-  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach: { ...DESIGN.reach, top: 319 } }]]), fauxAssistantMessage('Planned.')])
+it('refuses a round whose one-player top star its pace and length cannot pay, with the shortfall', async () => {
+  // 3 minutes of an order every 20 s, each paying at most 20 + 10
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach: { ...DESIGN.reach, top: 300 } }]]), fauxAssistantMessage('Planned.')])
   expect(turn.errors).toHaveLength(1)
-  expect(turn.errors[0]).toContain('9 × 30 = 270, 49 short of the top 319')
+  expect(turn.errors[0]).toContain('9 × 30 = 270, 30 short of the top 300')
 })
 
 const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })

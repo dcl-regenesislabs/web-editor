@@ -1056,7 +1056,7 @@ The change:
 - **A round's arithmetic.** A ROUND's bar asks that the most a round can pay reach the top star for one
   player and for every number of players the stars scale to. When `reach` gives the one-player numbers,
   the service checks them: a top that ceil(seconds ÷ every) × pays cannot reach is refused with the
-  shortfall (a recorded build of B showed 319 against 9 × 30 = 270: 49 short), and nothing is recorded.
+  shortfall, and nothing is recorded. It checks one player only, so it does not catch B's flaw (below).
 - **The look travels.** The service keeps the latest accepted design. Every model writer's first message
   opens with its ONE LOOK word for word, so the palette no longer depends on the style the assistant
   retypes; the recorded answer asks the style for what the look lacks, the material code and the hex of
