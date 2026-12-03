@@ -223,10 +223,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       view: (request, signal) => captureView(request, signal),
       playtest, uiLayout, turnEnded: leavePhone,
       build: createBuildTool({
-        saveScene: saveBeforeBuild,
-        fileWrites: () => fileWrites,
+        saveScene: saveBeforeBuild, fileWrites: () => fileWrites,
         vendorRuntime: ensureScriptRuntime,
         compile: () => previews.build(open.id, new Map(open.files)),
+        publish: () => open.flush(),
         run: (args) => runFreshBuild(stopPlay, args),
         mobilePreview: phone.status
       })
