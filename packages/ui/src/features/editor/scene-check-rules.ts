@@ -37,6 +37,7 @@ import type { SceneCheck, SceneCheckContext, SceneCheckPrefab, SceneFinding } fr
 import { sceneBoundsCheck } from './scene-check-bounds'
 import { sceneThumbnailCheck, THUMBNAIL_CHECK_ID } from './scene-check-thumbnail'
 import { BUDGET_CHECK_ID, sceneBudgetCheck } from './scene-check-budget'
+import { SCRIPT_USE_CHECK_ID, scriptRunsNowhere } from './scene-check-script-use'
 
 export const CHECK_IDS = {
   shadowing: 'config-shadowing',
@@ -385,5 +386,6 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   ...SIDES_SCENE_CHECKS,
   [BUDGET_CHECK_ID, sceneBudgetCheck],
   ...REQUEST_SCENE_CHECKS,
+  [SCRIPT_USE_CHECK_ID, scriptRunsNowhere],
   [THUMBNAIL_CHECK_ID, sceneThumbnailCheck]
 ]
