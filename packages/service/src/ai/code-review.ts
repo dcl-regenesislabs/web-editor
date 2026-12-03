@@ -427,7 +427,7 @@ export function sceneText(scene: SceneData, files: SourceFile[] = []): string {
 const API_START = 'MULTIPLAYER — the game API:'
 const API_END = 'TRIGGER AREAS —'
 /** The game API the assistant was told, cut from its prompt. */
-export function gameApiSection(prompt: string): string {
+function gameApiSection(prompt: string): string {
   const start = prompt.indexOf(API_START)
   const end = prompt.indexOf(API_END, start)
   if (start < 0 || end < 0) throw new Error('The assistant prompt no longer has its game API section.')
@@ -538,7 +538,7 @@ const FIELDS = new Set(['rule', 'severity', 'where', 'player', 'basis', 'ask', '
 export const oneLine = (value: string): string => value.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LINE_CHARS)
 
 /** Reads the reply line by line; a block missing its END ends at the next block or at the end of the reply. */
-export function parseReview(reply: string, checklist: Checklist): ParsedReview {
+function parseReview(reply: string, checklist: Checklist): ParsedReview {
   const ids = new Set(checklist.rules.map((rule) => rule.id))
   const drafts: Draft[] = []
   let checked: string[] | undefined
@@ -651,7 +651,7 @@ export function editsProblem(edits: ReviewEdit[], file: (path: string) => string
 export interface EarlierReviews { findings: number; questions: number; delivered: Array<{ rule: string; old: string }> }
 
 /** Keeps what can be checked against the files the review was given; the rest is invalid, with its text. */
-export function validate(drafts: Draft[], files: SourceFile[], earlier: EarlierReviews = { findings: 0, questions: 0, delivered: [] }): Finding[] {
+function validate(drafts: Draft[], files: SourceFile[], earlier: EarlierReviews = { findings: 0, questions: 0, delivered: [] }): Finding[] {
   let findings = 0
   let questions = 0
   let edits = 0
