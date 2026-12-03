@@ -152,7 +152,7 @@ export function createSessionLog(dir: string, limits = DEFAULT_SESSION_LOG_LIMIT
     let steps = 0
     for (const turn of turns) {
       outcomes[turn.outcome] = (outcomes[turn.outcome] ?? 0) + 1
-      steps += turn.steps.length
+      steps += turn.steps.filter((step) => step.by !== 'reviewer').length
       cost += turn.usage?.cost ?? 0
       for (const key of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) tokens[key] += turn.usage?.tokens?.[key] ?? 0
     }
