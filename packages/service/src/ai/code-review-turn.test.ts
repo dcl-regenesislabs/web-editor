@@ -447,18 +447,19 @@ describe('the code review beside a turn', () => {
     const sent = turn.page.calls.filter((called) => called.options?.by === 'apply')
     expect(sent.map(({ tool, args }) => [tool, args])).toEqual([['edit_file', { ...WINDOW, label: 'Review fix: a refused action leaves the game blocked' }]])
     expect(turn.page.text('src/game.ts')).toContain('    windowBusy = false // a refused dish leaves the window open\n    return')
-    const revision = String(JSON.parse(await turn.page.call('read_file', { path: 'src/game.ts' })).revision)
-    expect(answer.replace(/src\/game\.ts [0-9a-f-]{36}/, 'src/game.ts REVISION')).toBe([
+    const reported = /^Revisions now: src\/game\.ts (\S+)\.$/m.exec(answer)?.[1] ?? ''
+    // the file's own revision: a whole write that names it is accepted
+    await turn.page.call('write_file', { path: 'src/game.ts', content: turn.page.text('src/game.ts'), revision: reported })
+    expect(answer.replace(reported, 'REVISION')).toBe([
       'F1: applied.',
       'F2: taken. It has no edit to send: make the change yourself.',
-      'F3: stale. The code changed since the review (edit 1: old text not found): fix it yourself, or skip it.',
+      'F3: stale. The code changed since the review (edit 1: old text not found): fix it yourself if it still applies.',
       'F9: unknown, not a finding of this turn\'s code review that you were shown.',
       'Q1: skipped.',
       'F1: already applied.',
       'Revisions now: src/game.ts REVISION.',
       'Build now, then say in one line what the review fixed.'
     ].join('\n'))
-    expect(revision).toMatch(/^[0-9a-f-]{36}$/)
     expect(await apply(turn, {})).toBe('No code review finding is undecided.')
 
     await turn.assistant('build', {})
@@ -490,7 +491,7 @@ describe('the code review beside a turn', () => {
     expect(answer.split('\n').slice(0, 3)).toEqual([
       'F1: refused. The editor refused edit 1 of src/hud.ts (The old text is not in the file.): read src/hud.ts before you change it.',
       'F2: partial. The editor refused edit 2 of src/menu.ts (The old text is not in the file.): read src/menu.ts before you change it.',
-      'F3: stale. The code changed since the review (edit 1: not one of the files given): fix it yourself, or skip it.'
+      'F3: stale. The code changed since the review (edit 1: not one of the files given): fix it yourself if it still applies.'
     ])
     expect(answer).toContain('Build now')
     expect(turn.page.calls.filter((called) => called.options?.by === 'apply').map((called) => called.args.path)).toEqual(['src/hud.ts', 'src/game.ts', 'src/menu.ts'])

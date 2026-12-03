@@ -500,7 +500,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       const problem = editsProblem(finding.edits, mirror.file)
       if (problem !== undefined) {
         entry.state = 'stale'
-        lines.push(`${id}: stale. The code changed since the review (${problem}): fix it yourself, or skip it.`)
+        lines.push(`${id}: stale. The code changed since the review (${problem}): fix it yourself if it still applies.`)
         continue
       }
       for (const edit of finding.edits) {
