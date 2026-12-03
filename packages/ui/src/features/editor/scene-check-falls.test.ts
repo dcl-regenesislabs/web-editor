@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PrefabSnapshot } from '../../prefabs/format'
 import { FALL_CHECK_IDS } from './scene-check-falls'
 import { check, context, entityScripts, scriptRow, transform } from './scene-check-fixtures'
-import { runSceneChecks } from './scene-checks'
+import { runSceneChecks, type SceneFinding } from './scene-checks'
 
 const NAME = 'core-schema::Name'
 const COLLIDER = { mesh: { $case: 'box', box: {} } }
@@ -46,23 +46,35 @@ describe('a raised floor with an open edge', () => {
     expect(low[0]).toMatchObject({ id: FALL_CHECK_IDS.openEdge, level: 'warning', title: '"Roof A" has an open south edge 4.0 m up', entityId: '512' })
     expect(low[0].detail).toContain('6.0 m of its south edge has no wall, rail or floor beyond it: it faces the scene\'s edge 4.0 m away, ' +
       'and a player jogging off it comes down up to 7.2 m out, outside the scene, where nothing respawns them')
-    expect(low[0].detail).toContain('put a wall or rail at least 0.8 m high along that edge, or build a wall taller than the floor just ' +
-      'inside the scene\'s edge beyond it, or move the floor further from the scene\'s edge')
+    expect(low[0].detail).toContain('put a wall or rail at least 0.8 m high along that edge, or build a wall at least 0.8 m higher than ' +
+      'the floor just inside the scene\'s edge beyond it, or move the floor further from the scene\'s edge')
     expect(run(context({ snapshot: roof(10), parcels: ROW })).map((f) => f.title))
       .toEqual(['"Roof A" has an open south edge 10.0 m up', '"Roof A" has an open north edge 10.0 m up'])
   })
 
-  it('leaves an edge whose fall ends inside the scene, on a lower floor or against a wall at the scene\'s edge', () => {
-    // x 5..11, z 4..7, 10 m up: a jog off its south edge is still 8.75 m up at the scene's edge, 4 m out
-    const titles = (extra: PrefabSnapshot): string[] => run(context({
-      snapshot: { ...ORIGIN, '512': floor('Roof C', at(8, 9.5, 5.5), at(6, 1, 3)), ...extra }, parcels: BLOCK
-    })).filter((f) => f.entityId === '512').map((f) => f.title)
-    expect(titles({})).toEqual(['"Roof C" has an open south edge 10.0 m up'])
-    // a terrace 1 m lower out to the scene's edge, and a wall along the scene's edge as tall as the roof
-    expect(titles({ '513': floor('Terrace', at(8, 8.5, 1.75), at(8, 1, 3.5)) })).toEqual([])
-    expect(titles({ '513': floor('Wall', at(8, 5, 0.25), at(8, 10, 0.5)) })).toEqual([])
-    // a wall 8 m tall, which the jog clears
-    expect(titles({ '513': floor('Low Wall', at(8, 4, 0.25), at(8, 8, 0.5)) })).toEqual(['"Roof C" has an open south edge 10.0 m up'])
+  it('ends a jog off an edge at a wall it runs into or a floor it checks itself, and at nothing it only seems to meet', () => {
+    // x 5..11, z 4..7, 10 m up: a jog off its south edge is 9.3 m up 3 m out and 8.75 m up at the scene's edge, 4 m out
+    const found = (extra: PrefabSnapshot[string]): SceneFinding[] => run(context({
+      snapshot: { ...ORIGIN, '512': floor('Roof C', at(8, 9.5, 5.5), at(6, 1, 3)), '513': extra }, parcels: BLOCK
+    }))
+    const roof = (extra: PrefabSnapshot[string]): string[] => found(extra).filter((f) => f.entityId === '512').map((f) => f.title)
+    const open = ['"Roof C" has an open south edge 10.0 m up']
+    expect(roof({})).toEqual(open)
+    expect(roof(floor('Wall', at(8, 5.5, 0.25), at(8, 11, 0.5)))).toEqual([])
+    // a terrace 1 m lower out to the scene's edge ends it there, and is warned of itself
+    expect(found(floor('Terrace', at(8, 8.5, 1.75), at(8, 1, 3.5))).map((f) => f.title)).toEqual(['"Terrace" has an open south edge 9.0 m up'])
+    const slider = entityScripts([scriptRow('custom/run_progress/scripts/moving-platform.ts', { distance: { type: 'number', value: 12 } })])
+    // tipped 70 degrees about x: its bounds stand 9.6 m tall and 3.9 m deep in front of the edge
+    const tipped = { x: Math.sin((35 * Math.PI) / 180), y: 0, z: 0, w: Math.cos((35 * Math.PI) / 180) }
+    const passes: Array<[string, PrefabSnapshot[string]]> = [
+      ['a wall the jog steps onto', floor('Wall', at(8, 4.75, 0.5), at(8, 9.5, 1))],
+      ['a ledge too narrow to be a floor', floor('Ledge', at(8, 8.5, 0.7), at(8, 1, 1.4))],
+      ['a wall beside the way', floor('Wall', at(13, 5.5, 0.25), at(2, 11, 0.5))],
+      ['a wall outside the scene', floor('Wall', at(8, 5.5, -0.75), at(8, 11, 0.5))],
+      ['a platform that slides away', box('Gondola', at(8, 8.5, 1.75), at(8, 1, 3.5), { MeshCollider: COLLIDER, ...slider })],
+      ['a ramp whose bounds are not its shape', { ...floor('Ramp', at(8, 4.8, 2), at(8, 0.5, 10)), Transform: { position: at(8, 4.8, 2), rotation: tipped, scale: at(8, 0.5, 10), parent: 0 } }]
+    ]
+    for (const [what, extra] of passes) expect(roof(extra), what).toEqual(open)
   })
 
   it('leaves a railed edge alone, and a floor in a scene it cannot place', () => {

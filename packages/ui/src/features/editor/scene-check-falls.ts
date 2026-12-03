@@ -4,7 +4,7 @@
 // were all found only by play. Geometry is boxes: a model's own colliders are not in the scene data.
 import { entityName, nameKey } from '@scene/custom-components'
 import { sceneScriptRows, type ScriptRow } from './scene-check-model'
-import { builtEntities, meshKind, parcelRects, parentOf, sceneSpace, type Bounds, type Rect, type SceneSpace, type Vec3 } from './scene-check-space'
+import { builtEntities, meshKind, parcelRects, parentOf, sceneSpace, type Bounds, type Rect, type SceneSpace, type Vec3, type WorldBox } from './scene-check-space'
 import type { SceneCheck, SceneCheckContext, SceneFinding } from './scene-checks'
 
 export const FALL_CHECK_IDS = { openEdge: 'raised-edge-open', hazardReach: 'hazard-reaches-target' } as const
@@ -47,8 +47,11 @@ const RUN_PROGRESS_TARGETS = [
 type Side = 'west' | 'east' | 'south' | 'north'
 const SIDES: Side[] = ['west', 'east', 'south', 'north']
 interface Point { x: number; z: number; dx: number; dz: number }
-interface Collider { id: string; box: Bounds }
+// square to the scene's axes, turned only about the vertical, or tipped: a tipped box's bounds have no flat top
+interface Collider { id: string; box: Bounds; turn: 'square' | 'yawed' | 'tipped' }
 interface Edge { surface: Collider; side: Side; points: Point[]; open: number }
+// what can end a jog off an edge inside the scene, and which of it is a floor the check measures for itself
+interface Stops { still: Collider[]; floors: Set<string> }
 interface Run { points: Point[]; step: number }
 type Reach = { kind: 'box'; area: Rect } | { kind: 'disc'; x: number; z: number; radius: number }
 interface Hazard { id: string; name: string; low: number; high: number; reach: Reach; by?: string; shove: boolean; hurt: boolean; knockback: number }
@@ -63,6 +66,12 @@ interface Scene {
   rects: Rect[] | null
 }
 
+function turnOf({ axes: [x, y, z] }: WorldBox): Collider['turn'] {
+  const tiny = (v: number, a: Vec3): boolean => Math.abs(v) <= Math.hypot(a.x, a.y, a.z) * 1e-6
+  if (!tiny(x.y, x) || !tiny(z.y, z) || !tiny(y.x, y) || !tiny(y.z, y)) return 'tipped'
+  return (tiny(x.x, x) || tiny(x.z, x)) && (tiny(z.x, z) || tiny(z.z, z)) ? 'square' : 'yawed'
+}
+
 function sceneOf(ctx: SceneCheckContext): Scene {
   const space = sceneSpace(ctx.snapshot)
   const built = builtEntities(ctx.snapshot)
@@ -72,7 +81,7 @@ function sceneOf(ctx: SceneCheckContext): Scene {
   }
   const colliders = built
     .filter((id) => meshKind(ctx.snapshot[id]?.MeshCollider) === 'box' && ctx.snapshot[id]?.TriggerArea === undefined)
-    .map((id) => ({ id, box: space.bounds(id) }))
+    .map((id) => ({ id, box: space.bounds(id), turn: turnOf(space.box(id)) }))
   return { ctx, space, built, rows, colliders, rects: parcelRects(ctx.snapshot, ctx.parcels, space) }
 }
 
@@ -89,6 +98,9 @@ function param(rows: ScriptRow[], key: string): unknown {
   for (const row of rows) for (const p of row.params) if (p.name === key) value = p.value
   return value
 }
+
+const spins = (scene: Scene, row: ScriptRow): boolean => /update\s*\(/.test(text(scene, row)) && /\.rotation\s*=/.test(text(scene, row))
+const slides = (scene: Scene, row: ScriptRow): boolean => row.path.includes('moving-platform') || text(scene, row).includes('MovingPlatform')
 
 function surfaces(scene: Scene): Collider[] {
   return scene.colliders.filter((c) => top(c) >= RAISED && c.box.max.x - c.box.min.x >= MIN_STAND && c.box.max.z - c.box.min.z >= MIN_STAND)
@@ -132,11 +144,11 @@ function blocked(scene: Scene, surface: Collider, p: Point): boolean {
   const x = p.x + p.dx * PROBE
   const z = p.z + p.dz * PROBE
   const height = top(surface)
-  return scene.colliders.some(({ id, box }) => {
+  return scene.colliders.some(({ id, box, turn }) => {
     if (id === surface.id) return false
     if (x < box.min.x - PROBE || x > box.max.x + PROBE || z < box.min.z - PROBE || z > box.max.z + PROBE) return false
     const under = box.min.x <= x && x <= box.max.x && box.min.z <= z && z <= box.max.z
-    return (under && height - 0.6 <= box.max.y && box.max.y <= height + 0.4) || (box.max.y >= height + GUARD_RISE && box.min.y <= height + 0.3)
+    return (under && turn !== 'tipped' && height - 0.6 <= box.max.y && box.max.y <= height + 0.4) || (box.max.y >= height + GUARD_RISE && box.min.y <= height + 0.3)
   })
 }
 
@@ -163,31 +175,38 @@ function least(points: Point[], metres: (p: Point) => number): number {
 // how far out a player jogging off a floor `height` m up comes down on the ground
 const landing = (height: number): number => JOG_SPEED * Math.sqrt((2 * height) / GRAVITY)
 
-// a player jogging off the edge at p comes down past the scene's edge `outside` m away, unless a wall or a lower floor
-// on the way ends the run inside
-function runsOut(scene: Scene, surface: Collider, p: Point, outside: number): boolean {
+// a box's bounds are where it is only while it stands square and stays put
+function stopsOf(scene: Scene): Stops {
+  const still = scene.colliders.filter(({ id, turn }) => turn === 'square' &&
+    ancestorOrSelf(scene, id, (rows) => rows.find((row) => spins(scene, row) || slides(scene, row))) === null)
+  return { still, floors: new Set(surfaces(scene).map(({ id }) => id)) }
+}
+
+// a player jogging off the edge at p comes down past the scene's edge `outside` m away, unless on the way a wall stops
+// them or they come down on a floor whose own edges are checked
+function runsOut(stops: Stops, surface: Collider, p: Point, outside: number): boolean {
   const height = top(surface)
   if (outside > landing(height)) return false
   const y = (s: number): number => height - (GRAVITY / 2) * (s / JOG_SPEED) ** 2
-  return !scene.colliders.some(({ id, box }) => {
+  return !stops.still.some(({ id, box }) => {
     if (id === surface.id) return false
     const across = p.dx !== 0 ? box.min.z <= p.z && p.z <= box.max.z : box.min.x <= p.x && p.x <= box.max.x
     if (!across) return false
     const near = p.dx > 0 ? box.min.x - p.x : p.dx < 0 ? p.x - box.max.x : p.dz > 0 ? box.min.z - p.z : p.z - box.max.z
     const far = p.dx > 0 ? box.max.x - p.x : p.dx < 0 ? p.x - box.min.x : p.dz > 0 ? box.max.z - p.z : p.z - box.min.z
     if (far <= PROBE || near >= outside) return false
-    return box.min.y <= y(Math.max(near, 0)) && box.max.y >= y(Math.min(far, outside))
+    const feet = y(Math.max(near, 0))
+    if (stops.floors.has(id)) return box.min.y <= feet && box.max.y >= y(Math.min(far, outside))
+    return box.min.y <= feet + 0.3 && box.max.y >= feet + GUARD_RISE
   })
 }
 
-// the nearest the scene's edge comes to the points of an edge that a player jogging off lands beyond
-function runOut(scene: Scene, edge: Edge): number | null {
-  if (scene.rects === null) return null
+// the nearest the scene's edge comes (`away`, per point) to the points of an edge that a player jogging off lands beyond
+function runOut(stops: Stops, edge: Edge, away: number[]): number | null {
   let out: number | null = null
-  for (const p of edge.points) {
-    const outside = toSceneEdge(scene.rects, p)
-    if ((out === null || outside < out) && runsOut(scene, edge.surface, p, outside)) out = outside
-  }
+  edge.points.forEach((p, i) => {
+    if ((out === null || away[i] < out) && runsOut(stops, edge.surface, p, away[i])) out = away[i]
+  })
   return out
 }
 
@@ -242,14 +261,14 @@ function hazards(scene: Scene): Hazard[] {
     const box = scene.space.bounds(id)
     let reach: Reach = { kind: 'box', area: footprint(box) }
     let by: string | undefined
-    const spinner = ancestorOrSelf(scene, id, (rows) => rows.find((row) => /update\s*\(/.test(text(scene, row)) && /\.rotation\s*=/.test(text(scene, row))))
+    const spinner = ancestorOrSelf(scene, id, (rows) => rows.find((row) => spins(scene, row)))
     if (spinner !== null) {
       const c = scene.space.position(spinner.id)
       const radius = Math.max(...[box.min.x, box.max.x].flatMap((x) => [box.min.z, box.max.z].map((z) => Math.hypot(x - c.x, z - c.z))))
       reach = { kind: 'disc', x: c.x, z: c.z, radius }
       by = name(scene, spinner.id)
     }
-    const slider = ancestorOrSelf(scene, id, (rows) => rows.find((row) => row.path.includes('moving-platform') || text(scene, row).includes('MovingPlatform')))
+    const slider = ancestorOrSelf(scene, id, (rows) => rows.find((row) => slides(scene, row)))
     const axis = slider === null ? undefined : param([slider.row], 'axis') ?? 'x'
     if (slider !== null && (axis === 'x' || axis === 'z')) {
       const distance = param([slider.row], 'distance')
@@ -293,11 +312,13 @@ export const raisedEdgeOpen: SceneCheck = (ctx) => {
   const scene = sceneOf(ctx)
   const { rects } = scene
   const shoves = hazards(scene).filter((h) => h.shove)
+  const stops = stopsOf(scene)
   const out: SceneFinding[] = []
   for (const edge of openEdges(scene)) {
     const height = top(edge.surface)
-    const outside = rects === null ? null : least(edge.points, (p) => toSceneEdge(rects, p))
-    const runs = runOut(scene, edge)
+    const away = rects === null ? null : edge.points.map((p) => toSceneEdge(rects, p))
+    const outside = away === null ? null : away.reduce((a, b) => Math.min(a, b), Infinity)
+    const runs = away === null ? null : runOut(stops, edge, away)
     const throws = shoves
       .filter((h) => h.low <= height + 2 && h.high >= height && reaches(h.reach, footprint(edge.surface.box)))
       .map((h) => ({ h, gap: least(edge.points, (p) => distanceToReach(h.reach, p.x, p.z)), metres: throwMetres(h.knockback) }))
@@ -312,7 +333,7 @@ export const raisedEdgeOpen: SceneCheck = (ctx) => {
     ]
     const fixes = [
       'put a wall or rail at least 0.8 m high along that edge',
-      ...(runs === null ? [] : ['build a wall taller than the floor just inside the scene\'s edge beyond it', 'move the floor further from the scene\'s edge']),
+      ...(runs === null ? [] : ['build a wall at least 0.8 m higher than the floor just inside the scene\'s edge beyond it', 'move the floor further from the scene\'s edge']),
       ...(throws.length > 0 ? ['keep the hazard\'s reach and knockback short of the edge'] : [])
     ]
     out.push({
