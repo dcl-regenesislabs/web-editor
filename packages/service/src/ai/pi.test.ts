@@ -578,11 +578,12 @@ const CHECKED = { ...BRIEF, coreModels: ['Key'], setting: ['Cell Floor'], checks
 
 it.each([
   { saved: 'its design', plan: DESIGN, result: undefined, look: DESIGN.look },
-  { saved: 'the brief of five sentences an earlier service took', plan: BRIEF, result: undefined, look: BRIEF.style },
+  // an older plan has no look: its style sentence was only that conversation's first style, which later ones replaced
+  { saved: 'the brief of five sentences an earlier service took', plan: BRIEF, result: undefined, look: undefined },
   // as that service answered it: the plan inside its checkpoint status
-  { saved: 'the checks and model lists of an earlier service', plan: CHECKED, look: BRIEF.style,
+  { saved: 'the checks and model lists of an earlier service', plan: CHECKED, look: undefined,
     result: JSON.stringify({ active: true, stage: 'first loop', checks: { success: false, rejection: false, restart: false, completion: false }, built: false, plan: CHECKED }) }
-])('restores a conversation planned with $saved as a game, hands its writers the look it recorded and gates no model on it', async ({ plan, result, look }) => {
+])('restores a conversation planned with $saved as a game, hands its writers only a look it recorded and gates no model on it', async ({ plan, result, look }) => {
   const planned = await gameTurn([...asks([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
   expect(planned).toMatchObject({ errors: [], followUps: [] })
   // saved as the service of the time took the plan and answered it
@@ -597,7 +598,7 @@ it.each([
     ...asks([['build_models', { style: 'Satin paint', models: [{ into: 'Skyline', brief: 'Background towers', triangles: 100 }] }]]), fauxAssistantMessage('The skyline is in.')
   ], answered, restore)
   expect(turn).toMatchObject({ writers: 1, errors: [] })
-  expect(turn.briefs[0]).toContain(look)
+  expect(turn.briefs).toEqual([look === undefined ? expect.not.stringContaining(BRIEF.style) : expect.stringContaining(look)])
   expect(turn.followUps).toHaveLength(1)
   // the model that landed is a change still to build
   expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.\n\nNot done this turn: ${BUILD}; ${LAYOUT}; ${DESKTOP}; ${PHONE}.`)

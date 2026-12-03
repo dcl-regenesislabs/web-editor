@@ -49,7 +49,8 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
   'each meeting the bar its field states, every name and number decided. When the creator\'s message already carries a design, ' +
   'copy it word for word under the heading each part fits (a list of dishes or levels is CONTENT, a shift or a match is A ROUND), ' +
   'keeping every name and number, and decide only what it leaves out, to the same bars; the creator\'s own choices stand over a bar. ' +
-  'Not for a static scene or an isolated visual edit.\n' +
+  'Not for a static scene or an isolated visual edit. When the creator changes the colours or material of a recorded game, ' +
+  'record it again, the new ONE LOOK with every other heading as it was: model writers keep to the last look recorded.\n' +
   'A design at the level wanted, for a game not to reuse (its place, colours and objects are taken):\n' +
   'THE GAME. "Faro Rojo": a lighthouse rock at night in a storm, kept by 1 to 4 keepers. Everything is ship salvage: the pumps ' +
   'are diving helmets on iron barrels, the repair bench is a hatch cover on two anchors, the signal fire is an iron brazier in a ' +
@@ -83,21 +84,21 @@ prompt asks for is that design, not a short one: even a one-line request gets ev
 the tool's worked example. Write it once, as plan_game's arguments, not in chat first. It declares no checks and no model waits
 for it. Then build exactly that design, all of it, and validate it once, as VALIDATE, DON'T PLAY says.`
 
-/** What a plan hands on: the look every model writer gets and, for a design under the nine headings, the design as written. */
-export interface RecordedDesign { look: string; text?: string }
+/** What a design hands on: the look every model writer gets, and the design as written. */
+export interface RecordedDesign { look: string; text: string }
 
 const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 
-/** A brief an earlier service took has no ONE LOOK: its style sentence was that conversation's look. */
+/** A brief an earlier service took is no design: its style sentence was that conversation's first style, not a look to keep. */
 export function designOf(plan: unknown): RecordedDesign | undefined {
-  if (!object(plan)) return undefined
+  if (!object(plan) || typeof plan.look !== 'string') return undefined
   const sections: string[] = []
   for (const key of HEADINGS) {
     const value = plan[key]
-    if (typeof value === 'string') sections.push(`${SECTIONS[key][0]}. ${value}`)
+    if (typeof value !== 'string') return undefined
+    sections.push(`${SECTIONS[key][0]}. ${value}`)
   }
-  if (typeof plan.look === 'string' && sections.length === HEADINGS.length) return { look: plan.look, text: sections.join('\n') }
-  return typeof plan.style === 'string' && plan.style.trim() !== '' ? { look: plan.style } : undefined
+  return { look: plan.look, text: sections.join('\n') }
 }
 
 /** The latest plan in a conversation's entries that plan_game answered without an error; its arguments are on the assistant's call. */

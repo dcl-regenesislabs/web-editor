@@ -1058,8 +1058,11 @@ The change:
   opens with its ONE LOOK word for word, so the palette no longer depends on the style the assistant
   retypes; the recorded answer asks the style for what the look lacks, the material code and the hex of
   a colour it only names (B's look names its three). After a conversation summary the whole design follows the summary word for word, and a restored
-  conversation recovers it. A plan saved by an earlier service still marks the conversation as a game, and
-  its style sentence goes to the writers as the look.
+  conversation recovers it. A restyle would otherwise go through `build_models` under the old look, which
+  every writer is told to keep to: the description asks for the design again, with the new ONE LOOK, when
+  the creator changes a recorded game's colours or material. A plan saved by an earlier service still
+  marks the conversation as a game, and gives its writers no look: its style sentence was only that
+  conversation's first style.
 - **Validation is unchanged:** one pass, no play. The design asks for nothing to be played, and the system
   rule says it is the brief the shared prompt asks for, written once as the tool's arguments.
 
@@ -1074,7 +1077,8 @@ What this gives up and what is unknown. No model was run on it. D's evidence is 
 with the bars in the creator's message; here they are in a tool schema and a system rule, which a model may
 read differently. Whether a plain prompt now gets B's look, how long the design takes to write (B's own
 assistant spent about 150 s on its design before placing anything) and whether the writers keep to the
-look they are handed (B's three colours became ten materials) are for the benchmark. The service checks
+look they are handed (B's three colours became ten materials) are for the benchmark, and so is whether a
+restyle is recorded again: if it is not, the writers keep to the old look. The service checks
 the one-player numbers only, and only when they are given: B's design passes (270 against 220) and keeps
 the flaw its postmortem found, a 319 top star for two cooks that the shift cannot pay. game-feel still
 calls a co-op kitchen about 12 x 8 m beside 2.4 m stations. Unit tests cover the schema, the check, the
