@@ -3,7 +3,7 @@
 //   env -u ANTHROPIC_API_KEY node packages/service/scripts/review-replay.ts <recording folder> --auth <signed-in .auth.json>
 //     [--runs 5] [--out <folder>] [--dry]
 // A recording folder holds session.jsonl and, when the service wrote one, turns.jsonl. --dry writes the request without
-// a model call. Each reply is saved before it is read.
+// a model call. Every reply is saved, one that cannot be read too.
 import { readFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
