@@ -1063,6 +1063,10 @@ The change:
   the creator changes a recorded game's colours or material. A plan saved by an earlier service still
   marks the conversation as a game, and gives its writers no look: its style sentence was only that
   conversation's first style.
+- **game-feel agrees with the design.** Its first minute is THE FIRST TEN SECONDS: one line and no rules
+  window, where it asked for an opening card (a game that already opens under a window is still pictured
+  under it and not pressed away). A co-op kitchen of 2.4 m stations is about 16 x 12 m, the area B's camera
+  framed (16.5 x 12, READ from its composite), not 12 x 8.
 - **Validation is unchanged:** one pass, no play. The design asks for nothing to be played, and the system
   rule says it is the brief the shared prompt asks for, written once as the tool's arguments.
 
@@ -1080,6 +1084,7 @@ assistant spent about 150 s on its design before placing anything) and whether t
 look they are handed (B's three colours became ten materials) are for the benchmark, and so is whether a
 restyle is recorded again: if it is not, the writers keep to the old look. The service checks
 the one-player numbers only, and only when they are given: B's design passes (270 against 220) and keeps
-the flaw its postmortem found, a 319 top star for two cooks that the shift cannot pay. game-feel still
-calls a co-op kitchen about 12 x 8 m beside 2.4 m stations. Unit tests cover the schema, the check, the
+the flaw its postmortem found, a 319 top star for two cooks that the shift cannot pay. The kit's stand-ins
+are still smaller than the bars (a 1 x 0.9 x 0.8 m work station and a 0.3 m pickup item, READ from their
+composites), so the design's sizes have to be set on them. Unit tests cover the schema, the check, the
 look in every writer's message before and after a summary and after a restore, and old saved plans.

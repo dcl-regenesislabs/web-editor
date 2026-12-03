@@ -66,8 +66,8 @@ explicit owner for scene lighting; the turn's two pictures show it in both runti
   is wider and shorter than a monitor, so frame for 1600x720). That is the built-in "camera-rig" prefab:
   placePrefab it at the play area's centre with its scale set to the area's size, then read
   custom/camera_rig/ai.md. Never write VirtualCamera or MainCamera code yourself.
-- Keep the play area compact enough to fit one frame: a co-op kitchen is about 12 x 8 m, not a parcel
-  of scattered stations.
+- Keep the play area compact enough to fit one frame: a co-op kitchen of 2.4 m stations is about 16 x 12 m,
+  not a parcel of scattered stations.
 - The turn's two pictures are taken from this camera, on desktop and on the phone: judge the framing there.
 - Frame the playable bounds and avatar height, leaving space for the actual HUD, at the narrowest target
   aspect and with every edge station in frame; an editor overview or studio thumbnail is not the player's
@@ -158,14 +158,15 @@ measures them; this is the look:
 - **One look**: the UI Theme prefab's palette and the components in './runtime/uiComponents', with the same
   border, padding and font size everywhere.
 - **Status that matters most is biggest**: the clock in the last 10 seconds, an order about to expire.
-- Instructions do not live in the HUD: a 2–3 line card at the start (section 7) and prompts in the world.
+- Instructions do not live in the HUD: one line at the start (section 7) and prompts in the world.
 
 ## 7. The first minute (F6)
 
 - The scene makes sense the moment a player arrives: they see the area, the stations are labelled in the
-  world (a short sign over each), and the round waits for them or is already running at an easy pace.
-- One short card explains the loop in at most three lines with the action icons ("Take, chop, plate, serve"),
-  closes with one press and never shows again for that player.
+  world (the painted sign with its icon on each), and the round waits for them or is already running at
+  an easy pace.
+- No rules window: the first goal slides in and one line says what to do ("Grab a tomato"); the action
+  icons on the buttons and the prompts in the world teach the rest.
 - The first order or goal is the simplest one. Point at the next step in the world (a bobbing arrow over the
   station) until the player has done it once.
 - Every tutorial target exists, is visibly modeled, and is usable. Advance the guide using the
@@ -188,8 +189,8 @@ sends it no input: its rules are read in the code, not played.
   item's place readable from the gameplay camera, no core control hidden or covered by the HUD, the play
   area inside the frame on the phone's wider and shorter screen, materials and silhouettes that read at
   that distance. `mobile_check` passing is layout evidence, not a judgment of fun or art.
-- When the opening card of section 7 is in the pictures, judge what shows around it, say in the reply that
-  they were taken under it, and do not press it away.
+- When the game opens under a window (one the creator asked for, or an existing game's), judge what shows
+  around it, say in the reply that the pictures were taken under it, and do not press it away.
 - Fix what the checks and the pictures show in one batch, the art included and with any errors
   `playtest start` answered, then build clean. Use techniques the target runtime supports; adding a Three.js
   post-processing pass to a model script cannot change DCL rendering.
