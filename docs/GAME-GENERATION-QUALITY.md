@@ -1066,7 +1066,8 @@ Cost per request, counted from the service's own texts (`worktrees/ceiling/runs/
 in the parent workspace): every coordinator request carries 5,757 more characters (the `plan_game` tool
 from 863 to 6,501, its system rule from 379 to 465, the `build_models` description 33 more). The capped
 shared prompt is unchanged at 36,184 of 37,500. Every model-writer request carries 143 more characters
-of system prompt, plus the look and a 49-character label; writer requests are not cached.
+of system prompt, plus the look and the 50 characters that introduce it (B's look: 458); writer requests
+are not cached.
 
 What this gives up and what is unknown. No model was run on it. D's evidence is one run on one genre,
 with the bars in the creator's message; here they are in a tool schema and a system rule, which a model may
