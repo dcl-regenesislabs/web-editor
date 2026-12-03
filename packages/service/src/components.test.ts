@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
@@ -12,6 +12,8 @@ import { ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX } from '../../contract/src/
 import { rawCid } from '../../contract/src/cid.ts'
 import { createConfigComponent } from '@well-known-components/env-config-provider'
 import { CODE_REVIEW_PROMPT, REVIEW_FLOOR_CHARS } from './ai/code-review.ts'
+import type { ReviewRecord } from './ai/code-review-turn.ts'
+import type { TurnRecord } from './ai/session-log.ts'
 import { initComponents } from './components.ts'
 import { createMemoryStore } from './store.ts'
 import { createTestService, TEST_ORIGIN } from './testing/components.ts'
@@ -22,11 +24,24 @@ afterEach(async () => { for (const stop of cleanup.splice(0).reverse()) await st
 
 const asks = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
 
-/** One turn of the assistant the configuration starts, on a scripted model, that writes enough scene code for a review and builds it clean. */
+/** The one turn a session log under `sessions` kept, once it is written: the log writes it after the turn is done, the transcript last. */
+const loggedTurn = (sessions: string) => vi.waitFor(async () => {
+  const files = await readdir(sessions, { recursive: true })
+  const turns = files.find((file) => file.endsWith('turns.jsonl'))
+  const transcript = files.find((file) => file.endsWith('session.jsonl'))
+  if (turns === undefined || transcript === undefined || !(await readFile(join(sessions, transcript), 'utf8')).endsWith('\n')) {
+    throw new Error('The session log is still writing the turn')
+  }
+  return JSON.parse(await readFile(join(sessions, turns), 'utf8')) as TurnRecord
+}, { timeout: 5_000 })
+
+/**
+ * One turn of the assistant the configuration starts, on a scripted model, that writes enough scene code for a review and builds it clean:
+ * the review's requests, whether the chat showed its reads and, with a session log, the review it kept.
+ */
 async function reviewedTurn(vars: Record<string, string>) {
   const dir = await mkdtemp(join(tmpdir(), 'dcl-review-config-'))
-  // the session log can still be writing the turn's files after the service stops
-  cleanup.push(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }))
+  cleanup.push(() => rm(dir, { recursive: true, force: true }))
   const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', input: ['text'], contextWindow: 200_000, maxTokens: 1024 }] })
   const create = ModelRuntime.create.bind(ModelRuntime)
   const runtime = vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
@@ -80,7 +95,7 @@ async function reviewedTurn(vars: Record<string, string>) {
   ws.send(JSON.stringify({ kind: 'prompt', turnId: 'turn', projectId: 'proof', params: { provider: 'claude', text: 'Build a kitchen game' } }))
   await done
   ws.close()
-  return { requests, reads }
+  return { requests, shown: reads > 0, ...vars.ASSISTANT_SESSION_LOG === '1' ? { kept: (await loggedTurn(join(dir, 'sessions'))).review } : {} }
 }
 
 describe('component service', () => {
@@ -177,12 +192,11 @@ describe('component service', () => {
     }) })).rejects.toThrow('ASSISTANT_SESSION_LOG=1')
   })
 
-  it.each<{ log: string; vars: Record<string, string>; reviewed: number }>([
+  it.each<{ log: string; vars: Record<string, string>; reviewed: number; kept?: Partial<ReviewRecord> }>([
     { log: 'unset', vars: {}, reviewed: 0 },
-    { log: 'on', vars: { ASSISTANT_SESSION_LOG: '1' }, reviewed: 1 }
-  ])('reviews a turn\'s code by default only where the session log keeps the findings: ASSISTANT_SESSION_LOG $log', async ({ vars, reviewed }) => {
-    const { requests, reads } = await reviewedTurn(vars)
-    expect({ requests, shown: reads > 0 }).toEqual({ requests: reviewed, shown: reviewed > 0 })
+    { log: 'on', vars: { ASSISTANT_SESSION_LOG: '1' }, reviewed: 1, kept: { mode: 'shadow', outcome: 'done' } }
+  ])('reviews a turn\'s code by default only where the session log keeps the findings: ASSISTANT_SESSION_LOG $log', async ({ vars, reviewed, kept }) => {
+    expect(await reviewedTurn(vars)).toEqual({ requests: reviewed, shown: reviewed > 0, ...kept === undefined ? {} : { kept: expect.objectContaining(kept) } })
   }, 20_000)
 
   it('refuses to start an assistant in production that no wallet list limits', async () => {
