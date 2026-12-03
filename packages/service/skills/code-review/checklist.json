@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "about": "What the code reviewer looks for in a generated game. It is sent to the reviewer only, never to the assistant that builds the game, and only each rule's id, title, ask and look and each leaveToMachines entry's what are sent. A rule is a class of fault that a reader of the code and the scene's data can find without running the game.",
   "extend": [
     "A retro adds a rule when a recorded build shipped a fault that a reader of the code could have found. Give it an id (lowercase words joined by _, at most 40 characters, never reused), a title that names the fault in plain words, the question to ask, where to look, what the reader needs besides the code (scene, prefab guide), and in 'from' the recording, the file and lines, and what it cost. Keep names, numbers and files of the recording out of title, ask and look: they go in 'from'.",
@@ -12,7 +12,7 @@
       "id": "refusal_leaves_play_open",
       "title": "a refused action leaves the game blocked",
       "ask": "After the game refuses an action (wrong item, wrong moment, nobody asked for it), is the player told why, and can that player and the next one go on? Nothing may stay held, placed, locked or counted that stops the next try, and nothing the player made may be lost.",
-      "look": "Every early return in a handler that runs after the thing already moved (a station that took an item, a request that changed state). Compare with the success path: what does success clear or take away that the refusal leaves behind? Read the station's rule in its prefab guide: a station that holds one item refuses the next.",
+      "look": "Every early return in a handler that runs after the thing already moved (a station that took an item, a request that changed state). Compare with the success path: what does success clear or take away that the refusal leaves behind? A refused item left on a station that holds one item and has no combine makes the station refuse every later put, so nobody can deliver there until someone takes the item back: that is breaks, even where a guide says to keep a refused item, unless the code gives the item back to the player.",
       "needs": ["scene", "prefab guide"],
       "from": "all-plain, code at 512 s: src/scripts/KitchenGame.ts 188-200. A refused delivery stays on the Serving Window, a counter with no combines, so the window refuses every later delivery until a cook with empty hands takes the dish back. Only the toast for an unfinished item says 'take it back'; a dish nobody ordered, a closed kitchen and the next cook get no such word. Three rejection checks passed with the dish left there (579.6, 1025.1, 1225.8 s) and two later play scripts began by taking it back (1032.3, 1230.2 s). Still in the final code. The source is the Work Station guide, which says both 'Retain a rejected dish' and 'an occupied station refuses a second item' (work-station/ai.md 65, 33): fix the guide as well."
     },
