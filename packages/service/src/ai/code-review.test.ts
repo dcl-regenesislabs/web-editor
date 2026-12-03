@@ -124,7 +124,7 @@ describe('the review request', () => {
       scene: '- "Serving Window" (id 532) — at 21.3 0 16 m — size 1 1 1 m',
       missing: ['src/hud.tsx: over the limit']
     })
-    expect(request).toContain('### src/scripts/Kitchen.ts (2 lines)\n1| const a = 1\n2| const b = 2')
+    expect(request).toContain('<file path="src/scripts/Kitchen.ts" lines="2">\n1| const a = 1\n2| const b = 2\n</file>')
     expect(request).toContain('- "Serving Window" (id 532)')
     expect(request).toContain('An occupied station refuses a second item.')
     expect(request).toContain('export function giveItem')
