@@ -660,7 +660,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       ...run.usage === undefined ? {} : { usage: run.usage }, checked: run.checked,
       findings: run.entries.map((entry) => {
         const finding = entry.finding
-        const kept = entry.sent.length === 0 ? undefined : entry.sent.every((edit) => mirror.file(edit.path)?.includes(edit.new) === true)
+        const kept = entry.sent.length === 0 ? undefined : entry.sent.every(landed)
         return {
           ...finding.id === undefined ? {} : { id: finding.id }, rule: finding.rule, ...finding.severity === undefined ? {} : { severity: finding.severity },
           ...where(run, finding), ...finding.basis === undefined ? {} : { basis: finding.basis }, state: entry.state === 'ready' ? 'shadow' : entry.state,

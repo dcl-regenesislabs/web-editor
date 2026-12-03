@@ -501,6 +501,17 @@ describe('the code review beside a turn', () => {
     })
   })
 
+  it('records an applied finding as not kept once the turn puts back the code its edit removed', async () => {
+    const turn = await foundTurn('on', [FOUND])
+    turn.release()
+    await turn.ended()
+    turn.review.takeReport()
+    expect(await apply(turn, { apply: ['F1'] })).toMatch(/^F1: applied\.$/m)
+    await turn.assistant('edit_file', { path: 'src/game.ts', old: "    toast('Nobody ordered that')\n    return", new: "    toast('Nobody ordered that')\n    windowBusy = true\n    return" })
+    turn.review.end()
+    expect(turn.review.takeRecord()?.findings).toMatchObject([{ id: 'F1', state: 'applied', kept: false }])
+  })
+
   it('stops a finding at the editor\'s refusal of an edit, refused or partial, and no longer trusts its copy of that file', async () => {
     const page = editor({}, { fail: (called) => called.options?.by === 'apply' && called.args.path !== 'src/game.ts' ? 'The old text is not in the file.' : undefined })
     const turn = await foundTurn('on', [
