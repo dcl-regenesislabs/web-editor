@@ -573,8 +573,7 @@ describe('_runtime camera rig framing', () => {
     releaseCamera(claims, 1)
     expect(cameraOnTop(claims)).toBeNull()
   })
-  // A phone preview left the default camera on a player standing in the kitchen rig's
-  // area: the rig also decides from where the player stands, as the engine's capsule would.
+
   it('knows a player stands in the area from the feet or the middle of the body', () => {
     const level: Quat = { x: 0, y: 0, z: 0, w: 1 }
     const kitchen = { position: { x: 16, y: 0, z: 16 }, rotation: level, scale: { x: 14, y: 4, z: 10 } }
