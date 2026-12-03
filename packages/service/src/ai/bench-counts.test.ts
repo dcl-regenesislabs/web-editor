@@ -93,7 +93,69 @@ describe('the benchmark counts', () => {
     const { stdout } = await promisify(execFile)(process.execPath, [script, fixture])
     const row = stdout.split('\n').find((line) => line.startsWith('| co-op-kitchen |'))?.split('|').map((cell) => cell.trim())
     expect(row?.slice(2)).toEqual(['1 (build)', 'completed', '571', '85', '≤90', '424', '4 of 5 (1)', '2 of 3', 'L5 U1 C2',
-      '98514', '49887', '48627', '0', '2/4/8', '0', '2', ''])
+      '98514', '49887', '48627', '0', '0', '2/4/8', '0', '2', '-', ''])
     expect(stdout).toContain('Phone checks failed: 2 of 3; the first check passed in 0 of 1')
+  })
+
+  it('counts the code review beside a turn, its tokens apart from the writers\', and keeps only its numbers and rule ids when sanitised', () => {
+    const reviewed = turn(0, 300, ['write_file', 'build'], {
+      usage: { cost: 0, tokens: { input: 0, output: 5000, cacheRead: 0, cacheWrite: 0 }, calls: 4, unreported: 0 },
+      steps: [
+        { n: 1, tool: 'write_file', thinkMs: 900, toolMs: 20, ok: true, chars: 40 },
+        { n: 2, tool: 'scene_request', thinkMs: 0, toolMs: 40, ok: true, chars: 900, by: 'reviewer', waitMs: 15 },
+        { n: 3, tool: 'edit_file', thinkMs: 0, toolMs: 30, ok: true, chars: 50, by: 'apply' }
+      ],
+      review: {
+        mode: 'on', outcome: 'done', checklist: 2, startedMs: 120_000, ms: 95_000, slotWaitMs: 10, writersAtStart: 1,
+        inputs: { files: 3, lines: 400, chars: 15_000, scene: true, guides: 2, notes: 0, missing: ['scene.json, for the parcels: /Users/someone/kitchen'] },
+        usage: { cost: 0.4, input: 30_000, output: 1200, cacheRead: 0, cacheWrite: 0 },
+        checked: ['refusal_leaves_play_open', 'names_exist'],
+        findings: [
+          { id: 'F1', rule: 'refusal_leaves_play_open', severity: 'breaks', path: 'src/kitchen.ts', lines: '10-14', basis: 'none', state: 'applied', kept: true, deliveredMs: 216_000, decidedMs: 230_000 },
+          { id: 'F2', rule: 'names_exist', severity: 'polish', path: 'src/hud.ts', lines: '3', state: 'skipped', why: 'Alice asked for it', deliveredMs: 216_000, decidedMs: 230_000 },
+          { id: 'Q1', rule: 'refusal_leaves_play_open', state: 'question', deliveredMs: 216_000 },
+          { rule: 'names_exist', severity: 'breaks', state: 'invalid', text: 'FINDING\nrule: names_exist\nwhere: the Stations board' }
+        ],
+        linesAfterReview: 12, buildAfterApply: 'clean'
+      }
+    })
+    const built = [say(1, 1000, [call('w', 'write_file')]), answer(2, 'w', { ok: true }), say(3, 800, [call('b', 'build')]), answer(5, 'b', { ok: true })]
+    const [counts] = countRecording([reviewed], built)
+    expect(counts.output).toEqual({ total: 5000, coordinator: 1800, compaction: 0, writers: 2000, reviewer: 1200 })
+    expect(counts.review).toEqual({ outcome: 'done', seconds: 95, answeredS: 215, found: 2, applied: 1, kept: 1, skipped: 1, rules: ['refusal_leaves_play_open', 'names_exist'] })
+    const table = countsTable([{ name: 'a', turns: [counts] }])
+    expect(table).toContain('| 2000 | 1200 | 0 |')
+    expect(table).toContain('| done at 215 s: 2 found, 1 applied (1 kept), 1 skipped; refusal_leaves_play_open names_exist |')
+    expect(table).toContain('Code reviews done: 1 of 1; 2 found, 1 applied (1 kept), 1 skipped')
+
+    const clean = sanitizeTurns([reviewed])
+    expect(countRecording(clean, sanitizeTranscript(built))).toEqual(countRecording([reviewed], built))
+    expect(clean[0].steps.map((step) => [step.by, step.waitMs])).toEqual([[undefined, undefined], ['reviewer', 15], ['apply', undefined]])
+    expect(clean[0].review).toEqual({
+      mode: 'on', outcome: 'done', checklist: 2, startedMs: 120_000, ms: 95_000, slotWaitMs: 10, writersAtStart: 1,
+      inputs: { files: 3, lines: 400, chars: 15_000, scene: true, guides: 2, notes: 0, missing: [''] },
+      usage: { cost: 0.4, input: 30_000, output: 1200, cacheRead: 0, cacheWrite: 0 },
+      checked: ['refusal_leaves_play_open', 'names_exist'],
+      findings: [
+        { id: 'F1', rule: 'refusal_leaves_play_open', severity: 'breaks', state: 'applied', kept: true },
+        { id: 'F2', rule: 'names_exist', severity: 'polish', state: 'skipped' },
+        { id: 'Q1', rule: 'refusal_leaves_play_open', state: 'question' },
+        { rule: 'names_exist', severity: 'breaks', state: 'invalid' }
+      ],
+      linesAfterReview: 12, buildAfterApply: 'clean'
+    })
+    const text = JSON.stringify(clean)
+    for (const secret of ['src/', 'scene.json', 'someone', 'kitchen', 'Alice', 'Stations', '10-14']) expect(text).not.toContain(secret)
+  })
+
+  it('reads a tool\'s own answer when a model builds report or the code review\'s notes follow it in the same result', () => {
+    const checked = [turn(0, 60, ['mobile_check'])]
+    const result = answer(9, 'm', { passed: true, issues: [] }, { images: 1 })
+    result.message.content.push({ type: 'text', text: '[Model builds finished]\n- "stove": built' },
+      { type: 'text', text: '[Code review] Notes from a second reader of this turn\'s code, who did not run the game.\n\nF1 breaks — a refused action leaves the game blocked' })
+    const recorded = [say(1, 10, [call('m', 'mobile_check')]), result]
+    const passed = { run: 1, failed: 0, firstPassed: true, firstFailureRules: [] }
+    expect(countRecording(checked, recorded)[0].phoneChecks).toEqual(passed)
+    expect(countRecording(sanitizeTurns(checked), sanitizeTranscript(recorded))[0].phoneChecks).toEqual(passed)
   })
 })

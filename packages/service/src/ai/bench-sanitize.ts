@@ -3,6 +3,8 @@
 // number, a tool or request name, a rule id, a time. Text and pictures keep their place and lose their content.
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
 import { DEFAULT_SCORED, scoredIn, type CountOptions } from './bench-counts.ts'
+import type { Severity } from './code-review.ts'
+import { CODE_REVIEW_MODES, type ReviewFindingRecord, type ReviewFindingState, type ReviewRecord, type ReviewRecordOutcome } from './code-review-turn.ts'
 import type { StepRecord, TurnRecord } from './session-log.ts'
 import type { TurnLimit } from './types.ts'
 
@@ -12,6 +14,13 @@ const record = (value: unknown): value is Json => value !== null && typeof value
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : []
 const OUTCOMES: readonly AssistantTurnOutcome[] = ['completed', 'failed', 'cancelled', 'disconnected', 'timed_out']
 const LIMITS: readonly TurnLimit[] = ['reading', 'time', 'review']
+const BY: ReadonlyArray<NonNullable<StepRecord['by']>> = ['reviewer', 'apply']
+const REVIEW_OUTCOMES: readonly ReviewRecordOutcome[] = ['done', 'unparsed', 'failed', 'limited', 'timeout', 'stopped', 'not_run', 'late', 'no_slot']
+const FINDING_STATES: readonly ReviewFindingState[] = ['applied', 'taken', 'skipped', 'stale', 'refused', 'partial', 'not_offered', 'unanswered',
+  'question', 'waiting', 'repeat', 'invalid', 'shadow']
+const SEVERITIES: readonly Severity[] = ['breaks', 'misleads', 'polish']
+const BUILDS_AFTER: ReadonlyArray<NonNullable<ReviewRecord['buildAfterApply']>> = ['clean', 'failed']
+const one = <T extends string>(values: readonly T[], value: unknown): T | undefined => values.find((item) => item === value)
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/
 const HEX = /^(0x)?[0-9a-f]{16,}$/i
 const name = (value: unknown): string | undefined => typeof value === 'string' && NAME.test(value) && !HEX.test(value) ? value : undefined
@@ -21,6 +30,33 @@ const time = (value: unknown): string | undefined => typeof value === 'string' &
 function numbers(value: unknown, keys: readonly string[]): Json {
   const source = record(value) ? value : {}
   return Object.fromEntries(keys.flatMap((key) => numeric(source[key]) === undefined ? [] : [[key, source[key]]]))
+}
+
+/** The review's numbers, outcome and rule ids; never a path, a reason or the reviewer's words. */
+function review(value: unknown): { review?: ReviewRecord } {
+  if (!record(value)) return {}
+  const inputs = record(value.inputs) ? value.inputs : undefined
+  const usage = record(value.usage) ? value.usage : undefined
+  const buildAfterApply = one(BUILDS_AFTER, value.buildAfterApply)
+  return { review: {
+    mode: one(CODE_REVIEW_MODES, value.mode) ?? 'off', outcome: one(REVIEW_OUTCOMES, value.outcome) ?? 'failed',
+    ...numbers(value, ['checklist', 'startedMs', 'ms', 'slotWaitMs', 'endWaitMs', 'writersAtStart', 'linesAfterReview']),
+    ...(inputs === undefined ? {} : { inputs: {
+      files: 0, lines: 0, chars: 0, guides: 0, notes: 0, ...numbers(inputs, ['files', 'lines', 'chars', 'guides', 'notes']),
+      scene: inputs.scene === true, missing: list(inputs.missing).map(() => '')
+    } }),
+    ...(usage === undefined ? {} : { usage: { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...numbers(usage, ['cost', 'input', 'output', 'cacheRead', 'cacheWrite']) } }),
+    checked: list(value.checked).flatMap((id) => name(id) ?? []),
+    findings: list(value.findings).filter(record).map((finding): ReviewFindingRecord => {
+      const id = name(finding.id)
+      const severity = one(SEVERITIES, finding.severity)
+      return {
+        ...(id === undefined ? {} : { id }), rule: name(finding.rule) ?? '', ...(severity === undefined ? {} : { severity }),
+        state: one(FINDING_STATES, finding.state) ?? 'invalid', ...(typeof finding.kept === 'boolean' ? { kept: finding.kept } : {})
+      }
+    }),
+    ...(buildAfterApply === undefined ? {} : { buildAfterApply })
+  } }
 }
 
 function parsed(text: string): Json | null {
@@ -72,16 +108,21 @@ export function sanitizeTurns(turns: TurnRecord[]): TurnRecord[] {
     outcome: OUTCOMES.find((outcome) => outcome === turn.outcome) ?? 'failed',
     ...(LIMITS.some((limit) => limit === turn.limit) ? { limit: turn.limit } : {}),
     prompt: '',
-    steps: list(turn.steps).filter(record).map((step): StepRecord => ({
-      n: numeric(step.n) ?? 0, tool: name(step.tool) ?? 'tool', thinkMs: numeric(step.thinkMs) ?? 0, toolMs: numeric(step.toolMs) ?? 0,
-      ok: step.ok === true, chars: numeric(step.chars) ?? 0, ...numbers(step, ['counted', 'tokensBefore', 'tokensAfter'])
-    })),
+    steps: list(turn.steps).filter(record).map((step): StepRecord => {
+      const by = one(BY, step.by)
+      return {
+        n: numeric(step.n) ?? 0, tool: name(step.tool) ?? 'tool', thinkMs: numeric(step.thinkMs) ?? 0, toolMs: numeric(step.toolMs) ?? 0,
+        ok: step.ok === true, chars: numeric(step.chars) ?? 0, ...numbers(step, ['counted', 'tokensBefore', 'tokensAfter', 'waitMs']),
+        ...(by === undefined ? {} : { by })
+      }
+    }),
     toolCalls: numeric(turn.toolCalls) ?? 0, failedToolCalls: numeric(turn.failedToolCalls) ?? 0,
     builds: numeric(turn.builds) ?? 0, failedBuilds: numeric(turn.failedBuilds) ?? 0,
     ...(turn.usage === undefined ? {} : { usage: {
       cost: numeric(turn.usage.cost) ?? 0, calls: numeric(turn.usage.calls) ?? 0, unreported: numeric(turn.usage.unreported) ?? 0,
       ...(turn.usage.tokens === undefined ? {} : { tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...numbers(turn.usage.tokens, ['input', 'output', 'cacheRead', 'cacheWrite']) } })
-    } })
+    } }),
+    ...review(turn.review)
   }))
 }
 
@@ -122,8 +163,9 @@ export function sanitizeTranscript(entries: unknown[], options: CountOptions = {
     if (message.role !== 'toolResult') continue
     const call = calls.get(String(message.toolCallId))
     if (call === undefined) continue
-    const text = parts.filter((part) => part.type === 'text').map((part) => String(part.text)).join('')
-    const answer = result(call.tool, call.request, text, scored)
+    // the tool's own answer: a model builds report or the code review's notes can follow it as text parts of their own
+    const answer = parts.filter((part) => part.type === 'text').map((part) => result(call.tool, call.request, String(part.text), scored))
+      .find((value) => value !== null) ?? null
     kept.push({ type: 'message', timestamp, message: {
       role: 'toolResult', toolCallId: call.id, toolName: call.tool, isError: message.isError === true, timestamp: numeric(message.timestamp),
       content: [
