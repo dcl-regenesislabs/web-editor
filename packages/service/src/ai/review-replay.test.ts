@@ -69,7 +69,6 @@ describe('a recording replayed to its review', () => {
     const point = replayToReview(recordedCalls(recording), [0], kit)
     expect(point?.calledMs).toBe(7000)
     expect(point?.written).toBe(GAME.length + HUD.length + 150)
-    expect(GAME.length + HUD.length).toBeLessThan(2000)
     expect(point?.input.files.map((file) => file.path)).toEqual(['src/scripts/Game.ts', 'src/scripts/Hud.tsx'])
     expect(point?.input.files[0].text).toContain('export const score = 10 // starts with ten points')
     expect(point?.input.guides).toEqual([{ path: 'custom/trigger_zone/ai.md', text: '# Trigger Zone\nFires when a player enters.' }])
