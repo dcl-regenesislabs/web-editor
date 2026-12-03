@@ -44,7 +44,12 @@ export interface SceneCheckContext {
   thumbnailPath?: string | null
   /** the scene against its parcel limits; undefined when it could not be counted */
   budget?: SceneCheckBudget
+  /** the assistant's model builds, when a build answer runs the checks: started once it ordered any, building the
+   *  targets (names or ids) whose models have not landed yet. Undefined on the card. */
+  modelBuilds?: SceneCheckModelBuilds
 }
+
+export interface SceneCheckModelBuilds { started: boolean; building: string[] }
 
 export interface SceneFinding {
   id: string

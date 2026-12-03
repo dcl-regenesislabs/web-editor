@@ -38,6 +38,7 @@ import { sceneBoundsCheck } from './scene-check-bounds'
 import { sceneThumbnailCheck, THUMBNAIL_CHECK_ID } from './scene-check-thumbnail'
 import { BUDGET_CHECK_ID, sceneBudgetCheck } from './scene-check-budget'
 import { SCRIPT_USE_CHECK_ID, scriptRunsNowhere } from './scene-check-script-use'
+import { CARRY_SCENE_CHECKS } from './scene-check-carry'
 
 export const CHECK_IDS = {
   shadowing: 'config-shadowing',
@@ -387,5 +388,6 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   [BUDGET_CHECK_ID, sceneBudgetCheck],
   ...REQUEST_SCENE_CHECKS,
   [SCRIPT_USE_CHECK_ID, scriptRunsNowhere],
+  ...CARRY_SCENE_CHECKS,
   [THUMBNAIL_CHECK_ID, sceneThumbnailCheck]
 ]
