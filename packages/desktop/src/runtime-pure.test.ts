@@ -39,6 +39,7 @@ import {
   framingDistance,
   marginFor,
   pitchFor,
+  playerInArea,
   releaseCamera,
   yawOf,
   type Box,
@@ -570,6 +571,29 @@ describe('_runtime camera rig framing', () => {
     expect(cameraOnTop(claims)).toBe(1)
     releaseCamera(claims, 1)
     expect(cameraOnTop(claims)).toBeNull()
+  })
+  // A phone preview left the default camera on a player standing in the kitchen rig's
+  // area: the rig also decides from where the player stands, as the engine's capsule would.
+  it('knows a player stands in the area from the feet or the middle of the body', () => {
+    const level: Quat = { x: 0, y: 0, z: 0, w: 1 }
+    const kitchen = { position: { x: 16, y: 0, z: 16 }, rotation: level, scale: { x: 14, y: 4, z: 10 } }
+    expect(playerInArea(kitchen, false, { x: 16, y: 0, z: 13 })).toBe(true)
+    expect(playerInArea(kitchen, false, { x: 16, y: 0, z: 21.5 })).toBe(false)
+
+    const turned = { ...kitchen, rotation: { x: 0, y: Math.sin(Math.PI / 4), z: 0, w: Math.cos(Math.PI / 4) } }
+    expect(playerInArea(turned, false, { x: 16, y: 0, z: 22 })).toBe(true)
+    expect(playerInArea(turned, false, { x: 22, y: 0, z: 16 })).toBe(false)
+
+    const floor = { position: { x: 0, y: 0, z: 0 }, rotation: level, scale: { x: 4, y: 0.4, z: 4 } }
+    expect(playerInArea(floor, false, { x: 1, y: 0, z: 1 })).toBe(true)
+    const ledge = { position: { x: 0, y: 10, z: 0 }, rotation: level, scale: { x: 4, y: 1, z: 4 } }
+    expect(playerInArea(ledge, false, { x: 0, y: 9.2, z: 0 })).toBe(true)
+    expect(playerInArea(ledge, false, { x: 0, y: 7, z: 0 })).toBe(false)
+
+    const ball = { position: { x: 0, y: 0, z: 0 }, rotation: level, scale: { x: 6, y: 6, z: 6 } }
+    expect(playerInArea(ball, true, { x: 2.9, y: 0, z: 0 })).toBe(true)
+    expect(playerInArea(ball, true, { x: 2.9, y: 0, z: 2.9 })).toBe(false)
+    expect(playerInArea({ ...ball, scale: { x: 0, y: 6, z: 6 } }, true, { x: 0, y: 0, z: 0 })).toBe(false)
   })
 })
 
