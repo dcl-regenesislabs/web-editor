@@ -251,8 +251,10 @@ phones leave on view. `pick-sources-too-close` (`scene-check-picks.ts`) names tw
 pick-up sources of different kinds less than 1.6 m apart on one floor, with one
 spot in reach of both.
 `raised-edge-open` and `hazard-reaches-target` (`scene-check-falls.ts`) read box
-colliders and trigger areas: a floor 2 m or more up with an open edge near the
-scene's edge or inside a shove's throw (1.85 m at knockback 6, 7.3 m at 14), and
+colliders and trigger areas: a floor 2 m or more up with an open edge that a
+player jogging off (8 m/s) would come down beyond the scene's edge from, unless a
+wall or lower floor on the way stops them (11.3 m out from 10 m up), or inside a
+shove's throw (1.85 m at knockback 6, 7.3 m at 14), and
 a hurting or shoving area whose reach, swept by a spinning or sliding parent,
 covers a collectible, the finish, a spawn or the way to the next floor.
 `scene-title-unset` warns on the card while scene.json still says "My Scene";
