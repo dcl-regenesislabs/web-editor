@@ -76,7 +76,8 @@ export interface CarryEvent {
   was?: string
 }
 
-export interface CarryResult { state: CarryState; accepted: boolean; message: string; events: CarryEvent[] }
+/** A message may say "{item}" for `kind`; a client words the two apart for its player (carry's setWords). */
+export interface CarryResult { state: CarryState; accepted: boolean; message: string; kind?: string; events: CarryEvent[] }
 
 export const THROW_MS = 700
 export const MAX_THROW_M = 8
@@ -132,8 +133,8 @@ export function stationActivity(state: CarryState, rules: CarryRules, station: s
   }
 }
 
-function deny(state: CarryState, message = ''): CarryResult {
-  return { state, accepted: false, message, events: [] }
+function deny(state: CarryState, message = '', kind?: string): CarryResult {
+  return { state, accepted: false, message, kind, events: [] }
 }
 
 function ok(state: CarryState, events: CarryEvent[]): CarryResult {
@@ -194,7 +195,7 @@ export function applyCarry(state: CarryState, action: CarryAction, player: strin
         { type: 'combine', item: row.item, kind: out, was: onIt.kind, player, station: action.station }
       ])
     }
-    if (rule.accepts.length > 0 && !rule.accepts.includes(kindKey(held.kind))) return deny(state, `${held.kind} does not go here`)
+    if (rule.accepts.length > 0 && !rule.accepts.includes(kindKey(held.kind))) return deny(state, '{item} does not go here', held.kind)
     items[held.item] = { kind: held.kind, at: 'station', station: action.station }
     stations[action.station] = { item: held.item, work: 0, since: timedStart(rule, held.kind, now) }
     return ok({ ...state, items, stations }, [{ type: 'put', item: held.item, kind: held.kind, player, station: action.station }])
@@ -209,7 +210,7 @@ export function applyCarry(state: CarryState, action: CarryAction, player: strin
   if (rule.mode !== 'hold') return deny(state)
   if (action.on) {
     if (row.item === undefined || onIt === undefined) return deny(state, 'Put something here first')
-    if (recipeFor(rule, onIt.kind) === null) return deny(state, `Nothing to do with ${onIt.kind} here`)
+    if (recipeFor(rule, onIt.kind) === null) return deny(state, 'Nothing to do with {item} here', onIt.kind)
     if (row.by === player) return deny(state)
     if (row.by !== undefined) return deny(state, 'Someone is already working here')
     stations[action.station] = { ...row, by: player, since: now }
@@ -220,7 +221,7 @@ export function applyCarry(state: CarryState, action: CarryAction, player: strin
   return ok({ ...state, items, stations }, [])
 }
 
-export type StationOffer = { type: 'put' } | { type: 'take'; kind: string } | { type: 'refuse'; message: string } | null
+export type StationOffer = { type: 'put' } | { type: 'take'; kind: string } | { type: 'refuse'; message: string; kind?: string } | null
 
 /** What the primary button does for `player` at a station: the put the server would accept, why it would refuse it, or the take. */
 export function stationOffer(state: CarryState, rules: CarryRules, station: string, player: string, now: number): StationOffer {
@@ -231,7 +232,7 @@ export function stationOffer(state: CarryState, rules: CarryRules, station: stri
   }
   const put = applyCarry(state, { type: 'put', station }, player, rules, now)
   if (put.accepted) return { type: 'put' }
-  return put.message === '' ? null : { type: 'refuse', message: put.message }
+  return put.message === '' ? null : { type: 'refuse', message: put.message, kind: put.kind }
 }
 
 /**
