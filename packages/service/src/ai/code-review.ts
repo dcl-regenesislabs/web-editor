@@ -11,7 +11,7 @@ import type { ModelWriter, WriterUsage } from './model-builds.ts'
 export const DEADLINE_MS = 142_000
 /** How long the end of a turn may wait for a review still running. */
 export const END_WAIT_MS = 20_000
-/** Game source a turn must have written before its first clean build starts a review. */
+/** Game source a turn must have written before its first clean build with the game stopped starts a review. */
 export const REVIEW_FLOOR_CHARS = 2_000
 
 const MIRROR_CHARS = 2_000_000

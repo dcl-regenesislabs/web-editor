@@ -1,7 +1,8 @@
-// The code review of one conversation, turn by turn. A turn's first clean build after enough written game source
-// starts it beside the turn: it reads through read-only page calls what the service's copy of the game lacks, takes a
-// writer's place for its one model request, and keeps what it found. In mode on, the findings reach the assistant in
-// the next tool result and through apply_review; nothing waits for the review except a bounded wait at the turn's end.
+// The code review of one conversation, turn by turn. A turn's first clean build with the game stopped after enough
+// written game source starts it beside the turn: it reads through read-only page calls what the service's copy of the
+// game lacks, takes a writer's place for its one model request, and keeps what it found. In mode on, the findings reach
+// the assistant in the next tool result and through apply_review; nothing waits for the review except a bounded wait at
+// the turn's end.
 import { posix } from 'node:path'
 import { Type } from '@earendil-works/pi-ai'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
