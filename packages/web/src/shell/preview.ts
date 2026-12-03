@@ -259,6 +259,8 @@ export function createPreviews(options: {
       flush() {
         if (timer !== null) clearTimeout(timer)
         timer = null
+        // with nothing changed since a failed build, drain would only repeat the failure
+        if (!lastOk && running === null && dirty.size === 0) initial = true
         return drain()
       },
       async published() {
