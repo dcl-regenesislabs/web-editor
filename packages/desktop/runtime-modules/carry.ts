@@ -292,9 +292,7 @@ export function setCombine(station: string, a: string, b: string, output: string
 }
 
 export function setWords(words: (text: string) => string): void {
-  const h = hub()
-  h.words = words
-  h.wordsFailed = false
+  hub().words = words
 }
 
 function start(h: CarryHub): void {
