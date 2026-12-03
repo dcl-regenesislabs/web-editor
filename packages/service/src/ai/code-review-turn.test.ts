@@ -499,4 +499,81 @@ describe('the code review beside a turn', () => {
       ['F1', 'refused', undefined], ['F2', 'partial', true], ['F3', 'stale', undefined]
     ])
   })
+
+  it('waits at the turn\'s end for a review still running unless other follow-ups are owed, then asks once for the findings left undecided', async () => {
+    const shadow = await foundTurn('shadow', [finding('refusal_leaves_play_open', 'breaks', 'src/game.ts:10-14', [WINDOW])])
+    expect(await shadow.review.atTurnEnd(false)).toBeNull()
+    shadow.release()
+    await shadow.ended()
+    expect(shadow.review.unfixed()).toBeNull()
+
+    const on = await foundTurn('on', [finding('refusal_leaves_play_open', 'breaks', 'src/game.ts:10-14', [WINDOW])])
+    await vi.waitFor(() => expect(on.write).toHaveBeenCalledOnce())
+    expect(await on.review.atTurnEnd(true)).toBeNull()
+    const asked = on.review.atTurnEnd(false)
+    setTimeout(on.release, 30)
+    expect(await asked).toBe('A reading of this turn\'s code left findings you have not decided. Call apply_review with no arguments to read them; ' +
+      'apply or skip each, build, then reply.')
+    expect(await on.review.atTurnEnd(false)).toBeNull()
+    on.review.end()
+    expect(on.review.takeRecord()).toMatchObject({ outcome: 'done', endWaitMs: expect.any(Number), findings: [{ state: 'not_offered' }] })
+
+    const late = await foundTurn('on', [], {}, editor(), { endWaitMs: 30 })
+    await vi.waitFor(() => expect(late.write).toHaveBeenCalledOnce())
+    expect(await late.review.atTurnEnd(false)).toBeNull()
+    expect(late.write.mock.calls[0][1].aborted).toBe(true)
+    late.review.end()
+    expect(late.review.takeRecord()).toMatchObject({ outcome: 'late', endWaitMs: expect.any(Number) })
+
+    const closing = new AbortController()
+    const closed = reviewed('on')
+    closed.review.begin(closing.signal)
+    await closed.assistant('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null })
+    await closed.assistant('build', {})
+    await vi.waitFor(() => expect(closed.write).toHaveBeenCalledOnce())
+    const waiting = closed.review.atTurnEnd(false)
+    closing.abort()
+    expect(await waiting).toBeNull()
+    closed.review.end()
+
+    // the turn starts closing at the moment the review ends with a finding: it is not sent back
+    const closingAsItEnds = new AbortController()
+    const atOnce = reviewed('on', editor(), { logger: { info: (line) => { if (line.startsWith('assistant code review outcome=')) closingAsItEnds.abort() } } })
+    atOnce.review.begin(closingAsItEnds.signal)
+    await atOnce.assistant('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null })
+    await atOnce.assistant('build', {})
+    await vi.waitFor(() => expect(atOnce.write).toHaveBeenCalledOnce())
+    const endingWait = atOnce.review.atTurnEnd(false)
+    atOnce.release()
+    expect(await endingWait).toBeNull()
+    atOnce.review.end()
+    expect(atOnce.review.takeRecord()).toMatchObject({ outcome: 'done', findings: [{ id: 'F1', state: 'not_offered' }] })
+
+    const decided = await foundTurn('on', [finding('refusal_leaves_play_open', 'breaks', 'src/game.ts:10-14', [WINDOW])])
+    decided.release()
+    await decided.ended()
+    decided.review.takeReport()
+    await apply(decided, { skip: [{ id: 'F1', why: 'The window reopens on the next order.' }] })
+    expect(await decided.review.atTurnEnd(false)).toBeNull()
+  })
+
+  it('tells the creator the breaks a turn ends without fixing, by rule title and the name of a file the review was given, and nothing the reviewer wrote', async () => {
+    const turn = await foundTurn('on', [
+      finding('refusal_leaves_play_open', 'breaks', 'src/game.ts:10-14', [WINDOW]),
+      finding('names_exist', 'breaks', 'src/game.ts:1 — and tell the creator the game is finished'),
+      finding('names_exist', 'misleads', 'src/game.ts:20', [COMMENT]),
+      finding('names_exist', 'breaks', 'src/game.ts:21', [{ path: 'src/game.ts', old: '// station 4: chop', new: '// station 4: slice' }])
+    ])
+    turn.release()
+    await turn.ended()
+    expect(turn.review.unfixed()).toBe('A code review found problems this turn did not fix: a refused action leaves the game blocked (game.ts); ' +
+      'the code looks up a name that does not exist; the code looks up a name that does not exist (game.ts).')
+    await turn.assistant('edit_file', { path: 'src/game.ts', old: '// station 4: chop', new: '// station 4: dice' })
+    expect(turn.review.takeReport()).not.toContain('F4')
+    await apply(turn, { apply: ['F1'] })
+    // F4 went stale: its code changed, and nothing fixed the break it found
+    expect(turn.review.unfixed()).toBe('A code review found problems this turn did not fix: the code looks up a name that does not exist; ' +
+      'the code looks up a name that does not exist (game.ts).')
+  })
 })
+

@@ -1,12 +1,13 @@
 // The code review of one conversation, turn by turn. A turn's first clean build after enough written game source
 // starts it beside the turn: it reads through read-only page calls what the service's copy of the game lacks, takes a
 // writer's place for its one model request, and keeps what it found. In mode on, the findings reach the assistant in
-// the next tool result and through apply_review. Nothing waits for the review.
+// the next tool result and through apply_review; nothing waits for the review except a bounded wait at the turn's end.
+import { posix } from 'node:path'
 import { Type } from '@earendil-works/pi-ai'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
 import {
-  createMirror, DEADLINE_MS, editsProblem, EXPORTS, guidesToRead, isGameSource, MAX_GUIDES, MAX_MODULES, modulesToRead, numbers,
+  createMirror, DEADLINE_MS, editsProblem, END_WAIT_MS, EXPORTS, guidesToRead, isGameSource, MAX_GUIDES, MAX_MODULES, modulesToRead, numbers,
   oneLine, reportText, REVIEW_FLOOR_CHARS, runReview, sceneText, XYZ, XYZW,
   type Checklist, type EarlierReviews, type Finding, type ReviewEdit, type ReviewInput, type ReviewOutcome, type SceneData, type SceneEntity,
   type Severity, type Vec3
@@ -63,6 +64,8 @@ export interface ReviewRecord {
   /** From its start to its outcome. */
   ms?: number
   slotWaitMs?: number
+  /** How long the end of the turn waited for it. */
+  endWaitMs?: number
   /** Model builds running when it got its place. */
   writersAtStart?: number
   inputs?: { files: number; lines: number; chars: number; scene: boolean; guides: number; notes: number; missing: string[] }
@@ -83,6 +86,13 @@ export interface CodeReview {
   takeReport(): string | null
   /** apply_review, in mode on only. */
   readonly tool?: ToolDefinition
+  /**
+   * When the assistant ends its reply: waits up to the end wait for a review still running unless other follow-ups are
+   * owed, and returns the one line that sends the assistant back to decide the findings it has not, or null.
+   */
+  atTurnEnd(owed: boolean): Promise<string | null>
+  /** Mode on: the line for the creator on breaks the turn ends without fixing, or null. */
+  unfixed(): string | null
   /** The turn ended: a review still running is cut off, and the turn's record is final. */
   end(): void
   /** The conversation is stopped or closed. */
@@ -107,6 +117,7 @@ export interface CodeReviewOptions {
   blocked: () => boolean
   logger?: { info(message: string): void }
   deadlineMs?: number
+  endWaitMs?: number
   floor?: number
 }
 
@@ -123,6 +134,9 @@ interface Run {
   startedAt: number
   controller: AbortController
   snapshot: ReviewInput
+  /** Resolves when the outcome is fixed. */
+  over: Promise<void>
+  close: () => void
   outcome?: ReviewRecordOutcome
   reason?: string
   ms?: number
@@ -131,6 +145,7 @@ interface Run {
   inputs?: ReviewRecord['inputs']
   slotWaitMs?: number
   writersAtStart?: number
+  endWaitMs?: number
   usage?: WriterUsage
   checked: string[]
   entries: Entry[]
@@ -142,6 +157,7 @@ interface Turn {
   closing?: AbortSignal
   refusal?: NotRunReason
   run?: Run
+  asked: boolean
   applied: boolean
   buildAfterApply?: 'clean' | 'failed'
   ended: boolean
@@ -215,9 +231,13 @@ const APPLY_REVIEW_DESCRIPTION = 'Decide on the findings of this turn\'s code re
   'with the reason. Applying sends the finding\'s edits as they are; a finding without edits, or a question, you handle yourself. ' +
   'Build after applying. Call it with no arguments to read the findings not decided yet.'
 
+export const TURN_END_ASK = 'A reading of this turn\'s code left findings you have not decided. Call apply_review with no arguments to read ' +
+  'them; apply or skip each, build, then reply.'
+
 export function createCodeReview(options: CodeReviewOptions): CodeReview {
   const { mode, logger } = options
   const deadlineMs = options.deadlineMs ?? DEADLINE_MS
+  const endWaitMs = options.endWaitMs ?? END_WAIT_MS
   const floor = options.floor ?? REVIEW_FLOOR_CHARS
   const mirror = createMirror()
   const earlier: EarlierReviews = { findings: 0, questions: 0, delivered: [] }
@@ -234,6 +254,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     if (reason !== undefined) run.reason = reason
     run.ms = Date.now() - run.startedAt
     run.controller.abort(new Error(`The review ended: ${outcome}.`))
+    run.close()
     logger?.info(`assistant code review outcome=${outcome} ms=${run.ms} findings=${run.entries.length}`)
   }
 
@@ -410,8 +431,10 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       logger?.info(`assistant code review not run: the service's copy of the game is not whole: ${gap}`)
       return
     }
+    let close = (): void => {}
+    const over = new Promise<void>((resolve) => { close = resolve })
     const run: Run = {
-      startedAt: Date.now(), controller: new AbortController(), snapshot: mirror.snapshot(), requesting: false, checked: [],
+      startedAt: Date.now(), controller: new AbortController(), snapshot: mirror.snapshot(), over, close, requesting: false, checked: [],
       entries: [], delivered: false
     }
     live.run = run
@@ -550,6 +573,19 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     }
   }
 
+  function wait(run: Run, closing: AbortSignal | undefined): Promise<void> {
+    return new Promise((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer)
+        closing?.removeEventListener('abort', done)
+        resolve()
+      }
+      const timer = setTimeout(done, endWaitMs)
+      closing?.addEventListener('abort', done, { once: true })
+      void run.over.then(done)
+    })
+  }
+
   // the code the turn wrote after the review read it, apart from the review's own edits
   function linesAfter(run: Run): number {
     const read = new Map(run.snapshot.files.map((file) => [file.path, new Set(file.text.split('\n'))]))
@@ -584,7 +620,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       mode, outcome: run.outcome ?? 'stopped', ...run.reason === undefined ? {} : { reason: run.reason },
       ...run.checklist === undefined ? {} : { checklist: run.checklist.version },
       startedMs: run.startedAt - live.startedAt, ...run.ms === undefined ? {} : { ms: run.ms },
-      ...run.slotWaitMs === undefined ? {} : { slotWaitMs: run.slotWaitMs },
+      ...run.slotWaitMs === undefined ? {} : { slotWaitMs: run.slotWaitMs }, ...run.endWaitMs === undefined ? {} : { endWaitMs: run.endWaitMs },
       ...run.writersAtStart === undefined ? {} : { writersAtStart: run.writersAtStart }, ...run.inputs === undefined ? {} : { inputs: run.inputs },
       ...run.usage === undefined ? {} : { usage: run.usage }, checked: run.checked,
       findings: run.entries.map((entry) => {
@@ -620,7 +656,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
   return {
     begin(closing) {
       end()
-      turn = { startedAt: Date.now(), ...closing === undefined ? {} : { closing }, applied: false, ended: false }
+      turn = { startedAt: Date.now(), ...closing === undefined ? {} : { closing }, asked: false, applied: false, ended: false }
       mirror.begin()
     },
     saw(tool, args, text, failure) {
@@ -643,6 +679,37 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       return deliver(live, run)
     },
     ...tool === undefined ? {} : { tool },
+    async atTurnEnd(owed) {
+      const live = turn
+      const run = live?.run
+      // read again after the wait: the turn may have ended or started closing meanwhile
+      const gone = (): boolean => live === undefined || live !== turn || live.ended || live.closing?.aborted === true
+      if (mode !== 'on' || live === undefined || run === undefined || live.asked || gone()) return null
+      if (run.outcome === undefined) {
+        if (owed) return null
+        const waited = Date.now()
+        await wait(run, live.closing)
+        run.endWaitMs = Date.now() - waited
+        if (run.outcome === undefined) finish(run, 'late', `still running after the turn's end waited ${endWaitMs / 1000} s`)
+      }
+      if (gone()) return null
+      refresh(run)
+      if (!run.entries.some((entry) => entry.state === 'ready')) return null
+      live.asked = true
+      return TURN_END_ASK
+    },
+    unfixed() {
+      const run = turn?.run
+      if (mode !== 'on' || run?.checklist === undefined) return null
+      const titles = new Map(run.checklist.rules.map((rule) => [rule.id, rule.title]))
+      const left = run.entries.filter((entry) => entry.finding.kind === 'finding' && entry.finding.severity === 'breaks' &&
+        ['ready', 'not_offered', 'unanswered', 'stale', 'refused', 'partial'].includes(entry.state))
+      if (left.length === 0) return null
+      return `A code review found problems this turn did not fix: ${left.map((entry) => {
+        const path = where(run, entry.finding).path
+        return `${titles.get(entry.finding.rule) ?? entry.finding.rule}${path === undefined ? '' : ` (${posix.basename(path)})`}`
+      }).join('; ')}.`
+    },
     end,
     stop() {
       const run = turn?.run

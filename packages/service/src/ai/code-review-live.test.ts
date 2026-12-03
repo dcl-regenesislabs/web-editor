@@ -199,3 +199,40 @@ it('hands the review to a live turn\'s assistant with the next tool result, and 
     findings: [{ id: 'F1', state: 'applied', kept: true, deliveredMs: expect.any(Number), decidedMs: expect.any(Number) }]
   })
 })
+
+it('waits at the end of a live turn for the review, sends the assistant back once to decide its findings, and sends the edit it applies before the build it asks for beside it', async () => {
+  const { turn, told, calls, reply, store } = await reviewedTurn('on', () => [
+    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    asks('build', {}),
+    fauxAssistantMessage('The kitchen is built.'),
+    asks('apply_review', {}),
+    fauxAssistantMessage([fauxToolCall('apply_review', { apply: ['F1'] }), fauxToolCall('build', {})], { stopReason: 'toolUse' }),
+    fauxAssistantMessage('The review fixed a dish nobody ordered shutting the serving window.')
+  ])
+  expect(told).toContain('A reading of this turn\'s code left findings you have not decided. Call apply_review with no arguments to read them; ' +
+    'apply or skip each, build, then reply.')
+  expect(told.find((text) => text.startsWith('[Code review]'))).toContain('F1 breaks — a refused action leaves the game blocked — src/game.ts:5-8')
+  expect(told.filter((text) => text.includes('[Code review]'))).toHaveLength(1)
+  expect(calls.filter((call) => call.label !== 'Reviewing the code').map((call) => [call.tool, call.label])).toEqual([
+    ['write_file', undefined], ['build', undefined], ['edit_file', 'Review fix: a refused action leaves the game blocked'], ['build', undefined]
+  ])
+  expect(new TextDecoder().decode(store.get('src/game.ts'))).toContain('  if (!orders.includes(dish)) {\n    return\n  }')
+  expect(turn.steps.filter((step) => step.by === 'apply').map((step) => [step.tool, step.ok])).toEqual([['edit_file', true]])
+  expect(turn.review).toMatchObject({
+    mode: 'on', outcome: 'done', buildAfterApply: 'clean', linesAfterReview: 0,
+    findings: [{ id: 'F1', state: 'applied', kept: true, deliveredMs: expect.any(Number), decidedMs: expect.any(Number) }]
+  })
+  expect(reply).not.toContain('did not fix')
+})
+
+it('tells the creator in the reply which break a live turn ends without deciding', async () => {
+  const { turn, reply } = await reviewedTurn('on', () => [
+    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    asks('build', {}),
+    fauxAssistantMessage('The kitchen is built.'),
+    fauxAssistantMessage('Still built.')
+  ])
+  expect(reply).toBe('The kitchen is built.\n\nStill built.\n\nA code review found problems this turn did not fix: a refused action leaves the game blocked (game.ts).')
+  expect(turn.review).toMatchObject({ outcome: 'done', findings: [{ id: 'F1', state: 'not_offered' }] })
+})
+

@@ -189,8 +189,8 @@ const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_che
 // reports the assistant may answer with more builds, before the turn ends anyway
 const MAX_BUILD_ROUNDS = 4
 
-/** The code review beside each turn; the deadline is for tests. */
-export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number }
+/** The code review beside each turn; the deadline and the end wait are for tests. */
+export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number; endWaitMs?: number }
 
 // one model for every turn, and no choice to make in the composer (contract/assistant.ts)
 export { ASSISTANT_MODEL }
@@ -391,7 +391,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         // its own scope: the account it draws is not the one the turn's requests stay on
         write: (turns, signal) => claude && accounts !== undefined ? accounts.scope(() => reviewer(turns, signal)) : reviewer(turns, signal),
         blocked: () => claude && accounts?.blockedUntil() != null,
-        deadlineMs: codeReviewSettings.deadlineMs
+        deadlineMs: codeReviewSettings.deadlineMs, endWaitMs: codeReviewSettings.endWaitMs
       })
       if (codeReview.tool !== undefined) tools.push(codeReview.tool)
       let turn: TurnClose | undefined
@@ -504,6 +504,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               return why === undefined ? name : `${name} (${why})`
             })
             if (missing.length > 0) emit({ text: `\n\nNot done this turn: ${missing.join('; ')}.` })
+            const unfixed = codeReview.unfixed()
+            if (unfixed !== null) emit({ text: `\n\n${unfixed}` })
           }
           const run = async () => {
             acceptingBuilds = true
@@ -537,6 +539,11 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 if (missing.length > 0 && !sentBack) {
                   sentBack = true
                   followUps.push(validationPrompt(missing))
+                  close?.sentBack()
+                }
+                const ask = await codeReview.atTurnEnd(followUps.length > 0)
+                if (ask !== null) {
+                  followUps.push(ask)
                   close?.sentBack()
                 }
                 if (followUps.length === 0) {
