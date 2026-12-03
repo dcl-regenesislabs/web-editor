@@ -190,8 +190,8 @@ components; see the [service README](../packages/service/README.md).
   diagnostics plus scene/client/server errors. This does not simulate a full playthrough.
   It also runs the scene checks on what it built and answers them as `run.check`: blockers and
   warnings, or `notRun` with the reason. The service adds the model builds still in flight, so the
-  warnings about stations and stand-ins wait for those models, and the files written since the last
-  clean build: a script among them that runs on no entity is a blocker, where the card only warns.
+  warnings about stations and stand-ins wait for those models, and the files written in the turn or
+  since the last clean build: a script among them that runs on no entity is a blocker, where the card only warns.
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
   Finished reports include labelled studio previews as images, delivered through the next
   browser-tool response or a follow-up after the assistant stops. They share that response's

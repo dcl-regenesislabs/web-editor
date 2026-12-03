@@ -83,6 +83,16 @@ it('leaves the verdict of the build before standing when the playing scene kept 
   expect(review.missing()).toEqual([BUILD])
 })
 
+it('names the files this turn wrote after a clean build too, and an earlier turn\'s only while unbuilt', () => {
+  const { review, saw } = watched()
+  saw('write_file', { path: 'src/scripts/Door.ts', content: 'export {}' }, { ok: true })
+  saw('build', {}, BUILT)
+  // the script could still lose its entity before the turn's last build
+  expect(review.written()).toEqual(['src/scripts/Door.ts'])
+  review.begin()
+  expect(review.written()).toEqual([])
+})
+
 it('names the files written since the last clean build, whichever turn wrote them, until a build is clean', () => {
   const { review, saw } = watched()
   saw('write_file', { path: 'src/scripts/Game.ts', content: 'export {}' }, { ok: true })

@@ -1,8 +1,8 @@
 // A script nothing runs. A file under src/scripts that the Script component can run (it exports start(), or a
 // class built with (src, entity)) does nothing until an entity's Script component points at it. A game whose
 // controller entity was lost compiles, runs and passes every other check, and never starts.
-// Only a build is blocked, and only by a script the assistant wrote since its last clean build: a script the creator
-// removed from its entity in the inspector keeps its file, and neither their Play nor a later turn should wait on it.
+// Only a build is blocked, and only by a script the assistant wrote this turn or since its last clean build: a script the
+// creator removed from its entity in the inspector keeps its file, and neither their Play nor a later turn should wait on it.
 import { baseName } from '../../script/project-files'
 import { allScriptRows } from './scene-check-model'
 import type { SceneCheck, SceneFinding } from './scene-checks'

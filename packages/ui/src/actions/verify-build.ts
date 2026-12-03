@@ -51,7 +51,7 @@ export interface BuildRun {
 type ServiceContext = Pick<SceneCheckContext, 'modelBuilds' | 'written'>
 
 // What the assistant service adds to a build call: its model builds, so the checks wait for stand-ins still being
-// replaced, and the files it wrote since its last clean build, so a script among them that runs nowhere blocks.
+// replaced, and the files it wrote this turn or since its last clean build, so a script among them that runs nowhere blocks.
 function serviceContext(args: Record<string, unknown>): ServiceContext {
   const strings = (values: unknown[]): string[] => values.filter((value): value is string => typeof value === 'string')
   const { modelBuilds, written } = args

@@ -561,7 +561,7 @@ it('tells each build which stand-ins their model builds are still replacing, so 
   expect(builds).toEqual([{ started: false, building: [] }, { started: true, building: ['Stove'] }])
 })
 
-it('tells each build the files written since the last clean one, so its scene check holds a script among them to running', async () => {
+it('tells each build the files its turn wrote, so its scene check holds a script among them to running', async () => {
   const written: unknown[] = []
   const blocked = { ok: true, run: { errors: [], serverErrors: [], check: { blockers: [{ title: 'Game.ts runs on no entity', detail: 'Attach it.' }], warnings: [] } } }
   await gameTurn([...asks([['write_file', { path: 'src/scripts/Game.ts', content: 'export {}', revision: null }], ['build', {}], ['build', {}], ['build', {}]]),
@@ -570,7 +570,7 @@ it('tells each build the files written since the last clean one, so its scene ch
     written.push(args.written)
     return JSON.stringify(written.length === 1 ? blocked : { ok: true, run: { errors: [], serverErrors: [] } })
   })
-  expect(written).toEqual([['src/scripts/Game.ts'], ['src/scripts/Game.ts'], []])
+  expect(written).toEqual([['src/scripts/Game.ts'], ['src/scripts/Game.ts'], ['src/scripts/Game.ts']])
 })
 
 it('asks a validated game for one more build when a model lands after its last one, with the writers\' report, and for nothing it already has', async () => {
