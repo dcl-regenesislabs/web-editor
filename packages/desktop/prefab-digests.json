@@ -13,7 +13,7 @@
   },
   "camera-rig": {
     "version": "1.0.2",
-    "digest": "44e14b5a628d33a1f15b528e41fd0841c47c044382bbf1fc415e0f3432f3696e"
+    "digest": "a48b387c44744cbf703251df8674bc1a223098cddb93c414e4ec40e978adedf1"
   },
   "classic-bench": {
     "version": "1.2.0",
@@ -73,7 +73,7 @@
   },
   "run-progress": {
     "version": "1.4.2",
-    "digest": "698f19e6b1bf790f793326417a0d507998bc4b2b09fff92e3b39997e1005ad68"
+    "digest": "5fb23f0dec4a26b2c5a394557741135a26072d0d59e653d5a6526f71ffea79db"
   },
   "rustic-bench": {
     "version": "1.2.0",
@@ -145,6 +145,6 @@
   },
   "work-station": {
     "version": "1.0.3",
-    "digest": "75153665ea0868d38f83198568bbe7b8673d1f8902eaf6e6cce165f518fb668e"
+    "digest": "8f149cc4c73fc070caabfadf171b26ba34b76aa56da5a1e7cd501095ce515428"
   }
 }

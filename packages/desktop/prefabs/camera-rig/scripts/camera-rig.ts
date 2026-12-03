@@ -154,8 +154,8 @@ export class CameraRig {
     Transform.createOrReplace(camera, { position: pose.position, rotation: pose.rotation })
   }
 
-  // The trigger events alone left the default camera on a phone whose player
-  // stood inside the area, so the player's own position counts too.
+  // Where the player stands also counts, so the view does not depend on the
+  // area's trigger events arriving.
   private checkStanding(): void {
     const rig = entityWorld(this.entity)
     const feet = localPlayerPosition()

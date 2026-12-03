@@ -29,7 +29,7 @@
     },
     {
       "version": "1.0.3",
-      "notes": "A rejected delivery goes back to the player who brought it, with the reason, instead of staying on the station and blocking it."
+      "notes": "The assistant's guide teaches a delivery station that accepts only the game's dishes, so anything else stays in the cook's hand with the reason, and a serving script that hands a dish no live order wants back to the cook instead of leaving it on the station, where it blocks every later delivery."
     }
   ],
   "origin": {

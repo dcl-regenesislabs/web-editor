@@ -6,5 +6,7 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src/prefabs/**/*.test.ts"]
+  // A test that imports game.ts reaches spawner.ts, whose @dcl/asset-packs only
+  // the runtime's own declaration provides in this repo.
+  "include": ["src/prefabs/**/*.test.ts", "runtime-modules/asset-packs.d.ts"]
 }
