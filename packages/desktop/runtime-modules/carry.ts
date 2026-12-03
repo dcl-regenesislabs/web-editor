@@ -79,6 +79,7 @@ import {
   recipeFor,
   setStationKind,
   stationActivity as activityOf,
+  stationOffer,
   stationProgress as progressOf,
   tickCarry,
   useHeld,
@@ -619,17 +620,23 @@ function candidates(h: CarryHub): PromptCandidate[] {
     const row = view.stations[station.id]
     const onIt = row?.item === undefined ? undefined : view.items[row.item]
     const actions: PromptAction[] = []
-    if (mine !== null) {
-      const fits = onIt === undefined
-        ? rule.accepts.length === 0 || rule.accepts.includes(key(mine.kind))
-        : rule.combines[comboKey(onIt.kind, mine.kind)] !== undefined
-      if (fits) actions.push({ verb: verbWith(station.putVerb, mine.kind), button: 'primary', run: (pressed) => { if (pressed) act(h, { type: 'put', station: station.id }) } })
-    } else if (onIt !== undefined) {
-      actions.push({ verb: verbWith(station.takeVerb, onIt.kind), button: 'primary', run: (pressed) => { if (pressed) act(h, { type: 'take', station: station.id }) } })
+    const offer = stationOffer(view, h.rules, station.id, me, now)
+    if (offer?.type === 'put' && mine !== null) {
+      actions.push({ verb: verbWith(station.putVerb, mine.kind), button: 'primary', run: (pressed) => { if (pressed) act(h, { type: 'put', station: station.id }) } })
+    } else if (offer?.type === 'take') {
+      actions.push({ verb: verbWith(station.takeVerb, offer.kind), button: 'primary', run: (pressed) => { if (pressed) act(h, { type: 'take', station: station.id }) } })
     }
     if (rule.mode === 'hold' && onIt !== undefined && recipeFor(rule, onIt.kind) !== null && (row?.by === undefined || row.by === me)) {
       actions.push({ verb: verbWith(station.workVerb, onIt.kind), button: 'secondary', hold: true,
         run: (pressed) => act(h, { type: 'work', station: station.id, on: pressed }) })
+    }
+    // A refused put still claims the button: left to the held item's Drop, it lands on the floor with no word.
+    if (offer?.type === 'refuse' && mine !== null) {
+      const message = offer.message
+      actions.push({ verb: '', button: 'primary', run: (pressed) => { if (pressed) sayNotice(message) } })
+      if (!actions.some((action) => action.button === 'secondary')) {
+        actions.push(...heldActions(h, mine.kind).filter((action) => action.button === 'secondary'))
+      }
     }
     out.push({ key: `station:${station.id}`, position: worldPosition(station.entity), range: station.range,
       height: station.itemHeight + 0.7, actions })

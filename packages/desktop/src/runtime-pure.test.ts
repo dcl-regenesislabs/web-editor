@@ -62,6 +62,7 @@ import {
   readCarry,
   setStationKind,
   stationActivity,
+  stationOffer,
   stationProgress,
   tickCarry,
   useHeld,
@@ -649,6 +650,18 @@ describe('_runtime carry rules', () => {
     const other = apply(onBoard, { type: 'pick', item: 'tomato crate' }, 'b').state
     expect(apply(other, { type: 'put', station: 'board' }, 'b')).toMatchObject({ accepted: false, message: 'Something is already here' })
     expect(heldItem(apply(onBoard, { type: 'take', station: 'board' }, 'b').state, 'b')?.kind).toBe('Tomato')
+  })
+
+  // Offering nothing lets E fall through to the held item's Drop.
+  it('offers a held item the reason a station refuses it, not nothing', () => {
+    const tomato = apply(freshCarry(), { type: 'pick', item: 'tomato crate' }).state
+    expect(stationOffer(tomato, rules, 'stove', 'a', 0)).toEqual({ type: 'refuse', message: 'Tomato does not go here' })
+    expect(stationOffer(tomato, rules, 'board', 'a', 0)).toEqual({ type: 'put' })
+    const onBoard = apply(tomato, { type: 'put', station: 'board' }).state
+    expect(stationOffer(onBoard, rules, 'board', 'a', 0)).toEqual({ type: 'take', kind: 'Tomato' })
+    expect(stationOffer(onBoard, rules, 'stove', 'a', 0)).toBeNull()
+    const both = apply(onBoard, { type: 'pick', item: 'tomato crate' }).state
+    expect(stationOffer(both, rules, 'board', 'a', 0)).toEqual({ type: 'refuse', message: 'Something is already here' })
   })
 
   it('turns an item only while someone holds work, and keeps the progress when they stop', () => {

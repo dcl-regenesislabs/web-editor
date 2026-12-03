@@ -220,6 +220,20 @@ export function applyCarry(state: CarryState, action: CarryAction, player: strin
   return ok({ ...state, items, stations }, [])
 }
 
+export type StationOffer = { type: 'put' } | { type: 'take'; kind: string } | { type: 'refuse'; message: string } | null
+
+/** What the primary button does for `player` at a station: the put the server would accept, why it would refuse it, or the take. */
+export function stationOffer(state: CarryState, rules: CarryRules, station: string, player: string, now: number): StationOffer {
+  if (heldItem(state, player) === null) {
+    const row = state.stations[station]
+    const onIt = row?.item === undefined ? undefined : state.items[row.item]
+    return onIt === undefined ? null : { type: 'take', kind: onIt.kind }
+  }
+  const put = applyCarry(state, { type: 'put', station }, player, rules, now)
+  if (put.accepted) return { type: 'put' }
+  return put.message === '' ? null : { type: 'refuse', message: put.message }
+}
+
 /**
  * Server: advances every station and brings used-up single items home. `near` answers whether a worker is still at
  * the station; a hold worker who walked away keeps the progress made so far.
