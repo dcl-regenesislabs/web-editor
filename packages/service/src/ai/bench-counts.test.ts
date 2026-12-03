@@ -127,7 +127,7 @@ describe('the benchmark counts', () => {
           { id: 'F1', rule: 'refusal_leaves_play_open', severity: 'breaks', path: 'src/kitchen.ts', lines: '10-14', basis: 'none', state: 'applied', kept: true, deliveredMs: 216_000, decidedMs: 230_000 },
           { id: 'F2', rule: 'names_exist', severity: 'polish', path: 'src/hud.ts', lines: '3', state: 'skipped', why: 'Alice asked for it', deliveredMs: 216_000, decidedMs: 230_000 },
           { id: 'Q1', rule: 'refusal_leaves_play_open', state: 'question', deliveredMs: 216_000 },
-          { rule: 'names_exist', severity: 'breaks', state: 'invalid', text: 'FINDING\nrule: names_exist\nwhere: the Stations board' }
+          { rule: 'maria_lopez_birthday', severity: 'breaks', state: 'invalid', text: 'FINDING\nrule: maria_lopez_birthday\nwhere: the Stations board' }
         ],
         linesAfterReview: 12, buildAfterApply: 'clean', sentBack: true
       }
@@ -156,12 +156,12 @@ describe('the benchmark counts', () => {
         { id: 'F1', rule: 'refusal_leaves_play_open', severity: 'breaks', state: 'applied', kept: true, deliveredMs: 216_000, decidedMs: 230_000 },
         { id: 'F2', rule: 'names_exist', severity: 'polish', state: 'skipped', deliveredMs: 216_000, decidedMs: 230_000 },
         { id: 'Q1', rule: 'refusal_leaves_play_open', state: 'question', deliveredMs: 216_000 },
-        { rule: 'names_exist', severity: 'breaks', state: 'invalid' }
+        { rule: '', severity: 'breaks', state: 'invalid' }
       ],
       linesAfterReview: 12, buildAfterApply: 'clean', sentBack: true
     })
     const text = JSON.stringify(clean)
-    for (const secret of ['src/', 'scene.json', 'someone', 'kitchen', 'Alice', 'Stations', '10-14']) expect(text).not.toContain(secret)
+    for (const secret of ['src/', 'scene.json', 'someone', 'kitchen', 'Alice', 'Stations', 'maria', '10-14']) expect(text).not.toContain(secret)
   })
 
   it('reads a tool\'s own answer when a model builds report or the code review\'s notes follow it in the same result', () => {
