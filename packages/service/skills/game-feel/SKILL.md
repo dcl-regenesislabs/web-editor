@@ -14,9 +14,10 @@ For a new game or a substantial redesign, decide these things first and build th
 them. When improving an existing game, read its code and scene before choosing whether its assets, layout or
 systems are worth keeping. A score from an earlier version does not establish how this one feels.
 
-In the web assistant, record the brief with `plan_game` before implementing a new game or substantial
-redesign: one representative loop, the controls, the camera, the style and the feedback. It declares no
-checks and lists no models. Assistants without this tool keep the same brief in their working plan.
+In the web assistant, record the design with `plan_game` before implementing a new game or substantial
+redesign: nine headings, each to the bar the tool states, with the camera in THE PLACE and the controls in
+THE LOOP, and every name and number decided. It declares no checks and lists no models. Assistants without
+this tool keep the same brief in their working plan.
 
 Order the work so nothing waits: place every piece as a named stand-in, order every custom model the game
 needs at once and before its code, write the whole game while they build, then build clean and validate

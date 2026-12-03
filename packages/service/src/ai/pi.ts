@@ -17,7 +17,7 @@ import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
-import { GAME_PLAN_DESCRIPTION, GAME_PLAN_RECORDED, GAME_PLAN_RULE, GAME_PLAN_SCHEMA } from './game-plan.ts'
+import { GAME_PLAN_DESCRIPTION, GAME_PLAN_RECORDED, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -347,10 +347,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }))
       tools.push(builds.tool)
       tools.push({
-        name: 'plan_game', label: 'Record game brief', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
+        name: 'plan_game', label: 'Record game design', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
         execute: async (_id, args) => {
-          review.plan()
           logger?.info(`assistant game plan ${JSON.stringify(args)}`)
+          const short = outOfReach(args)
+          if (short !== undefined) throw new Error(short)
+          review.plan()
           return { content: [{ type: 'text', text: GAME_PLAN_RECORDED }], details: {} }
         }
       })

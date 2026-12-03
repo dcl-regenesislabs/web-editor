@@ -395,6 +395,19 @@ it('drains builds submitted during the mobile follow-up, sent as the writers\' o
 type Asked = readonly [string, Parameters<typeof fauxToolCall>[1]]
 const asks = (steps: readonly Asked[]) => steps.map(([name, args]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' }))
 
+/** The design the creator wrote for Build B ("Mercado Rush"), word for word, with the two headings it leaves out decided. */
+const DESIGN = {
+  game: '"Mercado Rush": a street-food stall in a covered market at midday, run by 1 to 4 cooks. Everything is built from market things: counters are stacked fruit crates with a painted plank on top, stoves are cut oil drums with a grill, the sink is an enamel basin on a crate, the serving window is a striped awning with a brass bell.',
+  look: 'Three colours and nothing else: chili red, market teal, cream. One material: hand-painted wood with a lighter stripe along every top edge. Every station is one family: same crate base, same plank top, same stripe, and a painted sign on its front with an icon of what it does. Stations are 2.4 m wide and 1.1 m tall so they read from the game camera; food on a counter is 0.5 m or larger. No text lying on the floor: words live on the signs and on the screen.',
+  place: 'A covered market hall: a chequered red and cream tile floor, teal fruit stalls closing every side, striped red and cream awnings with hanging lamps overhead. The camera looks down from the south and frames the whole stall.',
+  screen: 'Cream panels with a teal edge: order tickets top left with an icon for each part, the shift clock and the coins top right, three chili-pepper icons for lives.',
+  loop: 'Grab from an ingredient crate, chop on a board (hold), cook on a drum stove (it burns if left), put the parts on a plate, serve at the awning. A served plate comes back dirty to the basin after 7 s and must be washed (hold) before it is used again. Anything can be thrown to a teammate.',
+  content: 'Ensalada: chopped tomato and chopped lettuce. Taco: tortilla, cooked meat, chopped onion. Sopa: cooked tomato and cooked onion, in a bowl. Only ensalada at the start; taco joins at 40 s, sopa at 80 s.',
+  round: '3 minutes. Nothing starts until someone first grabs an ingredient. Orders arrive every 20 s, at most 2 plus the number of cooks waiting at once; each waits 75 s. A served order pays 20 coins plus up to 10 for speed. A missed order burns one of three chili-pepper lives; with none left the shift ends early. At the end: one to three stars at 60, 140 and 220 coins for one cook, 45% more per extra cook, and a "play again" button.',
+  feedback: 'Every action answers at the thing itself, with a sound and something that moves: a chop makes the board hop, a stove shows steam while it cooks and smoke when it burns, a serve rings the bell and makes the cook cheer, a missed order shakes its ticket. The prompt at each station names the action and the thing ("Chop tomato", "Picar tomate").',
+  firstTenSeconds: 'The player arrives facing the stall, a ticket for the first ensalada slides in, and one line says what to do. No rules window.',
+  reach: { seconds: 180, every: 20, pays: 30, top: 220 }
+}
 const BRIEF = { loop: 'Unlock the exit', controls: 'E to use a key, click Retry', camera: 'Third person', style: 'Brass', feedback: 'The lock turns and the door swings' }
 /** A game turn that validates without playing: a build, the machine checks and one picture of each screen. */
 const VALIDATED_GAME = [
@@ -474,7 +487,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
   } finally { agent.dispose() }
 }
 
-it('takes a design brief as the whole plan, starts every model it is asked for at once, and asks nothing more of a game validated without play', async () => {
+it('takes a design as the whole plan, starts every model it is asked for at once, and asks nothing more of a game validated without play', async () => {
   const models = { style: 'brass', models: [{ into: 'Key', brief: 'A brass key', triangles: 100 }, { into: 'Skyline', brief: 'Background towers', triangles: 100 }] }
   // the models land while the code is written, so the build that follows it is after them
   let landed = () => {}
@@ -483,7 +496,7 @@ it('takes a design brief as the whole plan, starts every model it is asked for a
     landed = () => { if (--left === 0) resolve() }
   })
   const turn = await gameTurn([
-    ...asks([['plan_game', BRIEF], ['build_models', models], ...VALIDATED_GAME.slice(1)]), fauxAssistantMessage('Built and validated; not played.')
+    ...asks([['plan_game', DESIGN], ['build_models', models], ...VALIDATED_GAME.slice(1)]), fauxAssistantMessage('Built and validated; not played.')
   ], async (tool, args) => {
     if (tool === 'scene_request' && String(args.label).startsWith('Building ')) landed()
     if (tool === 'write_file') await landings
@@ -492,15 +505,34 @@ it('takes a design brief as the whole plan, starts every model it is asked for a
   expect(turn).toMatchObject({ writers: 2, errors: [], followUps: [], unasked: 0, answer: 'Built and validated; not played.' })
 })
 
+it('takes the design the creator wrote for Mercado Rush under its nine headings, and refuses one that leaves a heading out', async () => {
+  const { place: _place, ...placeless } = DESIGN
+  const turn = await gameTurn([...asks([['plan_game', placeless], ['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toHaveLength(1)
+  expect(turn.errors[0]).toContain('- place: ')
+})
+
+it('answers a round whose top star one player cannot reach with the shortfall, as a recorded build of Mercado Rush shipped it', async () => {
+  // 3 minutes of an order every 20 s, each paying at most 20 + 10, against the 319 that build showed
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach: { ...DESIGN.reach, top: 319 } }]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toHaveLength(1)
+  expect(turn.errors[0]).toContain('9 × 30 = 270, 49 short of the top 319')
+})
+
 it('still knows a game was planned when its saved plan carries the checks and model lists of an earlier service, and gates no model on them', async () => {
   const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
   const saved = { ...BRIEF, coreModels: ['Key'], setting: ['Cell Floor'], checks: { success: flag('escaped'), rejection: flag('refused'), restart: flag('restarted'), completion: flag('finished') } }
-  const planned = await gameTurn([...asks([['plan_game', saved]]), fauxAssistantMessage('Planned.')])
+  const planned = await gameTurn([...asks([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
   expect(planned).toMatchObject({ errors: [], followUps: [] })
-  // as that service answered it: the plan inside its checkpoint status
+  // as that service took it and answered it: the plan inside its checkpoint status
   const status = JSON.stringify({ active: true, stage: 'first loop', checks: { success: false, rejection: false, restart: false, completion: false }, built: false, plan: saved })
-  const restore = (planned.snapshot as FileEntry[]).map(entry => entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.toolName === 'plan_game'
-    ? { ...entry, message: { ...entry.message, content: [{ type: 'text' as const, text: status }] } } : entry)
+  const restore = (planned.snapshot as FileEntry[]).map(entry => {
+    if (entry.type !== 'message') return entry
+    const { message } = entry
+    if (message.role === 'toolResult' && message.toolName === 'plan_game') return { ...entry, message: { ...message, content: [{ type: 'text' as const, text: status }] } }
+    if (message.role !== 'assistant') return entry
+    return { ...entry, message: { ...message, content: message.content.map(part => part.type === 'toolCall' && part.name === 'plan_game' ? { ...part, arguments: saved } : part) } }
+  })
   const turn = await gameTurn([
     ...asks([['build_models', { style: 'brass', models: [{ into: 'Skyline', brief: 'Background towers', triangles: 100 }] }]]), fauxAssistantMessage('The skyline is in.')
   ], answered, restore)
@@ -510,8 +542,8 @@ it('still knows a game was planned when its saved plan carries the checks and mo
   expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.\n\nNot done this turn: ${BUILD}; ${LAYOUT}; ${DESKTOP}; ${PHONE}.`)
 })
 
-it('sends a game known only by its brief back once when it replied without validating, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
-  const turn = await gameTurn([...asks([['plan_game', BRIEF], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('Nothing to add.')])
+it('sends a game known only by its design back once when it replied without validating, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
+  const turn = await gameTurn([...asks([['plan_game', DESIGN], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('Nothing to add.')])
   expect(turn.followUps).toHaveLength(1)
   for (const missing of [LAYOUT, DESKTOP, PHONE]) expect(turn.followUps[0].text).toContain(missing)
   expect(turn.followUps[0].text).not.toContain(BUILD)
@@ -559,7 +591,7 @@ it('asks a validated game for one more build when a model lands after its last o
   expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nBuilt with the door in.' })
 })
 
-it('offers playtest without a check to name, and plan_game as a brief of five sentences', async () => {
+it('offers playtest without a check to name, and plan_game as a design under nine headings, each field with its bar', async () => {
   const faux = registerTestModel()
   let offered: Record<string, unknown> = {}
   faux.setResponses([(context) => {
@@ -573,8 +605,13 @@ it('offers playtest without a check to name, and plan_game as a brief of five se
     await agent.prompt(params)
     expect(offered.playtest).toMatchObject({ properties: { action: expect.anything(), steps: expect.anything() } })
     expect(offered.playtest).not.toHaveProperty('properties.check')
-    expect(offered.plan_game).toMatchObject({ required: Object.keys(BRIEF) })
-    expect(Object.keys((offered.plan_game as { properties: object }).properties)).toEqual(Object.keys(BRIEF))
+    const headings = {
+      game: 'THE GAME', look: 'ONE LOOK', place: 'THE PLACE', screen: 'THE SCREEN', loop: 'THE LOOP', content: 'CONTENT',
+      round: 'A ROUND', feedback: 'FEEDBACK', firstTenSeconds: 'THE FIRST TEN SECONDS'
+    }
+    const { required, properties } = offered.plan_game as { required: string[]; properties: Record<string, { description?: string }> }
+    expect(required).toEqual(Object.keys(headings))
+    for (const [field, heading] of Object.entries(headings)) expect(properties[field].description).toMatch(new RegExp(`^${heading}\\. .*Bar: `))
   } finally { agent.dispose() }
 })
 
