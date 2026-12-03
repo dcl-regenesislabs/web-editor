@@ -248,7 +248,8 @@ Items: one that draws nothing itself or through a child (a station may instead
 have a model on its spot, within 0.6 m across and 1.5 m up or down), one still
 only a box once the assistant ordered models, and a look whose drawn children
 phones leave on view. `pick-sources-too-close` (`scene-check-picks.ts`) names two
-pick-up sources of different kinds less than 1.6 m apart on one floor.
+pick-up sources of different kinds less than 1.6 m apart on one floor, with one
+spot in reach of both.
 `raised-edge-open` and `hazard-reaches-target` (`scene-check-falls.ts`) read box
 colliders and trigger areas: a floor 2 m or more up with an open edge near the
 scene's edge or inside a shove's throw (1.85 m at knockback 6, 7.3 m at 14), and

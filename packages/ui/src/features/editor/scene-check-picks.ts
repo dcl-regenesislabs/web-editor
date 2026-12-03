@@ -1,6 +1,6 @@
 // Two things to pick up side by side. Picking takes the nearest Pickup Item in reach, measured across the floor,
 // so a player walking up to one is handed the other when they stand too close together. Counted in recorded play:
-// 2 of 3 picks went wrong below 1.6 m, none of 30 between 1.6 and 2 m.
+// 2 of 3 picks went wrong below 1.6 m, none of 30 between 1.6 and 2 m. Two whose reaches never meet cannot be confused.
 import { carryTargets } from './scene-check-carry'
 import { sceneSpace } from './scene-check-space'
 import type { SceneCheck, SceneFinding } from './scene-checks'
@@ -22,7 +22,7 @@ export const pickSourcesTooClose: SceneCheck = ({ snapshot }) => {
       const [a, b] = [sources[i], sources[j]]
       if (a.kind.toLowerCase() === b.kind.toLowerCase() || Math.abs(a.at.y - b.at.y) > SAME_FLOOR) continue
       const gap = Math.hypot(a.at.x - b.at.x, a.at.z - b.at.z)
-      if (gap >= MIN_GAP) continue
+      if (gap >= MIN_GAP || gap >= a.range + b.range) continue
       out.push({
         id: PICKS_CHECK_ID,
         level: 'warning',

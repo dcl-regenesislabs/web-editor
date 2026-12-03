@@ -8,11 +8,12 @@ const PICKUP = 'custom/pickup_item/scripts/pickup-item.ts'
 const QUARTER = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }
 const at = (x: number, y: number, z: number) => ({ x, y, z })
 
-function item(name: string, kind: string, position: { x: number; y: number; z: number }, supply = 'endless', parent = 0): PrefabSnapshot[string] {
+function item(name: string, kind: string, position: { x: number; y: number; z: number }, supply = 'endless', parent = 0, range?: number): PrefabSnapshot[string] {
+  const reach: Record<string, { type: string; value: unknown }> = range === undefined ? {} : { range: { type: 'number', value: range } }
   return {
     [NAME]: { value: name },
     Transform: transform(position, parent),
-    ...entityScripts([scriptRow(PICKUP, { kind: { type: 'string', value: kind }, supply: { type: 'string', value: supply } })])
+    ...entityScripts([scriptRow(PICKUP, { kind: { type: 'string', value: kind }, supply: { type: 'string', value: supply }, ...reach })])
   }
 }
 
@@ -30,6 +31,15 @@ describe('two things to pick up side by side', () => {
   it('leaves 1.7 m apart alone, where 30 played picks all went right', () => {
     const snapshot = { '512': item('Tomato Crate', 'Tomato', at(4, 0, 6)), '513': item('Lettuce Crate', 'Lettuce', at(5.7, 0, 6)) }
     expect(run(context({ snapshot }))).toEqual([])
+  })
+
+  it('warns only where one spot is in reach of both, whatever the reach of each', () => {
+    const crates = (tomato: number, onion?: number) => run(context({ snapshot: {
+      '512': item('Tomato Crate', 'Tomato', at(4, 0, 6), 'endless', 0, tomato),
+      '513': item('Onion Crate', 'Onion', at(5.5, 0, 6), 'endless', 0, onion)
+    } }))
+    expect(crates(0.5, 0.5)).toEqual([])
+    expect(crates(0.5).map((f) => f.title)).toEqual(['"Tomato Crate" and "Onion Crate" are 1.50 m apart'])
   })
 
   it('leaves alone the same kind, a look, and an item on another floor', () => {
