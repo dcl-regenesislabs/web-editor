@@ -1,5 +1,6 @@
 // Measures the code reviewer on a recorded session, before it runs beside real turns: replays the recording to its
-// first clean build that follows 2,000 characters of game source, then asks for the review N times, one after another.
+// first clean build with the game stopped that follows 2,000 characters of game source, then asks for the review N
+// times, one after another.
 //   env -u ANTHROPIC_API_KEY node packages/service/scripts/review-replay.ts <recording folder> --auth <signed-in .auth.json>
 //     [--runs 5] [--out <folder>] [--dry]
 // A recording folder holds session.jsonl and, when the service wrote one, turns.jsonl. --dry writes the request without
@@ -92,7 +93,7 @@ const turns = await readFile(join(folder, 'turns.jsonl'), 'utf8').then(parseTurn
 const calls = recordedCalls(entries)
 
 const point = replayToReview(calls, turns.map((turn) => Date.parse(turn.startedAt) - started), kit)
-if (point === undefined) throw new Error('The recording has no clean build after 2,000 characters of game source.')
+if (point === undefined) throw new Error('The recording has no clean build with the game stopped after 2,000 characters of game source.')
 const checklist = await readChecklist()
 const input = { ...point.input, scene: sceneText(point.scene, point.input.files) }
 const request = reviewRequest(checklist, input)
