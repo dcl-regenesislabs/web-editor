@@ -54,7 +54,8 @@ const TOOL_LABELS: Record<BrowserToolName, string> = {
 
 // past the editor's own deadline for a call: the editor answers first, this covers one that never does
 const DEADLINE_GRACE_MS = 30_000
-// the code review's reads are quick or stuck, and nothing waits for them: counted from when the browser gets one
+// the code review's reads are quick or stuck, and the assistant's own calls queue behind one (their waitMs): counted
+// from when the browser gets it
 const REVIEWER_CALL_MS = 5_000
 
 // a picture is quick or stuck: the browser gives up on it sooner, this covers an editor that does not
