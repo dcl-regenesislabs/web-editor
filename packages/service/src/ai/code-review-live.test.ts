@@ -225,15 +225,36 @@ it('waits at the end of a live turn for the review, sends the assistant back onc
   expect(reply).not.toContain('did not fix')
 })
 
-it('tells the creator in the reply which break a live turn ends without deciding', async () => {
-  const { turn, reply } = await reviewedTurn('on', () => [
+it('tells the creator in the reply which break a live turn was shown and ends without deciding', async () => {
+  const { turn, reply } = await reviewedTurn('on', (reviewEnded) => [
     asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
     asks('build', {}),
+    async () => {
+      await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])
+      return asks('scene_request', { request: { type: 'check' } })
+    },
     fauxAssistantMessage('The kitchen is built.'),
     fauxAssistantMessage('Still built.')
   ])
   expect(reply).toBe('The kitchen is built.\n\nStill built.\n\nA code review found problems this turn did not fix: a refused action leaves the game blocked (game.ts).')
-  expect(turn.review).toMatchObject({ outcome: 'done', findings: [{ id: 'F1', state: 'not_offered' }] })
+  expect(turn.review).toMatchObject({ outcome: 'done', findings: [{ id: 'F1', state: 'unanswered' }] })
+})
+
+it('tells the creator nothing of a break the assistant fixed by hand as the review wrote it', async () => {
+  const { turn, reply, store } = await reviewedTurn('on', (reviewEnded) => [
+    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    asks('build', {}),
+    async () => {
+      await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])
+      return asks('scene_request', { request: { type: 'check' } })
+    },
+    asks('edit_file', { path: 'src/game.ts', old: '    windowBusy = true\n    return', new: '    return' }),
+    asks('build', {}),
+    fauxAssistantMessage('Fixed the serving window: a dish nobody ordered no longer shuts it.')
+  ])
+  expect(new TextDecoder().decode(store.get('src/game.ts'))).not.toContain('windowBusy = true')
+  expect(reply).toBe('Fixed the serving window: a dish nobody ordered no longer shuts it.')
+  expect(turn.review).toMatchObject({ outcome: 'done', findings: [{ id: 'F1', state: 'stale', deliveredMs: expect.any(Number) }] })
 })
 
 it('hands the review to the assistant when the service is given no mode', async () => {

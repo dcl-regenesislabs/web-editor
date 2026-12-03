@@ -297,7 +297,10 @@ components; see the [service README](../packages/service/README.md).
   stale, refused, partial, unknown or already, with the files' new revisions. It makes the message's tool calls run
   one at a time, so a build asked for after it in the same message comes after the edits; it never builds by itself.
   With no arguments it lists what is undecided. A reply given with findings undecided sends the assistant back once to
-  decide them; one that ends with a break unfixed gets the line `A code review found problems this turn did not fix: …`.
+  decide them. One that ends with a break the assistant was shown and left undecided gets a line by rule title and
+  file name: `A code review found problems this turn did not fix: …` while the code the finding names is as the review
+  read it, `… found problems whose fix is unconfirmed: …` once that code changed or cannot be checked again. A break
+  fixed as the review wrote it is not named, and one the assistant never saw stays in the turn's record only.
 
 A conversation runs in memory on one connection and stays with that browser's
 project, provider and model. After each completed turn the service also keeps what

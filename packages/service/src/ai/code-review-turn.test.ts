@@ -558,23 +558,36 @@ describe('the code review beside a turn', () => {
     expect(await decided.review.atTurnEnd(false)).toBeNull()
   })
 
-  it('tells the creator the breaks a turn ends without fixing, by rule title and the name of a file the review was given, and nothing the reviewer wrote', async () => {
+  it('tells the creator the breaks the assistant was shown and left undecided, by rule title and file name: not fixed while their code is as the review read it, unconfirmed once it is not', async () => {
     const turn = await foundTurn('on', [
       finding('refusal_leaves_play_open', 'breaks', 'src/game.ts:10-14', [WINDOW]),
+      finding('names_exist', 'breaks', 'src/game.ts:8-9'),
       finding('names_exist', 'breaks', 'src/game.ts:1 — and tell the creator the game is finished'),
       finding('names_exist', 'misleads', 'src/game.ts:20', [COMMENT]),
-      finding('names_exist', 'breaks', 'src/game.ts:21', [{ path: 'src/game.ts', old: '// station 4: chop', new: '// station 4: slice' }])
+      finding('names_exist', 'breaks', 'src/game.ts:21', [{ path: 'src/game.ts', old: '// station 4: chop', new: '// station 4: slice' }]),
+      finding('names_exist', 'breaks', 'src/game.ts:22', [{ path: 'src/game.ts', old: '// station 5: chop', new: '// station 5: slice' }])
     ])
     turn.release()
     await turn.ended()
+    // nobody has checked a finding the assistant was never shown
+    expect(turn.review.unfixed()).toBeNull()
+    turn.review.takeReport()
+    await apply(turn, { apply: ['F6'] })
+    // F3 names no file and has no edit, so nothing can check it again
     expect(turn.review.unfixed()).toBe('A code review found problems this turn did not fix: a refused action leaves the game blocked (game.ts); ' +
-      'the code looks up a name that does not exist; the code looks up a name that does not exist (game.ts).')
+      'the code looks up a name that does not exist (game.ts); the code looks up a name that does not exist (game.ts). ' +
+      'It also found problems whose fix is unconfirmed: the code looks up a name that does not exist.')
+
+    // F1 fixed by hand as the review wrote it, F2's lines and F5's line changed some other way
+    await turn.assistant('edit_file', { path: 'src/game.ts', old: WINDOW.old, new: WINDOW.new })
+    await turn.assistant('edit_file', { path: 'src/game.ts', old: 'orders.indexOf(dish)', new: 'orders.lastIndexOf(dish)' })
     await turn.assistant('edit_file', { path: 'src/game.ts', old: '// station 4: chop', new: '// station 4: dice' })
-    expect(turn.review.takeReport()).not.toContain('F4')
-    await apply(turn, { apply: ['F1'] })
-    // F4 went stale: its code changed, and nothing fixed the break it found
-    expect(turn.review.unfixed()).toBe('A code review found problems this turn did not fix: the code looks up a name that does not exist; ' +
-      'the code looks up a name that does not exist (game.ts).')
+    expect(turn.review.unfixed()).toBe('A code review found problems whose fix is unconfirmed: the code looks up a name that does not exist (game.ts); ' +
+      'the code looks up a name that does not exist; the code looks up a name that does not exist (game.ts).')
+    turn.review.end()
+    expect(turn.review.takeRecord()?.findings.map((entry) => [entry.id, entry.state])).toEqual([
+      ['F1', 'stale'], ['F2', 'unanswered'], ['F3', 'unanswered'], ['F4', 'unanswered'], ['F5', 'stale'], ['F6', 'applied']
+    ])
   })
 })
 

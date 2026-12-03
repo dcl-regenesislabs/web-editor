@@ -103,8 +103,9 @@ beside four writers as a fifth request, and it has 142 s.
 - `on`: the findings reach the assistant once, appended to the first tool result after the review ends as a
   `[Code review]` block, notes to check rather than instructions, and `apply_review` applies or skips each by id. A
   reply given while the review still runs waits up to 60 s for it, unless something else already sends the assistant
-  back; the assistant is then sent back once to decide what it has not. A reply that ends with a break unfixed gets a
-  line naming the rule and the file.
+  back; the assistant is then sent back once to decide what it has not. A reply that ends with a break the assistant
+  was shown and left undecided gets a line naming the rule and the file: not fixed while the code it names is as the
+  review read it, unconfirmed once that code changed. A break it never saw stays in the record only.
 - `off`: no review.
 
 The turn's record keeps it as `review`: the mode, the outcome, its times (when the build that started it came, how

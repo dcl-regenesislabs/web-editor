@@ -450,6 +450,23 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     }
   }
 
+  // an edit's change is in the game: its new text is, and its old text is gone unless the new text holds it
+  function landed(edit: ReviewEdit): boolean {
+    const now = mirror.file(edit.path)
+    return now !== undefined && now.includes(edit.new) && (edit.new.includes(edit.old) || !now.includes(edit.old))
+  }
+
+  // whether the code a finding names is still as the review read it: its edits still fit, or the lines it names are still there
+  function unchanged(run: Run, finding: Finding): boolean {
+    if (finding.edits.length > 0) return editsProblem(finding.edits, mirror.file) === undefined
+    const { path, lines } = where(run, finding)
+    const read = run.snapshot.files.find((file) => file.path === path)?.text
+    if (path === undefined || lines === undefined || read === undefined) return false
+    const [first, last = first] = lines.split('-').map(Number)
+    const named = read.split('\n').slice(first - 1, last).join('\n')
+    return named.trim() !== '' && mirror.file(path)?.includes(named) === true
+  }
+
   function deliver(live: Turn, run: Run): string | null {
     run.delivered = true
     if (run.checklist === undefined) return null
@@ -645,6 +662,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     const run = live.run
     if (run !== undefined) {
       finish(run, run.requesting ? 'late' : 'no_slot')
+      if (mode === 'on') refresh(run)
       for (const entry of run.entries) {
         if (entry.state === 'ready') entry.state = mode === 'shadow' ? 'shadow' : entry.deliveredMs === undefined ? 'not_offered' : 'unanswered'
         else if (entry.state === 'question' && mode === 'on' && entry.deliveredMs === undefined) entry.state = 'not_offered'
@@ -702,13 +720,20 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       const run = turn?.run
       if (mode !== 'on' || run?.checklist === undefined) return null
       const titles = new Map(run.checklist.rules.map((rule) => [rule.id, rule.title]))
-      const left = run.entries.filter((entry) => entry.finding.kind === 'finding' && entry.finding.severity === 'breaks' &&
-        ['ready', 'not_offered', 'unanswered', 'stale', 'refused', 'partial'].includes(entry.state))
-      if (left.length === 0) return null
-      return `A code review found problems this turn did not fix: ${left.map((entry) => {
+      // a finding the assistant never saw nobody checked, so the creator hears only of those it saw and did not decide
+      const breaks = run.entries.filter((entry) => entry.finding.kind === 'finding' && entry.finding.severity === 'breaks' &&
+        entry.deliveredMs !== undefined && !['applied', 'taken', 'skipped'].includes(entry.state))
+      const left = breaks.filter((entry) => unchanged(run, entry.finding))
+      const unsure = breaks.filter((entry) => !left.includes(entry) && !(entry.finding.edits.length > 0 && entry.finding.edits.every(landed)))
+      const names = (entries: Entry[]): string => entries.map((entry) => {
         const path = where(run, entry.finding).path
         return `${titles.get(entry.finding.rule) ?? entry.finding.rule}${path === undefined ? '' : ` (${posix.basename(path)})`}`
-      }).join('; ')}.`
+      }).join('; ')
+      const lines = [
+        ...left.length === 0 ? [] : [`A code review found problems this turn did not fix: ${names(left)}.`],
+        ...unsure.length === 0 ? [] : [`${left.length === 0 ? 'A code review' : 'It also'} found problems whose fix is unconfirmed: ${names(unsure)}.`]
+      ]
+      return lines.length === 0 ? null : lines.join(' ')
     },
     end,
     stop() {
