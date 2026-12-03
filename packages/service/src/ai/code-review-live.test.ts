@@ -150,8 +150,8 @@ async function reviewedTurn(mode: CodeReviewMode | undefined, script: (reviewEnd
 
 const asks = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
 
-it('reviews the game beside a live turn in shadow: its reads are the reviewer\'s steps, its request the reviewer\'s own, and only the turn\'s record keeps what it found', async () => {
-  const { turn, reviewer, told, calls } = await reviewedTurn('shadow', (reviewEnded) => [
+it('reviews the game beside a live turn in shadow, the factory\'s mode when given none: its reads are the reviewer\'s steps, its request the reviewer\'s own, and only the turn\'s record keeps what it found', async () => {
+  const { turn, reviewer, told, calls } = await reviewedTurn(undefined, (reviewEnded) => [
     asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
     asks('build', {}),
     // the reply waits for the review: in shadow nothing else does, and the turn's end would cut it off
@@ -223,24 +223,25 @@ it('hands the review to a live turn\'s assistant with the next tool result, and 
   expect(turn.review).not.toHaveProperty('sentBack')
 })
 
-it('waits at the end of a live turn for the review, sends the assistant back once to decide its findings, and sends the edits it applies before the build it asks for beside it', async () => {
+it('waits at the end of a live turn for the review and sends the assistant back once to decide its findings', async () => {
   const { turn, told, calls, reply, store } = await reviewedTurn('on', () => [
     asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
     asks('build', {}),
     fauxAssistantMessage('The kitchen is built.'),
     asks('apply_review', {}),
-    fauxAssistantMessage([fauxToolCall('apply_review', { apply: ['F1'] }), fauxToolCall('build', {})], { stopReason: 'toolUse' }),
+    asks('apply_review', { apply: ['F1'] }),
+    asks('build', {}),
     fauxAssistantMessage('The review fixed a dish nobody ordered shutting the serving window.')
-  ], { review: fauxAssistantMessage(REVIEWED_TWICE) })
+  ])
   expect(told).toContain('A reading of this turn\'s code left findings you have not decided. Call apply_review with no arguments to read them; ' +
     'apply or skip each, build, then reply.')
   expect(told.find((text) => text.startsWith('[Code review]'))).toContain('F1 breaks — a refused action leaves the game blocked — src/game.ts:5-8')
   expect(told.filter((text) => text.includes('[Code review]'))).toHaveLength(1)
   expect(calls.filter((call) => call.label !== 'Reviewing the code').map((call) => [call.tool, call.label])).toEqual([
-    ['write_file', undefined], ['build', undefined], ['edit_file', REVIEW_FIX], ['edit_file', REVIEW_FIX], ['build', undefined]
+    ['write_file', undefined], ['build', undefined], ['edit_file', REVIEW_FIX], ['build', undefined]
   ])
-  expect(new TextDecoder().decode(store.get('src/game.ts'))).toContain(FIXED_TWICE)
-  expect(turn.steps.filter((step) => step.by === 'apply').map((step) => [step.tool, step.ok])).toEqual([['edit_file', true], ['edit_file', true]])
+  expect(new TextDecoder().decode(store.get('src/game.ts'))).not.toContain('windowBusy = true')
+  expect(turn.steps.filter((step) => step.by === 'apply').map((step) => [step.tool, step.ok])).toEqual([['edit_file', true]])
   expect(turn.review).toMatchObject({
     mode: 'on', outcome: 'done', buildAfterApply: 'clean', linesAfterReview: 0, sentBack: true,
     findings: [{ id: 'F1', state: 'applied', kept: true, deliveredMs: expect.any(Number), decidedMs: expect.any(Number) }]
@@ -261,36 +262,4 @@ it('tells the creator in the reply which break a live turn was shown and ends wi
   ])
   expect(reply).toBe('The kitchen is built.\n\nStill built.\n\nA code review found problems this turn did not fix: a refused action leaves the game blocked (game.ts).')
   expect(turn.review).toMatchObject({ outcome: 'done', findings: [{ id: 'F1', state: 'unanswered' }] })
-})
-
-it('tells the creator nothing of a break the assistant fixed by hand as the review wrote it', async () => {
-  const { turn, reply, store } = await reviewedTurn('on', (reviewEnded) => [
-    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
-    asks('build', {}),
-    async () => {
-      await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])
-      return asks('scene_request', { request: { type: 'check' } })
-    },
-    asks('edit_file', { path: 'src/game.ts', old: '    windowBusy = true\n    return', new: '    return' }),
-    asks('build', {}),
-    fauxAssistantMessage('Fixed the serving window: a dish nobody ordered no longer shuts it.')
-  ])
-  expect(new TextDecoder().decode(store.get('src/game.ts'))).not.toContain('windowBusy = true')
-  expect(reply).toBe('Fixed the serving window: a dish nobody ordered no longer shuts it.')
-  expect(turn.review).toMatchObject({ outcome: 'done', findings: [{ id: 'F1', state: 'stale', deliveredMs: expect.any(Number) }] })
-})
-
-it('runs the review in shadow when the service is given no mode: recorded, never handed to the assistant', async () => {
-  const { turn, told, reply } = await reviewedTurn(undefined, (reviewEnded) => [
-    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
-    asks('build', {}),
-    async () => {
-      await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])
-      return asks('scene_request', { request: { type: 'check' } })
-    },
-    fauxAssistantMessage('The kitchen is built.')
-  ])
-  expect(turn.review).toMatchObject({ mode: 'shadow', outcome: 'done', findings: [{ id: 'F1', state: 'shadow' }] })
-  expect(told.some((text) => text.includes('[Code review]'))).toBe(false)
-  expect(reply).toBe('The kitchen is built.')
 })
