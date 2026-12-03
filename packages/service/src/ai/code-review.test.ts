@@ -208,6 +208,7 @@ describe('reading the reply', () => {
       finding('player: p', edit('src/scripts/runtime/game.ts', 'export')),
       'FINDING\nrule: made_up\nseverity: breaks\nwhere: src/scripts/Kitchen.ts:1\nplayer: p\nEND',
       'FINDING\nrule: names_exist\nseverity: severe\nwhere: src/scripts/Kitchen.ts:1\nplayer: p\nEND',
+      finding('player: p', '\nEDIT src/scripts/\u001b]0;owned\u0007Kitchen.ts'),
       finding('player: p', '\nEDIT src/scripts/Kitchen.ts\n<<<<<<< OLD\n  return')
     ]
     const results = (await reviewOf(replies.join('\n'), [kitchen, { path: 'src/scripts/runtime/game.ts', text: 'export const game = {}' }])).findings
@@ -219,6 +220,7 @@ describe('reading the reply', () => {
       ['invalid', 'edit 1: not a file the assistant may write'],
       ['invalid', 'no checklist rule is called made_up'],
       ['invalid', 'no severity of breaks, misleads or polish'],
+      ['invalid', 'the edit of src/scripts/ ]0;owned Kitchen.ts has no OLD block'],
       ['invalid', 'the edit of src/scripts/Kitchen.ts was left open']
     ])
     expect(results[0].text).toContain('not there')

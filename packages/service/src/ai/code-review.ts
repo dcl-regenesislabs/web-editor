@@ -589,7 +589,8 @@ function parseReview(reply: string, checklist: Checklist): ParsedReview {
     current.lines.push(raw)
     if (line === 'END') { close(); continue }
     const opened = /^EDIT:?\s+`?([^`\s]+)`?$/.exec(line)
-    if (opened !== null) { edit = { path: opened[1], old: [], new: [], part: 'head' }; continue }
+    // the path reaches a problem's text, which the replay prints to a terminal: control characters go, as from every field
+    if (opened !== null) { edit = { path: opened[1].replace(/[\x00-\x1f\x7f]+/g, ' '), old: [], new: [], part: 'head' }; continue }
     const field = /^(?:[-*]\s*)?([a-z]+):\s?(.*)$/i.exec(line)
     if (field !== null && FIELDS.has(field[1].toLowerCase())) current.draft.fields[field[1].toLowerCase()] = oneLine(field[2])
   }
