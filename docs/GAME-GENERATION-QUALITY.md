@@ -1044,7 +1044,8 @@ The change:
   language) does not apply, and that what the creator asked for stands over a bar, in a one-line request as
   in a written design: "easy to retry" over three lives. A ROUND asks a length, a pace and three lives only
   of a game against the clock, and checkpoints of a course; content joins at a stated second or stage. The
-  camera is part of THE PLACE and the controls of THE LOOP, so nothing of the five-sentence brief is lost.
+  camera is part of THE PLACE, the controls of THE LOOP, and the worker's motion and the tool's contact (or
+  an automatic process's moving mechanism) of FEEDBACK, so nothing of the five-sentence brief is lost.
   ONE LOOK asks for hex values with the three colour names. Fields take 40 to 1,000 characters; B's longest
   section is 458.
 - **One worked example**, D's "Faro Rojo", under the nine headings and corrected: it repeated B's star

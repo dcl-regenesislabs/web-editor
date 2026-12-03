@@ -23,8 +23,9 @@ const SECTIONS = {
     'waves) also has a length, a pace and three lives shown as a thing from the place; a course (a run, a climb) has checkpoints ' +
     'to retry from. State its arithmetic: the most a round can pay reaches the top star for one player, and for every number of ' +
     'players the stars scale to.'],
-  feedback: ['FEEDBACK', 'Bar: every action answers at the thing itself with a sound and something that moves, and the prompt ' +
-    'at each thing names the action and the thing, in every language of the game.'],
+  feedback: ['FEEDBACK', 'Bar: every action answers at the thing itself with a sound and something that moves: for work held ' +
+    'at a thing, the worker\'s motion and the tool\'s contact; for an automatic process, the mechanism or material that moves. ' +
+    'The prompt at each thing names the action and the thing, in every language of the game.'],
   firstTenSeconds: ['THE FIRST TEN SECONDS', 'Bar: the player arrives facing the place, the first goal slides in, and one line ' +
     'says what to do. No rules window.']
 } as const
@@ -72,7 +73,8 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
   'number of keepers and needs the fire lit within 60 s; a saved ship pays 20 plus up to 10 for speed; a wreck costs one of ' +
   'three signal flares. Stars at 60, 140 and 220 per keeper, then "play again". The most a watch pays, 9 ships × 30 = 270 per ' +
   'keeper, reaches 220.\n' +
-  'FEEDBACK. The pump handle rocks while held, the brazier flares when fed, a saved ship sounds its horn and the keepers cheer, ' +
+  'FEEDBACK. The keeper rocks the pump handle and hammers each plank home while held, the brazier flares when fed, a saved ' +
+  'ship sounds its horn and the keepers cheer, ' +
   'a wreck shakes its card. Each prompt names the action and the thing ("Feed the fire").\n' +
   'THE FIRST TEN SECONDS. The keeper arrives facing the brazier, the first ship\'s card slides in, one line says "Feed the fire".\n' +
   'reach: seconds 180, every 20, pays 30, top 220.'
