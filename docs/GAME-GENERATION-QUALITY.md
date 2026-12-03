@@ -986,12 +986,12 @@ benchmark. The variant under test:
 - **Models are ordered once.** Every model the game needs goes into one `build_models` call as soon as its
   target entities exist and before the game's code, so the models build while the code is written.
 - **The whole requested game is built**, and the build is clean after the last change.
-- **Then it is validated once and not played.** Machine checks: the scene check and `mobile_check`. Two
-  pictures of the running game, each taken and looked at once: the gameplay camera with its HUD on desktop,
-  and the phone runtime. No input, walk, wait or touch. What the checks and the pictures show, and the
-  errors the game answered when it was started for them, is fixed in one batch; after it the build runs
-  again, `mobile_check` once more only if it had failed, the scene check once more only if it had blockers,
-  and no picture is taken again. The phone picture waits for the runtime's loading screen to fade: in the
+- **Then it is validated once and not played.** Machine checks: the scene check, which every build runs
+  and answers, and `mobile_check`. Two pictures of the running game, each taken and looked at once: the
+  gameplay camera with its HUD on desktop, and the phone runtime. No input, walk, wait or touch. What the
+  checks and the pictures show, and the errors the game answered when it was started for them, is fixed in
+  one batch; after it the build runs again with its scene check, `mobile_check` once more only if it had
+  failed, and no picture is taken again. The phone picture waits for the runtime's loading screen to fade: in the
   recorded run the first one, taken as the preview opened, showed that screen over the game.
 - **Play is for what the creator asks.** A message that asks for a test or reports a bug is played to
   reproduce it. A build turn is not that.
@@ -1000,9 +1000,10 @@ benchmark. The variant under test:
   turn, so its rules are untested by play.
 
 The service keeps a small part of it. In a turn that changes a game it tracks a clean build since the last
-change, a phone layout check that ran, a desktop gameplay picture and a phone-runtime picture. An edit
-clears only the clean build, and so does a model that lands: on a stand-in it takes the collider with the
-renderer, and the models are ordered before the code, so the build can be older than every landing. A reply
+change (compiled, ran without errors, and its scene check found no blocker), a phone layout check that
+ran, a desktop gameplay picture and a phone-runtime picture. An edit clears only the clean build, and so
+does a model that lands: on a stand-in it takes the collider with the renderer, and the models are ordered
+before the code, so the build can be older than every landing. A reply
 that lacks any of them is sent back once, naming them; after that the reply stands with one line on what was
 not done. A phone picture the editor answered it cannot give, because the mobile preview would not open, is
 named in that line with its reason and not asked for. Removed: the declared checks and the `check` parameter of
@@ -1013,12 +1014,27 @@ a turn had to finish checking now start at that one follow-up.
 What this gives up. A turn that builds a game holds no evidence from play: a rule that never fires, a jump
 that cannot be made, an action nobody can read or a touch control that does nothing is found only when
 someone plays. The service asks that the phone check ran, not that it passed. The pictures can predate the
-turn's fixes, and a model that lands after them is not seen in the scene. The scene check is acted on for
-its blockers only, and those are prefab and spawner wiring: its findings about game logic (an area no entity
-carries, a request nothing answers, a round nothing ends, things outside the parcels) are warnings, and a
-build turn leaves them. An error the game throws only once it runs comes back in the answer of the call that
-starts it for the pictures; the texts ask for it to be fixed in the batch, and the service still counts the
-picture taken after it. A game that opens on a card is pictured under it, and the card is not pressed away.
+turn's fixes, and a model that lands after them is not seen in the scene. A build counts as clean despite
+the scene check's warnings: only its blockers (prefab and spawner wiring, and a game script that runs on no
+entity) hold it back. Its findings about game logic and layout (an area no entity carries, a request
+nothing answers, a round nothing ends, things outside the parcels, a station or item that draws nothing,
+two pick-up spots too close, an open roof edge, a hazard over a goal) come back with every build, and the
+assistant may leave them. The layout rules measure boxes and trigger areas, not the shapes of models, and
+a scene still called "My Scene" can only be named back to the creator, because the assistant may not change
+the title. Candidates that the recorded scenes showed to be mostly false alarms were dropped: a station's
+look sought only in its own children (10 of 12 hits), pick-up spots within one or twice the pick range (3 of
+8 and 22 of 28), and a trigger area under a parent a script turns (2 of 4); the stand-in blue still drawn
+and a box sunk below the ground hit none of the eleven final scenes. An error the game throws only once it
+runs comes back in the answer of the call that starts it for the pictures; the texts ask for it to be fixed
+in the batch, and the service still counts the picture taken after it. A game that opens on a card is
+pictured under it, and the card is not pressed away.
+
+The scene check moved into the build answer the same day. The eight rules added for it were each measured
+on the eleven final scenes and the ten fault moments of the recorded games before they shipped, and their
+port gives the same hits as that measurement on every scene and moment. On the largest final scene (137
+entities) the thirty rules take 6.8 ms median and 8 ms at most over 200 runs, and they run while the build
+waits 3 s for the scene server on the web. The project reads before them (every prefab folder, script and
+scene.json, read afresh for each build) were not timed.
 
 This section records a change, not a result. The variant has not been run against a model. Its time on
 the cooking prompt, whether the assistant keeps to a single validation pass, and what the checks and the two

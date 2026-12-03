@@ -175,14 +175,19 @@ deliberately no "when the game starts" trigger: that job is the folder's.
 ### Scene checks
 
 `features/editor/scene-checks.ts` is a registry of pure lints over the project
-(prefab folders, script texts, the scene snapshot, the Game Config). Seventeen ship
-today: `config-shadowing`, `server-pool-multi-entity`,
+(prefab folders, script texts, the scene snapshot, the Game Config, scene.json).
+`BUILTIN_SCENE_CHECKS` in `scene-check-rules.ts` registers thirty:
+`outside-scene-bounds`, `config-shadowing`, `server-pool-multi-entity`,
 `bespoke-script-on-kit-instance`, `empty-prefab-ref`, `unspawnable-prefab-ref`,
-`spawned-only-server-half`, `spawnable-trigger-area`, `round-never-ends`,
-`mixed-pool-authority`, `spawner-nested-spawn`, `spawner-click-no-collider`,
-`spawner-nothing-picked`, `spawner-pool-overrun`, `zone-name-unmatched`,
-`message-unanswered`, `server-read-at-module-scope`,
-`client-only-call-on-server`. The last two are
+`spawnable-trigger-area`, `prefab-runtime-import`, `mixed-pool-authority`,
+`spawner-nested-spawn`, `spawner-click-no-collider`, `spawner-nothing-picked`,
+`spawner-pool-overrun`, `zone-name-unmatched`, `message-unanswered`,
+`round-never-ends`, `broadcast-unsent`, `server-read-at-module-scope`,
+`client-only-call-on-server`, `scene-over-budget`, `swallowed-request-error`,
+`script-runs-nowhere`, `carry-draws-nothing`, `carry-still-a-box`,
+`look-children-on-phones`, `pick-sources-too-close`, `raised-edge-open`,
+`hazard-reaches-target`, `no-thumbnail` and `scene-title-unset`.
+`server-read-at-module-scope` and `client-only-call-on-server` are
 the sides rules (`features/editor/scene-check-sides.ts`): `isServer()` read at
 the top of a file, where it is false on both sides, and a client-only call left
 inside an `if (isServer())` branch, where it resolves and does nothing.
@@ -227,6 +232,36 @@ from its capture (`drift.ts` `withoutNestedInstances`, entities carrying
 placed instance was never drift of that instance.
 This is deliberately NOT `scene-health.ts`, which parses the dev
 server's log stream — different question, different source.
+
+Eight rules come from the recorded generated games, each measured on their
+final scenes before it shipped. `script-runs-nowhere`
+(`scene-check-script-use.ts`) is a `blocker`: a script under `src/` or `custom/`
+that exports `start()` or a class built with `(src, entity)`, attached to no
+entity and built by no other script, so the game it holds never runs. The rest
+are warnings. `carry-draws-nothing`, `carry-still-a-box` and
+`look-children-on-phones` (`scene-check-carry.ts`) read Work Stations and Pickup
+Items: one that draws nothing itself or through a child (a station may instead
+have a model on its spot, within 0.6 m across and 1.5 m up or down), one still
+only a box once the assistant ordered models, and a look whose drawn children
+phones leave on view. `pick-sources-too-close` (`scene-check-picks.ts`) names two
+pick-up sources of different kinds less than 1.6 m apart on one floor.
+`raised-edge-open` and `hazard-reaches-target` (`scene-check-falls.ts`) read box
+colliders and trigger areas: a floor 2 m or more up with an open edge near the
+scene's edge or inside a shove's throw (1.85 m at knockback 6, 7.3 m at 14), and
+a hurting or shoving area whose reach, swept by a spinning or sliding parent,
+covers a collectible, the finish, a spawn or the way to the next floor.
+`scene-title-unset` warns while scene.json still says "My Scene"; the assistant
+may not change the title, so it passes the rename on to the creator. Positions
+go through every parent's rotation and scale (`scene-check-space.ts`), as
+`areaVolume` does at run time.
+
+The assistant's `build` runs the same registry on what it built
+(`actions/verify-build.ts`) and answers it as `run.check`, without touching the
+card. The service adds which model builds are still in flight, so
+`carry-draws-nothing` and `carry-still-a-box` wait for a model still being built,
+and `carry-still-a-box` stays quiet until the first `build_models` (on the card it
+never fires). A blocker leaves the build unclean for the turn's tracker; warnings
+never do, and a check that cannot run says why and blocks nothing.
 
 Findings gate **Play**, not Deploy. `playBlockingFindings()` has exactly one
 caller (`actions/playback.ts`), and `startPublish` does not consult it, so a
