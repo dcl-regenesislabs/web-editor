@@ -210,10 +210,11 @@ components; see the [service README](../packages/service/README.md).
   The turn context and build result include the current mobile preview mode and readiness.
   A turn that builds or changes a game takes two pictures of the running game, once each:
   `view({ target: 'editor' })` during a desktop playtest (the gameplay camera with its HUD) and
-  `view({ target: 'mobile', openIfClosed: true })`, which opens the preview if needed and waits
-  up to 60 seconds for readiness. They are not taken again after the turn's fixes. Requested mobile
-  inspection uses the same call. Failed captures are reported as incomplete. These are assistant instructions,
-  not a deterministic visual test or a substitute for interaction testing.
+  `view({ target: 'mobile', openIfClosed: true })`, which opens the preview if needed, waits
+  up to 60 seconds for readiness and, when it had to wait, 2 more for the runtime's loading screen to
+  fade. They are not taken again after the turn's fixes. Requested mobile inspection uses the same call.
+  Failed captures are reported as incomplete. These are assistant instructions, not a deterministic
+  visual test or a substitute for interaction testing.
   Asking how mobile controls or UI look also uses this capture, without requiring a build.
   A minimized preview briefly resumes for a fresh picture, then pauses again even if capture fails.
   It keeps the same instance and camera; a creator's mode change during capture takes precedence.
@@ -245,14 +246,18 @@ components; see the [service README](../packages/service/README.md).
   that ran (`mobile_check` answered, pass or fail); a desktop picture of the running game (a `view` of the
   editor during a desktop playtest, with no entity or camera pose, or the picture a desktop `playtest`
   call returns); and a phone picture (a `view` of the mobile preview). An edit clears only the clean
-  build. A model landing, or `Material`, `MeshRenderer` or `TextShape` set or removed on an entity,
-  clears nothing: no build would find anything new after it. The phone check and the two pictures stand
-  for the turn once taken, so they can predate its last fixes. A turn outside a game that changed screen
-  UI or player input is tracked for the phone layout check alone.
+  build. So does a model landing: on a stand-in it takes the collider with the renderer and resets the
+  size, and the writers' last report says to build again if the build was earlier. `Material`,
+  `MeshRenderer` or `TextShape` set or removed on an entity clears nothing: a build would run nothing
+  new after it. The phone check and the two pictures stand for the turn once taken, so they can predate
+  its last fixes. A turn outside a game that changed screen UI or player input is tracked for the phone
+  layout check alone.
   When the assistant replies while something is missing, the runner sends it back once, naming what is
   missing and the call that gives it. After that the reply stands, and the runner appends one line,
-  `Not done this turn: …`. No tool result carries a status, the runner asks for validation no second
-  time (the model writers' reports still arrive as their builds land) and for no review of the look.
+  `Not done this turn: …`. A phone picture the editor answered it cannot give this turn (the mobile
+  preview could not open, or the editor takes none) is not asked for again: the line names it with that
+  reason. No tool result carries a status, the runner asks for validation no second time (the model
+  writers' reports still arrive as their builds land) and for no review of the look.
   This tracks that the validation ran, not that the game works: the assistant sends a game no input in
   the turn that builds it, and its reply says so.
 - `playtest`: start or stop Play, read the player's position, camera, HUD and runtime errors,

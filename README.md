@@ -352,10 +352,12 @@ model: every custom model a game needs is ordered in one `build_models` call bef
 written, so the models build meanwhile.
 In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
 phone layout check that ran, a desktop gameplay picture and a phone-runtime picture. An edit clears only the
-clean build. A reply that lacks any of them is sent back once, naming what is missing; after that the reply
-stands and the service adds one line naming what was not done. A turn outside a game that changed screen UI
-or player input is asked the same way for the phone layout check alone. This tracks that the validation ran,
-not that the game works, looks good or is fun. The [cooking brief](packages/service/skills/game-feel/cooking-review.md)
+clean build, and so does a model that lands. A reply that lacks any of them is sent back once, naming what is
+missing; after that the reply stands and the service adds one line naming what was not done. A phone picture
+the editor answered it cannot give, because the mobile preview would not open, is not asked for again: the
+line names it with that reason. A turn outside a game that changed screen UI or player input is asked the
+same way for the phone layout check alone. This tracks that the validation ran, not that the game works,
+looks good or is fun. The [cooking brief](packages/service/skills/game-feel/cooking-review.md)
 provides a worked example. Passing compilation or automated layout checks alone does not establish game quality.
 Dialog layout checks require visible measured content inside that dialog; unrelated
 HUD panels cannot stand in for a missing window.

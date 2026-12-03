@@ -988,9 +988,11 @@ benchmark. The variant under test:
 - **The whole requested game is built**, and the build is clean after the last change.
 - **Then it is validated once and not played.** Machine checks: the scene check and `mobile_check`. Two
   pictures of the running game, each taken and looked at once: the gameplay camera with its HUD on desktop,
-  and the phone runtime. No input, walk, wait or touch. What the checks and the pictures show is fixed in
-  one batch; after it the build runs again, `mobile_check` once more only if it had failed, the scene check
-  once more only if it had blockers, and no picture is taken again.
+  and the phone runtime. No input, walk, wait or touch. What the checks and the pictures show, and the
+  errors the game answered when it was started for them, is fixed in one batch; after it the build runs
+  again, `mobile_check` once more only if it had failed, the scene check once more only if it had blockers,
+  and no picture is taken again. The phone picture waits for the runtime's loading screen to fade: in the
+  recorded run the first one, taken as the preview opened, showed that screen over the game.
 - **Play is for what the creator asks.** A message that asks for a test or reports a bug is played to
   reproduce it. A build turn is not that.
 - **The reply says what was not done.** What was built, what the machine checks said, what the two
@@ -999,8 +1001,11 @@ benchmark. The variant under test:
 
 The service keeps a small part of it. In a turn that changes a game it tracks a clean build since the last
 change, a phone layout check that ran, a desktop gameplay picture and a phone-runtime picture. An edit
-clears only the clean build. A reply that lacks any of them is sent back once, naming them; after that the
-reply stands with one line on what was not done. Removed: the declared checks and the `check` parameter of
+clears only the clean build, and so does a model that lands: on a stand-in it takes the collider with the
+renderer, and the models are ordered before the code, so the build can be older than every landing. A reply
+that lacks any of them is sent back once, naming them; after that the reply stands with one line on what was
+not done. A phone picture the editor answered it cannot give, because the mobile preview would not open, is
+named in that line with its reason and not asked for. Removed: the declared checks and the `check` parameter of
 `playtest`, the model gate, the checkpoint status on tool results, the end-of-turn review of the look, the
 "prototype" label and the look-only answer of a placed model. The turn limits are unchanged; the 15 minutes
 a turn had to finish checking now start at that one follow-up.
@@ -1008,10 +1013,16 @@ a turn had to finish checking now start at that one follow-up.
 What this gives up. A turn that builds a game holds no evidence from play: a rule that never fires, a jump
 that cannot be made, an action nobody can read or a touch control that does nothing is found only when
 someone plays. The service asks that the phone check ran, not that it passed. The pictures can predate the
-turn's fixes, and a model that lands after them is not seen in the scene.
+turn's fixes, and a model that lands after them is not seen in the scene. The scene check is acted on for
+its blockers only, and those are prefab and spawner wiring: its findings about game logic (an area no entity
+carries, a request nothing answers, a round nothing ends, things outside the parcels) are warnings, and a
+build turn leaves them. An error the game throws only once it runs comes back in the answer of the call that
+starts it for the pictures; the texts ask for it to be fixed in the batch, and the service still counts the
+picture taken after it. A game that opens on a card is pictured under it, and the card is not pressed away.
 
 This section records a change, not a result. The variant has not been run against a model. Its time on
 the cooking prompt, whether the assistant keeps to a single validation pass, and what the checks and the two
 pictures catch or miss are for the benchmark and the retros to measure. The unit tests of the service, the
 contract and the browser tools and the packages' typechecks pass; no model was called and no browser, engine
-or mobile preview was started.
+or mobile preview was started. The 2 s the phone picture waits come from the runtime's source, where the
+loading screen fades for one: they were not measured on the runtime the editor pins.
