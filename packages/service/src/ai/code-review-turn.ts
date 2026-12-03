@@ -141,7 +141,7 @@ interface Run {
   outcome?: ReviewRecordOutcome
   reason?: string
   ms?: number
-  requesting: boolean
+  phase: 'reading' | 'waiting' | 'asking'
   /** Its model request went out, and whether that call is in the usage yet. */
   sent: boolean
   counted: boolean
@@ -387,6 +387,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     }
     if (signal.aborted) return
     const waited = Date.now()
+    run.phase = 'waiting'
     let place: { release(): void; writers: number }
     try {
       place = await options.slot(signal)
@@ -399,7 +400,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     const timer = setTimeout(() => deadline.abort(new DOMException(`The review took over ${deadlineMs / 1000} s.`, 'TimeoutError')), deadlineMs)
     try {
       if (signal.aborted) return
-      run.requesting = true
+      run.phase = 'asking'
       const result = await runReview({
         write: (turns, request) => {
           run.sent = true
@@ -451,7 +452,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     let close = (): void => {}
     const over = new Promise<void>((resolve) => { close = resolve })
     const run: Run = {
-      startedAt: Date.now(), controller: new AbortController(), snapshot: mirror.snapshot(), over, close, requesting: false, sent: false,
+      startedAt: Date.now(), controller: new AbortController(), snapshot: mirror.snapshot(), over, close, phase: 'reading', sent: false,
       counted: false, checked: [], entries: [], delivered: false
     }
     live.run = run
@@ -678,7 +679,8 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     live.ended = true
     const run = live.run
     if (run !== undefined) {
-      finish(run, run.requesting ? 'late' : 'no_slot')
+      if (run.phase === 'waiting') finish(run, 'no_slot')
+      else finish(run, 'late', run.phase === 'reading' ? 'the turn ended while it was still reading' : undefined)
       if (mode === 'on') refresh(run)
       for (const entry of run.entries) {
         if (entry.state === 'ready') entry.state = mode === 'shadow' ? 'shadow' : entry.deliveredMs === undefined ? 'not_offered' : 'unanswered'

@@ -292,7 +292,16 @@ describe('the code review beside a turn', () => {
     expect(write).toHaveBeenCalledOnce()
   })
 
-  it('cuts off a review the turn ends without: late while it asks the model, no_slot before it has a writer\'s place, stopped when the conversation stops; a request it sent counts as a call of unknown usage', async () => {
+  it('cuts off a review the turn ends without: late while it reads or asks the model, no_slot while it waits for a writer\'s place, stopped when the conversation stops; a request it sent counts as a call of unknown usage', async () => {
+    const reading = reviewed('shadow', editor({}, { hang: (called) => called.tool === 'scene_request' }))
+    reading.review.begin()
+    await reading.assistant('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null })
+    await reading.assistant('build', {})
+    await vi.waitFor(() => expect(reading.reviewerCalls()).toHaveLength(1))
+    reading.review.end()
+    expect(reading.slot).not.toHaveBeenCalled()
+    expect(reading.review.takeRecord()).toMatchObject({ outcome: 'late', reason: 'the turn ended while it was still reading' })
+
     const asking = reviewed('shadow')
     asking.review.begin()
     await asking.assistant('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null })
