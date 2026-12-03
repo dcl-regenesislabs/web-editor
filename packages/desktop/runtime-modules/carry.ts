@@ -639,9 +639,9 @@ function candidates(h: CarryHub): PromptCandidate[] {
       actions.push({ verb: verbWith(station.workVerb, onIt.kind), button: 'secondary', hold: true,
         run: (pressed) => act(h, { type: 'work', station: station.id, on: pressed }) })
     }
-    // A refusal claims E so the held item's Drop does not answer it and drop the item without a word, but only
-    // while no station in reach takes the item: a nearer refusal would hide that put.
-    if (offer?.type === 'refuse' && mine !== null && !putInReach) {
+    // A refusal claims E so the held item's Drop does not answer it and drop the item without a word. A station
+    // with nothing else to offer yields while one in reach takes the item, since claiming E would hide that put.
+    if (offer?.type === 'refuse' && mine !== null && (!putInReach || actions.length > 0)) {
       const message = offer.message
       actions.push({ verb: '', button: 'primary', run: (pressed) => { if (pressed) sayNotice(message) } })
       if (!actions.some((action) => action.button === 'secondary')) {

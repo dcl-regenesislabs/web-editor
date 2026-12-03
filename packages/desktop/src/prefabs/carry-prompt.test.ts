@@ -101,6 +101,7 @@ vi.mock('../../runtime-modules/actionIcons', () => ({ actionIcon: (name: string)
 const CRATE = 512 as Entity
 const WINDOW = 513 as Entity
 const BOARD = 514 as Entity
+const COUNTER = 515 as Entity
 const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
 const ONE = { x: 1, y: 1, z: 1 }
 
@@ -172,5 +173,28 @@ describe('E at a station that refuses the held item', () => {
     expect(host.hint()).toBe('Tomato does not go here')
     expect(host.requests).toEqual([])
     expect(heldBy('0xAda')).toEqual({ item: 'tomato crate#1', kind: 'Tomato' })
+  })
+
+  it('says why when it keeps the prompt for its own work, though a station in reach takes the item', () => {
+    place(CRATE, 0, -6, 'Lettuce Crate')
+    place(BOARD, 5.5, 0, 'Chopping Board')
+    place(COUNTER, 3.5, 0, 'Counter')
+    new PickupItem('', CRATE, 'Lettuce', 'endless').start()
+    new WorkStation('', BOARD, 'hold to work', 'Tomato > Chopped Tomato').start()
+    new WorkStation('', COUNTER, 'counter').start()
+    host.state.carry = {
+      items: {
+        'lettuce crate#1': { kind: 'Lettuce', at: 'hand', who: '0xada' },
+        'tomato crate#2': { kind: 'Tomato', at: 'station', station: 'chopping board' }
+      },
+      stations: { 'chopping board': { item: 'tomato crate#2', work: 0 } },
+      n: 2
+    }
+    // 0.8 m from the board, which holds a Tomato, and 1.5 m from the counter
+    standAt(4.9, -0.5)
+    expect(label()).toBe('[F] Chop Tomato')
+    pressE()
+    expect(host.hint()).toBe('Something is already here')
+    expect(host.requests).toEqual([])
   })
 })
