@@ -540,7 +540,8 @@ const textOf = (messages: Parameters<FauxResponseFactory>[0]['messages']) => mes
  * A turn to its end, on a conversation restored from `restore` when given: what the service sent the assistant back with after
  * each reply, the model writers it started, what each writer was sent and the tool calls that failed.
  */
-async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = []) {
+async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = [],
+  logger?: { info(message: string): void }) {
   const faux = registerTestModel()
   let writers = 0
   const briefs: string[] = []
@@ -553,7 +554,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     const next = responses.shift() ?? fauxAssistantMessage('Sent back once more.')
     return typeof next === 'function' ? next(context, options, state, model) : next
   }))
-  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, logger)
   const params = { provider: 'claude' as const, model: 'test', text: 'Build a game.' }
   let answer = ''
   const agent = await factory.create(params, async (tool, args) => browser(tool, args), event => { answer += event.text }, restore.length === 0 ? undefined : [...restore])
@@ -606,6 +607,13 @@ it.each([
 ])('refuses a round only when its one-player numbers fall short, with the shortfall: one whose $round', async ({ reach, errors }) => {
   const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach }]]), fauxAssistantMessage('Planned.')])
   expect(turn.errors).toEqual(errors)
+})
+
+it('logs a recorded design by its size, never the creator\'s words it copies', async () => {
+  const info = vi.fn()
+  await gameTurn([...asks([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')], answered, [], { info })
+  expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant game plan /))
+  expect(info.mock.calls.map(([line]) => String(line)).join('\n')).not.toContain(DESIGN.loop)
 })
 
 const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
