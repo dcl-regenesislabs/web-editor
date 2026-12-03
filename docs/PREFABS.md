@@ -254,8 +254,8 @@ colliders and trigger areas: a floor 2 m or more up with an open edge near the
 scene's edge or inside a shove's throw (1.85 m at knockback 6, 7.3 m at 14), and
 a hurting or shoving area whose reach, swept by a spinning or sliding parent,
 covers a collectible, the finish, a spawn or the way to the next floor.
-`scene-title-unset` warns while scene.json still says "My Scene"; the assistant
-may not change the title, so it passes the rename on to the creator. Positions
+`scene-title-unset` warns on the card while scene.json still says "My Scene";
+the assistant may not change the title, so a build's answer leaves it out. Positions
 go through every parent's rotation and scale (`scene-check-space.ts`), as
 `areaVolume` does at run time.
 

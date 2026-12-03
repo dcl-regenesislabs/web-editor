@@ -10,6 +10,7 @@ import { errorLines, isServerError } from '../features/editor/log-roles'
 import { flushServerRestart, noteSceneUpToDate, sceneNeedsReload } from '../features/editor/scene-health'
 import { collectSceneCheckContext, invalidateSceneCheckCache } from '../features/editor/scene-check-context'
 import { runSceneChecks, type SceneCheckContext, type SceneFinding } from '../features/editor/scene-checks'
+import { TITLE_CHECK_ID } from '../features/editor/scene-check-title'
 import { flushPendingSave } from '../core/autosave'
 import { log } from '../log'
 
@@ -71,7 +72,8 @@ async function checkBuilt(service: ServiceContext): Promise<BuildCheck> {
     invalidateSceneCheckCache()
     const context = await collectSceneCheckContext()
     if (context === null) return { notRun: 'The project files could not be read.' }
-    const findings = runSceneChecks({ ...context, ...service })
+    // the assistant may not rename the scene, and the card names it to the creator
+    const findings = runSceneChecks({ ...context, ...service }).filter((f) => f.id !== TITLE_CHECK_ID)
     const lines = (found: SceneFinding[]): BuildFinding[] => found.slice(0, MAX_LINES).map((f) => ({
       title: f.title, detail: f.detail,
       ...(f.entityId === undefined ? {} : { entity: entityName(state.snapshot, f.entityId) ?? f.entityId })

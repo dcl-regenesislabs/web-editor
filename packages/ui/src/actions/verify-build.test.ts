@@ -95,7 +95,7 @@ describe('running a fresh build', () => {
   })
 
   // a kit stand-in still a box, and a start() script no entity runs
-  function boardAndSpin(): void {
+  function boardAndSpin(over: Partial<SceneCheckContext> = {}): void {
     dirty.value = false
     const snapshot: PrefabSnapshot = {
       '512': {
@@ -106,9 +106,14 @@ describe('running a fresh build', () => {
       }
     }
     state.snapshot = snapshot
-    project.context = context({ snapshot, scripts: { 'src/scripts/spin.ts': 'export function start(src: string, entity: Entity) {}' } })
+    project.context = context({ snapshot, scripts: { 'src/scripts/spin.ts': 'export function start(src: string, entity: Entity) {}' }, ...over })
   }
   const spin = expect.objectContaining({ title: 'spin.ts runs on no entity' })
+
+  it('leaves out the scene title, which the assistant may not change and the card names to the creator', async () => {
+    boardAndSpin({ title: 'My Scene' })
+    expect((await runFreshBuild(undefined, { written: ['src/scripts/spin.ts'] })).check).toEqual({ blockers: [spin], warnings: [] })
+  })
 
   it('takes nothing malformed in place of what the service sent with the build', async () => {
     boardAndSpin()
