@@ -585,7 +585,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               input: delta('input') + writers.input, output: delta('output') + writers.output,
               cacheRead: delta('cacheRead') + writers.cacheRead, cacheWrite: delta('cacheWrite') + writers.cacheWrite
             },
-            calls: calls + writers.calls, unreported, responseModel
+            calls: calls + writers.calls, unreported: unreported + reading.unreported, responseModel
           }
           counted = next
           calls = 0

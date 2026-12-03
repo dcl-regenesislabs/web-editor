@@ -211,7 +211,7 @@ describe('the code review beside a turn', () => {
     expect(request).toContain('<not_given>\nNothing.\n</not_given>')
 
     release()
-    await vi.waitFor(() => expect(review.takeUsage()).toEqual({ ...USAGE, calls: 1 }))
+    await vi.waitFor(() => expect(review.takeUsage()).toEqual({ ...USAGE, calls: 1, unreported: 0 }))
     review.end()
     expect(review.takeRecord()).toEqual({
       mode: 'shadow', outcome: 'done', checklist: 7, startedMs: expect.any(Number), ms: expect.any(Number), slotWaitMs: expect.any(Number), writersAtStart: 2,
@@ -292,7 +292,7 @@ describe('the code review beside a turn', () => {
     expect(write).toHaveBeenCalledOnce()
   })
 
-  it('cuts off a review the turn ends without: late while it asks the model, no_slot before it has a writer\'s place, stopped when the conversation stops', async () => {
+  it('cuts off a review the turn ends without: late while it asks the model, no_slot before it has a writer\'s place, stopped when the conversation stops; a request it sent counts as a call of unknown usage', async () => {
     const asking = reviewed('shadow')
     asking.review.begin()
     await asking.assistant('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null })
@@ -301,7 +301,7 @@ describe('the code review beside a turn', () => {
     asking.review.end()
     expect(asking.write.mock.calls[0][1].aborted).toBe(true)
     expect(asking.review.takeRecord()).toMatchObject({ outcome: 'late', writersAtStart: 2, findings: [] })
-    expect(asking.review.takeUsage().calls).toBe(0)
+    expect(asking.review.takeUsage()).toEqual({ cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 1, unreported: 1 })
 
     let placeAsked: AbortSignal | undefined
     const waiting = reviewed('shadow', editor(), {
@@ -318,6 +318,7 @@ describe('the code review beside a turn', () => {
     expect(placeAsked?.aborted).toBe(true)
     expect(waiting.write).not.toHaveBeenCalled()
     expect(waiting.review.takeRecord()).toMatchObject({ outcome: 'no_slot', inputs: { scene: true } })
+    expect(waiting.review.takeUsage()).toMatchObject({ calls: 0, unreported: 0 })
 
     const stopped = reviewed('shadow')
     stopped.review.begin()

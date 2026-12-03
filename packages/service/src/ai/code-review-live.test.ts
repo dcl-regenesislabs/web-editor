@@ -64,10 +64,11 @@ type Step = FauxResponseFactory | ReturnType<typeof fauxAssistantMessage>
 
 /**
  * One turn of the real agent on a real connection, its code review in `mode`. The page answers files from a project and inspect
- * from one entity; the model answers the reviewer with `REVIEWED` and the assistant with the steps of `script`, which may wait
+ * from one entity; the model answers the reviewer with `review` and the assistant with the steps of `script`, which may wait
  * for the review's outcome.
  */
-async function reviewedTurn(mode: CodeReviewMode | undefined, script: (reviewEnded: Promise<void>) => Step[], settings: CodeReviewSettings = {}) {
+async function reviewedTurn(mode: CodeReviewMode | undefined, script: (reviewEnded: Promise<void>) => Step[],
+  { settings = {}, review = fauxAssistantMessage(REVIEWED) }: { settings?: CodeReviewSettings; review?: ReturnType<typeof fauxAssistantMessage> } = {}) {
   const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', input: ['text', 'image'], contextWindow: 200_000, maxTokens: 1024 }] })
   const originalCreate = ModelRuntime.create.bind(ModelRuntime)
   vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
@@ -86,7 +87,7 @@ async function reviewedTurn(mode: CodeReviewMode | undefined, script: (reviewEnd
     const system = context.messages.find((message) => message.role === 'system')
     if (system !== undefined && textOf(system.content) === CODE_REVIEW_PROMPT) {
       reviewer.push(context.messages.filter((message) => message.role !== 'system').map((message) => textOf(message.content)).join('\n'))
-      return fauxAssistantMessage(REVIEWED)
+      return review
     }
     const next = steps.shift() ?? fauxAssistantMessage('Nothing more.')
     return typeof next === 'function' ? next(context, options, state, model) : next
@@ -172,6 +173,19 @@ it('reviews the game beside a live turn in shadow: its reads are the reviewer\'s
     findings: [{ id: 'F1', rule: 'refusal_leaves_play_open', severity: 'breaks', path: 'src/game.ts', lines: '5-8', state: 'shadow' }]
   })
   expect(told.some((text) => text.includes('[Code review]') || text.includes('serving window'))).toBe(false)
+})
+
+it('counts a review whose request failed in the live turn\'s usage, as a call whose usage is unknown', async () => {
+  const { turn } = await reviewedTurn('shadow', (reviewEnded) => [
+    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    asks('build', {}),
+    async () => {
+      await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])
+      return fauxAssistantMessage('The kitchen is built.')
+    }
+  ], { review: fauxAssistantMessage('', { stopReason: 'error', errorMessage: 'overloaded' }) })
+  expect(turn.review).toMatchObject({ outcome: 'failed', reason: 'overloaded' })
+  expect(turn.usage).toMatchObject({ calls: 4, unreported: 1 })
 })
 
 it('hands the review to a live turn\'s assistant with the next tool result, and sends the edit it applies before the build it asks for beside it', async () => {

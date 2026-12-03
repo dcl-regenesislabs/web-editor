@@ -97,7 +97,8 @@ export interface CodeReview {
   end(): void
   /** The conversation is stopped or closed. */
   stop(): void
-  takeUsage(): WriterUsage & { calls: number }
+  /** Since the last call; a request that went out and brought back no usage is a call whose usage is unreported. */
+  takeUsage(): WriterUsage & { calls: number; unreported: number }
   /** The last ended turn's record, once. */
   takeRecord(): ReviewRecord | undefined
 }
@@ -141,6 +142,9 @@ interface Run {
   reason?: string
   ms?: number
   requesting: boolean
+  /** Its model request went out, and whether that call is in the usage yet. */
+  sent: boolean
+  counted: boolean
   checklist?: Checklist
   inputs?: ReviewRecord['inputs']
   slotWaitMs?: number
@@ -162,6 +166,9 @@ interface Turn {
   buildAfterApply?: 'clean' | 'failed'
   ended: boolean
 }
+
+type Spent = WriterUsage & { calls: number; unreported: number }
+const nothingSpent = (): Spent => ({ cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, unreported: 0 })
 
 const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
@@ -243,7 +250,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
   const earlier: EarlierReviews = { findings: 0, questions: 0, delivered: [] }
   let turn: Turn | undefined
   let record: ReviewRecord | undefined
-  let spent: WriterUsage & { calls: number } = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 }
+  let spent = nothingSpent()
 
   const since = (live: Turn): number => Date.now() - live.startedAt
   const open = (entry: Entry): boolean => entry.state === 'ready' || entry.state === 'question'
@@ -253,6 +260,11 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     run.outcome = outcome
     if (reason !== undefined) run.reason = reason
     run.ms = Date.now() - run.startedAt
+    // cut off or failed, the request still went out: what it cost is unknown, not nothing
+    if (run.sent && !run.counted) {
+      run.counted = true
+      spent = { ...spent, calls: spent.calls + 1, unreported: spent.unreported + 1 }
+    }
     run.controller.abort(new Error(`The review ended: ${outcome}.`))
     run.close()
     logger?.info(`assistant code review outcome=${outcome} ms=${run.ms} findings=${run.entries.length}`)
@@ -389,14 +401,19 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       if (signal.aborted) return
       run.requesting = true
       const result = await runReview({
-        write: options.write, checklist: async () => checklist, input, signal: AbortSignal.any([signal, deadline.signal]),
-        limited: options.blocked, earlier
+        write: (turns, request) => {
+          run.sent = true
+          return options.write(turns, request)
+        },
+        checklist: async () => checklist, input, signal: AbortSignal.any([signal, deadline.signal]), limited: options.blocked, earlier
       })
-      if (result.usage !== undefined) {
+      if (result.usage !== undefined && !run.counted) {
         const usage = result.usage
+        run.counted = true
         spent = {
           cost: spent.cost + usage.cost, input: spent.input + usage.input, output: spent.output + usage.output,
-          cacheRead: spent.cacheRead + usage.cacheRead, cacheWrite: spent.cacheWrite + usage.cacheWrite, calls: spent.calls + 1
+          cacheRead: spent.cacheRead + usage.cacheRead, cacheWrite: spent.cacheWrite + usage.cacheWrite, calls: spent.calls + 1,
+          unreported: spent.unreported
         }
         run.usage = usage
       }
@@ -434,8 +451,8 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     let close = (): void => {}
     const over = new Promise<void>((resolve) => { close = resolve })
     const run: Run = {
-      startedAt: Date.now(), controller: new AbortController(), snapshot: mirror.snapshot(), over, close, requesting: false, checked: [],
-      entries: [], delivered: false
+      startedAt: Date.now(), controller: new AbortController(), snapshot: mirror.snapshot(), over, close, requesting: false, sent: false,
+      counted: false, checked: [], entries: [], delivered: false
     }
     live.run = run
     logger?.info(`assistant code review start files=${run.snapshot.files.length} written=${mirror.written()}`)
@@ -742,7 +759,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     },
     takeUsage() {
       const taken = spent
-      spent = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 }
+      spent = nothingSpent()
       return taken
     },
     takeRecord() {

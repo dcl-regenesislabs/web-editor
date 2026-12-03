@@ -112,7 +112,8 @@ The turn's record keeps it as `review`: the mode, the outcome, its times (when t
 long it took, how long it waited for a writer's place and at the turn's end), what it was given, its tokens, the rules
 it checked, and each finding's rule, severity, place and state, with whether an applied finding's edits were still in
 the game when the turn ended. A finding the assistant never saw keeps the reviewer's text. The review's reads are
-steps with `by: "reviewer"`, and the edits `apply_review` sent are steps with `by: "apply"`.
+steps with `by: "reviewer"`, and the edits `apply_review` sent are steps with `by: "apply"`. A request that went out
+and was cut off or failed has no tokens to keep: the turn's usage counts it as a call whose usage is unreported.
 
 ## What the numbers say, and what they do not
 
