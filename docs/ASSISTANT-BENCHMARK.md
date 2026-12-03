@@ -112,9 +112,9 @@ Shadow is the default until `on` and `shadow` runs of the same prompts are compa
 the rounds the review sent back, and the findings applied and kept.
 
 The turn's record keeps it as `review`: the mode, the outcome, its times (when the build that started it came, how
-long it took, how long it waited for a writer's place and at the turn's end), what it was given, its tokens, the rules
-it checked, and each finding's rule, severity, place and state, with whether an applied finding's edits were still in
-the game when the turn ended. A finding the assistant never saw keeps the reviewer's text. The review's reads are
+long it took, how long it waited for a writer's place and at the turn's end), whether the turn's end sent the
+assistant back (`sentBack`), what it was given, its tokens, the rules it checked, and each finding's rule, severity,
+place, state and times, with whether an applied finding's edits were still in the game when the turn ended. A finding the assistant never saw keeps the reviewer's text. The review's reads are
 steps with `by: "reviewer"`, and the edits `apply_review` sent are steps with `by: "apply"`. A request that went out
 and was cut off or failed has no tokens to keep: the turn's usage counts it as a call whose usage is unreported.
 
@@ -136,7 +136,8 @@ The counts read the transcript too. Per turn, in seconds from its start:
   of those the ones answered with an error instead of a result.
 - **Phone checks failed**, with the rule ids of the turn's first failed check.
 - **Code review**: its outcome and when it answered, the findings it made, how many the assistant applied (and kept
-  to the turn's end) and skipped, and their rule ids. The reviewer's output tokens are counted apart from the writers'.
+  to the turn's end) and skipped, how long the turn's end waited for it and whether it sent the assistant back, and
+  their rule ids. The reviewer's output tokens are counted apart from the writers'.
 - **Output tokens**: the turn's total, the assistant's own replies, the model writers (what the turn was
   billed beyond its transcript) and summaries written by a compaction.
 - **Pictures** returned by `view`, `playtest` and `mobile_check`, **compactions**, and the **warnings left**

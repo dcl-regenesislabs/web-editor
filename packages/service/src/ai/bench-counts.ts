@@ -23,8 +23,14 @@ export interface TurnCounts {
   phoneChecks: { run: number; failed: number; firstPassed: boolean | null; firstFailureRules: string[] }
   /** Writers is what the turn was billed beyond its own transcript: the parallel model writers' replies; reviewer is the code review's. */
   output: { total: number; coordinator: number; compaction: number; writers: number; reviewer: number }
-  /** The code review beside the turn: answeredS from the turn's start; found, applied, kept and skipped count findings, not questions. */
-  review: { outcome: string; seconds: number | null; answeredS: number | null; found: number; applied: number; kept: number; skipped: number; rules: string[] } | null
+  /**
+   * The code review beside the turn: answeredS from the turn's start; endWaitS what the turn's end waited for it, and sentBack
+   * whether it sent the assistant back to decide; found, applied, kept and skipped count findings, not questions.
+   */
+  review: {
+    outcome: string; seconds: number | null; answeredS: number | null; endWaitS: number | null; sentBack: boolean
+    found: number; applied: number; kept: number; skipped: number; rules: string[]
+  } | null
   pictures: { view: number; playtest: number; phone: number }
   compactions: number
   /** Findings of the turn's last scene check; null when it ran none. */
@@ -89,6 +95,7 @@ function reviewOf(review: unknown): TurnCounts['review'] {
   return {
     outcome: String(review.outcome), seconds: ms === null ? null : ms / 1000,
     answeredS: ms === null || typeof review.startedMs !== 'number' ? null : (review.startedMs + ms) / 1000,
+    endWaitS: typeof review.endWaitMs === 'number' ? review.endWaitMs / 1000 : null, sentBack: review.sentBack === true,
     found: found.length, applied: found.filter((finding) => finding.state === 'applied').length,
     kept: found.filter((finding) => finding.kept === true).length, skipped: found.filter((finding) => finding.state === 'skipped').length,
     rules: [...new Set(found.map((finding) => String(finding.rule)))]
@@ -206,7 +213,8 @@ export interface CountedRun { name: string; turns: TurnCounts[] }
 const seconds = (value: number | null): string => value === null ? 'never' : value.toFixed(0)
 const reviewed = (review: TurnCounts['review']): string => review === null ? '-' : review.outcome === 'not_run' ? 'not run'
   : `${review.outcome}${review.answeredS === null ? '' : ` at ${review.answeredS.toFixed(0)} s`}: ${review.found} found, ${review.applied} applied ` +
-    `(${review.kept} kept), ${review.skipped} skipped${review.rules.length > 0 ? `; ${review.rules.join(' ')}` : ''}`
+    `(${review.kept} kept), ${review.skipped} skipped${review.endWaitS === null ? '' : `; waited ${review.endWaitS.toFixed(0)} s at the end`}` +
+    `${review.sentBack ? '; sent back' : ''}${review.rules.length > 0 ? `; ${review.rules.join(' ')}` : ''}`
 const median = (values: number[]): number => {
   const sorted = [...values].sort((a, b) => a - b)
   const middle = sorted.length >> 1
@@ -250,7 +258,8 @@ export function countsTable(runs: CountedRun[]): string {
   if (reviews.length > 0) {
     const total = (pick: (review: NonNullable<TurnCounts['review']>) => number) => reviews.reduce((all, review) => all + pick(review), 0)
     totals.push(`Code reviews done: ${reviews.filter((review) => review.outcome === 'done').length} of ${reviews.length}; ${total((review) => review.found)} found, ` +
-      `${total((review) => review.applied)} applied (${total((review) => review.kept)} kept), ${total((review) => review.skipped)} skipped`)
+      `${total((review) => review.applied)} applied (${total((review) => review.kept)} kept), ${total((review) => review.skipped)} skipped; ` +
+      `${seconds(total((review) => review.endWaitS ?? 0))} s waited at turn ends; sent back in ${reviews.filter((review) => review.sentBack).length} of ${reviews.length}`)
   }
   return `${table}\n\n${totals.map((line) => `- ${line}`).join('\n')}`
 }

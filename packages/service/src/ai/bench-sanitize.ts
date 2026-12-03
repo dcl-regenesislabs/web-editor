@@ -52,10 +52,11 @@ function review(value: unknown): { review?: ReviewRecord } {
       const severity = one(SEVERITIES, finding.severity)
       return {
         ...(id === undefined ? {} : { id }), rule: name(finding.rule) ?? '', ...(severity === undefined ? {} : { severity }),
-        state: one(FINDING_STATES, finding.state) ?? 'invalid', ...(typeof finding.kept === 'boolean' ? { kept: finding.kept } : {})
+        state: one(FINDING_STATES, finding.state) ?? 'invalid', ...(typeof finding.kept === 'boolean' ? { kept: finding.kept } : {}),
+        ...numbers(finding, ['deliveredMs', 'decidedMs'])
       }
     }),
-    ...(buildAfterApply === undefined ? {} : { buildAfterApply })
+    ...(buildAfterApply === undefined ? {} : { buildAfterApply }), ...(value.sentBack === true ? { sentBack: true } : {})
   } }
 }
 

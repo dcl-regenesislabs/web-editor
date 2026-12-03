@@ -220,6 +220,7 @@ it('hands the review to a live turn\'s assistant with the next tool result, and 
     mode: 'on', outcome: 'done', buildAfterApply: 'clean', linesAfterReview: 0,
     findings: [{ id: 'F1', state: 'applied', kept: true, deliveredMs: expect.any(Number), decidedMs: expect.any(Number) }]
   })
+  expect(turn.review).not.toHaveProperty('sentBack')
 })
 
 it('waits at the end of a live turn for the review, sends the assistant back once to decide its findings, and sends the edits it applies before the build it asks for beside it', async () => {
@@ -241,7 +242,7 @@ it('waits at the end of a live turn for the review, sends the assistant back onc
   expect(new TextDecoder().decode(store.get('src/game.ts'))).toContain(FIXED_TWICE)
   expect(turn.steps.filter((step) => step.by === 'apply').map((step) => [step.tool, step.ok])).toEqual([['edit_file', true], ['edit_file', true]])
   expect(turn.review).toMatchObject({
-    mode: 'on', outcome: 'done', buildAfterApply: 'clean', linesAfterReview: 0,
+    mode: 'on', outcome: 'done', buildAfterApply: 'clean', linesAfterReview: 0, sentBack: true,
     findings: [{ id: 'F1', state: 'applied', kept: true, deliveredMs: expect.any(Number), decidedMs: expect.any(Number) }]
   })
   expect(reply).not.toContain('did not fix')

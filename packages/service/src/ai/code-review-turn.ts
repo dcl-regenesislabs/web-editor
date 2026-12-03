@@ -66,6 +66,8 @@ export interface ReviewRecord {
   slotWaitMs?: number
   /** How long the end of the turn waited for it. */
   endWaitMs?: number
+  /** The turn's end sent the assistant back to decide its findings. */
+  sentBack?: boolean
   /** Model builds running when it got its place. */
   writersAtStart?: number
   inputs?: { files: number; lines: number; chars: number; scene: boolean; guides: number; notes: number; missing: string[] }
@@ -656,6 +658,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       ...run.checklist === undefined ? {} : { checklist: run.checklist.version },
       startedMs: run.startedAt - live.startedAt, ...run.ms === undefined ? {} : { ms: run.ms },
       ...run.slotWaitMs === undefined ? {} : { slotWaitMs: run.slotWaitMs }, ...run.endWaitMs === undefined ? {} : { endWaitMs: run.endWaitMs },
+      ...live.asked ? { sentBack: true } : {},
       ...run.writersAtStart === undefined ? {} : { writersAtStart: run.writersAtStart }, ...run.inputs === undefined ? {} : { inputs: run.inputs },
       ...run.usage === undefined ? {} : { usage: run.usage }, checked: run.checked,
       findings: run.entries.map((entry) => {
