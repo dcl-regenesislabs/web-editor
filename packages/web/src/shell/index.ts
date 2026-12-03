@@ -33,7 +33,7 @@ import { captureView } from '@ui/ai/view'
 import { createAssetRequests } from '@ui/ai/assets'
 import { iconBlockBytes, iconIndexBytes, materialBytes, setLibraryBase, soundBytes } from '../ai/library-files'
 import { setLibraryBytes } from '@ui/ai/library-bytes'
-import { runFreshBuild, saveBeforeBuild } from '@ui/actions/verify-build'
+import { modelBuildsArg, runFreshBuild, saveBeforeBuild } from '@ui/actions/verify-build'
 import { flushPendingSave } from '@ui/core/autosave'
 import { ensureScriptRuntime } from '@ui/prefabs/generate'
 import { updateSpawnPoints } from '@ui/spawn-points'
@@ -227,7 +227,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         fileWrites: () => fileWrites,
         vendorRuntime: ensureScriptRuntime,
         compile: () => previews.build(open.id, new Map(open.files)),
-        run: () => runFreshBuild(stopPlay),
+        run: (args) => runFreshBuild(stopPlay, modelBuildsArg(args)),
         mobilePreview: phone.status
       })
     }

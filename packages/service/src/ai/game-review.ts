@@ -18,8 +18,10 @@ function sceneEffect(request: unknown): Effect {
   const look = (request.type === 'setComponent' || request.type === 'removeComponent') && typeof request.component === 'string' && LOOK_COMPONENTS.has(request.component)
   return look ? 'look' : 'behaviour'
 }
+// a build's run carries its scene check: a blocker there leaves it unclean, a warning or a check that could not run does not
 function clean(result: Record<string, unknown>): boolean {
-  return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0)
+  return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0) &&
+    !(object(result.check) && Array.isArray(result.check.blockers) && result.check.blockers.length > 0)
 }
 function picture(value: unknown): value is { image: string; mimeType: string; framed?: unknown } {
   return object(value) && typeof value.image === 'string' && value.image.length > 0 && value.image.length <= 2_000_000 && value.mimeType === 'image/jpeg'

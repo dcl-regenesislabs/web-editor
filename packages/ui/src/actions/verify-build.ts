@@ -1,11 +1,15 @@
 // After a build lands: run the new bundle once, the way Play would, and report what it printed.
 // A bundle that compiles can still throw in main(); without this the assistant called it done.
 import { state } from '@scene/state'
+import { entityName } from '@scene/custom-components'
+import { object } from '@dcl-editor/contract'
 import { cmd } from '../engine/cmd'
 import { hostV1 } from '../engine/hosted'
 import { pauseScene, reloadSnapshot, syncFrozenState } from '@scene/inspector'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { flushServerRestart, noteSceneUpToDate, sceneNeedsReload } from '../features/editor/scene-health'
+import { collectSceneCheckContext, invalidateSceneCheckCache } from '../features/editor/scene-check-context'
+import { runSceneChecks, type SceneCheckModelBuilds, type SceneFinding } from '../features/editor/scene-checks'
 import { flushPendingSave } from '../core/autosave'
 import { log } from '../log'
 
@@ -17,6 +21,16 @@ const REATTACH_POLL_MS = 500
 const PAUSE_ATTEMPTS = 5
 // the scene server restarts on the build and prints its startup within this
 const SERVER_SETTLE_MS = 3_000
+const MAX_LINES = 20
+
+export interface BuildFinding {
+  title: string
+  detail: string
+  entity?: string
+}
+
+// notRun says why the checks could not run; that blocks nothing
+export type BuildCheck = { blockers: BuildFinding[]; warnings: BuildFinding[] } | { notRun: string }
 
 export interface BuildRun {
   // the scene was reloaded on the new bundle; false when nothing changed in it or it could not be
@@ -28,6 +42,34 @@ export interface BuildRun {
   serverErrors: string[]
   // the scene was playing and was returned to edit mode to load the build
   stoppedPlay?: true
+  // the scene checks on the project as built: a blocker keeps the build from being clean, a warning never does
+  check: BuildCheck
+}
+
+/** The model builds the assistant service adds to a build call, so the checks wait for stand-ins still being replaced. */
+export function modelBuildsArg(args: Record<string, unknown>): SceneCheckModelBuilds | undefined {
+  const value = args.modelBuilds
+  if (!object(value) || typeof value.started !== 'boolean' || !Array.isArray(value.building)) return undefined
+  return { started: value.started, building: value.building.filter((name): name is string => typeof name === 'string') }
+}
+
+async function checkBuilt(modelBuilds: SceneCheckModelBuilds | undefined): Promise<BuildCheck> {
+  if (!state.frozen) return { notRun: 'The scene is playing, so its own spawns would be checked as the creator\'s. Run playtest stop, then build again.' }
+  try {
+    // a web write does not move the data layer's write tick, so the cache can still hold a script from before it
+    invalidateSceneCheckCache()
+    const context = await collectSceneCheckContext()
+    if (context === null) return { notRun: 'The project files could not be read.' }
+    const findings = runSceneChecks(modelBuilds === undefined ? context : { ...context, modelBuilds })
+    const lines = (found: SceneFinding[]): BuildFinding[] => found.slice(0, MAX_LINES).map((f) => ({
+      title: f.title, detail: f.detail,
+      ...(f.entityId === undefined ? {} : { entity: entityName(state.snapshot, f.entityId) ?? f.entityId })
+    }))
+    return { blockers: lines(findings.filter((f) => f.level !== 'warning')), warnings: lines(findings.filter((f) => f.level === 'warning')) }
+  } catch (e) {
+    log.warn('scene checks on the build failed', e)
+    return { notRun: `The scene checks failed: ${e instanceof Error ? e.message : String(e)}` }
+  }
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -66,7 +108,7 @@ async function pauseFresh(): Promise<boolean> {
 
 /** `stopPlay` returns a playing scene to edit mode, as the assistant's playtest stop does: its playtest and mobile
  *  check leave the scene playing, and a build asked for then is asked for to be run. */
-export async function runFreshBuild(stopPlay?: () => Promise<void>): Promise<BuildRun> {
+export async function runFreshBuild(stopPlay?: () => Promise<void>, modelBuilds?: SceneCheckModelBuilds): Promise<BuildRun> {
   const hash = state.scene?.hash
   const serverLogs = hostV1()?.previewServerLogs
   const serverSince = serverLogs === undefined ? 0 : (serverLogs(0).at(-1)?.seq ?? 0)
@@ -103,8 +145,9 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>): Promise<Bui
   }
   // the server errors below are the new bundle's only if the server restarted on it
   flushServerRestart()
+  const check = checkBuilt(modelBuilds)
   if (serverLogs !== undefined) await sleep(SERVER_SETTLE_MS)
   const errors = errorLines(await cmd.sceneLogs(300).catch(() => ''))
   const serverErrors = serverLogs === undefined ? [] : serverLogs(serverSince).filter(isServerError).map((line) => line.msg)
-  return { reloaded, ...(reason === undefined ? {} : { reason }), errors: errors.slice(0, 20), serverErrors: serverErrors.slice(0, 20), ...(stoppedPlay ? { stoppedPlay } : {}) }
+  return { reloaded, ...(reason === undefined ? {} : { reason }), errors: errors.slice(0, 20), serverErrors: serverErrors.slice(0, 20), ...(stoppedPlay ? { stoppedPlay } : {}), check: await check }
 }

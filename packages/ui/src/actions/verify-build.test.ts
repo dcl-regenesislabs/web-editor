@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PrefabSnapshot } from '../prefabs/format'
+import type { SceneCheckContext } from '../features/editor/scene-checks'
+import { context, entityScripts, scriptRow, transform } from '../features/editor/scene-check-fixtures'
 
 const { state, cmd, pauseScene, reloadSnapshot } = vi.hoisted(() => ({
-  state: { scene: { hash: 'b64-scene' } as { hash: string } | null, frozen: true },
+  state: { scene: { hash: 'b64-scene' } as { hash: string } | null, frozen: true, snapshot: {} as Record<string, Record<string, unknown>> },
   cmd: { reload: vi.fn(async (_hash: string) => {}), setScene: vi.fn(async () => {}), sceneLogs: vi.fn(async () => '') },
   pauseScene: vi.fn(async () => true),
   reloadSnapshot: vi.fn(async () => {})
@@ -15,6 +18,8 @@ const dirty = vi.hoisted(() => ({ value: true }))
 vi.mock('../features/editor/scene-health', () => ({ flushServerRestart: () => {}, noteSceneUpToDate: () => {}, sceneNeedsReload: () => dirty.value }))
 vi.mock('../core/autosave', () => ({ flushPendingSave: async () => ({ pending: false, ok: true }) }))
 vi.mock('../log', () => ({ log: { warn: () => {}, debug: () => {}, error: () => {} } }))
+const project = vi.hoisted(() => ({ context: null as SceneCheckContext | null }))
+vi.mock('../features/editor/scene-check-context', () => ({ invalidateSceneCheckCache: () => {}, collectSceneCheckContext: async () => project.context }))
 
 import { runFreshBuild } from './verify-build'
 
@@ -89,4 +94,27 @@ describe('running a fresh build', () => {
     expect(cmd.reload).toHaveBeenCalledTimes(1)
   })
 
+  it('answers the scene check on what it built, waiting for a stand-in whose model is still being built', async () => {
+    dirty.value = false
+    const snapshot: PrefabSnapshot = {
+      '512': {
+        'core-schema::Name': { value: 'Board 2' }, Transform: transform({ x: 3, y: 0, z: 3 }),
+        ...entityScripts([scriptRow('custom/work_station/scripts/work-station.ts')]),
+        MeshRenderer: { mesh: { $case: 'box', box: { uvs: [] } } },
+        Material: { material: { $case: 'pbr', pbr: { albedoColor: { r: 0.55, g: 0.4, b: 0.27, a: 1 } } } }
+      }
+    }
+    state.snapshot = snapshot
+    project.context = context({ snapshot, scripts: { 'src/scripts/spin.ts': 'export function start(src: string, entity: Entity) {}' } })
+
+    expect((await runFreshBuild(undefined, { started: true, building: [] })).check).toEqual({
+      blockers: [expect.objectContaining({ title: 'spin.ts runs on no entity' })],
+      warnings: [expect.objectContaining({ title: 'Work Station "Board 2" is still a box', entity: 'Board 2' })]
+    })
+    expect((await runFreshBuild(undefined, { started: true, building: ['Board 2'] })).check).toMatchObject({ warnings: [] })
+    project.context = null
+    expect((await runFreshBuild()).check).toEqual({ notRun: 'The project files could not be read.' })
+    state.frozen = false
+    expect((await runFreshBuild()).check).toEqual({ notRun: expect.stringContaining('Run playtest stop, then build again.') })
+  })
 })

@@ -54,6 +54,19 @@ it('clears only the clean build on an edit: the phone check and the pictures sta
   expect(review.missing()).toEqual([])
 })
 
+it('counts a build clean only when the scene check it ran found no blocker, whatever its warnings, and when the check could not run', () => {
+  const { review, saw } = validated()
+  const checked = (check: unknown) => ({ ok: true, run: { errors: [], serverErrors: [], check } })
+  saw('edit_file', { path: 'src/scripts/Game.ts', old: 'export {}', new: 'export const round = 1' }, { revision: 'r2' })
+  saw('build', {}, checked({ blockers: [{ title: 'Game.ts runs on no entity', detail: 'Attach it to the entity that should run it.' }], warnings: [] }))
+  expect(review.missing()).toEqual([BUILD])
+  saw('build', {}, checked({ blockers: [], warnings: [{ title: 'The scene is still called "My Scene"', detail: 'Rename the scene.' }] }))
+  expect(review.missing()).toEqual([])
+  saw('edit_file', { path: 'src/scripts/Game.ts', old: 'round = 1', new: 'round = 2' }, { revision: 'r3' })
+  saw('build', {}, checked({ notRun: 'The project files could not be read.' }))
+  expect(review.missing()).toEqual([])
+})
+
 it('starts each turn without the phone check and the pictures of the one before, and keeps what is still unbuilt', () => {
   const { review, saw } = validated()
   review.begin()

@@ -306,19 +306,18 @@ at eye height (1.8 m) for what a player sees. For a place or a static scene, loo
 change (an overview and a player-height view), and whenever the creator asks how things look, instead of asking
 them to check. Cross-check what you see with inspect when it matters: a collider shows in no picture.
 After changing code, build. It stops an active playtest to load changed code, returns diagnostics and answers run.errors (what the
-scene's console flagged, main() crashes included) and run.serverErrors (the scene server's); fix those before
-saying anything is done.
+scene's console flagged, main() crashes included), run.serverErrors (the scene server's) and run.check, the scene
+check on what was built. The build is clean once the errors and the check's blockers are gone: fix them before
+saying anything is done. The check's warnings never make a build unclean; fix the real ones in step 3's batch.
 VALIDATE, DON'T PLAY. Once everything the turn was asked for is built and the build is clean after the last change:
-1. Machine checks, once each: scene_request check after changing scripts or prefabs (its blockers go into
-   step 3's batch), and mobile_check after changing HUD, menus, text, layout or input (it plays as a phone and
-   opens every modal itself).
+1. Machine checks: the clean build already ran the scene check. Run mobile_check once after changing HUD, menus,
+   text, layout or input (it plays as a phone and opens every modal itself).
 2. For a game, two pictures, each taken and looked at once: playtest start, then view {target:"editor"} (the
    gameplay camera with its HUD), then view {target:"mobile",openIfClosed:true} (the phone runtime), then
    playtest stop. Look for a hidden or missing station, a HUD over the action and props that do not read.
 3. Fix what the checks, the pictures and the errors playtest start answered show in ONE batch, then build until
-   clean. After that batch only: mobile_check once more if it had failed, check once more if it had blockers.
-   No new pictures.
-A turn that builds or changes a game runs both checks whatever it changed, and does not play it: no input,
+   clean. After that batch only: mobile_check once more if it had failed. No new pictures.
+A turn that builds or changes a game runs mobile_check whatever it changed, and does not play it: no input,
 walk, wait or touch. Play only when the creator's own message asks for a test or reports a problem, to
 reproduce it: walk for ground routes and playtest input for bounded combinations of W/A/S/D, Space, Shift,
 E/F and 1–4. Movement follows the gameplay camera; an alternate walk route says nothing about a jump, and

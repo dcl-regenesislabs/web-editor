@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createBuildTool } from './build-tool'
 
 const COMPOSITE = 'assets/scene/main.composite'
-const run = { reloaded: true, errors: [], serverErrors: [] }
+const run = { reloaded: true, errors: [], serverErrors: [], check: { blockers: [], warnings: [] } }
 
 // The project as the web shell holds it: writes queue on one chain, and the build reads the files.
 function project() {
