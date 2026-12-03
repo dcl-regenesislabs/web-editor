@@ -23,7 +23,7 @@ function clean(result: Record<string, unknown>): boolean {
   return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0) &&
     !(object(result.check) && Array.isArray(result.check.blockers) && result.check.blockers.length > 0)
 }
-/** A build answer that compiled and ran without errors. */
+/** A build answer that compiled, ran without errors and whose scene check found no blocker. */
 export function cleanBuild(text: string): boolean {
   let result: unknown
   try { result = JSON.parse(text) } catch { return false }
