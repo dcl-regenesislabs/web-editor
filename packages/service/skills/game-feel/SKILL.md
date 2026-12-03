@@ -187,9 +187,11 @@ sends it no input: its rules are read in the code, not played.
   item's place readable from the gameplay camera, no core control hidden or covered by the HUD, the play
   area inside the frame on the phone's wider and shorter screen, materials and silhouettes that read at
   that distance. `mobile_check` passing is layout evidence, not a judgment of fun or art.
-- Fix what the checks and the pictures show in one batch, the art included, then build clean. Use techniques
-  the target runtime supports; adding a Three.js post-processing pass to a model script cannot change DCL
-  rendering.
+- When the opening card of section 7 is in the pictures, judge what shows around it, say in the reply that
+  they were taken under it, and do not press it away.
+- Fix what the checks and the pictures show in one batch, the art included and with any errors
+  `playtest start` answered, then build clean. Use techniques the target runtime supports; adding a Three.js
+  post-processing pass to a model script cannot change DCL rendering.
 - Read the action contract against the code: input acknowledged, visible active work, completed model,
   reward, rejected action and retry, interruption. Name in the reply the ones the code does not cover.
 - Never say a mechanic works because the code that should make it work compiled. Say the game was not played
@@ -205,5 +207,6 @@ sends it no input: its rules are read in the code, not played.
 List the decisions F1–F6 of section 1 in one line each (the camera you chose, the verbs and their buttons, what
 is held and how it shows, the pace, how failure shows coming, the first minute), then what was built, what the
 machine checks said, what the two pictures showed and what you fixed after them, one sentence that the game
-was not played this turn so its rules are untested by play, and what the creator should try first. The system
-prompt sets the reply's length and its closing block.
+was not played this turn so its rules are untested by play, and what the creator should try first. A turn that
+played says instead what it exercised and marks the rest untested. The system prompt sets the reply's length
+and its closing block.
