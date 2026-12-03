@@ -1056,7 +1056,8 @@ The change:
   shortfall (a recorded build of B showed 319 against 9 × 30 = 270: 49 short), and nothing is recorded.
 - **The look travels.** The service keeps the latest accepted design. Every model writer's first message
   opens with its ONE LOOK word for word, so the palette no longer depends on the style the assistant
-  retypes. After a conversation summary the whole design follows the summary word for word, and a restored
+  retypes; the recorded answer asks the style for what the look lacks, the material code and the hex of
+  a colour it only names (B's look names its three). After a conversation summary the whole design follows the summary word for word, and a restored
   conversation recovers it. A plan saved by an earlier service still marks the conversation as a game, and
   its style sentence goes to the writers as the look.
 - **Validation is unchanged:** one pass, no play. The design asks for nothing to be played, and the system

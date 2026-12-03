@@ -74,9 +74,9 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
   'THE FIRST TEN SECONDS. The keeper arrives facing the brazier, the first ship\'s card slides in, one line says "Feed the fire".\n' +
   'reach: seconds 180, every 20, pays 30, top 220.'
 
-export const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK goes to every model writer word for word, so style and briefs ' +
-  'need not repeat it. Build exactly this design: place the stand-ins, the place\'s pieces too, order every model the game needs ' +
-  'in one build_models call, and write the whole game while they build.'
+export const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK goes to every model writer word for word: give style only what ' +
+  'it lacks, the exact material code and the hex of any colour it only names. Build exactly this design: place the stand-ins, ' +
+  'the place\'s pieces too, order every model the game needs in one build_models call, and write the whole game while they build.'
 
 export const GAME_PLAN_RULE = `For a new game or a substantial redesign, call plan_game before implementation. Here the design brief this
 prompt asks for is that design, not a short one: even a one-line request gets every heading decided to its bar, at the level of
