@@ -27,6 +27,9 @@ export const isCodeReviewMode = (value: string): value is CodeReviewMode => (COD
 const READS_MS = 30_000
 const INSPECT_PAGE = 150
 const MAX_INSPECT_PAGES = 4
+// the page's answer sets these sizes, so the review caps them: the scripts read of one entity, the paths named as not given
+const ENTITY_SCRIPTS = 20
+const LISTED = 10
 const LABEL = 'Reviewing the code'
 
 export type NotRunReason = 'off' | 'below_floor' | 'no_clean_build' | 'blocked' | 'no_whole_copy' | 'closing'
@@ -181,6 +184,12 @@ function parsed(value: string): unknown {
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
+// a few of the paths, then how many more
+function listed(paths: string[], why: string, more: string): string[] {
+  const rest = paths.length - LISTED
+  return [...paths.slice(0, LISTED).map((path) => `${path}: ${why}`), ...rest > 0 ? [`${rest.toLocaleString('en-US')} more ${more}`] : []]
+}
+
 // scene.json gives a spawn point's coordinate as a number or as a range to spawn in
 function point(value: unknown): Partial<Vec3> {
   if (!object(value)) return {}
@@ -294,6 +303,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
 
   async function readScene(within: AbortSignal, missing: string[]): Promise<SceneData | undefined> {
     const entities: SceneEntity[] = []
+    let cut = false
     try {
       for (let page = 0; ; page++) {
         const answer = parsed(await read('scene_request', { request: { type: 'inspect', offset: page * INSPECT_PAGE } }, within))
@@ -302,7 +312,12 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
           missing.push('the scene: it was playing, so the editor held the running game, not the scene as built')
           return undefined
         }
-        entities.push(...answer.entities.flatMap((raw: unknown) => sceneEntity(raw) ?? []))
+        entities.push(...answer.entities.slice(0, INSPECT_PAGE).flatMap((raw: unknown) => {
+          const entity = sceneEntity(raw)
+          if (entity === undefined) return []
+          cut ||= entity.scripts.length > ENTITY_SCRIPTS
+          return [{ ...entity, scripts: entity.scripts.slice(0, ENTITY_SCRIPTS) }]
+        }))
         const next = (page + 1) * INSPECT_PAGE
         const total = typeof answer.total === 'number' ? answer.total : 0
         if (next >= total) break
@@ -315,6 +330,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       missing.push(`the scene: ${message(error)}`)
       return undefined
     }
+    if (cut) missing.push(`the scene: scripts past the first ${ENTITY_SCRIPTS} of an entity were not read`)
     try {
       const answer = parsed(await read('read_file', { path: 'scene.json' }, within))
       if (!object(answer) || typeof answer.content !== 'string') throw new Error('not read')
@@ -336,11 +352,8 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
     try {
       const scene = await readScene(within, missing)
       if (scene !== undefined) {
-        for (const [index, path] of guidesToRead(scene, guides).entries()) {
-          if (index >= MAX_GUIDES) {
-            missing.push(`${path}: not read`)
-            continue
-          }
+        const toRead = guidesToRead(scene, guides)
+        for (const path of toRead.slice(0, MAX_GUIDES)) {
           try {
             const answer = parsed(await read('read_file', { path }, within))
             if (object(answer) && typeof answer.content === 'string') guides.push({ path, text: answer.content })
@@ -348,11 +361,12 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
             missing.push(`${path}: ${message(error)}`)
           }
         }
+        missing.push(...listed(toRead.slice(MAX_GUIDES), 'not read', 'prefab guides not read'))
         const held = new Set(snapshot.files.map((file) => file.path))
-        for (const path of new Set(scene.entities.flatMap((entity) => entity.scripts.map((script) => script.path)))) {
-          if (!isGameSource(path) || held.has(path) || missing.some((line) => line.startsWith(`${path}:`))) continue
-          missing.push(`${path}: the scene runs it, and the service's copy does not hold it`)
-        }
+        const noted = new Set(missing.map((line) => line.split(':', 1)[0]))
+        const unheld = [...new Set(scene.entities.flatMap((entity) => entity.scripts.map((script) => script.path)))]
+          .filter((path) => isGameSource(path) && !held.has(path) && !noted.has(path))
+        missing.push(...listed(unheld, 'the scene runs it, and the service\'s copy does not hold it', 'scripts the scene runs that the service\'s copy does not hold'))
       }
       for (const [index, module] of modulesToRead({ files: snapshot.files, notes }).entries()) {
         if (index >= MAX_MODULES) {

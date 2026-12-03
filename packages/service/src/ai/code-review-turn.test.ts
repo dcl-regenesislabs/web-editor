@@ -297,6 +297,23 @@ describe('the code review beside a turn', () => {
     expect(write).toHaveBeenCalledOnce()
   })
 
+  it('tells the reviewer a few of the scripts the scene runs that the copy does not hold, then how many more, however many the page lists', async () => {
+    const scripts = Array.from({ length: 20_000 }, (_, n) => ({ path: `src/s${n}.ts` }))
+    const page = editor({}, { entities: [{ id: '512', name: 'Game', components: { 'asset-packs::Script': { value: scripts } } }] })
+    const { review, write, release, assistant } = reviewed('shadow', page)
+    release()
+    review.begin()
+    await assistant('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null })
+    await assistant('build', {})
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce())
+    review.end()
+    expect(review.takeRecord()?.inputs?.missing).toEqual([
+      'the scene: scripts past the first 20 of an entity were not read',
+      ...Array.from({ length: 10 }, (_, n) => `src/s${n}.ts: the scene runs it, and the service's copy does not hold it`),
+      '10 more scripts the scene runs that the service\'s copy does not hold'
+    ])
+  }, 30_000)
+
   it('cuts off a review the turn ends without: late while it reads or asks the model, no_slot while it waits for a writer\'s place, stopped when the conversation stops; a request it sent counts as a call of unknown usage', async () => {
     const reading = reviewed('shadow', editor({}, { hang: (called) => called.tool === 'scene_request' }))
     reading.review.begin()
