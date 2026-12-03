@@ -29,7 +29,7 @@
     },
     {
       "version": "1.0.3",
-      "notes": "The assistant's guide teaches a delivery station that accepts only the game's dishes, so anything else stays in the cook's hand with the reason, and a serving script that hands a dish no live order wants back to the cook instead of leaving it on the station, where it blocks every later delivery."
+      "notes": "The assistant's guide teaches a delivery station that accepts only the game's dishes, so anything else stays in the cook's hand with the reason, and a serving script that hands a dish no live order wants back to the cook instead of leaving it on the station, where it blocks every later delivery. It also teaches a game that switches language while it runs to switch the station's prompts with it."
     }
   ],
   "origin": {

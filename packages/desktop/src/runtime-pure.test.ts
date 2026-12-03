@@ -642,7 +642,7 @@ describe('_runtime carry rules', () => {
 
   it('holds one item per station, takes only what it accepts and gives it back', () => {
     const tomato = apply(freshCarry(), { type: 'pick', item: 'tomato crate' }).state
-    expect(apply(tomato, { type: 'put', station: 'stove' })).toMatchObject({ accepted: false, message: 'Tomato does not go here' })
+    expect(apply(tomato, { type: 'put', station: 'stove' })).toMatchObject({ accepted: false, message: '{item} does not go here', kind: 'Tomato' })
     const onBoard = apply(tomato, { type: 'put', station: 'board' }).state
     expect(heldItem(onBoard, 'a')).toBeNull()
     expect(onBoard.stations.board.item).toBe('tomato crate#1')
@@ -654,7 +654,7 @@ describe('_runtime carry rules', () => {
   // Offering nothing lets E fall through to the held item's Drop.
   it('offers a held item the reason a station refuses it, not nothing', () => {
     const tomato = apply(freshCarry(), { type: 'pick', item: 'tomato crate' }).state
-    expect(stationOffer(tomato, rules, 'stove', 'a', 0)).toEqual({ type: 'refuse', message: 'Tomato does not go here' })
+    expect(stationOffer(tomato, rules, 'stove', 'a', 0)).toEqual({ type: 'refuse', message: '{item} does not go here', kind: 'Tomato' })
     expect(stationOffer(tomato, rules, 'board', 'a', 0)).toEqual({ type: 'put' })
     const onBoard = apply(tomato, { type: 'put', station: 'board' }).state
     expect(stationOffer(onBoard, rules, 'board', 'a', 0)).toEqual({ type: 'take', kind: 'Tomato' })

@@ -24,11 +24,11 @@ export class CarryPrediction {
     return this.replay(now, false)
   }
 
-  predict(action: CarryAction, now: number): { id: number | null; message: string; events: CarryEvent[] } {
+  predict(action: CarryAction, now: number): { id: number | null; message: string; kind?: string; events: CarryEvent[] } {
     const state = this.view(now)
     if (state === null) return { id: null, message: '', events: [] }
     const result = applyCarry(state, action, this.player(), this.rules(), now)
-    if (!result.accepted) return { id: null, message: result.message, events: [] }
+    if (!result.accepted) return { id: null, message: result.message, kind: result.kind, events: [] }
     const id = ++this.sequence
     this.pending.push({ id, action, at: now })
     return { id, message: result.message, events: result.events }

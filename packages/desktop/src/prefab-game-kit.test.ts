@@ -874,7 +874,7 @@ describe('Pickup Item and Work Station', () => {
 
   // The reply body is the handler's return, JSON-encoded once by the game module
   // and once more by the rpc envelope.
-  async function act(from: string, action: Record<string, unknown>): Promise<{ ok: boolean; message?: string }> {
+  async function act(from: string, action: Record<string, unknown>): Promise<{ ok: boolean; message?: string; kind?: string }> {
     const id = `carry-${++call}`
     host.deliver('game.rpc.req', { id, method: 'carry.act', body: JSON.stringify(JSON.stringify(action)) }, { from })
     await settle()
@@ -882,7 +882,7 @@ describe('Pickup Item and Work Station', () => {
     const res = host.sent.find((message) => message.name === 'game.rpc.res' && (message.value as { id: string }).id === id)
     let body: unknown = (res?.value as { body?: unknown } | undefined)?.body
     while (typeof body === 'string') body = JSON.parse(body)
-    return body as { ok: boolean; message?: string }
+    return body as { ok: boolean; message?: string; kind?: string }
   }
 
   async function kitchen(): Promise<{ game: GameHandle & { newRound(): { number: number } }; carry: CarryModule }> {
@@ -908,7 +908,7 @@ describe('Pickup Item and Work Station', () => {
     return { game, carry }
   }
 
-  it('lets the server pick one holder, and refuses a full hand or a far station', async () => {
+  it('lets the server pick one holder, and refuses a full hand, a far station or work with no recipe', async () => {
     const { game, carry } = await kitchen()
     expect(await act('0xAda', { type: 'pick', item: 'tomato crate' })).toEqual({ ok: true })
     expect(carry.heldBy('0xada')).toEqual({ item: 'tomato crate#1', kind: 'Tomato' })
@@ -916,6 +916,10 @@ describe('Pickup Item and Work Station', () => {
     expect(await act('0xAda', { type: 'pick', item: 'ball' })).toEqual({ ok: false, message: 'Your hands are full' })
     expect(await act('0xAda', { type: 'put', station: 'far stove' })).toEqual({ ok: false, message: 'Move closer' })
     expect((game.state.carry as { items: Record<string, { who?: string }> }).items.ball.who).toBe('0xbob')
+    expect(await act('0xBob', { type: 'put', station: 'chopping board' })).toEqual({ ok: true })
+    // the kind travels beside its line, so each client words both in its player's language
+    expect(await act('0xBob', { type: 'work', station: 'chopping board', on: true }))
+      .toEqual({ ok: false, message: 'Nothing to do with {item} here', kind: 'Ball' })
   })
 
   it('turns a held-work item on the server tick and tells every client', async () => {

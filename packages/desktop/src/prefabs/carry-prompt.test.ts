@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Entity } from '@dcl/sdk/ecs'
-import { heldBy } from '../../runtime-modules/carry'
+import { heldBy, setWords } from '../../runtime-modules/carry'
 import { PickupItem } from '../../prefabs/pickup-item/scripts/pickup-item'
 import { WorkStation } from '../../prefabs/work-station/scripts/work-station'
 
@@ -34,6 +34,7 @@ const host = vi.hoisted(() => {
     systems: [] as Array<() => void>,
     pressed: false,
     requests: [] as unknown[],
+    answer: (_reply: unknown): void => {},
     state: {} as Record<string, unknown>,
     hint: (): string => '',
     addEntity: () => next++
@@ -82,7 +83,7 @@ vi.mock('../../runtime-modules/game', () => ({
     onBroadcast: () => () => {},
     request: (name: string, data: unknown) => {
       host.requests.push({ name, data })
-      return new Promise(() => {})
+      return new Promise((resolve) => { host.answer = resolve })
     }
   },
   reportProblem: (name: string, message: string) => {
@@ -196,5 +197,62 @@ describe('E at a station that refuses the held item', () => {
     pressE()
     expect(host.hint()).toBe('Something is already here')
     expect(host.requests).toEqual([])
+  })
+})
+
+describe("a game's words", () => {
+  // keyed by the words the scene was made with; a word a table lacks shows as given
+  const words: Record<string, Record<string, string>> = {
+    en: {},
+    es: {
+      Tomato: 'Tomate',
+      'Put down': 'Dejar {item} aquí',
+      Take: 'Tomar',
+      Chop: 'Picar',
+      'Pick up': 'Coger',
+      '{item} does not go here': '{item} no va aquí',
+      'Move closer': 'Acércate'
+    }
+  }
+
+  it("shows a station's and a pickup's prompt in the language the game has now", () => {
+    let language = 'es'
+    setWords((text) => words[language][text])
+    kitchen()
+    // only the board is in reach
+    standAt(6.5, 0)
+    expect(label()).toBe('[E] Dejar Tomate aquí')
+    host.state.carry = { items: {}, stations: {}, n: 1 }
+    standAt(0, -5)
+    expect(label()).toBe('[E] Coger Tomate')
+    language = 'en'
+    tick()
+    expect(label()).toBe('[E] Pick up Tomato')
+  })
+
+  it('says a refusal in those words, and keeps the given ones for recipes, requests and reads', () => {
+    setWords((text) => words.es[text])
+    kitchen()
+    // only the window, which takes only Chopped Tomato, is in reach
+    standAt(2.5, -0.8)
+    pressE()
+    expect(host.hint()).toBe('Tomate no va aquí')
+    expect(heldBy('0xAda')?.kind).toBe('Tomato')
+    standAt(6.5, 0)
+    pressE()
+    expect(host.requests).toEqual([{ name: 'carry.act', data: { type: 'put', station: 'chopping board' } }])
+    tick()
+    // the board offers its work only because its recipe matched the given kind
+    expect(label()).toBe('[E] Tomar Tomate   [F] Picar Tomate')
+  })
+
+  it("says the server's refusal in those words", async () => {
+    setWords((text) => words.es[text])
+    kitchen()
+    standAt(6.5, 0)
+    pressE()
+    host.answer({ ok: false, message: 'Move closer' })
+    await Promise.resolve()
+    expect(host.hint()).toBe('Acércate')
   })
 })
