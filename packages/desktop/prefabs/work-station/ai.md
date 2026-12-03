@@ -61,9 +61,13 @@ to choose simmer, ready and warning effects. Do not create another work timer.
 
 - DON'T count progress or swap kinds in your own `game.every`; use `turns` or
   `setRecipe`.
+- DO list every dish the game serves in the delivery station's `accepts`. It
+  then refuses to take anything else (an empty plate, a raw ingredient): the
+  cook keeps it in hand and sees why.
 - DO validate a delivery against a live order inside the server's `onStation`
-  handler before consuming it with `takeFromStation`. Hand a rejected dish back
-  to the player who brought it, with the reason (an Announcer shows it):
+  handler before consuming it with `takeFromStation`. Hand a dish no live order
+  wants back to the player who brought it, with the reason (an Announcer shows
+  it):
 
   ```ts
   const kind = takeFromStation('Serving Window')
@@ -73,9 +77,12 @@ to choose simmer, ready and warning effects. Do not create another work timer.
   }
   ```
 
-  Left on the station, a rejected dish blocks it: an occupied station refuses
-  every later item. A "one item" source with `returnSeconds` comes home while
-  the handed-back dish is still held, so the scene then holds that item twice.
+  The cook's own screen keeps the dish on the station and their hands empty
+  for about 3 s after the press, then it returns; everyone else sees it back
+  at once. Left on the station, a rejected dish blocks it: an occupied station
+  refuses every later item. A "one item" source with `returnSeconds` comes home
+  while the handed-back dish is still held, so the scene then holds that item
+  twice.
 - DON'T put one Work Station on top of another; give each its own Name.
 
 ## Example
