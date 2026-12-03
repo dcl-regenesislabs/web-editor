@@ -246,6 +246,29 @@ describe("a game's words", () => {
     expect(label()).toBe('[E] Tomar Tomate   [F] Picar Tomate')
   })
 
+  it('says a line whose words leave out {item} without the kind', () => {
+    const table: Record<string, string> = { ...words.es, '{item} does not go here': 'Esto no va aquí' }
+    setWords((text) => table[text])
+    kitchen()
+    standAt(2.5, -0.8)
+    pressE()
+    expect(host.hint()).toBe('Esto no va aquí')
+  })
+
+  it('shows a word whose lookup throws as given, and logs that once', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    setWords((text) => {
+      if (text === 'Tomato') throw new Error('no Tomato yet')
+      return words.es[text]
+    })
+    kitchen()
+    standAt(6.5, 0)
+    tick()
+    expect(label()).toBe('[E] Dejar Tomato aquí')
+    expect(logged).toHaveBeenCalledTimes(1)
+    logged.mockRestore()
+  })
+
   it("says the server's refusal in those words", async () => {
     setWords((text) => words.es[text])
     kitchen()

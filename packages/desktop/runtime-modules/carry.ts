@@ -25,15 +25,16 @@
 //                               start(), outside the isServer() branch): the server decides, the client shows the prompt.
 //   setCombine(station, a, b, output) — putting `b` on a station holding `a` (or the reverse) makes `output`. Both sides.
 //   setWords(fn)              — every verb, kind and kit line a player reads goes through fn(text) as its prompt or
-//                               notice is built (an answer that is not a string shows the text as given), so a game
-//                               that looks up its current language there switches them all at once. Call it on the
-//                               client (in start(), outside the isServer() branch). A verb or line keeps its "{item}"
-//                               and the kind is looked up alone; ids, recipes, events and synced state keep the given
-//                               words. Kit words: "Pick up" and "Drop" (a kind no Pickup Item has), "Your hands are
-//                               full", "That is gone", "Someone else has it", "Something is already here", "{item}
-//                               does not go here", "Nothing to take", "Put something here first", "Nothing to do with
-//                               {item} here", "Someone is already working here", "Move closer", "No answer from the
-//                               server. Try again."
+//                               notice is built (an answer that is not a string, or a lookup that throws, shows the
+//                               text as given), so a game that looks up its current language there switches them all at
+//                               once. Call it on the client (in start(), outside the isServer() branch). A verb or line
+//                               keeps its "{item}" and the kind is looked up alone: a verb without one is followed by
+//                               the kind, a line without one says no kind. Ids, recipes, events and synced state keep
+//                               the given words. Kit words: "Pick up" and "Drop" (a kind no Pickup Item has), "Your
+//                               hands are full", "That is gone", "Someone else has it", "Something is already here",
+//                               "{item} does not go here", "Nothing to take", "Put something here first", "Nothing to
+//                               do with {item} here", "Someone is already working here", "Move closer", "No answer from
+//                               the server. Try again."
 // Server only (inside if (isServer()); each returns false/null when it cannot):
 //   giveItem(player, kind)    → boolean — a new item in an empty hand
 //   takeItem(player)          → kind | null — removes what the player holds (a delivery, a key used on a door)
@@ -168,6 +169,7 @@ interface CarryHub {
   // the player's InputModifier from before a pick's hold, put back when it ends
   heldInput: PBInputModifier | null
   words?: (text: string) => string
+  wordsFailed?: boolean
 }
 
 const KEY = '__dclCarry_v1'
@@ -290,7 +292,9 @@ export function setCombine(station: string, a: string, b: string, output: string
 }
 
 export function setWords(words: (text: string) => string): void {
-  hub().words = words
+  const h = hub()
+  h.words = words
+  h.wordsFailed = false
 }
 
 function start(h: CarryHub): void {
@@ -517,10 +521,17 @@ function replyOk(reply: unknown): { ok: boolean; message: string; kind: string }
   }
 }
 
-// a lookup that misses answers undefined: show the text as given rather than lose every prompt
+// a lookup that misses or throws shows the text as given rather than lose every prompt; prompts are built every frame
 function word(h: CarryHub, text: string): string {
-  const shown = h.words?.(text)
-  return typeof shown === 'string' ? shown : text
+  if (h.words === undefined) return text
+  try {
+    const shown = h.words(text)
+    return typeof shown === 'string' ? shown : text
+  } catch (e) {
+    if (h.wordsFailed !== true) console.error(`[carry] the setWords lookup failed on "${text}":`, e)
+    h.wordsFailed = true
+    return text
+  }
 }
 
 // looked up apart, so the verb or line keeps its "{item}" and each language places the kind
@@ -529,7 +540,9 @@ function worded(h: CarryHub, text: string, kind = ''): string {
 }
 
 function notice(h: CarryHub, message: string, kind = ''): void {
-  if (message !== '') sayNotice(worded(h, message, kind))
+  if (message === '') return
+  const line = word(h, message)
+  sayNotice(line.includes('{item}') ? verbWith(line, kind === '' ? '' : word(h, kind)) : line)
 }
 
 function act(h: CarryHub, action: CarryAction): void {
