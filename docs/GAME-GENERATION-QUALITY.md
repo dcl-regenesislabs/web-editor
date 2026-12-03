@@ -982,7 +982,7 @@ benchmark. The variant under test:
 
 - **The plan is a design brief.** One representative loop, the controls, the camera, the style and the
   feedback. It declares no checks and gates no model. A plan saved with checks and model lists restores
-  without an error.
+  without an error. (The brief became a design under nine headings the same day: see the next section.)
 - **Models are ordered once.** Every model the game needs goes into one `build_models` call as soon as its
   target entities exist and before the game's code, so the models build while the code is written.
 - **The whole requested game is built**, and the build is clean after the last change.
@@ -1042,3 +1042,70 @@ pictures catch or miss are for the benchmark and the retros to measure. The unit
 contract and the browser tools and the packages' typechecks pass; no model was called and no browser, engine
 or mobile preview was started. The 2 s the phone picture waits come from the runtime's source, where the
 loading screen fades for one: they were not measured on the runtime the editor pins.
+
+## 2026-12-02: the assistant writes a design to B's bars (variant under test)
+
+One cooking prompt was built four ways on the old main (`worktrees/ceiling/runs/build-{a,b,c,d}` in the
+parent workspace; times read from its postmortem): A, the plain prompt, 406 s and a generic look; B, the
+prompt with a design written by hand ("Mercado Rush"), 1,410 s and the reference look; C, the prompt asking
+the assistant to write its own design under eight headings with no bar, 1,289 s, coherent colours with
+generic objects and scale; D, nine headings each with a bar and one worked example, 1,364 s and B's look.
+The brief the validate-don't-play variant kept was five sentences, so a plain prompt still got a plain game.
+
+The change:
+
+- **`plan_game` records D's nine headings:** THE GAME, ONE LOOK, THE PLACE, THE SCREEN, THE LOOP, CONTENT,
+  A ROUND, FEEDBACK and THE FIRST TEN SECONDS. Each field's schema description carries its bar. The tool
+  description says a bar about something the game does not have (stations, teammates, lives, a second
+  language) does not apply, and that what the creator asked for stands over a bar, in a one-line request as
+  in a written design, so a rooftop run asked to be "easy to retry" is not held to three lives. A ROUND asks
+  a length, a pace and three lives only of a game against the clock, and checkpoints of a course; content
+  joins at a stated second or stage. The camera is part of THE PLACE, the controls of THE LOOP, and the
+  worker's motion and the tool's contact (or an automatic process's moving mechanism) of FEEDBACK, so
+  nothing of the five-sentence brief is lost. ONE LOOK asks for hex values with the three colour names.
+  Fields take 40 to 1,000 characters; B's longest section is 458.
+- **One worked example**, D's "Faro Rojo", under the nine headings and corrected: it repeated B's star
+  numbers that two keepers cannot reach and put black rocks beside "three colours and nothing else". Ships
+  now come every 20 s divided by the keepers, stars are per keeper, and its A ROUND states 9 × 30 = 270
+  against 220.
+- **A design the creator wrote is copied**, word for word under the heading each part fits, every name and
+  number kept; only what it leaves out is decided. B's prompt has no place and no screen.
+- **A round's arithmetic.** A ROUND's bar asks that the most a round can pay reach the top star for one
+  player and for every number of players the stars scale to. When `reach` gives the one-player numbers,
+  the service checks them: a top that ceil(seconds ÷ every) × pays cannot reach is refused with the
+  shortfall, and nothing is recorded. It checks one player only, so it does not catch B's flaw (below).
+- **The look travels.** The service keeps the latest accepted design. Every model writer's first message
+  opens with its ONE LOOK word for word, so the palette no longer depends on the style the assistant
+  retypes; the recorded answer asks the style for what the look lacks, the material code and the hex of
+  a colour it only names (B's look names its three). After a conversation summary the whole design
+  follows the summary word for word, and a restored conversation recovers it. A restyle would otherwise go
+  through `build_models` under the old look, which every writer is told to keep to: the description asks
+  for the design again, with the new ONE LOOK, when the creator changes a recorded game's colours or
+  material, and its answer asks a game already built to change only what the design changed (the models
+  and panels a new look recolours). A plan saved by an earlier service still marks the conversation as a
+  game, and gives its writers no look: its style sentence was only that conversation's first style.
+- **game-feel agrees with the design.** Its first minute is THE FIRST TEN SECONDS: one line and no rules
+  window, where it asked for an opening card (a game that already opens under a window is still pictured
+  under it and not pressed away). A co-op kitchen of 2.4 m stations is about 16 x 12 m, the area B's camera
+  framed (16.5 x 12, READ from its composite), not 12 x 8.
+- **Validation is unchanged:** one pass, no play. The design asks for nothing to be played, and the system
+  rule says it is the brief the shared prompt asks for, written once as the tool's arguments.
+
+Cost per request, counted from the service's own texts (`worktrees/ceiling/runs/trust/faster/design/`
+in the parent workspace): every coordinator request carries 6,369 more characters (the `plan_game` tool
+from 863 to 7,113, its system rule from 379 to 465, the `build_models` description 33 more). The capped
+shared prompt is unchanged at 36,184 of 37,500. Every model-writer request carries 143 more characters
+of system prompt, plus the look and the 50 characters that introduce it (B's look: 458); writer requests
+are not cached.
+
+What this gives up and what is unknown. No model was run on it. D's evidence is one run on one genre,
+with the bars in the creator's message; here they are in a tool schema and a system rule, which a model may
+read differently. Whether a plain prompt now gets B's look, how long the design takes to write (B's own
+assistant spent about 150 s on its design before placing anything) and whether the writers keep to the
+look they are handed (B's three colours became ten materials) are for the benchmark, and so is whether a
+restyle is recorded again: if it is not, the writers keep to the old look. The service checks
+the one-player numbers only, and only when they are given: B's design passes (270 against 220) and keeps
+the flaw its postmortem found, a 319 top star for two cooks that the shift cannot pay. The kit's stand-ins
+are still smaller than the bars (a 1 x 0.9 x 0.8 m work station and a 0.3 m pickup item, READ from their
+composites), so the design's sizes have to be set on them. Unit tests cover the schema, the check, the
+look in every writer's message before and after a summary and after a restore, and old saved plans.

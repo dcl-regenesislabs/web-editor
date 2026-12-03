@@ -17,7 +17,7 @@ import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
-import { GAME_PLAN_DESCRIPTION, GAME_PLAN_RECORDED, GAME_PLAN_RULE, GAME_PLAN_SCHEMA } from './game-plan.ts'
+import { designOf, GAME_PLAN_DESCRIPTION, GAME_PLAN_RECORDED, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -49,7 +49,7 @@ type CompactionPreparation = SessionBeforeCompactEvent['preparation']
 const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator through editor tools. Keep: the creator\'s requests, ' +
   'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
   'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
-  'word for word; and every build, scene check, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game brief, ' +
+  'word for word; and every build, scene check, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game design, ' +
   'and which of this turn\'s validation is already done (the clean build with its scene check, mobile_check, the desktop picture, the phone picture) with what each showed, so none is repeated.'
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
@@ -105,6 +105,12 @@ function withArtDirection(compaction: CompactionResult, style: string | undefine
   return { ...compaction, summary: `${compaction.summary}\n\n<art-direction>\nThe style last given to build_models, word for word:\n${style}\n</art-direction>` }
 }
 
+// the code still to write needs the design's names and numbers as they were decided, not as a summary words them
+function withDesign(compaction: CompactionResult, design: string | undefined): CompactionResult {
+  if (design === undefined) return compaction
+  return { ...compaction, summary: `${compaction.summary}\n\n<game-design>\nThe design recorded with plan_game, word for word:\n${design}\n</game-design>` }
+}
+
 function isCompactEvent(event: unknown): event is SessionBeforeCompactEvent {
   return object(event) && event.type === 'session_before_compact' && object(event.preparation) && Array.isArray(event.branchEntries) &&
     event.signal instanceof AbortSignal
@@ -121,7 +127,7 @@ function editorCompaction(summarize: (preparation: CompactionPreparation, signal
       if (!isCompactEvent(event)) return undefined
       try {
         const compaction = await summarize(editorCompactionInput(event), event.signal)
-        return { compaction: withArtDirection(compaction, artDirection(event.branchEntries)) }
+        return { compaction: withDesign(withArtDirection(compaction, artDirection(event.branchEntries)), recordedDesign(event.branchEntries)?.text) }
       } catch (error) {
         if (event.signal.aborted) return undefined
         logger?.info(`assistant compaction: editor summary failed, pi summarizes instead: ${error instanceof Error ? error.message : String(error)}`)
@@ -304,6 +310,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       // the browser's tools are the editor tools both assistants share
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const review = gameReview()
+      let design = recordedDesign(restore ?? [])
       for (const entry of restore ?? []) {
         if (!object(entry) || !object(entry.message)) continue
         const message = entry.message
@@ -332,7 +339,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }
       let current: AgentSession | undefined
       let acceptingBuilds = false
-      const builds = createModelBuilds({ write: sessionWriter(runtime, model, () => current), call: observedCall, logger, canStart: () => acceptingBuilds })
+      const builds = createModelBuilds({
+        write: sessionWriter(runtime, model, () => current), call: observedCall, logger, canStart: () => acceptingBuilds, look: () => design?.look
+      })
       const tools: ToolDefinition[] = (Object.keys(schema) as BrowserToolName[]).map((name) => ({
         name, label: name, description: descriptions[name], parameters: schema[name],
         execute: async (_id, args, signal) => {
@@ -347,10 +356,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }))
       tools.push(builds.tool)
       tools.push({
-        name: 'plan_game', label: 'Record game brief', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
+        name: 'plan_game', label: 'Record game design', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
         execute: async (_id, args) => {
-          review.plan()
           logger?.info(`assistant game plan ${JSON.stringify(args)}`)
+          const short = outOfReach(args)
+          if (short !== undefined) throw new Error(short)
+          review.plan()
+          design = designOf(args) ?? design
           return { content: [{ type: 'text', text: GAME_PLAN_RECORDED }], details: {} }
         }
       })

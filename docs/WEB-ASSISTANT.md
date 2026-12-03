@@ -241,10 +241,30 @@ components; see the [service README](../packages/service/README.md).
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.
   There is no shell, package installation, deletion or publishing tool.
-- `plan_game`: record the design brief of a new game or a substantial redesign: one representative
-  loop, the controls, the camera, the style and the feedback, a sentence each. It declares no checks and
-  lists no models, and nothing waits for it. A plan saved by an earlier service, with its checks and model
-  lists, still marks the restored conversation as a game; nothing reads those fields.
+- `plan_game`: record the design of a new game or a substantial redesign under nine headings: THE GAME,
+  ONE LOOK, THE PLACE (with the game camera), THE SCREEN, THE LOOP (with each verb's control), CONTENT,
+  A ROUND, FEEDBACK and THE FIRST TEN SECONDS. Each field's schema description carries its bar (a size
+  or a sign for something a player works at; passing things in a co-op game; a length, a pace and three
+  lives for a game against the clock, checkpoints for a course), and the tool description holds one
+  worked example ("Faro Rojo") whose numbers reach its top star. The description says a bar about
+  something the game does not have does not apply, and what the creator asked for stands over a bar, in
+  a one-line request as in a written design. A design in the creator's message is copied under the
+  headings, every name and number kept, and only what it leaves out is decided. Each field takes 40 to
+  1,000 characters.
+  The optional `reach` gives a round's numbers for one player (`seconds`, `every`, `pays`, `top`): a top
+  that ceil(seconds ÷ every) × pays cannot reach is refused with the shortfall, and nothing is recorded;
+  the refusal says to leave `reach` out when the round pays what it cannot hold (a bonus at the finish).
+  Scaling the stars with more players is in A ROUND's bar, not checked. The rule in the system prompt
+  says this design is the brief the shared prompt asks for, written once as the tool's arguments.
+  The service keeps the latest accepted design: every model writer's first message opens with its ONE
+  LOOK word for word, ahead of the `build_models` style; a conversation summary is followed by the whole
+  design word for word in a `<game-design>` block; a restored conversation recovers it from the saved
+  call whose answer was not an error. The description asks for the design again, with the new ONE LOOK,
+  when the creator changes a recorded game's colours or material, so a restyle replaces the look the
+  writers keep to; its answer asks a game already built to change only what the design changed.
+  It declares no checks and lists no models, and nothing waits for it.
+  A plan saved by an earlier service (five sentences, or with checks and model lists) still marks the
+  restored conversation as a game; nothing reads its fields, and its writers get no look.
   **Validation, not play.** After the game-feel skill is read or a brief recorded, the runner tracks four
   things in each turn that changes the game: a clean build since the last change; a phone layout check
   that ran (`mobile_check` answered, pass or fail); a desktop picture of the running game (a `view` of the

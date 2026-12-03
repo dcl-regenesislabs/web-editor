@@ -242,8 +242,8 @@ In the **web editor**, the assistant connects through the editor service. You
 don't install a coding tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
-For a new game its guidance calls for a short inferred design brief and then the whole requested game
-in one turn. It asks when a consequential choice cannot be inferred. It validates what it built without
+For a new game it first writes a full design of its own (nine headings, each with a bar to meet, every name
+and number decided; a design you wrote is copied instead) and then builds the whole requested game in one turn. It asks when a consequential choice cannot be inferred. It validates what it built without
 playing it: a clean build, the scene check, the phone layout check, and one desktop and one phone picture
 of the running game. Its reply says the game was not played, so its rules, feel and presentation still
 need a human playthrough. Its playtest tools can walk, click and hold movement, jump and action keys,
@@ -346,10 +346,14 @@ Art guidance settles scene lighting before compensating with material changes.
 The [lighting review](packages/service/skills/game-feel/lighting-review.md) covers a verified mobile
 gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took effect.
 It keeps fixed and changing time under one explicit scene controller; builds do not inject lighting overrides.
-For new games and substantial redesigns, the web assistant records a `plan_game` brief: one representative
-loop, the controls, the camera, the style and the feedback. The brief declares no checks and gates no
-model: every custom model a game needs is ordered in one `build_models` call before the game's code is
-written, so the models build meanwhile.
+For new games and substantial redesigns, the web assistant records a `plan_game` design under nine headings
+(the game, one look, the place, the screen, the loop, content, a round, feedback, the first ten seconds),
+each field carrying the bar it must meet, with one worked example; a design the creator wrote is copied
+under them, every name and number kept. When a round's one-player numbers are given, a top score they
+cannot reach is refused with its shortfall. The service hands the design's ONE LOOK, word for word, to
+every model writer, and restates the whole design after a conversation summary. The design declares no
+checks and gates no model: every custom model a game needs is ordered in one `build_models` call before
+the game's code is written, so the models build meanwhile.
 In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
 phone layout check that ran, a desktop gameplay picture and a phone-runtime picture. An edit clears only the
 clean build, and so does a model that lands. A reply that lacks any of them is sent back once, naming what is

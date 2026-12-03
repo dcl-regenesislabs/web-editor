@@ -222,6 +222,55 @@ it('restates the art direction of build_models word for word after every summary
   } finally { agent.dispose() }
 })
 
+it('hands every model writer the recorded ONE LOOK word for word, before and after a summary, and restates the design after every summary', async () => {
+  const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', contextWindow: 200_000, maxTokens: 8192 }] })
+  const originalCreate = ModelRuntime.create.bind(ModelRuntime)
+  vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
+    const runtime = await originalCreate(options)
+    const auth = runtime.getProvider('anthropic')?.auth
+    if (auth === undefined) throw new Error('Missing synthetic OAuth provider')
+    runtime.registerNativeProvider({ ...faux.provider, auth })
+    return runtime
+  })
+  const order = (into: string) => fauxAssistantMessage(fauxToolCall('build_models', { style: 'Satin paint', models: [{ into, brief: `The ${into}, 2.4 m wide`, triangles: 300 }] }), { stopReason: 'toolUse' })
+  const script = [
+    fauxAssistantMessage(fauxToolCall('plan_game', DESIGN), { stopReason: 'toolUse' }), order('Stove'),
+    ...Array.from({ length: 8 }, (_, index) => fauxAssistantMessage(fauxToolCall('read_file', { path: `src/part${index}.ts` }), { stopReason: 'toolUse' })),
+    order('Basin'), fauxAssistantMessage('Done.')
+  ]
+  const briefs: string[] = []
+  let lastRequest = ''
+  faux.setResponses(Array.from({ length: 40 }, () => (context: Parameters<FauxResponseFactory>[0]) => {
+    const system = context.messages[0]?.role === 'system' ? textOf([context.messages[0]]) : ''
+    if (system.startsWith('You write one three.js model script')) {
+      briefs.push(textOf(context.messages.slice(1)))
+      return fauxAssistantMessage('root.clear()')
+    }
+    // the summarizer rewords the design, as the recorded ones did the art direction
+    if (system.startsWith('You are a context summarization assistant')) return fauxAssistantMessage('## Goal\nA market stall game')
+    lastRequest = textOf(context.messages.slice(1))
+    return script.shift() ?? fauxAssistantMessage('Out of script.')
+  }))
+  const call = async (tool: string) => tool === 'read_file' ? 'r'.repeat(40_000) : '{}'
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, 30_000)
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a co-op cooking game' }
+  const agent = await factory.create(params, call, () => {})
+  try {
+    await agent.prompt(params)
+    const entries = agent.snapshot() as FileEntry[]
+    const compactions = entries.flatMap((entry, index) => entry.type === 'compaction' ? [index] : [])
+    expect(compactions.length).toBeGreaterThan(1)
+    // the Basin was ordered after the first summary
+    const basin = entries.findIndex(entry => entry.type === 'message' && entry.message.role === 'assistant' &&
+      entry.message.content.some(part => part.type === 'toolCall' && part.name === 'build_models' && JSON.stringify(part.arguments).includes('Basin')))
+    expect(basin).toBeGreaterThan(compactions[0])
+    expect(briefs).toHaveLength(2)
+    for (const brief of briefs) expect(brief).toContain(DESIGN.look)
+    expect(lastRequest).toContain(`ONE LOOK. ${DESIGN.look}`)
+    expect(lastRequest).toContain(`A ROUND. ${DESIGN.round}`)
+  } finally { agent.dispose() }
+})
+
 it('moves a turn to the next Claude account when one reaches its limit, and says so when all have', async () => {
   const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', contextWindow: 40_000, maxTokens: 1024 }] })
   const limited = new Set<string>()
@@ -395,7 +444,20 @@ it('drains builds submitted during the mobile follow-up, sent as the writers\' o
 type Asked = readonly [string, Parameters<typeof fauxToolCall>[1]]
 const asks = (steps: readonly Asked[]) => steps.map(([name, args]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' }))
 
-const BRIEF = { loop: 'Unlock the exit', controls: 'E to use a key, click Retry', camera: 'Third person', style: 'Brass', feedback: 'The lock turns and the door swings' }
+/** The design the creator wrote for Build B ("Mercado Rush"), word for word, with the two headings it leaves out decided. */
+const DESIGN = {
+  game: '"Mercado Rush": a street-food stall in a covered market at midday, run by 1 to 4 cooks. Everything is built from market things: counters are stacked fruit crates with a painted plank on top, stoves are cut oil drums with a grill, the sink is an enamel basin on a crate, the serving window is a striped awning with a brass bell.',
+  look: 'Three colours and nothing else: chili red, market teal, cream. One material: hand-painted wood with a lighter stripe along every top edge. Every station is one family: same crate base, same plank top, same stripe, and a painted sign on its front with an icon of what it does. Stations are 2.4 m wide and 1.1 m tall so they read from the game camera; food on a counter is 0.5 m or larger. No text lying on the floor: words live on the signs and on the screen.',
+  place: 'A covered market hall: a chequered red and cream tile floor, teal fruit stalls closing every side, striped red and cream awnings with hanging lamps overhead. The camera looks down from the south and frames the whole stall.',
+  screen: 'Cream panels with a teal edge: order tickets top left with an icon for each part, the shift clock and the coins top right, three chili-pepper icons for lives.',
+  loop: 'Grab from an ingredient crate, chop on a board (hold), cook on a drum stove (it burns if left), put the parts on a plate, serve at the awning. A served plate comes back dirty to the basin after 7 s and must be washed (hold) before it is used again. Anything can be thrown to a teammate.',
+  content: 'Ensalada: chopped tomato and chopped lettuce. Taco: tortilla, cooked meat, chopped onion. Sopa: cooked tomato and cooked onion, in a bowl. Only ensalada at the start; taco joins at 40 s, sopa at 80 s.',
+  round: '3 minutes. Nothing starts until someone first grabs an ingredient. Orders arrive every 20 s, at most 2 plus the number of cooks waiting at once; each waits 75 s. A served order pays 20 coins plus up to 10 for speed. A missed order burns one of three chili-pepper lives; with none left the shift ends early. At the end: one to three stars at 60, 140 and 220 coins for one cook, 45% more per extra cook, and a "play again" button.',
+  feedback: 'Every action answers at the thing itself, with a sound and something that moves: a chop makes the board hop, a stove shows steam while it cooks and smoke when it burns, a serve rings the bell and makes the cook cheer, a missed order shakes its ticket. The prompt at each station names the action and the thing ("Chop tomato", "Picar tomate").',
+  firstTenSeconds: 'The player arrives facing the stall, a ticket for the first ensalada slides in, and one line says what to do. No rules window.',
+  reach: { seconds: 180, every: 20, pays: 30, top: 220 }
+}
+const BRIEF = { loop: 'Unlock the exit', controls: 'E to use a key, click Retry', camera: 'Third person', style: 'Brass keys on dark oak', feedback: 'The lock turns and the door swings' }
 /** A game turn that validates without playing: a build, the machine checks and one picture of each screen. */
 const VALIDATED_GAME = [
   ['read_skill', { path: 'game-feel/SKILL.md' }],
@@ -443,16 +505,21 @@ async function closingTurn(steps: readonly Asked[], at: string, refused = false)
 
 const userMessages = (entries: unknown[]) => (entries as FileEntry[]).flatMap(entry => entry.type === 'message' && entry.message.role === 'user' ? [entry.message.content] : [])
 
+const textOf = (messages: Parameters<FauxResponseFactory>[0]['messages']) => messages.map((message) =>
+  typeof message.content === 'string' ? message.content : message.content.map((block) => block.type === 'text' ? block.text : '').join('')).join('\n')
+
 /**
  * A turn to its end, on a conversation restored from `restore` when given: what the service sent the assistant back with after
- * each reply, the model writers it started and the tool calls that failed.
+ * each reply, the model writers it started, what each writer was sent and the tool calls that failed.
  */
 async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = []) {
   const faux = registerTestModel()
   let writers = 0
+  const briefs: string[] = []
   faux.setResponses(Array.from({ length: responses.length + 8 }, (): FauxResponseFactory => (context, options, state, model) => {
     if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
       writers++
+      briefs.push(textOf(context.messages.filter(message => message.role !== 'system')))
       return fauxAssistantMessage('root.clear()')
     }
     const next = responses.shift() ?? fauxAssistantMessage('Sent back once more.')
@@ -470,11 +537,11 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     })
     const errors = (snapshot as FileEntry[]).slice(restore.length).flatMap(entry =>
       entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.isError ? [JSON.stringify(entry.message.content)] : [])
-    return { answer, followUps, writers, errors, snapshot, unasked: responses.length }
+    return { answer, followUps, writers, briefs, errors, snapshot, unasked: responses.length }
   } finally { agent.dispose() }
 }
 
-it('takes a design brief as the whole plan, starts every model it is asked for at once, and asks nothing more of a game validated without play', async () => {
+it('takes a design as the whole plan, starts every model it is asked for at once, and asks nothing more of a game validated without play', async () => {
   const models = { style: 'brass', models: [{ into: 'Key', brief: 'A brass key', triangles: 100 }, { into: 'Skyline', brief: 'Background towers', triangles: 100 }] }
   // the models land while the code is written, so the build that follows it is after them
   let landed = () => {}
@@ -483,7 +550,7 @@ it('takes a design brief as the whole plan, starts every model it is asked for a
     landed = () => { if (--left === 0) resolve() }
   })
   const turn = await gameTurn([
-    ...asks([['plan_game', BRIEF], ['build_models', models], ...VALIDATED_GAME.slice(1)]), fauxAssistantMessage('Built and validated; not played.')
+    ...asks([['plan_game', DESIGN], ['build_models', models], ...VALIDATED_GAME.slice(1)]), fauxAssistantMessage('Built and validated; not played.')
   ], async (tool, args) => {
     if (tool === 'scene_request' && String(args.label).startsWith('Building ')) landed()
     if (tool === 'write_file') await landings
@@ -492,26 +559,71 @@ it('takes a design brief as the whole plan, starts every model it is asked for a
   expect(turn).toMatchObject({ writers: 2, errors: [], followUps: [], unasked: 0, answer: 'Built and validated; not played.' })
 })
 
-it('still knows a game was planned when its saved plan carries the checks and model lists of an earlier service, and gates no model on them', async () => {
-  const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
-  const saved = { ...BRIEF, coreModels: ['Key'], setting: ['Cell Floor'], checks: { success: flag('escaped'), rejection: flag('refused'), restart: flag('restarted'), completion: flag('finished') } }
-  const planned = await gameTurn([...asks([['plan_game', saved]]), fauxAssistantMessage('Planned.')])
-  expect(planned).toMatchObject({ errors: [], followUps: [] })
+it('takes the design the creator wrote for Mercado Rush under its nine headings, and refuses one that leaves a heading out', async () => {
+  const { place: _place, ...placeless } = DESIGN
+  const turn = await gameTurn([...asks([['plan_game', placeless], ['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toHaveLength(1)
+  expect(turn.errors[0]).toContain('- place: ')
+})
+
+it.each([
+  // 3 minutes of an order every 20 s, each paying at most 20 + 10
+  { round: 'pace and length cannot pay its top star', reach: { seconds: 180, every: 20, pays: 30, top: 300 },
+    errors: [expect.stringContaining('9 × 30 = 270, 30 short of the top 300')] },
+  // 3 × 0.7 is 2.0999999999999996 in floating point
+  { round: 'targets pay its top star exactly, in fractions', reach: { seconds: 3, every: 1, pays: 0.7, top: 2.1 }, errors: [] },
+  // and 21 ÷ 0.7 is 30.000000000000004, which must not count a 31st target
+  { round: 'pace in tenths of a second falls one target short', reach: { seconds: 21, every: 0.7, pays: 1, top: 31 },
+    errors: [expect.stringContaining('30 × 1 = 30, 1 short of the top 31')] }
+])('refuses a round only when its one-player numbers fall short, with the shortfall: one whose $round', async ({ reach, errors }) => {
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach }]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toEqual(errors)
+})
+
+const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
+const CHECKED = { ...BRIEF, coreModels: ['Key'], setting: ['Cell Floor'], checks: { success: flag('escaped'), rejection: flag('refused'), restart: flag('restarted'), completion: flag('finished') } }
+
+it.each([
+  { saved: 'its design', plan: DESIGN, result: undefined, look: DESIGN.look },
+  // an older plan has no look: its style sentence was only that conversation's first style, which later ones replaced
+  { saved: 'the brief of five sentences an earlier service took', plan: BRIEF, result: undefined, look: undefined },
   // as that service answered it: the plan inside its checkpoint status
-  const status = JSON.stringify({ active: true, stage: 'first loop', checks: { success: false, rejection: false, restart: false, completion: false }, built: false, plan: saved })
-  const restore = (planned.snapshot as FileEntry[]).map(entry => entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.toolName === 'plan_game'
-    ? { ...entry, message: { ...entry.message, content: [{ type: 'text' as const, text: status }] } } : entry)
+  { saved: 'the checks and model lists of an earlier service', plan: CHECKED, look: undefined,
+    result: JSON.stringify({ active: true, stage: 'first loop', checks: { success: false, rejection: false, restart: false, completion: false }, built: false, plan: CHECKED }) }
+])('restores a conversation planned with $saved as a game, hands its writers only a look it recorded and gates no model on it', async ({ plan, result, look }) => {
+  const planned = await gameTurn([...asks([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
+  expect(planned).toMatchObject({ errors: [], followUps: [] })
+  // saved as the service of the time took the plan and answered it
+  const restore = (planned.snapshot as FileEntry[]).map(entry => {
+    if (entry.type !== 'message') return entry
+    const { message } = entry
+    if (message.role === 'toolResult' && message.toolName === 'plan_game' && result !== undefined) return { ...entry, message: { ...message, content: [{ type: 'text' as const, text: result }] } }
+    if (message.role !== 'assistant') return entry
+    return { ...entry, message: { ...message, content: message.content.map(part => part.type === 'toolCall' && part.name === 'plan_game' ? { ...part, arguments: plan } : part) } }
+  })
   const turn = await gameTurn([
-    ...asks([['build_models', { style: 'brass', models: [{ into: 'Skyline', brief: 'Background towers', triangles: 100 }] }]]), fauxAssistantMessage('The skyline is in.')
+    ...asks([['build_models', { style: 'Satin paint', models: [{ into: 'Skyline', brief: 'Background towers', triangles: 100 }] }]]), fauxAssistantMessage('The skyline is in.')
   ], answered, restore)
   expect(turn).toMatchObject({ writers: 1, errors: [] })
+  expect(turn.briefs).toEqual([look === undefined ? expect.not.stringContaining(BRIEF.style) : expect.stringContaining(look)])
   expect(turn.followUps).toHaveLength(1)
   // the model that landed is a change still to build
   expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.\n\nNot done this turn: ${BUILD}; ${LAYOUT}; ${DESKTOP}; ${PHONE}.`)
 })
 
-it('sends a game known only by its brief back once when it replied without validating, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
-  const turn = await gameTurn([...asks([['plan_game', BRIEF], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('Nothing to add.')])
+it('keeps the look of the last design it recorded for the writers when a later one is refused', async () => {
+  const refused = { ...DESIGN, look: 'Neon pink, chrome and black, nothing else. One material: mirror chrome. Stations are 3 m wide.', reach: { ...DESIGN.reach, top: 319 } }
+  const turn = await gameTurn([
+    ...asks([['plan_game', DESIGN], ['plan_game', refused], ['build_models', { style: 'Satin paint', models: [{ into: 'Stove', brief: 'A drum stove, 2.4 m wide', triangles: 300 }] }]]),
+    fauxAssistantMessage('Ordered.')
+  ])
+  expect(turn.errors).toHaveLength(1)
+  expect(turn.briefs).toEqual([expect.stringContaining(DESIGN.look)])
+  expect(turn.briefs[0]).not.toContain(refused.look)
+})
+
+it('sends a game known only by its design back once when it replied without validating, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
+  const turn = await gameTurn([...asks([['plan_game', DESIGN], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('Nothing to add.')])
   expect(turn.followUps).toHaveLength(1)
   for (const missing of [LAYOUT, DESKTOP, PHONE]) expect(turn.followUps[0].text).toContain(missing)
   expect(turn.followUps[0].text).not.toContain(BUILD)
@@ -584,7 +696,7 @@ it('asks a validated game for one more build when a model lands after its last o
   expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nBuilt with the door in.' })
 })
 
-it('offers playtest without a check to name, and plan_game as a brief of five sentences', async () => {
+it('offers playtest without a check to name, and plan_game as a design under nine headings, each field with its bar', async () => {
   const faux = registerTestModel()
   let offered: Record<string, unknown> = {}
   faux.setResponses([(context) => {
@@ -598,8 +710,13 @@ it('offers playtest without a check to name, and plan_game as a brief of five se
     await agent.prompt(params)
     expect(offered.playtest).toMatchObject({ properties: { action: expect.anything(), steps: expect.anything() } })
     expect(offered.playtest).not.toHaveProperty('properties.check')
-    expect(offered.plan_game).toMatchObject({ required: Object.keys(BRIEF) })
-    expect(Object.keys((offered.plan_game as { properties: object }).properties)).toEqual(Object.keys(BRIEF))
+    const headings = {
+      game: 'THE GAME', look: 'ONE LOOK', place: 'THE PLACE', screen: 'THE SCREEN', loop: 'THE LOOP', content: 'CONTENT',
+      round: 'A ROUND', feedback: 'FEEDBACK', firstTenSeconds: 'THE FIRST TEN SECONDS'
+    }
+    const { properties } = offered.plan_game as { properties: Record<string, { description?: string }> }
+    // each field opens with the heading a summary restates it under, then states what it must meet
+    for (const [field, heading] of Object.entries(headings)) expect(properties[field].description).toMatch(new RegExp(`^${heading}\\. \\S`))
   } finally { agent.dispose() }
 })
 
