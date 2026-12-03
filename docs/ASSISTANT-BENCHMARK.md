@@ -90,16 +90,18 @@ person reading the code at that point calls wrong.
 
 ### The code reviewer, beside a turn
 
-`ASSISTANT_CODE_REVIEW` (`shadow` by default) runs the same review beside each turn
-(`packages/service/src/ai/code-review-turn.ts`), from the turn's first clean build after 2,000 characters of game
-source written in it. The game files come from the service's copy of what the assistant wrote and read. What the copy
+`ASSISTANT_CODE_REVIEW` runs the same review beside a turn (`packages/service/src/ai/code-review-turn.ts`), from its
+first clean build after it has written 2,000 characters of scene code (scripts under `src/` outside the runtime
+modules), whether or not it builds a game. The default is `shadow` with `ASSISTANT_SESSION_LOG=1` and `off` without it.
+The game files come from the service's copy of what the assistant wrote and read. What the copy
 lacks, the review reads through read-only page calls labelled "Reviewing the code": the scene from `inspect` and
 `scene.json`, the guides of the prefabs whose scripts the scene runs, and the exports of the runtime modules the game
 imports. It never reads a game file through the page: the read would give the file a new revision, and the
 assistant's next write of it would be refused. Its one model request takes a model writer's place, so it never runs
 beside four writers as a fifth request, and it has 142 s.
 
-- `shadow`: what it found stays in the turn's record.
+- `shadow`: what it found stays in the turn's record. The session log is the only place that keeps it, so the
+  service refuses to start with `shadow` and no session log.
 - `on`: the findings reach the assistant once, appended to the first tool result after the review ends as a
   `[Code review]` block, notes to check rather than instructions, and `apply_review` applies or skips each by id. A
   reply given while the review still runs waits up to 20 s for it, unless something else already sends the assistant
@@ -108,8 +110,8 @@ beside four writers as a fifth request, and it has 142 s.
   review read it, unconfirmed once that code changed. A break it never saw stays in the record only.
 - `off`: no review.
 
-Shadow is the default until `on` and `shadow` runs of the same prompts are compared: the turn's seconds, the end wait,
-the rounds the review sent back, and the findings applied and kept.
+Shadow is the default where sessions are recorded until `on` and `shadow` runs of the same prompts are compared: the
+turn's seconds, the end wait, the rounds the review sent back, and the findings applied and kept.
 
 The turn's record keeps it as `review`: the mode, the outcome, its times (when the build that started it came, how
 long it took, how long it waited for a writer's place and at the turn's end), whether the turn's end sent the

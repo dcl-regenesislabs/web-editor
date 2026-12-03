@@ -365,11 +365,12 @@ looks good or is fun. The [cooking brief](packages/service/skills/game-feel/cook
 provides a worked example. Passing compilation or automated layout checks alone does not establish game quality.
 Dialog layout checks require visible measured content inside that dialog; unrelated
 HUD panels cannot stand in for a missing window.
-Beside a game-building turn the service also has the same model read the game's code once, from the turn's first
-clean build. By default (`ASSISTANT_CODE_REVIEW=shadow`) what it finds stays in the session log. With `on` the
-assistant gets the findings to apply or skip, a reply may wait up to 20 s for a review still running and is sent back
-once more to decide them, and a break it saw and left adds one line to the reply
-([Web assistant](./docs/WEB-ASSISTANT.md), `apply_review`).
+Beside a turn that has written 2,000 characters of scene code, game or not, the service can also have the same model
+read that code once, from the turn's first clean build after it. `ASSISTANT_CODE_REVIEW=shadow` keeps what it finds in
+the session log only: it is the default with `ASSISTANT_SESSION_LOG=1`, `off` is the default without, and the service
+refuses to start with `shadow` and no session log. With `on` the assistant gets the findings to apply or skip, a reply
+may wait up to 20 s for a review still running and is sent back once more to decide them, and a break it saw and left
+adds one line to the reply ([Web assistant](./docs/WEB-ASSISTANT.md), `apply_review`).
 
 When a creator asks for a test or reports a bug, the playtest tool supports bounded W/A/S/D, Space,
 Shift, E/F and 1–4 key combinations for movement, jump and action checks. It reports camera-relative directions and samples movement during

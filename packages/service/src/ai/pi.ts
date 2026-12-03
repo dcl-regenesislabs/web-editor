@@ -195,7 +195,7 @@ const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_che
 // reports the assistant may answer with more builds, before the turn ends anyway
 const MAX_BUILD_ROUNDS = 4
 
-/** The code review beside each turn; the deadline and the end wait are for tests. */
+/** The code review beside a turn that writes enough scene code; the deadline and the end wait are for tests. */
 export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number; endWaitMs?: number }
 
 // one model for every turn, and no choice to make in the composer (contract/assistant.ts)
