@@ -25,6 +25,8 @@ if (folder === undefined || (!values.dry && values.auth === undefined)) {
   throw new Error('Usage: node packages/service/scripts/review-replay.ts <recording folder> --auth <.auth.json> [--runs 5] [--out <folder>] [--dry]')
 }
 const out = values.out ?? join(folder, 'review-replay')
+// a recording or a reply can name things with control characters, which a terminal would run
+const print = (line: string): void => console.log(line.replace(/[\x00-\x1f\x7f]/g, '?'))
 await mkdir(out, { recursive: true })
 
 const PREFABS = new URL('../../desktop/prefabs/', import.meta.url)
@@ -108,10 +110,10 @@ await writeFile(join(out, 'point.json'), JSON.stringify({
   guides: point.input.guides.map((guide) => guide.path), notes: point.input.notes.length, missing: point.input.missing, problems: point.problems,
   requestChars: request.length, checklist: checklist.version
 }, null, 2))
-console.log(`review point: the build called at ${(point.calledMs / 1000).toFixed(1)} s, after ${point.written} characters of game source`)
-console.log(`files: ${point.input.files.map((file) => `${file.path} (${file.text.split('\n').length} lines)`).join(', ')}`)
-console.log(`guides: ${point.input.guides.map((guide) => guide.path).join(', ') || 'none'}; notes: ${point.input.notes.length}; request: ${request.length} characters`)
-for (const line of [...point.input.missing, ...point.problems]) console.log(`  note: ${line}`)
+print(`review point: the build called at ${(point.calledMs / 1000).toFixed(1)} s, after ${point.written} characters of game source`)
+print(`files: ${point.input.files.map((file) => `${file.path} (${file.text.split('\n').length} lines)`).join(', ')}`)
+print(`guides: ${point.input.guides.map((guide) => guide.path).join(', ') || 'none'}; notes: ${point.input.notes.length}; request: ${request.length} characters`)
+for (const line of [...point.input.missing, ...point.problems]) print(`  note: ${line}`)
 if (values.dry) process.exit(0)
 
 const factory = await createPiFactory(values.auth ?? '', ASSISTANT_MODEL)
@@ -131,10 +133,10 @@ try {
       findings: run.findings.map(({ text: _text, ...finding }) => finding)
     }
     await writeFile(join(out, `run-${index}.json`), JSON.stringify(summary, null, 2))
-    console.log(`run ${index}: ${run.outcome} in ${summary.seconds} s, ${run.usage?.input ?? 0} in / ${run.usage?.output ?? 0} out tokens, ` +
+    print(`run ${index}: ${run.outcome} in ${summary.seconds} s, ${run.usage?.input ?? 0} in / ${run.usage?.output ?? 0} out tokens, ` +
       `edits ${summary.edits.valid}/${summary.edits.total} valid`)
     for (const finding of run.findings) {
-      console.log(`  ${finding.id ?? finding.state} ${finding.rule} ${finding.severity ?? ''} ${finding.where}${finding.problem === undefined ? '' : ` — invalid: ${finding.problem}`}`)
+      print(`  ${finding.id ?? finding.state} ${finding.rule} ${finding.severity ?? ''} ${finding.where}${finding.problem === undefined ? '' : ` — invalid: ${finding.problem}`}`)
     }
   }
 } finally {
