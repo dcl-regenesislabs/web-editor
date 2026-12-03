@@ -15,7 +15,9 @@ const MIN_STAND = 1.5
 // a wall or rail this far above the floor's top, within PROBE outside its edge, stops a fall
 const GUARD_RISE = 0.8
 const PROBE = 0.3
-const NEAR_BOUNDARY = 3.0
+// the movement scene's jog speed (m/s) and gravity (m/s²)
+const JOG_SPEED = 8
+const GRAVITY = 10
 const STEP = 0.5
 // a passage: another floor within this many metres off an edge, its top within PASSAGE_RISE of this one's
 const PASSAGE_GAP = 6
@@ -158,6 +160,37 @@ function least(points: Point[], metres: (p: Point) => number): number {
   return out
 }
 
+// how far out a player jogging off a floor `height` m up comes down on the ground
+const landing = (height: number): number => JOG_SPEED * Math.sqrt((2 * height) / GRAVITY)
+
+// a player jogging off the edge at p comes down past the scene's edge `outside` m away, unless a wall or a lower floor
+// on the way ends the run inside
+function runsOut(scene: Scene, surface: Collider, p: Point, outside: number): boolean {
+  const height = top(surface)
+  if (outside > landing(height)) return false
+  const y = (s: number): number => height - (GRAVITY / 2) * (s / JOG_SPEED) ** 2
+  return !scene.colliders.some(({ id, box }) => {
+    if (id === surface.id) return false
+    const across = p.dx !== 0 ? box.min.z <= p.z && p.z <= box.max.z : box.min.x <= p.x && p.x <= box.max.x
+    if (!across) return false
+    const near = p.dx > 0 ? box.min.x - p.x : p.dx < 0 ? p.x - box.max.x : p.dz > 0 ? box.min.z - p.z : p.z - box.max.z
+    const far = p.dx > 0 ? box.max.x - p.x : p.dx < 0 ? p.x - box.min.x : p.dz > 0 ? box.max.z - p.z : p.z - box.min.z
+    if (far <= PROBE || near >= outside) return false
+    return box.min.y <= y(Math.max(near, 0)) && box.max.y >= y(Math.min(far, outside))
+  })
+}
+
+// the nearest the scene's edge comes to the points of an edge that a player jogging off lands beyond
+function runOut(scene: Scene, edge: Edge): number | null {
+  if (scene.rects === null) return null
+  let out: number | null = null
+  for (const p of edge.points) {
+    const outside = toSceneEdge(scene.rects, p)
+    if ((out === null || outside < out) && runsOut(scene, edge.surface, p, outside)) out = outside
+  }
+  return out
+}
+
 // metres from the point to where the parcels end, going outward: 0 when it is already outside them
 function toSceneEdge(rects: Rect[], p: Point): number {
   const along = p.dx !== 0 ? p.x : p.z
@@ -264,21 +297,22 @@ export const raisedEdgeOpen: SceneCheck = (ctx) => {
   for (const edge of openEdges(scene)) {
     const height = top(edge.surface)
     const outside = rects === null ? null : least(edge.points, (p) => toSceneEdge(rects, p))
+    const runs = runOut(scene, edge)
     const throws = shoves
       .filter((h) => h.low <= height + 2 && h.high >= height && reaches(h.reach, footprint(edge.surface.box)))
       .map((h) => ({ h, gap: least(edge.points, (p) => distanceToReach(h.reach, p.x, p.z)), metres: throwMetres(h.knockback) }))
       .filter(({ gap, metres }) => gap <= metres)
-    const boundary = outside !== null && outside <= NEAR_BOUNDARY
-    if (!boundary && throws.length === 0) continue
+    if (runs === null && throws.length === 0) continue
     const floor = name(scene, edge.surface.id)
     const reasons = [
-      ...(boundary ? [`it faces the scene's edge ${outside.toFixed(1)} m away, so a fall or a jump can land outside the scene, where nothing respawns the player`] : []),
+      ...(runs === null ? [] : [`it faces the scene's edge ${runs.toFixed(1)} m away, and a player jogging off it comes down up to ` +
+        `${landing(height).toFixed(1)} m out, outside the scene, where nothing respawns them`]),
       ...throws.map(({ h, gap, metres }) => `"${h.name}" can throw a player over it${outside !== null && gap + outside < metres ? ' and out of the scene' : ''} ` +
         `(its reach comes ${gap.toFixed(1)} m from the edge, and knockback ${h.knockback} throws about ${metres.toFixed(1)} m)`)
     ]
     const fixes = [
       'put a wall or rail at least 0.8 m high along that edge',
-      ...(boundary ? ['move the floor further from the scene\'s edge'] : []),
+      ...(runs === null ? [] : ['build a wall taller than the floor just inside the scene\'s edge beyond it', 'move the floor further from the scene\'s edge']),
       ...(throws.length > 0 ? ['keep the hazard\'s reach and knockback short of the edge'] : [])
     ]
     out.push({

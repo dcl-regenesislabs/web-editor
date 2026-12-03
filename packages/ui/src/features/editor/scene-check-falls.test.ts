@@ -10,6 +10,9 @@ const TRIGGER = { areas: [] }
 const QUARTER = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }
 const ORIGIN = { '5': { Transform: transform() } }
 const ONE_PARCEL = [{ x: 0, y: 0 }]
+// x -16..32, z 0..16, and that twice over in z
+const ROW = [{ x: -1, y: 0 }, { x: 0, y: 0 }, { x: 1, y: 0 }]
+const BLOCK = [...ROW, { x: -1, y: 1 }, { x: 0, y: 1 }, { x: 1, y: 1 }]
 const SHOVE = 'src/scripts/Shove.ts'
 const SAW = 'src/scripts/Saw.ts'
 const scripts = {
@@ -34,38 +37,57 @@ const hazard = (name: string, position: Vec, scale: Vec, script: string, knockba
 describe('a raised floor with an open edge', () => {
   const run = check(FALL_CHECK_IDS.openEdge)
 
-  it('warns of an edge that faces the scene\'s edge, where a fall lands outside', () => {
-    // x 5..11, y 3..4, z 1..4: the south edge is 1 m from the parcel's edge, the others 5 m or more
-    const snapshot = { ...ORIGIN, '512': floor('Roof A', at(8, 3.5, 2.5), at(6, 1, 3)) }
-    const found = run(context({ snapshot, parcels: ONE_PARCEL }))
-    expect(found).toHaveLength(1)
-    expect(found[0]).toMatchObject({ id: FALL_CHECK_IDS.openEdge, level: 'warning', title: '"Roof A" has an open south edge 4.0 m up', entityId: '512' })
-    expect(found[0].detail).toContain('6.0 m of its south edge has no wall, rail or floor beyond it: it faces the scene\'s edge 1.0 m away')
-    expect(found[0].detail).toContain('put a wall or rail at least 0.8 m high along that edge, or move the floor further from the scene\'s edge')
+  it('warns of an edge as near the scene\'s edge as a player jogging off it comes down, by how high it is', () => {
+    // x 5..11, z 4..7: the south edge is 4 m from the scene's edge, the north 9 m, the others 21 m
+    const roof = (top: number): PrefabSnapshot => ({ ...ORIGIN, '512': floor('Roof A', at(8, top - 0.5, 5.5), at(6, 1, 3)) })
+    // jogging off at 8 m/s, a player comes down 7.2 m out from 4 m up, and 11.3 m out from 10 m up
+    const low = run(context({ snapshot: roof(4), parcels: ROW }))
+    expect(low).toHaveLength(1)
+    expect(low[0]).toMatchObject({ id: FALL_CHECK_IDS.openEdge, level: 'warning', title: '"Roof A" has an open south edge 4.0 m up', entityId: '512' })
+    expect(low[0].detail).toContain('6.0 m of its south edge has no wall, rail or floor beyond it: it faces the scene\'s edge 4.0 m away, ' +
+      'and a player jogging off it comes down up to 7.2 m out, outside the scene, where nothing respawns them')
+    expect(low[0].detail).toContain('put a wall or rail at least 0.8 m high along that edge, or build a wall taller than the floor just ' +
+      'inside the scene\'s edge beyond it, or move the floor further from the scene\'s edge')
+    expect(run(context({ snapshot: roof(10), parcels: ROW })).map((f) => f.title))
+      .toEqual(['"Roof A" has an open south edge 10.0 m up', '"Roof A" has an open north edge 10.0 m up'])
+  })
+
+  it('leaves an edge whose fall ends inside the scene, on a lower floor or against a wall at the scene\'s edge', () => {
+    // x 5..11, z 4..7, 10 m up: a jog off its south edge is still 8.75 m up at the scene's edge, 4 m out
+    const titles = (extra: PrefabSnapshot): string[] => run(context({
+      snapshot: { ...ORIGIN, '512': floor('Roof C', at(8, 9.5, 5.5), at(6, 1, 3)), ...extra }, parcels: BLOCK
+    })).filter((f) => f.entityId === '512').map((f) => f.title)
+    expect(titles({})).toEqual(['"Roof C" has an open south edge 10.0 m up'])
+    // a terrace 1 m lower out to the scene's edge, and a wall along the scene's edge as tall as the roof
+    expect(titles({ '513': floor('Terrace', at(8, 8.5, 1.75), at(8, 1, 3.5)) })).toEqual([])
+    expect(titles({ '513': floor('Wall', at(8, 5, 0.25), at(8, 10, 0.5)) })).toEqual([])
+    // a wall 8 m tall, which the jog clears
+    expect(titles({ '513': floor('Low Wall', at(8, 4, 0.25), at(8, 8, 0.5)) })).toEqual(['"Roof C" has an open south edge 10.0 m up'])
   })
 
   it('leaves a railed edge alone, and a floor in a scene it cannot place', () => {
     const roof = floor('Roof A', at(8, 3.5, 2.5), at(6, 1, 3))
     // z 0.8..0.9, rising to 5 m: 1 m above the floor, 0.1 m outside its south edge
     const rail = floor('Rail', at(8, 4.5, 0.85), at(6, 1, 0.1))
-    expect(run(context({ snapshot: { ...ORIGIN, '512': roof, '513': rail }, parcels: ONE_PARCEL }))).toEqual([])
-    expect(run(context({ snapshot: { '512': roof }, parcels: ONE_PARCEL }))).toEqual([])
+    expect(run(context({ snapshot: { ...ORIGIN, '512': roof, '513': rail }, parcels: ROW }))).toEqual([])
+    expect(run(context({ snapshot: { '512': roof }, parcels: ROW }))).toEqual([])
   })
 
   it('warns of an edge a shove can throw a player over, by how far its knockback throws', () => {
-    // a 6 x 6 roof 6 m up, 5 m from every edge of the parcel; the shove's area ends 1 m short of its north edge
+    // a 6 x 4 roof 2.5 m up at x 5..11, z 6..10, 6 m from the scene's south and north edges: a jog off it comes down
+    // 5.7 m out, inside the scene. The shove's area, x 7.5..8.5 and z 8..9, ends 1 m short of its north edge
     const scene = (knockback?: number): PrefabSnapshot => ({
       ...ORIGIN,
-      '512': floor('Roof B', at(8, 5.5, 8), at(6, 1, 6)),
-      '513': hazard('Pusher', at(8, 6.5, 9.5), at(2, 1, 1), SHOVE, knockback)
+      '512': floor('Roof B', at(8, 2, 8), at(6, 1, 4)),
+      '513': hazard('Pusher', at(8, 3, 8.5), at(1, 1, 1), SHOVE, knockback)
     })
-    const set = run(context({ snapshot: scene(6), parcels: ONE_PARCEL, scripts }))
-    expect(set.map((f) => f.title)).toEqual(['"Roof B" has an open north edge 6.0 m up'])
+    const set = run(context({ snapshot: scene(6), parcels: ROW, scripts }))
+    expect(set.map((f) => f.title)).toEqual(['"Roof B" has an open north edge 2.5 m up'])
     expect(set[0].detail).toContain('"Pusher" can throw a player over it (its reach comes 1.0 m from the edge, and knockback 6 throws about 1.9 m)')
-    // the script's own default of 14 throws 7.3 m: past every edge, and out of the scene but for the south one, 4 + 5 m away
-    const declared = run(context({ snapshot: scene(), parcels: ONE_PARCEL, scripts }))
-    expect(declared.map((f) => f.title.split(' has an open ')[1])).toEqual(['west edge 6.0 m up', 'east edge 6.0 m up', 'south edge 6.0 m up', 'north edge 6.0 m up'])
-    expect(declared.map((f) => f.detail.includes('and out of the scene'))).toEqual([true, true, false, true])
+    // the script's own default of 14 throws 7.3 m: past every edge, and out of the scene only over the north one, 1 + 6 m away
+    const declared = run(context({ snapshot: scene(), parcels: ROW, scripts }))
+    expect(declared.map((f) => f.title.split(' has an open ')[1])).toEqual(['west edge 2.5 m up', 'east edge 2.5 m up', 'south edge 2.5 m up', 'north edge 2.5 m up'])
+    expect(declared.map((f) => f.detail.includes('and out of the scene'))).toEqual([false, false, false, true])
   })
 
   it('measures a floor through its own quarter turn under a stretched group', () => {
@@ -76,7 +98,7 @@ describe('a raised floor with an open edge', () => {
       '600': box('Ledge Group', at(8, 0, 1.5), at(4, 1, 1)),
       '512': { ...floor('Ledge', at(0, 3.5, 0), at(2, 1, 0.5), 600), Transform: { position: at(0, 3.5, 0), rotation: QUARTER, scale: at(2, 1, 0.5), parent: 600 } }
     }
-    const found = run(context({ snapshot, parcels: ONE_PARCEL }))
+    const found = run(context({ snapshot, parcels: ROW }))
     expect(found.map((f) => f.title)).toEqual(['"Ledge" has an open south edge 4.0 m up'])
     expect(found[0].detail).toContain('2.0 m of its south edge has no wall, rail or floor beyond it: it faces the scene\'s edge 0.5 m away')
   })
