@@ -79,7 +79,9 @@ describe('a game script attached to nothing', () => {
     ['builds the second class it exports', 'src/scripts/hud.ts', `export class HudState { score = 0 }\n${scriptClass('Hud')}`, "import { Hud } from './hud'\nnew Hud(src, entity)"],
     ['imports the function that builds its class', 'src/scripts/arrow.ts', `${scriptClass('Arrow')}\nexport function attachArrow(entity: Entity): Arrow { return new Arrow('', entity) }`,
       "import { attachArrow } from './arrow'\nattachArrow(entity)"],
-    ['builds its class through a namespace import', 'src/scripts/hud.ts', scriptClass('Hud'), "import * as hud from './hud'\nnew hud.Hud(src, entity)"]
+    ['builds its class through a namespace import', 'src/scripts/hud.ts', scriptClass('Hud'), "import * as hud from './hud'\nnew hud.Hud(src, entity)"],
+    ['calls its start() through a namespace import', 'src/scripts/music.ts', 'export function start(): void {}', "import * as music from './music'\nmusic.start()"],
+    ['builds its class under another name', 'src/scripts/hud.ts', scriptClass('Hud'), "import { Hud as GameHud } from './hud'\nnew GameHud(src, entity)"]
   ])('is quiet when the game it runs in %s', (_how, path, text, use) => {
     const game = 'src/scripts/Game.ts'
     const found = run(context({
@@ -88,6 +90,16 @@ describe('a game script attached to nothing', () => {
       written: [game, path]
     }))
     expect(found).toEqual([])
+  })
+
+  it('only warns of a class the game it runs in hands to a helper, which this check cannot follow', () => {
+    const game = 'src/scripts/Game.ts'
+    const found = run(context({
+      snapshot: { '512': entityScripts([scriptRow(game)]) },
+      scripts: { [game]: `import { Hud } from './hud'\nattach(Hud, entity)\n${scriptClass('Game')}`, 'src/scripts/hud.ts': scriptClass('Hud') },
+      written: [game, 'src/scripts/hud.ts']
+    }))
+    expect(found.map((f) => [f.title, f.level])).toEqual([['hud.ts may run on no entity', 'warning']])
   })
 
   it.each([
