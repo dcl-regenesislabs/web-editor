@@ -82,9 +82,9 @@ env -u ANTHROPIC_API_KEY node packages/service/scripts/review-replay.ts <recordi
   --auth <signed-in .auth.json> --runs 5 --out <folder>
 ```
 
-`--dry` writes the request (`request.txt`), the replayed files and `point.json` without a model call. Each
-reply is saved as `run-<n>.reply.txt` before it is read; `run-<n>.json` holds the time, the tokens, the findings
-and how many edits apply. The bar for a recording: the fault it was chosen for reported as a break in at
+`--dry` writes the request (`request.txt`), the replayed files and `point.json` without a model call. Every
+reply is saved as `run-<n>.reply.txt`, one that cannot be read too; `run-<n>.json` holds the time, the tokens,
+the findings and how many edits apply. The bar for a recording: the fault it was chosen for reported as a break in at
 least 4 runs of 5, at least 90% of edits valid, no unreadable reply, and at most one finding per run that a
 person reading the code at that point calls wrong.
 
