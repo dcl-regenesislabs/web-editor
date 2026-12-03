@@ -200,7 +200,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
           const parcels = raw?.scene?.parcels ?? []
           const live = state.scene?.parcels.map(p => `${p.x},${p.y}`).sort().join(';')
           if (moved || live !== [...parcels].sort().join(';')) {
-            if (!(await open.flush())) throw new Error('The scene did not build. Fix the code and retry sceneSettings to load the new parcels.')
+            if (!(await open.flush())) throw new Error(`The scene did not build${open.failure() === null ? '' : `: ${open.failure()}`}. Fix that and retry sceneSettings to load the new parcels.`)
             signal.throwIfAborted()
             const realmId = await previewIdOf(open.id)
             ready = previewReady(raw ?? {}, previews.realmUrl(realmId))
