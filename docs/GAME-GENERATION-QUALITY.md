@@ -47,11 +47,11 @@ must not secretly spend a solo player's deadline. Those decisions belong to the 
 - `stationActivity` exposes active versus paused work, kinds, progress and worker from existing carry
   state. Generated scripts can drive effects without a competing progress timer. This is useful for
   cooking, repair, crafting and other station-based interactions; it does not animate every prop by itself.
-- After the game-feel guide is used, the web runner tracks minimum review coverage for edits: a fresh
+- After the game-feel guide was used, the web runner tracked minimum review coverage for edits: a fresh
   successful build, an exercised input with observed state or an asserted outcome, a desktop gameplay
-  image, an actual mobile-runtime image, and a passing layout check. Later edits that can alter play invalidate
-  the evidence; a change of look only invalidates the two images.
-  Missing coverage prompts up to two follow-ups; unresolved coverage yields an explicit prototype label.
+  image, an actual mobile-runtime image, and a passing layout check. Later edits invalidated the evidence.
+  Missing coverage prompted up to two follow-ups; unresolved coverage yielded an explicit prototype label.
+  Replaced on 2026-12-02: see "2026-12-02: validate, don't play" below.
 - Refining an existing GLB preserves its placed scale, collision masks and separate collider, so
   attached gameplay entities retain their transforms. First placement into an empty visual target now also
   preserves its authored transform. Collision can be explicitly disabled through both direct placement and
@@ -287,12 +287,13 @@ for the capability mapping, source checks and the guidance added after candidate
 
 ## What the editor needs next
 
-1. **Evaluate the declared playable checkpoint.** The web coordinator now offers `plan_game`: a brief with
+1. **Evaluate the declared playable checkpoint.** Superseded on 2026-12-02: `plan_game` now records a design under
+   nine headings, declares no checks and gates no model (see "2026-12-02: validate, don't play" and "2026-12-02: the
+   assistant writes a design to B's bars" below). The web coordinator offered `plan_game`: a brief with
    the loop, controls, camera, style, active feedback, functional model targets and success/rejection/restart
    checks, plus full-game completion. Each check declares a starting state and a distinct outcome. Recorded playtest steps must assert
    that starting state, perform input/click/walk and assert the planned outcome. Custom model generation outside
-   those targets and the plan's `setting` (up to three named pieces of the place: ground, edge, one tall or overhead
-   piece) waits for all three checks, a successful build and a desktop gameplay view. The prompt
+   those targets waits for all three checks, a successful build and a desktop gameplay view. The prompt
    requires this plan for new games and substantial redesigns. Evaluate adoption and resulting gameplay in
    fresh trials; the tool cannot judge whether the assistant chose a good plan or appropriate functional targets.
    The first three checks unlock art expansion; final review separately requires the declared completion
@@ -859,9 +860,10 @@ parent workspace. Electron e2e remains excluded by workspace instructions.
 The final coverage check could accept desktop/mobile screenshots and a passing
 layout result without asking the generator to assess the pixels. Workshop 2
 explicitly acknowledged unreadable effects and then offered more content. The
-runner now replays the latest desktop gameplay and actual mobile captures
-together before finishing a changed game, even when behavioral coverage passes.
-It requests concrete framing, action-readability and art corrections, followed
+runner replayed the latest desktop gameplay and actual mobile captures
+together before finishing a changed game, even when behavioral coverage passed
+(removed on 2026-12-02; see "2026-12-02: validate, don't play").
+It requested concrete framing, action-readability and art corrections, followed
 by comparison views. A covering result window must be closed before assessing
 the play area. A still is not proof of animation or a complete mobile loop.
 
@@ -869,12 +871,6 @@ Edits, builds and new turns discard those cached captures. Studio close-ups and
 phone-shaped desktop layout images cannot substitute for the two runtime views.
 At most two visual-review continuations ran per turn. This tracks a requested
 inspection, not a trustworthy aesthetic verdict or verified quality improvement.
-
-Since the 60-minute cooking run (the review's "fix them, compare again, repeat the
-checks" cleared the evidence with every fix, and the last 1,282 s never reached a
-reply), the review reports and no longer requests corrections: one per turn, sent
-alone once nothing is missing, answered with up to three named defects as next
-steps. The reply to it ends the turn.
 
 The new integration regression fails against the previous runner, which sends
 no review follow-up, and passes with both image payloads reaching the model
