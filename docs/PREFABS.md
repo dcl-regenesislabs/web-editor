@@ -235,10 +235,14 @@ server's log stream — different question, different source.
 
 Eight rules come from the recorded generated games, each measured on their
 final scenes before it shipped. `script-runs-nowhere`
-(`scene-check-script-use.ts`) is a `blocker`: a script under `src/` or `custom/`
-that exports `start()` or a class built with `(src, entity)`, attached to no
-entity and built by no other script, so the game it holds never runs. The rest
-are warnings. `carry-draws-nothing`, `carry-still-a-box` and
+(`scene-check-script-use.ts`) names a script under `src/scripts/` that exports
+`start()` or a class built with `(src, entity)`, is attached to no entity, and
+whose entry no other script reaches (by building or extending a class it
+exports, or importing its `start()` or a function that builds one), so the game
+it holds never runs. It is a `blocker` only in a build, for a script the
+assistant wrote since its last clean build; on the card it is a warning and
+never holds Play, since a script the creator removed from its entity in the
+inspector keeps its file. The rest are warnings. `carry-draws-nothing`, `carry-still-a-box` and
 `look-children-on-phones` (`scene-check-carry.ts`) read Work Stations and Pickup
 Items: one that draws nothing itself or through a child (a station may instead
 have a model on its spot, within 0.6 m across and 1.5 m up or down), one still
@@ -260,8 +264,11 @@ The assistant's `build` runs the same registry on what it built
 card. The service adds which model builds are still in flight, so
 `carry-draws-nothing` and `carry-still-a-box` wait for a model still being built,
 and `carry-still-a-box` stays quiet until the first `build_models` (on the card it
-never fires). A blocker leaves the build unclean for the turn's tracker; warnings
-never do, and a check that cannot run says why and blocks nothing.
+never fires). It also adds the files written since the last clean build, which
+`script-runs-nowhere` blocks on; the desktop's Claude CLI sends neither, so its
+builds get that rule as a warning. A blocker leaves the build unclean for the
+turn's tracker; warnings never do, and a check that cannot run says why and
+blocks nothing.
 
 Findings gate **Play**, not Deploy. `playBlockingFindings()` has exactly one
 caller (`actions/playback.ts`), and `startPublish` does not consult it, so a

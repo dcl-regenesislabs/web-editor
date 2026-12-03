@@ -51,6 +51,8 @@ export interface SceneCheckContext {
   /** the assistant's model builds, when a build answer runs the checks: started once it ordered any, building the
    *  targets (names or ids) whose models have not landed yet. Undefined on the card. */
   modelBuilds?: SceneCheckModelBuilds
+  /** the files the assistant wrote since its last clean build, when a build answer runs the checks. Undefined on the card. */
+  written?: string[]
 }
 
 export interface SceneCheckModelBuilds { started: boolean; building: string[] }

@@ -1015,8 +1015,8 @@ What this gives up. A turn that builds a game holds no evidence from play: a rul
 that cannot be made, an action nobody can read or a touch control that does nothing is found only when
 someone plays. The service asks that the phone check ran, not that it passed. The pictures can predate the
 turn's fixes, and a model that lands after them is not seen in the scene. A build counts as clean despite
-the scene check's warnings: only its blockers (prefab and spawner wiring, and a game script that runs on no
-entity) hold it back. Its findings about game logic and layout (an area no entity carries, a request
+the scene check's warnings: only its blockers (prefab and spawner wiring, and a game script the assistant
+wrote that runs on no entity) hold it back. Its findings about game logic and layout (an area no entity carries, a request
 nothing answers, a round nothing ends, things outside the parcels, a station or item that draws nothing,
 two pick-up spots too close, an open roof edge, a hazard over a goal) come back with every build, and the
 assistant may leave them. The layout rules measure boxes and trigger areas, not the shapes of models, and

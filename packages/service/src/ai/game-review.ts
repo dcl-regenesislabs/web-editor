@@ -57,6 +57,8 @@ export function gameReview() {
   let ui = false
   // code or behaviour changed since the last clean build, in this turn or an earlier one
   let unbuilt = false
+  // the files written since then: a build's scene check holds a script among them to running on an entity
+  const writes = new Set<string>()
   let layout = false
   let desktop = false
   let mobile = false
@@ -72,6 +74,7 @@ export function gameReview() {
       let result: unknown
       try { result = JSON.parse(text) } catch { result = undefined }
       const edit = tool === 'write_file' || tool === 'edit_file'
+      if (edit && typeof args.path === 'string') writes.add(args.path)
       // a model script reaches the scene only through the buildModel that follows it
       const effect: Effect = edit ? (isModelScriptPath(args.path) ? 'none' : 'behaviour') : tool === 'scene_request' ? sceneEffect(args.request) : 'none'
       if (effect !== 'none') changed = true
@@ -82,6 +85,7 @@ export function gameReview() {
       // a call the editor never answered is no check and no picture
       if (!object(result)) return
       if (tool === 'build') playing = false
+      if (tool === 'build' && !unbuilt) writes.clear()
       if (tool === 'mobile_check') { layout = true; playing = true; platform = 'mobile' }
       if (tool === 'playtest') {
         playing = result.playing === true
@@ -104,7 +108,9 @@ export function gameReview() {
       ]
     },
     /** Why something missing cannot be had this turn; undefined while another try can still give it. */
-    cannot(name: Unvalidated): string | undefined { return name === PHONE_PICTURE ? noPhonePicture : undefined }
+    cannot(name: Unvalidated): string | undefined { return name === PHONE_PICTURE ? noPhonePicture : undefined },
+    /** The files written since the last clean build, which the next build's scene check is given. */
+    written(): string[] { return [...writes] }
   }
 }
 

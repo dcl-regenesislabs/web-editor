@@ -21,7 +21,7 @@ vi.mock('../log', () => ({ log: { warn: () => {}, debug: () => {}, error: () => 
 const project = vi.hoisted(() => ({ context: null as SceneCheckContext | null }))
 vi.mock('../features/editor/scene-check-context', () => ({ invalidateSceneCheckCache: () => {}, collectSceneCheckContext: async () => project.context }))
 
-import { modelBuildsArg, runFreshBuild } from './verify-build'
+import { runFreshBuild } from './verify-build'
 
 // the engine answers /set_scene with this until the reloaded instance has spawned
 const NOT_YET = "no scene matching 'b64-scene'"
@@ -94,14 +94,8 @@ describe('running a fresh build', () => {
     expect(cmd.reload).toHaveBeenCalledTimes(1)
   })
 
-  it('reads the model builds the service sent, and takes nothing malformed in their place', () => {
-    expect(modelBuildsArg({ modelBuilds: { started: true, building: ['Stove', 3, 'Counter'] } })).toEqual({ started: true, building: ['Stove', 'Counter'] })
-    expect(modelBuildsArg({})).toBeUndefined()
-    expect(modelBuildsArg({ modelBuilds: { started: 'yes', building: [] } })).toBeUndefined()
-    expect(modelBuildsArg({ modelBuilds: { started: true, building: 'Stove' } })).toBeUndefined()
-  })
-
-  it('answers the scene check on what it built, waiting for a stand-in whose model is still being built', async () => {
+  // a kit stand-in still a box, and a start() script no entity runs
+  function boardAndSpin(): void {
     dirty.value = false
     const snapshot: PrefabSnapshot = {
       '512': {
@@ -113,12 +107,25 @@ describe('running a fresh build', () => {
     }
     state.snapshot = snapshot
     project.context = context({ snapshot, scripts: { 'src/scripts/spin.ts': 'export function start(src: string, entity: Entity) {}' } })
+  }
+  const spin = expect.objectContaining({ title: 'spin.ts runs on no entity' })
 
-    expect((await runFreshBuild(undefined, { started: true, building: [] })).check).toEqual({
-      blockers: [expect.objectContaining({ title: 'spin.ts runs on no entity' })],
+  it('takes nothing malformed in place of what the service sent with the build', async () => {
+    boardAndSpin()
+    expect((await runFreshBuild(undefined, { modelBuilds: { started: true, building: [3, 'Board 2'] }, written: [3, 'src/scripts/spin.ts'] })).check)
+      .toEqual({ blockers: [spin], warnings: [] })
+    // read as the card reads the project: no model ordered, no script held to running
+    expect((await runFreshBuild(undefined, { modelBuilds: { started: 'yes', building: [] }, written: 'src/scripts/spin.ts' })).check)
+      .toEqual({ blockers: [], warnings: [spin] })
+  })
+
+  it('answers the scene check on what it built, waiting for a stand-in whose model is still being built, and blocking only on a script the service wrote', async () => {
+    boardAndSpin()
+    expect((await runFreshBuild(undefined, { modelBuilds: { started: true, building: [] }, written: ['src/scripts/spin.ts'] })).check).toEqual({
+      blockers: [spin],
       warnings: [expect.objectContaining({ title: 'Work Station "Board 2" is still a box', entity: 'Board 2' })]
     })
-    expect((await runFreshBuild(undefined, { started: true, building: ['Board 2'] })).check).toMatchObject({ warnings: [] })
+    expect((await runFreshBuild(undefined, { modelBuilds: { started: true, building: ['Board 2'] } })).check).toEqual({ blockers: [], warnings: [spin] })
     project.context = null
     expect((await runFreshBuild()).check).toEqual({ notRun: 'The project files could not be read.' })
     state.frozen = false

@@ -339,7 +339,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (!object(args)) throw new Error('Invalid tool arguments')
           // what looks at the scene sees the models, not the stand-ins their builds are still replacing
           if (LOOKS_AT_SCENE.has(name)) await builds.settled()
-          const text = await observedCall(name, name === 'build' ? { ...args, modelBuilds: builds.status() } : args, signal)
+          const text = await observedCall(name, name === 'build' ? { ...args, modelBuilds: builds.status(), written: review.written() } : args, signal)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
           const report = builds.takeReport(content)
           return { content: report === null ? content : [...content, ...report.content], details: {} }

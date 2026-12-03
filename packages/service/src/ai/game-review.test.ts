@@ -67,6 +67,17 @@ it('counts a build clean only when the scene check it ran found no blocker, what
   expect(review.missing()).toEqual([])
 })
 
+it('names the files written since the last clean build, whichever turn wrote them, until a build is clean', () => {
+  const { review, saw } = watched()
+  saw('write_file', { path: 'src/scripts/Game.ts', content: 'export {}' }, { ok: true })
+  saw('edit_file', { path: 'src/scripts/Hud.tsx', old: 'left', new: 'right' }, { revision: 'r2' })
+  saw('build', {}, { ok: true, run: { errors: [], serverErrors: [], check: { blockers: [{ title: 'Game.ts runs on no entity', detail: 'Attach it.' }], warnings: [] } } })
+  review.begin()
+  expect(review.written()).toEqual(['src/scripts/Game.ts', 'src/scripts/Hud.tsx'])
+  saw('build', {}, BUILT)
+  expect(review.written()).toEqual([])
+})
+
 it('starts each turn without the phone check and the pictures of the one before, and keeps what is still unbuilt', () => {
   const { review, saw } = validated()
   review.begin()

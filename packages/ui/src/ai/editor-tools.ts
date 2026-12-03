@@ -3,7 +3,7 @@ import { readOptionalProjectFile } from '../engine/read-project-file'
 // process forwards each call here. The web assistant runs the same modules through its browser
 // tools (packages/web/src/ai/tools.ts), with the browser project as the files.
 import type { EditorToolCall, EditorToolName } from '@dcl-editor/contract'
-import { modelBuildsArg, runFreshBuild, saveBeforeBuild } from '../actions/verify-build'
+import { runFreshBuild, saveBeforeBuild } from '../actions/verify-build'
 import { dataLayerListFiles, dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
 import { awaitFreshBundle, currentSceneHealth } from '../features/editor/scene-health'
 import { log } from '../log'
@@ -70,7 +70,7 @@ async function desktopBuild(signal: AbortSignal, args: Record<string, unknown>):
   signal.throwIfAborted()
   const health = currentSceneHealth()
   if (health?.kind === 'build') return { ok: false, diagnostics: health.lines }
-  const run = await runFreshBuild(stopPlay, modelBuildsArg(args))
+  const run = await runFreshBuild(stopPlay, args)
   signal.throwIfAborted()
   return { ok: true, diagnostics: [], run }
 }

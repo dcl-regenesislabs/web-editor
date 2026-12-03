@@ -9,7 +9,7 @@ import { pauseScene, reloadSnapshot, syncFrozenState } from '@scene/inspector'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { flushServerRestart, noteSceneUpToDate, sceneNeedsReload } from '../features/editor/scene-health'
 import { collectSceneCheckContext, invalidateSceneCheckCache } from '../features/editor/scene-check-context'
-import { runSceneChecks, type SceneCheckModelBuilds, type SceneFinding } from '../features/editor/scene-checks'
+import { runSceneChecks, type SceneCheckContext, type SceneFinding } from '../features/editor/scene-checks'
 import { flushPendingSave } from '../core/autosave'
 import { log } from '../log'
 
@@ -46,21 +46,29 @@ export interface BuildRun {
   check: BuildCheck
 }
 
-/** The model builds the assistant service adds to a build call, so the checks wait for stand-ins still being replaced. */
-export function modelBuildsArg(args: Record<string, unknown>): SceneCheckModelBuilds | undefined {
-  const value = args.modelBuilds
-  if (!object(value) || typeof value.started !== 'boolean' || !Array.isArray(value.building)) return undefined
-  return { started: value.started, building: value.building.filter((name): name is string => typeof name === 'string') }
+type ServiceContext = Pick<SceneCheckContext, 'modelBuilds' | 'written'>
+
+// What the assistant service adds to a build call: its model builds, so the checks wait for stand-ins still being
+// replaced, and the files it wrote since its last clean build, so a script among them that runs nowhere blocks.
+function serviceContext(args: Record<string, unknown>): ServiceContext {
+  const strings = (values: unknown[]): string[] => values.filter((value): value is string => typeof value === 'string')
+  const { modelBuilds, written } = args
+  const out: ServiceContext = {}
+  if (object(modelBuilds) && typeof modelBuilds.started === 'boolean' && Array.isArray(modelBuilds.building)) {
+    out.modelBuilds = { started: modelBuilds.started, building: strings(modelBuilds.building) }
+  }
+  if (Array.isArray(written)) out.written = strings(written)
+  return out
 }
 
-async function checkBuilt(modelBuilds: SceneCheckModelBuilds | undefined): Promise<BuildCheck> {
+async function checkBuilt(service: ServiceContext): Promise<BuildCheck> {
   if (!state.frozen) return { notRun: 'The scene is playing, so its own spawns would be checked as the creator\'s. Run playtest stop, then build again.' }
   try {
     // a web write does not move the data layer's write tick, so the cache can still hold a script from before it
     invalidateSceneCheckCache()
     const context = await collectSceneCheckContext()
     if (context === null) return { notRun: 'The project files could not be read.' }
-    const findings = runSceneChecks(modelBuilds === undefined ? context : { ...context, modelBuilds })
+    const findings = runSceneChecks({ ...context, ...service })
     const lines = (found: SceneFinding[]): BuildFinding[] => found.slice(0, MAX_LINES).map((f) => ({
       title: f.title, detail: f.detail,
       ...(f.entityId === undefined ? {} : { entity: entityName(state.snapshot, f.entityId) ?? f.entityId })
@@ -107,8 +115,8 @@ async function pauseFresh(): Promise<boolean> {
 }
 
 /** `stopPlay` returns a playing scene to edit mode, as the assistant's playtest stop does: its playtest and mobile
- *  check leave the scene playing, and a build asked for then is asked for to be run. */
-export async function runFreshBuild(stopPlay?: () => Promise<void>, modelBuilds?: SceneCheckModelBuilds): Promise<BuildRun> {
+ *  check leave the scene playing, and a build asked for then is asked for to be run. `args` are the build call's. */
+export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record<string, unknown> = {}): Promise<BuildRun> {
   const hash = state.scene?.hash
   const serverLogs = hostV1()?.previewServerLogs
   const serverSince = serverLogs === undefined ? 0 : (serverLogs(0).at(-1)?.seq ?? 0)
@@ -145,7 +153,7 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, modelBuilds?
   }
   // the server errors below are the new bundle's only if the server restarted on it
   flushServerRestart()
-  const check = checkBuilt(modelBuilds)
+  const check = checkBuilt(serviceContext(args))
   if (serverLogs !== undefined) await sleep(SERVER_SETTLE_MS)
   const errors = errorLines(await cmd.sceneLogs(300).catch(() => ''))
   const serverErrors = serverLogs === undefined ? [] : serverLogs(serverSince).filter(isServerError).map((line) => line.msg)
