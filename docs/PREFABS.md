@@ -958,10 +958,14 @@ project copy filed to the library cannot vanish with it.
   upper-body masks; a pose needs both reaching the SDK plus a clip).
   The prompt is `runtime/interactPrompt.ts`: one billboard `TextShape` over the
   nearest candidate any script offers, "[E] Verb" on desktop and the bare verb
-  on phones, with what a held item can do in the bottom HUD slot. Both prefabs
-  declare E as the phone's main button (plus F where used, and jump, which
-  declaring would otherwise hide). Spawner copies cannot be pickups: they are
-  client-local and nameless.
+  on phones, with what a held item can do in the bottom HUD slot. Carry builds
+  every verb and notice through the lookup a game gives `setWords` (the text as
+  given by default), with the verb or line and the kind looked up apart, so a
+  language button switches them on the next frame. A refusal that names a kind
+  travels as its "{item}" line plus the kind; ids, recipes, events, requests and
+  synced state keep the given words. Both prefabs declare E as the phone's main
+  button (plus F where used, and jump, which declaring would otherwise hide).
+  Spawner copies cannot be pickups: they are client-local and nameless.
 
 **Right-click → Add a spawner.** The one gesture that configures a prefab for
 you (`actions/prefabs.ts` `uiAddSpawnerFor`, the menu item directly under
