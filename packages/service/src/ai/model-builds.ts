@@ -329,7 +329,8 @@ export function createModelBuilds(options: {
           : `- "${result.into}": NOT built, ${detail}. Inspect the target and repair it with buildModel.`
       })
       const left = running + waiting.length
-      const text = `[Model builds finished]\n${lines.join('\n')}${left > 0 ? `\n${left} still building.` : '\nAll model builds are done.'}`
+      const text = `[Model builds finished]\n${lines.join('\n')}${left > 0 ? `\n${left} still building.`
+        : '\nAll model builds are done. A game\'s clean build comes after the last of them: build again if yours was earlier.'}`
       return { text, content: [{ type: 'text', text }, ...previews] }
     },
     takeUsage() {

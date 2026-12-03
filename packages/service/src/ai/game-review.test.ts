@@ -70,11 +70,9 @@ it.each([
   { change: 'a read', request: { type: 'batch', requests: [{ type: 'outline' }, { type: 'inspect' }, { type: 'check' }] }, answer: {} },
   { change: 'a new material', request: { type: 'setComponent', to: 'Door', component: 'Material', patch: {} }, answer: 'Connection lost' },
   { change: 'a removed stand-in renderer', request: { type: 'removeComponent', to: 'Door Box', component: 'MeshRenderer' }, answer: { id: '514' } },
-  { change: 'a model that collides', request: { type: 'buildModel', into: 'Door', code: 'root.clear()' }, answer: { id: '512', model: 'models/door-1a2b.glb' } },
-  { change: 'a catalog model', request: { type: 'placeModel', id: 'crate', name: 'Crate' }, answer: 'Connection lost' },
-  { change: 'a batch of models and looks', answer: { results: [{ ok: true, result: { id: '520' } }, { ok: true }] },
-    request: { type: 'batch', requests: [{ type: 'buildModel', into: 'Key', code: 'root.clear()' }, { type: 'setComponent', to: 'Sign', component: 'TextShape', patch: { text: 'Exit' } }] } }
-])('leaves the clean build standing through $change, which compiles nothing', ({ request, answer }) => {
+  { change: 'a batch of looks', answer: { results: [{ ok: true }, { ok: true }] },
+    request: { type: 'batch', requests: [{ type: 'setComponent', to: 'Sign', component: 'Material', patch: {} }, { type: 'setComponent', to: 'Sign', component: 'TextShape', patch: { text: 'Exit' } }] } }
+])('leaves the clean build standing through $change, which gives a build nothing new to run', ({ request, answer }) => {
   const { review, saw } = validated()
   saw('scene_request', { request }, answer)
   saw('write_file', { path: 'models/src/door.js', content: 'root.clear()', revision: 'r1' }, { revision: 'r2' })
@@ -85,6 +83,11 @@ it.each([
   { change: 'a moved entity', tool: 'scene_request', args: { request: { type: 'setComponent', to: 'Door', component: 'Transform', patch: { position: { x: 16, y: 0, z: 16 } } } }, answer: { id: '514' } },
   { change: 'a removed collider', tool: 'scene_request', args: { request: { type: 'removeComponent', to: 'Door', component: 'MeshCollider' } }, answer: { id: '514' } },
   { change: 'a batch that may have applied part of an edit', tool: 'scene_request', args: { request: { type: 'batch', requests: [{ type: 'inspect' }, { type: 'move', entity: 'Door' }] } }, answer: 'Connection lost' },
+  // a landing can take a stand-in's collider and size with its renderer
+  { change: 'a model that lands on its stand-in', tool: 'scene_request', args: { request: { type: 'buildModel', into: 'Door', code: 'root.clear()' } }, answer: { id: '512', model: 'models/door-1a2b.glb' } },
+  { change: 'a catalog model whose answer was lost', tool: 'scene_request', args: { request: { type: 'placeModel', id: 'crate', name: 'Crate' } }, answer: 'Connection lost' },
+  { change: 'a batch of a model and a look', tool: 'scene_request', answer: { results: [{ ok: true, result: { id: '520' } }, { ok: true }] },
+    args: { request: { type: 'batch', requests: [{ type: 'buildModel', into: 'Key', code: 'root.clear()' }, { type: 'setComponent', to: 'Sign', component: 'TextShape', patch: { text: 'Exit' } }] } } },
   { change: 'game code beside the model scripts', tool: 'write_file', args: { path: 'src/scripts/door-look.js', content: 'export {}', revision: 'r1' }, answer: { revision: 'r2' } },
   { change: 'an edit whose answer was lost', tool: 'edit_file', args: { path: 'src/scripts/Game.ts' }, answer: '' },
   { change: 'an imported prefab', tool: 'asset_request', args: { action: 'import_prefab', ref: 'builtin:door' }, answer: { folder: 'custom/door' } },

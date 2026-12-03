@@ -2,9 +2,9 @@ import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
 
 const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
-// a build finds nothing new after these: they change what an entity looks like and compile nothing
+// A build runs nothing new after one of these is set or removed: only the entity's look changes. A model landing is
+// not among them: on a stand-in it takes the collider with the renderer and resets the size.
 const LOOK_COMPONENTS = new Set(['Material', 'MeshRenderer', 'TextShape'])
-const LOOK_REQUESTS = new Set(['buildModel', 'placeModel'])
 type Effect = 'none' | 'look' | 'behaviour'
 const worst = (effects: Effect[]): Effect => effects.includes('behaviour') ? 'behaviour' : effects.includes('look') ? 'look' : 'none'
 
@@ -15,7 +15,6 @@ function sceneEffect(request: unknown): Effect {
   if (Array.isArray(request)) return worst(request.map(sceneEffect))
   if (!object(request) || typeof request.type !== 'string' || READ_SCENE.has(request.type)) return 'none'
   if (request.type === 'batch' && Array.isArray(request.requests)) return worst(request.requests.map(sceneEffect))
-  if (LOOK_REQUESTS.has(request.type)) return 'look'
   const look = (request.type === 'setComponent' || request.type === 'removeComponent') && typeof request.component === 'string' && LOOK_COMPONENTS.has(request.component)
   return look ? 'look' : 'behaviour'
 }

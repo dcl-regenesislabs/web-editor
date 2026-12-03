@@ -447,7 +447,7 @@ const userMessages = (entries: unknown[]) => (entries as FileEntry[]).flatMap(en
  * A turn to its end, on a conversation restored from `restore` when given: what the service sent the assistant back with after
  * each reply, the model writers it started and the tool calls that failed.
  */
-async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string = answered, restore: unknown[] = []) {
+async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = []) {
   const faux = registerTestModel()
   let writers = 0
   faux.setResponses(Array.from({ length: responses.length + 8 }, (): FauxResponseFactory => (context, options, state, model) => {
@@ -476,9 +476,19 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
 
 it('takes a design brief as the whole plan, starts every model it is asked for at once, and asks nothing more of a game validated without play', async () => {
   const models = { style: 'brass', models: [{ into: 'Key', brief: 'A brass key', triangles: 100 }, { into: 'Skyline', brief: 'Background towers', triangles: 100 }] }
+  // the models land while the code is written, so the build that follows it is after them
+  let landed = () => {}
+  const landings = new Promise<void>((resolve) => {
+    let left = models.models.length
+    landed = () => { if (--left === 0) resolve() }
+  })
   const turn = await gameTurn([
     ...asks([['plan_game', BRIEF], ['build_models', models], ...VALIDATED_GAME.slice(1)]), fauxAssistantMessage('Built and validated; not played.')
-  ], (tool, args) => answered(tool, args, false))
+  ], async (tool, args) => {
+    if (tool === 'scene_request' && String(args.label).startsWith('Building ')) landed()
+    if (tool === 'write_file') await landings
+    return answered(tool, args, false)
+  })
   expect(turn).toMatchObject({ writers: 2, errors: [], followUps: [], unasked: 0, answer: 'Built and validated; not played.' })
 })
 
@@ -496,7 +506,8 @@ it('still knows a game was planned when its saved plan carries the checks and mo
   ], answered, restore)
   expect(turn).toMatchObject({ writers: 1, errors: [] })
   expect(turn.followUps).toHaveLength(1)
-  expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.${NOT_VALIDATED}`)
+  // the model that landed is a change still to build
+  expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.\n\nNot done this turn: ${BUILD}; ${LAYOUT}; ${DESKTOP}; ${PHONE}.`)
 })
 
 it('sends a game known only by its brief back once when it replied without validating, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
@@ -537,14 +548,15 @@ it('takes an edit that failed in the browser for a change still to build, and as
   expect(turn.answer).toBe(`Done.\n\nThe editor is disconnected.\n\nNot done this turn: ${BUILD}.`)
 })
 
-it('does not send a validated game back when a model lands after its build and its pictures: the writers\' report is all it gets', async () => {
+it('asks a validated game for one more build when a model lands after its last one, with the writers\' report, and for nothing it already has', async () => {
   const turn = await gameTurn([
     ...asks([...VALIDATED_GAME, ['build_models', { style: 'brass', models: [{ into: 'Door', brief: 'A brass door', triangles: 100 }] }]]),
-    fauxAssistantMessage('The door has its model.'), fauxAssistantMessage('Nothing else to do.')
+    fauxAssistantMessage('The door has its model.'), ...asks([['build', {}]]), fauxAssistantMessage('Built with the door in.')
   ])
   expect(turn.followUps).toEqual([{ text: expect.stringMatching(/^\[Model builds finished\]/), pictures: 0 }])
-  for (const name of [BUILD, LAYOUT, DESKTOP, PHONE]) expect(turn.followUps[0].text).not.toContain(name)
-  expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nNothing else to do.' })
+  expect(turn.followUps[0].text).toContain(BUILD)
+  for (const kept of [LAYOUT, DESKTOP, PHONE]) expect(turn.followUps[0].text).not.toContain(kept)
+  expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nBuilt with the door in.' })
 })
 
 it('offers playtest without a check to name, and plan_game as a brief of five sentences', async () => {
