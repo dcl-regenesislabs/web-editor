@@ -1065,8 +1065,9 @@ The change:
   follows the summary word for word, and a restored conversation recovers it. A restyle would otherwise go
   through `build_models` under the old look, which every writer is told to keep to: the description asks
   for the design again, with the new ONE LOOK, when the creator changes a recorded game's colours or
-  material. A plan saved by an earlier service still marks the conversation as a game, and gives its
-  writers no look: its style sentence was only that conversation's first style.
+  material, and its answer asks a game already built to change only what the design changed (the models
+  and panels a new look recolours). A plan saved by an earlier service still marks the conversation as a
+  game, and gives its writers no look: its style sentence was only that conversation's first style.
 - **game-feel agrees with the design.** Its first minute is THE FIRST TEN SECONDS: one line and no rules
   window, where it asked for an opening card (a game that already opens under a window is still pictured
   under it and not pressed away). A co-op kitchen of 2.4 m stations is about 16 x 12 m, the area B's camera

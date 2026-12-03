@@ -81,7 +81,8 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
 
 export const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK goes to every model writer word for word: give style only what ' +
   'it lacks, the exact material code and the hex of any colour it only names. Build exactly this design: place the stand-ins, ' +
-  'the place\'s pieces too, order every model the game needs in one build_models call, and write the whole game while they build.'
+  'the place\'s pieces too, order every model the game needs in one build_models call, and write the whole game while they build. ' +
+  'Over a game already built, change only what the design changed: a new look rebuilds the models and panels it recolours.'
 
 export const GAME_PLAN_RULE = `For a new game or a substantial redesign, call plan_game before implementation. Here the design brief this
 prompt asks for is that design, not a short one: even a one-line request gets every heading decided to its bar, at the level of

@@ -257,7 +257,8 @@ components; see the [service README](../packages/service/README.md).
   design word for word in a `<game-design>` block; a restored conversation recovers it from the saved
   call whose answer was not an error. The description asks for the design again, with the new ONE LOOK,
   when the creator changes a recorded game's colours or material, so a restyle replaces the look the
-  writers keep to. It declares no checks and lists no models, and nothing waits for it.
+  writers keep to; its answer asks a game already built to change only what the design changed.
+  It declares no checks and lists no models, and nothing waits for it.
   A plan saved by an earlier service (five sentences, or with checks and model lists) still marks the
   restored conversation as a game; nothing reads its fields, and its writers get no look.
   **Validation, not play.** After the game-feel skill is read or a brief recorded, the runner tracks four
