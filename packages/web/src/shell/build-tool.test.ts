@@ -29,6 +29,7 @@ describe('the assistant build tool', () => {
         return { ok: true, diagnostics: [] }
       },
       publish: async () => true,
+      publishFailure: () => null,
       run: async () => run,
       mobilePreview: () => 'closed'
     })
@@ -44,6 +45,7 @@ describe('the assistant build tool', () => {
       vendorRuntime: async () => {},
       compile,
       publish: async () => true,
+      publishFailure: () => null,
       run: async () => run,
       mobilePreview: () => 'closed'
     })
@@ -59,6 +61,7 @@ describe('the assistant build tool', () => {
       vendorRuntime: async () => {},
       compile: async () => ({ ok: true, diagnostics: [] }),
       publish: async () => true,
+      publishFailure: () => null,
       run: async (args) => { seen.push(args); return run },
       mobilePreview: () => 'closed'
     })
@@ -77,6 +80,7 @@ describe('the assistant build tool', () => {
       vendorRuntime: async () => { order.push('runtime') },
       compile: async () => { order.push('compile'); return { ok: true, diagnostics: [] } },
       publish: async () => true,
+      publishFailure: () => null,
       run: async () => run,
       mobilePreview: () => 'closed'
     })
@@ -84,7 +88,6 @@ describe('the assistant build tool', () => {
     expect(order).toEqual(['writes', 'runtime', 'compile'])
   })
 
-  // The compile publishes nothing: the scene reloads from the preview, which rebuilds on its own after a write.
   it('reloads the scene only once the preview serves the edit it compiled', async () => {
     const { files, write, writes } = project()
     let served = 'before the edit'
@@ -95,6 +98,7 @@ describe('the assistant build tool', () => {
       vendorRuntime: async () => {},
       compile: async () => ({ ok: true, diagnostics: [] }),
       publish: () => new Promise((resolve) => setTimeout(() => { served = files.get(COMPOSITE) ?? ''; resolve(true) }, 20)),
+      publishFailure: () => null,
       run: async () => { reloadedOn = served; return run },
       mobilePreview: () => 'closed'
     })
@@ -102,18 +106,23 @@ describe('the assistant build tool', () => {
     expect(reloadedOn).toBe('after the edit')
   })
 
-  it('does not run a build the preview failed to publish', async () => {
+  it('does not run a build the preview failed to publish, and passes on the preview\'s reason', async () => {
     const reload = vi.fn(async () => run)
+    const reason = 'Two files deploy as "src/game.ts"; scene file names are case-insensitive'
     const build = createBuildTool({
       saveScene: async () => {},
       fileWrites: async () => {},
       vendorRuntime: async () => {},
       compile: async () => ({ ok: true, diagnostics: [] }),
       publish: async () => false,
+      publishFailure: () => reason,
       run: reload,
       mobilePreview: () => 'closed'
     })
-    await expect(build(new AbortController().signal)).resolves.toMatchObject({ ok: false })
+    await expect(build(new AbortController().signal)).resolves.toMatchObject({
+      ok: false,
+      diagnostics: [{ severity: 'error', message: expect.stringContaining(reason) }]
+    })
     expect(reload).not.toHaveBeenCalled()
   })
 })

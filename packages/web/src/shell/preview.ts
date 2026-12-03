@@ -74,6 +74,8 @@ export interface Preview {
   // first build: true when the realm serves this project's current files
   start(): Promise<boolean>
   flush(): Promise<boolean>
+  // why the last build failed, until one works
+  failure(): string | null
   // a build from before a failed one is still being served
   published(): Promise<boolean>
   changed(path: string): void
@@ -178,11 +180,13 @@ export function createPreviews(options: {
     let running: Promise<boolean> | null = null
     let initial = true
     let lastOk = false
+    let lastFailure: string | null = null
     let stopped = false
     // what the worker held after this project's last mount
     let mountedHere: string | null = null
 
     const fail = (message: string): false => {
+      lastFailure = message
       emit({ type: 'failed', message })
       log(`✖ Build failed: ${message.split('\n')[0]}`)
       return false
@@ -233,6 +237,7 @@ export function createPreviews(options: {
           machineId: await options.machineId(realmId)
         })
         if (stopped) return false
+        lastFailure = null
         emit({ type: 'bundleSaved' })
         log(`✔ Built in ${Math.round(performance.now() - started)} ms`)
         return true
@@ -270,6 +275,7 @@ export function createPreviews(options: {
         if (!lastOk && running === null && dirty.size === 0) initial = true
         return drain()
       },
+      failure: () => lastFailure,
       async published() {
         const stored = await (await caches.open(PREVIEW_CACHE_NAME)).match(previewManifestUrl(realmUrl))
         const manifest: unknown = await stored?.json().catch(() => undefined)

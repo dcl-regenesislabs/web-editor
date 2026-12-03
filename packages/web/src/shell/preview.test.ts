@@ -44,7 +44,9 @@ describe('the open project\'s preview', () => {
       .mockResolvedValue(served)
     const preview = open()
     await expect(preview.start()).resolves.toBe(false)
+    expect(preview.failure()).toBe('The preview could not be stored')
     await expect(preview.flush()).resolves.toBe(true)
+    expect(preview.failure()).toBeNull()
     // once served, a flush with nothing new builds nothing
     await expect(preview.flush()).resolves.toBe(true)
     expect(compiler.publishPreview).toHaveBeenCalledTimes(2)
