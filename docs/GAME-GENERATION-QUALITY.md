@@ -1105,3 +1105,13 @@ the flaw its postmortem found, a 319 top star for two cooks that the shift canno
 are still smaller than the bars (a 1 x 0.9 x 0.8 m work station and a 0.3 m pickup item, READ from their
 composites), so the design's sizes have to be set on them. Unit tests cover the schema, the check, the
 look in every writer's message before and after a summary and after a restore, and old saved plans.
+
+## 2026-12-03: both variants measured against main
+
+The same three prompts were built once each on main (571f671) and with both variants above (a0ace32), with
+the same model, effort and limits; a separate conversation then played each game against a fixed checklist.
+The plain cooking prompt took 15.4 min against main's 18.8, Mercado Rush (B's prompt) 17.8 against 30.4,
+and a rooftop course 8.3 against 13.4. Main stopped the first two at the turn's reading limit with no reply,
+so its times there are a minimum. Checklist fails, on the lines both audits tested: 1, 1 and 0 against
+main's 2, 2 and 1. One build and one audit per game, and the auditors judged the same symptom differently,
+so the fails read as about even with main, not fewer.
