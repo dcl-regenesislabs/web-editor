@@ -44,7 +44,7 @@ export function isCheckedScript(path: string): boolean {
   return path.startsWith('src/') || path.startsWith('custom/')
 }
 
-type SceneJsonRead = Pick<SceneCheckContext, 'thumbnailPath' | 'spawnPoints'>
+type SceneJsonRead = Pick<SceneCheckContext, 'thumbnailPath' | 'title' | 'spawnPoints'>
 
 interface ProjectRead extends SceneJsonRead {
   key: string
@@ -69,11 +69,12 @@ async function readSceneJson(files: string[]): Promise<SceneJsonRead> {
     const path = display.navmapThumbnail
     return {
       thumbnailPath: typeof path === 'string' && files.includes(path) ? path : null,
+      title: typeof display.title === 'string' ? display.title : '',
       spawnPoints: spawnPointsIn(isRecord(scene) ? scene.spawnPoints : undefined)
     }
   } catch (e) {
     log.debug('scene checks: scene.json unreadable', e)
-    return { thumbnailPath: undefined, spawnPoints: undefined }
+    return { thumbnailPath: undefined, title: undefined, spawnPoints: undefined }
   }
 }
 
@@ -127,7 +128,7 @@ async function readBudget(): Promise<SceneBudget | undefined> {
 
 export async function collectSceneCheckContext(): Promise<SceneCheckContext | null> {
   if (dataLayerAvailable() !== true) return null
-  const { prefabs, scripts, thumbnailPath, spawnPoints } = await readProject()
+  const { prefabs, scripts, thumbnailPath, title, spawnPoints } = await readProject()
   const budget = await readBudget()
   const baseline = provenanceBaseline()
   return {
@@ -137,6 +138,7 @@ export async function collectSceneCheckContext(): Promise<SceneCheckContext | nu
     gameConfig: findGameConfig(state.snapshot)?.value ?? null,
     parcels: state.scene?.parcels,
     thumbnailPath,
+    title,
     spawnPoints,
     budget
   }

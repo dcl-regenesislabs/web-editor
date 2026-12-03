@@ -42,6 +42,8 @@ export interface SceneCheckContext {
   parcels?: ParcelCoord[]
   /** scene.json's navmap thumbnail when that file exists, null when there is none, undefined when unread */
   thumbnailPath?: string | null
+  /** scene.json's display title; undefined when unread */
+  title?: string
   /** scene.json's spawn points that name one position, in scene metres; undefined when unread */
   spawnPoints?: Array<{ x: number; y: number; z: number }>
   /** the scene against its parcel limits; undefined when it could not be counted */

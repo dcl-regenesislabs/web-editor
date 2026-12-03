@@ -61,8 +61,8 @@ it('hands the rules the parcel budget, so an over-budget scene is a finding like
     .toEqual([`Too many materials (21 of ${context!.budget!.limits.materials})`])
 })
 
-it('hands the rules the spawn points scene.json gives one position, where a hazard can be over them', async () => {
-  projectFiles.set('scene.json', JSON.stringify({ spawnPoints: [
+it('hands the rules scene.json\'s title, and the spawn points it gives one position, where a hazard can be over them', async () => {
+  projectFiles.set('scene.json', JSON.stringify({ display: { title: 'My Scene' }, spawnPoints: [
     { name: 'spawn1', default: true, position: { x: 8, y: 1, z: 8 }, cameraTarget: { x: 8, y: 1, z: 16 } },
     { name: 'crowd', position: { x: [1, 5], y: 0, z: [1, 5] } }
   ] }))
@@ -73,4 +73,5 @@ it('hands the rules the spawn points scene.json gives one position, where a haza
   const context = await collectSceneCheckContext()
   projectFiles.clear()
   expect(context?.spawnPoints).toEqual([{ x: 8, y: 1, z: 8 }])
+  expect(context?.title).toBe('My Scene')
 })
