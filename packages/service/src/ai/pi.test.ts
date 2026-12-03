@@ -728,11 +728,14 @@ it('asks a validated game for one more build when a model lands after its last o
   expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nBuilt with the door in.' })
 })
 
-it('offers playtest without a check to name, and plan_game as a design under nine headings, each field with its bar', async () => {
+it('offers playtest without a check to name, and plan_game as a design under nine headings, each field with its bar and its heading in the worked example', async () => {
   const faux = registerTestModel()
   let offered: Record<string, unknown> = {}
+  let described: Record<string, string> = {}
   faux.setResponses([(context) => {
-    offered = Object.fromEntries(getCurrentTools(context.messages).map(tool => [tool.name, tool.parameters]))
+    const tools = getCurrentTools(context.messages)
+    offered = Object.fromEntries(tools.map(tool => [tool.name, tool.parameters]))
+    described = Object.fromEntries(tools.map(tool => [tool.name, tool.description]))
     return fauxAssistantMessage('Done.')
   }])
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
@@ -742,13 +745,14 @@ it('offers playtest without a check to name, and plan_game as a design under nin
     await agent.prompt(params)
     expect(offered.playtest).toMatchObject({ properties: { action: expect.anything(), steps: expect.anything() } })
     expect(offered.playtest).not.toHaveProperty('properties.check')
-    const headings = {
-      game: 'THE GAME', look: 'ONE LOOK', place: 'THE PLACE', screen: 'THE SCREEN', loop: 'THE LOOP', content: 'CONTENT',
-      round: 'A ROUND', feedback: 'FEEDBACK', firstTenSeconds: 'THE FIRST TEN SECONDS'
+    const { properties, required } = offered.plan_game as { properties: Record<string, { description?: string }>; required: string[] }
+    expect(required).toHaveLength(9)
+    // each field opens with the heading a summary restates it under, the one the hand-written worked example uses
+    for (const field of required) {
+      const heading = properties[field].description?.split('. ')[0] ?? ''
+      expect(heading).toMatch(/^[A-Z][A-Z ]+$/)
+      expect(described.plan_game).toContain(`\n${heading}. `)
     }
-    const { properties } = offered.plan_game as { properties: Record<string, { description?: string }> }
-    // each field opens with the heading a summary restates it under, then states what it must meet
-    for (const [field, heading] of Object.entries(headings)) expect(properties[field].description).toMatch(new RegExp(`^${heading}\\. \\S`))
   } finally { agent.dispose() }
 })
 
