@@ -352,7 +352,7 @@ export function createModelBuilds(options: {
       })
       const left = running + waiting.length
       const text = `[Model builds finished]\n${lines.join('\n')}${left > 0 ? `\n${left} still building.`
-        : '\nAll model builds are done. A game\'s clean build comes after the last of them: build again if yours was earlier.'}`
+        : '\nAll model builds are done. A game\'s clean build comes after the last of them: if yours was earlier, run playtest stop first when the game is running (mobile_check and playtest start leave it running), then build.'}`
       return { text, content: [{ type: 'text', text }, ...previews] }
     },
     takeUsage() {
