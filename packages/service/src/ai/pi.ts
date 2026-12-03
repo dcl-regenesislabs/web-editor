@@ -13,6 +13,7 @@ import type { AccountPool } from './accounts.ts'
 import { ProviderLimited, ToolRefused } from './types.ts'
 import type { AgentFactory, TurnClose } from './types.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, runReview, type Checklist } from './code-review.ts'
+import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from './code-review-turn.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
@@ -188,6 +189,9 @@ const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_che
 // reports the assistant may answer with more builds, before the turn ends anyway
 const MAX_BUILD_ROUNDS = 4
 
+/** The code review beside each turn; the deadline is for tests. */
+export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number }
+
 // one model for every turn, and no choice to make in the composer (contract/assistant.ts)
 export { ASSISTANT_MODEL }
 
@@ -197,7 +201,7 @@ export { ASSISTANT_MODEL }
  */
 export async function createPiFactory(authPath: string, preferredModel?: string, setupToken?: string, skills?: SkillsComponent,
   logger?: { info(message: string): void }, accounts?: AccountPool, compactAtTokens = DEFAULT_COMPACT_AT_TOKENS,
-  cacheWarming: CacheWarming = DEFAULT_CACHE_WARMING): Promise<AgentFactory> {
+  cacheWarming: CacheWarming = DEFAULT_CACHE_WARMING, codeReviewSettings: CodeReviewSettings = {}): Promise<AgentFactory> {
   const skillLibrary = skills ?? await createSkillsComponent()
   if (setupToken !== undefined) await seedSetupToken(authPath, setupToken)
   const runtime = await ModelRuntime.create({ authPath, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })
@@ -328,7 +332,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           failure = error instanceof Error ? error.message : String(error)
           throw error
         } finally {
-          if (!refused) review.saw(name, args, text, failure)
+          if (!refused) {
+            review.saw(name, args, text, failure)
+            codeReview.saw(name, args, text, failure)
+          }
         }
       }
       let current: AgentSession | undefined
@@ -371,6 +378,19 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
       })
       tools.push(thumbnailTool(call, images ?? createWalletImages(undefined, undefined, 0)))
+      const reviewer = sessionWriter(runtime, model, () => current, CODE_REVIEW_PROMPT)
+      let checklist: Promise<Checklist> | undefined
+      const readOnce = (): Promise<Checklist> => checklist ??= readChecklist().catch((error: unknown) => {
+        checklist = undefined
+        throw error
+      })
+      const codeReview = createCodeReview({
+        mode: codeReviewSettings.mode ?? DEFAULT_CODE_REVIEW_MODE, checklist: readOnce, call, slot: builds.slot, logger,
+        // its own scope: the account it draws is not the one the turn's requests stay on
+        write: (turns, signal) => claude && accounts !== undefined ? accounts.scope(() => reviewer(turns, signal)) : reviewer(turns, signal),
+        blocked: () => claude && accounts?.blockedUntil() != null,
+        deadlineMs: codeReviewSettings.deadlineMs
+      })
       let turn: TurnClose | undefined
       // numbers the assistant's messages: a closing turn counts those that ask for tools, however many each asks for
       let asking = 0
@@ -459,12 +479,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           separator = false
         }
       })
-      const reviewer = sessionWriter(runtime, model, () => current, CODE_REVIEW_PROMPT)
-      let checklist: Promise<Checklist> | undefined
-      const readOnce = (): Promise<Checklist> => checklist ??= readChecklist().catch((error: unknown) => {
-        checklist = undefined
-        throw error
-      })
       return {
         async prompt(next: AiSendParams, close?: TurnClose) {
           blocked()
@@ -472,6 +486,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           emittedText = false
           separator = false
           review.begin()
+          codeReview.begin(close?.signal)
           const images = next.images?.map((image) => {
             const match = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(image.dataUrl)
             if (match === null) throw new Error('Invalid image')
@@ -528,6 +543,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 await session.prompt(followUps.join('\n\n'), { images: previews })
               }
             } finally {
+              codeReview.end()
               close?.signal.removeEventListener('abort', stopBuilds)
               acceptingBuilds = false
               await builds.settled()
@@ -547,7 +563,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const stats = session.getSessionStats()
           const next = { cost: stats.cost, ...stats.tokens }
           const delta = (key: 'input' | 'output' | 'cacheRead' | 'cacheWrite') => Math.max(0, next[key] - counted[key])
-          const writers = builds.takeUsage()
+          const builders = builds.takeUsage()
+          const reading = codeReview.takeUsage()
+          const writers = {
+            cost: builders.cost + reading.cost, input: builders.input + reading.input, output: builders.output + reading.output,
+            cacheRead: builders.cacheRead + reading.cacheRead, cacheWrite: builders.cacheWrite + reading.cacheWrite, calls: builders.calls + reading.calls
+          }
           const usage = {
             cost: Math.max(0, next.cost - counted.cost) + writers.cost,
             tokens: {
@@ -562,16 +583,19 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           return usage
         },
         model: chosen,
+        takeReview: () => codeReview.takeRecord(),
         review: (input, signal) => {
           const run = () => runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => claude && accounts?.blockedUntil() != null })
           return claude && accounts !== undefined ? accounts.scope(run) : run()
         },
         abort: () => {
           builds.abort()
+          codeReview.stop()
           return session.abort()
         },
         dispose: () => {
           builds.abort()
+          codeReview.stop()
           session.dispose()
         },
         snapshot: () => {

@@ -99,16 +99,44 @@ function parsed(value: string): unknown {
 
 const withoutExtension = (path: string): string => path.replace(/\.(ts|tsx|js|jsx)$/, '')
 
+// the project paths a file's relative imports name, without extension
+function relativeImports(file: SourceFile): string[] {
+  return [...file.text.matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]|\bimport\s+['"](\.{1,2}\/[^'"]+)['"]/g)]
+    .map((match) => withoutExtension(posix.normalize(posix.join(posix.dirname(file.path), match[1] ?? match[2]))))
+}
+
 /** The runtime modules the files import, by project path without extension. */
 export function runtimeImports(files: SourceFile[]): Set<string> {
-  const modules = new Set<string>()
-  for (const file of files) {
-    for (const match of file.text.matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]|\bimport\s+['"](\.{1,2}\/[^'"]+)['"]/g)) {
-      const resolved = posix.normalize(posix.join(posix.dirname(file.path), match[1] ?? match[2]))
-      if (resolved.startsWith('src/scripts/runtime/')) modules.add(withoutExtension(resolved))
-    }
+  return new Set(files.flatMap((file) => relativeImports(file).filter((path) => path.startsWith('src/scripts/runtime/'))))
+}
+
+export const MAX_GUIDES = 6
+export const MAX_MODULES = 4
+/** The lines search_files gives of a runtime module: what it exports. */
+export const EXPORTS = '^export (function|const|class|interface|type) '
+
+/** The guides of the prefabs the scene runs that `held` does not have, in the order a review reads them. */
+export function guidesToRead(scene: SceneData, held: SourceFile[]): string[] {
+  const folders = new Set(scene.entities.flatMap((entity) => entity.scripts.flatMap((script) => /^custom\/([^/]+)\/scripts\//.exec(script.path)?.[1] ?? [])))
+  return [...folders].map((folder) => `custom/${folder}/ai.md`).filter((path) => !held.some((guide) => guide.path === path))
+}
+
+/** The runtime modules the files import whose exports no note shows. */
+export function modulesToRead(input: Pick<ReviewInput, 'files' | 'notes'>): string[] {
+  const noted = input.notes.join('\n')
+  return [...runtimeImports(input.files)].sort().filter((module) => !noted.includes(`${module}.`))
+}
+
+export const XYZ = ['x', 'y', 'z'] as const
+export const XYZW = ['x', 'y', 'z', 'w'] as const
+export function numbers<K extends string>(value: unknown, keys: readonly K[]): Partial<Record<K, number>> {
+  const out: Partial<Record<K, number>> = {}
+  if (!object(value)) return out
+  for (const key of keys) {
+    const n = value[key]
+    if (typeof n === 'number') out[key] = n
   }
-  return modules
+  return out
 }
 
 export interface Mirror {
@@ -120,6 +148,8 @@ export interface Mirror {
   written(): number
   /** A game file as the copy holds it. */
   file(path: string): string | undefined
+  /** Why the copy cannot stand for the game's code now, or undefined when it can. */
+  incomplete(): string | undefined
   /** The game files, guides and notes a review reads now. */
   snapshot(): ReviewInput
 }
@@ -201,6 +231,21 @@ export function createMirror(limit = MIRROR_CHARS): Mirror {
     },
     written: () => written,
     file: (path) => files.get(path),
+    incomplete() {
+      if (files.size === 0) return 'it holds no game file'
+      const gone = [...writtenNow].find((path) => lost.has(path))
+      if (gone !== undefined) return `${gone} changed in a way it could not follow`
+      for (const [path, text] of files) {
+        for (const target of relativeImports({ path, text })) {
+          // data and assets: a .json import is no code the review needs
+          if (posix.extname(target) !== '') continue
+          const forms = ['.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx'].map((ending) => `${target}${ending}`)
+          if (!forms.some(isGameSource) || forms.some((form) => files.has(form))) continue
+          return `${path} imports ${target}, which it does not hold`
+        }
+      }
+      return undefined
+    },
     snapshot() {
       const missing = [...lost].sort().map((path) => `${path}: changed in a way the service's copy could not follow`)
       // files written this turn first, then the ones only read

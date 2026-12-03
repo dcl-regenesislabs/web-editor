@@ -16,6 +16,7 @@ import type { AccountPool } from './ai/accounts.ts'
 import { DISABLED_QUOTA } from './ai/quota.ts'
 import { createAssistantMemory } from './ai/memory.ts'
 import { createSessionLog, DEFAULT_SESSION_LOG_LIMITS } from './ai/session-log.ts'
+import { CODE_REVIEW_MODES, DEFAULT_CODE_REVIEW_MODE, isCodeReviewMode } from './ai/code-review-turn.ts'
 import { createUsageMeter, DEFAULT_USAGE_LIMITS } from './ai/usage.ts'
 import {
   ASSISTANT_MODEL, CACHE_WARMING_MODES, createPiFactory, DEFAULT_CACHE_WARMING, DEFAULT_COMPACT_AT_TOKENS, isCacheWarming, MIN_COMPACT_AT_TOKENS
@@ -135,9 +136,11 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   if (!isCacheWarming(warming)) {
     throw new Error(`ASSISTANT_CACHE_WARMING must be one of ${CACHE_WARMING_MODES.join(', ')}`)
   }
+  const codeReview = (await config.getString('ASSISTANT_CODE_REVIEW')) ?? DEFAULT_CODE_REVIEW_MODE
+  if (!isCodeReviewMode(codeReview)) throw new Error(`ASSISTANT_CODE_REVIEW must be one of ${CODE_REVIEW_MODES.join(', ')}`)
   const factory = options.agentFactory ?? (authPath === undefined ? undefined :
     await createPiFactory(authPath, (await config.getString('AI_MODEL')) ?? ASSISTANT_MODEL, setupToken, skills,
-      logs.getLogger('assistant'), accounts, compactAt, warming))
+      logs.getLogger('assistant'), accounts, compactAt, warming, { mode: codeReview }))
   const pool = await createPoolComponent({ config, logs })
   env.pool = pool.service
   const poolService = pool.service

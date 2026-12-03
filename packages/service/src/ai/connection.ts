@@ -430,6 +430,7 @@ export function createConnection(options: {
       }
       // a stopped or failed turn still paid for the calls it made
       const spent = turnAgent?.takeUsage()
+      const review = turnAgent?.takeReview?.()
       const outcome: AssistantTurnOutcome = ok ? 'completed' : cause ?? 'failed'
       if (started && options.sessions !== undefined) {
         const sessions = options.sessions
@@ -437,7 +438,8 @@ export function createConnection(options: {
           turnId, projectId, conversation, startedAt: new Date(startedAt).toISOString(), endedAt: new Date().toISOString(),
           ms: Date.now() - startedAt, outcome, ...turn.limit === undefined ? {} : { limit: turn.limit },
           model: turnAgent?.model ?? params.model, prompt: params.text,
-          ...turn.firstTextMs === undefined ? {} : { firstTextMs: turn.firstTextMs }, steps: turn.stepLog, ...turn.tools, usage: spent
+          ...turn.firstTextMs === undefined ? {} : { firstTextMs: turn.firstTextMs }, steps: turn.stepLog, ...turn.tools, usage: spent,
+          ...review === undefined ? {} : { review }
         }
         void sessions.record(record, snapshot).catch(() => { options.logger.error('Assistant session log write failed') })
       }

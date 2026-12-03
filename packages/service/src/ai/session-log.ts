@@ -5,6 +5,7 @@ import { appendFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises
 import { join } from 'node:path'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
 import type { TurnLimit, TurnUsage } from './types.ts'
+import type { ReviewRecord } from './code-review-turn.ts'
 
 const WALLET = /^0x[a-f0-9]{40}$/
 export const CONVERSATION_ID = /^[a-f0-9]{32}$/
@@ -58,6 +59,8 @@ export interface TurnRecord {
   builds: number
   failedBuilds: number
   usage?: TurnUsage
+  /** The code review beside the turn. */
+  review?: ReviewRecord
 }
 
 export interface SessionSummary {

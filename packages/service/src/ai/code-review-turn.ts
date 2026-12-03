@@ -1,0 +1,480 @@
+// The code review of one conversation, turn by turn. A turn's first clean build after enough written game source
+// starts it beside the turn: it reads through read-only page calls what the service's copy of the game lacks, takes a
+// writer's place for its one model request, and keeps what it found in the turn's record. Nothing waits for it.
+import { object } from '../../../contract/src/assistant.ts'
+import {
+  createMirror, DEADLINE_MS, EXPORTS, guidesToRead, isGameSource, MAX_GUIDES, MAX_MODULES, modulesToRead, numbers, REVIEW_FLOOR_CHARS, runReview,
+  sceneText, XYZ, XYZW, type Checklist, type EarlierReviews, type Finding, type ReviewInput, type ReviewOutcome, type SceneData, type SceneEntity,
+  type Severity, type Vec3
+} from './code-review.ts'
+import { cleanBuild } from './game-review.ts'
+import type { ModelWriter, WriterUsage } from './model-builds.ts'
+import type { BrowserCall } from './types.ts'
+
+export const CODE_REVIEW_MODES = ['off', 'shadow'] as const
+/** off: no review. shadow: it runs and is recorded, and the assistant never sees it. */
+export type CodeReviewMode = typeof CODE_REVIEW_MODES[number]
+export const DEFAULT_CODE_REVIEW_MODE: CodeReviewMode = 'shadow'
+export const isCodeReviewMode = (value: string): value is CodeReviewMode => (CODE_REVIEW_MODES as readonly string[]).includes(value)
+
+// the page's reads for one review, however long they wait behind the assistant's calls
+const READS_MS = 30_000
+const INSPECT_PAGE = 150
+const MAX_INSPECT_PAGES = 4
+const LABEL = 'Reviewing the code'
+
+export type NotRunReason = 'off' | 'below_floor' | 'no_clean_build' | 'blocked' | 'no_whole_copy' | 'closing'
+export type ReviewRecordOutcome = ReviewOutcome | 'late' | 'no_slot'
+export type ReviewFindingState = 'question' | 'waiting' | 'repeat' | 'invalid' | 'shadow'
+
+export interface ReviewFindingRecord {
+  id?: string
+  rule: string
+  severity?: Severity
+  /** A game file the review was given, and the lines the finding names in it. */
+  path?: string
+  lines?: string
+  basis?: string
+  state: ReviewFindingState
+  /** The block as the reviewer wrote it. */
+  text?: string
+}
+
+/** One turn's code review, for the session log. */
+export interface ReviewRecord {
+  mode: CodeReviewMode
+  outcome: ReviewRecordOutcome
+  reason?: string
+  checklist?: number
+  /** From the turn's start to the build that started the review. */
+  startedMs?: number
+  /** From its start to its outcome. */
+  ms?: number
+  slotWaitMs?: number
+  /** Model builds running when it got its place. */
+  writersAtStart?: number
+  inputs?: { files: number; lines: number; chars: number; scene: boolean; guides: number; notes: number; missing: string[] }
+  usage?: WriterUsage
+  checked: string[]
+  findings: ReviewFindingRecord[]
+  /** Lines of game code at the turn's end that the review did not read. */
+  linesAfterReview?: number
+}
+
+export interface CodeReview {
+  /** A turn starts; `closing` aborts when it starts closing. */
+  begin(closing?: AbortSignal): void
+  /** Every browser tool call the assistant made, after it ended. Never throws. */
+  saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void
+  /** The turn ended: a review still running is cut off, and the turn's record is final. */
+  end(): void
+  /** The conversation is stopped or closed. */
+  stop(): void
+  takeUsage(): WriterUsage & { calls: number }
+  /** The last ended turn's record, once. */
+  takeRecord(): ReviewRecord | undefined
+}
+
+export interface CodeReviewOptions {
+  mode: CodeReviewMode
+  checklist: () => Promise<Checklist>
+  /** One model request, outside the conversation. */
+  write: ModelWriter
+  /** The page, for the review's own reads. */
+  call: BrowserCall
+  /** A model writer's place, so the review is never one request more than the builds' limit. */
+  slot: (signal: AbortSignal) => Promise<{ release(): void; writers: number }>
+  /** Every account is at its plan's limit. */
+  blocked: () => boolean
+  logger?: { info(message: string): void }
+  deadlineMs?: number
+  floor?: number
+}
+
+interface Entry {
+  finding: Finding
+  state: ReviewFindingState | 'ready'
+}
+
+interface Run {
+  startedAt: number
+  controller: AbortController
+  snapshot: ReviewInput
+  outcome?: ReviewRecordOutcome
+  reason?: string
+  ms?: number
+  requesting: boolean
+  checklist?: Checklist
+  inputs?: ReviewRecord['inputs']
+  slotWaitMs?: number
+  writersAtStart?: number
+  usage?: WriterUsage
+  checked: string[]
+  entries: Entry[]
+}
+
+interface Turn {
+  startedAt: number
+  closing?: AbortSignal
+  refusal?: NotRunReason
+  run?: Run
+  ended: boolean
+}
+
+const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
+function parsed(value: string): unknown {
+  try { return JSON.parse(value) } catch { return undefined }
+}
+
+const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+
+// scene.json gives a spawn point's coordinate as a number or as a range to spawn in
+function point(value: unknown): Partial<Vec3> {
+  if (!object(value)) return {}
+  const out: Partial<Vec3> = {}
+  for (const key of XYZ) {
+    const raw = value[key]
+    const range = Array.isArray(raw) ? raw.filter((n): n is number => typeof n === 'number') : []
+    if (typeof raw === 'number') out[key] = raw
+    else if (range.length > 0) out[key] = (Math.min(...range) + Math.max(...range)) / 2
+  }
+  return out
+}
+
+// shown apart from the components: the name, the place and the scripts with their params
+const SHOWN_APART = new Set(['Transform', 'core-schema::Name', 'asset-packs::Script'])
+
+/** An entity as inspect answers it: its own Transform, in its parent's frame. */
+export function sceneEntity(raw: unknown): SceneEntity | undefined {
+  if (!object(raw) || typeof raw.id !== 'string') return undefined
+  const components = object(raw.components) ? raw.components : {}
+  const transform = object(components.Transform) ? components.Transform : {}
+  const script = components['asset-packs::Script']
+  const scripts = (object(script) && Array.isArray(script.value) ? script.value : []).flatMap((item: unknown) => {
+    if (!object(item) || typeof item.path !== 'string') return []
+    const layout = typeof item.layout === 'string' ? parsed(item.layout) : undefined
+    const declared = object(layout) && object(layout.params) ? layout.params : {}
+    return [{ path: item.path, params: Object.fromEntries(Object.entries(declared).map(([key, param]) => [key, object(param) && 'value' in param ? param.value : param])) }]
+  })
+  const parent = transform.parent
+  return {
+    id: raw.id,
+    ...typeof raw.name === 'string' ? { name: raw.name } : {},
+    ...typeof parent === 'number' || typeof parent === 'string' ? { parent: String(parent) } : {},
+    position: numbers(transform.position, XYZ), rotation: numbers(transform.rotation, XYZW), scale: numbers(transform.scale, XYZ),
+    components: Object.keys(components).filter((name) => !SHOWN_APART.has(name)),
+    scripts
+  }
+}
+
+/** The parcels, base and spawn points of scene.json. */
+export function fromSceneJson(source: string): Pick<SceneData, 'parcels' | 'base' | 'spawnPoints'> {
+  const json = parsed(source)
+  if (!object(json)) throw new Error('scene.json is not a JSON object')
+  const scene = object(json.scene) ? json.scene : {}
+  const spawns = Array.isArray(json.spawnPoints) ? json.spawnPoints.filter(object) : []
+  return {
+    parcels: strings(scene.parcels),
+    ...typeof scene.base === 'string' ? { base: scene.base } : {},
+    spawnPoints: spawns.map((spawn) => ({
+      ...typeof spawn.name === 'string' ? { name: spawn.name } : {}, position: point(spawn.position),
+      ...object(spawn.cameraTarget) ? { cameraTarget: point(spawn.cameraTarget) } : {}
+    }))
+  }
+}
+
+export function createCodeReview(options: CodeReviewOptions): CodeReview {
+  const { mode, logger } = options
+  const deadlineMs = options.deadlineMs ?? DEADLINE_MS
+  const floor = options.floor ?? REVIEW_FLOOR_CHARS
+  const mirror = createMirror()
+  const earlier: EarlierReviews = { findings: 0, questions: 0, delivered: [] }
+  let turn: Turn | undefined
+  let record: ReviewRecord | undefined
+  let spent: WriterUsage & { calls: number } = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 }
+
+  function finish(run: Run, outcome: ReviewRecordOutcome, reason?: string): void {
+    if (run.outcome !== undefined) return
+    run.outcome = outcome
+    if (reason !== undefined) run.reason = reason
+    run.ms = Date.now() - run.startedAt
+    run.controller.abort(new Error(`The review ended: ${outcome}.`))
+    logger?.info(`assistant code review outcome=${outcome} ms=${run.ms} findings=${run.entries.length}`)
+  }
+
+  // reads through the page, given up on when `within` aborts even while the call still waits in the page's queue
+  function read(tool: Parameters<BrowserCall>[0], args: Record<string, unknown>, within: AbortSignal): Promise<string> {
+    return new Promise((resolve, reject) => {
+      if (within.aborted) {
+        reject(within.reason)
+        return
+      }
+      const stop = (): void => reject(within.reason)
+      within.addEventListener('abort', stop, { once: true })
+      options.call(tool, { ...args, label: LABEL }, within, { writerOnly: true, by: 'reviewer' }).then((text) => {
+        within.removeEventListener('abort', stop)
+        resolve(text)
+      }, (error: unknown) => {
+        within.removeEventListener('abort', stop)
+        reject(error)
+      })
+    })
+  }
+
+  async function readScene(within: AbortSignal, missing: string[]): Promise<SceneData | undefined> {
+    const entities: SceneEntity[] = []
+    try {
+      for (let page = 0; ; page++) {
+        const answer = parsed(await read('scene_request', { request: { type: 'inspect', offset: page * INSPECT_PAGE } }, within))
+        if (!object(answer) || !Array.isArray(answer.entities)) throw new Error('the editor\'s answer held no entities')
+        if (answer.editMode === false) {
+          missing.push('the scene: it was playing, so the editor held the running game, not the scene as built')
+          return undefined
+        }
+        entities.push(...answer.entities.flatMap((raw: unknown) => sceneEntity(raw) ?? []))
+        const next = (page + 1) * INSPECT_PAGE
+        const total = typeof answer.total === 'number' ? answer.total : 0
+        if (next >= total) break
+        if (page + 1 === MAX_INSPECT_PAGES) {
+          missing.push(`the scene: ${total - next} entities past the first ${next} were not read`)
+          break
+        }
+      }
+    } catch (error) {
+      missing.push(`the scene: ${message(error)}`)
+      return undefined
+    }
+    try {
+      const answer = parsed(await read('read_file', { path: 'scene.json' }, within))
+      if (!object(answer) || typeof answer.content !== 'string') throw new Error('not read')
+      return { entities, ...fromSceneJson(answer.content) }
+    } catch (error) {
+      missing.push(`scene.json, for the parcels and spawn points: ${message(error)}`)
+      return { entities }
+    }
+  }
+
+  // what the copy lacks: the scene, the guides of the prefabs it runs, and the exports of the runtime modules imported
+  async function gather(snapshot: ReviewInput, signal: AbortSignal): Promise<ReviewInput> {
+    const reads = new AbortController()
+    const timer = setTimeout(() => reads.abort(new Error(`the review's reads took over ${READS_MS / 1000} s`)), READS_MS)
+    const within = AbortSignal.any([signal, reads.signal])
+    const missing = [...snapshot.missing]
+    const guides = [...snapshot.guides]
+    const notes = [...snapshot.notes]
+    try {
+      const scene = await readScene(within, missing)
+      if (scene !== undefined) {
+        for (const [index, path] of guidesToRead(scene, guides).entries()) {
+          if (index >= MAX_GUIDES) {
+            missing.push(`${path}: not read`)
+            continue
+          }
+          try {
+            const answer = parsed(await read('read_file', { path }, within))
+            if (object(answer) && typeof answer.content === 'string') guides.push({ path, text: answer.content })
+          } catch (error) {
+            missing.push(`${path}: ${message(error)}`)
+          }
+        }
+        const held = new Set(snapshot.files.map((file) => file.path))
+        for (const path of new Set(scene.entities.flatMap((entity) => entity.scripts.map((script) => script.path)))) {
+          if (!isGameSource(path) || held.has(path) || missing.some((line) => line.startsWith(`${path}:`))) continue
+          missing.push(`${path}: the scene runs it, and the service's copy does not hold it`)
+        }
+      }
+      for (const [index, module] of modulesToRead({ files: snapshot.files, notes }).entries()) {
+        if (index >= MAX_MODULES) {
+          missing.push(`${module}: its exports were not read`)
+          continue
+        }
+        try {
+          notes.push(await read('search_files', { query: EXPORTS, regex: true, match: `${module}.` }, within))
+        } catch (error) {
+          missing.push(`${module}: its exports were not read (${message(error)})`)
+        }
+      }
+      const given = scene === undefined ? undefined : sceneText(scene, snapshot.files)
+      return { files: snapshot.files, guides: guides.sort((a, b) => a.path.localeCompare(b.path)), notes, ...given === undefined ? {} : { scene: given }, missing }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  async function review(run: Run): Promise<void> {
+    const signal = run.controller.signal
+    let checklist: Checklist
+    try {
+      checklist = await options.checklist()
+    } catch (error) {
+      finish(run, 'failed', message(error))
+      return
+    }
+    run.checklist = checklist
+    const input = await gather(run.snapshot, signal)
+    const lines = input.files.reduce((sum, file) => sum + file.text.split('\n').length, 0)
+    run.inputs = {
+      files: input.files.length, lines, chars: input.files.reduce((sum, file) => sum + file.text.length, 0), scene: input.scene !== undefined,
+      guides: input.guides.length, notes: input.notes.length, missing: input.missing
+    }
+    if (signal.aborted) return
+    const waited = Date.now()
+    let place: { release(): void; writers: number }
+    try {
+      place = await options.slot(signal)
+    } catch {
+      return
+    }
+    run.slotWaitMs = Date.now() - waited
+    run.writersAtStart = place.writers
+    const deadline = new AbortController()
+    const timer = setTimeout(() => deadline.abort(new DOMException(`The review took over ${deadlineMs / 1000} s.`, 'TimeoutError')), deadlineMs)
+    try {
+      if (signal.aborted) return
+      run.requesting = true
+      const result = await runReview({
+        write: options.write, checklist: async () => checklist, input, signal: AbortSignal.any([signal, deadline.signal]),
+        limited: options.blocked, earlier
+      })
+      if (result.usage !== undefined) {
+        const usage = result.usage
+        spent = {
+          cost: spent.cost + usage.cost, input: spent.input + usage.input, output: spent.output + usage.output,
+          cacheRead: spent.cacheRead + usage.cacheRead, cacheWrite: spent.cacheWrite + usage.cacheWrite, calls: spent.calls + 1
+        }
+        run.usage = usage
+      }
+      if (run.outcome !== undefined) return
+      earlier.findings += result.findings.filter((finding) => finding.id?.startsWith('F') === true).length
+      earlier.questions += result.findings.filter((finding) => finding.id?.startsWith('Q') === true).length
+      run.checked = result.checked
+      run.entries = result.findings.map((finding) => ({ finding, state: finding.state }))
+      finish(run, result.outcome, result.reason)
+    } finally {
+      clearTimeout(timer)
+      place.release()
+    }
+  }
+
+  function start(live: Turn): void {
+    if (mirror.written() < floor) {
+      live.refusal = 'below_floor'
+      return
+    }
+    if (live.closing?.aborted === true) {
+      live.refusal = 'closing'
+      return
+    }
+    if (options.blocked()) {
+      live.refusal = 'blocked'
+      return
+    }
+    const gap = mirror.incomplete()
+    if (gap !== undefined) {
+      live.refusal = 'no_whole_copy'
+      logger?.info(`assistant code review not run: the service's copy of the game is not whole: ${gap}`)
+      return
+    }
+    const run: Run = {
+      startedAt: Date.now(), controller: new AbortController(), snapshot: mirror.snapshot(), requesting: false, checked: [],
+      entries: []
+    }
+    live.run = run
+    logger?.info(`assistant code review start files=${run.snapshot.files.length} written=${mirror.written()}`)
+    void review(run).catch((error: unknown) => finish(run, 'failed', message(error)))
+      .finally(() => finish(run, 'stopped'))
+  }
+
+  // the code the turn wrote after the review read it
+  function linesAfter(run: Run): number {
+    const read = new Map(run.snapshot.files.map((file) => [file.path, new Set(file.text.split('\n'))]))
+    let count = 0
+    for (const path of new Set([...run.snapshot.files.map((file) => file.path), ...mirror.snapshot().files.map((file) => file.path)])) {
+      const now = mirror.file(path)
+      if (now === undefined) continue
+      for (const line of now.split('\n')) {
+        if (line.trim() !== '' && read.get(path)?.has(line) !== true) count++
+      }
+    }
+    return count
+  }
+
+  function where(run: Run, finding: Finding): Pick<ReviewFindingRecord, 'path' | 'lines'> {
+    const match = /^(.+?):(\d+(?:\s*-\s*\d+)?)$/.exec(finding.where.trim())
+    const path = match?.[1] ?? finding.edits[0]?.path
+    if (path === undefined || !run.snapshot.files.some((file) => file.path === path)) return {}
+    return { path, ...match?.[1] === path ? { lines: match[2].replace(/\s+/g, '') } : {} }
+  }
+
+  function recordOf(live: Turn): ReviewRecord {
+    const run = live.run
+    if (mode === 'off') return { mode, outcome: 'not_run', reason: 'off', checked: [], findings: [] }
+    if (run === undefined) {
+      // a clean build refused for another reason says why; one before the floor was reached does not count
+      const reason: NotRunReason = mirror.written() < floor ? 'below_floor' : live.refusal !== undefined && live.refusal !== 'below_floor' ? live.refusal : 'no_clean_build'
+      return { mode, outcome: 'not_run', reason, checked: [], findings: [] }
+    }
+    return {
+      mode, outcome: run.outcome ?? 'stopped', ...run.reason === undefined ? {} : { reason: run.reason },
+      ...run.checklist === undefined ? {} : { checklist: run.checklist.version },
+      startedMs: run.startedAt - live.startedAt, ...run.ms === undefined ? {} : { ms: run.ms },
+      ...run.slotWaitMs === undefined ? {} : { slotWaitMs: run.slotWaitMs },
+      ...run.writersAtStart === undefined ? {} : { writersAtStart: run.writersAtStart }, ...run.inputs === undefined ? {} : { inputs: run.inputs },
+      ...run.usage === undefined ? {} : { usage: run.usage }, checked: run.checked,
+      findings: run.entries.map(({ finding, state }) => ({
+        ...finding.id === undefined ? {} : { id: finding.id }, rule: finding.rule, ...finding.severity === undefined ? {} : { severity: finding.severity },
+        ...where(run, finding), ...finding.basis === undefined ? {} : { basis: finding.basis }, state: state === 'ready' ? 'shadow' : state, text: finding.text
+      })),
+      linesAfterReview: linesAfter(run)
+    }
+  }
+
+  function end(): void {
+    const live = turn
+    if (live === undefined || live.ended) return
+    live.ended = true
+    const run = live.run
+    if (run !== undefined) {
+      finish(run, run.requesting ? 'late' : 'no_slot')
+      for (const entry of run.entries) if (entry.state === 'ready') entry.state = 'shadow'
+    }
+    record = recordOf(live)
+  }
+
+  return {
+    begin(closing) {
+      end()
+      turn = { startedAt: Date.now(), ...closing === undefined ? {} : { closing }, ended: false }
+      mirror.begin()
+    },
+    saw(tool, args, text, failure) {
+      if (mode === 'off') return
+      try {
+        mirror.saw(tool, args, text, failure)
+        const live = turn
+        if (tool !== 'build' || live === undefined || live.ended) return
+        if (failure === undefined && cleanBuild(text) && live.run === undefined) start(live)
+      } catch (error) {
+        logger?.info(`assistant code review could not follow ${tool}: ${message(error)}`)
+      }
+    },
+    end,
+    stop() {
+      const run = turn?.run
+      if (run !== undefined) finish(run, 'stopped')
+    },
+    takeUsage() {
+      const taken = spent
+      spent = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 }
+      return taken
+    },
+    takeRecord() {
+      end()
+      const taken = record
+      record = undefined
+      return taken
+    }
+  }
+}
+

@@ -2,6 +2,7 @@ import type { AiEvent, AiProviderInfo, AiSendParams } from '../../../contract/sr
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import type { WalletImages } from './thumbnail.ts'
 import type { ReviewInput, ReviewRun } from './code-review.ts'
+import type { ReviewRecord } from './code-review-turn.ts'
 
 /**
  * The limit a turn reached: what it may read of tool results, how long it may run, or how long it may go on once its
@@ -37,6 +38,8 @@ export interface AssistantAgent {
   snapshot(): unknown[]
   /** One reading of the game's code by the conversation's model, outside the conversation. It never rejects. */
   review?(input: ReviewInput, signal: AbortSignal): Promise<ReviewRun>
+  /** What the code review beside the last turn did, once. */
+  takeReview?(): ReviewRecord | undefined
 }
 
 export interface TurnUsage {

@@ -3,8 +3,8 @@
 import { object } from '../../../contract/src/assistant.ts'
 import { cleanBuild } from './game-review.ts'
 import {
-  createMirror, REVIEW_FLOOR_CHARS, runtimeImports, type Mirror, type Quat, type ReviewInput, type SceneData, type SceneEntity, type SourceFile,
-  type Vec3
+  createMirror, EXPORTS, guidesToRead, MAX_GUIDES, MAX_MODULES, modulesToRead, numbers, REVIEW_FLOOR_CHARS, XYZ, type Mirror, type Quat, type ReviewInput,
+  type SceneData, type SceneEntity, type SourceFile, type Vec3
 } from './code-review.ts'
 
 /** One tool call of the recording and the first text part of its answer, which is what the page sent. */
@@ -52,17 +52,6 @@ export interface ReplayKit {
   params(source: string): Record<string, unknown>
   /** The kit's copy of a project file: a prefab's guide or script, or a runtime module. */
   file(path: string): string | undefined
-}
-
-const XYZ = ['x', 'y', 'z'] as const
-function numbers<K extends string>(value: unknown, keys: readonly K[]): Partial<Record<K, number>> {
-  const out: Partial<Record<K, number>> = {}
-  if (!object(value)) return out
-  for (const key of keys) {
-    const n = value[key]
-    if (typeof n === 'number') out[key] = n
-  }
-  return out
 }
 
 interface Placed extends SceneEntity { scriptSets: Array<{ path: string; set: Record<string, unknown> }> }
@@ -202,31 +191,24 @@ function sceneBuilder(kit: ReplayKit, source: (path: string) => string | undefin
   return { apply, model, scene, problems }
 }
 
-const MAX_GUIDES = 6
-const MAX_MODULES = 4
-const EXPORTS = /^export (function|const|class|interface|type) /
+const exported = new RegExp(EXPORTS)
 
 /** What the reviewer would read through the page besides the copy: the guides of the prefabs the scene runs and the
  *  exports of the runtime modules the game imports, when the assistant did not read them itself. */
 function fromKit(input: ReviewInput, scene: SceneData, kit: ReplayKit): ReviewInput {
-  const held = new Set(input.guides.map((guide) => guide.path))
-  const folders = [...new Set(scene.entities.flatMap((entity) => entity.scripts.flatMap((script) => /^custom\/([^/]+)\/scripts\//.exec(script.path)?.[1] ?? [])))]
   const guides: SourceFile[] = [...input.guides]
   const missing = [...input.missing]
-  for (const [index, folder] of folders.filter((name) => !held.has(`custom/${name}/ai.md`)).entries()) {
-    const path = `custom/${folder}/ai.md`
+  for (const [index, path] of guidesToRead(scene, input.guides).entries()) {
     const text = index < MAX_GUIDES ? kit.file(path) : undefined
     if (text === undefined) missing.push(`${path}: not read`)
     else guides.push({ path, text })
   }
-  const noted = input.notes.join('\n')
-  const modules = [...runtimeImports(input.files)].sort().filter((module) => !noted.includes(`${module}.`))
   const notes = [...input.notes]
-  for (const [index, module] of modules.entries()) {
+  for (const [index, module] of modulesToRead(input).entries()) {
     const path = [`${module}.ts`, `${module}.tsx`].find((candidate) => kit.file(candidate) !== undefined)
     const text = index < MAX_MODULES && path !== undefined ? kit.file(path) : undefined
     if (path === undefined || text === undefined) { missing.push(`${module}: its exports were not read`); continue }
-    const hits = text.split('\n').flatMap((line, at) => EXPORTS.test(line) ? [`${path}:${at + 1}: ${line.trim().slice(0, 200)}`] : [])
+    const hits = text.split('\n').flatMap((line, at) => exported.test(line) ? [`${path}:${at + 1}: ${line.trim().slice(0, 200)}`] : [])
     notes.push(JSON.stringify({ hits, total: hits.length }))
   }
   return { ...input, guides: guides.sort((a, b) => a.path.localeCompare(b.path)), notes, missing }
