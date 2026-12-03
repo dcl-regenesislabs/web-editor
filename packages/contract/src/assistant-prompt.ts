@@ -111,8 +111,8 @@ and configure the prefab its guide describes; UI Theme styles those HUDs. Custom
 './runtime/hudLayout' (read its header), never its own addUiRenderer. UI is two things.
 The HUD stays on screen during play: minimal, at the edges, centre and touch buttons clear, under a quarter of a
 phone screen (mountCompactHud in './runtime/hudKit'; size growing lists to hudSpace). Windows are moments of
-interaction: a message, choice or result (up to 3 buttons, live text via setWindowText) is the "window"
-prefab (its guide), not yours; a shop or list: mountWindow, UiWindow from './runtime/uiWindow' fill a phone's
+interaction: messages, choices, results: the "window" prefab (its guide); shops,
+lists: mountWindow, UiWindow from './runtime/uiWindow' fill a phone's
 interactable area, close on a tap behind and show only while open(); render always draws it, its panel has an
 elementId. Sizes (uiSizes('hud'|'window')): phone text 20+, presses 80+; desktop 16+, 48+. Phones are 1600x720,
 joystick bottom-left, jump/E/F bottom-right: every panel and label has a width and height, nothing works only on
