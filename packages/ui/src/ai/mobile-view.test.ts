@@ -22,7 +22,7 @@ function setup(mode: PhonePreviewState['mode'] = 'closed', ready = false) {
   return { shell, update, listeners }
 }
 
-it('opens a closed preview on request, waits for readiness and captures its real image', async () => {
+it('opens a closed preview on request, waits for readiness and for its loading screen to fade, and captures its real image', async () => {
   const { shell, update, listeners } = setup()
   const signal = new AbortController().signal
   const picture = captureMobileView(true, signal)
@@ -30,6 +30,10 @@ it('opens a closed preview on request, waits for readiness and captures its real
   expect(shell.phonePreview).toHaveBeenCalledWith('embedded')
   expect(shell.capturePhonePreview).not.toHaveBeenCalled()
   update({ ready: true })
+  // the runtime's loading screen takes a second to fade once it reports ready
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(shell.capturePhonePreview).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(4000)
   expect(await picture).toMatchObject({ image: 'JPEG' })
   expect(shell.capturePhonePreview).toHaveBeenCalledWith(signal)
   expect(listeners.size).toBe(0)
@@ -51,13 +55,18 @@ it('uses an existing preview for mobile pictures without restoring it first', as
   expect(shell.phonePreview).not.toHaveBeenCalled()
 })
 
-it.each(['abort', 'timeout', 'close'] as const)('cleans up a waiting capture on %s', async (failure) => {
+it.each(['abort', 'timeout', 'close', 'abort while the loading screen fades'] as const)('cleans up a waiting capture on %s', async (failure) => {
   const { shell, update, listeners } = setup('embedded')
   const controller = new AbortController()
   const rejected = expect(captureMobileView(false, controller.signal)).rejects.toThrow()
   if (failure === 'abort') controller.abort()
   else if (failure === 'timeout') await vi.advanceTimersByTimeAsync(60_000)
-  else update({ mode: 'closed', url: null })
+  else if (failure === 'close') update({ mode: 'closed', url: null })
+  else {
+    update({ ready: true })
+    await vi.advanceTimersByTimeAsync(500)
+    controller.abort()
+  }
   await rejected
   expect(shell.capturePhonePreview).not.toHaveBeenCalled()
   expect(listeners.size).toBe(0)
