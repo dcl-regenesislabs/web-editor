@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createBrowserTools } from '../ai/tools'
 import { createBuildTool } from './build-tool'
 
 const COMPOSITE = 'assets/scene/main.composite'
@@ -46,6 +47,22 @@ describe('the assistant build tool', () => {
     })
     await expect(build(new AbortController().signal)).rejects.toThrow('could not be saved')
     expect(compile).not.toHaveBeenCalled()
+  })
+
+  it('hands the run the build call\'s arguments, where the service names the models still being built', async () => {
+    const seen: unknown[] = []
+    const build = createBuildTool({
+      saveScene: async () => {},
+      fileWrites: async () => {},
+      vendorRuntime: async () => {},
+      compile: async () => ({ ok: true, diagnostics: [] }),
+      run: async (args) => { seen.push(args); return run },
+      mobilePreview: () => 'closed'
+    })
+    const tools = createBrowserTools({ files: () => new Map(), write: async () => {}, scene: vi.fn(), view: vi.fn(), build })
+    const modelBuilds = { started: true, building: ['Stove'] }
+    await tools({ kind: 'call', turnId: 'turn', callId: 'call', tool: 'build', args: { modelBuilds } }, new AbortController().signal)
+    expect(seen).toEqual([{ modelBuilds }])
   })
 
   it('copies in the runtime modules after the queued writes and before compiling', async () => {

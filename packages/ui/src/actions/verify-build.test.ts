@@ -21,7 +21,7 @@ vi.mock('../log', () => ({ log: { warn: () => {}, debug: () => {}, error: () => 
 const project = vi.hoisted(() => ({ context: null as SceneCheckContext | null }))
 vi.mock('../features/editor/scene-check-context', () => ({ invalidateSceneCheckCache: () => {}, collectSceneCheckContext: async () => project.context }))
 
-import { runFreshBuild } from './verify-build'
+import { modelBuildsArg, runFreshBuild } from './verify-build'
 
 // the engine answers /set_scene with this until the reloaded instance has spawned
 const NOT_YET = "no scene matching 'b64-scene'"
@@ -92,6 +92,13 @@ describe('running a fresh build', () => {
     await vi.advanceTimersByTimeAsync(20_000)
     await expect(run).resolves.toMatchObject({ reloaded: true, stoppedPlay: true })
     expect(cmd.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the model builds the service sent, and takes nothing malformed in their place', () => {
+    expect(modelBuildsArg({ modelBuilds: { started: true, building: ['Stove', 3, 'Counter'] } })).toEqual({ started: true, building: ['Stove', 'Counter'] })
+    expect(modelBuildsArg({})).toBeUndefined()
+    expect(modelBuildsArg({ modelBuilds: { started: 'yes', building: [] } })).toBeUndefined()
+    expect(modelBuildsArg({ modelBuilds: { started: true, building: 'Stove' } })).toBeUndefined()
   })
 
   it('answers the scene check on what it built, waiting for a stand-in whose model is still being built', async () => {
