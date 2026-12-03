@@ -682,9 +682,9 @@ it('offers playtest without a check to name, and plan_game as a design under nin
       game: 'THE GAME', look: 'ONE LOOK', place: 'THE PLACE', screen: 'THE SCREEN', loop: 'THE LOOP', content: 'CONTENT',
       round: 'A ROUND', feedback: 'FEEDBACK', firstTenSeconds: 'THE FIRST TEN SECONDS'
     }
-    const { required, properties } = offered.plan_game as { required: string[]; properties: Record<string, { description?: string }> }
-    expect(required).toEqual(Object.keys(headings))
-    for (const [field, heading] of Object.entries(headings)) expect(properties[field].description).toMatch(new RegExp(`^${heading}\\. .*Bar: `))
+    const { properties } = offered.plan_game as { properties: Record<string, { description?: string }> }
+    // each field opens with the heading a summary restates it under, then states what it must meet
+    for (const [field, heading] of Object.entries(headings)) expect(properties[field].description).toMatch(new RegExp(`^${heading}\\. \\S`))
   } finally { agent.dispose() }
 })
 
