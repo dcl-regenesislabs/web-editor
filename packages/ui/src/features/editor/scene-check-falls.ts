@@ -48,7 +48,7 @@ type Side = 'west' | 'east' | 'south' | 'north'
 const SIDES: Side[] = ['west', 'east', 'south', 'north']
 interface Point { x: number; z: number; dx: number; dz: number }
 // square to the scene's axes, turned only about the vertical, or tipped: a tipped box's bounds have no flat top
-interface Collider { id: string; box: Bounds; turn: 'square' | 'yawed' | 'tipped' }
+interface Collider { id: string; box: Bounds; square: boolean }
 interface Edge { surface: Collider; side: Side; points: Point[]; open: number }
 // what can end a jog off an edge inside the scene, and which of it is a floor the check measures for itself
 interface Stops { still: Collider[]; floors: Set<string> }
@@ -63,13 +63,39 @@ interface Scene {
   built: string[]
   rows: Map<string, ScriptRow[]>
   colliders: Collider[]
+  // colliders a spinning or sliding script moves, on themselves or a parent
+  moving: Set<string>
   rects: Rect[] | null
 }
 
-function turnOf({ axes: [x, y, z] }: WorldBox): Collider['turn'] {
+// turned by quarter turns only, so its bounds are its shape
+function isSquare({ axes }: WorldBox): boolean {
   const tiny = (v: number, a: Vec3): boolean => Math.abs(v) <= Math.hypot(a.x, a.y, a.z) * 1e-6
-  if (!tiny(x.y, x) || !tiny(z.y, z) || !tiny(y.x, y) || !tiny(y.z, y)) return 'tipped'
-  return (tiny(x.x, x) || tiny(x.z, x)) && (tiny(z.x, z) || tiny(z.z, z)) ? 'square' : 'yawed'
+  return axes.every((a) => [a.x, a.y, a.z].filter((v) => !tiny(v, a)).length <= 1)
+}
+
+const cross = (a: Vec3, b: Vec3): Vec3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x })
+
+// the height of a box's top straight above (x, z), or null where the box is not above it
+function topAt({ center, axes: [u, v, w] }: WorldBox, x: number, z: number): number | null {
+  const det = u.x * (v.y * w.z - v.z * w.y) + u.y * (v.z * w.x - v.x * w.z) + u.z * (v.x * w.y - v.y * w.x)
+  if (Math.abs(det) < 1e-12) return null
+  let low = -Infinity
+  let high = Infinity
+  // each row of the inverse gives one of the box's own coordinates at height y, which must stay within ±0.5
+  for (const row of [cross(v, w), cross(w, u), cross(u, v)]) {
+    const base = (row.x * (x - center.x) - row.y * center.y + row.z * (z - center.z)) / det
+    const slope = row.y / det
+    if (Math.abs(slope) < 1e-12) {
+      if (Math.abs(base) > 0.5 + 1e-9) return null
+      continue
+    }
+    const a = (-0.5 - base) / slope
+    const b = (0.5 - base) / slope
+    low = Math.max(low, Math.min(a, b))
+    high = Math.min(high, Math.max(a, b))
+  }
+  return low <= high + 1e-9 ? high : null
 }
 
 function sceneOf(ctx: SceneCheckContext): Scene {
@@ -81,8 +107,12 @@ function sceneOf(ctx: SceneCheckContext): Scene {
   }
   const colliders = built
     .filter((id) => meshKind(ctx.snapshot[id]?.MeshCollider) === 'box' && ctx.snapshot[id]?.TriggerArea === undefined)
-    .map((id) => ({ id, box: space.bounds(id), turn: turnOf(space.box(id)) }))
-  return { ctx, space, built, rows, colliders, rects: parcelRects(ctx.snapshot, ctx.parcels, space) }
+    .map((id) => ({ id, box: space.bounds(id), square: isSquare(space.box(id)) }))
+  const scene: Scene = { ctx, space, built, rows, colliders, moving: new Set(), rects: parcelRects(ctx.snapshot, ctx.parcels, space) }
+  for (const { id } of colliders) {
+    if (ancestorOrSelf(scene, id, (found) => found.find((row) => spins(scene, row) || slides(scene, row))) !== null) scene.moving.add(id)
+  }
+  return scene
 }
 
 const name = (scene: Scene, id: string): string => entityName(scene.ctx.snapshot, id) ?? id
@@ -139,16 +169,16 @@ function edgePoints(b: Bounds, ground: Rect, most: number): Record<Side, Run> {
   return { west: alongZ(b.min.x, -1), east: alongZ(b.max.x, 1), south: alongX(b.min.z, -1), north: alongX(b.max.z, 1) }
 }
 
-// just outside the edge: a floor going on at about the same height, or a wall or rail rising above it
+// just outside the edge: a floor going on at about the same height, or a wall or rail rising above it, that stays put
 function blocked(scene: Scene, surface: Collider, p: Point): boolean {
   const x = p.x + p.dx * PROBE
   const z = p.z + p.dz * PROBE
   const height = top(surface)
-  return scene.colliders.some(({ id, box, turn }) => {
-    if (id === surface.id) return false
+  return scene.colliders.some(({ id, box }) => {
+    if (id === surface.id || scene.moving.has(id)) return false
     if (x < box.min.x - PROBE || x > box.max.x + PROBE || z < box.min.z - PROBE || z > box.max.z + PROBE) return false
-    const under = box.min.x <= x && x <= box.max.x && box.min.z <= z && z <= box.max.z
-    return (under && turn !== 'tipped' && height - 0.6 <= box.max.y && box.max.y <= height + 0.4) || (box.max.y >= height + GUARD_RISE && box.min.y <= height + 0.3)
+    const floor = topAt(scene.space.box(id), x, z)
+    return (floor !== null && height - 0.6 <= floor && floor <= height + 0.4) || (box.max.y >= height + GUARD_RISE && box.min.y <= height + 0.3)
   })
 }
 
@@ -177,8 +207,7 @@ const landing = (height: number): number => JOG_SPEED * Math.sqrt((2 * height) /
 
 // a box's bounds are where it is only while it stands square and stays put
 function stopsOf(scene: Scene): Stops {
-  const still = scene.colliders.filter(({ id, turn }) => turn === 'square' &&
-    ancestorOrSelf(scene, id, (rows) => rows.find((row) => spins(scene, row) || slides(scene, row))) === null)
+  const still = scene.colliders.filter(({ id, square }) => square && !scene.moving.has(id))
   return { still, floors: new Set(surfaces(scene).map(({ id }) => id)) }
 }
 

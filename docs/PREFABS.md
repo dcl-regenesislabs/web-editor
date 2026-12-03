@@ -252,13 +252,14 @@ pick-up sources of different kinds less than 1.6 m apart on one floor, with one
 spot in reach of both.
 `raised-edge-open` and `hazard-reaches-target` (`scene-check-falls.ts`) read box
 colliders and trigger areas. The first warns of a floor 2 m or more up with an
-open edge that a shove can throw a player over (1.85 m at knockback 6, 7.3 m at
-14), or that a player jogging straight off it (8 m/s) comes down beyond the
-scene's edge from (11.3 m out from 10 m up), unless a square box that stays put
-stops them on the way: one rising 0.8 m past their feet, or a floor the check
-measures itself. Sprints, jumps and runs off a corner go further. The second
-warns of a hurting or shoving area whose reach, swept by a spinning or sliding
-parent, covers a collectible, the finish, a spawn or the way to the next floor.
+open edge (no wall, rail or floor that stays put just beyond it) that a shove
+can throw a player over (1.85 m at knockback 6, 7.3 m at 14), or that a player
+jogging straight off it (8 m/s) comes down beyond the scene's edge from (11.3 m
+out from 10 m up), unless a square box that stays put stops them on the way: one
+rising 0.8 m past their feet, or a floor the check measures itself. Sprints,
+jumps and runs off a corner go further. The second warns of a hurting or shoving
+area whose reach, swept by a spinning or sliding parent, covers a collectible,
+the finish, a spawn or the way to the next floor.
 `scene-title-unset` warns on the card while scene.json still says "My Scene";
 the assistant may not change the title, so a build's answer leaves it out. Positions
 go through every parent's rotation and scale (`scene-check-space.ts`), as
