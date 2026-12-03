@@ -8,7 +8,8 @@ const SECTIONS = {
   look: ['ONE LOOK', 'Three named colours with their hex values and nothing else; one material that shows each colour as named; ' +
     'the rule that makes every piece of a kind one family (same base, same top, same trim); a painted sign with an icon of what ' +
     'it does on the front of anything a player works at. Bar: anything a player works at is at least 2.4 m wide and 1.1 m tall, ' +
-    'anything carried or collected at least 0.5 m, both reading from the game camera. No text lying on the floor.'],
+    'anything carried or collected at least 0.5 m, both reading from the game camera. No text lying on the floor. Every model ' +
+    'writer gets this field word for word.'],
   place: ['THE PLACE', 'What surrounds the play area, and where the game camera stands. Bar: a floor with a pattern in the three ' +
     'colours, an edge on every side (walls, a fence, stalls, a kerb) and something overhead or tall (awnings, a roof edge, ' +
     'banners, lamps). The player must feel inside somewhere, not on a slab.'],
@@ -73,13 +74,49 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
   'THE FIRST TEN SECONDS. The keeper arrives facing the brazier, the first ship\'s card slides in, one line says "Feed the fire".\n' +
   'reach: seconds 180, every 20, pays 30, top 220.'
 
-export const GAME_PLAN_RECORDED = 'Design recorded. Build exactly this design: place the stand-ins, the place\'s pieces too, ' +
-  'order every model the game needs in one build_models call, and write the whole game while they build.'
+export const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK goes to every model writer word for word, so style and briefs ' +
+  'need not repeat it. Build exactly this design: place the stand-ins, the place\'s pieces too, order every model the game needs ' +
+  'in one build_models call, and write the whole game while they build.'
 
 export const GAME_PLAN_RULE = `For a new game or a substantial redesign, call plan_game before implementation. Here the design brief this
 prompt asks for is that design, not a short one: even a one-line request gets every heading decided to its bar, at the level of
 the tool's worked example. Write it once, as plan_game's arguments, not in chat first. It declares no checks and no model waits
 for it. Then build exactly that design, all of it, and validate it once, as VALIDATE, DON'T PLAY says.`
+
+/** What a plan hands on: the look every model writer gets and, for a design under the nine headings, the design as written. */
+export interface RecordedDesign { look: string; text?: string }
+
+const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
+
+/** A brief an earlier service took has no ONE LOOK: its style sentence was that conversation's look. */
+export function designOf(plan: unknown): RecordedDesign | undefined {
+  if (!object(plan)) return undefined
+  const sections: string[] = []
+  for (const key of HEADINGS) {
+    const value = plan[key]
+    if (typeof value === 'string') sections.push(`${SECTIONS[key][0]}. ${value}`)
+  }
+  if (typeof plan.look === 'string' && sections.length === HEADINGS.length) return { look: plan.look, text: sections.join('\n') }
+  return typeof plan.style === 'string' && plan.style.trim() !== '' ? { look: plan.style } : undefined
+}
+
+/** The latest plan in a conversation's entries that plan_game answered without an error; its arguments are on the assistant's call. */
+export function recordedDesign(entries: readonly unknown[]): RecordedDesign | undefined {
+  const asked = new Map<string, unknown>()
+  let recorded: RecordedDesign | undefined
+  for (const entry of entries) {
+    if (!object(entry) || !object(entry.message)) continue
+    const message = entry.message
+    if (message.role === 'assistant' && Array.isArray(message.content)) {
+      for (const part of message.content) {
+        if (object(part) && part.type === 'toolCall' && part.name === 'plan_game' && typeof part.id === 'string') asked.set(part.id, part.arguments)
+      }
+    } else if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true && typeof message.toolCallId === 'string') {
+      recorded = designOf(asked.get(message.toolCallId)) ?? recorded
+    }
+  }
+  return recorded
+}
 
 const figure = (value: number): string => String(Math.round(value * 100) / 100)
 

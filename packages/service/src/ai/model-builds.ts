@@ -24,7 +24,8 @@ const short = (text: string): string => text.slice(0, MAX_ANSWER_CHARS)
 const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
 export const MODEL_WRITER_PROMPT = `You write one three.js model script for a Decentraland scene, from a brief. Reply with the script
-only: the function body, no code fence, no explanation. Keep to the size the brief gives. The scene shares one
+only: the function body, no code fence, no explanation. Keep to the size the brief gives. When the request opens with
+the game's look, keep every piece to its colours, its material and its family rule; the size is still the brief's. The scene shares one
 budget between every piece: stay under the triangle allocation the brief gives (spend it on the visible silhouette,
 curves, bevels and construction details at the stated closest camera distance). Preserve the shared palette
 and any exact material values the brief specifies. When the brief names a surface rather than an exact recipe,
@@ -151,6 +152,8 @@ export function createModelBuilds(options: {
   logger?: { info(message: string): void }
   atOnce?: number
   canStart?: () => boolean
+  /** The recorded design's ONE LOOK, handed to every writer as it was written. */
+  look?: () => string | undefined
 }): ModelBuilds {
   const atOnce = options.atOnce ?? DEFAULT_AT_ONCE
   const waiting: Array<() => Promise<void>> = []
@@ -167,9 +170,11 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, triangles, script, requiredClips = [], collisions }: ModelSpec, style: string, signal: AbortSignal): Promise<BuildResult> {
+  async function build({ into, brief, triangles, script, requiredClips = [], collisions }: ModelSpec, style: string, look: string | undefined,
+    signal: AbortSignal): Promise<BuildResult> {
     const started = Date.now()
-    const turns: WriterTurn[] = [{ role: 'user', text: `Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}\nAllocation: at most ${triangles} triangles. ${MODEL_BUDGET.materials} materials recommended; up to ${MODEL_LIMITS.materials} allowed when the construction needs them.${requiredClips.length > 0 ? `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.` : ''}` }]
+    const theLook = look === undefined ? '' : `The game's look, word for word from its design:\n${look}\n\n`
+    const turns: WriterTurn[] = [{ role: 'user', text: `${theLook}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}\nAllocation: at most ${triangles} triangles. ${MODEL_BUDGET.materials} materials recommended; up to ${MODEL_LIMITS.materials} allowed when the construction needs them.${requiredClips.length > 0 ? `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.` : ''}` }]
     let revision: string | undefined
     if (script !== undefined) {
       try {
@@ -257,7 +262,7 @@ export function createModelBuilds(options: {
     description: 'Have several models built in code at once, each by its own writer, while you go on working. First create a named target ' +
       'entity for each piece. Gameplay visuals use an empty child of the stable gameplay root; keep collision on a separate entity. models: one {into, brief, triangles, script?, requiredClips?, collisions?} per target; ' +
       'brief says what it is, size in metres, visible construction details, closest camera distance and facing (-z is front), in two ' +
-      'or three sentences: the writer sees only the brief and the style, never the scene. For functional props include moving parts, ' +
+      'or three sentences: the writer sees only the brief, the style and the recorded plan_game ONE LOOK, never the scene. For functional props include moving parts, ' +
       'pivots and rest pose in the brief, and requiredClips with exact animation names. Missing clips trigger a repair; returned clips ' +
       'still need gameplay wiring. collisions:"none" disables all model mesh collision when separate gameplay colliders own contact; "model" enables it. Omit it to preserve existing model settings (new models collide by default). Empty targets keep their authored transforms. triangles is this piece\'s share of the ' +
       'scene\'s planned triangle budget (10,000 per parcel is a recommendation, not an authoring block). Allocate by projected ' +
@@ -294,10 +299,11 @@ export function createModelBuilds(options: {
       const scripts = models.flatMap(item => item.script === undefined ? [] : [item.script])
       if (new Set(scripts).size !== scripts.length) throw new Error('Two refinements name the same saved script.')
       const style = args.style
+      const look = options.look?.()
       const signal = controller.signal
       for (const spec of models) {
         waiting.push(async () => {
-          const result = await build(spec, style, signal)
+          const result = await build(spec, style, look, signal)
           options.logger?.info(`assistant model build into=${JSON.stringify(spec.into)} ok=${result.ok} attempts=${result.attempts} ms=${result.ms}`)
           finished.push(result)
         })
