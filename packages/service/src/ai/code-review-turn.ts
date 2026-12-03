@@ -12,7 +12,7 @@ import {
   type Checklist, type EarlierReviews, type Finding, type ReviewEdit, type ReviewInput, type ReviewOutcome, type SceneData, type SceneEntity,
   type Severity, type Vec3
 } from './code-review.ts'
-import { cleanBuild } from './game-review.ts'
+import { cleanBuild, heldByPlay } from './game-review.ts'
 import type { ModelWriter, WriterUsage } from './model-builds.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -707,7 +707,8 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
         if (tool !== 'build' || live === undefined || live.ended) return
         const clean = failure === undefined && cleanBuild(text)
         if (live.applied && live.buildAfterApply === undefined) live.buildAfterApply = clean ? 'clean' : 'failed'
-        if (clean && live.run === undefined) start(live)
+        // while the game plays, the review would read neither the scene nor the guides of its prefabs
+        if (clean && !heldByPlay(parsed(text)) && live.run === undefined) start(live)
       } catch (error) {
         logger?.info(`assistant code review could not follow ${tool}: ${message(error)}`)
       }

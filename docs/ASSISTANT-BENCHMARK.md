@@ -72,10 +72,10 @@ Review those artifacts before assigning the playability scores below.
 ### The code reviewer, on a recording
 
 A second reader of a turn's code (`packages/service/src/ai/code-review.ts`) is measured on recorded runs before it
-runs beside real turns. The replay follows `session.jsonl` to the turn's first clean build after 2,000 characters
-of game source, rebuilds what the review would read there (the game files from the assistant's own writes and reads,
-the scene from its recorded requests, the guides and runtime exports from the kit) and asks for the review N times,
-one after another:
+runs beside real turns. The replay follows `session.jsonl` to the turn's first clean build with the game stopped
+after 2,000 characters of game source, rebuilds what the review would read there (the game files from the
+assistant's own writes and reads, the scene from its recorded requests, the guides and runtime exports from the kit)
+and asks for the review N times, one after another:
 
 ```sh
 env -u ANTHROPIC_API_KEY node packages/service/scripts/review-replay.ts <recording> \
@@ -91,8 +91,9 @@ person reading the code at that point calls wrong.
 ### The code reviewer, beside a turn
 
 `ASSISTANT_CODE_REVIEW` runs the same review beside a turn (`packages/service/src/ai/code-review-turn.ts`), from its
-first clean build after it has written 2,000 characters of scene code (scripts under `src/` outside the runtime
-modules), whether or not it builds a game. The default is `shadow` with `ASSISTANT_SESSION_LOG=1` and `off` without it.
+first clean build with the game stopped after it has written 2,000 characters of scene code (scripts under `src/`
+outside the runtime modules), whether or not it builds a game. The default is `shadow` with `ASSISTANT_SESSION_LOG=1`
+and `off` without it.
 The game files come from the service's copy of what the assistant wrote and read. What the copy
 lacks, the review reads through read-only page calls labelled "Reviewing the code": the scene from `inspect` and
 `scene.json`, the guides of the prefabs whose scripts the scene runs, and the exports of the runtime modules the game

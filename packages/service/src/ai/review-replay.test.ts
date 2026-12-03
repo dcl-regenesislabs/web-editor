@@ -60,12 +60,14 @@ const recording = session([
     { ok: false, error: 'not applied' }
   ] })],
   [6.5, 'build_models', { style: 'Steel', models: [{ into: 'Sweeper', brief: 'A sweeper arm, 7 m long', triangles: 800 }] }, 'Building 1 model.'],
+  [6.7, 'build', {}, '{"ok":true,"run":{"errors":[],"check":{"notRun":"The scene is playing. Run playtest stop, then build again.","playing":true}}}'],
+  [6.8, 'playtest', { action: 'stop' }, '{"playing":false}'],
   [7, 'build', {}, '{"ok":true,"run":{"errors":[]}}', false, 'Playable checkpoint: the game runs.'],
   [8, 'write_file', { path: 'src/scripts/Later.ts', content: 'export {}', revision: null }, '{"path":"src/scripts/Later.ts","revision":"r4","created":true}']
 ])
 
 describe('a recording replayed to its review', () => {
-  it('stops at the first clean build after 2,000 characters of game source, with the files and scene of that moment', () => {
+  it('stops at the first clean build with the game stopped after 2,000 characters of game source, with the files and scene of that moment', () => {
     const point = replayToReview(recordedCalls(recording), [0], kit)
     expect(point?.calledMs).toBe(7000)
     expect(point?.written).toBe(GAME.length + HUD.length + 150)
