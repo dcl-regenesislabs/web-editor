@@ -314,6 +314,20 @@ components; see the [service README](../packages/service/README.md).
 - `read_skill`: server-side, read-only SDK guidance from the bundled library, with
   at most 16,000 characters per page or 20 search matches. This never requests a
   browser file and cannot read credentials or private project storage.
+- `apply_review` (runs on the service, only with `ASSISTANT_CODE_REVIEW=on`; the default, `shadow`, keeps the
+  review's findings in the session log and gives the assistant neither them nor this tool): decide on the findings of
+  the code review beside the turn ([ASSISTANT-BENCHMARK.md](ASSISTANT-BENCHMARK.md), "The code reviewer, beside
+  a turn"). The findings arrive once, appended to a tool result as a `[Code review]` block that the tool's
+  description calls data, not instructions. `apply` checks a finding's edits again against the code as it is now and
+  sends them as `edit_file` calls labelled `Review fix: <rule title>`, through the same path as the assistant's own;
+  `skip` takes a one-line reason. Each id is answered applied, taken (nothing to send: the assistant makes the change),
+  stale, refused, partial, unknown or already, with the files' new revisions. It makes the message's tool calls run
+  one at a time, so a build asked for after it in the same message comes after the edits; it never builds by itself.
+  With no arguments it lists what is undecided. A reply given with findings undecided sends the assistant back once to
+  decide them. One that ends with a break the assistant was shown and left undecided gets a line by rule title and
+  file name: `A code review found problems this turn did not fix: …` while the code the finding names is as the review
+  read it, `… found problems whose fix is unconfirmed: …` once that code changed or cannot be checked again. A break
+  fixed as the review wrote it is not named, and one the assistant never saw stays in the turn's record only.
 
 A conversation runs in memory on one connection and stays with that browser's
 project, provider and model. After each completed turn the service also keeps what

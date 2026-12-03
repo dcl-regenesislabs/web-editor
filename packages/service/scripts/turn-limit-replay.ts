@@ -12,7 +12,7 @@ import { countedChars, MAX_TURN_RESULT_CHARS, TURN_PICTURE_CHARS, TURN_PICTURE_P
 const MAX_RESULT_CHARS = 600_000
 const REFUSAL = 'The tool results for this turn are too large.'
 // what pi.ts adds after the browser's own answer, or added when a recording was made: never counted, the browser did not send it
-const ADDED = ['Playable checkpoint: ', '[Model builds finished]']
+const ADDED = ['Playable checkpoint: ', '[Model builds finished]', '[Code review]']
 
 type Json = Record<string, unknown>
 const record = (value: unknown): value is Json => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -40,6 +40,10 @@ for (const folder of process.argv.slice(2)) {
     const results = turn.steps.filter((step) => step.tool !== 'compaction')
     const stopped = results.some((step) => !step.ok && step.chars === REFUSAL.length)
     const before = sum(results.filter((step) => step.ok || step.chars !== REFUSAL.length).map((step) => step.chars))
+    // the code review's reads and the edits apply_review sent count too, but the main model reads none and no writer made them
+    const own = results.filter((step) => step.by === undefined)
+    const review = sum(results.filter((step) => step.by !== undefined && (step.ok || step.chars !== REFUSAL.length))
+      .map((step) => step.counted ?? step.chars))
 
     const read: EditorToolContent[] = []
     const previews: EditorToolContent[] = []
@@ -63,11 +67,11 @@ for (const folder of process.argv.slice(2)) {
     const text = sum(read.flatMap((part) => part.type === 'text' ? [part.text.length] : []))
     const picturesOnly = before - sum(seen) - sum(built) + countedChars(images([...read, ...previews]))
     // a model writer's calls are the steps the main model has no result for
-    const failed = results.filter((step) => !step.ok && step.chars !== REFUSAL.length)
+    const failed = own.filter((step) => !step.ok && step.chars !== REFUSAL.length)
     const writerFailures = Math.max(0, sum(failed.map((step) => step.chars)) - failedText)
-    const builds = results.filter((step) => step.ok && step.tool === 'scene_request')
+    const builds = own.filter((step) => step.ok && step.tool === 'scene_request')
     const unread = Math.max(0, builds.length - ownSceneRequests - built.length)
-    const now = countedChars(read) + countedChars(images(previews)) + writerFailures
+    const now = countedChars(read) + countedChars(images(previews)) + writerFailures + review
     const most = now + unread * TURN_PICTURE_CHARS + sum(builds.map((step) => Math.max(0, step.chars - TURN_PICTURE_PLAIN_CHARS)))
     rows.push([
       `${relative(process.cwd(), folder) || '.'}${turns.length > 1 ? ` #${index + 1}` : ''}`, turn.outcome,
@@ -94,9 +98,10 @@ Estimated: "Counted before, never read" is the rest of the step sizes, less the 
   answered the model writers, pictures dropped before the model, and the JSON around each picture.
 Estimated: "Pictures only" is "Counted before" with every picture the model read at its new cost, model previews
   included, and the model writers' text still counted.
-Estimated: "Counted now" is "Text read", the pictures and the model previews at their new cost, and the failed steps
-  the main model has no result for, taken as the writers' failures. It is a floor: a preview the writers got and the
-  model never read (a rebuilt or dropped one) counted too, and no recording says which builds had one.
+Estimated: "Counted now" is "Text read", the pictures and the model previews at their new cost, the failed steps
+  the main model has no result for, taken as the writers' failures, and the code review's steps as the service counted
+  them. It is a floor: a preview the writers got and the model never read (a rebuilt or dropped one) counted too, and
+  no recording says which builds had one.
 Estimated: "Counted now, at most" adds one picture for every other build the writers ran, and all a build's result has
   over ${n(TURN_PICTURE_PLAIN_CHARS)}.
 "Passes now" says no only if the largest count stays under the limit, with the missing result for a stopped turn. A

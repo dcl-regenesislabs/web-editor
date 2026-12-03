@@ -19,12 +19,13 @@ function turn(n: number, change: Partial<TurnRecord> = {}): TurnRecord {
   }
 }
 
-it('keeps every turn and every transcript entry of a conversation, and sums them for the admin list', async () => {
+it('keeps every turn and every transcript entry of a conversation, and sums them for the admin list, the code review\'s reads left out of the steps', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'assistant-sessions-'))
   try {
     const log = createSessionLog(dir)
     const mine = log.forWallet(wallet.toUpperCase().replace('0X', '0x'))
-    await mine.record(turn(1), [{ type: 'session' }, { type: 'message', n: 1 }])
+    const read = { n: 2, tool: 'scene_request', thinkMs: 0, toolMs: 5, ok: true, chars: 900, by: 'reviewer' } as const
+    await mine.record(turn(1, { steps: [...turn(1).steps, read] }), [{ type: 'session' }, { type: 'message', n: 1 }])
     await mine.record(turn(2, { outcome: 'failed', prompt: 'x'.repeat(5000) }), [{ type: 'session' }, { type: 'message', n: 2 }])
 
     const turns = await log.turns(wallet, conversation)

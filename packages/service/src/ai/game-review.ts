@@ -23,6 +23,12 @@ function clean(result: Record<string, unknown>): boolean {
   return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0) &&
     !(object(result.check) && Array.isArray(result.check.blockers) && result.check.blockers.length > 0)
 }
+/** A build answer that compiled and ran without errors. */
+export function cleanBuild(text: string): boolean {
+  let result: unknown
+  try { result = JSON.parse(text) } catch { return false }
+  return object(result) && result.ok === true && (!object(result.run) || clean(result.run))
+}
 function picture(value: unknown): value is { image: string; mimeType: string; framed?: unknown } {
   return object(value) && typeof value.image === 'string' && value.image.length > 0 && value.image.length <= 2_000_000 && value.mimeType === 'image/jpeg'
 }
@@ -87,7 +93,7 @@ export function gameReview() {
       if (effect !== 'none') changed = true
       if (effect === 'behaviour' || tool === 'asset_request' && (args.action === 'import_prefab' || args.action === 'import_animation')) unbuilt = true
       if (edit && touchesUi(args)) ui = true
-      if (tool === 'build') unbuilt = !(object(result) && result.ok === true && (!object(result.run) || clean(result.run)))
+      if (tool === 'build') unbuilt = !cleanBuild(text)
       if (tool === 'view' && failure !== undefined) noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? noPhonePicture
       // a call the editor never answered is no check and no picture
       if (!object(result)) return

@@ -197,3 +197,41 @@ it('repairs a valid export missing required motion and reports an incomplete ass
   expect(report).toContain('NOT ready')
   expect(report).not.toContain('still a stand-in')
 })
+
+it('gives another request of the model a writer\'s place after the builds running and before those waiting, and settled() never waits for it', async () => {
+  const answers: Array<() => void> = []
+  const write: ModelWriter = async (turns) => {
+    await new Promise<void>((resolve) => { answers.push(resolve) })
+    return { text: `// ${turns[0].text.split('Build: ')[1]}`, usage }
+  }
+  const call = vi.fn(async (..._args: unknown[]) => built)
+  const builds = createModelBuilds({ write, call, atOnce: 2 })
+  await start(builds, ['Stove', 'Counter', 'Bin'])
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+
+  let place: { release(): void; writers: number } | undefined
+  const placed = builds.slot(new AbortController().signal).then((granted) => { place = granted })
+  const dropped = new AbortController()
+  const gone = builds.slot(dropped.signal)
+  dropped.abort(new Error('The turn ended.'))
+  await expect(gone).rejects.toThrow('The turn ended.')
+  expect(place).toBeUndefined()
+
+  // the Stove's writer answers: its place goes to the request, and the Bin waits on
+  answers[0]()
+  await placed
+  expect(place?.writers).toBe(1)
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
+  expect(answers).toHaveLength(2)
+  place?.release()
+  await vi.waitFor(() => expect(answers).toHaveLength(3))
+
+  answers[1]()
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2))
+  const held = await builds.slot(new AbortController().signal)
+  expect(held.writers).toBe(1)
+  answers[2]()
+  await builds.settled()
+  expect(builds.takeReport()?.text).toContain('All model builds are done')
+  held.release()
+})

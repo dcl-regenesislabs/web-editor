@@ -63,7 +63,7 @@ that model instead of starting over.`
 
 /** A writer is one more request of the conversation's model, through the session's own stream: its hooks credit
  *  the account that served it. */
-export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session: () => AgentSession | undefined): ModelWriter {
+export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session: () => AgentSession | undefined, systemPrompt = MODEL_WRITER_PROMPT): ModelWriter {
   return async (turns, signal) => {
     const current = session()
     if (current === undefined) throw new Error('No assistant session yet')
@@ -73,7 +73,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
     const baseUrl = auth?.auth.baseUrl
     const empty = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
     const reply = await (await current.agent.streamFunction(baseUrl === undefined ? model : { ...model, baseUrl }, normalizeContext({
-      systemPrompt: MODEL_WRITER_PROMPT,
+      systemPrompt,
       messages: turns.map((turn) => turn.role === 'user'
         ? { role: 'user' as const, content: [{ type: 'text' as const, text: turn.text }], timestamp: Date.now() }
         : {
@@ -122,6 +122,11 @@ export interface ModelBuilds {
   takeUsage(): WriterUsage & { calls: number }
   /** Stops the writers; builds already sent to the editor finish there. */
   abort(): void
+  /**
+   * A writer's place for another request of the model: given before any build still waiting, once fewer than the
+   * builds' limit run, with how many builds run then. It rejects when `signal` aborts first; settled() never waits for it.
+   */
+  slot(signal: AbortSignal): Promise<{ release(): void; writers: number }>
 }
 
 function scriptOf(reply: string): string {
@@ -161,6 +166,9 @@ export function createModelBuilds(options: {
   const waiting: Array<() => Promise<void>> = []
   const finished: BuildResult[] = []
   let running = 0
+  // places given to other requests of the model, and the grants of those still waiting for one
+  let asides = 0
+  const slots: Array<() => void> = []
   let idle: Array<() => void> = []
   let controller = new AbortController()
   let spent: WriterUsage & { calls: number } = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 }
@@ -246,7 +254,8 @@ export function createModelBuilds(options: {
   }
 
   function pump(): void {
-    while (running < atOnce && waiting.length > 0) {
+    while (running + asides < atOnce && slots.length > 0) slots.shift()?.()
+    while (running + asides < atOnce && waiting.length > 0) {
       const next = waiting.shift()
       if (next === undefined) break
       running++
@@ -360,6 +369,33 @@ export function createModelBuilds(options: {
       if (running > 0) return
       for (const resolve of idle) resolve()
       idle = []
+    },
+    slot(signal) {
+      return new Promise((resolve, reject) => {
+        if (signal.aborted) {
+          reject(signal.reason)
+          return
+        }
+        const grant = (): void => {
+          signal.removeEventListener('abort', cancel)
+          asides++
+          let released = false
+          resolve({ writers: running, release: () => {
+            if (released) return
+            released = true
+            asides--
+            pump()
+          } })
+        }
+        const cancel = (): void => {
+          const at = slots.indexOf(grant)
+          if (at >= 0) slots.splice(at, 1)
+          reject(signal.reason)
+        }
+        signal.addEventListener('abort', cancel, { once: true })
+        slots.push(grant)
+        pump()
+      })
     }
   }
 }
