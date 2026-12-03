@@ -1021,7 +1021,7 @@ nothing answers, a round nothing ends, things outside the parcels, a station or 
 two pick-up spots too close, an open roof edge, a hazard over a goal) come back with every build, and the
 assistant may leave them. The layout rules measure boxes and trigger areas, not the shapes of models, and
 a scene still called "My Scene" can only be named back to the creator, because the assistant may not change
-the title. Candidates that the recorded scenes showed to be mostly false alarms were dropped: a station's
+the title. Candidates that raised false alarms on the recorded scenes were dropped: a station's
 look sought only in its own children (10 of 12 hits), pick-up spots within one or twice the pick range (3 of
 8 and 22 of 28), and a trigger area under a parent a script turns (2 of 4); the stand-in blue still drawn
 and a box sunk below the ground hit none of the eleven final scenes. An error the game throws only once it

@@ -180,7 +180,7 @@ measures them; this is the look:
 
 ## 8. Before you reply
 
-The system prompt's VALIDATE, DON'T PLAY is the whole of it: a clean build, the scene check, `mobile_check`,
+The system prompt's VALIDATE, DON'T PLAY is the whole of it: a clean build with its scene check, `mobile_check`,
 and two pictures taken and looked at once, on desktop and on the phone runtime. A turn that builds a game
 sends it no input: its rules are read in the code, not played.
 

@@ -39,7 +39,7 @@ names and finish rules. Common model builds do not depend on a separate skill lo
 `model-building/SKILL.md` supplies the full options and longer examples when needed.
 
 The game prompt and `game-feel/SKILL.md` ask for the whole requested game, validated once and not
-played in the turn that builds it: a clean build, the scene check, `mobile_check`, and one desktop and one
+played in the turn that builds it: a clean build with its scene check, `mobile_check`, and one desktop and one
 phone picture of the running game (the prompt's VALIDATE, DON'T PLAY). The skill's `cooking-review.md`
 gives an example request and what each moment of the loop has to show: active work, interruption,
 rejection and restart. A state transition and a passing layout check are separate from visible game
