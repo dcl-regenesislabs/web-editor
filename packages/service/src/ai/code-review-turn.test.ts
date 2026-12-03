@@ -426,6 +426,20 @@ describe('the code review beside a turn', () => {
     ])
   })
 
+  it('hands the assistant no report when no finding fits in one', async () => {
+    const stations = KITCHEN.split('\n').filter((line) => line.startsWith('// station'))
+    const edits = [0, 8, 16, 24].map((from) => {
+      const lines = stations.slice(from, from + 6)
+      return { path: 'src/game.ts', old: lines.join('\n'), new: lines.map((line) => `${line} ${'x'.repeat(500)}`).join('\n') }
+    })
+    const turn = await foundTurn('on', [finding('names_exist', 'breaks', 'src/game.ts:18-47', edits)])
+    turn.release()
+    await turn.ended()
+    expect(turn.review.takeReport()).toBeNull()
+    turn.review.end()
+    expect(turn.review.takeRecord()?.findings).toMatchObject([{ id: 'F1', state: 'not_offered', text: expect.stringContaining('FINDING') }])
+  })
+
   it('applies a finding by sending its edits as the assistant\'s own, labelled, and answers each id: applied, taken, stale, skipped, unknown, already', async () => {
     const blocks = [
       finding('refusal_leaves_play_open', 'breaks', 'src/game.ts:10-14', [WINDOW]),

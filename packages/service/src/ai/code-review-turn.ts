@@ -482,7 +482,7 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
       const first = entry.finding.edits[0]
       if (entry.finding.kind === 'finding' && first !== undefined) earlier.delivered.push({ rule: entry.finding.rule, old: first.old })
     }
-    return text
+    return offered.length === 0 ? null : text
   }
 
   const shown = (run: Run): Entry[] => run.entries.filter((entry) => entry.deliveredMs !== undefined)
