@@ -42,7 +42,7 @@ import {
 import { Color4 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
 import { game, reportProblem, type Player } from './game'
-import { giveItem, heldBy } from './carry'
+import { ensureCarry, giveItem, heldBy } from './carry'
 import { addInteractions, sayNotice, type PromptCandidate } from './interactPrompt'
 import { entityWorld } from './sceneNames'
 import { verbWith } from './pure/interactPick'
@@ -159,6 +159,9 @@ export function registerNode(spec: NodeSpec): void {
     respawnMs: Math.max(0, spec.respawnSeconds) * 1000
   }
   start(h)
+  // A node hands its item to the player's hand: without this, a scene with no Pickup Item or Work Station never
+  // starts carrying on the client, and the player holds an item they can neither see nor drop.
+  ensureCarry()
 }
 
 function start(h: HarvestHub): void {

@@ -242,6 +242,15 @@ describe('the resource node', () => {
     expect(read('../runtime-modules/harvest.ts')).toContain("from './carry'")
   })
 
+  // A scene with only Resource Nodes places no Pickup Item or Work Station, the two that used to start carrying on
+  // the client. The node starts it itself, or a gathered item is held on the server and never drawn or dropped.
+  it('starts carrying on its own, with no Pickup Item or Work Station in the scene', () => {
+    const harvest = read('../runtime-modules/harvest.ts')
+    expect(harvest).toMatch(/import \{[^}]*\bensureCarry\b[^}]*\} from '\.\/carry'/)
+    expect(harvest).toContain('ensureCarry()')
+    expect(read('../runtime-modules/carry.ts')).toContain('export function ensureCarry(')
+  })
+
   it('is one solid entity whose own model is what empties and comes back', () => {
     const layout = prefabLayout(composite(FOLDER))
     expect(layout.entities.map((entity) => entity.localId)).toEqual(['0'])
