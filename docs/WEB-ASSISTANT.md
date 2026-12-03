@@ -239,11 +239,14 @@ components; see the [service README](../packages/service/README.md).
   There is no shell, package installation, deletion or publishing tool.
 - `plan_game`: record the design of a new game or a substantial redesign under nine headings: THE GAME,
   ONE LOOK, THE PLACE (with the game camera), THE SCREEN, THE LOOP (with each verb's control), CONTENT,
-  A ROUND, FEEDBACK and THE FIRST TEN SECONDS. Each field's schema description carries its bar, worded
-  for any genre (a size or a sign for something a player works at holds only where there is one; passing
-  things only in a co-op game), and the tool description holds one worked example ("Faro Rojo") whose
-  numbers reach its top star. A design in the creator's message is copied under the headings, every
-  name and number kept, and only what it leaves out is decided. Each field takes 40 to 1,000 characters.
+  A ROUND, FEEDBACK and THE FIRST TEN SECONDS. Each field's schema description carries its bar (a size
+  or a sign for something a player works at; passing things in a co-op game; a length, a pace and three
+  lives for a game against the clock, checkpoints for a course), and the tool description holds one
+  worked example ("Faro Rojo") whose numbers reach its top star. The description says a bar about
+  something the game does not have does not apply, and what the creator asked for stands over a bar, in
+  a one-line request as in a written design. A design in the creator's message is copied under the
+  headings, every name and number kept, and only what it leaves out is decided. Each field takes 40 to
+  1,000 characters.
   The optional `reach` gives a round's numbers for one player (`seconds`, `every`, `pays`, `top`): a top
   that ceil(seconds ÷ every) × pays cannot reach is refused with the shortfall, and nothing is recorded.
   Scaling the stars with more players is in A ROUND's bar, not checked. The rule in the system prompt

@@ -1,7 +1,6 @@
 import { Type } from '@earendil-works/pi-ai'
 import { object } from '../../../contract/src/assistant.ts'
 
-// A bar about something a game may lack (a station, a teammate, a second language) holds wherever the game has it.
 const SECTIONS = {
   game: ['THE GAME', 'A name, one specific place at one hour that a person could draw, and what everything in it is made of. ' +
     'Bar: every object is a named real thing from that place, never "a counter", "a box", "a platform" or "a wall".'],
@@ -19,10 +18,11 @@ const SECTIONS = {
     'thing comes back and has to be dealt with again; in a co-op game players can pass things to each other.'],
   content: ['CONTENT', 'Bar: three things to make or beat (dishes, foes, obstacles); one at the start, the others joining later, ' +
     'each at a stated second or stage.'],
-  round: ['A ROUND', 'Bar: it waits for the player\'s first action; it has a length, a pace, a reward with a bonus for speed, three ' +
-    'lives shown as a thing from the place, stars at three scores (scaled with the number of players when several play) and a ' +
-    '"play again" button. State its arithmetic: the most a round can pay at its pace and length reaches the top star for one ' +
-    'player, and for every number of players the stars scale to.'],
+  round: ['A ROUND', 'Bar: it waits for the player\'s first action; it has a reward with a bonus for speed, stars at three scores ' +
+    '(scaled with the number of players when several play) and a "play again" button. A game against the clock (a shift, a match, ' +
+    'waves) also has a length, a pace and three lives shown as a thing from the place; a course (a run, a climb) has checkpoints ' +
+    'to retry from. State its arithmetic: the most a round can pay reaches the top star for one player, and for every number of ' +
+    'players the stars scale to.'],
   feedback: ['FEEDBACK', 'Bar: every action answers at the thing itself with a sound and something that moves, and the prompt ' +
     'at each thing names the action and the thing, in every language of the game.'],
   firstTenSeconds: ['THE FIRST TEN SECONDS', 'Bar: the player arrives facing the place, the first goal slides in, and one line ' +
@@ -46,9 +46,11 @@ export const GAME_PLAN_SCHEMA = Type.Object({
 })
 
 export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a substantial redesign before building it: nine headings, ' +
-  'each meeting the bar its field states, every name and number decided. When the creator\'s message already carries a design, ' +
+  'each meeting the bar its field states, every name and number decided. A bar about something the game does not have ' +
+  '(stations, teammates, lives, a second language) does not apply, and what the creator asked for stands over a bar, in a ' +
+  'one-line request as in a written design. When the creator\'s message already carries a design, ' +
   'copy it word for word under the heading each part fits (a list of dishes or levels is CONTENT, a shift or a match is A ROUND), ' +
-  'keeping every name and number, and decide only what it leaves out, to the same bars; the creator\'s own choices stand over a bar. ' +
+  'keeping every name and number, and decide only what it leaves out, to the same bars. ' +
   'Not for a static scene or an isolated visual edit. When the creator changes the colours or material of a recorded game, ' +
   'record it again, the new ONE LOOK with every other heading as it was: model writers keep to the last look recorded.\n' +
   'A design at the level wanted, for a game not to reuse (its place, colours and objects are taken):\n' +
