@@ -13,7 +13,8 @@ const SECTIONS = {
     'colours, an edge on every side (walls, a fence, stalls, a kerb) and something overhead or tall (awnings, a roof edge, ' +
     'banners, lamps). The player must feel inside somewhere, not on a slab.'],
   screen: ['THE SCREEN', 'Bar: panels in the three colours, not the default dark ones; an icon for every thing the player handles ' +
-    'and for lives; names and numbers from this design.'],
+    'and for lives; names and numbers from this design. A game in more than one language starts in the player\'s own and has ' +
+    'a button that switches every line, the prompts at things included.'],
   loop: ['THE LOOP', 'What the player does from the first action to the payoff, with the key or button of each verb. Bar: one ' +
     'thing comes back and has to be dealt with again; in a co-op game players can pass things to each other.'],
   content: ['CONTENT', 'Bar: three things to make or beat (dishes, foes, obstacles); one at the start, the others joining later, ' +
@@ -25,7 +26,8 @@ const SECTIONS = {
     'players the stars scale to.'],
   feedback: ['FEEDBACK', 'Bar: every action answers at the thing itself with a sound and something that moves: for work held ' +
     'at a thing, the worker\'s motion and the tool\'s contact; for an automatic process, the mechanism or material that moves. ' +
-    'The prompt at each thing names the action and the thing, in every language of the game.'],
+    'The prompt at each thing names the action and the thing. Whatever costs the player (a hit, a fall, a burnt dish, a missed ' +
+    'order) also says on screen what was lost.'],
   firstTenSeconds: ['THE FIRST TEN SECONDS', 'Bar: the player arrives facing the place, the first goal slides in, and one line ' +
     'says what to do. No rules window.']
 } as const
@@ -75,7 +77,8 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
   'keeper, reaches 220.\n' +
   'FEEDBACK. The keeper rocks the pump handle and hammers each plank home while held, the brazier flares when fed, a saved ' +
   'ship sounds its horn and the keepers cheer, ' +
-  'a wreck shakes its card. Each prompt names the action and the thing ("Feed the fire").\n' +
+  'a wreck shakes its card and puts out a flare with "Wrecked: 2 flares left". Each prompt names the action and the thing ' +
+  '("Feed the fire").\n' +
   'THE FIRST TEN SECONDS. The keeper arrives facing the brazier, the first ship\'s card slides in, one line says "Feed the fire".\n' +
   'reach: seconds 180, every 20, pays 30, top 220.'
 
