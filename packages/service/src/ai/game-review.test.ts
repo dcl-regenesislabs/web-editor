@@ -67,6 +67,22 @@ it('counts a build clean only when the scene check it ran found no blocker, what
   expect(review.missing()).toEqual([])
 })
 
+it('leaves the verdict of the build before standing when the playing scene kept a build\'s check from running', () => {
+  const { review, saw } = validated()
+  const checked = (check: unknown, errors: string[] = []) => ({ ok: true, run: { errors, serverErrors: [], check } })
+  const playing = checked({ notRun: 'The scene is playing. Run playtest stop, then build again.', playing: true })
+  saw('edit_file', { path: 'src/scripts/Game.ts', old: 'round = 1', new: 'round = 2' }, { revision: 'r2' })
+  saw('build', {}, checked({ blockers: [{ title: 'Game.ts runs on no entity', detail: 'Attach it.' }], warnings: [] }))
+  saw('build', {}, playing)
+  expect(review.missing()).toEqual([BUILD])
+  expect(review.written()).toEqual(['src/scripts/Game.ts'])
+  saw('build', {}, checked({ blockers: [], warnings: [] }))
+  saw('build', {}, playing)
+  expect(review.missing()).toEqual([])
+  saw('build', {}, checked({ notRun: 'The scene is playing. Run playtest stop, then build again.', playing: true }, ['Door is not defined']))
+  expect(review.missing()).toEqual([BUILD])
+})
+
 it('names the files written since the last clean build, whichever turn wrote them, until a build is clean', () => {
   const { review, saw } = watched()
   saw('write_file', { path: 'src/scripts/Game.ts', content: 'export {}' }, { ok: true })

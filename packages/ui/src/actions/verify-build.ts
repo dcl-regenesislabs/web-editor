@@ -29,8 +29,9 @@ export interface BuildFinding {
   entity?: string
 }
 
-// notRun says why the checks could not run; that blocks nothing
-export type BuildCheck = { blockers: BuildFinding[]; warnings: BuildFinding[] } | { notRun: string }
+// notRun says why the checks could not run; that blocks nothing. playing marks a scene that ran its own code then,
+// which leaves the verdict of the build before standing.
+export type BuildCheck = { blockers: BuildFinding[]; warnings: BuildFinding[] } | { notRun: string; playing?: true }
 
 export interface BuildRun {
   // the scene was reloaded on the new bundle; false when nothing changed in it or it could not be
@@ -62,7 +63,9 @@ function serviceContext(args: Record<string, unknown>): ServiceContext {
 }
 
 async function checkBuilt(service: ServiceContext): Promise<BuildCheck> {
-  if (!state.frozen) return { notRun: 'The scene is playing, so its own spawns would be checked as the creator\'s. Run playtest stop, then build again.' }
+  if (!state.frozen) {
+    return { notRun: 'The scene is playing, so its own spawns would be checked as the creator\'s. Run playtest stop, then build again.', playing: true }
+  }
   try {
     // a web write does not move the data layer's write tick, so the cache can still hold a script from before it
     invalidateSceneCheckCache()

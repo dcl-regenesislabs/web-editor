@@ -129,6 +129,7 @@ describe('running a fresh build', () => {
     project.context = null
     expect((await runFreshBuild()).check).toEqual({ notRun: 'The project files could not be read.' })
     state.frozen = false
-    expect((await runFreshBuild()).check).toEqual({ notRun: expect.stringContaining('Run playtest stop, then build again.') })
+    // marked, so the service keeps the verdict of the build before it
+    expect((await runFreshBuild()).check).toEqual({ notRun: expect.stringContaining('Run playtest stop, then build again.'), playing: true })
   })
 })

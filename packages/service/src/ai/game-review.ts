@@ -26,6 +26,10 @@ function clean(result: Record<string, unknown>): boolean {
 function picture(value: unknown): value is { image: string; mimeType: string; framed?: unknown } {
   return object(value) && typeof value.image === 'string' && value.image.length > 0 && value.image.length <= 2_000_000 && value.mimeType === 'image/jpeg'
 }
+// a scene check the playing scene kept from running checked nothing: the verdict of the build before it stands
+function heldByPlay(result: unknown): boolean {
+  return object(result) && object(result.run) && object(result.run.check) && result.run.check.playing === true
+}
 function touchesUi(args: Record<string, unknown>): boolean {
   const path = typeof args.path === 'string' ? args.path : ''
   if (!path.startsWith('src/') || /(^|\/)runtime\//.test(path)) return false
@@ -73,6 +77,7 @@ export function gameReview() {
     saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void {
       let result: unknown
       try { result = JSON.parse(text) } catch { result = undefined }
+      const stillUnbuilt = tool === 'build' && unbuilt && heldByPlay(result)
       const edit = tool === 'write_file' || tool === 'edit_file'
       if (edit && typeof args.path === 'string') writes.add(args.path)
       // a model script reaches the scene only through the buildModel that follows it
@@ -85,6 +90,7 @@ export function gameReview() {
       // a call the editor never answered is no check and no picture
       if (!object(result)) return
       if (tool === 'build') playing = false
+      if (stillUnbuilt) unbuilt = true
       if (tool === 'build' && !unbuilt) writes.clear()
       if (tool === 'mobile_check') { layout = true; playing = true; platform = 'mobile' }
       if (tool === 'playtest') {

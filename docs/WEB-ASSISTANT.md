@@ -251,7 +251,8 @@ components; see the [service README](../packages/service/README.md).
   editor during a desktop playtest, with no entity or camera pose, or the picture a desktop `playtest`
   call returns); and a phone picture (a `view` of the mobile preview). A build is clean when it compiled,
   ran without errors and its scene check found no blocker; warnings, or a check that could not run, never
-  count against it. An edit clears only the clean build. So does a model landing: on a stand-in it takes
+  count against it, except a check the playing scene kept from running: that one leaves the verdict of the
+  build before it. An edit clears only the clean build. So does a model landing: on a stand-in it takes
   the collider with the renderer and resets the size, and the writers' last report says to build again if
   the build was earlier. `Material`, `MeshRenderer` or `TextShape` set or removed on an entity clears
   nothing: a build would run nothing new after it. The phone check and the two pictures stand for the
