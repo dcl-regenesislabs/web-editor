@@ -26,12 +26,14 @@
 //   setCombine(station, a, b, output) — putting `b` on a station holding `a` (or the reverse) makes `output`. Both sides.
 //   setWords(fn)              — every verb, kind and kit line a player reads goes through fn(text) as its prompt or
 //                               notice is built (an answer that is not a string shows the text as given), so a game
-//                               that looks up its current language there switches them all at once. A verb or line
-//                               keeps its "{item}" and the kind is looked up alone; ids, recipes, events and synced
-//                               state keep the given words. Kit lines: "Your hands are full", "That is gone", "Someone
-//                               else has it", "Something is already here", "{item} does not go here", "Nothing to
-//                               take", "Put something here first", "Nothing to do with {item} here", "Someone is
-//                               already working here", "Move closer", "No answer from the server. Try again."
+//                               that looks up its current language there switches them all at once. Call it on the
+//                               client (in start(), outside the isServer() branch). A verb or line keeps its "{item}"
+//                               and the kind is looked up alone; ids, recipes, events and synced state keep the given
+//                               words. Kit words: "Pick up" and "Drop" (a kind no Pickup Item has), "Your hands are
+//                               full", "That is gone", "Someone else has it", "Something is already here", "{item}
+//                               does not go here", "Nothing to take", "Put something here first", "Nothing to do with
+//                               {item} here", "Someone is already working here", "Move closer", "No answer from the
+//                               server. Try again."
 // Server only (inside if (isServer()); each returns false/null when it cannot):
 //   giveItem(player, kind)    → boolean — a new item in an empty hand
 //   takeItem(player)          → kind | null — removes what the player holds (a delivery, a key used on a door)
