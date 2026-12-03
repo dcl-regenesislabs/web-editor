@@ -350,7 +350,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const text = await observedCall(name, args, signal)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
           const report = builds.takeReport(content)
-          return { content: report === null ? content : [...content, ...report.content], details: {} }
+          const notes = codeReview.takeReport()
+          const reported = report === null ? content : [...content, ...report.content]
+          return { content: notes === null ? reported : [...reported, { type: 'text' as const, text: notes }], details: {} }
         }
       }))
       tools.push(builds.tool)
@@ -385,12 +387,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         throw error
       })
       const codeReview = createCodeReview({
-        mode: codeReviewSettings.mode ?? DEFAULT_CODE_REVIEW_MODE, checklist: readOnce, call, slot: builds.slot, logger,
+        mode: codeReviewSettings.mode ?? DEFAULT_CODE_REVIEW_MODE, checklist: readOnce, call, apply: observedCall, slot: builds.slot, logger,
         // its own scope: the account it draws is not the one the turn's requests stay on
         write: (turns, signal) => claude && accounts !== undefined ? accounts.scope(() => reviewer(turns, signal)) : reviewer(turns, signal),
         blocked: () => claude && accounts?.blockedUntil() != null,
         deadlineMs: codeReviewSettings.deadlineMs
       })
+      if (codeReview.tool !== undefined) tools.push(codeReview.tool)
       let turn: TurnClose | undefined
       // numbers the assistant's messages: a closing turn counts those that ask for tools, however many each asks for
       let asking = 0

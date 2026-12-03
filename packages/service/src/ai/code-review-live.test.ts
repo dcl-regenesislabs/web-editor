@@ -174,3 +174,28 @@ it('reviews the game beside a live turn in shadow: its reads are the reviewer\'s
   expect(told.some((text) => text.includes('[Code review]') || text.includes('serving window'))).toBe(false)
 })
 
+it('hands the review to a live turn\'s assistant with the next tool result, and sends the edit it applies before the build it asks for beside it', async () => {
+  const { turn, told, calls, store } = await reviewedTurn('on', (reviewEnded) => [
+    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    asks('build', {}),
+    async () => {
+      await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])
+      return asks('scene_request', { request: { type: 'check' } })
+    },
+    fauxAssistantMessage([fauxToolCall('apply_review', { apply: ['F1'] }), fauxToolCall('build', {})], { stopReason: 'toolUse' }),
+    fauxAssistantMessage('The review fixed a dish nobody ordered shutting the serving window.')
+  ])
+  const reported = told.filter((text) => text.includes('[Code review]'))
+  expect(reported).toHaveLength(1)
+  expect(reported[0]).toMatch(/^\{"selected".*\[Code review\] Notes from a second reader/s)
+  expect(reported[0]).toContain('F1 breaks — a refused action leaves the game blocked — src/game.ts:5-8')
+  expect(calls.filter((call) => call.label !== 'Reviewing the code').map((call) => [call.tool, call.label])).toEqual([
+    ['write_file', undefined], ['build', undefined], ['scene_request', undefined], ['edit_file', 'Review fix: a refused action leaves the game blocked'], ['build', undefined]
+  ])
+  expect(new TextDecoder().decode(store.get('src/game.ts'))).toContain('  if (!orders.includes(dish)) {\n    return\n  }')
+  expect(turn.steps.filter((step) => step.by === 'apply').map((step) => [step.tool, step.ok])).toEqual([['edit_file', true]])
+  expect(turn.review).toMatchObject({
+    mode: 'on', outcome: 'done', buildAfterApply: 'clean', linesAfterReview: 0,
+    findings: [{ id: 'F1', state: 'applied', kept: true, deliveredMs: expect.any(Number), decidedMs: expect.any(Number) }]
+  })
+})

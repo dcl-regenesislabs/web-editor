@@ -148,6 +148,8 @@ export interface Mirror {
   written(): number
   /** A game file as the copy holds it. */
   file(path: string): string | undefined
+  /** The page refused an edit the copy expected to apply: the file is no longer known. */
+  forget(path: string): void
   /** Why the copy cannot stand for the game's code now, or undefined when it can. */
   incomplete(): string | undefined
   /** The game files, guides and notes a review reads now. */
@@ -231,6 +233,7 @@ export function createMirror(limit = MIRROR_CHARS): Mirror {
     },
     written: () => written,
     file: (path) => files.get(path),
+    forget: drop,
     incomplete() {
       if (files.size === 0) return 'it holds no game file'
       const gone = [...writtenNow].find((path) => lost.has(path))
@@ -531,7 +534,8 @@ export interface Draft {
 export interface ParsedReview { checked: string[]; drafts: Draft[]; readable: boolean }
 
 const FIELDS = new Set(['rule', 'severity', 'where', 'player', 'basis', 'ask', 'note'])
-const oneLine = (value: string): string => value.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LINE_CHARS)
+/** One line without control characters, cut at 240 characters. */
+export const oneLine = (value: string): string => value.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LINE_CHARS)
 
 /** Reads the reply line by line; a block missing its END ends at the next block or at the end of the reply. */
 export function parseReview(reply: string, checklist: Checklist): ParsedReview {
@@ -625,6 +629,21 @@ function editProblem(edit: ReviewEdit, scratch: Map<string, string>): string | u
   const found = occurrences(content, edit.old)
   if (found === 0) return 'old text not found'
   if (found > 1) return `old text found ${found} times`
+  return undefined
+}
+
+/** Why a finding's edits, applied in order, no longer fit the files as `file` gives them now; undefined when they do. */
+export function editsProblem(edits: ReviewEdit[], file: (path: string) => string | undefined): string | undefined {
+  const scratch = new Map<string, string>()
+  for (const edit of edits) {
+    const content = file(edit.path)
+    if (content !== undefined) scratch.set(edit.path, content)
+  }
+  for (const [index, edit] of edits.entries()) {
+    const problem = editProblem(edit, scratch)
+    if (problem !== undefined) return `edit ${index + 1}: ${problem}`
+    scratch.set(edit.path, replaceOnce(scratch.get(edit.path) ?? '', edit.old, edit.new))
+  }
   return undefined
 }
 
