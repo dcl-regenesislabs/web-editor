@@ -1042,12 +1042,12 @@ The change:
   A ROUND, FEEDBACK and THE FIRST TEN SECONDS. Each field's schema description carries its bar. The tool
   description says a bar about something the game does not have (stations, teammates, lives, a second
   language) does not apply, and that what the creator asked for stands over a bar, in a one-line request as
-  in a written design: "easy to retry" over three lives. A ROUND asks a length, a pace and three lives only
-  of a game against the clock, and checkpoints of a course; content joins at a stated second or stage. The
-  camera is part of THE PLACE, the controls of THE LOOP, and the worker's motion and the tool's contact (or
-  an automatic process's moving mechanism) of FEEDBACK, so nothing of the five-sentence brief is lost.
-  ONE LOOK asks for hex values with the three colour names. Fields take 40 to 1,000 characters; B's longest
-  section is 458.
+  in a written design, so a rooftop run asked to be "easy to retry" is not held to three lives. A ROUND asks
+  a length, a pace and three lives only of a game against the clock, and checkpoints of a course; content
+  joins at a stated second or stage. The camera is part of THE PLACE, the controls of THE LOOP, and the
+  worker's motion and the tool's contact (or an automatic process's moving mechanism) of FEEDBACK, so
+  nothing of the five-sentence brief is lost. ONE LOOK asks for hex values with the three colour names.
+  Fields take 40 to 1,000 characters; B's longest section is 458.
 - **One worked example**, D's "Faro Rojo", under the nine headings and corrected: it repeated B's star
   numbers that two keepers cannot reach and put black rocks beside "three colours and nothing else". Ships
   now come every 20 s divided by the keepers, stars are per keeper, and its A ROUND states 9 × 30 = 270
@@ -1061,12 +1061,12 @@ The change:
 - **The look travels.** The service keeps the latest accepted design. Every model writer's first message
   opens with its ONE LOOK word for word, so the palette no longer depends on the style the assistant
   retypes; the recorded answer asks the style for what the look lacks, the material code and the hex of
-  a colour it only names (B's look names its three). After a conversation summary the whole design follows the summary word for word, and a restored
-  conversation recovers it. A restyle would otherwise go through `build_models` under the old look, which
-  every writer is told to keep to: the description asks for the design again, with the new ONE LOOK, when
-  the creator changes a recorded game's colours or material. A plan saved by an earlier service still
-  marks the conversation as a game, and gives its writers no look: its style sentence was only that
-  conversation's first style.
+  a colour it only names (B's look names its three). After a conversation summary the whole design
+  follows the summary word for word, and a restored conversation recovers it. A restyle would otherwise go
+  through `build_models` under the old look, which every writer is told to keep to: the description asks
+  for the design again, with the new ONE LOOK, when the creator changes a recorded game's colours or
+  material. A plan saved by an earlier service still marks the conversation as a game, and gives its
+  writers no look: its style sentence was only that conversation's first style.
 - **game-feel agrees with the design.** Its first minute is THE FIRST TEN SECONDS: one line and no rules
   window, where it asked for an opening card (a game that already opens under a window is still pictured
   under it and not pressed away). A co-op kitchen of 2.4 m stations is about 16 x 12 m, the area B's camera
@@ -1075,8 +1075,8 @@ The change:
   rule says it is the brief the shared prompt asks for, written once as the tool's arguments.
 
 Cost per request, counted from the service's own texts (`worktrees/ceiling/runs/trust/faster/design/`
-in the parent workspace): every coordinator request carries 5,757 more characters (the `plan_game` tool
-from 863 to 6,501, its system rule from 379 to 465, the `build_models` description 33 more). The capped
+in the parent workspace): every coordinator request carries 6,369 more characters (the `plan_game` tool
+from 863 to 7,113, its system rule from 379 to 465, the `build_models` description 33 more). The capped
 shared prompt is unchanged at 36,184 of 37,500. Every model-writer request carries 143 more characters
 of system prompt, plus the look and the 50 characters that introduce it (B's look: 458); writer requests
 are not cached.
