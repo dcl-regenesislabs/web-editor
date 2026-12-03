@@ -122,17 +122,20 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
 }
 
 const figure = (value: number): string => String(Math.round(value * 100) / 100)
+// in floating point 3 × 0.7 is 2.0999999999999996 and 21 ÷ 0.7 is 30.000000000000004
+const SLACK = 1e-9
 
 /** Why one player cannot reach a round's top star by the numbers given in reach; undefined when they can, or none were given. */
 export function outOfReach(plan: unknown): string | undefined {
   if (!object(plan) || !object(plan.reach)) return undefined
   const { seconds, every, pays, top } = plan.reach
   if (typeof seconds !== 'number' || typeof every !== 'number' || typeof pays !== 'number' || typeof top !== 'number' || every <= 0) return undefined
-  const targets = Math.ceil(seconds / every)
+  const targets = Math.ceil(seconds / every - SLACK)
   const most = targets * pays
-  if (most >= top) return undefined
+  if (most >= top - SLACK * Math.max(1, top)) return undefined
   return `Not recorded: one player cannot reach A ROUND's top star. ${figure(seconds)} s with one every ${figure(every)} s brings at ` +
     `most ${targets}: ${targets} × ${figure(pays)} = ${figure(most)}, ${figure(top - most)} short of the top ${figure(top)}. Change the ` +
     'fewest numbers that reach it (a faster pace, a longer round, a higher pay or a lower top) in A ROUND and in reach, also in a ' +
-    'design the creator wrote, say which in your reply, and call plan_game again.'
+    'design the creator wrote, say which in your reply, and call plan_game again. pays is what one target pays (a whole wave, ' +
+    'not one foe); where the round pays what reach cannot hold (a bonus at the finish), leave reach out instead.'
 }

@@ -248,7 +248,8 @@ components; see the [service README](../packages/service/README.md).
   headings, every name and number kept, and only what it leaves out is decided. Each field takes 40 to
   1,000 characters.
   The optional `reach` gives a round's numbers for one player (`seconds`, `every`, `pays`, `top`): a top
-  that ceil(seconds ÷ every) × pays cannot reach is refused with the shortfall, and nothing is recorded.
+  that ceil(seconds ÷ every) × pays cannot reach is refused with the shortfall, and nothing is recorded;
+  the refusal says to leave `reach` out when the round pays what it cannot hold (a bonus at the finish).
   Scaling the stars with more players is in A ROUND's bar, not checked. The rule in the system prompt
   says this design is the brief the shared prompt asks for, written once as the tool's arguments.
   The service keeps the latest accepted design: every model writer's first message opens with its ONE

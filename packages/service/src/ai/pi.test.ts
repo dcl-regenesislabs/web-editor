@@ -566,11 +566,18 @@ it('takes the design the creator wrote for Mercado Rush under its nine headings,
   expect(turn.errors[0]).toContain('- place: ')
 })
 
-it('refuses a round whose one-player top star its pace and length cannot pay, with the shortfall', async () => {
+it.each([
   // 3 minutes of an order every 20 s, each paying at most 20 + 10
-  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach: { ...DESIGN.reach, top: 300 } }]]), fauxAssistantMessage('Planned.')])
-  expect(turn.errors).toHaveLength(1)
-  expect(turn.errors[0]).toContain('9 × 30 = 270, 30 short of the top 300')
+  { round: 'pace and length cannot pay its top star', reach: { seconds: 180, every: 20, pays: 30, top: 300 },
+    errors: [expect.stringContaining('9 × 30 = 270, 30 short of the top 300')] },
+  // 3 × 0.7 is 2.0999999999999996 in floating point
+  { round: 'targets pay its top star exactly, in fractions', reach: { seconds: 3, every: 1, pays: 0.7, top: 2.1 }, errors: [] },
+  // and 21 ÷ 0.7 is 30.000000000000004, which must not count a 31st target
+  { round: 'pace in tenths of a second falls one target short', reach: { seconds: 21, every: 0.7, pays: 1, top: 31 },
+    errors: [expect.stringContaining('30 × 1 = 30, 1 short of the top 31')] }
+])('refuses a round only when its one-player numbers fall short, with the shortfall: one whose $round', async ({ reach, errors }) => {
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach }]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toEqual(errors)
 })
 
 const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
