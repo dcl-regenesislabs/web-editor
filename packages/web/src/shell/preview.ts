@@ -171,6 +171,9 @@ export function createPreviews(options: {
   function open(id: string, files: Map<string, Uint8Array>, realmId = id): Preview {
     const realmUrl = previewRealmUrl(options.pageDir, realmId)
     const dirty = new Set<string>()
+    // files whose build failed: the editor reloads the scene only for files a build names, so the next build names them
+    // again. Only a flush or a change starts that build: retried on their own, a compile error would loop.
+    const unbuilt = new Set<string>()
     let timer: ReturnType<typeof setTimeout> | null = null
     let running: Promise<boolean> | null = null
     let initial = true
@@ -185,15 +188,16 @@ export function createPreviews(options: {
       return false
     }
 
-    async function cycle(changed: string[]): Promise<boolean> {
+    // `full` freezes the packages again, as the first build and the one a flush forces after a failure do, whatever `changed` names
+    async function cycle(changed: string[], full: boolean): Promise<boolean> {
       const started = performance.now()
       emit({ type: 'buildStarted', changed })
       log(changed.length === 0 ? 'Building the scene…' : `Rebuilding: ${summary(changed)}`)
       try {
         const { builder: bundler, sdkVersion } = await sdk()
-        const pin = changed.length === 0 ? sdkPinWarning(files, sdkVersion) : null
+        const pin = full ? sdkPinWarning(files, sdkVersion) : null
         if (pin !== null) log(pin)
-        const repack = changed.length === 0 || changed.includes('package.json') || changed.includes(LOCK_FILE)
+        const repack = full || changed.includes('package.json') || changed.includes(LOCK_FILE)
         const { snapshot, result } = await inTurn(async () => {
           // another project's build may have left its packages in the worker
           if (repack || mounted !== mountedHere) {
@@ -242,10 +246,13 @@ export function createPreviews(options: {
       if (running !== null) return running
       running = (async () => {
         while ((initial || dirty.size > 0) && !stopped) {
-          const paths = initial ? [] : [...dirty]
+          const full = initial
+          const paths = [...new Set([...unbuilt, ...dirty])]
           initial = false
           dirty.clear()
-          lastOk = await cycle(paths)
+          lastOk = await cycle(paths, full)
+          if (lastOk) unbuilt.clear()
+          else for (const path of paths) unbuilt.add(path)
         }
         return lastOk && !stopped
       })().finally(() => { running = null })
