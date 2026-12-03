@@ -1,0 +1,179 @@
+{
+  "version": 2,
+  "about": "What the code reviewer looks for in a generated game. It is sent to the reviewer only, never to the assistant that builds the game, and only each rule's id, title, ask and look and each leaveToMachines entry's what are sent. A rule is a class of fault that a reader of the code and the scene's data can find without running the game.",
+  "extend": [
+    "A retro adds a rule when a recorded build shipped a fault that a reader of the code could have found. Give it an id (lowercase words joined by _, at most 40 characters, never reused), a title that names the fault in plain words, the question to ask, where to look, what the reader needs besides the code (scene, prefab guide), and in 'from' the recording, the file and lines, and what it cost. Keep names, numbers and files of the recording out of title, ask and look: they go in 'from'.",
+    "A fault that every build repeats is fixed where it comes from (a runtime module, a prefab guide, the assistant's prompt) and that is noted in 'from'. It is not left to the reviewer.",
+    "A fault that needs a picture, a measurement or a running game goes in leaveToMachines, not in rules.",
+    "Move a rule to 'retired', with the reason, when turn records show it is never hit or its findings are mostly skipped."
+  ],
+  "rules": [
+    {
+      "id": "refusal_leaves_play_open",
+      "title": "a refused action leaves the game blocked",
+      "ask": "After the game refuses an action (wrong item, wrong moment, nobody asked for it), is the player told why, and can that player and the next one go on? Nothing may stay held, placed, locked or counted that stops the next try, and nothing the player made may be lost.",
+      "look": "Every early return in a handler that runs after the thing already moved (a station that took an item, a request that changed state). Compare with the success path: what does success clear or take away that the refusal leaves behind? A refused item left on a station that holds one item and has no combine makes the station refuse every later put, so nobody can deliver there until someone takes the item back: that is breaks, even where a guide says to keep a refused item, unless the code gives the item back to the player.",
+      "needs": ["scene", "prefab guide"],
+      "from": "all-plain, code at 512 s: src/scripts/KitchenGame.ts 188-200. A refused delivery stays on the Serving Window, a counter with no combines, so the window refuses every later delivery until a cook with empty hands takes the dish back. Only the toast for an unfinished item says 'take it back'; a dish nobody ordered, a closed kitchen and the next cook get no such word. Three rejection checks passed with the dish left there (579.6, 1025.1, 1225.8 s) and two later play scripts began by taking it back (1032.3, 1230.2 s). Still in the final code. The source is the Work Station guide, which says both 'Retain a rejected dish' and 'an occupied station refuses a second item' (work-station/ai.md 65, 33): fix the guide as well."
+    },
+    {
+      "id": "feedback_reaches_right_player",
+      "title": "one player's mistake is announced to everyone",
+      "ask": "Does feedback about one player's own action (a refusal, an error sound, a personal reward) reach that player only, and does news for everyone reach everyone?",
+      "look": "Every game.broadcast: who is it for? A message about one player's action needs the player as its third argument, or a check of the player in the client handler. Every client handler that shows a toast or plays a sound: does it ignore who the message is about?",
+      "needs": [],
+      "from": "all-plain, code at 512 s: KitchenGame.ts 191 broadcasts 'kitchen.reject' to every client with the player inside the data, and the handler at 248-253 never reads it, so every cook hears the error and sees the toast for one cook's refused dish. Still in the final code."
+    },
+    {
+      "id": "hint_fits_every_state",
+      "title": "a hint or card names the wrong step",
+      "ask": "For every recipe or objective, and every state of the player's hands and of the stations, does each hint, prompt, order card and tutorial line name a step the player can take now, at the right target?",
+      "look": "The function that picks the hint: walk it once per recipe, with empty hands and with each item held, with one open order and with several, with a station free and with it busy. Check that the text and the target agree, and that what a card lists is what the recipe needs.",
+      "needs": ["scene"],
+      "from": "all-plain, code at 512 s: src/kitchen/guide.ts 42 follows only the most urgent order; 49 says 'serve' for any finished dish, ordered or not; 54-56 sends half a salad to an island that already holds the same half; 62-63 and 66-67 say 'throw it in the trash' and 'serve it' to empty hands while pointing at a stove or an island; 72-73 says 'wait' for a cooking pot only with one order, so with two the cook is sent for the first ingredient of the dish that is already cooking. src/kitchen/hud.tsx 103 shows a soup's card as 'Tomato + Chopped Tomato'. designed-market, code at 1250 s: the first-order hint went back to 'grab a tomato and a lettuce' once the tomato was on the board. One of these (a salad announced when nobody ordered it) was fixed at 1170 s; the others are in the final code."
+    },
+    {
+      "id": "text_reads_in_each_language",
+      "title": "a text reads wrong in one of the languages",
+      "ask": "Does every text exist in each language asked for and read naturally there: articles, gender, plurals, accents and opening marks, for every value a placeholder can take?",
+      "look": "The word tables, key by key across the languages. Put every possible value into each placeholder and read the sentence: a text that is right for one item and wrong for another is a fault. Do not change regional vocabulary.",
+      "needs": [],
+      "from": "all-plain, code at 512 s: src/kitchen/shared.ts 79 'Take a {item} from its crate' gives 'Take a Onion'; 94 reads 'Coge un/a {item} de su caja'. Both were fixed at 1170 s with six edits, after the checks had passed, which cost about 50 s. Spanish without accents or opening marks at 87-99 ('Se quemo!', 'manten', 'boton', 'esta lista') is still in the final code. The fonts guide says the common accented Latin letters are drawn; the opening marks and the phone were not checked, so report accents as polish."
+    },
+    {
+      "id": "several_players",
+      "title": "one player can undo or block the others",
+      "ask": "With two or more players at once, can one player's action reset, end or take what the others are doing, and is that meant?",
+      "look": "Every request handler: may any player call it at any moment? Every per-player value kept in one shared variable. A rule that looks like a choice is a question, not an edit.",
+      "needs": [],
+      "from": "all-plain, code at 512 s: KitchenGame.ts 114-117 lets any player's Restart button start a new shift for everyone at any moment. Still in the final code. A design question."
+    },
+    {
+      "id": "numbers_add_up",
+      "title": "a number or a rule in the code can never take effect",
+      "ask": "Is every delay really waited, every limit or threshold able to trigger, and every constant used where it is meant?",
+      "look": "Each constant against the code that uses it; two conditions that set and then override the same timer; a threshold the counter it is compared with can never reach or always passes.",
+      "needs": ["scene"],
+      "from": "all-plain, code at 512 s: KitchenGame.ts 213-214 sets a 3 s pause before the next order when the queue empties, and 165 adds an order on the next half-second tick whenever the queue is empty, so the pause never happens. Still in the final code."
+    },
+    {
+      "id": "top_score_reachable",
+      "title": "the best result cannot be reached",
+      "ask": "Can the round's top score, top star or best rating be reached in the time a round gives, by one player and by the team sizes the game scales for? If it needs a team, does the game say so before the round?",
+      "look": "The thresholds for stars, ranks or a win against the points one action gives, the most actions a round can offer (orders, spawns, tokens), the time each action takes (walking, waiting, cooking) and the round's length; thresholds that grow with the number of players against what grows with them.",
+      "needs": ["scene"],
+      "from": "designed-market (all-b), code at 1250 s: MercadoRush.ts 162, 186, 229-237 and 58-61 with MercadoHud.tsx 12-20. A shift offers at most 9 orders of 30 coins, 270, against star goals of 319 for two cooks and more for three and four, so a team never earns its top stars; a lone cook lost every shift on chilies (an order every 20 s, cooked food burns 8 s after it is done). Found by the blind code reviewers, never by the build."
+    },
+    {
+      "id": "request_can_fail",
+      "title": "the player is told something worked before the server agreed",
+      "ask": "Does every request a client sends have a path for the server refusing it or not answering, and does a success sound, effect or text wait for the server's answer?",
+      "look": "Every game.request(...): is a rejected promise handled, and does the player learn that nothing happened? Every success feedback a client plays on its own guess (entering an area, pressing a button) for something the server decides and can refuse.",
+      "needs": [],
+      "from": "all-plain, code at 512 s: KitchenGame.ts 235-237 calls game.request and handles only an answer; the runtime rejects a request it refuses (too many, too large, an unknown name). Still in the final code. proof-rooftop, code at 334 s: CourseAudio.ts 45-49 plays the coin sound when the client enters a token area, before the server confirms the pickup; a refused pickup at 782 s still sounded like a coin while the HUD said 'Progress could not be confirmed'. The assistant accepted it at 803 s."
+    },
+    {
+      "id": "names_exist",
+      "title": "the code looks up a name that does not exist",
+      "ask": "Does every name the code looks up (an entity, a station, a state path, a message name) exist with that exact spelling?",
+      "look": "String constants passed to lookups, against the scene and against the other files. A name the plan adds later is 'waiting', not a fault. Paths of sounds and models are not in the scene: do not report them.",
+      "needs": ["scene"],
+      "from": "Checklist v0, rule 10. all-plain, code at 512 s: src/kitchen/guide.ts 8-11 names Chopping Board B, Stove B, Island Counter A and B, Onion and Lettuce, none of them in the scene at 491 s; they were placed at 638.6 s. This is why the 'waiting' answer exists."
+    },
+    {
+      "id": "own_input_has_touch_button",
+      "title": "an action of the game has no touch button",
+      "ask": "Does every action the game's own code listens for have a declared touch button, and does every prompt shown on a phone name the action, not a key?",
+      "look": "Input handlers in the game's own files, not in prefab scripts: a prefab declares its own buttons. Texts that name a key: is there a phone wording, chosen with isMobile()? Do not ask for a declaration when the only input comes through prefabs.",
+      "needs": ["prefab guide"],
+      "from": "Checklist v0, rule 7, narrowed. all-plain: the game's own code handled no input, the first phone check (817.5 s) raised no touch issue, and the assistant still added a declaration at 850.1 s that no check had asked for. Whether HUD pieces fit or overlap is left to the phone layout check."
+    },
+    {
+      "id": "objective_completable",
+      "title": "an objective cannot be completed",
+      "ask": "Can every recipe, level or goal be completed: is there a source for each part, and does each station or step take the part in the state the player will hold it, in every order the player may try?",
+      "look": "The recipe or goal table against the scene: each kind has a pickup or a station that makes it, and each station's accepts, turns and combines include what the recipe sends there. A recipe whose parts can be made in another order than the one the combines expect.",
+      "needs": ["scene", "prefab guide"],
+      "from": "Checklist v0, rule 1. No instance in the all-plain recording: at 512 s the menu held only Tomato Soup and its chain matched the stations. designed-market, code at 1250 s: a cook who cooked the taco's meat first could not plate it (every combine starts with 'Plate + Tortilla'), and sopa could not be made from raw crate items; found by the blind code reviewers."
+    },
+    {
+      "id": "restart_resets_everything",
+      "title": "starting again keeps something from the last round",
+      "ask": "Does starting again reset everything a round changes: score, clock, orders, lives, held things, what stations hold, and any schedule, set or flag that grows during a round, on the server and on each client?",
+      "look": "The round-start handler against every field the round writes, and every module-level variable a client keeps.",
+      "needs": ["prefab guide"],
+      "from": "Checklist v0, rule 2. No instance in the all-plain recording. designed-market, code at 1250 s: MercadoRush.ts 119-124 and 252-262 never cleared the set of introduced dishes, so after 'Play again' new dishes no longer came first; found by play at 1896 s and by both blind code reviewers."
+    },
+    {
+      "id": "clock_only_in_round",
+      "title": "the clock or the scoring runs outside a round",
+      "ask": "Do the clock, the objectives and the scoring run only while a round is being played, not behind a welcome, start or result window?",
+      "look": "Every timer and every tick: which phase does it check? What can a player still do, and score, after the round ended?",
+      "needs": ["prefab guide"],
+      "from": "Checklist v0, rule 3. No instance in the all-plain recording."
+    },
+    {
+      "id": "server_decides",
+      "title": "shared state is changed outside the server",
+      "ask": "Is everything players must agree on (score, clock, orders, who holds what, who won) changed on the server only, and read by every client from the shared state?",
+      "look": "Every write to game.state and every counter: is it inside the server branch? Every client-side variable a second player would need to see.",
+      "needs": [],
+      "from": "Checklist v0, rule 8. No instance in the all-plain recording."
+    },
+    {
+      "id": "time_by_clock",
+      "title": "time is counted in frames",
+      "ask": "Is time measured with the frame's delta or the shared clock, never by counting frames, and is anything every player must see at the same moment taken from the shared clock?",
+      "look": "Counters that go up once per update; a local clock used for something another player sees.",
+      "needs": [],
+      "from": "Checklist v0, rule 9. No instance in the all-plain recording."
+    },
+    {
+      "id": "hazard_clear_of_goals",
+      "title": "a hazard sweeps over a place the player must reach",
+      "ask": "Can a moving hazard reach a collectible, a checkpoint, the finish, a landing or the only way out of an area, so that the player is hit or pushed away while doing what the game asks?",
+      "look": "For each hazard: its pivot or its path from the scene's positions and its script's params, and its reach from the size of its area or arm (half the long side from the pivot, plus the path's distance). Measure from there to every collectible, checkpoint, finish, landing and the edge where a jump starts. Inside the reach is a fault unless the game means it; then ask.",
+      "needs": ["scene"],
+      "from": "proof-rooftop, scene at 334 s: Token 3 sat inside Sweeper D's reach, 1.5 m from an open roof edge, so a hit threw the player off and the pickup was refused (782 s); Pusher 1's sweep reached the edge where the jump to the next roof starts and pushed the player into the gap (746 s). Both were readable from the scene's numbers and cost four play tests each. The final Token 3 still sat inside the reach."
+    },
+    {
+      "id": "push_stays_in_play",
+      "title": "a push can throw the player off the course or out of the scene",
+      "ask": "Can a knock-back, launch or push carry the player off a raised edge with no railing, into a gap, or out of the scene, where nothing brings them back?",
+      "look": "Each applyImpulseToPlayer or other push: which way it points (away from what), how strong it is, and where it can happen; against the distance to the nearest open edge and to the scene's limits, from the scene's positions and sizes. A player outside the scene is outside every area and every check: a fall or health check ignores a player who is not in the scene.",
+      "needs": ["scene", "prefab guide"],
+      "from": "proof-rooftop, code at 334 s: HazardHit.ts 50-57 pushed away from the hazard's pivot with strength 14 and 0.55 up; a hit 2.3 m from the pivot threw the player off a roof whose edge is 2 m from the scene's limit, out of the scene, where health and the fall check no longer applied (530 s). Fixed at 574-583 s with railings and a push of 6."
+    },
+    {
+      "id": "server_area_where_client_is",
+      "title": "the server checks a hit or a pickup where the player no longer is",
+      "ask": "When the server decides something in an area (game.onEnterArea), is the area where the server's own copy has it, and is the player still inside when the server checks?",
+      "look": "An area that moves or turns, itself or through its parent in the scene: its motion must come from game.now() in code both sides run, not from a client-only tween, an accumulator or an update that returns on the server. A client reaction that moves the player at once on entering (a knock-back, a teleport) can carry them out before the server re-checks their position; the claim is then refused and the damage or the pickup never lands.",
+      "needs": ["scene", "prefab guide"],
+      "from": "proof-rooftop, code at 334 s: the sweeper hazards were Trigger Areas parented to spinning sweepers, and the server refused every claim as outside (432, 530, 637 s), so hits cost no health; the kit then checked an area with its own rotation (runtime-modules/game.ts 505-524) and has since been fixed to use its world transform (fe2f235, 78a02cc). The knock-back in HazardHit.ts also races the server's check: at 772 s a hit near Token 3 pushed the player out before the pickup was confirmed."
+    }
+  ],
+  "leaveToMachines": [
+    {
+      "what": "Compile errors and errors while the scene runs: the build result.",
+      "from": "Design synthesis: the build reports them."
+    },
+    {
+      "what": "Triangles, materials, textures and files against the scene's limits: the scene check.",
+      "from": "all-plain: the scene check at 736.3 s counted 56 materials of 46."
+    },
+    {
+      "what": "Whether HUD pieces fit, overlap or sit under a window on a phone, the touch buttons shown and the phone camera: the phone layout check.",
+      "from": "all-plain: the phone layout check found two buttons under the result window (817.5 s) and the top bar over the order cards (865.3 s); the second is a fault of the HUD module, which the game's code obeys. proof-rooftop: it found six touch buttons the scene never reads (991 s)."
+    },
+    {
+      "what": "Whether something is visible, readable or well placed on screen, and what the camera shows: a picture.",
+      "from": "all-plain: the guide arrow sat 2.88 m above a crate (src/scripts/GuideArrow.ts 20 and 42 at 512 s) and was found from a picture. proof-rooftop: the water tower stood in front of the spawn camera (441 s)."
+    },
+    {
+      "what": "Anything that needs input, timing, animation or sound to judge.",
+      "from": "Design synthesis."
+    }
+  ],
+  "retired": []
+}

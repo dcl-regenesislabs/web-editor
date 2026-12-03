@@ -79,7 +79,7 @@ Rules for modules in this folder:
 | `pure/cameraRig` | the Camera Rig's fixed-camera framing: heading and pitch to a pose, and the distance that fits a box on a canvas of a given aspect (phone 1600x720 included) |
 | `authoring` | `ColorHex`, `EntityName(s)` and `ZoneName(s)` parameter types that get pickers in the inspector |
 | `seat` | the seats' shared behaviour (Creator Hub's Seat.ts): synced Free/Taken per sit spot, the taken message, `sit()` / `markAsFree()`, standing up by walking away; the only module a seat imports |
-| `carry` | what players carry: one server-decided holder per item, right-hand display, drop/throw, stations that hold and turn items, and the script API (`heldBy`, `giveItem`, `onStation`…); Pickup Item and Work Station register into it |
+| `carry` | what players carry: one server-decided holder per item, right-hand display, drop/throw, stations that hold and turn items, and the script API (`heldBy`, `giveItem`, `onStation`, `setWords`…); Pickup Item and Work Station register into it |
 | `pure/carryRules` | the carry rules both sides run: pick, drop, throw, put, take, hold-to-work, timed turns, combines, used-up items coming home |
 | `pure/carryPrediction` | this player's carry actions shown before the server answers, replayed over server state and rolled back on refusal or expiry |
 | `interactPrompt`, `interactHint` | one floating "[E] Verb" label over the nearest usable thing (the bare verb on phones), E/F press and hold dispatch, and the bottom-slot hint and notice; `interactHint` is `.tsx` |
@@ -112,7 +112,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclSpawnPoints_v1` | `spawnPoints.ts` — the spawn-point registry |
 | `__dclProtectedSync_v1` | `protectedSync.ts` — the protected-registration ledger |
 | `__dclServerLife_v1` | `serverLife.ts` — the one heartbeat driver and its pending-participant set |
-| `__dclCarry_v1` | `carry.ts` — registered items and stations, rules, server state and client visuals |
+| `__dclCarry_v1` | `carry.ts` — registered items and stations, rules, server state, client visuals and the game's words |
 | `__dclInteract_v1` | `interactPrompt.ts` — candidate providers, the label entity and the held button |
 | `__dclServerState_v1` | `serverState.ts` — store-key claims |
 | `__dclPlayerStoreKeys_v1` | `playerStore.ts` — store-key claims |

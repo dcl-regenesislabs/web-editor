@@ -8,6 +8,7 @@ import { mobileCheck, type ProjectSources } from './mobile-check'
 import { playtestPlatform } from './playtest'
 import { measuredNodes, unmeasurable, type Components, type SceneSdk } from './ui-measure'
 import { captureView } from './view'
+import { viewRequest } from './view-request'
 
 /** What the desktop editor knows about the scene's installed SDK; the web build uses the editor's own. */
 export type SceneSdkProbe = () => Promise<SceneSdk | null>
@@ -23,7 +24,7 @@ function measure(snapshot: Record<string, Components>, sdk: SceneSdk | null): Re
     canvas: root.UiCanvasInformation,
     measured: true,
     nodes,
-    ...(nodes.length === 0 ? { note: 'no measured node is on screen now: open the panel or dialog (playtest click or input) and measure again' } : {}),
+    ...(nodes.length === 0 ? { note: 'no measured node is on screen now: mobile_check opens every modal itself and measures it open' } : {}),
     ...(unnamed > 0 ? { unmeasured: `${unnamed} UI nodes have no elementId and were not measured` } : {}),
     // text and press targets are what the layout rules check: name them so a short node list is not read as a pass
     ...(skipped.length > 0 ? { notChecked: skipped } : {})
@@ -47,6 +48,7 @@ export async function uiLayout(request: Record<string, unknown>, signal: AbortSi
     layout = measure(await cmd.crdtSnapshot(), scene)
   }
   signal.throwIfAborted()
-  const view = await captureView({ entity: null, from: null, lookAt: null }, signal)
+  // the editor's own view: with no target an embedded phone preview is pictured, which is not what was measured
+  const view = await captureView(viewRequest({ target: 'editor' }), signal)
   return { platform: playtestPlatform(), ...layout, view }
 }

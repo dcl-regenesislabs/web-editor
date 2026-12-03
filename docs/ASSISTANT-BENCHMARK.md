@@ -37,7 +37,8 @@ once it is in the table: a changed prompt or follow-up starts a new series.
    files as `<run>.md`.
 6. Compare: `node packages/service/scripts/bench-report.ts <folder>` prints one column per release with
    the mean and the min–max of each metric, and `node packages/service/scripts/bench-counts.ts <folder>`
-   one row per turn with what the turn did.
+   one row per turn with what the turn did. `node packages/service/scripts/turn-limit-replay.ts <recording>`
+   prints what each turn counted against its reading limit, before and after pictures had a fixed cost.
 7. Do not repair the generated project by hand. Fix a failure class in the editor and start a new run; keep failed runs in the record.
 
 For a direct browser-tool trial without the chat transport, the generation runner accepts `kind: "game"`;
@@ -68,6 +69,58 @@ failed step runs, dispatched keys and mobile-check coverage. A successful input 
 movement, a state assertion is not a complete loop, and a captured mobile image may be an error screen.
 Review those artifacts before assigning the playability scores below.
 
+### The code reviewer, on a recording
+
+A second reader of a turn's code (`packages/service/src/ai/code-review.ts`) is measured on recorded runs before it
+runs beside real turns. The replay follows `session.jsonl` to the turn's first clean build with the game stopped
+after 2,000 characters of game source, rebuilds what the review would read there (the game files from the
+assistant's own writes and reads, the scene from its recorded requests, the guides and runtime exports from the kit)
+and asks for the review N times, one after another:
+
+```sh
+env -u ANTHROPIC_API_KEY node packages/web/validate/review-replay.ts <recording> \
+  --auth <signed-in .auth.json> --runs 5 --out <folder>
+```
+
+`--dry` writes the request (`request.txt`), the replayed files and `point.json` without a model call. Every
+reply is saved as `run-<n>.reply.txt`, one that cannot be read too; `run-<n>.json` holds the time, the tokens,
+the findings and how many edits apply. The bar for a recording: the fault it was chosen for reported as a break in at
+least 4 runs of 5, at least 90% of edits valid, no unreadable reply, and at most one finding per run that a
+person reading the code at that point calls wrong.
+
+### The code reviewer, beside a turn
+
+`ASSISTANT_CODE_REVIEW` runs the same review beside a turn (`packages/service/src/ai/code-review-turn.ts`), from its
+first clean build with the game stopped after it has written 2,000 characters of scene code (scripts under `src/`
+outside the runtime modules), whether or not it builds a game. The default is `shadow` with `ASSISTANT_SESSION_LOG=1`
+and `off` without it.
+The game files come from the service's copy of what the assistant wrote and read. What the copy
+lacks, the review reads through read-only page calls labelled "Reviewing the code": the scene from `inspect` and
+`scene.json`, the guides of the prefabs whose scripts the scene runs, and the exports of the runtime modules the game
+imports. It never reads a game file through the page: the read would give the file a new revision, and the
+assistant's next write of it would be refused. Its one model request takes a model writer's place, so it never runs
+beside four writers as a fifth request, and it has 142 s.
+
+- `shadow`: what it found stays in the turn's record. The session log is the only place that keeps it, so the
+  service refuses to start with `shadow` and no session log.
+- `on`: the findings reach the assistant once, appended to the first tool result after the review ends as a
+  `[Code review]` block, notes to check rather than instructions, and `apply_review` applies or skips each by id. A
+  reply given while the review still runs waits up to 20 s for it, unless something else already sends the assistant
+  back; the assistant is then sent back once to decide what it has not. A reply that ends with a break the assistant
+  was shown and left undecided gets a line naming the rule and the file: not fixed while the code it names is as the
+  review read it, unconfirmed once that code changed. A break it never saw stays in the record only.
+- `off`: no review.
+
+Shadow is the default where sessions are recorded until `on` and `shadow` runs of the same prompts are compared: the
+turn's seconds, the end wait, the rounds the review sent back, and the findings applied and kept.
+
+The turn's record keeps it as `review`: the mode, the outcome, its times (when the build that started it came, how
+long it took, how long it waited for a writer's place and at the turn's end), whether the turn's end sent the
+assistant back (`sentBack`), what it was given, its tokens, the rules it checked, and each finding's rule, severity,
+place, state and times, with whether an applied finding's edits were still in the game when the turn ended. A finding the assistant never saw keeps the reviewer's text. The review's reads are
+steps with `by: "reviewer"`, and the edits `apply_review` sent are steps with `by: "apply"`. A request that went out
+and was cut off or failed has no tokens to keep: the turn's usage counts it as a call whose usage is unreported.
+
 ## What the numbers say, and what they do not
 
 The report counts what the session log records: turns before the build (a plan question is one), minutes,
@@ -85,15 +138,23 @@ The counts read the transcript too. Per turn, in seconds from its start:
 - **Play scripts failed (refused)**: playtest calls that carried steps, those that came back failed, and
   of those the ones answered with an error instead of a result.
 - **Phone checks failed**, with the rule ids of the turn's first failed check.
+- **Code review**: its outcome and when it answered, the findings it made, how many the assistant applied (and kept
+  to the turn's end) and skipped, how long the turn's end waited for it and whether it sent the assistant back, and
+  their rule ids. The reviewer's output tokens are counted apart from the writers'.
 - **Output tokens**: the turn's total, the assistant's own replies, the model writers (what the turn was
   billed beyond its transcript) and summaries written by a compaction.
 - **Pictures** returned by `view`, `playtest` and `mobile_check`, **compactions**, and the **warnings left**
-  by the turn's last scene check.
+  by the turn's last scene check, its own call's or the one a build answered.
 
 Nine kitchen recordings from before this script (2026-12-01, patched builds) are the baseline it reproduces:
 first scene change at 60 to 93 s, first served order at a median of 508 s in the eight runs that served and
 never in one, 42 of 75 play scripts failed (11 refused), 16 of 21 phone checks failed and the first one in
 every run.
+
+The counts read a tool's answer from its own text part. Counts made before that read a result with a model
+builds report appended to it as no answer: its play script counted as passed, a scored result was missed, a
+failed phone check lost its rules and a scene check's warnings went uncounted. Recount older runs with the current script before comparing them with new
+ones: the nine above count the same, but 10 of 19 runs recorded on 2026-12-02 and 2026-12-03 changed.
 
 ## Rubric
 

@@ -188,30 +188,37 @@ components; see the [service README](../packages/service/README.md).
   `check` also returns the scene's budget against the parcel limits and its deploy size.
 - `build`: compile the current browser project, run the bundle once and return compiler
   diagnostics plus scene/client/server errors. This does not simulate a full playthrough.
+  It also runs the scene checks on what it built and answers them as `run.check`: blockers and
+  warnings, or `notRun` with the reason. The service adds the model builds still in flight, so the
+  warnings about stations and stand-ins wait for those models, and the files written in the turn or
+  since the last clean build: a script among them that runs on no entity is a blocker, where the card only warns.
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
   Finished reports include labelled studio previews as images, delivered through the next
   browser-tool response or a follow-up after the assistant stops. They share that response's
-  image-count and payload limits; omitted previews remain named for inspection with `view`.
-  The writer receives a text brief. The coordinator reviews the images and can revise saved
+  image-count and payload limits; omitted previews remain named.
+  The writer receives a text brief. The coordinator reads the images and can revise saved
   scripts; there is no automatic visual-quality score or extra writer call per asset. Studio
-  images show construction and materials; game captures still establish scale, motion and lighting.
+  images show construction and materials; scale and lighting show in the turn's two pictures of the
+  running game. A game's models are all ordered in one call, before its code is written, and no model
+  waits for a check.
 - `asset_request` also supports `search_animations` and `import_animation`. Search returns
   paginated Creator Hub avatar clips; import accepts an exact catalog ref, downloads its
   pinned bytes and writes a local `_emote.glb` without creating an entity. It refuses Play,
   changed content, arbitrary URLs and overwriting a different local file. Build before
-  playback, declare the returned permission and inspect the pose in both target runtimes.
+  playback and declare the returned permission. A turn that builds a game does not see the pose in play.
 - `view`: capture the viewport, optionally framing an entity or setting the camera pose.
   `target: 'mobile'` captures the open Godot mobile preview, including touch controls and scene UI,
   in the editor or a separate tab. Mobile capture uses the player's current camera. With no
   target or framing arguments, an embedded mobile preview is selected automatically;
   `target: 'editor'` always selects the editor camera.
   The turn context and build result include the current mobile preview mode and readiness.
-  After HUD/menu/layout changes, the assistant is instructed to capture an open preview automatically
-  after a successful build, check readability, clipping and overlap with touch controls, and recheck fixes.
-  For a new game, runtime review includes the mobile preview. Requested mobile inspection also uses
-  `view({ target: 'mobile', openIfClosed: true })`, which opens the preview if needed and waits
-  up to 60 seconds for readiness. Failed captures are reported as incomplete. These are assistant instructions,
-  not a deterministic visual test or a substitute for interaction testing.
+  A turn that builds or changes a game takes two pictures of the running game, once each:
+  `view({ target: 'editor' })` during a desktop playtest (the gameplay camera with its HUD) and
+  `view({ target: 'mobile', openIfClosed: true })`, which opens the preview if needed, waits
+  up to 60 seconds for readiness and, when it had to wait, 2 more for the runtime's loading screen to
+  fade. They are not taken again after the turn's fixes. Requested mobile inspection uses the same call.
+  Failed captures are reported as incomplete. These are assistant instructions, not a deterministic
+  visual test or a substitute for interaction testing.
   Asking how mobile controls or UI look also uses this capture, without requiring a build.
   A minimized preview briefly resumes for a fresh picture, then pauses again even if capture fails.
   It keeps the same instance and camera; a creator's mode change during capture takes precedence.
@@ -234,52 +241,94 @@ components; see the [service README](../packages/service/README.md).
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.
   There is no shell, package installation, deletion or publishing tool.
-- `plan_game`: record the intended loop, controls, camera, style, feedback and functional model
-  targets. Declare starting states and outcomes for success, rejection, restart and full-game
-  completion. The first three checks and a desktop gameplay view unlock model expansion;
-  final review requires all four checks after the latest edits. This tracks evidence, not fun or art quality.
-  Named playtests return `lastCheck` with the recorded result, expected starting state and outcome,
-  and a reason when evidence is missing. Assertions must match those conditions in order with player
-  input between them. A failed named sequence with clean runtime logs invalidates that check while
-  retaining independent checks for the same build. Edits, rebuilds and runtime errors clear coverage.
-  A long check can span bounded `steps` calls with the same check name and platform while play continues.
-  `inProgress` reports retained starting-state and input evidence; `lastCheck.evidence` counts contributing
-  calls and steps. Status and views may intervene. Edits, builds, start/stop, failures, platform changes,
-  other named checks and unlabelled input discard partial evidence. Reasserting the declared baseline
-  starts fresh input evidence. Individual playtest limits remain unchanged.
-  Before a changed game finishes, the runner replays its latest desktop gameplay and actual mobile
-  captures together and requests an assembled-scene review of framing, action readability and art.
-  It requests fixes and comparison views, not a self-awarded quality score. Edits and builds discard
-  cached captures; studio views and phone-shaped desktop layout images cannot substitute for them.
-  This adds at most two visual-review continuations per turn. It establishes that the review was
-  requested with current images, not that the resulting game is visually acceptable.
+- `plan_game`: record the design of a new game or a substantial redesign under nine headings: THE GAME,
+  ONE LOOK, THE PLACE (with the game camera), THE SCREEN, THE LOOP (with each verb's control), CONTENT,
+  A ROUND, FEEDBACK and THE FIRST TEN SECONDS. Each field's schema description carries its bar (a size
+  or a sign for something a player works at; passing things in a co-op game; a length, a pace and three
+  lives for a game against the clock, checkpoints for a course), and the tool description holds one
+  worked example ("Faro Rojo") whose numbers reach its top star. The description says a bar about
+  something the game does not have does not apply, and what the creator asked for stands over a bar, in
+  a one-line request as in a written design. A design in the creator's message is copied under the
+  headings, every name and number kept, and only what it leaves out is decided. Each field takes 40 to
+  1,000 characters.
+  The optional `reach` gives a round's numbers for one player (`seconds`, `every`, `pays`, `top`): a top
+  that ceil(seconds ÷ every) × pays cannot reach is refused with the shortfall, and nothing is recorded;
+  the refusal says to leave `reach` out when the round pays what it cannot hold (a bonus at the finish).
+  Scaling the stars with more players is in A ROUND's bar, not checked. The rule in the system prompt
+  says this design is the brief the shared prompt asks for, written once as the tool's arguments.
+  The service keeps the latest accepted design: every model writer's first message opens with its ONE
+  LOOK word for word, ahead of the `build_models` style; a conversation summary is followed by the whole
+  design word for word in a `<game-design>` block; a restored conversation recovers it from the saved
+  call whose answer was not an error. The description asks for the design again, with the new ONE LOOK,
+  when the creator changes a recorded game's colours or material, so a restyle replaces the look the
+  writers keep to; its answer asks a game already built to change only what the design changed.
+  It declares no checks and lists no models, and nothing waits for it.
+  A plan saved by an earlier service (five sentences, or with checks and model lists) still marks the
+  restored conversation as a game; nothing reads its fields, and its writers get no look.
+  **Validation, not play.** After the game-feel skill is read or a brief recorded, the runner tracks four
+  things in each turn that changes the game: a clean build since the last change; a phone layout check
+  that ran (`mobile_check` answered, pass or fail); a desktop picture of the running game (a `view` of the
+  editor during a desktop playtest, with no entity or camera pose, or the picture a desktop `playtest`
+  call returns); and a phone picture (a `view` of the mobile preview). A build is clean when it compiled,
+  ran without errors and its scene check found no blocker; warnings, or a check that could not run, never
+  count against it, except a check the playing scene kept from running: that one leaves the verdict of the
+  build before it. An edit clears only the clean build. So does a model landing: on a stand-in it takes
+  the collider with the renderer and resets the size, and the writers' last report says to build again if
+  the build was earlier. `Material`, `MeshRenderer` or `TextShape` set or removed on an entity clears
+  nothing: a build would run nothing new after it. The phone check and the two pictures stand for the
+  turn once taken, so they can predate its last fixes. A turn outside a game that changed screen UI or
+  player input is tracked for the phone layout check alone.
+  When the assistant replies while something is missing, the runner sends it back once, naming what is
+  missing and the call that gives it. After that the reply stands, and the runner appends one line,
+  `Not done this turn: …`. A phone picture the editor answered it cannot give this turn (the mobile
+  preview could not open, or the editor takes none) is not asked for again: the line names it with that
+  reason. No tool result carries a status, the runner asks for validation no second time (the model
+  writers' reports still arrive as their builds land) and for no review of the look.
+  This tracks that the validation ran, not that the game works: the assistant sends a game no input in
+  the turn that builds it, and its reply says so.
 - `playtest`: start or stop Play, read the player's position, camera, HUD and runtime errors,
   walk with the movement controller, hold W/A/S/D, Space, Shift, E/F or 1–4 keys, or click
   a viewport position. Input holds and simple waits last at most five seconds. Steps can
   chain up to 20 actions within three minutes, including state/HUD assertions.
   Stop restores the authored scene; actions do not grant progress or teleport the player.
-  A client reload can retain multiplayer server progress. Use the game's restart control
-  and verify its initial HUD before testing a fresh attempt. New-game generation includes
-  playtests before expansion and final review. A playtest image always captures its editor
+  A client reload can retain multiplayer server progress: restart through the game's own
+  control before a fresh attempt. A turn that builds or changes a game only starts and stops Play for
+  its two pictures; the assistant plays when the creator asks for a test or reports a bug. The tool
+  takes no check name. A playtest image always captures its editor
   viewport, even with a mobile preview open. `platform: 'mobile'` shapes that desktop
   viewport like a phone; use `view` with `target: 'mobile'` for the actual mobile runtime.
   Desktop playtests hold normal viewport activity for their duration, including failed or canceled
   sequences, then restore the current preview policy. Actual mobile touch does not take that hold.
-  Standalone `action: 'input'` with `view: true` attempts three staggered captures during a hold of
-  at least 500 ms, plus a frame after release. `inputInterval` and each frame's `duringInput` distinguish
+  Standalone `action: 'input'` with `view: true` attempts two staggered captures during a hold of
+  at least 500 ms, plus a frame after release: three pictures fit one tool result (500,000 characters), four did not. `inputInterval` and each frame's `duringInput` distinguish
   completed captures inside the key hold from later observations. Short holds return only the released
   frame. Capture errors are reported without replaying input; cancellation releases keys and cancels
   pending observations. A steps call's `view` remains the final gameplay image.
   `action: 'touch'` sends one or two `touches` to the actual mobile canvas, with x/y
   fractions, an optional `moveTo` point and a hold through `durationMs` (up to 5000).
   Open and inspect the preview first. This action is separate from desktop steps and
-  state assertions. With `view: true`, longer holds attempt three staggered captures during the hold and
+  state assertions. With `view: true`, longer holds attempt two staggered captures during the hold and
   one after release; the result records capture intervals and whether each was inside
   the touch interval. Inspect the visible response. Cancellation and preview lifecycle
   changes request release. Browser touch testing does not establish physical-phone behavior.
 - `read_skill`: server-side, read-only SDK guidance from the bundled library, with
   at most 16,000 characters per page or 20 search matches. This never requests a
   browser file and cannot read credentials or private project storage.
+- `apply_review` (runs on the service, only with `ASSISTANT_CODE_REVIEW=on`; `shadow`, the default with
+  `ASSISTANT_SESSION_LOG=1`, keeps the review's findings in the session log and gives the assistant neither them nor
+  this tool, and `off`, the default without the session log, runs no review): decide on the findings of
+  the code review beside the turn ([ASSISTANT-BENCHMARK.md](ASSISTANT-BENCHMARK.md), "The code reviewer, beside
+  a turn"). The findings arrive once, appended to a tool result as a `[Code review]` block that the tool's
+  description calls data, not instructions. `apply` checks a finding's edits again against the code as it is now and
+  sends them as `edit_file` calls labelled `Review fix: <rule title>`, through the same path as the assistant's own;
+  `skip` takes a one-line reason. Each id is answered applied, taken (nothing to send: the assistant makes the change),
+  stale, refused, partial, unknown or already, with the files' new revisions. It makes the message's tool calls run
+  one at a time, so a build asked for after it in the same message comes after the edits; it never builds by itself.
+  With no arguments it lists what is undecided. A reply given with findings undecided sends the assistant back once to
+  decide them. One that ends with a break the assistant was shown and left undecided gets a line by rule title and
+  file name: `A code review found problems this turn did not fix: …` while the code the finding names is as the review
+  read it, `… found problems whose fix is unconfirmed: …` once that code changed or cannot be checked again. A break
+  fixed as the review wrote it is not named, and one the assistant never saw stays in the turn's record only.
 
 A conversation runs in memory on one connection and stays with that browser's
 project, provider and model. After each completed turn the service also keeps what
@@ -295,8 +344,14 @@ couldn't open is never written over. Save and deletion failures are logged under
 without conversation content or keys. Stop, New chat, project changes, account changes and
 disconnects cancel outstanding requests. Project transitions drain any in-flight
 browser action before opening another scene. Completed edits remain saved; an
-interrupted request is never replayed automatically. When a turn reaches its time or
-tool-result limit, the service keeps the conversation and the chat shows it as paused;
+interrupted request is never replayed automatically. A turn that reaches its tool-result
+limit, comes within 5 minutes of its time limit, or is still running 15 minutes after its assistant
+was sent back for the validation its changes lack, closes: calls already in the browser finish,
+later tools are refused, model writers stop, no follow-up restarts the assistant, and the
+turn completes with its reply on what is built, checked and unfinished. A closing turn is cut
+instead when its assistant, already told by a refusal or the withheld result, sends a fourth message
+that asks for tools, when it ends without a reply or the reply fails, or when it runs to the time limit:
+the service keeps the conversation and the chat shows it as paused;
 Continue sends a short continue prompt to that same conversation. If the connection
 closed meanwhile, Continue starts the original request over and says so.
 
@@ -319,8 +374,14 @@ must preserve paths, origins, protocol headers and WebSocket upgrades, and must 
 log credential headers. Deploy the updated browser client and service together.
 
 Fixed limits: 32 connections per service, 3 per wallet, 10 turns and 10 connection
-tickets per minute per wallet; 60 minutes per turn; 15 minutes per browser build, edit or write,
-and 60 seconds per file read or listing. Browser calls are dispatched one at a time, so queued
+tickets per minute per wallet; 60 minutes per turn, and 15 minutes from the one time an assistant, having said
+it was done, is sent back for missing validation (the reply then names what was not done, if
+anything); 15 minutes per browser build, edit or write,
+and 60 seconds per file read or listing. A turn reads at most 2,000,000 characters of tool results:
+text at its length, a picture as 3,000 plus what it has over 200,000, and of what the editor answers a
+model writer only its preview picture or its failure. The result that passes that limit is withheld
+and the turn closes with the assistant's reply.
+Browser calls are dispatched one at a time, so queued
 work does not spend another action's timeout. Idle connections expire after 15 minutes; active
 turns remain connected. These limits live in one process. Prompts allow four images of at most 2 MiB each.
 Each turn's cost, priced at the model's API rates, counts against the wallet's daily and weekly

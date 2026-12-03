@@ -43,6 +43,11 @@ Params (set them in the placePrefab request):
   plays). Set it when the item sits on a counter or lies on the ground and the
   game is not about speed; leave "none" for anything picked up often or in a race.
 
+A game that switches language while it runs keeps these params in its first
+language and calls `setWords` from `./runtime/carry` once, with a lookup of the
+current language's words: verbs, kinds and the kit lines that module's header
+lists.
+
 The look is the entity's own model: give the Pickup Item entity the GltfContainer
 (or keep the box and set its Material). Child models are copied too. Its Name is
 the item id. Every round start empties all hands and sends items home.

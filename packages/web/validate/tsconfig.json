@@ -4,6 +4,14 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "allowImportingTsExtensions": true
   },
-  "include": ["model-agent-turn.ts", "devtools-cli-probe.ts", "model-refinement.test.ts"],
+  "include": [
+    "model-agent-turn.ts",
+    "devtools-cli-probe.ts",
+    "model-refinement.test.ts",
+    "code-review-copy.test.ts",
+    "code-review-turn.test.ts",
+    "code-review-live.test.ts",
+    "review-replay.ts"
+  ],
   "exclude": []
 }

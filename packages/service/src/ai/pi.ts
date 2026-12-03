@@ -10,14 +10,16 @@ import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import { EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import type { AccountPool } from './accounts.ts'
-import { ProviderLimited } from './types.ts'
-import type { AgentFactory } from './types.ts'
+import { ProviderLimited, ToolRefused } from './types.ts'
+import type { AgentFactory, TurnClose } from './types.ts'
+import { CODE_REVIEW_PROMPT, readChecklist, runReview, type Checklist } from './code-review.ts'
+import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from './code-review-turn.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
-import { gameReview, gameReviewPrompt } from './game-review.ts'
-import { GAME_CHECKS, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, modelTargets, restoredGamePlan } from './game-plan.ts'
+import { gameReview, validationPrompt } from './game-review.ts'
+import { designOf, GAME_PLAN_DESCRIPTION, GAME_PLAN_RECORDED, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -49,8 +51,8 @@ type CompactionPreparation = SessionBeforeCompactEvent['preparation']
 const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator through editor tools. Keep: the creator\'s requests, ' +
   'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
   'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
-  'word for word; and every build, playtest, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game brief, core model targets and declared checks; ' +
-  'distinguish intentions from observed results and keep the latest checkpoint status.'
+  'word for word; and every build, scene check, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game design, ' +
+  'and which of this turn\'s validation is already done (the clean build with its scene check, mobile_check, the desktop picture, the phone picture) with what each showed, so none is repeated.'
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
@@ -105,6 +107,12 @@ function withArtDirection(compaction: CompactionResult, style: string | undefine
   return { ...compaction, summary: `${compaction.summary}\n\n<art-direction>\nThe style last given to build_models, word for word:\n${style}\n</art-direction>` }
 }
 
+// the code still to write needs the design's names and numbers as they were decided, not as a summary words them
+function withDesign(compaction: CompactionResult, design: string | undefined): CompactionResult {
+  if (design === undefined) return compaction
+  return { ...compaction, summary: `${compaction.summary}\n\n<game-design>\nThe design recorded with plan_game, word for word:\n${design}\n</game-design>` }
+}
+
 function isCompactEvent(event: unknown): event is SessionBeforeCompactEvent {
   return object(event) && event.type === 'session_before_compact' && object(event.preparation) && Array.isArray(event.branchEntries) &&
     event.signal instanceof AbortSignal
@@ -121,7 +129,7 @@ function editorCompaction(summarize: (preparation: CompactionPreparation, signal
       if (!isCompactEvent(event)) return undefined
       try {
         const compaction = await summarize(editorCompactionInput(event), event.signal)
-        return { compaction: withArtDirection(compaction, artDirection(event.branchEntries)) }
+        return { compaction: withDesign(withArtDirection(compaction, artDirection(event.branchEntries)), recordedDesign(event.branchEntries)?.text) }
       } catch (error) {
         if (event.signal.aborted) return undefined
         logger?.info(`assistant compaction: editor summary failed, pi summarizes instead: ${error instanceof Error ? error.message : String(error)}`)
@@ -183,37 +191,12 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
   }
 }
 
-// A turn that changed screen UI or player input is not finished until mobile_check ran after the last such
-// change: the prompt asks for it, and this asks once more when the model ended the turn without it.
-const MOBILE_GATE_PROMPT = 'You changed screen UI or player input in this turn and did not run mobile_check after the last change. ' +
-  'Run mobile_check now, fix what it reports and run it again; if an issue cannot be fixed, say which and why in your reply.'
-
-function touchesUi(args: Record<string, unknown>): boolean {
-  const path = typeof args.path === 'string' ? args.path : ''
-  if (!path.startsWith('src/') || /(^|\/)runtime\//.test(path)) return false
-  const text = [args.content, args.new].filter((value): value is string => typeof value === 'string').join('\n')
-  return path.endsWith('.tsx') || /addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/.test(text)
-}
-
-export function mobileGate() {
-  let changed = false
-  return {
-    saw(tool: string, args: Record<string, unknown>, text: string): void {
-      if ((tool === 'write_file' || tool === 'edit_file') && touchesUi(args)) changed = true
-      if (tool === 'mobile_check') {
-        let result: unknown
-        try { result = JSON.parse(text) } catch { return }
-        if (object(result) && result.passed === true) changed = false
-      }
-    },
-    pending: (): boolean => changed,
-    reset(): void { changed = false }
-  }
-}
-
 const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_check', 'ui_layout'])
 // reports the assistant may answer with more builds, before the turn ends anyway
 const MAX_BUILD_ROUNDS = 4
+
+/** The code review beside a turn that writes enough scene code; the deadline and the end wait are for tests. */
+export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number; endWaitMs?: number }
 
 // one model for every turn, and no choice to make in the composer (contract/assistant.ts)
 export { ASSISTANT_MODEL }
@@ -224,7 +207,7 @@ export { ASSISTANT_MODEL }
  */
 export async function createPiFactory(authPath: string, preferredModel?: string, setupToken?: string, skills?: SkillsComponent,
   logger?: { info(message: string): void }, accounts?: AccountPool, compactAtTokens = DEFAULT_COMPACT_AT_TOKENS,
-  cacheWarming: CacheWarming = DEFAULT_CACHE_WARMING): Promise<AgentFactory> {
+  cacheWarming: CacheWarming = DEFAULT_CACHE_WARMING, codeReviewSettings: CodeReviewSettings = {}): Promise<AgentFactory> {
   const skillLibrary = skills ?? await createSkillsComponent()
   if (setupToken !== undefined) await seedSetupToken(authPath, setupToken)
   const runtime = await ModelRuntime.create({ authPath, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })
@@ -309,7 +292,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         playtest: Type.Object({
           action: Type.Union(['start', 'stop', 'status', 'input', 'wait', 'walk', 'click', 'steps', 'touch'].map((value) => Type.Literal(value))),
           touches: Type.Optional(Type.Array(Type.Object({ ...touchPoint.properties, moveTo: Type.Optional(touchPoint) }), { minItems: 1, maxItems: 2 })),
-          check: Type.Optional(Type.Union(GAME_CHECKS.map(value => Type.Literal(value)))),
           ...playtestAction,
           steps: Type.Optional(Type.Array(Type.Object({
             action: Type.Union(['start', 'stop', 'input', 'wait', 'walk', 'click', 'waitFor'].map((value) => Type.Literal(value))),
@@ -323,7 +305,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         mobile_check: Type.Object({ label }),
         view: Type.Object({
           target: Type.Optional(Type.Union([Type.Literal('editor'), Type.Literal('mobile')])),
-          openIfClosed: Type.Optional(Type.Boolean({ description: 'Open the mobile preview if closed for requested mobile inspection or required game-runtime validation.' })),
+          openIfClosed: Type.Optional(Type.Boolean({ description: 'Open the mobile preview when it is closed.' })),
           entity: Type.Optional(Type.String()),
           from: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
           lookAt: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), z: Type.Number() })),
@@ -332,58 +314,67 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }
       // the browser's tools are the editor tools both assistants share
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
-      const gate = mobileGate()
       const review = gameReview()
-      const restoredPlan = restoredGamePlan(restore ?? [])
-      if (restoredPlan !== null) review.plan(restoredPlan)
+      let design = recordedDesign(restore ?? [])
       for (const entry of restore ?? []) {
-        if (!object(entry) || !object(entry.message) || entry.message.role !== 'assistant' || !Array.isArray(entry.message.content)) continue
-        for (const part of entry.message.content) {
+        if (!object(entry) || !object(entry.message)) continue
+        const message = entry.message
+        // whatever shape its answer was saved in: an earlier service put the plan's checks and model lists there
+        if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true) review.plan()
+        if (message.role !== 'assistant' || !Array.isArray(message.content)) continue
+        for (const part of message.content) {
           if (object(part) && part.type === 'toolCall' && part.name === 'read_skill' && object(part.arguments) && typeof part.arguments.path === 'string') review.skill(part.arguments.path)
         }
       }
-      const observedCall: typeof call = async (name, args, signal) => {
-        if (name === 'scene_request') review.models(modelTargets(args.request))
+      const observedCall: typeof call = async (name, args, signal, options) => {
         let text = ''
+        let refused = false
+        let failure: string | undefined
         try {
-          text = await call(name, args, signal)
+          text = await call(name, args, signal, options)
           return text
+        } catch (error) {
+          // unlike a call that failed, one a closing turn refused never reached the editor: it changed nothing to validate
+          refused = error instanceof ToolRefused
+          failure = error instanceof Error ? error.message : String(error)
+          throw error
         } finally {
-          gate.saw(name, args, text)
-          review.saw(name, args, text)
-          if (name === 'playtest' && review.status().active) logger?.info(`assistant checkpoint ${JSON.stringify(review.status())}`)
+          if (!refused) {
+            review.saw(name, args, text, failure)
+            codeReview.saw(name, args, text, failure)
+          }
         }
       }
       let current: AgentSession | undefined
       let acceptingBuilds = false
-      const builds = createModelBuilds({ write: sessionWriter(runtime, model, () => current), call: observedCall, logger, canStart: () => acceptingBuilds })
+      const builds = createModelBuilds({
+        write: sessionWriter(runtime, model, () => current), call: observedCall, logger, canStart: () => acceptingBuilds, look: () => design?.look
+      })
       const tools: ToolDefinition[] = (Object.keys(schema) as BrowserToolName[]).map((name) => ({
         name, label: name, description: descriptions[name], parameters: schema[name],
         execute: async (_id, args, signal) => {
           if (!object(args)) throw new Error('Invalid tool arguments')
           // what looks at the scene sees the models, not the stand-ins their builds are still replacing
           if (LOOKS_AT_SCENE.has(name)) await builds.settled()
-          const text = await observedCall(name, args, signal)
+          const text = await observedCall(name, name === 'build' ? { ...args, modelBuilds: builds.status(), written: review.written() } : args, signal)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
           const report = builds.takeReport(content)
-          const checkpoint = review.status()
-          if (checkpoint.active && (name === 'playtest' || name === 'build' || name === 'view')) {
-            content.push({ type: 'text', text: `Playable checkpoint: ${JSON.stringify(checkpoint)}` })
-          }
-          return { content: report === null ? content : [...content, ...report.content], details: {} }
+          const notes = codeReview.takeReport()
+          const reported = report === null ? content : [...content, ...report.content]
+          return { content: notes === null ? reported : [...reported, { type: 'text' as const, text: notes }], details: {} }
         }
       }))
-      tools.push({ ...builds.tool, execute: async (id, args, signal, onUpdate, context) => {
-        if (object(args) && Array.isArray(args.models)) review.models(args.models.flatMap(item => object(item) && typeof item.into === 'string' ? [item.into] : []))
-        return builds.tool.execute(id, args, signal, onUpdate, context)
-      } })
+      tools.push(builds.tool)
       tools.push({
-        name: 'plan_game', label: 'Plan playable checkpoint', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
+        name: 'plan_game', label: 'Record game design', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
         execute: async (_id, args) => {
-          await builds.settled()
-          review.plan(args)
-          logger?.info(`assistant game plan ${JSON.stringify(args)}`)
-          return { content: [{ type: 'text', text: JSON.stringify({ ...review.status(), plan: args }) }], details: {} }
+          // a design copies the creator's own words: the operator's log keeps only its size
+          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && object(args.reach) ? ' reach' : ''}`)
+          const short = outOfReach(args)
+          if (short !== undefined) throw new Error(short)
+          review.plan()
+          design = designOf(args) ?? design
+          return { content: [{ type: 'text', text: GAME_PLAN_RECORDED }], details: {} }
         }
       })
       tools.push({
@@ -402,6 +393,28 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
       })
       tools.push(thumbnailTool(call, images ?? createWalletImages(undefined, undefined, 0)))
+      const reviewer = sessionWriter(runtime, model, () => current, CODE_REVIEW_PROMPT)
+      let checklist: Promise<Checklist> | undefined
+      const readOnce = (): Promise<Checklist> => checklist ??= readChecklist().catch((error: unknown) => {
+        checklist = undefined
+        throw error
+      })
+      const codeReview = createCodeReview({
+        mode: codeReviewSettings.mode ?? DEFAULT_CODE_REVIEW_MODE, checklist: readOnce, call, apply: observedCall, slot: builds.slot, logger,
+        // its own scope: the account it draws is not the one the turn's requests stay on
+        write: (turns, signal) => claude && accounts !== undefined ? accounts.scope(() => reviewer(turns, signal)) : reviewer(turns, signal),
+        blocked: () => claude && accounts?.blockedUntil() != null,
+        deadlineMs: codeReviewSettings.deadlineMs, endWaitMs: codeReviewSettings.endWaitMs
+      })
+      if (codeReview.tool !== undefined) tools.push(codeReview.tool)
+      let turn: TurnClose | undefined
+      // numbers the assistant's messages: a closing turn counts those that ask for tools, however many each asks for
+      let asking = 0
+      // asked first, so a closing turn's tool neither waits for the model builds nor runs where it never reaches the browser
+      const admitted: ToolDefinition[] = tools.map((tool) => ({ ...tool, execute: async (id, args, signal, onUpdate, context) => {
+        turn?.admit(tool.name, asking)
+        return tool.execute(id, args, signal, onUpdate, context)
+      } }))
       const sessionManager = SessionManager.inMemory(undefined, undefined, restore as FileEntry[] | undefined)
       // pi compacts once the context passes the window minus the reserve, also between the tool calls of one prompt
       // (prepareNextTurn). Rare and large, so the prompt cache is rebuilt once per compaction, not on every call.
@@ -429,7 +442,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const { session } = await createAgentSession({
         modelRuntime: runtime, model,
         resourceLoader: resources(skillLibrary, [editorCompaction(summarize, logger)], claude ? accounts : undefined),
-        sessionManager, settingsManager, tools: tools.map((tool) => tool.name), customTools: tools
+        sessionManager, settingsManager, tools: tools.map((tool) => tool.name), customTools: admitted
       })
       current = session
       if (session.getActiveToolNames().some((name) => !tools.some((tool) => tool.name === name))) {
@@ -468,6 +481,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           queueMicrotask(() => session.abortRetry())
         }
         if (event.type === 'message_end' && event.message.role === 'assistant') {
+          asking++
           calls++
           if (event.message.usage.totalTokens === 0) unreported++
           responseModel = event.message.responseModel ?? event.message.model
@@ -482,30 +496,47 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
       })
       return {
-        async prompt(next: AiSendParams) {
+        async prompt(next: AiSendParams, close?: TurnClose) {
           blocked()
+          turn = close
           emittedText = false
           separator = false
-          gate.reset()
           review.begin()
+          codeReview.begin(close?.signal)
           const images = next.images?.map((image) => {
             const match = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(image.dataUrl)
             if (match === null) throw new Error('Invalid image')
             return { type: 'image' as const, mimeType: match[1], data: match[2] }
           })
           retryCancelled = false
+          // a closing turn refuses the writers' calls: what they still write could not be placed
+          const stopBuilds = () => builds.abort()
+          const notDone = () => {
+            const missing = review.missing().map((name) => {
+              const why = review.cannot(name)
+              return why === undefined ? name : `${name} (${why})`
+            })
+            if (missing.length > 0) emit({ text: `\n\nNot done this turn: ${missing.join('; ')}.` })
+            const unfixed = codeReview.unfixed()
+            if (unfixed !== null) emit({ text: `\n\n${unfixed}` })
+          }
           const run = async () => {
             acceptingBuilds = true
+            close?.signal.addEventListener('abort', stopBuilds, { once: true })
             try {
               await session.prompt(`${next.context ?? ''}\n\n${next.text}`, { images })
               let buildRounds = 0
-              let requestedMobileCheck = false
-              let reviewRounds = 0
-              let presentationRounds = 0
+              let sentBack = false
               for (;;) {
                 await builds.settled()
                 const ended = session.messages.at(-1)
                 if (ended?.role !== 'assistant' || ended.stopReason !== 'stop') break
+                // a turn at its limit ends with this reply: nothing sends the assistant back to work
+                if (close?.signal.aborted === true) {
+                  // the line on what was not done adds to a reply; alone it would pass for one
+                  if (ended.content.some(part => part.type === 'text' && part.text.trim() !== '')) notDone()
+                  break
+                }
                 const followUps: string[] = []
                 const previews: Extract<EditorToolContent, { type: 'image' }>[] = []
                 const report = builds.takeReport()
@@ -515,31 +546,28 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   buildRounds++
                   acceptingBuilds = buildRounds < MAX_BUILD_ROUNDS
                 }
-                const missing = review.missing()
-                if (missing.length > 0 && reviewRounds < 2) {
-                  reviewRounds++
-                  requestedMobileCheck = true
-                  followUps.push(gameReviewPrompt(missing))
+                // what the editor already answered it cannot give this turn is not asked for again
+                const missing = review.missing().filter(name => review.cannot(name) === undefined)
+                // once a turn: after it the reply stands, with a line on what was not done
+                if (missing.length > 0 && !sentBack) {
+                  sentBack = true
+                  followUps.push(validationPrompt(missing))
+                  close?.sentBack()
                 }
-                if (gate.pending() && !requestedMobileCheck) {
-                  requestedMobileCheck = true
-                  gate.reset()
-                  followUps.push(MOBILE_GATE_PROMPT)
-                }
-                const presentation = presentationRounds < 2 ? review.presentation() : null
-                if (presentation !== null) {
-                  presentationRounds++
-                  followUps.push(presentation.prompt)
-                  previews.push(...presentation.images)
+                const ask = await codeReview.atTurnEnd(followUps.length > 0)
+                if (ask !== null) {
+                  followUps.push(ask)
+                  close?.sentBack()
                 }
                 if (followUps.length === 0) {
-                  const unfinished = [...missing, ...review.presentationPending() ? ['assembled-game visual review after the latest changes'] : []]
-                  if (unfinished.length > 0) emit({ text: `\n\nThis game remains a prototype. Still unverified: ${unfinished.join('; ')}.` })
+                  notDone()
                   break
                 }
                 await session.prompt(followUps.join('\n\n'), { images: previews })
               }
             } finally {
+              codeReview.end()
+              close?.signal.removeEventListener('abort', stopBuilds)
               acceptingBuilds = false
               await builds.settled()
               builds.takeReport()
@@ -558,14 +586,19 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const stats = session.getSessionStats()
           const next = { cost: stats.cost, ...stats.tokens }
           const delta = (key: 'input' | 'output' | 'cacheRead' | 'cacheWrite') => Math.max(0, next[key] - counted[key])
-          const writers = builds.takeUsage()
+          const builders = builds.takeUsage()
+          const reading = codeReview.takeUsage()
+          const writers = {
+            cost: builders.cost + reading.cost, input: builders.input + reading.input, output: builders.output + reading.output,
+            cacheRead: builders.cacheRead + reading.cacheRead, cacheWrite: builders.cacheWrite + reading.cacheWrite, calls: builders.calls + reading.calls
+          }
           const usage = {
             cost: Math.max(0, next.cost - counted.cost) + writers.cost,
             tokens: {
               input: delta('input') + writers.input, output: delta('output') + writers.output,
               cacheRead: delta('cacheRead') + writers.cacheRead, cacheWrite: delta('cacheWrite') + writers.cacheWrite
             },
-            calls: calls + writers.calls, unreported, responseModel
+            calls: calls + writers.calls, unreported: unreported + reading.unreported, responseModel
           }
           counted = next
           calls = 0
@@ -573,12 +606,19 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           return usage
         },
         model: chosen,
+        takeReview: () => codeReview.takeRecord(),
+        review: (input, signal) => {
+          const run = () => runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => claude && accounts?.blockedUntil() != null })
+          return claude && accounts !== undefined ? accounts.scope(run) : run()
+        },
         abort: () => {
           builds.abort()
+          codeReview.stop()
           return session.abort()
         },
         dispose: () => {
           builds.abort()
+          codeReview.stop()
           session.dispose()
         },
         snapshot: () => {

@@ -224,7 +224,7 @@ vi.mock('@dcl/sdk/math', () => ({
       y: a.y + b.y,
       z: a.z + b.z
     }),
-    // tests place zones and avatars unrotated at the scene root
+    // tests place avatars unrotated at the scene root
     rotate: (v: { x: number; y: number; z: number }) => ({ ...v })
   }
 }))
@@ -950,6 +950,55 @@ describe('presence, zones and intervals on the server', () => {
       (message) => message.name === 'game.rpc.res' && (message.value as { id: string }).id === 'z2'
     )
     expect((admitted?.value as { ok: boolean }).ok).toBe(true)
+  })
+
+  it('a Trigger Area under a turned and scaled parent is checked where the engine puts it', async () => {
+    host.setServer(true)
+    const { game } = await loadGame()
+    const entered: string[] = []
+    game.onEnterArea('Sweeper Hazard', (player) => void entered.push(player))
+
+    // a long thin arm, half its 7.6 m length from the pivot's stretch, on a
+    // sweeper's pivot turned 90° about Y: in the world it runs along Z, where
+    // its own unturned Transform would run it along X
+    const names = host.engine.getComponentOrNull('core-schema::Name') ?? host.engine.defineComponent('core-schema::Name')
+    host.transform.create(830, {
+      position: { x: 25, y: 9, z: 7 },
+      rotation: { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 },
+      scale: { x: 2, y: 1, z: 1 }
+    })
+    names.create(831, { value: 'Sweeper Hazard' })
+    host.triggerArea.create(831, { mesh: 0 })
+    host.transform.create(831, {
+      position: { x: 0, y: 0.45, z: 0 },
+      rotation: { x: 0, y: 0, z: 0, w: 1 },
+      scale: { x: 3.8, y: 0.7, z: 0.6 },
+      parent: 830
+    })
+    host.identity.create(840, { address: '0xBad' })
+    host.transform.create(840, { position: { x: 25, y: 9, z: 3.5 } })
+    host.tick()
+    await settle() // boot
+
+    const body = JSON.stringify(JSON.stringify({ zone: 'Sweeper Hazard', kind: 'enter' }))
+    const answer = (id: string): unknown => {
+      const reply = host.sent.find(
+        (message) => message.name === 'game.rpc.res' && (message.value as { id: string }).id === id
+      )
+      return JSON.parse((reply?.value as { body: string }).body)
+    }
+
+    // inside the turned arm, outside the unturned one
+    host.deliver('game.rpc.req', { id: 's1', method: 'game.zone', body }, { from: '0xBad' })
+    await settle()
+    expect(answer('s1')).toEqual({ ok: true, verified: true })
+    expect(entered).toEqual(['0xbad'])
+
+    // inside the unturned arm, outside the turned one
+    host.transform.getMutable(840).position = { x: 27.5, y: 9, z: 7 }
+    host.deliver('game.rpc.req', { id: 's2', method: 'game.zone', body }, { from: '0xBad' })
+    await settle()
+    expect(answer('s2')).toEqual({ ok: false, verified: true, reason: 'outside' })
   })
 
   it('the server starts round 1 at boot and newRound publishes the next tuple with a fresh seed', async () => {

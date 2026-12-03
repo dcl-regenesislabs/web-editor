@@ -112,6 +112,19 @@ it('dispatches asset tools through the signed assistant connection', async () =>
   } finally { assistant.dispose() }
 })
 
+it('answers a result too large to send with its size and that the call ran, so it is not repeated blind', async () => {
+  const { assistant, scene } = setup()
+  try {
+    const { turnId } = await assistant.shell.aiSend({ provider: 'claude', text: 'List the scene' })
+    const ws = Socket.instances[0]
+    scene.mockResolvedValueOnce({ entities: 'x'.repeat(500_001) })
+    ws.receive({ kind: 'call', turnId, callId: 'big-1', tool: 'scene_request', args: { request: { type: 'inspect' } } })
+    await vi.waitFor(() => expect(ws.sent).toContainEqual(expect.objectContaining({ kind: 'result', callId: 'big-1', ok: false })))
+    const refusal = ws.sent.find((message) => message.kind === 'result' && message.callId === 'big-1')
+    expect(refusal).toMatchObject({ text: expect.stringMatching(/scene_request ran.*500,0\d\d characters.*500,000/) })
+  } finally { assistant.dispose() }
+})
+
 it('runs each tool call once and refuses requests after the browser project changes', async () => {
   const { assistant, scene, switchProject } = setup()
   try {

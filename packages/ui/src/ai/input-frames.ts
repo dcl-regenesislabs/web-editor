@@ -1,3 +1,4 @@
+import { framesWithinResult, holdFrameOffsets } from './hold-frames'
 import { captureView, viewRequest, type ViewCapture } from './view'
 
 interface Frame { requestedAtMs: number; receivedAtMs: number; view?: ViewCapture; error?: string }
@@ -30,9 +31,7 @@ export async function captureKeyHold(press: () => Promise<void>, durationMs: num
   try {
     await observe(async () => {
       startedAtMs = Date.now()
-      pending = durationMs >= 500
-        ? [Math.min(150, durationMs * 0.17), Math.min(730, durationMs * 0.43), durationMs * 0.733].map(capture)
-        : []
+      pending = holdFrameOffsets(durationMs).map(capture)
       try { await press() } finally { endedAtMs = Date.now() }
       pending.push(capture(300))
     })
@@ -40,7 +39,7 @@ export async function captureKeyHold(press: () => Promise<void>, durationMs: num
     signal.throwIfAborted()
     return {
       inputInterval: { startedAtMs, endedAtMs },
-      frames: frames.map(frame => ({ ...frame, duringInput: frame.view !== undefined && frame.requestedAtMs >= startedAtMs && frame.receivedAtMs <= endedAtMs })),
+      frames: framesWithinResult(frames.map(frame => ({ ...frame, duringInput: frame.view !== undefined && frame.requestedAtMs >= startedAtMs && frame.receivedAtMs <= endedAtMs }))),
       note: 'Keyboard input was dispatched to the desktop runtime. A held key can outlast the action: inspect visible work and its outcome. Capture intervals do not prove animation quality or successful gameplay.'
     }
   } finally {

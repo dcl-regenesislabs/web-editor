@@ -7,6 +7,7 @@ import { mount, run } from '../../test/render'
 import { state } from '@scene/state'
 import { unusedFiles } from '../../unused-files'
 import { THUMBNAIL_FIX_ACTION } from './scene-check-thumbnail'
+import { TITLE_CHECK_ID } from './scene-check-title'
 import { type DclEditorHost, setHost } from '../../engine/hosted'
 
 const blocker: SceneFinding = {
@@ -285,9 +286,10 @@ describe('SceneChecksCard fix with the assistant', () => {
     view.unmount()
   })
 
-  it('fixes them all from the collapsed bar, keeping the thumbnail for the creator', () => {
+  it('fixes them all from the collapsed bar, keeping the thumbnail and the scene\'s name for the creator', () => {
     shellHost.editorShell = { aiSend: async () => {}, onBuildEvent: () => {} }
-    setSceneFindings([blocker, warning, noThumbnail])
+    const unnamed: SceneFinding = { id: TITLE_CHECK_ID, level: 'warning', title: 'The scene is still called "My Scene"', detail: 'Rename the scene.' }
+    setSceneFindings([blocker, warning, noThumbnail, unnamed])
     const view = mount(<SceneChecksCard />)
     view.click(view.byText('Fix all', 'button'))
     expect(aiStore.ask).toBe(fixRequest([blocker, warning]))

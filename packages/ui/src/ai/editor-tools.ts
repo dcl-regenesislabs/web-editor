@@ -60,7 +60,7 @@ const BUILD_NOTICE_MS = 1500
 
 // Desktop builds on save: wait for the rebuild the assistant's last edits started, then run the new
 // bundle once the way the web build does.
-async function desktopBuild(signal: AbortSignal): Promise<unknown> {
+async function desktopBuild(signal: AbortSignal, args: Record<string, unknown>): Promise<unknown> {
   await saveBeforeBuild()
   // the runtime modules a script imports are otherwise only copied in when the turn ends or the composite changes.
   // Before the wait: these writes start the rebuild awaitFreshBundle waits for.
@@ -70,7 +70,7 @@ async function desktopBuild(signal: AbortSignal): Promise<unknown> {
   signal.throwIfAborted()
   const health = currentSceneHealth()
   if (health?.kind === 'build') return { ok: false, diagnostics: health.lines }
-  const run = await runFreshBuild(stopPlay)
+  const run = await runFreshBuild(stopPlay, args)
   signal.throwIfAborted()
   return { ok: true, diagnostics: [], run }
 }
@@ -101,7 +101,7 @@ export async function runEditorTool(name: EditorToolName, args: Record<string, u
   if (name === 'ui_layout') return JSON.stringify(await uiLayout(args, signal, undefined, sceneSdk))
   if (name === 'mobile_check') return JSON.stringify(await uiLayout({ check: true }, signal, diskSources, sceneSdk))
   if (isFileTool(name)) return fileTools(name, args, signal)
-  if (name === 'build') return JSON.stringify(await desktopBuild(signal))
+  if (name === 'build') return JSON.stringify(await desktopBuild(signal, args))
   // scene.json (parcels, permissions, the thumbnail) is the web host's to edit; here it answers so
   if (name === 'scene_request') return JSON.stringify(await browserSceneRequest(sceneRequest(args.request), signal))
   const files = await assetFiles(args)

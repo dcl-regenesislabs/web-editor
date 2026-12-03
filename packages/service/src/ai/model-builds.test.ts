@@ -87,6 +87,26 @@ it('drops the builds that have not started when the turn is stopped', async () =
   expect(call).not.toHaveBeenCalled()
 })
 
+it('tells a build whether any model was ordered and which stand-ins still wait for theirs, none once the turn is stopped', async () => {
+  const release: Array<() => void> = []
+  const write: ModelWriter = async () => {
+    await new Promise<void>((resolve) => { release.push(resolve) })
+    return { text: 'root.add(mesh)', usage }
+  }
+  const builds = createModelBuilds({ write, call: async () => built, atOnce: 1 })
+  expect(builds.status()).toEqual({ started: false, building: [] })
+  await start(builds, ['Stove', 'Counter'])
+  expect(builds.status()).toEqual({ started: true, building: ['Stove', 'Counter'] })
+  await vi.waitFor(() => expect(release).toHaveLength(1))
+  release[0]()
+  await vi.waitFor(() => expect(builds.status().building).toEqual(['Counter']))
+  builds.abort()
+  expect(builds.status()).toEqual({ started: true, building: [] })
+  await vi.waitFor(() => expect(release).toHaveLength(2))
+  release[1]()
+  await builds.settled()
+})
+
 it('sends a build that is far over its share back once, and keeps the second with a note when it is still heavy', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
   const heavy = JSON.stringify({ stats: { triangles: 5200, materials: 7 }, kb: 80 })
@@ -126,7 +146,20 @@ it('returns the saved model source and clips so the coordinator can connect moti
   expect(report).toContain('Work')
 })
 
-it('keeps a visual model non-colliding through animation repair', async () => {
+it('keeps what the editor answered a build short in the report, however long it was', async () => {
+  const long = 'x'.repeat(600_000)
+  const answers = [() => Promise.reject(new Error(long)), () => Promise.reject(new Error(long)),
+    () => Promise.resolve(JSON.stringify({ stats: { triangles: 900, materials: 2 }, kb: 30, warnings: [long] }))]
+  const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call: vi.fn(async () => answers.shift()!()), atOnce: 1 })
+  await start(builds, ['Bin', 'Stove'])
+  await builds.settled()
+  const report = builds.takeReport()?.text ?? ''
+  expect(report).toContain('- "Bin": NOT built, the editor refused its script: xxx')
+  expect(report).toContain('- "Stove": built (900 triangles, 2 materials, 30 kb); xxx')
+  expect(report.length).toBeLessThan(10_000)
+})
+
+it('keeps a visual model non-colliding through animation repair, each build marked as read by its writer only', async () => {
   const call = vi.fn(async () => JSON.stringify({ stats: { triangles: 900, materials: 2 }, clips: [] }))
   const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call })
   await builds.tool.execute('call', { style: 'Steel.', models: [
@@ -135,7 +168,8 @@ it('keeps a visual model non-colliding through animation repair', async () => {
   await builds.settled()
   expect(call).toHaveBeenCalledTimes(2)
   for (const args of call.mock.calls) expect(args).toEqual([
-    'scene_request', { request: { type: 'buildModel', into: 'Press Visual', code: 'root.add(mesh)', collisions: 'none' }, label: 'Building Press Visual' }, expect.any(AbortSignal)
+    'scene_request', { request: { type: 'buildModel', into: 'Press Visual', code: 'root.add(mesh)', collisions: 'none' }, label: 'Building Press Visual' }, expect.any(AbortSignal),
+    { writerOnly: true }
   ])
 })
 
@@ -162,4 +196,42 @@ it('repairs a valid export missing required motion and reports an incomplete ass
   const report = builds.takeReport()?.text
   expect(report).toContain('NOT ready')
   expect(report).not.toContain('still a stand-in')
+})
+
+it('gives another request of the model a writer\'s place after the builds running and before those waiting, and settled() never waits for it', async () => {
+  const answers: Array<() => void> = []
+  const write: ModelWriter = async (turns) => {
+    await new Promise<void>((resolve) => { answers.push(resolve) })
+    return { text: `// ${turns[0].text.split('Build: ')[1]}`, usage }
+  }
+  const call = vi.fn(async (..._args: unknown[]) => built)
+  const builds = createModelBuilds({ write, call, atOnce: 2 })
+  await start(builds, ['Stove', 'Counter', 'Bin'])
+  await vi.waitFor(() => expect(answers).toHaveLength(2))
+
+  let place: { release(): void; writers: number } | undefined
+  const placed = builds.slot(new AbortController().signal).then((granted) => { place = granted })
+  const dropped = new AbortController()
+  const gone = builds.slot(dropped.signal)
+  dropped.abort(new Error('The turn ended.'))
+  await expect(gone).rejects.toThrow('The turn ended.')
+  expect(place).toBeUndefined()
+
+  // the Stove's writer answers: its place goes to the request, and the Bin waits on
+  answers[0]()
+  await placed
+  expect(place?.writers).toBe(1)
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
+  expect(answers).toHaveLength(2)
+  place?.release()
+  await vi.waitFor(() => expect(answers).toHaveLength(3))
+
+  answers[1]()
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2))
+  const held = await builds.slot(new AbortController().signal)
+  expect(held.writers).toBe(1)
+  answers[2]()
+  await builds.settled()
+  expect(builds.takeReport()?.text).toContain('All model builds are done')
+  held.release()
 })

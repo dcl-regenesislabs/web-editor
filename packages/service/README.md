@@ -322,6 +322,7 @@ block and directory overhead when sizing the volume; logical byte limits are not
 | `ASSISTANT_TURNS_AT_ONCE` | 2 | assistant turns one wallet may have running at once, across its tabs |
 | `ASSISTANT_COMPACT_AT_TOKENS` | 200000 | context size at which the assistant summarizes older messages, also between the tool calls of one turn, keeping the latest 50k tokens verbatim; at least 50000, or `0` to leave it to pi, which waits until the model's window is nearly full (1M tokens for `claude-opus-5-5`). 200k is what the benchmark measured best; 150k cost a third more (`docs/ASSISTANT-BENCHMARK.md`, "Compaction"). The editor's summary ends with the style last given to `build_models`, when there is one, word for word |
 | `ASSISTANT_CACHE_WARMING` | idle | `idle` keeps the prompt cache warm between the creator's messages, for up to 30 minutes after the last one and only while a cold rewrite would cost more than the pings (from about 100k tokens of context); `streaming` only while a turn runs; `off` never. A closed page stops it (`docs/ASSISTANT-BENCHMARK.md`, "Prompt-cache retention") |
+| `ASSISTANT_CODE_REVIEW` | `shadow` with `ASSISTANT_SESSION_LOG=1`, otherwise `off` | a second reading of the code a turn wrote, by the conversation's model in one request of its own, from the turn's first clean build with the game stopped after it has written 2,000 characters of scene code (scripts under `src/` outside the runtime modules), game or not: `shadow` runs it and keeps what it found in the session log only, so the service refuses to start with `shadow` and no session log; `on` also hands its findings to the assistant, which applies or skips each through `apply_review`, and can add up to 20 s at a turn's end and one more round; `off` never runs it (`docs/ASSISTANT-BENCHMARK.md`, "The code reviewer") |
 | `ASSISTANT_DRAIN_SECONDS` | 600 | on stop, how long running assistant turns may finish (new turns are refused); keep compose's `stop_grace_period` longer |
 | `ASSISTANT_DAILY_LIMIT` | 50000 | internal allowance per wallet per UTC day, priced at the model's API rates; usage is not displayed in the editor |
 | `ASSISTANT_WEEKLY_LIMIT` | 200000 | the same per week, from Monday 00:00 UTC |
@@ -532,11 +533,20 @@ encrypted memory (`memory/`) cannot do that: only the creator's browser holds it
 so it is for development deployments; the service warns at startup while it is on.
 
 ```
-sessions/<wallet>/<conversation>/turns.jsonl    one line per turn: prompt, outcome, tokens and cost, when the
+sessions/<wallet>/<conversation>/turns.jsonl    one line per turn: prompt, outcome, the limit it reached if any
+                                                (`limit`: reading, time or review; with outcome completed the turn
+                                                closed with the assistant's reply), tokens and cost, when the
                                                 creator got the reply's first text (firstTextMs), and per
-                                                tool step the model's think time, the tool's time, ok, size; a
+                                                tool step the model's think time, the tool's time, ok, size,
+                                                and what it counted against the turn's reading limit; a
                                                 compaction is a step with tool "compaction", its time, the
-                                                summary's size and the context tokens before and after
+                                                summary's size and the context tokens before and after. A
+                                                step that waited behind other calls has waitMs, which its
+                                                think time leaves out: thinking ends when the call is made,
+                                                not when the page takes it. One the code review made has
+                                                by: reviewer for its reads, apply for an edit apply_review
+                                                sent. `review` is the turn's code review
+                                                (docs/ASSISTANT-BENCHMARK.md, "The code reviewer")
 sessions/<wallet>/<conversation>/session.jsonl  the pi session entries after the latest turn: system prompt,
                                                 messages with reasoning, tool calls and results, usage per call
 ```

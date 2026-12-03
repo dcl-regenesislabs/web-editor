@@ -14,6 +14,7 @@ import { isRuntimeEntity, provenanceBaseline, state } from '@scene/state'
 import { isReservedEntity } from '@dcl-editor/contract'
 import { dataLayerAvailable, dataLayerListFiles, dataLayerReadFile, dataLayerWriteTick } from '../../engine/datalayer'
 import { authoredOnly } from '../../prefabs/capture'
+import { isRecord } from '../../prefabs/format'
 import { prefabFoldersIn, readPrefabFolder } from '../../prefabs/storage'
 import { findGameConfig } from '../../gameconfig/generate'
 import { log } from '../../log'
@@ -43,22 +44,37 @@ export function isCheckedScript(path: string): boolean {
   return path.startsWith('src/') || path.startsWith('custom/')
 }
 
-interface ProjectRead {
+type SceneJsonRead = Pick<SceneCheckContext, 'thumbnailPath' | 'title' | 'spawnPoints'>
+
+interface ProjectRead extends SceneJsonRead {
   key: string
   prefabs: SceneCheckPrefab[]
   scripts: Record<string, string>
-  thumbnailPath: string | null | undefined
 }
 
-async function readThumbnailPath(files: string[]): Promise<string | null | undefined> {
+// a spawn point can also name a range of positions, which no rule measures
+function spawnPointsIn(value: unknown): NonNullable<SceneCheckContext['spawnPoints']> {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((point) => {
+    const position = isRecord(point) && isRecord(point.position) ? point.position : {}
+    const { x, y, z } = position
+    return typeof x === 'number' && typeof y === 'number' && typeof z === 'number' ? [{ x, y, z }] : []
+  })
+}
+
+async function readSceneJson(files: string[]): Promise<SceneJsonRead> {
   try {
     const scene: unknown = JSON.parse(await dataLayerReadFile('scene.json'))
-    const display = typeof scene === 'object' && scene !== null ? (scene as { display?: unknown }).display : undefined
-    const path = typeof display === 'object' && display !== null ? (display as { navmapThumbnail?: unknown }).navmapThumbnail : undefined
-    return typeof path === 'string' && files.includes(path) ? path : null
+    const display = isRecord(scene) && isRecord(scene.display) ? scene.display : {}
+    const path = display.navmapThumbnail
+    return {
+      thumbnailPath: typeof path === 'string' && files.includes(path) ? path : null,
+      title: typeof display.title === 'string' ? display.title : '',
+      spawnPoints: spawnPointsIn(isRecord(scene) ? scene.spawnPoints : undefined)
+    }
   } catch (e) {
     log.debug('scene checks: scene.json unreadable', e)
-    return undefined
+    return { thumbnailPath: undefined, title: undefined, spawnPoints: undefined }
   }
 }
 
@@ -90,7 +106,7 @@ async function readProject(): Promise<ProjectRead> {
       log.debug('scene checks: script unreadable', path, e)
     }
   }
-  cached = { key, prefabs, scripts, thumbnailPath: await readThumbnailPath(files) }
+  cached = { key, prefabs, scripts, ...(await readSceneJson(files)) }
   cachedAt = Date.now()
   return cached
 }
@@ -112,7 +128,7 @@ async function readBudget(): Promise<SceneBudget | undefined> {
 
 export async function collectSceneCheckContext(): Promise<SceneCheckContext | null> {
   if (dataLayerAvailable() !== true) return null
-  const { prefabs, scripts, thumbnailPath } = await readProject()
+  const { prefabs, scripts, thumbnailPath, title, spawnPoints } = await readProject()
   const budget = await readBudget()
   const baseline = provenanceBaseline()
   return {
@@ -122,6 +138,8 @@ export async function collectSceneCheckContext(): Promise<SceneCheckContext | nu
     gameConfig: findGameConfig(state.snapshot)?.value ?? null,
     parcels: state.scene?.parcels,
     thumbnailPath,
+    title,
+    spawnPoints,
     budget
   }
 }

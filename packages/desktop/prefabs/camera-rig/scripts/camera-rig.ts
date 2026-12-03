@@ -34,6 +34,7 @@ import {
   claimCamera,
   framingDistance,
   pitchFor,
+  playerInArea,
   releaseCamera,
   yawOf,
   type CameraPose,
@@ -53,10 +54,13 @@ const FOLLOW_EYE_M = 1
 const MOVED_EPSILON = 1e-3
 // Several rigs in one scene agree on who owns the screen through this key.
 const CLAIMS_KEY = '__dclCameraRig_v1'
+const STANDING = 'local player'
 
 export class CameraRig {
   private camera: Entity | null = null
   private members = new Membership<Entity>()
+  private standing = new Membership<string>()
+  private sphere = false
   private pose: CameraPose | null = null
 
   constructor(
@@ -96,7 +100,8 @@ export class CameraRig {
       TriggerArea.deleteFrom(this.entity)
       return
     }
-    if (TriggerArea.getOrNull(this.entity)?.mesh === SPHERE_MESH) {
+    this.sphere = TriggerArea.getOrNull(this.entity)?.mesh === SPHERE_MESH
+    if (this.sphere) {
       TriggerArea.setSphere(this.entity, CL_MAIN_PLAYER)
     } else {
       TriggerArea.setBox(this.entity, CL_MAIN_PLAYER)
@@ -111,8 +116,10 @@ export class CameraRig {
   update(dt: number): void {
     const camera = this.camera
     if (camera === null) return
+    if (this.activeWhen !== 'always') this.checkStanding()
     this.members.tick(dt, EXIT_GRACE_S)
-    const active = this.activeWhen === 'always' || this.members.size > 0
+    this.standing.tick(dt, EXIT_GRACE_S)
+    const active = this.activeWhen === 'always' || this.members.size > 0 || this.standing.size > 0
     if (active) this.aim(camera)
     const claims = rigClaims()
     if (active) claimCamera(claims, camera)
@@ -145,6 +152,15 @@ export class CameraRig {
     if (this.pose !== null && samePose(this.pose, pose)) return
     this.pose = pose
     Transform.createOrReplace(camera, { position: pose.position, rotation: pose.rotation })
+  }
+
+  // Where the player stands also counts, so the view does not depend on the
+  // area's trigger events arriving.
+  private checkStanding(): void {
+    const rig = entityWorld(this.entity)
+    const feet = localPlayerPosition()
+    if (rig !== null && feet !== null && playerInArea(rig, this.sphere, feet)) this.standing.touch(STANDING)
+    else this.standing.drop(STANDING)
   }
 
   // result.trigger.entity is the avatar that moved; the area is triggeredEntity.

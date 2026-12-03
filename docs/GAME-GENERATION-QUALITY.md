@@ -47,10 +47,11 @@ must not secretly spend a solo player's deadline. Those decisions belong to the 
 - `stationActivity` exposes active versus paused work, kinds, progress and worker from existing carry
   state. Generated scripts can drive effects without a competing progress timer. This is useful for
   cooking, repair, crafting and other station-based interactions; it does not animate every prop by itself.
-- After the game-feel guide is used, the web runner tracks minimum review coverage for edits: a fresh
+- After the game-feel guide was used, the web runner tracked minimum review coverage for edits: a fresh
   successful build, an exercised input with observed state or an asserted outcome, a desktop gameplay
-  image, an actual mobile-runtime image, and a passing layout check. Later edits invalidate the evidence.
-  Missing coverage prompts up to two follow-ups; unresolved coverage yields an explicit prototype label.
+  image, an actual mobile-runtime image, and a passing layout check. Later edits invalidated the evidence.
+  Missing coverage prompted up to two follow-ups; unresolved coverage yielded an explicit prototype label.
+  Replaced on 2026-12-02: see "2026-12-02: validate, don't play" below.
 - Refining an existing GLB preserves its placed scale, collision masks and separate collider, so
   attached gameplay entities retain their transforms. First placement into an empty visual target now also
   preserves its authored transform. Collision can be explicitly disabled through both direct placement and
@@ -286,7 +287,9 @@ for the capability mapping, source checks and the guidance added after candidate
 
 ## What the editor needs next
 
-1. **Evaluate the declared playable checkpoint.** The web coordinator now offers `plan_game`: a brief with
+1. **Evaluate the declared playable checkpoint.** Superseded on 2026-12-02: `plan_game` now records a design under
+   nine headings, declares no checks and gates no model (see "2026-12-02: validate, don't play" and "2026-12-02: the
+   assistant writes a design to B's bars" below). The web coordinator offered `plan_game`: a brief with
    the loop, controls, camera, style, active feedback, functional model targets and success/rejection/restart
    checks, plus full-game completion. Each check declares a starting state and a distinct outcome. Recorded playtest steps must assert
    that starting state, perform input/click/walk and assert the planned outcome. Custom model generation outside
@@ -857,16 +860,16 @@ parent workspace. Electron e2e remains excluded by workspace instructions.
 The final coverage check could accept desktop/mobile screenshots and a passing
 layout result without asking the generator to assess the pixels. Workshop 2
 explicitly acknowledged unreadable effects and then offered more content. The
-runner now replays the latest desktop gameplay and actual mobile captures
-together before finishing a changed game, even when behavioral coverage passes.
-It requests concrete framing, action-readability and art corrections, followed
+runner replayed the latest desktop gameplay and actual mobile captures
+together before finishing a changed game, even when behavioral coverage passed
+(removed on 2026-12-02; see "2026-12-02: validate, don't play").
+It requested concrete framing, action-readability and art corrections, followed
 by comparison views. A covering result window must be closed before assessing
 the play area. A still is not proof of animation or a complete mobile loop.
 
 Edits, builds and new turns discard those cached captures. Studio close-ups and
 phone-shaped desktop layout images cannot substitute for the two runtime views.
-At most two visual-review continuations run per turn; if further edits invalidate
-the last review, the runner reports the missing review. This tracks a requested
+At most two visual-review continuations ran per turn. This tracks a requested
 inspection, not a trustworthy aesthetic verdict or verified quality improvement.
 
 The new integration regression fails against the previous runner, which sends
@@ -935,3 +938,180 @@ changed skill passes metadata validation, and the real service skill reader
 exposes the new reference from game-feel's first page. The reference fits in one
 read. No new runtime behavior was introduced; the original paired captures are
 the lighting evidence, and Electron was not launched.
+
+## 2026-12-02: validate, don't play (variant under test)
+
+The work recorded above made a game turn prove itself by play. The plan declared four checks (first-loop
+success, rejection, restart and completion of the whole game), each run with real input. A tracker in the
+service cleared that evidence on every edit, held most models back until the first checks passed, appended
+a checkpoint status to tool results and sent the assistant back while evidence was missing. On one plain
+cooking prompt a turn took 406 s before that work and 1,368 s after it (3,600 s before the same day's
+turn-limit fixes).
+
+Where the 1,368 s went, as counted from that run's recording (`worktrees/ceiling/runs/all-plain/recording/`
+in the parent workspace, with `worktrees/ceiling/runs/trust/ledger.py`); the listed parts add up to 1,349 s:
+
+| Spent on | Seconds |
+| --- | --- |
+| Proving, 31 calls | 602 |
+| Writing code | 210 |
+| Reading | 180 |
+| Scene edits | 133 |
+| Models | 71 |
+| Builds | 63 |
+| A conversation summary | 50 |
+| The plan | 40 |
+
+Of the proving, 25 play tests took 360 s of tool time and 124 s of the model writing their scripts; a phone
+check waited 77 s for a second wave of models; opening the phone preview took 26 s. The first loop was proven
+once (47 s), then every check was proven again twice (182 s and 131 s, the last round after a wording edit).
+
+What that proving found: the 25 play tests found a hint line that did not fit one recipe and an awkward
+Spanish article, and nothing in the game loop. One picture found a guide arrow hidden behind a crate. The
+automatic phone layout check found three real faults. The final phone picture found the wrong phone camera.
+The service sent no follow-up for missing evidence in that run: every proof call was made because the
+prompt, the skills and the tool descriptions asked for it.
+
+The direction taken from that: build and validate the code, do not run visual tests in every build, and
+hold retros on the games that fail, to add or fix skills. Play and visual testing move to an offline
+benchmark. The variant under test:
+
+- **The plan is a design brief.** One representative loop, the controls, the camera, the style and the
+  feedback. It declares no checks and gates no model. A plan saved with checks and model lists restores
+  without an error. (The brief became a design under nine headings the same day: see the next section.)
+- **Models are ordered once.** Every model the game needs goes into one `build_models` call as soon as its
+  target entities exist and before the game's code, so the models build while the code is written.
+- **The whole requested game is built**, and the build is clean after the last change.
+- **Then it is validated once and not played.** Machine checks: the scene check, which every build runs
+  and answers, and `mobile_check`. Two pictures of the running game, each taken and looked at once: the
+  gameplay camera with its HUD on desktop, and the phone runtime. No input, walk, wait or touch. What the
+  checks and the pictures show, and the errors the game answered when it was started for them, is fixed in
+  one batch; after it the build runs again with its scene check, `mobile_check` once more only if it had
+  failed, and no picture is taken again. The phone picture waits for the runtime's loading screen to fade: in the
+  recorded run the first one, taken as the preview opened, showed that screen over the game.
+- **Play is for what the creator asks.** A message that asks for a test or reports a bug is played to
+  reproduce it. A build turn is not that.
+- **The reply says what was not done.** What was built, what the machine checks said, what the two
+  pictures showed and what was fixed after them, and one plain sentence that the game was not played this
+  turn, so its rules are untested by play.
+
+The service keeps a small part of it. In a turn that changes a game it tracks a clean build since the last
+change (compiled, ran without errors, and its scene check found no blocker), a phone layout check that
+ran, a desktop gameplay picture and a phone-runtime picture. An edit clears only the clean build, and so
+does a model that lands: on a stand-in it takes the collider with the renderer, and the models are ordered
+before the code, so the build can be older than every landing. A reply
+that lacks any of them is sent back once, naming them; after that the reply stands with one line on what was
+not done. A phone picture the editor answered it cannot give, because the mobile preview would not open, is
+named in that line with its reason and not asked for. Removed: the declared checks and the `check` parameter of
+`playtest`, the model gate, the checkpoint status on tool results, the end-of-turn review of the look, the
+"prototype" label and the look-only answer of a placed model. The turn limits are unchanged; the 15 minutes
+a turn had to finish checking now start at that one follow-up.
+
+What this gives up. A turn that builds a game holds no evidence from play: a rule that never fires, a jump
+that cannot be made, an action nobody can read or a touch control that does nothing is found only when
+someone plays. The service asks that the phone check ran, not that it passed. The pictures can predate the
+turn's fixes, and a model that lands after them is not seen in the scene. A build counts as clean despite
+the scene check's warnings: only its blockers (prefab and spawner wiring, and a game script the assistant
+wrote that runs on no entity) hold it back. Its findings about game logic and layout (an area no entity carries, a request
+nothing answers, a round nothing ends, things outside the parcels, a station or item that draws nothing,
+two pick-up spots too close, an open roof edge, a hazard over a goal) come back with every build, and the
+assistant may leave them. The layout rules measure boxes and trigger areas, not the shapes of models, and
+a scene still called "My Scene" is named to the creator on the card only: the assistant may not change the
+title, so the build answer leaves it out. Candidates that raised false alarms on the recorded scenes were dropped: a station's
+look sought only in its own children (10 of 12 hits), pick-up spots within one or twice the pick range (3 of
+8 and 22 of 28), and a trigger area under a parent a script turns (2 of 4); the stand-in blue still drawn
+and a box sunk below the ground hit none of the eleven final scenes. An error the game throws only once it
+runs comes back in the answer of the call that starts it for the pictures; the texts ask for it to be fixed
+in the batch, and the service still counts the picture taken after it. A game that opens on a card is
+pictured under it, and the card is not pressed away.
+
+The scene check moved into the build answer the same day. The eight rules added for it were each measured
+on the eleven final scenes and the ten fault moments of the recorded games before they shipped, and their
+port gives the same hits as that measurement on every scene and moment. On the largest final scene (137
+entities) the thirty rules take 6.8 ms median and 8 ms at most over 200 runs, and they run while the build
+waits 3 s for the scene server on the web. The project reads before them (every prefab folder, script and
+scene.json, read afresh for each build) were not timed.
+
+This section records a change, not a result. The variant has not been run against a model. Its time on
+the cooking prompt, whether the assistant keeps to a single validation pass, and what the checks and the two
+pictures catch or miss are for the benchmark and the retros to measure. The unit tests of the service, the
+contract and the browser tools and the packages' typechecks pass; no model was called and no browser, engine
+or mobile preview was started. The 2 s the phone picture waits come from the runtime's source, where the
+loading screen fades for one: they were not measured on the runtime the editor pins.
+
+## 2026-12-02: the assistant writes a design to B's bars (variant under test)
+
+One cooking prompt was built four ways on the old main (`worktrees/ceiling/runs/build-{a,b,c,d}` in the
+parent workspace; times read from its postmortem): A, the plain prompt, 406 s and a generic look; B, the
+prompt with a design written by hand ("Mercado Rush"), 1,410 s and the reference look; C, the prompt asking
+the assistant to write its own design under eight headings with no bar, 1,289 s, coherent colours with
+generic objects and scale; D, nine headings each with a bar and one worked example, 1,364 s and B's look.
+The brief the validate-don't-play variant kept was five sentences, so a plain prompt still got a plain game.
+
+The change:
+
+- **`plan_game` records D's nine headings:** THE GAME, ONE LOOK, THE PLACE, THE SCREEN, THE LOOP, CONTENT,
+  A ROUND, FEEDBACK and THE FIRST TEN SECONDS. Each field's schema description carries its bar. The tool
+  description says a bar about something the game does not have (stations, teammates, lives, a second
+  language) does not apply, and that what the creator asked for stands over a bar, in a one-line request as
+  in a written design, so a rooftop run asked to be "easy to retry" is not held to three lives. A ROUND asks
+  a length, a pace and three lives only of a game against the clock, and checkpoints of a course; content
+  joins at a stated second or stage. The camera is part of THE PLACE, the controls of THE LOOP, and the
+  worker's motion and the tool's contact (or an automatic process's moving mechanism) of FEEDBACK, so
+  nothing of the five-sentence brief is lost. ONE LOOK asks for hex values with the three colour names.
+  Fields take 40 to 1,000 characters; B's longest section is 458.
+- **One worked example**, D's "Faro Rojo", under the nine headings and corrected: it repeated B's star
+  numbers that two keepers cannot reach and put black rocks beside "three colours and nothing else". Ships
+  now come every 20 s divided by the keepers, stars are per keeper, and its A ROUND states 9 × 30 = 270
+  against 220.
+- **A design the creator wrote is copied**, word for word under the heading each part fits, every name and
+  number kept; only what it leaves out is decided. B's prompt has no place and no screen.
+- **A round's arithmetic.** A ROUND's bar asks that the most a round can pay reach the top star for one
+  player and for every number of players the stars scale to. When `reach` gives the one-player numbers,
+  the service checks them: a top that ceil(seconds ÷ every) × pays cannot reach is refused with the
+  shortfall, and nothing is recorded. It checks one player only, so it does not catch B's flaw (below).
+- **The look travels.** The service keeps the latest accepted design. Every model writer's first message
+  opens with its ONE LOOK word for word, so the palette no longer depends on the style the assistant
+  retypes; the recorded answer asks the style for what the look lacks, the material code and the hex of
+  a colour it only names (B's look names its three). After a conversation summary the whole design
+  follows the summary word for word, and a restored conversation recovers it. A restyle would otherwise go
+  through `build_models` under the old look, which every writer is told to keep to: the description asks
+  for the design again, with the new ONE LOOK, when the creator changes a recorded game's colours or
+  material, and its answer asks a game already built to change only what the design changed (the models
+  and panels a new look recolours). A plan saved by an earlier service still marks the conversation as a
+  game, and gives its writers no look: its style sentence was only that conversation's first style.
+- **game-feel agrees with the design.** Its first minute is THE FIRST TEN SECONDS: one line and no rules
+  window, where it asked for an opening card (a game that already opens under a window is still pictured
+  under it and not pressed away). A co-op kitchen of 2.4 m stations is about 16 x 12 m, the area B's camera
+  framed (16.5 x 12, READ from its composite), not 12 x 8.
+- **Validation is unchanged:** one pass, no play. The design asks for nothing to be played, and the system
+  rule says it is the brief the shared prompt asks for, written once as the tool's arguments.
+
+Cost per request, counted from the service's own texts (`worktrees/ceiling/runs/trust/faster/design/`
+in the parent workspace): every coordinator request carries 6,369 more characters (the `plan_game` tool
+from 863 to 7,113, its system rule from 379 to 465, the `build_models` description 33 more). The capped
+shared prompt is unchanged at 36,184 of 37,500. Every model-writer request carries 143 more characters
+of system prompt, plus the look and the 50 characters that introduce it (B's look: 458); writer requests
+are not cached.
+
+What this gives up and what is unknown. No model was run on it. D's evidence is one run on one genre,
+with the bars in the creator's message; here they are in a tool schema and a system rule, which a model may
+read differently. Whether a plain prompt now gets B's look, how long the design takes to write (B's own
+assistant spent about 150 s on its design before placing anything) and whether the writers keep to the
+look they are handed (B's three colours became ten materials) are for the benchmark, and so is whether a
+restyle is recorded again: if it is not, the writers keep to the old look. The service checks
+the one-player numbers only, and only when they are given: B's design passes (270 against 220) and keeps
+the flaw its postmortem found, a 319 top star for two cooks that the shift cannot pay. The kit's stand-ins
+are still smaller than the bars (a 1 x 0.9 x 0.8 m work station and a 0.3 m pickup item, READ from their
+composites), so the design's sizes have to be set on them. Unit tests cover the schema, the check, the
+look in every writer's message before and after a summary and after a restore, and old saved plans.
+
+## 2026-12-03: both variants measured against main
+
+The same three prompts were built once each on main (571f671) and with both variants above (a0ace32), with
+the same model, effort and limits; a separate conversation then played each game against a fixed checklist.
+The plain cooking prompt took 15.4 min against main's 18.8, Mercado Rush (B's prompt) 17.8 against 30.4,
+and a rooftop course 8.3 against 13.4. Main stopped the first two at the turn's reading limit with no reply,
+so its times there are a minimum. Checklist fails, on the lines both audits tested: 1, 1 and 0 against
+main's 2, 2 and 1. One build and one audit per game, and the auditors judged the same symptom differently,
+so the fails read as about even with main, not fewer.

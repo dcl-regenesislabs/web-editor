@@ -156,6 +156,32 @@ export function cameraPose(target: Vec3, yawRad: number, pitchDeg: number, dista
   }
 }
 
+export interface RigArea {
+  position: Vec3
+  rotation: Quat
+  /** The area in metres: a unit box or sphere scaled by this. */
+  scale: Vec3
+}
+
+/**
+ * Whether a player whose feet are at `feet` stands in the area. The engine's
+ * TriggerArea tests the whole 2 m capsule, so the feet and the middle of the
+ * body both count.
+ */
+export function playerInArea(area: RigArea, sphere: boolean, feet: Vec3): boolean {
+  const { position, rotation, scale } = area
+  if (!(scale.x > 0 && scale.y > 0 && scale.z > 0)) return false
+  const inverse = { x: -rotation.x, y: -rotation.y, z: -rotation.z, w: rotation.w }
+  for (const lift of [0, AVATAR_HEIGHT_M / 2]) {
+    const local = rotateVec(inverse, { x: feet.x - position.x, y: feet.y + lift - position.y, z: feet.z - position.z })
+    const x = local.x / (scale.x / 2)
+    const y = local.y / (scale.y / 2)
+    const z = local.z / (scale.z / 2)
+    if (sphere ? x * x + y * y + z * z <= 1 : Math.abs(x) <= 1 && Math.abs(y) <= 1 && Math.abs(z) <= 1) return true
+  }
+  return false
+}
+
 /**
  * Which rig owns the screen when several want it: the one entered last, and the
  * one entered before it once that one lets go. `applied` is what was last

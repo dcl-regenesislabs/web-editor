@@ -45,8 +45,9 @@ one full plank photograph stretched over a chair leg will read incorrectly.
 
 For metal, preserve roughness variation and use bevels that catch reflections.
 Bare metal and its rust or paint have different metalness. Wood and ceramic are
-dielectrics. Inspect material color under neutral and scene light before changing
-the albedo to compensate for a dark reflection or an overbright environment.
+dielectrics. Judge material color under neutral light (the build preview) and scene
+light before changing the albedo to compensate for a dark reflection or an overbright
+environment.
 
 Textures up to 1024 px, correct UV density and three coherent PBR maps can carry
 substantial surface detail. Raising resolution without fixing scale, seams or
@@ -60,20 +61,19 @@ recoloring a model. Read lighting-environment/SKILL.md for the SDK payloads.
 
 ## Inspect the exported result
 
-Compare the actual GLB at the intended camera and a useful close-up. Keep camera,
-light and exposure fixed across revisions. Inspect the three-angle build preview
-for silhouette, thickness, joints, seams and the backside; inspect `view` in the
-scene for lighting, scale, contact and readability. Review the assembled game
-after parallel builds because individually attractive models can still clash.
+Read the three-angle build preview that comes back with each model for silhouette,
+thickness, joints, seams and the backside. Lighting, scale, contact and readability
+in the scene are not in it: for a game they show in the turn's two pictures, where
+individually attractive models can still clash; for a place or a static scene, in
+one `view` after the models have landed.
 
-Name a visible defect and change its cause. Retain the prior screenshot and saved
-script so the comparison is reversible. Check protected views after the edit.
-Separate observations from guesses: a screenshot cannot establish exact camera
-coordinates or prove a hidden opening is missing. Check the source or another view
-before turning an uncertain critique into a geometry edit. Keep framing and lighting
+Name a visible defect and change its cause. Keep the saved script so the change is
+reversible. Separate observations from guesses: a screenshot cannot establish exact
+camera coordinates or prove a hidden opening is missing. Read the source before
+turning an uncertain critique into a geometry edit. Keep framing and lighting
 corrections with the scene coordinator; give model writers only the asset defects.
-Stop iterating when the requested target is met, or report the specific gap that
-remains. A passing export or a numerical score does not establish visual quality.
+Correct in one batch, then report the specific gap that remains. A passing export
+or a numerical score does not establish visual quality.
 
 The build's geometry/export milliseconds exclude model thinking, saving and scene
 startup. Report those separately when evaluating speed. Compare frame time at the
@@ -81,26 +81,26 @@ same resolution on desktop and mobile; asset bytes alone do not measure GPU cost
 
 ## Review the assembled game
 
-After the first playable loop and after the final art pass, inspect the actual
-gameplay view with the HUD, a close view of the main interactive prop, and an
-oblique view that reveals surface scale and object contact. Keep those views and
-lighting comparable when checking a revision. The studio contact sheet reviews
-an asset; it does not establish how the whole game reads.
+A game turn takes two pictures of the running game, once, when everything is
+built (the system prompt's VALIDATE, DON'T PLAY): the gameplay view with its HUD
+on desktop and on the phone. They are the review of the assembled game. The
+studio contact sheet reviews an asset; it does not establish how the whole game
+reads.
 
 | Look for | Correct the observed cause |
 | --- | --- |
 | An unclear next action or a distracting background | Adjust framing, contrast and the placement of goals; preserve gameplay visibility when adding scenery. |
 | Floating props, detached joints or feet intersecting a floor | Check transforms, pivots and physical contact before trying to hide the defect with shading. |
-| Wood, paint, stone and bare metal looking alike | Choose appropriate color, normal and finish maps; inspect their response under the game's light. |
+| Wood, paint, stone and bare metal looking alike | Choose appropriate color, normal and finish maps for the game's light, not the studio's. |
 | A large floor reading as a repeated photograph | Correct tile scale, then add intentional seams, construction changes or restrained surface variation. |
 | Flat silhouettes or noisy close-up detail | Shape the outline and visible joints; use maps for fine detail that does not change the outline. |
-| Clipped highlights, unreadable dark surfaces or unstable cutouts | Inspect both runtimes and distinguish an asset defect from a renderer setting before rebuilding. |
+| Clipped highlights, unreadable dark surfaces or unstable cutouts | Compare the two pictures and distinguish an asset defect from a renderer setting before rebuilding. |
 
-Choose the two or three defects that most affect the player's view, fix them and
-compare the same views again. Do not force every scene to contain glossy and matte
-extremes, bloom or weathering. Match the requested style and material construction.
-Check active motion separately at multiple points; a still cannot establish it.
-Recheck the usable route and interactions after changes to geometry or placement.
+Choose the two or three defects that most affect the player's view and fix them
+in the turn's one batch of fixes. The pictures are not taken again: name what is
+left in your reply, each with its place on screen. Do not force every
+scene to contain glossy and matte extremes, bloom or weathering. Match the requested style and material construction.
+A still cannot establish motion: say that it was not seen.
 
 The [Texel Atlas visual audit](https://texelatlas.vercel.app/guides/scene-audit.md)
 is a useful reference for this inspection method. Its linked rendering recipes

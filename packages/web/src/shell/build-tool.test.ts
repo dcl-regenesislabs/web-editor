@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createBrowserTools } from '../ai/tools'
 import { createBuildTool } from './build-tool'
 
 const COMPOSITE = 'assets/scene/main.composite'
-const run = { reloaded: true, errors: [], serverErrors: [] }
+const run = { reloaded: true, errors: [], serverErrors: [], check: { blockers: [], warnings: [] } }
 
 // The project as the web shell holds it: writes queue on one chain, and the build reads the files.
 function project() {
@@ -27,6 +28,8 @@ describe('the assistant build tool', () => {
         built = files.get(COMPOSITE) ?? ''
         return { ok: true, diagnostics: [] }
       },
+      publish: async () => true,
+      publishFailure: () => null,
       run: async () => run,
       mobilePreview: () => 'closed'
     })
@@ -41,11 +44,31 @@ describe('the assistant build tool', () => {
       fileWrites: async () => {},
       vendorRuntime: async () => {},
       compile,
+      publish: async () => true,
+      publishFailure: () => null,
       run: async () => run,
       mobilePreview: () => 'closed'
     })
     await expect(build(new AbortController().signal)).rejects.toThrow('could not be saved')
     expect(compile).not.toHaveBeenCalled()
+  })
+
+  it('hands the run the build call\'s arguments, where the service names the models still being built', async () => {
+    const seen: unknown[] = []
+    const build = createBuildTool({
+      saveScene: async () => {},
+      fileWrites: async () => {},
+      vendorRuntime: async () => {},
+      compile: async () => ({ ok: true, diagnostics: [] }),
+      publish: async () => true,
+      publishFailure: () => null,
+      run: async (args) => { seen.push(args); return run },
+      mobilePreview: () => 'closed'
+    })
+    const tools = createBrowserTools({ files: () => new Map(), write: async () => {}, scene: vi.fn(), view: vi.fn(), build })
+    const modelBuilds = { started: true, building: ['Stove'] }
+    await tools({ kind: 'call', turnId: 'turn', callId: 'call', tool: 'build', args: { modelBuilds } }, new AbortController().signal)
+    expect(seen).toEqual([{ modelBuilds }])
   })
 
   it('copies in the runtime modules after the queued writes and before compiling', async () => {
@@ -56,10 +79,50 @@ describe('the assistant build tool', () => {
       fileWrites: async () => { await writes(); order.push('writes') },
       vendorRuntime: async () => { order.push('runtime') },
       compile: async () => { order.push('compile'); return { ok: true, diagnostics: [] } },
+      publish: async () => true,
+      publishFailure: () => null,
       run: async () => run,
       mobilePreview: () => 'closed'
     })
     await build(new AbortController().signal)
     expect(order).toEqual(['writes', 'runtime', 'compile'])
+  })
+
+  it('reloads the scene only once the preview serves the edit it compiled', async () => {
+    const { files, write, writes } = project()
+    let served = 'before the edit'
+    let reloadedOn = ''
+    const build = createBuildTool({
+      saveScene: async () => write(COMPOSITE, 'after the edit'),
+      fileWrites: writes,
+      vendorRuntime: async () => {},
+      compile: async () => ({ ok: true, diagnostics: [] }),
+      publish: () => new Promise((resolve) => setTimeout(() => { served = files.get(COMPOSITE) ?? ''; resolve(true) }, 20)),
+      publishFailure: () => null,
+      run: async () => { reloadedOn = served; return run },
+      mobilePreview: () => 'closed'
+    })
+    await expect(build(new AbortController().signal)).resolves.toMatchObject({ ok: true })
+    expect(reloadedOn).toBe('after the edit')
+  })
+
+  it('does not run a build the preview failed to publish, and passes on the preview\'s reason', async () => {
+    const reload = vi.fn(async () => run)
+    const reason = 'Two files deploy as "src/game.ts"; scene file names are case-insensitive'
+    const build = createBuildTool({
+      saveScene: async () => {},
+      fileWrites: async () => {},
+      vendorRuntime: async () => {},
+      compile: async () => ({ ok: true, diagnostics: [] }),
+      publish: async () => false,
+      publishFailure: () => reason,
+      run: reload,
+      mobilePreview: () => 'closed'
+    })
+    await expect(build(new AbortController().signal)).resolves.toMatchObject({
+      ok: false,
+      diagnostics: [{ severity: 'error', message: expect.stringContaining(reason) }]
+    })
+    expect(reload).not.toHaveBeenCalled()
   })
 })

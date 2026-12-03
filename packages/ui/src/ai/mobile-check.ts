@@ -1,14 +1,16 @@
 // The phone check as one fixed path, so it runs the same however the model would have walked it: play as
 // on a 1600x720 phone, measure the HUD as it looks during play (every modal closed, the declared touch buttons
 // shown), open every modal the shared HUD layout holds (editor::HudPreview) and measure each, then apply the layout, HUD-coverage and touch-button rules in code (mobile-rules.ts).
-import { object } from '@dcl-editor/contract'
+// A state that passes returns no picture: its pictures were nearly all of a check's result, and too much of one to send.
+import { object, resultPictureLimit } from '@dcl-editor/contract'
 import { writeCustomComponent } from '@scene/inspector'
 import { state } from '@scene/state'
 import { cmd } from '../engine/cmd'
 import { stateIssues, touchIssues, touchLayout, usedActions, visibleButtons, type Canvas, type Issue, type MeasuredNode } from './mobile-rules'
 import { playtest, playtestPlatform } from './playtest'
 import { checkedNodes, unmeasurable, type SceneSdk } from './ui-measure'
-import { captureView } from './view'
+import { captureView, type ViewCapture } from './view'
+import { viewRequest } from './view-request'
 
 type Snapshot = Record<string, Record<string, unknown>>
 
@@ -53,7 +55,7 @@ async function untilUi(signal: AbortSignal): Promise<Snapshot> {
   }
 }
 
-interface StateResult { state: string; measured: number; unmeasured: number; view: unknown }
+interface StateResult { state: string; measured: number; unmeasured: number; passed: boolean; view?: ViewCapture }
 
 function hasModalContent(name: string, nodes: MeasuredNode[], snapshot: Snapshot): boolean {
   const root = nodes.find(node => node.elementId === `hud:modal:${name.slice('modal '.length)}`)
@@ -82,8 +84,24 @@ async function measureState(name: string, controlsShown: boolean, signal: AbortS
   if (name.startsWith('modal ') && !hasModalContent(name, checked.nodes, snapshot)) {
     issues.push({ rule: 'M1', state: name, detail: 'no visible content was measured inside the requested dialog; unrelated HUD panels do not count. Give its panel a uiTransform elementId, and make its render draw the dialog whenever it is called (open() decides when it shows)' })
   }
-  const view = await captureView({ entity: null, from: null, lookAt: null }, signal)
-  return { result: { state: name, measured: checked.nodes.length, unmeasured: checked.unnamed, view }, issues, snapshot }
+  return { result: { state: name, measured: checked.nodes.length, unmeasured: checked.unnamed, passed: true }, issues, snapshot }
+}
+
+// Only a state with an issue is pictured, while it is still on screen, and from the editor's own view: with no target
+// an embedded phone preview is pictured instead, another runtime than the one these rules measured.
+async function picture(result: StateResult, issues: Issue[], accept: (view: unknown) => boolean, signal: AbortSignal): Promise<void> {
+  result.passed = !issues.some((issue) => issue.state === result.state)
+  if (result.passed) return
+  const view = await captureView(viewRequest({ target: 'editor' }), signal)
+  if (accept(view)) result.view = view
+}
+
+function pictureNote(states: StateResult[]): string {
+  const passed = states.filter((s) => s.passed).map((s) => s.state)
+  const full = states.filter((s) => !s.passed && s.view === undefined).map((s) => s.state)
+  return 'A state with an issue comes with a picture of the editor view the rules measured.' +
+    (passed.length > 0 ? ` Passed, no picture: ${passed.join(', ')}.` : '') +
+    (full.length > 0 ? ` Has issues but no picture, the result was full: ${full.join(', ')}.` : '')
 }
 
 /** The project's files, for the input actions its code reads. */
@@ -113,23 +131,28 @@ export async function mobileCheck(signal: AbortSignal, sources: ProjectSources, 
     await writeCustomComponent('0', PREVIEW, { modal: ALL_CLOSED })
     await sleep(SETTLE_MS, signal)
   }
+  const accept = resultPictureLimit()
   const hud = await measureState('hud', true, signal)
   states.push(hud.result)
   issues.push(...hud.issues)
+  let used: string[] = []
+  const visible = visibleButtons(hud.snapshot['0']?.TouchScreenControls)
   try {
+    // the touch rules are about the HUD: checked before a modal covers it, so its picture can show them
+    used = usedActions(decoded(await sources()))
+    issues.push(...touchIssues(used, visible))
+    await picture(hud.result, issues, accept, signal)
     for (let k = 0; k < Math.min(modals ?? 0, MAX_MODALS); k++) {
       await writeCustomComponent('0', PREVIEW, { modal: k })
       await sleep(SETTLE_MS, signal)
       const modal = await measureState(`modal ${k}`, false, signal)
       states.push(modal.result)
       issues.push(...modal.issues)
+      await picture(modal.result, modal.issues, accept, signal)
     }
   } finally {
     if (modals !== null) await writeCustomComponent('0', PREVIEW, { modal: NO_PREVIEW })
   }
-  const used = usedActions(decoded(await sources()))
-  const visible = visibleButtons(hud.snapshot['0']?.TouchScreenControls)
-  issues.push(...touchIssues(used, visible))
   return {
     passed: issues.length === 0,
     platform: 'mobile',
@@ -137,6 +160,7 @@ export async function mobileCheck(signal: AbortSignal, sources: ProjectSources, 
     touch: { used, visible },
     issues,
     ...((modals ?? 0) > MAX_MODALS ? { note: `only the first ${MAX_MODALS} of ${modals} modals were opened` } : {}),
+    pictures: pictureNote(states),
     states
   }
 }

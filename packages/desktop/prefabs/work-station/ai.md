@@ -37,6 +37,11 @@ Params (set them in the placePrefab request):
 - `itemHeight`: where the item sits above the station's origin (the default
   box top is at 0.9).
 
+A game that switches language while it runs keeps these params in its first
+language and calls `setWords` from `./runtime/carry` once, with a lookup of the
+current language's words: verbs, kinds and the kit lines that module's header
+lists.
+
 The station's Name is its id. Its look is the "Work Station Top" child: replace
 that box with a model (or put a model on it). A progress bar floats over the
 station while work runs. Every round start empties every station.
@@ -61,8 +66,28 @@ to choose simmer, ready and warning effects. Do not create another work timer.
 
 - DON'T count progress or swap kinds in your own `game.every`; use `turns` or
   `setRecipe`.
+- DO list every dish the game serves in the delivery station's `accepts`. It
+  then refuses to take anything else (an empty plate, a raw ingredient): the
+  cook keeps it in hand and sees why.
 - DO validate a delivery against a live order inside the server's `onStation`
-  handler before consuming it with `takeFromStation`. Retain a rejected dish.
+  handler before consuming it with `takeFromStation`. Hand a dish no live order
+  wants back to the player who brought it, with the reason (an Announcer shows
+  it):
+
+  ```ts
+  const kind = takeFromStation('Serving Window')
+  if (kind !== null && event.player !== undefined) {
+    giveItem(event.player, kind)
+    game.broadcast('announce', { text: `No order wants ${kind}` }, event.player)
+  }
+  ```
+
+  The cook's own screen keeps the dish on the station and their hands empty
+  for about 3 s after the press, then it returns; everyone else sees it back
+  at once. Left on the station, a rejected dish blocks it: an occupied station
+  refuses every later item. A "one item" source with `returnSeconds` comes home
+  while the handed-back dish is still held, so the scene then holds that item
+  twice.
 - DON'T put one Work Station on top of another; give each its own Name.
 
 ## Example

@@ -13,7 +13,7 @@ Place one UI Theme from the library. Pick Accent Color and Dark or Light in its 
 - `accentColor`: six-digit hex color, edited with a color picker.
 - `appearance`: Dark or Light.
 
-For custom UI, import `sceneUiTheme` from `~runtime/uiTheme`, `UiPanel`, `UiText`, `UiButton`, `ProgressPips`, `UiNotice` and `uiSizes` from `~runtime/uiComponents`, the compact HUD pieces from `~runtime/hudKit` and windows (shop, dialog, results) from `~runtime/uiWindow`, and place every panel with `addHudItem(slot, render)` from `~runtime/hudLayout` (its header documents the slots) instead of `ReactEcsRenderer.addUiRenderer`. Each panel declares width and height and is at most `HUD_COLUMN_WIDTH` wide; handlers go on actual buttons. Inspect a screenshot in the real preview, including completion.
+For custom UI, import `sceneUiTheme` from `~runtime/uiTheme`, `UiPanel`, `UiText`, `UiButton`, `ProgressPips`, `UiNotice` and `uiSizes` from `~runtime/uiComponents`, the compact HUD pieces from `~runtime/hudKit` and windows (shop, dialog, results) from `~runtime/uiWindow`, and place every panel with `addHudItem(slot, render)` from `~runtime/hudLayout` (its header documents the slots) instead of `ReactEcsRenderer.addUiRenderer`. Each panel declares width and height and is at most `HUD_COLUMN_WIDTH` wide; handlers go on actual buttons.
 
 `ColorHex`, `EntityName`, `EntityNames`, `ZoneName` and `ZoneNames` from `~runtime/authoring` are string aliases that give constructor parameters color or entity pickers. Plural references are ordered comma-separated names; creators pick and reorder them in the inspector. Names must be unique and contain no commas. The assistant can provide arrays to the plural parameters.
 
@@ -23,7 +23,6 @@ For custom UI, import `sceneUiTheme` from `~runtime/uiTheme`, `UiPanel`, `UiText
 - Never put UI in the bottom corners or the screen's left edge: phones draw the joystick and the jump/E/F buttons there. Results, shops and rule cards are windows in the `modal` slot, which hides the touch controls while open.
 - No hover-only states and no emoji in text.
 - Do not write a separate palette for each prefab or use default pink SDK buttons.
-- Verify running and finished states in a real preview screenshot.
 
 ## Example
 
