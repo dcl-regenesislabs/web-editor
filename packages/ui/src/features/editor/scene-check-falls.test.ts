@@ -90,6 +90,21 @@ describe('a raised floor with an open edge', () => {
     expect(found.map((f) => f.title)).toEqual(['"Sky Deck" has an open east edge 4.0 m up'])
     expect(found[0].detail).toContain('it faces the scene\'s edge 0.0 m away')
   })
+
+  it('still finds a shove at a stretched floor\'s corner and measures the whole edge, promptly, while the scene\'s parcels are unknown', () => {
+    // 3 million km square: a side has more half-metre points than an array can hold
+    const snapshot = {
+      ...ORIGIN,
+      '512': floor('Sky Deck', at(5 - 1.5e9, 3.5, 8), at(3e9, 1, 3e9)),
+      // 0.5 m inside its east and south edges, where they meet at x 5, z 8 - 1.5e9
+      '513': hazard('Pusher', at(4, 4.5, 9 - 1.5e9), at(1, 1, 1), SHOVE)
+    }
+    const start = performance.now()
+    const found = runSceneChecks(context({ snapshot, scripts })).filter((f) => f.id === FALL_CHECK_IDS.openEdge)
+    expect(performance.now() - start).toBeLessThan(500)
+    expect(found.map((f) => f.title)).toEqual(['"Sky Deck" has an open east edge 4.0 m up', '"Sky Deck" has an open south edge 4.0 m up'])
+    expect(found[0].detail).toContain('3000000000.0 m of its east edge has no wall, rail or floor beyond it: "Pusher" can throw a player over it')
+  })
 })
 
 describe('a hazard that reaches a token, the finish, a spawn or the way off a roof', () => {
