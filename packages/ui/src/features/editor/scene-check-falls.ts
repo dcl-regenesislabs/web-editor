@@ -17,8 +17,11 @@ const GUARD_RISE = 0.8
 const PROBE = 0.3
 // the steepest top a player stands on: the mobile app's 46° (the explorer's is 46.5°)
 const STEEPEST = (46 * Math.PI) / 180
-// a turned box beyond an edge is a floor only if its top still holds a player this far out, not just a plank's end
+// a turned box beyond an edge is a floor only if the floor still holds a player this far out, on it or the next box,
+// not just a plank's end
 const GOES_ON = 1.0
+// a top this close to flat is a raised floor at its bounds' top: a roof a few degrees off level too, not a ramp
+const LEVEL = Math.cos((5 * Math.PI) / 180)
 // the movement scene's jog speed (m/s) and gravity (m/s²)
 const JOG_SPEED = 8
 const GRAVITY = 10
@@ -51,7 +54,8 @@ const RUN_PROGRESS_TARGETS = [
 type Side = 'west' | 'east' | 'south' | 'north'
 const SIDES: Side[] = ['west', 'east', 'south', 'north']
 interface Point { x: number; z: number; dx: number; dz: number }
-// square: turned by quarter turns only, so its bounds are its shape; level: its top is flat, so it can be a raised floor
+// square: turned by quarter turns only, so its bounds are its shape; level: its top is about flat, so it can be a raised
+// floor
 interface Collider { id: string; box: Bounds; square: boolean; level: boolean }
 interface Edge { surface: Collider; side: Side; points: Point[]; open: number }
 // what can end a jog off an edge inside the scene, and which of it is a floor the check measures for itself
@@ -78,9 +82,15 @@ function isSquare({ axes }: WorldBox): boolean {
   return axes.every((a) => [a.x, a.y, a.z].filter((v) => !tiny(v, a)).length <= 1)
 }
 
-const upright = (a: Vec3): boolean => tiny(a.x, a) && tiny(a.z, a) && !tiny(a.y, a)
-
 const cross = (a: Vec3, b: Vec3): Vec3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x })
+
+// a face's normal is the cross of the other two axes, which a sheet with no thickness still has for its one face
+function isLevel({ axes: [u, v, w] }: WorldBox): boolean {
+  return [cross(v, w), cross(w, u), cross(u, v)].some((n) => {
+    const length = Math.hypot(n.x, n.y, n.z)
+    return length > 0 && Math.abs(n.y) >= length * LEVEL
+  })
+}
 
 // the height of a turned box's top straight above (x, z), or null where the box is not above it or its top there is
 // steeper than a player stands on
@@ -128,8 +138,9 @@ function sceneOf(ctx: SceneCheckContext): Scene {
   const colliders = built
     .filter((id) => meshKind(ctx.snapshot[id]?.MeshCollider) === 'box' && ctx.snapshot[id]?.TriggerArea === undefined)
     .map((id) => {
-      const square = isSquare(space.box(id))
-      return { id, box: space.bounds(id), square, level: square || space.box(id).axes.some(upright) }
+      const shape = space.box(id)
+      const square = isSquare(shape)
+      return { id, box: space.bounds(id), square, level: square || isLevel(shape) }
     })
   const scene: Scene = { ctx, space, built, rows, colliders, movers: new Map(), rects: parcelRects(ctx.snapshot, ctx.parcels, space) }
   for (const { id } of colliders) {
@@ -193,6 +204,21 @@ function edgePoints(b: Bounds, ground: Rect, most: number): Record<Side, Run> {
   return { west: alongZ(b.min.x, -1), east: alongZ(b.max.x, 1), south: alongX(b.min.z, -1), north: alongX(b.max.z, 1) }
 }
 
+// what stays put, or moves with the floor, can close its edge
+function withFloor(scene: Scene, id: string, rides: string | undefined): boolean {
+  const moves = scene.movers.get(id)
+  return moves === undefined || moves === rides
+}
+
+// the floor found just past an edge, `from` m up, still holds a player at (x, z), on the same box or the next
+function goesOn(scene: Scene, surface: Collider, rides: string | undefined, from: number, x: number, z: number): boolean {
+  return scene.colliders.some((c) => {
+    if (c.id === surface.id || !withFloor(scene, c.id, rides)) return false
+    const floor = standAt(scene, c, x, z)
+    return floor !== null && Math.abs(floor - from) <= GOES_ON * Math.tan(STEEPEST)
+  })
+}
+
 // just outside the edge: a floor going on at about the same height, or a wall or rail rising above it, either staying
 // put or riding with the floor
 function blocked(scene: Scene, surface: Collider, p: Point): boolean {
@@ -202,12 +228,12 @@ function blocked(scene: Scene, surface: Collider, p: Point): boolean {
   const rides = scene.movers.get(surface.id)
   return scene.colliders.some((c) => {
     const { id, box } = c
-    if (id === surface.id || scene.movers.get(id) !== rides) return false
+    if (id === surface.id || !withFloor(scene, id, rides)) return false
     if (x < box.min.x - PROBE || x > box.max.x + PROBE || z < box.min.z - PROBE || z > box.max.z + PROBE) return false
     if (box.max.y >= height + GUARD_RISE && box.min.y <= height + 0.3) return true
     const floor = standAt(scene, c, x, z)
     if (floor === null || floor < height - 0.6 || floor > height + 0.4) return false
-    return c.square || standAt(scene, c, p.x + p.dx * GOES_ON, p.z + p.dz * GOES_ON) !== null
+    return c.square || goesOn(scene, surface, rides, floor, p.x + p.dx * GOES_ON, p.z + p.dz * GOES_ON)
   })
 }
 

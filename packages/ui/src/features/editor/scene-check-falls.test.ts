@@ -53,6 +53,19 @@ describe('a raised floor with an open edge', () => {
       .toEqual(['"Roof A" has an open south edge 10.0 m up', '"Roof A" has an open north edge 10.0 m up'])
   })
 
+  it('takes a top a few degrees off flat as a raised floor, and a turned sheet with no thickness', () => {
+    const titles = (part: PrefabSnapshot[string]): string[] => run(context({ snapshot: { ...ORIGIN, '512': part }, parcels: ROW })).map((f) => f.title)
+    // Roof A 4 m up as above, laid a degree off level
+    const roof = floor('Roof A', at(8, 3.5, 5.5), at(6, 1, 3))
+    expect(titles({ ...roof, Transform: { position: at(8, 3.5, 5.5), rotation: aboutX(1), scale: at(6, 1, 3), parent: 0 } }))
+      .toEqual(['"Roof A" has an open south edge 4.0 m up'])
+    // a 6 x 3 sheet 4 m up, turned 30° about the vertical: its south edge 2.7 m from the scene's
+    const sheet = floor('Sheet', at(8, 4, 5.5), at(6, 0, 3))
+    const thirty = { x: 0, y: Math.sin(Math.PI / 12), z: 0, w: Math.cos(Math.PI / 12) }
+    expect(titles({ ...sheet, Transform: { position: at(8, 4, 5.5), rotation: thirty, scale: at(6, 0, 3), parent: 0 } }))
+      .toEqual(['"Sheet" has an open south edge 4.0 m up'])
+  })
+
   it('ends a jog off an edge at a wall it runs into or a floor it checks itself, and at nothing it only seems to meet', () => {
     // x 5..11, z 4..7, 10 m up: a jog off its south edge is 9.3 m up 3 m out and 8.75 m up at the scene's edge, 4 m out
     const found = (extra: PrefabSnapshot[string]): SceneFinding[] => run(context({
@@ -80,7 +93,7 @@ describe('a raised floor with an open edge', () => {
     for (const [what, extra] of passes) expect(roof(extra), what).toEqual(open)
   })
 
-  it('takes a floor as going on past an edge where a player stands on it, square, turned or tipped, but not a plank\'s end', () => {
+  it('takes a floor as going on past an edge where a player stands on it, square, turned or tipped, but not a plank\'s end or a slope too steep to walk', () => {
     const titles = (snapshot: PrefabSnapshot, id?: string): string[] => run(context({ snapshot: { ...ORIGIN, ...snapshot }, parcels: BLOCK }))
       .filter((f) => id === undefined || f.entityId === id).map((f) => f.title)
     const turned = (part: PrefabSnapshot[string], position: Vec, degrees: number, scale: Vec): PrefabSnapshot[string] =>
@@ -92,6 +105,11 @@ describe('a raised floor with an open edge', () => {
     // a plank 0.2 m thick tipped 75° toward the edge: its end, 9.85 m up just past it, is all of it a player stands on
     const plank = turned(floor('Plank', at(8, 8.3, 3.3), at(6, 0.2, 3.2)), at(8, 8.3, 3.3), -75, at(6, 0.2, 3.2))
     expect(titles({ '512': roofC, '513': plank }, '512')).toEqual(['"Roof C" has an open south edge 10.0 m up'])
+    // a slope 3 m long rising at 50° to the edge, steeper than a player walks
+    const steep = (50 * Math.PI) / 180
+    const mid = at(8, 10 - 1.5 * Math.sin(steep) - 0.1 * Math.cos(steep), 4 - 1.5 * Math.cos(steep) + 0.1 * Math.sin(steep))
+    expect(titles({ '512': roofC, '513': turned(floor('Slope', mid, at(6, 0.2, 3)), mid, -50, at(6, 0.2, 3)) }, '512'))
+      .toEqual(['"Roof C" has an open south edge 10.0 m up'])
     // a roof 3 m up at x 5..11, z 6..12, 6 m from the scene's edge; a ramp 0.2 m thick rises from z 0.5 to its south edge
     const roofE = floor('Roof E', at(8, 2.5, 9), at(6, 1, 6))
     expect(titles({ '512': roofE })).toEqual(['"Roof E" has an open south edge 3.0 m up'])
@@ -99,9 +117,17 @@ describe('a raised floor with an open edge', () => {
     const centre = at(8, 1.5 - 0.1 * Math.cos(slope), 3.25 + 0.1 * Math.sin(slope))
     const ramp = turned(floor('Ramp', centre, at(6, 0.2, Math.hypot(5.5, 3))), centre, (-slope * 180) / Math.PI, at(6, 0.2, Math.hypot(5.5, 3)))
     expect(titles({ '512': roofE, '513': ramp })).toEqual([])
+    // the same ramp laid as six boards end to end: the top one reaches 0.9 m out, and the floor goes on over the next
+    const board = at(6, 0.2, Math.hypot(5.5, 3) / 6)
+    const boards = Object.fromEntries(Array.from({ length: 6 }, (_, k) => {
+      const along = (k + 0.5) / 6
+      const middle = at(8, 3 * along - 0.1 * Math.cos(slope), 0.5 + 5.5 * along + 0.1 * Math.sin(slope))
+      return [String(520 + k), turned(floor(`Board ${k + 1}`, middle, board), middle, (-slope * 180) / Math.PI, board)]
+    }))
+    expect(titles({ '512': roofE, ...boards })).toEqual([])
   })
 
-  it('takes what rides with a moving floor as part of it, and nothing that moves past an edge', () => {
+  it('takes what stays put or rides with a moving floor as closing its edge, and nothing else that moves past it', () => {
     const titles = (snapshot: PrefabSnapshot, id?: string): string[] => run(context({ snapshot: { ...ORIGIN, ...snapshot }, parcels: BLOCK }))
       .filter((f) => id === undefined || f.entityId === id).map((f) => f.title)
     const slider = entityScripts([scriptRow('custom/run_progress/scripts/moving-platform.ts', { distance: { type: 'number', value: 12 } })])
@@ -114,6 +140,8 @@ describe('a raised floor with an open edge', () => {
     const deck = floor('Deck', at(8, 9.5, 5.5), at(6, 1, 3), 600)
     expect(titles({ '600': group, '512': deck })).toEqual(['"Deck" has an open south edge 10.0 m up'])
     expect(titles({ '600': group, '512': deck, '513': floor('Rail', at(8, 10.5, 3.9), at(6, 1, 0.1), 600) })).toEqual([])
+    // a rail that stays put along all the deck slides past, x -7..23
+    expect(titles({ '600': group, '512': deck, '513': floor('Rail', at(8, 10.5, 3.9), at(30, 1, 0.1)) })).toEqual([])
   })
 
   it('leaves a railed edge alone, and a floor in a scene it cannot place', () => {
