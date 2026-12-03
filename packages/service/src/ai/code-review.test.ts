@@ -343,5 +343,8 @@ describe('one review request', () => {
     expect(await review(async () => ({ text: 'The code looks fine to me.', usage }))).toMatchObject({ outcome: 'unparsed', findings: [], text: 'The code looks fine to me.' })
     expect((await runReview({ write: async () => ({ text: REPLY, usage }), checklist: async () => { throw new Error('no checklist') }, input, signal: new AbortController().signal }))
       .outcome).toBe('failed')
+    const broken = { findings: 0, questions: 0, get delivered(): Array<{ rule: string; old: string }> { throw new Error('broken record') } }
+    expect(await runReview({ write: async () => ({ text: REPLY, usage }), checklist: async () => checklist, input, signal: new AbortController().signal, earlier: broken }))
+      .toMatchObject({ outcome: 'unparsed', reason: 'broken record', usage, findings: [], text: REPLY })
   })
 })

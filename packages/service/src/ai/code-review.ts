@@ -690,9 +690,14 @@ export async function runReview(options: {
     if (options.signal.aborted) return ended(reason instanceof DOMException && reason.name === 'TimeoutError' ? 'timeout' : 'stopped', message(reason))
     return ended(options.limited?.() === true ? 'limited' : 'failed', message(error))
   }
-  const parsed = parseReview(reply.text, checklist)
-  return {
-    outcome: parsed.readable ? 'done' : 'unparsed', ms: Date.now() - started, usage: reply.usage, checked: parsed.checked,
-    findings: validate(parsed.drafts, options.input.files, options.earlier), text: reply.text
+  // a reply that cannot be read is still kept, with what it cost
+  try {
+    const parsed = parseReview(reply.text, checklist)
+    return {
+      outcome: parsed.readable ? 'done' : 'unparsed', ms: Date.now() - started, usage: reply.usage, checked: parsed.checked,
+      findings: validate(parsed.drafts, options.input.files, options.earlier), text: reply.text
+    }
+  } catch (error) {
+    return { outcome: 'unparsed', reason: message(error), ms: Date.now() - started, usage: reply.usage, checked: [], findings: [], text: reply.text }
   }
 }
