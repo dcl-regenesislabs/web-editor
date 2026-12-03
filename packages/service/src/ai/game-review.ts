@@ -1,4 +1,5 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
+import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
 
 const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
 // a build finds nothing new after these: they change what an entity looks like and compile nothing
@@ -31,14 +32,20 @@ function touchesUi(args: Record<string, unknown>): boolean {
   return path.endsWith('.tsx') || /addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/.test(text)
 }
 
+const PHONE_PICTURE = 'a phone picture of the running game' as const
 // what a turn can still owe its changes, as the creator reads it, and the calls that give it
 const HOW = {
   'a clean build after the last change': 'build, and fix what it reports',
   'the phone layout check': 'mobile_check',
   'a desktop picture of the running game': 'playtest start, then view with target "editor"',
-  'a phone picture of the running game': 'view with target "mobile" and openIfClosed true'
+  [PHONE_PICTURE]: 'view with target "mobile" and openIfClosed true'
 }
 export type Unvalidated = keyof typeof HOW
+// the editor's answers that no retry in the same turn changes, and how the creator reads each
+const NO_PHONE_PICTURE = [
+  [MOBILE_VIEW_CANNOT_OPEN, 'the mobile preview could not open'],
+  [MOBILE_VIEW_UNSUPPORTED, 'this editor takes no mobile preview pictures']
+] as const
 
 /** What a turn's changes were validated with: machine checks and two pictures, never play. */
 export function gameReview() {
@@ -54,11 +61,13 @@ export function gameReview() {
   let mobile = false
   let playing = false
   let platform = ''
+  let noPhonePicture: string | undefined
   return {
-    begin(): void { changed = ui = layout = desktop = mobile = playing = false; platform = '' },
+    begin(): void { changed = ui = layout = desktop = mobile = playing = false; platform = ''; noPhonePicture = undefined },
     skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
     plan(): void { game = true },
-    saw(tool: string, args: Record<string, unknown>, text: string): void {
+    /** `failure` is what a call that failed answered. */
+    saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void {
       let result: unknown
       try { result = JSON.parse(text) } catch { result = undefined }
       const edit = tool === 'write_file' || tool === 'edit_file'
@@ -68,6 +77,7 @@ export function gameReview() {
       if (effect === 'behaviour' || tool === 'asset_request' && (args.action === 'import_prefab' || args.action === 'import_animation')) unbuilt = true
       if (edit && touchesUi(args)) ui = true
       if (tool === 'build') unbuilt = !(object(result) && result.ok === true && (!object(result.run) || clean(result.run)))
+      if (tool === 'view' && failure !== undefined) noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? noPhonePicture
       // a call the editor never answered is no check and no picture
       if (!object(result)) return
       if (tool === 'build') playing = false
@@ -89,9 +99,11 @@ export function gameReview() {
         ...gameChanged && unbuilt ? ['a clean build after the last change' as const] : [],
         ...(gameChanged || ui) && !layout ? ['the phone layout check' as const] : [],
         ...gameChanged && !desktop ? ['a desktop picture of the running game' as const] : [],
-        ...gameChanged && !mobile ? ['a phone picture of the running game' as const] : []
+        ...gameChanged && !mobile ? [PHONE_PICTURE] : []
       ]
-    }
+    },
+    /** Why something missing cannot be had this turn; undefined while another try can still give it. */
+    cannot(name: Unvalidated): string | undefined { return name === PHONE_PICTURE ? noPhonePicture : undefined }
   }
 }
 

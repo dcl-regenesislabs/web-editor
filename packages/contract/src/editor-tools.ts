@@ -15,6 +15,10 @@ export function isEditorTool(name: string): name is EditorToolName {
   return (EDITOR_TOOLS as readonly string[]).includes(name)
 }
 
+// What a view of the mobile preview answers when no retry in the same turn can give the picture.
+export const MOBILE_VIEW_UNSUPPORTED = 'This editor does not support mobile preview captures.'
+export const MOBILE_VIEW_CANNOT_OPEN = 'The mobile preview could not open. Check Preview → As a phone.'
+
 const point = { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] }
 const touchPoint = { type: 'object', properties: { x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 } }, required: ['x', 'y'] }
 

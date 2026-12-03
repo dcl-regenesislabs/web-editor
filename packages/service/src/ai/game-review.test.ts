@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { gameReview } from './game-review.ts'
 
 const image = { mimeType: 'image/jpeg', image: 'test-image' }
@@ -12,7 +13,7 @@ function watched(game = true) {
   const review = gameReview()
   if (game) review.skill('game-feel/SKILL.md')
   review.begin()
-  const saw = (tool: string, args: Record<string, unknown>, result: unknown) => review.saw(tool, args, typeof result === 'string' ? result : JSON.stringify(result))
+  const saw = (tool: string, args: Record<string, unknown>, result: unknown, failure?: string) => review.saw(tool, args, typeof result === 'string' ? result : JSON.stringify(result), failure)
   return { review, saw }
 }
 
@@ -122,6 +123,21 @@ it('counts a phone check only when the editor answered it, and a picture only of
   saw('view', { target: 'editor' }, image)
   saw('view', {}, { ...image, framed: 'mobile preview' })
   expect(review.missing()).toEqual([])
+})
+
+it('says why a phone picture cannot be had this turn once the editor answered that no retry gives it, and only then', () => {
+  const { review, saw } = watched()
+  saw('write_file', { path: 'src/scripts/Game.ts' }, { ok: true })
+  saw('view', { target: 'mobile', openIfClosed: true }, '', 'The mobile preview is still loading. Retry when it is ready.')
+  expect(review.missing()).toContain(PHONE)
+  expect(review.cannot(PHONE)).toBeUndefined()
+  saw('view', { target: 'mobile', openIfClosed: true }, '', MOBILE_VIEW_CANNOT_OPEN)
+  expect(review.missing()).toContain(PHONE)
+  expect(review.cannot(PHONE)).toBe('the mobile preview could not open')
+  expect(review.cannot(DESKTOP)).toBeUndefined()
+  // the next turn's preview may open
+  review.begin()
+  expect(review.cannot(PHONE)).toBeUndefined()
 })
 
 it('asks a turn that changed screen UI or player input for the phone check alone, when no game is being built', () => {

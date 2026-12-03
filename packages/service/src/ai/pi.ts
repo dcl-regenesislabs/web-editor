@@ -317,15 +317,17 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const observedCall: typeof call = async (name, args, signal, options) => {
         let text = ''
         let refused = false
+        let failure: string | undefined
         try {
           text = await call(name, args, signal, options)
           return text
         } catch (error) {
           // unlike a call that failed, one a closing turn refused never reached the editor: it changed nothing to validate
           refused = error instanceof ToolRefused
+          failure = error instanceof Error ? error.message : String(error)
           throw error
         } finally {
-          if (!refused) review.saw(name, args, text)
+          if (!refused) review.saw(name, args, text, failure)
         }
       }
       let current: AgentSession | undefined
@@ -472,7 +474,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           // a closing turn refuses the writers' calls: what they still write could not be placed
           const stopBuilds = () => builds.abort()
           const notDone = () => {
-            const missing = review.missing()
+            const missing = review.missing().map((name) => {
+              const why = review.cannot(name)
+              return why === undefined ? name : `${name} (${why})`
+            })
             if (missing.length > 0) emit({ text: `\n\nNot done this turn: ${missing.join('; ')}.` })
           }
           const run = async () => {
@@ -501,7 +506,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   buildRounds++
                   acceptingBuilds = buildRounds < MAX_BUILD_ROUNDS
                 }
-                const missing = review.missing()
+                // what the editor already answered it cannot give this turn is not asked for again
+                const missing = review.missing().filter(name => review.cannot(name) === undefined)
                 // once a turn: after it the reply stands, with a line on what was not done
                 if (missing.length > 0 && !sentBack) {
                   sentBack = true

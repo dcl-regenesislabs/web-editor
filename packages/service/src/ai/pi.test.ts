@@ -8,6 +8,7 @@ import { createAssistantMessageEventStream, fauxAssistantMessage, fauxProvider, 
 import type { FauxResponseFactory, FauxResponseStep, Provider } from '@earendil-works/pi-ai'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
+import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { createPiFactory } from './pi.ts'
@@ -499,11 +500,25 @@ it('still knows a game was planned when its saved plan carries the checks and mo
 })
 
 it('sends a game known only by its brief back once when it replied without validating, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
-  const turn = await gameTurn([...asks([['plan_game', BRIEF], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('The phone preview is unavailable.')])
+  const turn = await gameTurn([...asks([['plan_game', BRIEF], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('Nothing to add.')])
   expect(turn.followUps).toHaveLength(1)
   for (const missing of [LAYOUT, DESKTOP, PHONE]) expect(turn.followUps[0].text).toContain(missing)
   expect(turn.followUps[0].text).not.toContain(BUILD)
-  expect(turn).toMatchObject({ unasked: 0, answer: `Finished.\n\nThe phone preview is unavailable.${NOT_VALIDATED}` })
+  expect(turn).toMatchObject({ unasked: 0, answer: `Finished.\n\nNothing to add.${NOT_VALIDATED}` })
+})
+
+it.each([
+  { left: 'nothing else', steps: VALIDATED_GAME, asked: [], line: `${PHONE} (the mobile preview could not open)` },
+  { left: 'the phone check', steps: VALIDATED_GAME.filter(([tool]) => tool !== 'mobile_check'), asked: [LAYOUT], line: `${LAYOUT}; ${PHONE} (the mobile preview could not open)` }
+])('does not send a game back for a phone picture the editor answered it cannot give, with $left missing: the reply names it and why', async ({ steps, asked, line }) => {
+  const turn = await gameTurn([...asks(steps), fauxAssistantMessage('Built; the phone preview would not open.')], (tool, args) => {
+    if (tool === 'view' && args.target === 'mobile') throw new Error(MOBILE_VIEW_CANNOT_OPEN)
+    return answered(tool, args)
+  })
+  expect(turn.followUps).toHaveLength(asked.length === 0 ? 0 : 1)
+  for (const name of asked) expect(turn.followUps[0].text).toContain(name)
+  for (const followUp of turn.followUps) expect(followUp.text).not.toContain(PHONE)
+  expect(turn.answer).toBe(`Built; the phone preview would not open.${asked.length === 0 ? '' : '\n\nSent back once more.'}\n\nNot done this turn: ${line}.`)
 })
 
 it('does not send a turn back whose phone check ran and failed: what it does about the issues is the assistant\'s', async () => {
