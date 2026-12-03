@@ -148,6 +148,11 @@ first scene change at 60 to 93 s, first served order at a median of 508 s in the
 never in one, 42 of 75 play scripts failed (11 refused), 16 of 21 phone checks failed and the first one in
 every run.
 
+The counts read a tool's answer from its own text part. Counts made before that read a result with a model
+builds report appended to it as no answer: its play script counted as passed, a scored result was missed, a
+failed phone check lost its rules and a scene check's warnings went uncounted. Recount older runs with the current script before comparing them with new
+ones: the nine above count the same, but 10 of 19 runs recorded on 2026-12-02 and 2026-12-03 changed.
+
 ## Rubric
 
 Score each line 0 (no), 1 (partly) or 2 (yes), never from the assistant's reply. No model scores a run: two
