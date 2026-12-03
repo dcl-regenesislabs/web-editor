@@ -23,7 +23,7 @@ into the `dcl-one` checkout ([`docs/WEB-EDITOR.md`](./docs/WEB-EDITOR.md)).
 |---|---|---|---|
 | `packages/contract` | `@dcl-editor/contract` | Shared cross-process types: the bus protocol + the `EditorShell` backend interface. Zero runtime deps. **Source of truth for both seams.** | tsc (types only) |
 | `packages/scene` | `@dcl-editor/scene` | The super-user SDK7 scene — the editor's in-engine agent (gizmos, markers, overlays, CRDT bridge). | `sdk-commands` → `bin/index.js` |
-| `packages/ui` | `@dcl-editor/ui` | React host-page UI (panels + orchestration). Bundles itself **and** the scene's logic modules. Its own entry (`main-embed.tsx`) is the direct-attach route; the shipped bundle is `packages/web`'s. | Vite → `packages/ui/dist/` (`editor-app.html` + hashed `assets/*`) |
+| `packages/ui` | `@dcl-editor/ui` | React host-page UI (panels + orchestration), with the scene's logic modules. It has no entry of its own: `packages/web` bundles it. | not built (bundled by `packages/web`; `npm run design-system -w @dcl-editor/ui` serves the component showcase) |
 | `packages/kit` | `@dcl-editor/kit` | What the editor puts into a creator's scene: built-in prefabs, runtime modules, action icons, new-scene templates. | not built (read by the ui, web and scene-compiler builds) |
 | `packages/web` | `@dcl-editor/web` | The editor as one ES module for the explorer's Create page, plus the in-page shell (projects, in-browser build, preview). See its README. | Vite → `packages/web/dist/editor.js` |
 
@@ -32,12 +32,11 @@ into the `dcl-one` checkout ([`docs/WEB-EDITOR.md`](./docs/WEB-EDITOR.md)).
 ```bash
 # From the monorepo root — no engine compile needed:
 npm install
-npm run build      # scene → ui → web (packages/web/dist)
+npm run build      # scene → web (packages/web/dist)
 npm run dev        # the editor hosted in the explorer, with a local project service (below)
 
 # Inner loops:
 npm run build -w @dcl-editor/web   # rebuild the shipped editor bundle (reload the page after)
-npm run build:ui   # one-off rebuild of just the UI bundles
 npm run build:scene # one-off rebuild of just the editor scene (sdk-commands build)
 ```
 

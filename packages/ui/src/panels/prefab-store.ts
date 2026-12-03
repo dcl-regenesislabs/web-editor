@@ -6,7 +6,7 @@
 //
 // Two lists, deliberately separate: `items` are the prefabs THIS project owns
 // (custom/<slug>/, read over the data-layer) and are the only ones the engine can
-// place; `library` are the cross-scene ones (builtin + userData, read over IPC),
+// place; `library` are the cross-scene ones (builtin + the account's library, read through the shell),
 // which are copied into the project before they can be placed.
 import { reactive } from '../core/store'
 import { log } from '../log'

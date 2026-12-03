@@ -12,18 +12,15 @@
 // the engine: W/A/S/D walk the avatar, E and F are the primary/secondary interact
 // buttons, and Q is the point-at gesture. Alt is bound to nothing there, so the
 // tools work in every mode and the avatar keeps walking while you edit.
-// Viewport-focused keystrokes are handled by embed.ts, which calls runShortcutFor
-// directly — those events belong to the iframe's window and never reach this one.
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { state, topLevelSelected } from '@scene/state'
 import { uiSetTool, uiFrameSelectionOrScene, uiSetCamera, uiClearSelection } from './actions/selection'
 import { uiDeleteSelected } from './actions/entities'
 import { uiGroupIntoFolder, uiUngroupSelection } from './actions/folders'
 import { uiTogglePlay } from './actions/playback'
-import { toggleSceneAudio } from './engine/audio'
 import { deleteConfirmSkipped } from './panels/delete-confirm'
 import { aiStore, runStudioChord } from './panels/ai-store'
-import { fromEditorUi, isHosted } from './engine/hosted'
+import { fromEditorUi } from './engine/hosted'
 import { revealAndRename } from './panels/reveal'
 import { ALT, MOD, SHIFT, isMac, isMod, keyCombo } from './lib/keys'
 
@@ -44,20 +41,10 @@ export type ShortcutGroup = { title: string; items: Shortcut[] }
 // the engine, so these can fire in every mode without taking anything away.
 // `e.key` is unreliable here — Alt+letter produces an alternate character on many
 // layouts (⌥E is "´" on a Mac) — so match the physical key via e.code.
-// The ⌘/Ctrl chords are claimed in the MAIN process (before-input-event), which
-// sees every keystroke whatever frame holds focus — a listener in this window
-// only ever saw them when the host had focus, which is the "click the toolbar
-// first" bug. Listed here so the `?` cheatsheet still documents them.
-const mainOwned = () => (_e: KeyboardEvent) => false
-
-// Hosted in a browser tab there is no main process, and ⌘/Ctrl+W, +Q and +R
-// belong to the browser (close tab, quit, reload). The tool keys move to Alt +
-// the physical key, which the engine binds to nothing.
+// ⌘/Ctrl+W, +Q and +R belong to the browser (close tab, quit, reload).
 const altCode = (code: string) => (e: KeyboardEvent) => e.altKey && !isMod(e) && e.code === code
 function chord(letter: string): Pick<Shortcut, 'combo' | 'match'> {
-  return isHosted()
-    ? { combo: keyCombo(ALT, letter), match: altCode(`Key${letter}`) }
-    : { combo: keyCombo(MOD, letter), match: mainOwned() }
+  return { combo: keyCombo(ALT, letter), match: altCode(`Key${letter}`) }
 }
 
 // The left dock is App's own state, so a key can only ask for it: App hands its
@@ -96,10 +83,8 @@ const buildGroups = (): ShortcutGroup[] => [
       {
         // F2 is the rename key on Windows/Linux and works on a Mac keyboard too,
         // so it is bound everywhere. ⏎ is the Mac gesture (Finder renames on
-        // Return) and is added there — but deliberately NOT forwarded from the
-        // viewport (see SHORTCUT_KEYS): with the engine focused, Return belongs
-        // to the in-world chat. So Return renames while you are working in the
-        // panels, and still opens chat while you are in the scene.
+        // Return) and is added there — but only from the panels (panelFocused):
+        // with the engine focused, Return belongs to the in-world chat.
         combo: isMac ? 'F2 / ⏎' : 'F2',
         label: 'Rename selected entity',
         match: (e) =>
@@ -171,39 +156,25 @@ const buildGroups = (): ShortcutGroup[] => [
         match: (e) => e.key === 'F5' && !e.shiftKey && !isMod(e) && !e.altKey && !e.repeat,
         run: () => void uiTogglePlay()
       },
-      // In the desktop app both are claimed in the MAIN process (chords.ts),
-      // which preventDefaults before any frame sees the key — these matchers are
-      // the web bundle's fallback, so the cheatsheet rows aren't a lie there.
       // In the Studio ⌘P is quick-open (AiPanel owns it), so play/pause yields.
       {
         combo: keyCombo(MOD, 'P'),
         label: 'Play / pause',
         match: (e) => isMod(e) && !e.shiftKey && !e.altKey && e.code === 'KeyP' && aiStore.mode !== 'studio',
         run: () => void uiTogglePlay()
-      },
-      // hosted: the engine's volume is the host page's own setting, there is no mute
-      ...(isHosted()
-        ? []
-        : [
-            {
-              combo: keyCombo(MOD, 'M'),
-              label: 'Mute / unmute the scene',
-              match: (e: KeyboardEvent) => isMod(e) && !e.shiftKey && !e.altKey && e.code === 'KeyM',
-              run: () => toggleSceneAudio()
-            }
-          ])
+      }
     ]
   },
   {
     // Display-only: ⌘P/⌘⇧[/] live in AiPanel (they need the Studio's state),
-    // ⌘S/⌘K in the CodeMirror keymap, ⌘W/⌘F re-routed from the main-process
-    // chords while the Studio is open (see ai-store.runStudioChord).
+    // ⌘S/⌘K in the CodeMirror keymap, ⌘W/⌘F re-routed while the Studio is open
+    // (see ai-store.runStudioChord).
     title: 'Script Studio',
     items: [
       { combo: keyCombo(MOD, 'P'), label: 'Go to file' },
       { combo: keyCombo(MOD, 'S'), label: 'Save file' },
       { combo: keyCombo(MOD, 'F'), label: 'Find in file' },
-      { combo: keyCombo(isHosted() ? ALT : MOD, 'W'), label: 'Close tab' },
+      { combo: keyCombo(ALT, 'W'), label: 'Close tab' },
       { combo: `${keyCombo(MOD, SHIFT, '[')} / ${keyCombo(MOD, SHIFT, ']')}`, label: 'Previous / next tab' },
       { combo: keyCombo(MOD, 'K'), label: 'Ask AI about selected code' },
       { combo: 'Esc', label: 'Close the Studio' }
@@ -241,8 +212,7 @@ export function toolCombo(letter: string): string {
   return chord(letter).combo
 }
 
-// Built on first use, not at import: whether the editor is hosted is only known
-// once the entry has run.
+// Built on first use, not at import.
 let groups: ShortcutGroup[] | null = null
 export function shortcutGroups(): ShortcutGroup[] {
   groups ??= buildGroups()
@@ -257,16 +227,16 @@ function dispatchable(): Shortcut[] {
   return dispatch
 }
 
-// Hosted, the viewport shares this document, so a key pressed in it reaches this
+// The viewport shares this document, so a key pressed in it reaches this
 // listener directly. Return pressed there belongs to the in-world chat.
 function panelFocused(e: KeyboardEvent): boolean {
-  return !isHosted() || fromEditorUi(e)
+  return fromEditorUi(e)
 }
 
 // ⌘Z/⌘D/⌘C/⌘V are history.ts's and ⌘U is Editor.tsx's.
 const MOD_LETTERS = new Set(['z', 'd', 'c', 'v', 'u'])
 
-// A modifier chord the editor answers. Hosted, these are kept from the engine's
+// A modifier chord the editor answers. These are kept from the engine's
 // canvas: Ctrl is a bound key there, so Ctrl+G would also open the host's gallery
 // and Ctrl+V would toggle the microphone.
 export function isEditorChord(e: KeyboardEvent): boolean {
@@ -274,23 +244,15 @@ export function isEditorChord(e: KeyboardEvent): boolean {
   return (isMod(e) && MOD_LETTERS.has(e.key.toLowerCase())) || dispatchable().some((s) => s.match!(e))
 }
 
-// Desktop routes these through the main process. Hosted they are answered here,
-// before the typing check: the code editor has focus when they are pressed.
-function runHostedStudioChord(e: KeyboardEvent): boolean {
-  if (!isHosted() || aiStore.mode !== 'studio') return false
+// Answered before the typing check: the code editor has focus when they are pressed.
+function runStudioChordKey(e: KeyboardEvent): boolean {
+  if (aiStore.mode !== 'studio') return false
   if (altCode('KeyW')(e)) return runStudioChord('close-tab')
   if (isMod(e) && !e.shiftKey && !e.altKey && e.code === 'KeyF') return runStudioChord('find')
   return false
 }
 
 // Run the shortcut this event matches, if any; true when one fired.
-//
-// Exported because keys pressed with the engine viewport focused belong to the
-// IFRAME's window, not ours. Re-dispatching a synthetic copy onto this window
-// looked like it worked, but only while focus happened to be on the host — with
-// the viewport genuinely focused the copy never triggered the listener, so the
-// tool shortcuts appeared to need the toolbar clicked first. embed.ts calls this
-// directly instead, which doesn't depend on focus at all.
 export function runShortcutFor(e: KeyboardEvent): boolean {
   if (isTyping(e)) return false
   for (const s of dispatchable()) {
@@ -301,13 +263,6 @@ export function runShortcutFor(e: KeyboardEvent): boolean {
   }
   return false
 }
-
-// Keys this module owns that the engine should forward from the viewport iframe
-// (see embed.ts). Letters are forwarded too but suppressed while the fly camera
-// is active, so movement still works.
-// 'Enter' is deliberately absent: on a Mac it renames, but only from the panels —
-// with the viewport focused it has to keep reaching the engine's in-world chat.
-export const SHORTCUT_KEYS = new Set(['q', 'w', 'e', 'r', 'f', 'g', 'F2', 'F5', '`', '?', 'Delete', 'Backspace', 'Escape', 'c', 'v', 'u'])
 
 // True when the key landed on something that activates on Enter — a button, a
 // link, a menu item. composedPath()[0] pierces the shadow root, same as isTyping.
@@ -344,7 +299,7 @@ export function useEditorShortcuts(
   }, [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (runHostedStudioChord(e)) {
+      if (runStudioChordKey(e)) {
         e.preventDefault()
         e.stopPropagation()
         return

@@ -28,10 +28,7 @@ import {
   recoveryLine,
   sceneHeadline,
   scopeLine,
-  SDK_DOCS_URL,
-  SDK_TOO_OLD_HEADING,
   SHARED_WORLD,
-  SIGN_IN_NOTE,
   SIGN_IN_TO_PUBLISH,
   SIGNING_NOTE,
   SIGNING_STEP,
@@ -106,11 +103,7 @@ export interface PublishView {
 export interface PublishViewInput {
   job: PublishState
   wallet: string | null
-  signIn: () => void
-  /** the account belongs to the page hosting the editor: no sign-in here, and a
-   *  published world opens in that same page */
-  external?: boolean
-  // hosted: leave the editor for the page's own sign-in
+  // the account is the hosting page's: leave the editor for its own sign-in
   exit?: () => void
   worlds: WorldEntry[]
   worldsStatus: WorldsState['status']
@@ -335,13 +328,8 @@ export function publishView(input: PublishViewInput): PublishView {
       family: 'blocked',
       mark: 'world',
       headline: SIGN_IN_TO_PUBLISH,
-      note: input.external === true ? GUEST_NOTE : SIGN_IN_NOTE,
-      actions:
-        input.external !== true
-          ? { primary: { label: 'Sign in with Decentraland', onClick: input.signIn } }
-          : input.exit !== undefined
-            ? { primary: { label: 'Back to Decentraland', onClick: input.exit } }
-            : {},
+      note: GUEST_NOTE,
+      actions: input.exit !== undefined ? { primary: { label: 'Back to Decentraland', onClick: input.exit } } : {},
       scrimClose: true
     })
   }
@@ -371,7 +359,7 @@ export function publishView(input: PublishViewInput): PublishView {
       note,
       evidence: (
         <>
-          {input.external === true && job.jumpIn !== null && (
+          {job.jumpIn !== null && (
             <p className="eui-publish-url">
               {PUBLISHED_AT} <span className="where">{job.jumpIn}</span>
             </p>
@@ -382,7 +370,7 @@ export function publishView(input: PublishViewInput): PublishView {
       actions: {
         ...(manageWorld === undefined ? {} : { secondary: manageWorld }),
         primary: {
-          label: input.external === true ? 'Open it' : 'Jump in',
+          label: 'Open it',
           onClick: () => openExternal(job.jumpIn ?? jumpInUrl(live ?? ''))
         }
       },
@@ -408,23 +396,6 @@ export function publishView(input: PublishViewInput): PublishView {
       disclosure: logShelf(job, input.attachLog),
       actions: failure.retryable && job.retry ? { primary: { label: 'Try again', onClick: retry } } : {},
       scrimClose: true
-    })
-  }
-
-  if (job.phase === 'blocked' && job.blocked !== null) {
-    const offline = job.blocked.kind === 'offline'
-    return state({
-      family: 'blocked',
-      mark: 'problem',
-      headline: SDK_TOO_OLD_HEADING,
-      note: job.blocked.message,
-      actions: {
-        secondary: chooseAnotherWorld(),
-        primary: offline
-          ? { label: 'Try again', onClick: () => startPublish(input.dir, world) }
-          : { label: 'Update the Decentraland SDK in this scene', onClick: () => openExternal(SDK_DOCS_URL) }
-      },
-      scrimClose: false
     })
   }
 

@@ -143,7 +143,7 @@ export async function updatePrefabCopy(
   if (modified.length > 0 && opts.force !== true) return { updated: false, modified, verified }
 
   const updateCopy = window.editorShell?.prefabLibraryUpdateCopy
-  if (updateCopy === undefined) throw new Error('updating prefabs needs the desktop app')
+  if (updateCopy === undefined) throw new Error('the prefab library is not available here')
   const project = projectDir()
   if (project === null) throw new Error('no project is open')
   const updated = await updateCopy(master.ref, project)

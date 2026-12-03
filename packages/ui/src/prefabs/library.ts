@@ -4,13 +4,7 @@
 // service (packages/web/src/shell/prefab-library.ts). This module only
 // names entries by `ref`, parses their data.json with the shared prefab parser,
 // and copies a library prefab into the open project before it is instantiated.
-import type {
-  PrefabCopyResult,
-  PrefabImportInspect,
-  PrefabLibraryEntry,
-  PrefabLibraryScope
-} from '@dcl-editor/contract'
-import { snapshotComponentName } from '@scene/composite'
+import type { PrefabCopyResult, PrefabLibraryEntry, PrefabLibraryScope } from '@dcl-editor/contract'
 import { dataLayerReadFile } from '../engine/datalayer'
 import { log } from '../log'
 import { hashPrefabFolder, writeOriginHashes } from './hashes'
@@ -33,10 +27,6 @@ export function libraryAvailable(): boolean {
 export function userLibraryState(): 'on' | 'guest' | 'unavailable' {
   const shell = window.editorShell
   return shell?.prefabUserLibrary?.() ?? (shell?.prefabLibraryCopyOut !== undefined ? 'on' : 'unavailable')
-}
-
-export function importAvailable(): boolean {
-  return window.editorShell?.prefabImportPick !== undefined
 }
 
 // The scene folder the shell opened us with — main needs it to copy folders in
@@ -122,33 +112,4 @@ export async function deleteLibraryPrefab(ref: string): Promise<void> {
   const remove = window.editorShell?.prefabLibraryDelete
   if (remove === undefined) throw new Error('the prefab library is not available here')
   if (!(await remove(ref))) throw new Error('built-in prefabs cannot be removed')
-}
-
-export async function pickPrefabImport(kind: 'folder' | 'zip'): Promise<PrefabImportInspect | null> {
-  const pick = window.editorShell?.prefabImportPick
-  if (pick === undefined) throw new Error('importing prefabs is not available here')
-  return pick(kind)
-}
-
-export async function importPrefabFromGithub(url: string): Promise<PrefabImportInspect> {
-  const fromGithub = window.editorShell?.prefabImportGithub
-  if (fromGithub === undefined) throw new Error('importing prefabs is not available here')
-  return fromGithub(url)
-}
-
-export async function commitPrefabImport(token: string): Promise<LibraryEntry> {
-  const commit = window.editorShell?.prefabImportCommit
-  if (commit === undefined) throw new Error('importing prefabs is not available here')
-  return toLibraryEntry(await commit(token))
-}
-
-export function cancelPrefabImport(token: string): void {
-  void window.editorShell?.prefabImportCancel?.(token)
-}
-
-// Composite component names this editor cannot write. The shell reports the names an
-// import carries; only the renderer holds the registry that knows them, and an
-// unknown one means those components are dropped when the prefab is placed.
-export function unknownComponents(names: string[]): string[] {
-  return names.filter((name) => snapshotComponentName(name) === undefined)
 }

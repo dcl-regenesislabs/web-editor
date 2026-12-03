@@ -33,8 +33,8 @@ There is ONE rule, and it is a biconditional so nobody has to guess:
   components, playback, viewport, assets, prefabs). Panels and features call these.
 - `src/boot/` — the composition root: boot handshake, launch params, dev HMR. It
   wires everything, so it is the one layer allowed to import in any direction.
-- The `src/` root keeps only entries and shared leaves: `App.tsx`, `main-embed.tsx`,
-  `ds-showcase.tsx`, `embed.ts`, `icons.tsx`, `log.ts`, `config.ts`, `shortcuts.ts`,
+- The `src/` root keeps only entries and shared leaves: `App.tsx`, `mount.tsx`,
+  `ds-showcase.tsx`, `icons.tsx`, `log.ts`, `config.ts`, `shortcuts.ts`,
   and the asset/spawn data helpers. Feature data-layers do NOT belong at the root —
   they live in `features/<domain>/`.
 - Two back-edges survive this layering (`engine/scene-ui` → core, `core/autosave` →
@@ -56,7 +56,7 @@ There is ONE rule, and it is a biconditional so nobody has to guess:
   `MOD`/`ALT`/`SHIFT` glyphs + `keyCombo()` for anything a creator reads. Never
   re-sniff the platform or hardcode `⌘` in a string: on Windows that renders a key
   nobody has.
-- `src/main-embed.tsx` — entry only: shadow mount, style injection, URL routing.
+- `src/mount.tsx` — shadow mount and style injection only.
   **Never add components here.**
 
 ## Styling (shadow-root rules)

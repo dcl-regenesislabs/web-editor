@@ -149,11 +149,11 @@ telling which level it is looking at.
 | **Overview** | world | world name | reads the worlds store — no requests (removal is signed, below) |
 | **Settings** | world | world name | `GET`/`PUT /world/{name}/settings` |
 | **Permissions** | world | world name (grants may be *narrowed* per parcel, never *set* per scene) | `PUT`/`DELETE /world/{name}/permissions/...` (worlds-content-server) |
-| **Analytics** | scene | `(world, x, y)` | creators-data `POST /v2/metrics`, via the `signedRelay` relay |
+| **Analytics** | scene | `(world, x, y)` | creators-data `POST /v2/metrics`, signed by the hosting page (`services.signed`) |
 | **Streaming** | scene | one `scene_stream_access` row per `place_id`, resolved by `(world, parcel)` | comms-gatekeeper `/scene-stream-access` |
 | **Moderation** | scene | rows keyed on `place_id` | comms-gatekeeper `/scene-admin` + `/scene-bans` |
 | **Logs** | scene | world realm + scene `parcel` | multiplayer server `/logs` (SSE) |
-| **Server storage** | **unverified** — see below | `realm` only, at the wire | storage API, via the `signedRelay` relay |
+| **Server storage** | **unverified** — see below | `realm` only, at the wire | storage API, signed by the hosting page (`services.signed`) |
 
 Two consequences worth stating, because they are what keep the shell safe:
 

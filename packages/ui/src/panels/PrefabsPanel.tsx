@@ -3,13 +3,13 @@ import { state } from '@scene/state'
 import { uiDeleteLibraryPrefab, uiDeletePrefab, uiPlaceLibraryPrefab, uiPlacePrefab, uiRenamePrefab, uiSavePrefabToLibrary } from '../actions/prefabs'
 import { useStore } from '../core/store'
 import { Button, ContextMenu, ControlButton, IconButton, LinkButton, Modal, Notice, SearchField, Shelf } from '../ds'
-import { IconDots, IconEdit, IconExport, IconGear, IconImport, IconPlus, IconPrefab, IconRefresh, IconTrash } from '../icons'
+import { IconDots, IconEdit, IconExport, IconGear, IconPlus, IconPrefab, IconRefresh, IconTrash } from '../icons'
 import { LeftTabs, type LeftView } from './left-view'
 import { sceneEmptiness } from './empty-scene'
 import { SearchEmpty } from './SearchEmpty'
 import { countCatalogMatches, matchHint, prefabMatches } from './search-hints'
 import { originDetail, originLabel, originTip, scopeOrigin } from '../prefabs/provenance'
-import { importAvailable, libraryAvailable, userLibraryState } from '../prefabs/library'
+import { libraryAvailable, userLibraryState } from '../prefabs/library'
 import { unusedBuiltinCopies } from '../prefabs/unused'
 import { consumerStore, ensureConsumersLoaded, refreshConsumers } from '../prefabs/consumers'
 import { sceneInstances, type PlacementInstance } from '../prefabs/placement'
@@ -17,10 +17,8 @@ import { NO_PREFABS_YET } from '../prefabs/copy'
 import { createdDetail, createdHead } from './prefab-created'
 import type { PrefabData } from '../prefabs/format'
 import type { OutdatedPrefab } from '../prefabs/outdated'
-import { PrefabImportDialog } from './PrefabImportDialog'
 import { PrefabUpdateDialog } from './PrefabUpdateDialog'
 import { PrefabRuntimeChips, UpdateChip } from './prefab-widgets'
-import { SdkGateDialog } from './SdkGateDialog'
 import {
   beginPrefabDrag,
   clearCreated,
@@ -103,7 +101,6 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
   const [renaming, setRenaming] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<PrefabCardModel | null>(null)
   const [updating, setUpdating] = useState<{ id: string; name: string } | null>(null)
-  const [importing, setImporting] = useState(false)
   const [openBySection, setOpenBySection] = useState<Partial<Record<PrefabSource, string>>>({})
   const openGroup = (section: PrefabSource, name: string | undefined): void => {
     setOpenBySection((prev) => ({ ...prev, [section]: name }))
@@ -199,15 +196,6 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
     <>
       <div className="eui-search" style={{ display: 'flex', gap: 6 }}>
         <SearchField size="sm" placeholder="Search prefabs…" value={filter} onChange={setFilter} />
-        {hasLibrary && importAvailable() && (
-          <IconButton
-            tip="Import a prefab from a folder, a .zip or GitHub"
-            style={{ flex: 'none' }}
-            onClick={() => setImporting(true)}
-          >
-            <IconImport />
-          </IconButton>
-        )}
         <IconButton tip="Reload prefabs" style={{ flex: 'none' }} onClick={reload}>
           <IconRefresh />
         </IconButton>
@@ -405,8 +393,6 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
         ) : (
           <RemoveFromLibraryModal card={confirmDelete} onClose={() => setConfirmDelete(null)} />
         ))}
-      {importing && <PrefabImportDialog onClose={() => setImporting(false)} />}
-      <SdkGateDialog />
       {updating !== null && updatingInfo !== undefined && (
         <PrefabUpdateDialog
           id={updating.id}

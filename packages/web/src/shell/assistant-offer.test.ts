@@ -3,7 +3,7 @@ import type { AiProviderInfo } from '@dcl-editor/contract'
 import { createAssistantOffer } from './assistant-offer'
 
 const provider = (available: boolean): AiProviderInfo =>
-  ({ id: 'claude', label: 'Claude', available, defaultModel: 'default', models: [], transport: 'service' })
+  ({ id: 'claude', label: 'Claude', available, defaultModel: 'default', models: [] })
 
 describe('the assistant offer', () => {
   it('is not answered until the service is, and answers what it said', async () => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SceneChecksCard, fixRequest } from './SceneChecksCard'
 import { aiStore } from '../../panels/ai-store'
 import { resetSceneChecksForTest, revealSceneChecks, setSceneFindings, type SceneFinding } from './scene-checks'
@@ -54,7 +54,13 @@ const noThumbnail: SceneFinding = {
   fix: { label: 'Make one with the assistant', action: THUMBNAIL_FIX_ACTION }
 }
 
+// a v0 host offers the whole editor
+beforeEach(() => {
+  setHost({ version: 0, engineConsole: async () => '' } as Partial<DclEditorHost> as DclEditorHost)
+})
+
 afterEach(() => {
+  setHost(null)
   resetSceneChecksForTest()
   run(() => {
     clearPrefabReveal()

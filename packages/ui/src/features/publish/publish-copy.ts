@@ -9,17 +9,13 @@ import type { WorldEntry } from '../worlds/inventory'
 import { newestScene } from '../worlds/scene-label'
 import type { Footprint, OccupyingScene } from './publish-conflict'
 
-export const NEEDS_DESKTOP = 'Publishing needs the desktop app'
 export const SIGN_IN_TO_PUBLISH = 'Sign in to publish'
 export const UNSAVED_BEFORE_PUBLISH = 'The scene could not be saved, so publishing now would leave out the latest edits. Try publishing again.'
-export const SIGN_IN_NOTE = 'Publishing proves the world is yours — sign in with Decentraland first.'
-// hosted: the wallet belongs to the page the editor runs in, so there is no sign-in to offer here
+// the wallet belongs to the page the editor runs in, so there is no sign-in to offer here
 export const GUEST_NOTE =
   'You are in Decentraland as a guest. Publishing proves the world is yours, so it needs a wallet. Go back to Decentraland, open your profile at the top left, choose Sign out, and sign in with a wallet. Then open Create again: your scenes stay on this device.'
 export const CONFLICT_HEADING = 'A scene is already on these parcels'
 export const MOVE_UNAVAILABLE = "Couldn't find free parcels for this scene."
-// `npm i @dcl/sdk@latest` — the documented way to update a scene's SDK.
-export const SDK_DOCS_URL = 'https://docs.decentraland.org/creator/scenes-sdk7/getting-started/using-the-cli/'
 
 // ---- headlines ----
 //
@@ -33,7 +29,6 @@ export const SDK_DOCS_URL = 'https://docs.decentraland.org/creator/scenes-sdk7/g
 // Taken OUT of those messages, not copied from them: a headline and a note that
 // both open with the same clause put one sentence on screen twice, in two type
 // sizes, a line apart. Each note below carries only what its headline does not.
-export const SDK_TOO_OLD_HEADING = "This scene's Decentraland SDK can't publish next to other scenes"
 export const NO_NAME_HEADING = "You don't own a Decentraland NAME yet"
 export const NO_NAME_NOTE =
   'A NAME is a Decentraland name you own, like yourname.dcl.eth. Every NAME has a world of its own, and that world is where a scene is published. The owner of a world can also let your wallet publish to theirs.'
@@ -136,17 +131,6 @@ export const UNREADABLE_CONSEQUENCE = 'Publishing adds your scene without removi
 
 export function leaseChangedMessage(world: string): string {
   return `${world} changed while you were reviewing it. Nothing was published. Take another look.`
-}
-
-// What a block costs, given that SDK_TOO_OLD_HEADING has already said what it
-// is. `block()` records one of these as the block's message, so the sentence a
-// creator reads has one definition and the dialog states the refusal once.
-export function oldSdkNote(world: string): string {
-  return `Publishing it now would remove everything else in ${world}.`
-}
-
-export function offlineOldSdkNote(world: string): string {
-  return `${unreadableWorldHeading(world)}. Try again when you're back online.`
 }
 
 export function parcelPermissionMessage(world: string, parcel: string): string {

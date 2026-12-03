@@ -1,11 +1,8 @@
 // Where the editor was launched at: the scene's realm/system-scene URLs, its base
 // parcel and its authored spawn point.
 //
-// These arrive over IPC (ServersReady) and are handed to <Editor params=…>, which
-// forwards them to the engine iframe. The HOST page's own URL only ever carries
-// ?project, so reading window.location.search here finds nothing on desktop —
-// that is why the params are registered explicitly at boot. The fallback keeps
-// the no-Electron direct-attach route (where they ARE in the page URL) working.
+// These arrive from the shell (ServersReady) and are handed to <Editor params=…>,
+// which registers them here: the hosting page's own URL does not carry them.
 let launchParams: URLSearchParams | null = null
 
 export function setLaunchParams(params: URLSearchParams): void {

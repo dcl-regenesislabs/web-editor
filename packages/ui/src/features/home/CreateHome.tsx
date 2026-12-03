@@ -17,7 +17,7 @@ import { ShareSceneModal } from './ShareSceneModal'
 import { ImportResultModal } from '../sync/ImportResultModal'
 import { LOADING_LINE, syncLabel, syncLine, useSyncStatus } from '../sync/sync'
 import { NewSceneModal } from './NewSceneModal'
-import { SceneMenu } from './SceneCard'
+import { SceneMenu } from './SceneMenu'
 import css from './create.css?inline'
 
 registerCss('feature/create', 'features', css)
@@ -127,7 +127,7 @@ export function CreateHome(): JSX.Element | null {
           <div className="eui-create-import" ref={importRef}>
             <button
               className="eui-create-action"
-              title="A .zip of a scene, from the desktop editor or an export"
+              title="A .zip of a scene, such as an export"
               onClick={() => (shell.canImportFolder === true ? setImportMenu((v) => !v) : runImport('zip'))}
             >
               Import
@@ -395,10 +395,8 @@ function CreateCard(props: {
             setMenu(false)
             props.onPublish()
           }}
-          onRemove={() => setMenu(false)}
           onTrashed={props.onTrashed}
           after={after}
-          favourites={false}
         />
       )}
       {sharing && <ShareSceneModal shell={shell} dir={p.path} title={p.title} onClose={() => setSharing(false)} />}

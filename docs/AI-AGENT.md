@@ -23,7 +23,7 @@ for testing.
 
 | Seam | From | Use it for |
 |---|---|---|
-| **Engine console commands** | the page (`window.engine_console_command_args`) or `window.__euiCmd` | direct, synchronous-feeling engine ops: snapshot the scene, set a component, create/delete entities, import content (`scene_content`), freeze/unfreeze, reload |
+| **Engine console commands** | the page (`cmd.*`, sent through the host's `engineConsole`) or `window.__dclEditorHost.engineConsole` | direct, synchronous-feeling engine ops: snapshot the scene, set a component, create/delete entities, import content (`scene_content`), freeze/unfreeze, reload |
 | **Editor bus** | `sendToScene(msg)` / `sceneRpc(method, args)` | viewport-level intent the scene owns: selection, tool, camera, focus, and scene-computed values (e.g. `cameraDrop`) |
 
 Both are typed in **`@dcl-editor/contract`** and wrapped so an agent never builds
@@ -49,7 +49,7 @@ await cmd.reload(hash)
 ```
 
 From a browser-console / CDP context you can also call the raw transport directly:
-`window.__euiCmd('crdt_snapshot')`.
+`await window.__dclEditorHost.engineConsole('crdt_snapshot')`.
 
 ### Bus RPC (`sceneRpc`)
 
@@ -82,8 +82,9 @@ handler in `packages/scene/src/page-ui.ts`.
 - **Gate the destructive ops.** `deleteEntity`, overwriting a script/component, and
   bulk edits should be confirmed before an autonomous agent runs them — the same
   boundary that makes the tool trustworthy for a human.
-- **Don't fight the frozen/playing state.** Check `state.frozen` (`window.__eui`)
-  first; a frozen scene's `/crdt_snapshot` is intentionally stale.
+- **Don't fight the frozen/playing state.** Check `state.frozen` (or
+  `window.__dclEditorAutomation.ready()` from a script) first; a frozen scene's
+  `/crdt_snapshot` is intentionally stale.
 
 ### A minimal agent loop (sketch)
 
@@ -119,14 +120,14 @@ Two scripts do it without clicking through:
 **Prefer deterministic driving over synthetic input.** Real clicks/keys are
 timing-flaky; reach for the engine's own commands and the editor bus first.
 Synthetic input is only for the paths that *must* be exercised that way (e.g.
-that a key landing on the engine iframe still reaches the host). Treat a green
+that a key landing on the engine canvas still reaches the editor's shortcuts). Treat a green
 run as strong evidence and a red one as "investigate"; the hard gate is
 `npm run validate`.
 
 ### The command catalog (what you can drive)
 
-Anything `window.__euiCmd(name, args)` reaches — i.e. every engine console
-command. The useful ones for tests:
+Anything `window.__dclEditorHost.engineConsole(line)` reaches — i.e. every engine
+console command. The useful ones for tests:
 
 - **Avatar (agent commands, bevy-explorer `agent_commands.rs`):** `walk_player_to x y z [timeout]`, `player_position`, `teleport x y` (parcel), `emote urn`. (`move_player_to` is not in the published engine.)
 - **Inspect:** `crdt_snapshot`, `scene_tree`, `scene_entities`, `entity_components <id>`, `scene_stats`, `scene_logs <n>`, `component_names`, `component_schema <Name>`.

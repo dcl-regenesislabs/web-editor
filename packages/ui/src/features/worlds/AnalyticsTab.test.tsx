@@ -14,6 +14,7 @@ vi.mock('./analytics', async (importOriginal) => {
 })
 vi.mock('./signed-fetch', () => ({ signedFetch: () => Promise.reject(new Error('no network in a render test')) }))
 vi.mock('../account/auth', () => ({ getAccount: () => '0xowner' }))
+vi.mock('./endpoints', async (importOriginal) => ({ ...(await importOriginal<object>()), signedServicesOutOfReach: () => false }))
 
 import { AnalyticsTab } from './AnalyticsTab'
 

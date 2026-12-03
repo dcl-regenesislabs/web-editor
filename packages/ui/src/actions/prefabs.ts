@@ -24,14 +24,12 @@ import {
 import { instancesOf, sceneInstances } from '../prefabs/placement'
 import { instantiatePrefab, type InstantiateResult } from '../prefabs/instantiate'
 import { updatePrefabCopy } from '../prefabs/update'
-import { blockedBySdk } from '../prefabs/sdk-gate'
 import {
   createPrefabFromSelection,
   deletePrefabFolder,
   renamePrefabFolder
 } from '../prefabs/storage'
 import {
-  commitPrefabImport,
   copyLibraryPrefabIntoProject,
   deleteLibraryPrefab,
   savePrefabToLibrary,
@@ -101,7 +99,7 @@ async function applyPlacement(rootId: string, placement: PrefabPlacement): Promi
 // Which gesture placed a prefab, for analytics. Required, so a new call site
 // says what it is instead of going uncounted; the assistant's are filtered out
 // in the warehouse, not here.
-export type PrefabVia = 'prefabs_panel' | 'sdk_gate' | 'spawner' | 'zone_message' | 'assistant'
+export type PrefabVia = 'prefabs_panel' | 'spawner' | 'zone_message' | 'assistant'
 
 const placePrefab = async (
   resolve: () => Promise<{ folder: string; notes: string[] }>,
@@ -119,12 +117,6 @@ const placePrefab = async (
       throw new Error('The prefab parent is no longer an editable scene entity.')
     }
     const { folder, notes } = await resolve()
-    // a server-aware prefab in a scene without the auth-server SDK bundles fine
-    // and throws at runtime — offer the install instead (prefabs/sdk-gate.ts)
-    if (await blockedBySdk(folder)) {
-      placement?.problems?.push('the scene needs the auth-server SDK first; the creator was offered the install')
-      return null
-    }
     const asked = placement?.position
     const drop = parent !== 0 ? asked ?? { x: 0, y: 0, z: 0 }
       : asked === undefined ? await dropPosition() : (rootLocalForWorld(state.snapshot, asked) ?? asked)
@@ -473,19 +465,6 @@ export const uiDeleteLibraryPrefab = async (ref: string): Promise<void> => {
     state.saveStatus = 'Removed from your library'
   } catch (e) {
     state.saveStatus = `could not remove it: ${String(e)}`
-  }
-}
-
-// Finish a staged import: main moves the downloaded folder into the library and
-// we surface it. The user has already seen the scripts it carries.
-export const uiCommitPrefabImport = async (token: string): Promise<void> => {
-  try {
-    const entry = await commitPrefabImport(token)
-    await refreshLibrary()
-    revealLibraryPrefab(entry.ref)
-    state.saveStatus = `Imported ${entry.data.name} into your library`
-  } catch (e) {
-    state.saveStatus = `import failed: ${String(e)}`
   }
 }
 

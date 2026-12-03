@@ -58,8 +58,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   looping tracks. Put a tail/wing/door in a THREE.Group at its pivot and animate that group. The first clip
   loops automatically; switch with Animator {states:[{clip:"Run",playing:true,loop:true}]}. Results list clip names.`
 
-// The assistant's system prompt, one for both assistants: the web editor's (pi, packages/service) and,
-// once the desktop has the same tools, the desktop's. Its rules on prefabs, multiplayer, trigger areas,
+// The assistant's system prompt (pi, packages/service). Its rules on prefabs, multiplayer, trigger areas,
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.
 export const ASSISTANT_PROMPT = `You are the assistant inside Decentraland Studio, an SDK7 scene editor.
 The project and the running scene live in the user's browser. Your tools ask that browser to do work.

@@ -14,8 +14,6 @@ import {
 import { notify } from '@scene/reactive'
 import { isFrozenStatus } from '@scene/commands'
 import { baseParcelCorner, launchParam } from './launch-params'
-import { uiSetTool, uiFrameSelectionOrScene } from '../actions/selection'
-import { uiDuplicateEntity } from '../actions/entities'
 import {
   refresh,
   reloadSnapshot,
@@ -42,7 +40,7 @@ import {
   AUTOPAUSE_INTERVAL_MS
 } from '../config'
 import { startBusPolling, stopBus, onSceneMessage, sendToScene, sceneRpc } from '../engine/bus'
-import { hostedRoute, isHosted } from '../engine/hosted'
+import { hostedRoute } from '../engine/hosted'
 import { DEBUG, log } from '../log'
 import { pageTrace, pageTraced, recordSceneTrace, printBootTimeline } from '../engine/boot-trace'
 import {
@@ -50,19 +48,15 @@ import {
   clearHistory,
   isHistorySuppressed,
   installHistoryKeys,
-  undo,
-  redo,
   snapshotValue,
   type HistoryEntry
 } from '../core/history'
 import { initAutoSave, markDirty, clearDirty, flushPendingSave, hasPendingSave, bindSavesTo } from '../core/autosave'
 import { noteCodeOrigin, refreshCodeMove, resetCodeOrigins } from '../panels/code-move-offer'
-import { clearPendingCodeMove, runStudioChord } from '../panels/ai-store'
+import { clearPendingCodeMove } from '../panels/ai-store'
 import { revealInTree } from '../panels/reveal'
 import { resetProjectPrefabs } from '../panels/prefab-store'
 import { resetSceneUi, autoHideSceneUi, cancelAutoHideSceneUi } from '../engine/scene-ui'
-import { reassertSceneAudio, toggleSceneAudio } from '../engine/audio'
-import { uiTogglePlay } from '../actions/playback'
 import { awaitFreshBundle, noteSceneStale, noteSceneUpToDate } from '../features/editor/scene-health'
 import { sendSpawnPoints } from '../spawn-points'
 import { entityName } from '@scene/custom-components'
@@ -73,7 +67,6 @@ import { startDevSceneReload, notifyDevSceneReady } from './dev-hmr'
 import { startThemePreview } from '../engine/theme-preview'
 import '../engine/gizmo-debug'
 import { installCameraGestures } from '../engine/camera-gestures'
-import { installEditorToolBridge } from '../ai/editor-tools'
 
 export type BootPhase = 'waiting-engine' | 'waiting-scene' | 'ready'
 
@@ -127,9 +120,8 @@ function updateCodeMove(entity: string, name: string): void {
   refreshCodeMove(entity, name, snapshot[entity]?.[name], entityName(snapshot, entity) ?? null)
 }
 
-// boot() runs once per page on desktop. Hosted mode opens project after project
-// in the same page, so the listeners are installed once and each later run starts
-// from a clean session.
+// The page opens project after project, so the listeners are installed once and
+// each later run starts from a clean session.
 let wired = false
 let bootRun = 0
 
@@ -283,45 +275,6 @@ export async function boot(): Promise<void> {
   setFrozenObserver((frozen) => {
     void sendToScene({ type: 'set-frozen', frozen })
   })
-  // Tool chords come from the MAIN process (before-input-event), so they work
-  // whatever holds focus — the engine iframe grabs it the moment the viewport is
-  // clicked, and a listener in this window would never see them then.
-  // the desktop assistant sees and plays the scene through these (the editor's MCP server)
-  installEditorToolBridge()
-  window.editorShell?.onEditorChord?.((c) => {
-    switch (c.action) {
-      case 'tool':
-        // ⌘W is the translate chord; with the Studio open it's "close tab" instead
-        if (c.tool === 'translate' && runStudioChord('close-tab')) break
-        uiSetTool(c.tool as EditorTool)
-        break
-      case 'focus':
-        if (runStudioChord('find')) break
-        uiFrameSelectionOrScene()
-        break
-      case 'undo':
-        // ⌘Z in the Studio's code editor undoes TYPING; in any other text field
-        // it must at least not undo the last scene edit mid-keystroke
-        if (runStudioChord('undo') || isTypingInAField()) break
-        void undo() // clears the code-move card itself — see history.ts
-        break
-      case 'redo':
-        if (runStudioChord('redo') || isTypingInAField()) break
-        void redo()
-        break
-      case 'duplicate':
-        if (state.activeEntity !== null) void uiDuplicateEntity(state.activeEntity)
-        break
-      case 'mute':
-        toggleSceneAudio()
-        break
-      case 'playpause':
-        // ⌘P is the Studio's go-to-file; outside it, it's the transport button.
-        if (runStudioChord('goto-file')) break
-        void uiTogglePlay()
-        break
-    }
-  })
   installHistoryKeys()
   void initAutoSave()
 
@@ -421,10 +374,9 @@ async function moveToSpawn(): Promise<void> {
   const spawn = (launchParam('spawn') ?? '').split(',').map(Number)
   if (spawn.length !== 3 || !spawn.every(Number.isFinite)) return
   try {
-    // hosted, the console command is not registered (the host's realm is not a
-    // preview launch): the editor scene moves the player with the SDK instead
-    if (isHosted()) await sceneRpc('movePlayerTo', spawn)
-    else await cmd.movePlayerTo(spawn[0], spawn[1], spawn[2])
+    // the console command is not registered (the host's realm is not a preview
+    // launch): the editor scene moves the player with the SDK instead
+    await sceneRpc('movePlayerTo', spawn)
   } catch (e) {
     log.debug('could not return the player to spawn', e)
   }
@@ -602,9 +554,6 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
         playInspect: state.playInspect,
         baseCorner: baseParcelCorner()
       })
-      // and for the mute: the engine's persisted master volume may disagree
-      // with the editor's flag (fresh boot, cleared storage) — restate it
-      reassertSceneAudio()
       state.activeAction = msg.tool
       state.orientGlobal = msg.orientGlobal
       state.pivotEach = msg.pivotEach

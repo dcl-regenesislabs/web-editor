@@ -89,8 +89,8 @@ function scriptPaths(folder: string): string[] {
 
 const promptSource = readFileSync(SHARED_PROMPT_TS, 'utf8')
 
-// The prompts are template literals in code no test can import (electron, the
-// service), so they are extracted as text — escaped backticks inside are skipped
+// The prompts are template literals in code no test can import (the service),
+// so they are extracted as text — escaped backticks inside are skipped
 // so the scan stops at the real terminator.
 function extractPrompt(source: string, opener: string): string {
   const start = source.indexOf(opener)

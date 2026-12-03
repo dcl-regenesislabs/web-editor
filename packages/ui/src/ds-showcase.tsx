@@ -3,7 +3,7 @@
 // styles.ts stylesheet the editor uses and renders the ds/ primitives, so what
 // you see here IS the production design system (Explorer 2.0 tokens ported
 // from bevy-explorer react-web). Run `npm run design-system` (Vite dev) and
-// open /design-system.html, or it's built into dist alongside the editor.
+// open /design-system.html.
 import '@fontsource-variable/inter/index.css'
 import { useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'

@@ -49,7 +49,7 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **Snap** | The grid button snaps gizmo drags to 0.5 m / 15° / 0.1× steps. Hold **⇧** while dragging to invert it — snap once when it's off, or move freely when it's on. Snapping applies to the drag as a whole, so a multi-selection keeps its spacing. |
 | **Copy / paste / duplicate** | ⌘C / ⌘V / ⌘D on the selected entity — it brings the entity and everything under it. ⌘Z / ⇧⌘Z undo and redo; one gizmo drag is one undo step. |
 | **Prefabs** | Select what you built in the **Scene** tab, right-click it and pick **Create prefab…** (the ▣ button above the hierarchy does the same) to save it — entities, models, scripts and all — into the project's `custom/` folder. It shows up in the **Prefabs** tab of the left panel (`⌥P`): click a card or drag it into the viewport to drop another copy in front of the camera. Copies are independent — editing one doesn't change the others. Rows placed from a prefab carry a ▣ marker, and the inspector says which prefab they came from — with **Compare…** to see what you changed on this copy, then either save your changes back into the prefab or take the prefab's version. |
-| **Prefab library** | Small gameplay and UI kits show individual cards; large collections stay grouped. The Prefabs tab groups cards by where they live: **This project**, **My library** (yours, shared by every scene on this computer) and **Built-in** (shipped with the editor). **Save to my library** on a project prefab files it away for the next scene; placing a library or built-in prefab copies it into this project first, so the scene stays complete on its own. The import button takes a prefab folder, a `.zip` or a GitHub link — GitHub imports are pinned to the commit they came from, and because prefabs can carry scripts, you see every script file before anything is added. When a newer version of a built-in prefab ships with an editor update, its card (and the inspector row of placed copies) shows an **Update** chip — click it to see what changed and bring your copy up to date; script settings you edited are kept. |
+| **Prefab library** | Small gameplay and UI kits show individual cards; large collections stay grouped. The Prefabs tab groups cards by where they live: **This project**, **My library** (yours, shared by every scene you edit while signed in) and **Built-in** (shipped with the editor). **Save to my library** on a project prefab files it away for the next scene; placing a library or built-in prefab copies it into this project first, so the scene stays complete on its own. When a newer version of a built-in prefab ships with an editor update, its card (and the inspector row of placed copies) shows an **Update** chip — click it to see what changed and bring your copy up to date; script settings you edited are kept. |
 | **Admin Tools** | A built-in prefab: drop it in and your scene gets an in-world admin panel — moderation, video screens, smart-item actions, announcements. Only admins see it (in preview, that's everyone); who counts as one is set in the **Admin Tools** section of the inspector, along with which screens and smart items the panel can drive. Placing it adds the scene permissions it needs. |
 | **Multiplayer scenes** | New scenes come with their own game server: press **Play** and the scene runs with a live Multiplayer Server behind it — the same one it gets when published. The built-in **Server Clock** prefab shows the server's synced clock, identical for every player — drop it in to see multiplayer working with zero setup. |
 | **Trigger Area** | A built-in prefab: an invisible area that knows who is standing in it. Place the **Trigger Area** card from the **Prefabs** tab — the area drops in front of the camera and its hierarchy row opens ready for you to type a name, and that name is what other scripts ask for. Then drag it into place and use the scale handles until it covers the doorway or the arena. Its settings say who it reacts to (just you, or anyone), how often an entry counts, and how long someone may step out before they count as gone. Other scripts react by asking for the area by name, so nothing has to be wired up; ask the assistant to "open this when someone's in Front Hall" and it writes that script for you. Use **Show a message** or **Spawn a prefab** in its inspector for ready-made reactions, then edit their inputs. An area is decided on each player's own client, which is what you want for doors, lights and sound. |
@@ -92,17 +92,14 @@ crosshair while the mouse is captured for camera-look, and interaction prompts
 (**E**, etc.) on whatever you're pointing at. A logs drawer in the topbar shows your scene's
 console output and the local server logs, each in its own tab. With a mouse, the
 topbar stays hidden until the pointer enters its band at the top. Menus, dialogs
-and keyboard focus keep it open, and a sync problem, a publish in progress or a
-ready update keep it shown. Touch devices show it all the time.
+and keyboard focus keep it open, and a sync problem or a publish in progress
+keep it shown. Touch devices show it all the time.
 
 ## Preview anywhere
 
-The **Preview** button in the topbar opens the scene you're editing in other
-Decentraland clients — all of them join the same live preview, so edits show
-up as you make them:
+The **Preview** button in the topbar opens the scene you're editing as a phone.
+It joins the same live preview, so edits show up as you make them:
 
-- **In your browser** — opens the web explorer in your default browser,
-  pointed at your scene.
 - **As a phone** — embeds the mobile preview in the editor's
   center beside the assistant. Its macOS-style traffic lights have hover labels: red closes,
   yellow minimizes and pauses, and green opens in a tab or restores the preview to the editor.
@@ -115,11 +112,6 @@ up as you make them:
   The mobile preview includes the default grass floor under the scene's parcels.
   Its header has sidebar icons to show or hide the hierarchy and inspector/assistant while the preview stays open.
   Its web runtime still has gaps in system APIs; verify final gameplay in the native phone app.
-- **On your phone** — shows a QR code; scan it with your phone's camera to
-  open the scene in the Decentraland mobile app. Phone and computer must be
-  on the same network.
-- **In Decentraland Desktop** — jumps into the scene in the official
-  [Decentraland client](https://dcl.gg/explorer), if you have it installed.
 
 The assistant can photograph the mobile preview with `view({ target: 'mobile' })`.
 An unframed `view` captures it automatically while embedded; `target: 'editor'` keeps the

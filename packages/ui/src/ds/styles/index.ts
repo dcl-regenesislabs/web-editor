@@ -8,34 +8,28 @@ import tokens from './tokens.css?inline'
 import base from './base.css?inline'
 import views from '../../panels/views/views.css?inline'
 import editor from '../../features/editor/editor.css?inline'
+import logs from '../../features/editor/logs.css?inline'
 import home from '../../features/home/home.css?inline'
-import welcome from '../../features/home/welcome.css?inline'
 import account from '../../features/account/account.css?inline'
 import worlds from '../../features/worlds/worlds.css?inline'
 import publish from '../../features/publish/publish.css?inline'
-import devSignin from '../../features/account/dev-signin.css?inline'
 import ai from '../../features/ai/ai.css?inline'
-import playPointer from '../../features/play/play-pointer.css?inline'
 import playZones from '../../features/play/play-zones.css?inline'
 import playGame from '../../features/play/play-game.css?inline'
 import playStop from '../../features/play/play-stop.css?inline'
-import update from '../../features/update/update.css?inline'
 
 registerCss('ds/tokens', 'tokens', tokens)
 registerCss('ds/base', 'base', base)
 registerCss('views', 'primitives', views)
 registerCss('feature/editor', 'features', editor)
 registerCss('feature/home', 'features', home)
-registerCss('feature/welcome', 'features', welcome)
 registerCss('feature/account', 'features', account)
 registerCss('feature/worlds', 'features', worlds)
 registerCss('feature/publish', 'features', publish)
-registerCss('feature/account-dev-signin', 'features', devSignin)
+registerCss('feature/logs', 'features', logs)
 registerCss('feature/ai', 'features', ai)
-registerCss('feature/play-pointer', 'features', playPointer)
 registerCss('feature/play-zones', 'features', playZones)
 registerCss('feature/play-game', 'features', playGame)
 registerCss('feature/play-stop', 'features', playStop)
-registerCss('feature/update', 'features', update)
 
 export { collectCss, registerCss } from './registry'

@@ -2,17 +2,11 @@
 // debug draw), so each one travels over the bus or a console command rather than
 // being read off the page's own copy of state.
 import { state } from '@scene/state'
-import { PICK_LAYER } from '@scene/viewport/pick-layer'
 import { sendToScene } from '../engine/bus'
 import { launchParam } from '../boot/launch-params'
-import { cmd } from '../engine/cmd'
 import { chrome, setRightOpen } from '../core/chrome'
-import { run } from './run'
 import { uiSetTool } from './selection'
 import { advancedOffered, showAdvanced } from '../features/editor/entry-mode'
-
-// every collision layer except the editor's own pick overlay
-const ALL_LAYERS_BUT_PICK = ~PICK_LAYER >>> 0
 
 // Draw scene.json's spawn points in the viewport. Nothing authors them in this
 // editor yet, so a scene made here has none to show — it earns its keep on
@@ -42,15 +36,6 @@ function hasAuthoredSpawnPoints(): boolean {
 export const uiToggleSnap = (): void => {
   state.snap = !state.snap
   void sendToScene({ type: 'set-flags', snap: state.snap })
-}
-
-// Show/hide the engine's collider debug volumes. Masked to exclude the editor's
-// own pick layer (PICK_LAYER, written engine-only onto every renderable so
-// clicking works) — otherwise every model in the scene sprouts a debug box.
-export const uiToggleColliders = async (): Promise<void> => {
-  const on = !state.showColliders
-  state.showColliders = on
-  await run(cmd.debugColliders(on ? ALL_LAYERS_BUT_PICK : 0))
 }
 
 // Inspect a playing scene: the editor and the gizmo come back over the game so

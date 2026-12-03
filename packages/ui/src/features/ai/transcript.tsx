@@ -8,7 +8,7 @@ import type { BuiltModel } from './built-models'
 import { ThumbnailCard } from './ThumbnailCard'
 import type { BuiltThumbnail } from './built-thumbnails'
 import { CheckIcon } from './icons'
-import { EXAMPLES, friendlyError, SETUP } from './chat-helpers'
+import { EXAMPLES } from './chat-helpers'
 
 export type ChatMsg =
   | { role: 'user'; text: string; images?: string[] }
@@ -22,7 +22,6 @@ export function AiSetup(props: {
   onRecheck: () => void
   rechecking: boolean
 }): JSX.Element {
-  const hosted = props.providers.some((provider) => provider.transport === 'service')
   return (
     <div className="eui-ai-setup">
       <div className="eui-ai-empty-icon">
@@ -30,10 +29,7 @@ export function AiSetup(props: {
       </div>
       <p className="eui-ai-empty-title">{props.anyAvailable ? `${props.current?.label} isn’t ready` : 'Set up the assistant'}</p>
       <p className="eui-ai-empty-sub">
-        {hosted
-          ? props.current?.reason ?? 'The assistant connects through the editor service. Recheck when it is available.'
-          : <>It runs a local AI CLI on your own subscription — no API key.{' '}
-            {props.anyAvailable ? 'Pick an available provider below, or set this one up:' : 'Install one, sign in, then recheck.'}</>}
+        {props.current?.reason ?? 'The assistant connects through the editor service. Recheck when it is available.'}
       </p>
       <div className="eui-ai-setup-list">
         {props.providers.map((p) => (
@@ -41,13 +37,8 @@ export function AiSetup(props: {
             <span className="pl">{p.label}</span>
             {p.available ? (
               <span className="ready">✓ ready</span>
-            ) : hosted ? <span className="cmds">{p.reason ?? 'Unavailable'}</span> : (
-              <span className="cmds">
-                <code>{SETUP[p.id].install}</code>
-                <code>
-                  {SETUP[p.id].signIn} <span className="hint">↳ sign in</span>
-                </code>
-              </span>
+            ) : (
+              <span className="cmds">{p.reason ?? 'Unavailable'}</span>
             )}
           </div>
         ))}
@@ -67,7 +58,7 @@ export function AiEmpty(props: { current?: AiProviderInfo; studio: boolean; onEx
       </div>
       <p className="eui-ai-empty-title">Edit your scripts by chatting</p>
       <p className="eui-ai-empty-sub">
-        {props.current?.transport === 'service' ? 'Works with the project open in your browser.' : `Runs on your ${props.current?.label} subscription — no API key.`}
+        Works with the project open in your browser.
         {props.studio ? ' Select code in the editor and it rides along with your next message.' : ' Select an entity and I’ll scope the code to it.'}
       </p>
       {!props.studio && (
@@ -85,7 +76,6 @@ export function AiEmpty(props: { current?: AiProviderInfo; studio: boolean; onEx
 
 export function MessageList(props: {
   messages: ChatMsg[]
-  hosted?: boolean
   onRetry?: () => void
   onContinue?: () => void
   onShowDetail: (detail: string) => void
@@ -151,7 +141,7 @@ export function MessageList(props: {
             )}
             {m.error !== undefined && (
               <div className="eui-ai-err">
-                <span className="msg">{friendlyError(m.error, props.hosted)}</span>
+                <span className="msg">{m.error}</span>
                 <span style={{ flex: 1 }} />
                 <button className="eui-ai-retry ghost" onClick={() => props.onShowDetail(m.error ?? '')}>
                   See details

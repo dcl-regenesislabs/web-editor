@@ -1,7 +1,5 @@
 // Small cross-feature formatting helpers.
 
-export const folderName = (p: string): string => p.replace(/\/+$/, '').split('/').pop() ?? p
-
 // "opened 2h ago" style relative time.
 export function relTime(ms?: number): string {
   if (ms === undefined) return ''

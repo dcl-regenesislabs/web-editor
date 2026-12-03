@@ -1,50 +1,35 @@
 // Publish flow (module singleton state machine).
-// Publishing drives the local linker server that main spawns (see publish.ts in
-// the desktop package): GET /api/info → sign rootCID → POST /api/deploy.
 // checking:  reading the scene's own parcels and who is standing on them
 // review:    one decision is waiting — a scene would be replaced, or the world
 //            couldn't be read
-// blocked:   this scene's sdk-commands would clear the world it is aimed at
-// building:  main is installing deps / building / hashing (until linker `ready`)
-// uploading: we signed the entity and POSTed — the linker uploads to the server
+// building:  the shell is building the scene
+// uploading: the hosting page confirms and signs, and the shell uploads
 //
-// A shell with no CLI (the web target) publishes by itself: `publishScene` builds,
-// has the hosting page confirm and sign, and uploads. The pre-flight is the same;
-// only the spawn differs, and it only ever adds to a world.
-//
-// Everything that could replace someone's work is decided BEFORE the spawn.
-// Once the CLI runs, the only lever it has left is a stdin prompt nobody can
-// answer (that is the incident publish-classify documents), so a question asked
-// after the spawn is a question that never gets asked at all.
+// The shell publishes by itself (`publishScene`), and only ever adds to a world.
+// Everything that could replace someone's work is decided before it starts.
 import { useSyncExternalStore } from 'react'
-import { Authenticator } from '@dcl/crypto'
 import type { EditorShell, PublishProgress, ScenePublishResult } from '@dcl-editor/contract'
 import { flushPendingSave } from '../../core/autosave'
-import { canSign, getAccount, getIdentity } from '../account/auth'
-import { chainId, jumpInUrl, worldsServer } from '../worlds/endpoints'
+import { canSign, getAccount } from '../account/auth'
+import { worldsServer } from '../worlds/endpoints'
 import { fetchWorldScenes } from '../worlds/inventory'
 import { refreshWorlds, worldSceneCount } from '../worlds/worlds-store'
-import { classifyPublishExit, looksLikeBlockingPrompt } from './publish-classify'
 import { conflictsFor, fetchScenesAt, leaseChanged, leaseOf, nearestFreeFootprint } from './publish-conflict'
 import type { Footprint, OccupyingScene } from './publish-conflict'
 import {
   leaseChangedMessage,
   MOVE_UNAVAILABLE,
   moveUnreadableLine,
-  NEEDS_DESKTOP,
-  offlineOldSdkNote,
-  oldSdkNote,
   SIGN_IN_TO_PUBLISH,
   UNSAVED_BEFORE_PUBLISH
 } from './publish-copy'
 import { lastPublishedEntity, rememberPublishedEntity } from './publish-identity'
-import { deployDenial, destructiveVerdict, readCapability, readLocalFootprint } from './publish-preflight'
+import { deployDenial, readLocalFootprint } from './publish-preflight'
 
 export type PublishPhase =
   | 'idle'
   | 'checking'
   | 'review'
-  | 'blocked'
   | 'building'
   | 'uploading'
   | 'success'
@@ -71,11 +56,6 @@ export interface UnreadableReview {
 
 export type PublishReview = ConflictReview | UnreadableReview
 
-export interface PublishBlock {
-  kind: 'old-sdk' | 'offline'
-  message: string
-}
-
 export interface PublishState {
   phase: PublishPhase
   dir: string | null
@@ -86,7 +66,6 @@ export interface PublishState {
   at: string | null // the base parcel this publish lands on, "x,y"
   total: number | null // scenes the world holds AFTER this publish; null = we can't say
   review: PublishReview | null
-  blocked: PublishBlock | null
   signing: boolean // the hosting page is asking the creator to confirm the publish
   retry: boolean // publishing the same scene again could work
   shared: boolean // to a shared world: `world` stays null until the service names it
@@ -102,7 +81,6 @@ const IDLE: PublishState = {
   at: null,
   total: null,
   review: null,
-  blocked: null,
   signing: false,
   retry: true,
   shared: false
@@ -116,23 +94,17 @@ function setPublishStore(patch: Partial<PublishState>): void {
 
 // ---- the running job ----
 
-// The live job's token. Every async continuation (event handler, driveLinker
-// then/catch) checks `alive` before touching the store — a cancelled/replaced
-// job must not stamp state over its successor. `id` is main's jobId; null while
-// publishStart is still in flight (early install logs arrive before it resolves).
+// The live job's token. Every async continuation checks `alive` before touching
+// the store — a cancelled/replaced job must not stamp state over its successor.
 interface JobToken {
-  id: string | null
   alive: boolean
 }
 let jobToken: JobToken | null = null
-let unsubPublish: (() => void) | null = null
 const LOG_CAP = 400
 
 function finishPublish(patch: Partial<PublishState>): void {
   if (jobToken !== null) jobToken.alive = false
   jobToken = null
-  unsubPublish?.()
-  unsubPublish = null
   setPublishStore(patch)
 }
 
@@ -164,13 +136,7 @@ function live(a: number): boolean {
 
 function failAttempt(a: number, err: unknown): void {
   if (!live(a)) return
-  finishPublish({ phase: 'error', error: err instanceof Error ? err.message : String(err), review: null, blocked: null })
-}
-
-function block(a: number, kind: PublishBlock['kind'], message: string): void {
-  if (!live(a)) return
-  pending = null
-  setPublishStore({ phase: 'blocked', blocked: { kind, message }, review: null })
+  finishPublish({ phase: 'error', error: err instanceof Error ? err.message : String(err), review: null })
 }
 
 // What the world will hold once this publish lands: what it holds now, minus the
@@ -188,24 +154,15 @@ async function preflight(a: number, dir: string, world: string): Promise<void> {
   const own = lastPublishedEntity(dir, world)
   const local = await readLocalFootprint(dir)
   if (!live(a)) return
-  const capability = await readCapability(dir)
-  if (!live(a)) return
   if (wallet !== null) {
     const denial = await deployDenial(world, wallet, local?.parcels ?? [])
     if (!live(a)) return
     if (denial !== null) {
-      finishPublish({ phase: 'error', error: denial, review: null, blocked: null })
+      finishPublish({ phase: 'error', error: denial, review: null })
       return
     }
   }
   if (local === null) {
-    // A build that can ask "Continue? (y/N)" is only dangerous when the world
-    // holds scenes we don't overlap — and with no footprint of our own we can't
-    // ask that question, so we don't spawn it.
-    if (capability.kind === 'destructive') {
-      block(a, 'old-sdk', oldSdkNote(world))
-      return
-    }
     pending = { dir, world, own, parcels: [], base: null, lease: null, total: totalAfter(world, 0) }
     spawn(a)
     return
@@ -215,27 +172,11 @@ async function preflight(a: number, dir: string, world: string): Promise<void> {
     rows = await fetchScenesAt(worldsServer(), world, local.parcels)
   } catch {
     if (!live(a)) return
-    if (capability.kind === 'destructive') {
-      block(a, 'offline', offlineOldSdkNote(world))
-      return
-    }
     pending = { dir, world, own, parcels: local.parcels, base: local.base, lease: null, total: null }
-    setPublishStore({ phase: 'review', at: local.base, review: { kind: 'unreadable' }, blocked: null })
+    setPublishStore({ phase: 'review', at: local.base, review: { kind: 'unreadable' } })
     return
   }
   if (!live(a)) return
-  if (capability.kind === 'destructive') {
-    const verdict = await destructiveVerdict(world, local.parcels)
-    if (!live(a)) return
-    if (verdict === 'unreadable') {
-      block(a, 'offline', offlineOldSdkNote(world))
-      return
-    }
-    if (verdict === 'block') {
-      block(a, 'old-sdk', oldSdkNote(world))
-      return
-    }
-  }
   pending = {
     dir,
     world,
@@ -253,21 +194,15 @@ async function preflight(a: number, dir: string, world: string): Promise<void> {
   setPublishStore({
     phase: 'review',
     at: local.base,
-    blocked: null,
     review: { kind: 'conflict', scenes: conflicts, mine: local.parcels, move: null, moveNote: null, working: false }
   })
 }
 
-// Publish `dir` to `world`. Nothing is spawned until the pre-flight answered:
+// Publish `dir` to `world`. Nothing starts until the pre-flight answered:
 // worst case it costs one request, best case it is the difference between an
 // update and someone else's scene disappearing.
 export function startPublish(dir: string, world: string): void {
-  const shell = window.editorShell
-  const viaCli = shell?.publishStart !== undefined && shell.onPublishEvent !== undefined && shell.setWorldName !== undefined
-  if (!viaCli && shell?.publishScene === undefined) {
-    setPublishStore({ ...IDLE, phase: 'error', error: NEEDS_DESKTOP, dir, world })
-    return
-  }
+  if (window.editorShell?.publishScene === undefined) return
   if (publishStore.phase === 'checking' || publishStore.phase === 'building' || publishStore.phase === 'uploading') return
   if (!canSign()) {
     setPublishStore({ ...IDLE, phase: 'error', error: SIGN_IN_TO_PUBLISH, dir, world })
@@ -284,10 +219,7 @@ export function startPublish(dir: string, world: string): void {
 // this wallet's, so nobody else's scene can be replaced.
 export function startSharedPublish(dir: string): void {
   const publishShared = window.editorShell?.publishShared
-  if (publishShared === undefined) {
-    setPublishStore({ ...IDLE, phase: 'error', error: NEEDS_DESKTOP, dir })
-    return
-  }
+  if (publishShared === undefined) return
   if (publishStore.phase === 'checking' || publishStore.phase === 'building' || publishStore.phase === 'uploading') return
   if (!canSign()) {
     setPublishStore({ ...IDLE, phase: 'error', error: SIGN_IN_TO_PUBLISH, dir })
@@ -380,11 +312,7 @@ export function confirmMove(): void {
   const shell = window.editorShell
   const read = shell?.sceneSettings
   const save = shell?.saveSceneSettings
-  if (p === null || r === null || r.kind !== 'conflict' || r.move === null) return
-  if (read === undefined || save === undefined) {
-    finishPublish({ phase: 'error', error: NEEDS_DESKTOP, review: null })
-    return
-  }
+  if (p === null || r === null || r.kind !== 'conflict' || r.move === null || read === undefined || save === undefined) return
   const to = r.move
   const a = attempt
   patchReview({ working: true })
@@ -402,33 +330,12 @@ export function confirmMove(): void {
   })().catch((err: unknown) => failAttempt(a, err))
 }
 
-// ---- the spawn ----
-
-// Sign the entity and hand it to the linker: the POST returns once the upload
-// to the worlds content server finished (or failed). The rootCID we signed IS
-// the entity id the world stores, which is how the next publish from this folder
-// recognises its own scene instead of asking to replace it.
-async function driveLinker(port: number): Promise<string> {
-  const identity = getIdentity()
-  const wallet = getAccount()
-  if (identity === null || wallet === null) throw new Error('Your session expired — sign in again')
-  const info = (await (await fetch(`http://localhost:${port}/api/info`)).json()) as { rootCID: string }
-  const authChain = Authenticator.signPayload(identity, info.rootCID)
-  const res = await fetch(`http://localhost:${port}/api/deploy`, {
-    method: 'POST',
-    body: JSON.stringify({ address: wallet, authChain, chainId: chainId() })
-  })
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null
-    throw new Error(body?.message ?? `upload failed (${res.status})`)
-  }
-  return info.rootCID
-}
+// ---- the publish ----
 
 // The shell does the whole job and answers once. A publish declined in the
 // hosting page's own dialog is not a failure: it goes back to the picker.
 function publishInPage(p: { dir: string; world: string | null; base: string | null; total: number | null }, publish: (onProgress: (progress: PublishProgress) => void) => Promise<ScenePublishResult>): void {
-  const token: JobToken = { id: null, alive: true }
+  const token: JobToken = { alive: true }
   jobToken = token
   setPublishStore({ ...IDLE, phase: 'building', dir: p.dir, world: p.world, at: p.base, shared: p.world === null })
   publish((progress) => {
@@ -471,88 +378,18 @@ function spawn(a: number): void {
 function spawnSaved(a: number): void {
   if (!live(a)) return
   const p = pending
-  const shell = window.editorShell
-  const publishScene = shell?.publishScene
-  if (p !== null && shell?.publishStart === undefined && publishScene !== undefined) {
-    publishInPage(p, (onProgress) => publishScene(p.dir, p.world, onProgress))
-    return
-  }
-  const publishStartShell = shell?.publishStart
-  const setWorldName = shell?.setWorldName
-  if (p === null || shell === undefined || publishStartShell === undefined || shell.onPublishEvent === undefined || setWorldName === undefined) {
-    finishPublish({ phase: 'error', error: NEEDS_DESKTOP, review: null, blocked: null })
-    return
-  }
-  const token: JobToken = { id: null, alive: true }
-  jobToken = token
-  setPublishStore({
-    phase: 'building',
-    at: p.base,
-    total: null,
-    logs: [],
-    error: null,
-    jumpIn: null,
-    review: null,
-    blocked: null,
-    signing: false,
-    retry: true
-  })
-  let uploading = false
-  let sawPrompt = false
-  unsubPublish = shell.onPublishEvent((e) => {
-    if (!token.alive) return
-    // before publishStart resolves we don't know our jobId — accept only the
-    // (cosmetic) install logs then; ready/exit must match our job exactly
-    if (token.id === null ? e.kind !== 'log' : e.jobId !== token.id) return
-    if (e.kind === 'log') {
-      if (looksLikeBlockingPrompt(e.line)) sawPrompt = true
-      const logs = [...publishStore.logs, e.line]
-      if (logs.length > LOG_CAP) logs.splice(0, logs.length - LOG_CAP)
-      setPublishStore({ logs })
-    } else if (e.kind === 'ready') {
-      uploading = true
-      setPublishStore({ phase: 'uploading' })
-      driveLinker(e.port)
-        .then((entityId) => {
-          if (!token.alive) return // cancelled mid-upload
-          rememberPublishedEntity(p.dir, p.world, entityId)
-          finishPublish({ phase: 'success', jumpIn: jumpInUrl(p.world), total: p.total })
-          refreshWorlds() // the tab should show the new deployment right away
-        })
-        .catch((err: unknown) => {
-          if (!token.alive) return // cancelled — the connection reset is ours
-          void shell.publishStop?.()
-          finishPublish({ phase: 'error', error: err instanceof Error ? err.message : String(err) })
-        })
-    } else if (e.kind === 'exit') {
-      const verdict = classifyPublishExit({ ready: uploading, code: e.code, sawPrompt }, p.world)
-      if (verdict.kind === 'ignored') return
-      const tail = publishStore.logs.slice(-6).join('\n')
-      finishPublish({ phase: 'error', error: `${verdict.message}\n${tail}` })
-    }
-  })
-  void (async () => {
-    await setWorldName(p.dir, p.world)
-    if (!token.alive) return
-    const { jobId } = await publishStartShell(p.dir, worldsServer())
-    // cancelled while main was spawning: cancelPublish's publish-stop was sent
-    // AFTER our publish-start (IPC is ordered), so main already cancelled this
-    // job — calling publishStop again here could kill a newer job instead
-    if (!token.alive) return
-    token.id = jobId
-  })().catch((err: unknown) => {
-    if (!token.alive) return
-    finishPublish({ phase: 'error', error: err instanceof Error ? err.message : String(err) })
-  })
+  const publishScene = window.editorShell?.publishScene
+  if (p === null || publishScene === undefined) return
+  publishInPage(p, (onProgress) => publishScene(p.dir, p.world, onProgress))
 }
 
 export function cancelPublish(): void {
   abandon()
   void window.editorShell?.publishStop?.()
-  finishPublish({ phase: 'idle', error: null, jumpIn: null, review: null, blocked: null, signing: false })
+  finishPublish({ phase: 'idle', error: null, jumpIn: null, review: null, signing: false })
 }
 
-// clear a finished (success/error/blocked) publish so the modal returns to the picker
+// clear a finished (success/error) publish so the modal returns to the picker
 export function resetPublish(): void {
   if (publishStore.phase === 'idle' || publishStore.phase === 'building' || publishStore.phase === 'uploading') return
   abandon()

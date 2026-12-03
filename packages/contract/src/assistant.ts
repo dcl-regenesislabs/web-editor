@@ -42,8 +42,8 @@ export type AssistantServerMessage =
   | BrowserToolCall
   | { kind: 'failure'; message: string }
 
-// One model and one effort for every assistant turn, web and desktop alike, so a run on either
-// reads the same. The web service may override the model (AI_MODEL); the desktop dev picker too.
+// One model and one effort for every assistant turn, so every run reads the same. The service
+// may override the model (AI_MODEL).
 export const ASSISTANT_MODEL = 'claude-opus-5-5'
 export const ASSISTANT_EFFORT = 'medium'
 

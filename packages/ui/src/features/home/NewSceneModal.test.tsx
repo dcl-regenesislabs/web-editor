@@ -10,7 +10,6 @@ const STARTERS: SceneTemplate[] = [
 
 function shell(list: SceneTemplate[]): EditorShell {
   return {
-    pickProject: async () => {},
     openProject: async () => {},
     getState: () => new Promise<HostState>(() => {}),
     onStackLog: () => {},
@@ -19,15 +18,11 @@ function shell(list: SceneTemplate[]): EditorShell {
 }
 
 const modal = (list: SceneTemplate[] = STARTERS): ReturnType<typeof mount> =>
-  mount(<NewSceneModal shell={shell(list)} onClose={() => {}} onCreated={() => {}} onOpenExisting={() => {}} />)
+  mount(<NewSceneModal shell={shell(list)} onClose={() => {}} onCreated={() => {}} />)
 
 describe('NewSceneModal copy', () => {
-  it('never says “template” to the creator, at either step', async () => {
+  it('never says “template” to the creator', async () => {
     const view = modal()
-    await view.settle()
-    expect(view.text()).not.toMatch(/template/i)
-    expect(view.text()).toMatch(/starter/i)
-    view.click(view.all('.eui-choice-card')[0])
     await view.settle()
     expect(view.text()).not.toMatch(/template/i)
     expect(view.byText('Starter', '.eui-home-flabel')).not.toBeNull()
@@ -37,7 +32,6 @@ describe('NewSceneModal copy', () => {
 
   it('says which kind of thing is missing when none are bundled', async () => {
     const view = modal([])
-    view.click(view.all('.eui-choice-card')[0])
     await view.settle()
     expect(view.find('.eui-home-empty')?.textContent).toBe('No starters bundled.')
     view.unmount()

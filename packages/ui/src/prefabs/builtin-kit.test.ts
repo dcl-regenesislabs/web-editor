@@ -66,7 +66,7 @@ describe('the Multiplayer Server kit', () => {
     }
   })
 
-  // `hidden` is the desktop library's own flag (prefab-library.ts): a kit prefab
+  // `hidden` is the library's own flag (web/src/shell/prefab-library.ts): a kit prefab
   // carrying it would ship in the app but never appear on a card.
   it('offers every kit prefab in the library', () => {
     for (const folder of KIT) {

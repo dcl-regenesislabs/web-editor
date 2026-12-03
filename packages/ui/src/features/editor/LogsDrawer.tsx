@@ -11,9 +11,8 @@ import { PreviewStorage } from './PreviewStorage'
 
 // Bottom-docked log drawer: the inspected scene's own console output (what the
 // scene prints while running) and the shared copy's lines lifted out of the
-// build stream, plus the local stack's server output when the electron shell is
-// present. Open/close is owned by Editor and toggled from the topbar — no
-// floating button.
+// build stream, plus the server output the shell relays. Open/close is owned
+// by Editor and toggled from the topbar — no floating button.
 //
 // The scene tab is called Game because that is what its lines are about, and
 // each one shows which copy of the scene printed it (log-roles.ts). `initialTab`
@@ -122,7 +121,7 @@ export function LogsDrawer(props: {
     }
   }, [drawer])
   if (!open) return null
-  // hosted, the preview realm serves the scene's storage itself
+  // the preview realm serves the scene's storage itself
   const host = getHost()
   const realm = host === null ? null : launchParam('realm')
   const epoch = sceneEpochMs.current

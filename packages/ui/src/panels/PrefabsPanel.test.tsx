@@ -15,7 +15,7 @@ const { placePrefab, placeLibraryPrefab, sceneState, catalog } = vi.hoisted(() =
 }))
 vi.mock('../prefabs/library', () => ({
   libraryAvailable: () => catalog.available, listLibrary: catalog.list,
-  userLibraryState: () => 'unavailable', importAvailable: () => false
+  userLibraryState: () => 'unavailable'
 }))
 vi.mock('../engine/datalayer', () => ({
   dataLayerAvailable: () => true, probeDataLayer: async () => true,

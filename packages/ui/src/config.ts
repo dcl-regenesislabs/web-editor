@@ -25,11 +25,6 @@ export const RESTART_PIN_INTERVAL_MS = 500
 export const AUTOPAUSE_ATTEMPTS = 12
 export const AUTOPAUSE_INTERVAL_MS = 300
 
-// Engine boot watchdog: a corrupt IndexedDB can wedge the engine at "logging-in"
-// forever. If it isn't ready within this window, ask the shell to clear storage
-// and reload. Raise it on slow machines where first-load wasm compile is slow.
-export const ENGINE_BOOT_WATCHDOG_MS = 40_000
-
 // Project rebuilds (sdk-commands watch). WAIT is how long a save waits for its
 // own rebuild before giving up; SETTLE is the blind pause it takes then, long
 // enough for the engine to fetch a freshly written bundle.

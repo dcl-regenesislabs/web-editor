@@ -14,9 +14,6 @@ vi.mock('./signed-fetch', async (importOriginal) => ({
   ...(await importOriginal<typeof SignedFetchModule>()),
   signedFetch: (url: string, init?: RequestInit) => send(url, init)
 }))
-// auth.ts reads localStorage while it loads, which node has not got yet at
-// import time; signed-fetch only ever asks it for the identity.
-vi.mock('../account/auth', () => ({ getIdentity: () => null }))
 
 import { undeployScene } from './undeploy'
 import { SIGN_IN_REQUIRED } from './signed-fetch'

@@ -19,8 +19,7 @@
     "npm": ">=10"
   },
   "scripts": {
-    "build": "npm run build -w @dcl-editor/scene && npm run build -w @dcl-editor/ui && npm run build -w @dcl-editor/web",
-    "build:ui": "npm run build -w @dcl-editor/ui",
+    "build": "npm run build -w @dcl-editor/scene && npm run build -w @dcl-editor/web",
     "build:scene": "npm run build -w @dcl-editor/scene",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",

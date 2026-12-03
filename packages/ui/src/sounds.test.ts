@@ -12,9 +12,8 @@ describe('sound library', () => {
     expect(files.sort()).toEqual([...SOUNDS].sort())
   })
 
-  it('names every sound so the desktop app serves it, and gives it a known kind and a description', () => {
+  it('names every sound as a plain file name, and gives it a known kind and a description', () => {
     for (const name of SOUNDS) {
-      // app-paths.ts serves only sounds/[a-z-]+.mp3
       expect(name).toMatch(/^[a-z-]+$/)
       const info = soundInfo(name)
       expect(SOUND_KINDS).toContain(info.kind)

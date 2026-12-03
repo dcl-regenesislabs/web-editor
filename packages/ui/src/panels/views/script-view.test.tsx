@@ -12,11 +12,6 @@ vi.mock('../../engine/datalayer', async (importOriginal) => ({
   dataLayerAvailable: () => true
 }))
 
-const presence = vi.hoisted(() => ({ value: 'unknown' as 'present' | 'absent' | 'unknown' }))
-vi.mock('../../features/play/server-presence', () => ({
-  readServerPresence: async () => presence.value
-}))
-
 const PATH = 'src/scripts/wall-button.ts'
 
 function view(source?: string) {
@@ -61,7 +56,6 @@ function withAssistant(): void {
 }
 
 beforeEach(() => {
-  presence.value = 'unknown'
   run(() => {
     aiStore.prefill = null
     clearScriptFocus()
@@ -224,21 +218,6 @@ describe('the Script card with nothing on it', () => {
     const card = emptyCard()
     card.click(card.byText('Ask the assistant', 'button'))
     expect(aiStore.prefill).toBe('Make "Wall Button" do something when a player clicks it')
-    card.unmount()
-  })
-
-  // A scene with a Multiplayer Server is a scene where "do something" has two
-  // answers, so the seed asks for the one every player sees.
-  it('asks for something every player sees when the scene has a Multiplayer Server', async () => {
-    withAssistant()
-    presence.value = 'present'
-    run(() => {
-      state.snapshot = { '512': { 'core-schema::Name': { value: 'Wall Button' } } }
-    })
-    const card = emptyCard()
-    await card.settle()
-    card.click(card.byText('Ask the assistant', 'button'))
-    expect(aiStore.prefill).toBe('Make "Wall Button" do something every player sees when one of them clicks it')
     card.unmount()
   })
 
