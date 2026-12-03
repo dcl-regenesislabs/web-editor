@@ -612,7 +612,7 @@ it.each([
 it('logs a recorded design by its size, never the creator\'s words it copies', async () => {
   const info = vi.fn()
   await gameTurn([...asks([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')], answered, [], { info })
-  expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant game plan /))
+  expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant game plan chars=\d+ reach$/))
   expect(info.mock.calls.map(([line]) => String(line)).join('\n')).not.toContain(DESIGN.loop)
 })
 
