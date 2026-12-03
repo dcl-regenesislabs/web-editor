@@ -418,7 +418,6 @@ describe('the code review beside a turn', () => {
     const on = await foundTurn('on', blocks)
     expect(on.review.takeReport()).toBeNull()
     expect(on.review.tool?.name).toBe('apply_review')
-    expect(on.review.tool?.executionMode).toBe('sequential')
     on.release()
     await on.ended()
     await on.assistant('edit_file', { path: 'src/game.ts', old: '// station 3: chop', new: '// station 3: dice' })

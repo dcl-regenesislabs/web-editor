@@ -188,7 +188,15 @@ it('counts a review whose request failed in the live turn\'s usage, as a call wh
   expect(turn.usage).toMatchObject({ calls: 4, unreported: 1 })
 })
 
-it('hands the review to a live turn\'s assistant with the next tool result, and sends the edit it applies before the build it asks for beside it', async () => {
+// a second edit of the same finding: a build that ran beside apply_review would land between the two
+const SECOND_EDIT = ['EDIT src/game.ts', '<<<<<<< OLD', 'export function serve(dish: string): void {', '=======',
+  'export function serve(dish: string): void {', '  // a dish nobody ordered is turned away and the window stays open', '>>>>>>> NEW']
+const REVIEWED_TWICE = REVIEWED.replace(/\nEND$/, `\n${SECOND_EDIT.join('\n')}\nEND`)
+const FIXED_TWICE = 'export function serve(dish: string): void {\n  // a dish nobody ordered is turned away and the window stays open\n' +
+  '  if (windowBusy) return\n  if (!orders.includes(dish)) {\n    return\n  }'
+const REVIEW_FIX = 'Review fix: a refused action leaves the game blocked'
+
+it('hands the review to a live turn\'s assistant with the next tool result, and sends the edits it applies before the build it asks for beside it', async () => {
   const { turn, told, calls, store } = await reviewedTurn('on', (reviewEnded) => [
     asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
     asks('build', {}),
@@ -198,23 +206,23 @@ it('hands the review to a live turn\'s assistant with the next tool result, and 
     },
     fauxAssistantMessage([fauxToolCall('apply_review', { apply: ['F1'] }), fauxToolCall('build', {})], { stopReason: 'toolUse' }),
     fauxAssistantMessage('The review fixed a dish nobody ordered shutting the serving window.')
-  ])
+  ], { review: fauxAssistantMessage(REVIEWED_TWICE) })
   const reported = told.filter((text) => text.includes('[Code review]'))
   expect(reported).toHaveLength(1)
   expect(reported[0]).toMatch(/^\{"selected".*\[Code review\] Notes from a second reader/s)
   expect(reported[0]).toContain('F1 breaks — a refused action leaves the game blocked — src/game.ts:5-8')
   expect(calls.filter((call) => call.label !== 'Reviewing the code').map((call) => [call.tool, call.label])).toEqual([
-    ['write_file', undefined], ['build', undefined], ['scene_request', undefined], ['edit_file', 'Review fix: a refused action leaves the game blocked'], ['build', undefined]
+    ['write_file', undefined], ['build', undefined], ['scene_request', undefined], ['edit_file', REVIEW_FIX], ['edit_file', REVIEW_FIX], ['build', undefined]
   ])
-  expect(new TextDecoder().decode(store.get('src/game.ts'))).toContain('  if (!orders.includes(dish)) {\n    return\n  }')
-  expect(turn.steps.filter((step) => step.by === 'apply').map((step) => [step.tool, step.ok])).toEqual([['edit_file', true]])
+  expect(new TextDecoder().decode(store.get('src/game.ts'))).toContain(FIXED_TWICE)
+  expect(turn.steps.filter((step) => step.by === 'apply').map((step) => [step.tool, step.ok])).toEqual([['edit_file', true], ['edit_file', true]])
   expect(turn.review).toMatchObject({
     mode: 'on', outcome: 'done', buildAfterApply: 'clean', linesAfterReview: 0,
     findings: [{ id: 'F1', state: 'applied', kept: true, deliveredMs: expect.any(Number), decidedMs: expect.any(Number) }]
   })
 })
 
-it('waits at the end of a live turn for the review, sends the assistant back once to decide its findings, and sends the edit it applies before the build it asks for beside it', async () => {
+it('waits at the end of a live turn for the review, sends the assistant back once to decide its findings, and sends the edits it applies before the build it asks for beside it', async () => {
   const { turn, told, calls, reply, store } = await reviewedTurn('on', () => [
     asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
     asks('build', {}),
@@ -222,16 +230,16 @@ it('waits at the end of a live turn for the review, sends the assistant back onc
     asks('apply_review', {}),
     fauxAssistantMessage([fauxToolCall('apply_review', { apply: ['F1'] }), fauxToolCall('build', {})], { stopReason: 'toolUse' }),
     fauxAssistantMessage('The review fixed a dish nobody ordered shutting the serving window.')
-  ])
+  ], { review: fauxAssistantMessage(REVIEWED_TWICE) })
   expect(told).toContain('A reading of this turn\'s code left findings you have not decided. Call apply_review with no arguments to read them; ' +
     'apply or skip each, build, then reply.')
   expect(told.find((text) => text.startsWith('[Code review]'))).toContain('F1 breaks — a refused action leaves the game blocked — src/game.ts:5-8')
   expect(told.filter((text) => text.includes('[Code review]'))).toHaveLength(1)
   expect(calls.filter((call) => call.label !== 'Reviewing the code').map((call) => [call.tool, call.label])).toEqual([
-    ['write_file', undefined], ['build', undefined], ['edit_file', 'Review fix: a refused action leaves the game blocked'], ['build', undefined]
+    ['write_file', undefined], ['build', undefined], ['edit_file', REVIEW_FIX], ['edit_file', REVIEW_FIX], ['build', undefined]
   ])
-  expect(new TextDecoder().decode(store.get('src/game.ts'))).toContain('  if (!orders.includes(dish)) {\n    return\n  }')
-  expect(turn.steps.filter((step) => step.by === 'apply').map((step) => [step.tool, step.ok])).toEqual([['edit_file', true]])
+  expect(new TextDecoder().decode(store.get('src/game.ts'))).toContain(FIXED_TWICE)
+  expect(turn.steps.filter((step) => step.by === 'apply').map((step) => [step.tool, step.ok])).toEqual([['edit_file', true], ['edit_file', true]])
   expect(turn.review).toMatchObject({
     mode: 'on', outcome: 'done', buildAfterApply: 'clean', linesAfterReview: 0,
     findings: [{ id: 'F1', state: 'applied', kept: true, deliveredMs: expect.any(Number), decidedMs: expect.any(Number) }]
