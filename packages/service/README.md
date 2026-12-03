@@ -540,7 +540,11 @@ sessions/<wallet>/<conversation>/turns.jsonl    one line per turn: prompt, outco
                                                 tool step the model's think time, the tool's time, ok, size,
                                                 and what it counted against the turn's reading limit; a
                                                 compaction is a step with tool "compaction", its time, the
-                                                summary's size and the context tokens before and after
+                                                summary's size and the context tokens before and after. A
+                                                step that waited behind other calls has waitMs; one the code
+                                                review made has by: reviewer for its reads, apply for an
+                                                edit apply_review sent. `review` is the turn's code review
+                                                (docs/ASSISTANT-BENCHMARK.md, "The code reviewer")
 sessions/<wallet>/<conversation>/session.jsonl  the pi session entries after the latest turn: system prompt,
                                                 messages with reasoning, tool calls and results, usage per call
 ```
