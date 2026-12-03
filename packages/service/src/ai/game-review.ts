@@ -23,7 +23,7 @@ function clean(result: Record<string, unknown>): boolean {
   return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0) &&
     !(object(result.check) && Array.isArray(result.check.blockers) && result.check.blockers.length > 0)
 }
-/** A build answer that compiled and ran without errors. */
+/** A build answer that compiled, ran without errors and whose scene check found no blocker. */
 export function cleanBuild(text: string): boolean {
   let result: unknown
   try { result = JSON.parse(text) } catch { return false }
@@ -33,7 +33,7 @@ function picture(value: unknown): value is { image: string; mimeType: string; fr
   return object(value) && typeof value.image === 'string' && value.image.length > 0 && value.image.length <= 2_000_000 && value.mimeType === 'image/jpeg'
 }
 // a scene check the playing scene kept from running checked nothing: the verdict of the build before it stands
-function heldByPlay(result: unknown): boolean {
+export function heldByPlay(result: unknown): boolean {
   return object(result) && object(result.run) && object(result.run.check) && result.run.check.playing === true
 }
 function touchesUi(args: Record<string, unknown>): boolean {
@@ -130,7 +130,7 @@ export function gameReview() {
 
 export function validationPrompt(missing: Unvalidated[]): string {
   return `Still missing for this turn's changes: ${missing.map(name => `${name} (${HOW[name]})`).join('; ')}. ` +
-    'Do only that now, once each, and send the game no input: this is not play. Fix what it shows in one batch, with any errors or serverErrors ' +
-    'playtest start answers, build again if you edited, stop the game (playtest stop) and reply. Nothing asks again: what is still missing is named ' +
-    'to the creator as not done.'
+    'Do only that now, once each, and send the game no input: this is not play. Then stop the game (playtest stop) in a message of its own, ' +
+    'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
+    'and reply. Nothing asks again: what is still missing is named to the creator as not done.'
 }

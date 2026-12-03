@@ -11,7 +11,7 @@ import type { ModelWriter, WriterUsage } from './model-builds.ts'
 export const DEADLINE_MS = 142_000
 /** How long the end of a turn may wait for a review still running. */
 export const END_WAIT_MS = 20_000
-/** Game source a turn must have written before its first clean build starts a review. */
+/** Game source a turn must have written before its first clean build with the game stopped starts a review. */
 export const REVIEW_FLOOR_CHARS = 2_000
 
 const MIRROR_CHARS = 2_000_000
@@ -427,7 +427,7 @@ export function sceneText(scene: SceneData, files: SourceFile[] = []): string {
 const API_START = 'MULTIPLAYER — the game API:'
 const API_END = 'TRIGGER AREAS —'
 /** The game API the assistant was told, cut from its prompt. */
-export function gameApiSection(prompt: string): string {
+function gameApiSection(prompt: string): string {
   const start = prompt.indexOf(API_START)
   const end = prompt.indexOf(API_END, start)
   if (start < 0 || end < 0) throw new Error('The assistant prompt no longer has its game API section.')
@@ -538,7 +538,7 @@ const FIELDS = new Set(['rule', 'severity', 'where', 'player', 'basis', 'ask', '
 export const oneLine = (value: string): string => value.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LINE_CHARS)
 
 /** Reads the reply line by line; a block missing its END ends at the next block or at the end of the reply. */
-export function parseReview(reply: string, checklist: Checklist): ParsedReview {
+function parseReview(reply: string, checklist: Checklist): ParsedReview {
   const ids = new Set(checklist.rules.map((rule) => rule.id))
   const drafts: Draft[] = []
   let checked: string[] | undefined
@@ -589,7 +589,8 @@ export function parseReview(reply: string, checklist: Checklist): ParsedReview {
     current.lines.push(raw)
     if (line === 'END') { close(); continue }
     const opened = /^EDIT:?\s+`?([^`\s]+)`?$/.exec(line)
-    if (opened !== null) { edit = { path: opened[1], old: [], new: [], part: 'head' }; continue }
+    // the path reaches a problem's text, which the replay prints to a terminal: control characters go, as from every field
+    if (opened !== null) { edit = { path: opened[1].replace(/[\x00-\x1f\x7f]+/g, ' '), old: [], new: [], part: 'head' }; continue }
     const field = /^(?:[-*]\s*)?([a-z]+):\s?(.*)$/i.exec(line)
     if (field !== null && FIELDS.has(field[1].toLowerCase())) current.draft.fields[field[1].toLowerCase()] = oneLine(field[2])
   }
@@ -651,7 +652,7 @@ export function editsProblem(edits: ReviewEdit[], file: (path: string) => string
 export interface EarlierReviews { findings: number; questions: number; delivered: Array<{ rule: string; old: string }> }
 
 /** Keeps what can be checked against the files the review was given; the rest is invalid, with its text. */
-export function validate(drafts: Draft[], files: SourceFile[], earlier: EarlierReviews = { findings: 0, questions: 0, delivered: [] }): Finding[] {
+function validate(drafts: Draft[], files: SourceFile[], earlier: EarlierReviews = { findings: 0, questions: 0, delivered: [] }): Finding[] {
   let findings = 0
   let questions = 0
   let edits = 0

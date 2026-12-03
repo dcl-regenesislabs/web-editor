@@ -1,17 +1,102 @@
 import { once } from 'node:events'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { WebSocket } from 'ws'
+import { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai'
+import type { FauxResponseFactory, FauxResponseStep } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserToolCall } from '../../contract/src/assistant.ts'
+import type { AssistantServerMessage, BrowserToolCall } from '../../contract/src/assistant.ts'
 import { ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX } from '../../contract/src/assistant.ts'
 import { rawCid } from '../../contract/src/cid.ts'
 import { createConfigComponent } from '@well-known-components/env-config-provider'
+import { CODE_REVIEW_PROMPT, REVIEW_FLOOR_CHARS } from './ai/code-review.ts'
+import type { ReviewRecord } from './ai/code-review-turn.ts'
+import type { TurnRecord } from './ai/session-log.ts'
 import { initComponents } from './components.ts'
 import { createMemoryStore } from './store.ts'
 import { createTestService, TEST_ORIGIN } from './testing/components.ts'
 import { createTestWallet } from './testing/wallet.ts'
 
 const cleanup: Array<() => Promise<void>> = []
-afterEach(async () => { for (const stop of cleanup.splice(0)) await stop() })
+afterEach(async () => { for (const stop of cleanup.splice(0).reverse()) await stop() })
+
+const asks = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
+
+/** The one turn a session log under `sessions` kept, once it is written: the log writes it after the turn is done, the transcript last. */
+const loggedTurn = (sessions: string) => vi.waitFor(async () => {
+  const files = await readdir(sessions, { recursive: true })
+  const turns = files.find((file) => file.endsWith('turns.jsonl'))
+  const transcript = files.find((file) => file.endsWith('session.jsonl'))
+  if (turns === undefined || transcript === undefined || !(await readFile(join(sessions, transcript), 'utf8')).endsWith('\n')) {
+    throw new Error('The session log is still writing the turn')
+  }
+  return JSON.parse(await readFile(join(sessions, turns), 'utf8')) as TurnRecord
+}, { timeout: 5_000 })
+
+/**
+ * One turn of the assistant the configuration starts, on a scripted model, that writes enough scene code for a review and builds it clean:
+ * the review's requests, whether the chat showed its reads and, with a session log, the review it kept.
+ */
+async function reviewedTurn(vars: Record<string, string>) {
+  const dir = await mkdtemp(join(tmpdir(), 'dcl-review-config-'))
+  cleanup.push(() => rm(dir, { recursive: true, force: true }))
+  const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', input: ['text'], contextWindow: 200_000, maxTokens: 1024 }] })
+  const create = ModelRuntime.create.bind(ModelRuntime)
+  const runtime = vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
+    const created = await create(options)
+    const auth = created.getProvider('anthropic')?.auth
+    if (auth === undefined) throw new Error('Missing synthetic OAuth provider')
+    created.registerNativeProvider({ ...faux.provider, auth })
+    return created
+  })
+  cleanup.push(async () => { runtime.mockRestore() })
+  let requests = 0
+  let asked = () => {}
+  const reviewAsked = new Promise<void>((resolve) => { asked = resolve })
+  const steps: FauxResponseStep[] = [
+    asks('write_file', { path: 'src/game.ts', content: '// '.padEnd(REVIEW_FLOOR_CHARS, 'chop, cook and plate ') + '\nlet served = 0\n', revision: null }),
+    asks('build', {}),
+    // the turn's end cuts off a review still reading: the reply waits for its request, or 2 s for none
+    async () => {
+      await Promise.race([reviewAsked, new Promise((resolve) => setTimeout(resolve, 2_000))])
+      return fauxAssistantMessage('Built.')
+    }
+  ]
+  faux.setResponses(Array.from({ length: steps.length + 2 }, (): FauxResponseFactory => (context, options, state, model) => {
+    if (context.messages.some((message) => message.role === 'system' && message.content === CODE_REVIEW_PROMPT)) {
+      requests++
+      asked()
+      return fauxAssistantMessage('CHECKED: none')
+    }
+    const next = steps.shift() ?? fauxAssistantMessage('Nothing more.')
+    return typeof next === 'function' ? next(context, options, state, model) : next
+  }))
+  const program = await createTestService({
+    vars: { AI_AUTH_PATH: join(dir, '.auth.json'), ANTHROPIC_OAUTH_SETUP_TOKEN: 'sk-ant-oat-synthetic-test-token', AI_MODEL: 'test', ...vars }
+  })
+  cleanup.push(program.stop)
+  const wallet = await createTestWallet({ origin: TEST_ORIGIN })
+  const { token } = await (await wallet.signedFetch(program.base + '/assistant/connect', { method: 'POST' })).json() as { token: string }
+  const ws = new WebSocket(program.base.replace('http:', 'ws:') + '/assistant/socket', [ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX + token], { origin: TEST_ORIGIN })
+  const ready = once(ws, 'message')
+  await once(ws, 'open')
+  await ready
+  let reads = 0
+  const done = new Promise<void>((resolve, reject) => ws.on('message', (raw) => {
+    const message = JSON.parse(raw.toString()) as AssistantServerMessage
+    if (message.kind === 'failure') reject(new Error(message.message))
+    if (message.kind === 'event' && message.event.kind === 'done') resolve()
+    if (message.kind !== 'call') return
+    if (message.label === 'Reviewing the code') reads++
+    ws.send(JSON.stringify({ kind: 'result', turnId: message.turnId, callId: message.callId, ok: true, text: '{"ok":true}' }))
+  }))
+  ws.send(JSON.stringify({ kind: 'prompt', turnId: 'turn', projectId: 'proof', params: { provider: 'claude', text: 'Build a kitchen game' } }))
+  await done
+  ws.close()
+  return { requests, shown: reads > 0, ...vars.ASSISTANT_SESSION_LOG === '1' ? { kept: (await loggedTurn(join(dir, 'sessions'))).review } : {} }
+}
 
 describe('component service', () => {
   it('names the release it runs on /health, so a deploy can be checked', async () => {
@@ -99,6 +184,20 @@ describe('component service', () => {
       }) })).rejects.toThrow(message)
     } finally { vi.unstubAllEnvs() }
   })
+
+  it('refuses a shadow code review where no session log would keep what it finds', async () => {
+    await expect(initComponents({ store: createMemoryStore(), config: createConfigComponent({
+      HTTP_SERVER_HOST: '127.0.0.1', HTTP_SERVER_PORT: '0', ALLOWED_ORIGINS: TEST_ORIGIN, TICKET_SECRET: 'test-secret-test-secret-test-secret',
+      ASSISTANT_CODE_REVIEW: 'shadow'
+    }) })).rejects.toThrow('ASSISTANT_SESSION_LOG=1')
+  })
+
+  it.each<{ log: string; vars: Record<string, string>; reviewed: number; kept?: Partial<ReviewRecord> }>([
+    { log: 'unset', vars: {}, reviewed: 0 },
+    { log: 'on', vars: { ASSISTANT_SESSION_LOG: '1' }, reviewed: 1, kept: { mode: 'shadow', outcome: 'done' } }
+  ])('reviews a turn\'s code by default only where the session log keeps the findings: ASSISTANT_SESSION_LOG $log', async ({ vars, reviewed, kept }) => {
+    expect(await reviewedTurn(vars)).toEqual({ requests: reviewed, shown: reviewed > 0, ...kept === undefined ? {} : { kept: expect.objectContaining(kept) } })
+  }, 20_000)
 
   it('refuses to start an assistant in production that no wallet list limits', async () => {
     vi.stubEnv('NODE_ENV', 'production')

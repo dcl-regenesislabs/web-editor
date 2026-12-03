@@ -122,7 +122,8 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   if (sessionLog !== undefined && sessionLog !== '0' && sessionLog !== '1') throw new Error('ASSISTANT_SESSION_LOG must be 0 or 1')
   const sessionDays = (await config.getNumber('ASSISTANT_SESSION_LOG_DAYS')) ?? DEFAULT_SESSION_LOG_LIMITS.maxAgeMs / 86_400_000
   if (!Number.isSafeInteger(sessionDays) || sessionDays < 1) throw new Error('ASSISTANT_SESSION_LOG_DAYS must be a positive whole number')
-  const sessions = sessionLog !== '1' || authPath === undefined ? undefined
+  const recorded = sessionLog === '1'
+  const sessions = !recorded || authPath === undefined ? undefined
     : createSessionLog(join(dirname(authPath), 'sessions'), { ...DEFAULT_SESSION_LOG_LIMITS, maxAgeMs: sessionDays * 86_400_000 })
   if (sessions !== undefined) {
     logs.getLogger('assistant').warn(`ASSISTANT_SESSION_LOG is on: assistant sessions are kept in plaintext for ${sessionDays} days and readable at /admin/`)
@@ -136,8 +137,11 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   if (!isCacheWarming(warming)) {
     throw new Error(`ASSISTANT_CACHE_WARMING must be one of ${CACHE_WARMING_MODES.join(', ')}`)
   }
-  const codeReview = (await config.getString('ASSISTANT_CODE_REVIEW')) ?? DEFAULT_CODE_REVIEW_MODE
+  const codeReview = (await config.getString('ASSISTANT_CODE_REVIEW')) ?? (recorded ? DEFAULT_CODE_REVIEW_MODE : 'off')
   if (!isCodeReviewMode(codeReview)) throw new Error(`ASSISTANT_CODE_REVIEW must be one of ${CODE_REVIEW_MODES.join(', ')}`)
+  if (codeReview === 'shadow' && !recorded) {
+    throw new Error('ASSISTANT_CODE_REVIEW=shadow keeps what it finds only in the session log: set ASSISTANT_SESSION_LOG=1, or choose on or off')
+  }
   const factory = options.agentFactory ?? (authPath === undefined ? undefined :
     await createPiFactory(authPath, (await config.getString('AI_MODEL')) ?? ASSISTANT_MODEL, setupToken, skills,
       logs.getLogger('assistant'), accounts, compactAt, warming, { mode: codeReview }))

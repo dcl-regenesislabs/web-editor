@@ -61,8 +61,8 @@ scene-root API, with explicit ownership and a comparison of the two runtimes' pi
 metadata gap without replacing the broader SDK lighting reference or forcing every game to daylight.
 
 `code-review/checklist.json` is not a skill: it has no `SKILL.md`, so neither assistant can read it. The
-code reviewer (`src/ai/code-review.ts`), a second model request that reads the game's code beside the
-building turn, sends each rule's id, title, ask and look, and each `leaveToMachines` entry's `what`. The `from`
+code reviewer (`src/ai/code-review.ts`), a second model request that reads the scene code a turn wrote beside
+that turn, game or not, sends each rule's id, title, ask and look, and each `leaveToMachines` entry's `what`. The `from`
 fields record the recording a rule came from and are never sent. Its `extend` notes say how a retro adds,
 narrows or retires a rule.
 

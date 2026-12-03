@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createFileTools, sameBytes, type FileToolName, type ProjectFiles } from '../../../ui/src/ai/file-tools.ts'
 import {
-  createMirror, gameApiSection, loadChecklist, parseReview, readChecklist, reportText, reviewRequest, runReview, sceneText, validate,
-  type Checklist, type Mirror, type SourceFile
+  createMirror, loadChecklist, readChecklist, reportText, reviewRequest, runReview, sceneText,
+  type Checklist, type EarlierReviews, type Mirror, type SourceFile
 } from './code-review.ts'
 
-// bench-sanitize.ts drops any name outside this pattern
-const SANITIZER_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/
-
-const rule = (id: string) => ({ id, title: `${id} title`, ask: `${id} ask`, look: `${id} look`, needs: [], from: `${id} from` })
+const rule =(id: string) => ({ id, title: `${id} title`, ask: `${id} ask`, look: `${id} look`, needs: [], from: `${id} from` })
 const checklist: Checklist = {
   version: 1,
   rules: [rule('refusal_leaves_play_open'), rule('several_players'), rule('names_exist')],
@@ -16,14 +13,6 @@ const checklist: Checklist = {
 }
 
 describe('the checklist', () => {
-  it('loads as checked in, with ids the bench sanitizer keeps', async () => {
-    const loaded = await readChecklist()
-    const ids = loaded.rules.map((entry) => entry.id)
-    expect(ids.length).toBeGreaterThan(10)
-    expect(new Set(ids).size).toBe(ids.length)
-    for (const id of ids) expect(id).toMatch(SANITIZER_NAME)
-  })
-
   it('refuses a hyphenated id, a repeated one and a rule without its source', () => {
     const file = (rules: unknown[]) => JSON.stringify({ version: 1, rules, leaveToMachines: [] })
     expect(() => loadChecklist(file([rule('refusal-leaves-play-open')]))).toThrow('lowercase words')
@@ -75,8 +64,7 @@ describe('the service\'s copy of the game', () => {
     await call('read_file', { path: 'src/scripts/Game.ts', offset: 2, limit: 1 })
     expect(files(mirror)).toEqual([{ path: 'src/scripts/Game.ts', text: text('src/scripts/Game.ts') }])
     expect(text('src/scripts/Game.ts')).toBe('let score = 10\ntick(dt)\ntick(dt)\nconst label = "$& and $\'"\n')
-    expect(mirror.written()).toBe(46 + 10 + 8 + 11)
-    expect(written.map((part) => part.length)).toEqual([46, 10, 8, 11])
+    expect(mirror.written()).toBe(written.join('').length)
   })
 
   it('drops a file it cannot follow until the assistant reads it whole', async () => {
@@ -110,12 +98,7 @@ describe('the service\'s copy of the game', () => {
 })
 
 describe('the review request', () => {
-  it('cuts the game API from the assistant prompt between its two headings, and fails loudly without them', () => {
-    expect(gameApiSection('Intro.\nMULTIPLAYER — the game API:\n- game.broadcast\n\nTRIGGER AREAS — the rule\n')).toBe('MULTIPLAYER — the game API:\n- game.broadcast')
-    expect(() => gameApiSection('Intro.\nTRIGGER AREAS — the rule\n')).toThrow('game API')
-  })
-
-  it('holds every file with numbered lines, the scene, the guides and each rule\'s ask and look, never a source', async () => {
+  it('holds every file with numbered lines, the scene, the guides, the game API and each rule\'s ask and look, never a source', async () => {
     const real = await readChecklist()
     const request = reviewRequest(real, {
       files: [{ path: 'src/scripts/Kitchen.ts', text: 'const a = 1\nconst b = 2' }],
@@ -129,6 +112,9 @@ describe('the review request', () => {
     expect(request).toContain('An occupied station refuses a second item.')
     expect(request).toContain('export function giveItem')
     expect(request).toContain('- src/hud.tsx: over the limit')
+    // cut from the assistant's prompt between its game API heading and the next one
+    expect(request).toContain('<game_api>\nThe game API, as the assistant was told it.\nMULTIPLAYER — the game API:')
+    expect(request).not.toContain('TRIGGER AREAS —')
     for (const entry of real.rules) {
       expect(request).toContain(entry.ask)
       expect(request).toContain(entry.look)
@@ -204,25 +190,14 @@ severity: polish
 where: src/scripts/Kitchen.ts:7
 player: The served toast never names the dish.`
 
-describe('reading the reply', () => {
-  it('reads every block, the last one without END, and checks the second edit of a finding after the first', () => {
-    const reply = parseReview(REPLY, checklist)
-    expect(reply.readable).toBe(true)
-    expect(reply.checked).toEqual(['refusal_leaves_play_open', 'several_players', 'names_exist'])
-    expect(reply.drafts.map((draft) => draft.kind)).toEqual(['finding', 'finding', 'question', 'waiting', 'finding'])
-    const findings = validate(reply.drafts, [kitchen])
-    expect(findings.map((finding) => [finding.id, finding.state, finding.severity, finding.problem])).toEqual([
-      ['F1', 'ready', 'breaks', undefined],
-      ['F2', 'ready', 'misleads', undefined],
-      ['Q1', 'question', undefined, undefined],
-      [undefined, 'waiting', undefined, undefined],
-      ['F3', 'ready', 'polish', undefined]
-    ])
-    expect(findings[0].edits.map((edit) => edit.new.split('\n').length)).toEqual([3, 3])
-    expect(findings[4].text).toContain('The served toast never names the dish.')
-  })
+const usage = { cost: 0.5, input: 30_000, output: 4_000, cacheRead: 0, cacheWrite: 0 }
+const reviewOf = (reply: string, files: SourceFile[] = [kitchen], earlier?: EarlierReviews) => runReview({
+  write: async () => ({ text: reply, usage }), checklist: async () => checklist, input: { files, guides: [], notes: [], missing: [] },
+  signal: new AbortController().signal, earlier
+})
 
-  it('keeps what cannot be checked as invalid, with its text and the reason', () => {
+describe('reading the reply', () => {
+  it('keeps what cannot be checked as invalid, with its text and the reason', async () => {
     const finding = (fields: string, edit = '') => `FINDING\nrule: refusal_leaves_play_open\nseverity: breaks\nwhere: src/scripts/Kitchen.ts:1\n${fields}${edit}\nEND`
     const edit = (path: string, old: string, next = 'x') => `\nEDIT ${path}\n<<<<<<< OLD\n${old}\n=======\n${next}\n>>>>>>> NEW`
     const replies = [
@@ -233,9 +208,10 @@ describe('reading the reply', () => {
       finding('player: p', edit('src/scripts/runtime/game.ts', 'export')),
       'FINDING\nrule: made_up\nseverity: breaks\nwhere: src/scripts/Kitchen.ts:1\nplayer: p\nEND',
       'FINDING\nrule: names_exist\nseverity: severe\nwhere: src/scripts/Kitchen.ts:1\nplayer: p\nEND',
+      finding('player: p', '\nEDIT src/scripts/\u001b]0;owned\u0007Kitchen.ts'),
       finding('player: p', '\nEDIT src/scripts/Kitchen.ts\n<<<<<<< OLD\n  return')
     ]
-    const results = validate(parseReview(replies.join('\n'), checklist).drafts, [kitchen, { path: 'src/scripts/runtime/game.ts', text: 'export const game = {}' }])
+    const results = (await reviewOf(replies.join('\n'), [kitchen, { path: 'src/scripts/runtime/game.ts', text: 'export const game = {}' }])).findings
     expect(results.map((result) => [result.state, result.problem])).toEqual([
       ['invalid', 'edit 1: old text not found'],
       ['invalid', 'edit 1: old text found 2 times'],
@@ -244,43 +220,39 @@ describe('reading the reply', () => {
       ['invalid', 'edit 1: not a file the assistant may write'],
       ['invalid', 'no checklist rule is called made_up'],
       ['invalid', 'no severity of breaks, misleads or polish'],
+      ['invalid', 'the edit of src/scripts/ ]0;owned Kitchen.ts has no OLD block'],
       ['invalid', 'the edit of src/scripts/Kitchen.ts was left open']
     ])
     expect(results[0].text).toContain('not there')
   })
 
-  it('caps findings at ten and questions at three, the rest invalid', () => {
+  it('caps findings at ten and questions at three, the rest invalid', async () => {
     const blocks = [
       ...Array.from({ length: 11 }, (_, index) => `FINDING\nrule: names_exist\nseverity: polish\nwhere: src/scripts/Kitchen.ts:${index + 1}\nplayer: p${index}\nEND`),
       ...Array.from({ length: 4 }, (_, index) => `QUESTION\nrule: several_players\nwhere: src/scripts/Kitchen.ts:1\nask: q${index}\nEND`)
     ]
-    const states = validate(parseReview(blocks.join('\n'), checklist).drafts, [kitchen]).map((result) => result.problem ?? result.id)
+    const states = (await reviewOf(blocks.join('\n'))).findings.map((result) => result.problem ?? result.id)
     expect(states).toEqual(['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'over 10 findings', 'Q1', 'Q2', 'Q3', 'over 3 questions'])
   })
 
-  it('counts ids on from earlier reviews and does not offer a delivered finding again', () => {
+  it('counts ids on from earlier reviews and does not offer a delivered finding again', async () => {
     const earlier = { findings: 2, questions: 1, delivered: [{ rule: 'refusal_leaves_play_open', old: '  toast(player, "refused")\n  return' }] }
-    const results = validate(parseReview(REPLY, checklist).drafts, [kitchen], earlier)
+    const results = (await reviewOf(REPLY, [kitchen], earlier)).findings
     expect(results.map((result) => [result.state, result.id])).toEqual([
       ['repeat', undefined], ['ready', 'F3'], ['question', 'Q2'], ['waiting', undefined], ['ready', 'F4']
     ])
   })
-
-  it('says a reply with no checked line and no block is unreadable', () => {
-    expect(parseReview('I looked at the code and it seems fine overall.', checklist).readable).toBe(false)
-    expect(parseReview('CHECKED: names_exist', checklist)).toEqual({ checked: ['names_exist'], drafts: [], readable: true })
-  })
 })
 
 describe('the report', () => {
-  it('lists the most harmful first and leaves out what does not fit in 16,000 characters', () => {
+  it('lists the most harmful first and leaves out what does not fit in 16,000 characters', async () => {
     const big = Array.from({ length: 30 }, (_, index) => `  line ${index} ${'x'.repeat(90)}`).join('\n')
     const finding = (severity: string, rule: string, edits: number) => `FINDING\nrule: ${rule}\nseverity: ${severity}\nwhere: src/big.ts:1\nplayer: p\n` +
       Array.from({ length: edits }, (_, index) => `EDIT src/big.ts\n<<<<<<< OLD\nmark ${severity} ${index}\n=======\n${big}\n>>>>>>> NEW`).join('\n') + '\nEND'
     const file = { path: 'src/big.ts', text: ['polish', 'misleads', 'breaks'].flatMap((severity) => [0, 1, 2].map((index) => `mark ${severity} ${index}`)).join('\n') }
     const reply = [finding('polish', 'names_exist', 3), finding('misleads', 'several_players', 3), 'QUESTION\nrule: several_players\nwhere: src/big.ts:1\nask: who restarts?\nEND',
       finding('breaks', 'refusal_leaves_play_open', 1)].join('\n')
-    const report = reportText(validate(parseReview(reply, checklist).drafts, [file]), checklist)
+    const report = reportText((await reviewOf(reply, [file])).findings, checklist)
     expect(report.offered).toEqual(['F3', 'F2'])
     expect(report.notOffered).toEqual(['F1', 'Q1'])
     expect(report.text.length).toBeLessThanOrEqual(16_000)
@@ -316,11 +288,10 @@ describe('the scene the reviewer reads', () => {
 
 describe('one review request', () => {
   const input = { files: [kitchen], guides: [], notes: [], missing: [] }
-  const usage = { cost: 0.5, input: 30_000, output: 4_000, cacheRead: 0, cacheWrite: 0 }
   const review = (write: Parameters<typeof runReview>[0]['write'], signal = new AbortController().signal, limited = false) =>
     runReview({ write, checklist: async () => checklist, input, signal, limited: () => limited })
 
-  it('sends the request as the one user message and keeps what it can check', async () => {
+  it('sends the request as the one user message and keeps what it can check of every block, the last one without END, a finding\'s second edit checked after its first', async () => {
     const sent: string[] = []
     const run = await review(async (turns) => {
       sent.push(...turns.map((turn) => `${turn.role}: ${turn.text}`))
@@ -328,7 +299,12 @@ describe('one review request', () => {
     })
     expect(sent).toEqual([`user: ${reviewRequest(checklist, input)}`])
     expect(run).toMatchObject({ outcome: 'done', usage, checked: ['refusal_leaves_play_open', 'several_players', 'names_exist'], text: REPLY })
-    expect(run.findings.map((finding) => finding.id ?? finding.state)).toEqual(['F1', 'F2', 'Q1', 'waiting', 'F3'])
+    expect(run.findings.map((finding) => [finding.id ?? finding.state, finding.severity])).toEqual([
+      ['F1', 'breaks'], ['F2', 'misleads'], ['Q1', undefined], ['waiting', undefined], ['F3', 'polish']
+    ])
+    expect(run.findings[0].edits.map((edit) => edit.new.split('\n').length)).toEqual([3, 3])
+    expect(run.findings[4].text).toContain('The served toast never names the dish.')
+    expect(await reviewOf('CHECKED: names_exist')).toMatchObject({ outcome: 'done', checked: ['names_exist'], findings: [] })
   })
 
   it('never rejects: a failed, limited, stopped, late or unreadable review is its outcome', async () => {

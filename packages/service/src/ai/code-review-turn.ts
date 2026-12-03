@@ -1,7 +1,8 @@
-// The code review of one conversation, turn by turn. A turn's first clean build after enough written game source
-// starts it beside the turn: it reads through read-only page calls what the service's copy of the game lacks, takes a
-// writer's place for its one model request, and keeps what it found. In mode on, the findings reach the assistant in
-// the next tool result and through apply_review; nothing waits for the review except a bounded wait at the turn's end.
+// The code review of one conversation, turn by turn. A turn's first clean build with the game stopped after enough
+// written game source starts it beside the turn: it reads through read-only page calls what the service's copy of the
+// game lacks, takes a writer's place for its one model request, and keeps what it found. In mode on, the findings reach
+// the assistant in the next tool result and through apply_review; nothing waits for the review except a bounded wait at
+// the turn's end.
 import { posix } from 'node:path'
 import { Type } from '@earendil-works/pi-ai'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
@@ -12,7 +13,7 @@ import {
   type Checklist, type EarlierReviews, type Finding, type ReviewEdit, type ReviewInput, type ReviewOutcome, type SceneData, type SceneEntity,
   type Severity, type Vec3
 } from './code-review.ts'
-import { cleanBuild } from './game-review.ts'
+import { cleanBuild, heldByPlay } from './game-review.ts'
 import type { ModelWriter, WriterUsage } from './model-builds.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -707,7 +708,8 @@ export function createCodeReview(options: CodeReviewOptions): CodeReview {
         if (tool !== 'build' || live === undefined || live.ended) return
         const clean = failure === undefined && cleanBuild(text)
         if (live.applied && live.buildAfterApply === undefined) live.buildAfterApply = clean ? 'clean' : 'failed'
-        if (clean && live.run === undefined) start(live)
+        // while the game plays, the review would read neither the scene nor the guides of its prefabs
+        if (clean && !heldByPlay(parsed(text)) && live.run === undefined) start(live)
       } catch (error) {
         logger?.info(`assistant code review could not follow ${tool}: ${message(error)}`)
       }

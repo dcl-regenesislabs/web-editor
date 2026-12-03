@@ -540,7 +540,8 @@ const textOf = (messages: Parameters<FauxResponseFactory>[0]['messages']) => mes
  * A turn to its end, on a conversation restored from `restore` when given: what the service sent the assistant back with after
  * each reply, the model writers it started, what each writer was sent and the tool calls that failed.
  */
-async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = []) {
+async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = [],
+  logger?: { info(message: string): void }) {
   const faux = registerTestModel()
   let writers = 0
   const briefs: string[] = []
@@ -553,7 +554,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     const next = responses.shift() ?? fauxAssistantMessage('Sent back once more.')
     return typeof next === 'function' ? next(context, options, state, model) : next
   }))
-  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, logger)
   const params = { provider: 'claude' as const, model: 'test', text: 'Build a game.' }
   let answer = ''
   const agent = await factory.create(params, async (tool, args) => browser(tool, args), event => { answer += event.text }, restore.length === 0 ? undefined : [...restore])
@@ -608,6 +609,13 @@ it.each([
   expect(turn.errors).toEqual(errors)
 })
 
+it('logs a recorded design by its size, never the creator\'s words it copies', async () => {
+  const info = vi.fn()
+  await gameTurn([...asks([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')], answered, [], { info })
+  expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant game plan chars=\d+ reach$/))
+  expect(info.mock.calls.map(([line]) => String(line)).join('\n')).not.toContain(DESIGN.loop)
+})
+
 const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
 const CHECKED = { ...BRIEF, coreModels: ['Key'], setting: ['Cell Floor'], checks: { success: flag('escaped'), rejection: flag('refused'), restart: flag('restarted'), completion: flag('finished') } }
 
@@ -650,11 +658,15 @@ it('keeps the look of the last design it recorded for the writers when a later o
   expect(turn.briefs[0]).not.toContain(refused.look)
 })
 
-it('sends a game known only by its design back once when it replied without validating, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
+it('sends a game known only by its design back once when it replied without validating, naming only what is missing and asking for the stop before the fixes, then lets the reply stand with a line on what was not done', async () => {
   const turn = await gameTurn([...asks([['plan_game', DESIGN], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('Nothing to add.')])
   expect(turn.followUps).toHaveLength(1)
-  for (const missing of [LAYOUT, DESKTOP, PHONE]) expect(turn.followUps[0].text).toContain(missing)
-  expect(turn.followUps[0].text).not.toContain(BUILD)
+  const followUp = turn.followUps[0].text
+  for (const missing of [LAYOUT, DESKTOP, PHONE]) expect(followUp).toContain(missing)
+  expect(followUp).not.toContain(BUILD)
+  // mobile_check and playtest start leave the game playing, and the editor refuses edits until a stop has run
+  expect(followUp.indexOf('playtest stop')).toBeGreaterThan(-1)
+  expect(followUp.indexOf('playtest stop')).toBeLessThan(followUp.indexOf('batch'))
   expect(turn).toMatchObject({ unasked: 0, answer: `Finished.\n\nNothing to add.${NOT_VALIDATED}` })
 })
 
@@ -724,11 +736,14 @@ it('asks a validated game for one more build when a model lands after its last o
   expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nBuilt with the door in.' })
 })
 
-it('offers playtest without a check to name, and plan_game as a design under nine headings, each field with its bar', async () => {
+it('offers playtest without a check to name, and plan_game as a design under nine headings, each field with its bar and its heading in the worked example', async () => {
   const faux = registerTestModel()
   let offered: Record<string, unknown> = {}
+  let described: Record<string, string> = {}
   faux.setResponses([(context) => {
-    offered = Object.fromEntries(getCurrentTools(context.messages).map(tool => [tool.name, tool.parameters]))
+    const tools = getCurrentTools(context.messages)
+    offered = Object.fromEntries(tools.map(tool => [tool.name, tool.parameters]))
+    described = Object.fromEntries(tools.map(tool => [tool.name, tool.description]))
     return fauxAssistantMessage('Done.')
   }])
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
@@ -738,13 +753,14 @@ it('offers playtest without a check to name, and plan_game as a design under nin
     await agent.prompt(params)
     expect(offered.playtest).toMatchObject({ properties: { action: expect.anything(), steps: expect.anything() } })
     expect(offered.playtest).not.toHaveProperty('properties.check')
-    const headings = {
-      game: 'THE GAME', look: 'ONE LOOK', place: 'THE PLACE', screen: 'THE SCREEN', loop: 'THE LOOP', content: 'CONTENT',
-      round: 'A ROUND', feedback: 'FEEDBACK', firstTenSeconds: 'THE FIRST TEN SECONDS'
+    const { properties, required } = offered.plan_game as { properties: Record<string, { description?: string }>; required: string[] }
+    expect(required).toHaveLength(9)
+    // each field opens with the heading a summary restates it under, the one the hand-written worked example uses
+    for (const field of required) {
+      const heading = properties[field].description?.split('. ')[0] ?? ''
+      expect(heading).toMatch(/^[A-Z][A-Z ]+$/)
+      expect(described.plan_game).toContain(`\n${heading}. `)
     }
-    const { properties } = offered.plan_game as { properties: Record<string, { description?: string }> }
-    // each field opens with the heading a summary restates it under, then states what it must meet
-    for (const [field, heading] of Object.entries(headings)) expect(properties[field].description).toMatch(new RegExp(`^${heading}\\. \\S`))
   } finally { agent.dispose() }
 })
 

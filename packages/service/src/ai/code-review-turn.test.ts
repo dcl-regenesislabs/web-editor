@@ -60,6 +60,9 @@ const ENTITIES = [
 ]
 const CLEAN = JSON.stringify({ ok: true, run: { reloaded: true, errors: [], serverErrors: [] } })
 const BROKEN = JSON.stringify({ ok: true, run: { reloaded: false, errors: ['src/game.ts(12,5): boom'], serverErrors: [] } })
+const HELD_BY_PLAY = JSON.stringify({
+  ok: true, run: { reloaded: true, errors: [], serverErrors: [], check: { notRun: 'The scene is playing. Run playtest stop, then build again.', playing: true } }
+})
 
 const REPLY = [
   'CHECKED: refusal_leaves_play_open, names_exist',
@@ -223,7 +226,7 @@ describe('the code review beside a turn', () => {
     expect(review.takeRecord()).toBeUndefined()
   })
 
-  it('starts at the first clean build that follows 2,000 characters of game source written this turn, and records why it did not run', async () => {
+  it('starts at the first clean build with the game stopped that follows 2,000 characters of game source written this turn, and records why it did not run', async () => {
     const { review, page, write, release, assistant, reviewerCalls, block } = reviewed('shadow')
     release()
     const notRun = (reason: string) => ({ mode: 'shadow', outcome: 'not_run', reason, checked: [], findings: [] })
@@ -242,6 +245,8 @@ describe('the code review beside a turn', () => {
     review.begin()
     await assistant('edit_file', { path: 'src/game.ts', old: 'let windowBusy = false', new: `let windowBusy = false // ${'w'.repeat(2_000)}` })
     page.builds(BROKEN)
+    await assistant('build', {})
+    page.builds(HELD_BY_PLAY)
     await assistant('build', {})
     expect(reviewerCalls()).toEqual([])
     page.builds(CLEAN)

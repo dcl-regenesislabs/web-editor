@@ -50,9 +50,11 @@ function review(value: unknown): { review?: ReviewRecord } {
     findings: list(value.findings).filter(record).map((finding): ReviewFindingRecord => {
       const id = name(finding.id)
       const severity = one(SEVERITIES, finding.severity)
+      const state = one(FINDING_STATES, finding.state) ?? 'invalid'
+      // an invalid finding's rule is whatever the reviewer wrote, which can be a word from the game
       return {
-        ...(id === undefined ? {} : { id }), rule: name(finding.rule) ?? '', ...(severity === undefined ? {} : { severity }),
-        state: one(FINDING_STATES, finding.state) ?? 'invalid', ...(typeof finding.kept === 'boolean' ? { kept: finding.kept } : {}),
+        ...(id === undefined ? {} : { id }), rule: state === 'invalid' ? '' : name(finding.rule) ?? '', ...(severity === undefined ? {} : { severity }),
+        state, ...(typeof finding.kept === 'boolean' ? { kept: finding.kept } : {}),
         ...numbers(finding, ['deliveredMs', 'decidedMs'])
       }
     }),

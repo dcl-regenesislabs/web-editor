@@ -195,7 +195,7 @@ const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_che
 // reports the assistant may answer with more builds, before the turn ends anyway
 const MAX_BUILD_ROUNDS = 4
 
-/** The code review beside each turn; the deadline and the end wait are for tests. */
+/** The code review beside a turn that writes enough scene code; the deadline and the end wait are for tests. */
 export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number; endWaitMs?: number }
 
 // one model for every turn, and no choice to make in the composer (contract/assistant.ts)
@@ -368,7 +368,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       tools.push({
         name: 'plan_game', label: 'Record game design', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
         execute: async (_id, args) => {
-          logger?.info(`assistant game plan ${JSON.stringify(args)}`)
+          // a design copies the creator's own words: the operator's log keeps only its size
+          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && object(args.reach) ? ' reach' : ''}`)
           const short = outOfReach(args)
           if (short !== undefined) throw new Error(short)
           review.plan()

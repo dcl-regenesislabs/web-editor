@@ -1,7 +1,8 @@
-// A recorded session replayed up to the point where a code review would start: the first clean build of a turn that
-// wrote enough game source. It gives what the review would read there, so the reviewer can be measured on recordings.
+// A recorded session replayed up to the point where a code review would start: the first clean build, with the game
+// stopped, of a turn that wrote enough game source. It gives what the review would read there, so the reviewer can be
+// measured on recordings.
 import { object } from '../../../contract/src/assistant.ts'
-import { cleanBuild } from './game-review.ts'
+import { cleanBuild, heldByPlay } from './game-review.ts'
 import {
   createMirror, EXPORTS, guidesToRead, MAX_GUIDES, MAX_MODULES, modulesToRead, numbers, REVIEW_FLOOR_CHARS, XYZ, type Mirror, type Quat, type ReviewInput,
   type SceneData, type SceneEntity, type SourceFile, type Vec3
@@ -227,7 +228,7 @@ export interface ReplayPoint {
   mirror: Mirror
 }
 
-/** Replays the calls up to the first clean build of a turn that wrote `floor` characters of game source.
+/** Replays the calls up to the first clean build, with the game stopped, of a turn that wrote `floor` characters of game source.
  *  `turnStarts` are the turns' starts from the session's start. */
 export function replayToReview(calls: RecordedCall[], turnStarts: number[], kit: ReplayKit, floor = REVIEW_FLOOR_CHARS): ReplayPoint | undefined {
   const mirror = createMirror()
@@ -250,7 +251,7 @@ export function replayToReview(calls: RecordedCall[], turnStarts: number[], kit:
     if (call.tool === 'build_models' && call.ok && Array.isArray(call.args.models)) {
       for (const spec of call.args.models) if (object(spec)) builder.model(spec.into)
     }
-    if (call.tool !== 'build' || !call.ok || !cleanBuild(call.text) || mirror.written() < floor) continue
+    if (call.tool !== 'build' || !call.ok || !cleanBuild(call.text) || heldByPlay(JSON.parse(call.text)) || mirror.written() < floor) continue
     const scene = builder.scene()
     return {
       calledMs: call.calledMs, ...(call.answeredMs === undefined ? {} : { answeredMs: call.answeredMs }), written: mirror.written(),
