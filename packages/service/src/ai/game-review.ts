@@ -130,7 +130,7 @@ export function gameReview() {
 
 export function validationPrompt(missing: Unvalidated[]): string {
   return `Still missing for this turn's changes: ${missing.map(name => `${name} (${HOW[name]})`).join('; ')}. ` +
-    'Do only that now, once each, and send the game no input: this is not play. Fix what it shows in one batch, with any errors or serverErrors ' +
-    'playtest start answers, build again if you edited, stop the game (playtest stop) and reply. Nothing asks again: what is still missing is named ' +
-    'to the creator as not done.'
+    'Do only that now, once each, and send the game no input: this is not play. Then stop the game (playtest stop) in a message of its own, ' +
+    'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
+    'and reply. Nothing asks again: what is still missing is named to the creator as not done.'
 }

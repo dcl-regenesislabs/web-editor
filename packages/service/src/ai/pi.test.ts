@@ -650,11 +650,15 @@ it('keeps the look of the last design it recorded for the writers when a later o
   expect(turn.briefs[0]).not.toContain(refused.look)
 })
 
-it('sends a game known only by its design back once when it replied without validating, naming only what is missing, then lets the reply stand with a line on what was not done', async () => {
+it('sends a game known only by its design back once when it replied without validating, naming only what is missing and asking for the stop before the fixes, then lets the reply stand with a line on what was not done', async () => {
   const turn = await gameTurn([...asks([['plan_game', DESIGN], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('Nothing to add.')])
   expect(turn.followUps).toHaveLength(1)
-  for (const missing of [LAYOUT, DESKTOP, PHONE]) expect(turn.followUps[0].text).toContain(missing)
-  expect(turn.followUps[0].text).not.toContain(BUILD)
+  const followUp = turn.followUps[0].text
+  for (const missing of [LAYOUT, DESKTOP, PHONE]) expect(followUp).toContain(missing)
+  expect(followUp).not.toContain(BUILD)
+  // mobile_check and playtest start leave the game playing, and the editor refuses edits until a stop has run
+  expect(followUp.indexOf('playtest stop')).toBeGreaterThan(-1)
+  expect(followUp.indexOf('playtest stop')).toBeLessThan(followUp.indexOf('batch'))
   expect(turn).toMatchObject({ unasked: 0, answer: `Finished.\n\nNothing to add.${NOT_VALIDATED}` })
 })
 
