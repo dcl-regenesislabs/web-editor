@@ -108,9 +108,10 @@ export function sceneSpace(snapshot: PrefabSnapshot) {
 
 export type SceneSpace = ReturnType<typeof sceneSpace>
 
-/** The live parcels as rectangles in scene metres; the world origin (entity 5) is where the base parcel sits. */
-export function parcelRects(snapshot: PrefabSnapshot, parcels: ParcelCoord[], space: SceneSpace = sceneSpace(snapshot)): Rect[] {
-  const origin = WORLD_ORIGIN in snapshot ? space.position(WORLD_ORIGIN) : { x: 0, y: 0, z: 0 }
+/** The live parcels as rectangles in scene metres, placed by the world origin (entity 5); null without either. */
+export function parcelRects(snapshot: PrefabSnapshot, parcels: ParcelCoord[] | undefined, space: SceneSpace = sceneSpace(snapshot)): Rect[] | null {
+  if (parcels === undefined || parcels.length === 0 || !(WORLD_ORIGIN in snapshot)) return null
+  const origin = space.position(WORLD_ORIGIN)
   return parcels.map((p) => ({ x0: p.x * PARCEL_M + origin.x, x1: (p.x + 1) * PARCEL_M + origin.x, z0: p.y * PARCEL_M + origin.z, z1: (p.y + 1) * PARCEL_M + origin.z }))
 }
 
@@ -145,8 +146,7 @@ export function builtEntities(snapshot: PrefabSnapshot): string[] {
 /** 'box', 'sphere', … for a MeshRenderer or MeshCollider, as stored either way: `{$case:'box', box}` or `{box}`. */
 export function meshKind(value: unknown): string | null {
   if (!isRecord(value)) return null
-  const mesh = isRecord(value.mesh) ? value.mesh : null
-  if (mesh === null) return null
+  const mesh = isRecord(value.mesh) ? value.mesh : value
   if (typeof mesh.$case === 'string') return mesh.$case
   return ['box', 'plane', 'sphere', 'cylinder', 'gltf'].find((kind) => mesh[kind] !== undefined) ?? null
 }

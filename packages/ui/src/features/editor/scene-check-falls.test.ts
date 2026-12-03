@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest'
+import type { PrefabSnapshot } from '../../prefabs/format'
+import { FALL_CHECK_IDS } from './scene-check-falls'
+import { check, context, entityScripts, scriptRow, transform } from './scene-check-fixtures'
+
+const NAME = 'core-schema::Name'
+const COLLIDER = { mesh: { $case: 'box', box: {} } }
+const TRIGGER = { areas: [] }
+const QUARTER = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }
+const ORIGIN = { '5': { Transform: transform() } }
+const ONE_PARCEL = [{ x: 0, y: 0 }]
+const SHOVE = 'src/scripts/Shove.ts'
+const SAW = 'src/scripts/Saw.ts'
+const scripts = {
+  [SHOVE]: 'export class Shove {\n  constructor(public src: string, public entity: Entity, public knockback: number = 14) {}\n' +
+    '  start() { onEnter(() => applyImpulseToPlayer({ direction: Vector3.Forward() })) }\n}',
+  [SAW]: "export class Saw {\n  constructor(public src: string, public entity: Entity) {}\n  start() { onEnter((player) => damage(player, 10)) }\n}",
+  'src/scripts/Spin.ts': 'export class Spin {\n  update(dt: number) { Transform.getMutable(this.entity).rotation = turn(dt) }\n}'
+}
+
+type Vec = { x: number; y: number; z: number }
+const at = (x: number, y: number, z: number): Vec => ({ x, y, z })
+
+function box(name: string, position: Vec, scale: Vec, extra: PrefabSnapshot[string] = {}, parent = 0): PrefabSnapshot[string] {
+  return { [NAME]: { value: name }, Transform: { ...transform(position, parent), scale }, ...extra }
+}
+const floor = (name: string, position: Vec, scale: Vec, parent = 0) => box(name, position, scale, { MeshCollider: COLLIDER }, parent)
+const hazard = (name: string, position: Vec, scale: Vec, script: string, knockback?: number, parent = 0) => box(name, position, scale, {
+  TriggerArea: TRIGGER,
+  ...entityScripts([scriptRow(script, knockback === undefined ? {} : { knockback: { type: 'number', value: knockback } })])
+}, parent)
+
+describe('a raised floor with an open edge', () => {
+  const run = check(FALL_CHECK_IDS.openEdge)
+
+  it('warns of an edge that faces the scene\'s edge, where a fall lands outside', () => {
+    // x 5..11, y 3..4, z 1..4: the south edge is 1 m from the parcel's edge, the others 5 m or more
+    const snapshot = { ...ORIGIN, '512': floor('Roof A', at(8, 3.5, 2.5), at(6, 1, 3)) }
+    const found = run(context({ snapshot, parcels: ONE_PARCEL }))
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ id: FALL_CHECK_IDS.openEdge, level: 'warning', title: '"Roof A" has an open south edge 4.0 m up', entityId: '512' })
+    expect(found[0].detail).toContain('6.0 m of its south edge has no wall, rail or floor beyond it: it faces the scene\'s edge 1.0 m away')
+    expect(found[0].detail).toContain('put a wall or rail at least 0.8 m high along that edge, or move the floor further from the scene\'s edge')
+  })
+
+  it('leaves a railed edge alone, and a floor in a scene it cannot place', () => {
+    const roof = floor('Roof A', at(8, 3.5, 2.5), at(6, 1, 3))
+    // z 0.8..0.9, rising to 5 m: 1 m above the floor, 0.1 m outside its south edge
+    const rail = floor('Rail', at(8, 4.5, 0.85), at(6, 1, 0.1))
+    expect(run(context({ snapshot: { ...ORIGIN, '512': roof, '513': rail }, parcels: ONE_PARCEL }))).toEqual([])
+    expect(run(context({ snapshot: { '512': roof }, parcels: ONE_PARCEL }))).toEqual([])
+  })
+
+  it('warns of an edge a shove can throw a player over, by how far its knockback throws', () => {
+    // a 6 x 6 roof 6 m up, 5 m from every edge of the parcel; the shove's area ends 1 m short of its north edge
+    const scene = (knockback?: number): PrefabSnapshot => ({
+      ...ORIGIN,
+      '512': floor('Roof B', at(8, 5.5, 8), at(6, 1, 6)),
+      '513': hazard('Pusher', at(8, 6.5, 9.5), at(2, 1, 1), SHOVE, knockback)
+    })
+    const set = run(context({ snapshot: scene(6), parcels: ONE_PARCEL, scripts }))
+    expect(set.map((f) => f.title)).toEqual(['"Roof B" has an open north edge 6.0 m up'])
+    expect(set[0].detail).toContain('"Pusher" can throw a player over it (its reach comes 1.0 m from the edge, and knockback 6 throws about 1.9 m)')
+    // the script's own default of 14 throws 7.3 m: past every edge, and out of the scene but for the south one, 4 + 5 m away
+    const declared = run(context({ snapshot: scene(), parcels: ONE_PARCEL, scripts }))
+    expect(declared.map((f) => f.title.split(' has an open ')[1])).toEqual(['west edge 6.0 m up', 'east edge 6.0 m up', 'south edge 6.0 m up', 'north edge 6.0 m up'])
+    expect(declared.map((f) => f.detail.includes('and out of the scene'))).toEqual([true, true, false, true])
+  })
+
+  it('measures a floor through its own quarter turn under a stretched group', () => {
+    // the ledge's x (2) turns to the group's z and its z (0.5) to the group's x, stretched by 4: a 2 x 2 floor at
+    // x 7..9, z 0.5..2.5, its south edge 0.5 m from the parcel's edge
+    const snapshot = {
+      ...ORIGIN,
+      '600': box('Ledge Group', at(8, 0, 1.5), at(4, 1, 1)),
+      '512': { ...floor('Ledge', at(0, 3.5, 0), at(2, 1, 0.5), 600), Transform: { position: at(0, 3.5, 0), rotation: QUARTER, scale: at(2, 1, 0.5), parent: 600 } }
+    }
+    const found = run(context({ snapshot, parcels: ONE_PARCEL }))
+    expect(found.map((f) => f.title)).toEqual(['"Ledge" has an open south edge 4.0 m up'])
+    expect(found[0].detail).toContain('2.0 m of its south edge has no wall, rail or floor beyond it: it faces the scene\'s edge 0.5 m away')
+  })
+})
+
+describe('a hazard that reaches a token, the finish, a spawn or the way off a roof', () => {
+  const run = check(FALL_CHECK_IDS.hazardReach)
+  const RUN_PROGRESS = 'custom/run_progress/scripts/run-progress.tsx'
+  const course = entityScripts([scriptRow(RUN_PROGRESS, {
+    collectibleAreas: { type: 'string', value: 'Token 1, Token 2' },
+    finishArea: { type: 'string', value: 'Goal' }
+  })])
+
+  it('names each target the hazard\'s area covers, at the height players stand there', () => {
+    const snapshot = {
+      ...ORIGIN,
+      '512': { [NAME]: { value: 'Course' }, ...course },
+      // x 4..12, z 4..12, top 5; the next roof starts 3 m east of it
+      '513': floor('Roof', at(8, 4.5, 8), at(8, 1, 8)),
+      '514': floor('Roof East', at(18, 4.5, 8), at(6, 1, 8)),
+      // x 5..7, z 5..7 on the roof
+      '515': hazard('Saw', at(6, 5.5, 6), at(2, 1, 2), SAW),
+      // on the 1 m strip inside the roof's east edge
+      '516': hazard('Pusher', at(11.5, 5.5, 8), at(1, 1, 1), SHOVE),
+      '517': box('Token 1', at(6.5, 5.5, 6.5), at(1, 1, 1), { TriggerArea: TRIGGER }),
+      '518': box('Token 2', at(10, 5.5, 10), at(1, 1, 1), { TriggerArea: TRIGGER }),
+      // over the saw, 3 m above where it hurts
+      '519': box('Goal', at(6, 9.5, 6), at(1, 1, 1), { TriggerArea: TRIGGER }),
+      // the course's default start marker, a 0.8 m square from x 6.8
+      '520': box('Start Spawn', at(7.2, 5, 5.5), at(1, 1, 1))
+    }
+    const found = run(context({ snapshot, parcels: [{ x: 0, y: 0 }, { x: 1, y: 0 }], scripts, spawnPoints: [at(5.5, 5, 6), at(10, 5, 5)] }))
+    expect(found.map((f) => f.title)).toEqual([
+      '"Saw" reaches the collectible "Token 1"',
+      '"Saw" reaches the spawn marker "Start Spawn"',
+      '"Saw" reaches the scene\'s spawn point 1',
+      '"Pusher" reaches the east edge of "Roof" toward "Roof East"'
+    ])
+    expect(found[0]).toMatchObject({ level: 'warning', entityId: '515' })
+    expect(found[0].detail).toBe('"Saw" hurts players, and its reach covers the collectible "Token 1": players take the hit to collect it. ' +
+      'Move the hazard or the collectible "Token 1" so they no longer meet, unless taking that risk is the challenge.')
+  })
+
+  it('sweeps a spinning hazard\'s area around its pivot', () => {
+    // the arm's area spans x 9.5..10.5 from a pivot at 8,8: it sweeps a disc of radius 2.51 m, over the token 1.7 m north
+    const snapshot = {
+      ...ORIGIN,
+      '512': { [NAME]: { value: 'Course' }, ...course },
+      '513': box('Sweeper', at(8, 5, 8), at(1, 1, 1), entityScripts([scriptRow('src/scripts/Spin.ts')])),
+      '514': hazard('Sweeper Arm', at(2, 0.5, 0), at(1, 1, 0.5), SHOVE, 6, 513),
+      '515': box('Token 1', at(8, 5.5, 10.2), at(1, 1, 1), { TriggerArea: TRIGGER })
+    }
+    const found = run(context({ snapshot, parcels: ONE_PARCEL, scripts }))
+    expect(found.map((f) => f.title)).toEqual(['"Sweeper Arm" reaches the collectible "Token 1"'])
+    expect(found[0].detail).toContain('"Sweeper Arm" shoves players, swept by "Sweeper", and its reach covers')
+  })
+
+  it('slides a hazard along its track as the track is turned and stretched', () => {
+    // the pusher slides 3 m along the track's x, which the track turns to z and stretches by 2: 6 m either way of
+    // z 7..9, so it reaches the token at z 14..15 and not the one east of it
+    const snapshot = {
+      ...ORIGIN,
+      '512': { [NAME]: { value: 'Course' }, ...course },
+      '600': { [NAME]: { value: 'Track' }, Transform: { position: at(8, 5, 8), rotation: QUARTER, scale: at(2, 1, 1), parent: 0 } },
+      '513': box('Pusher', at(0, 0, 0), at(1, 1, 1), entityScripts([scriptRow('custom/run_progress/scripts/moving-platform.ts', {
+        axis: { type: 'string', value: 'x' }, distance: { type: 'number', value: 3 }
+      })]), 600),
+      '514': hazard('Pusher Pad', at(0, 0.5, 0), at(1, 1, 1), SAW, undefined, 513),
+      '515': box('Token 1', at(8, 5.5, 14.5), at(1, 1, 1), { TriggerArea: TRIGGER }),
+      '516': box('Token 2', at(11, 5.5, 8), at(1, 1, 1), { TriggerArea: TRIGGER })
+    }
+    expect(run(context({ snapshot, parcels: ONE_PARCEL, scripts })).map((f) => f.title)).toEqual(['"Pusher Pad" reaches the collectible "Token 1"'])
+  })
+})
