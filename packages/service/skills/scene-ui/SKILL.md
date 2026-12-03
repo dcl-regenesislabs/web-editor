@@ -74,13 +74,14 @@ The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobi
    batch of fixes (after its two pictures, when the turn builds a game), and measure once more after that
    batch only if a rule had failed. In the Decentraland editor the turn's one measurement is `mobile_check`,
    on the phone canvas, where the rules bind: it opens every modal itself. The desktop canvas is not
-   measured there: it is seen in the turn's desktop picture. `ui_layout` is no part of this: it measures one
-   screen the creator asks about. With another explorer, measure both canvases. Without a dump, check the
-   same rules against the numbers in the code and a screenshot, and say which ones you could not measure.
-   A dump that measured nothing is not a pass: `ui_layout` answers `measured: false` with `why` and
-   `instead` (and `mobile_check` a `setup` issue) when the scene draws no UI, names no node, runs an SDK
-   without `elementId` or an explorer that writes no layout. Do what `instead` says; on an SDK without
-   `elementId` the layout is checked by hand for the whole session.
+   measured there; a turn that builds a game sees it in its desktop picture, and no other turn takes one for
+   it. `ui_layout` is no part of this: it measures one screen the creator asks about. With another explorer,
+   measure both canvases. Without a dump, check the same rules against the numbers in the code and a
+   screenshot, and say which ones you could not measure. A dump that measured nothing is not a pass:
+   `ui_layout` answers `measured: false` with `why` and `instead` (and `mobile_check` a `setup` issue) when
+   the scene draws no UI, names no node, runs an SDK without `elementId` or an explorer that writes no
+   layout. Do what `instead` says; on an SDK without `elementId` the layout is checked by hand for the
+   whole session.
 5. **Review** C1–C8 against the code and D1–D6 against the design. Every button, dialog and game-flow
    screen (start, result, time up) has its sound: the `game-sounds` skill has the library and the wiring.
 6. **Hand off** with the closing message below.

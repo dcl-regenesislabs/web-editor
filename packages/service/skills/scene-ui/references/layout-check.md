@@ -8,8 +8,8 @@ hand can judge.
 
 A dump is the *computed* layout: the rectangle every UI node actually got after flex layout, plus the
 areas and the canvas. Use whichever source the session can reach. In the Decentraland editor that is
-`mobile_check`, once a turn, on the phone canvas, where the rules bind: the desktop canvas is seen in the turn's
-desktop picture and not measured. With another source, run it on **both** canvases.
+`mobile_check`, once a turn, on the phone canvas, where the rules bind: the desktop canvas is not measured, and
+only a turn that builds a game sees it, in its desktop picture. With another source, run it on **both** canvases.
 
 | Source | What it gives | How |
 |---|---|---|
