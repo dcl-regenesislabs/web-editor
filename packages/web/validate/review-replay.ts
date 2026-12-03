@@ -1,7 +1,7 @@
 // Measures the code reviewer on a recorded session, before it runs beside real turns: replays the recording to its
 // first clean build with the game stopped that follows 2,000 characters of game source, then asks for the review N
 // times, one after another.
-//   env -u ANTHROPIC_API_KEY node packages/service/scripts/review-replay.ts <recording folder> --auth <signed-in .auth.json>
+//   env -u ANTHROPIC_API_KEY node packages/web/validate/review-replay.ts <recording folder> --auth <signed-in .auth.json>
 //     [--runs 5] [--out <folder>] [--dry]
 // A recording folder holds session.jsonl and, when the service wrote one, turns.jsonl. --dry writes the request without
 // a model call. Every reply is saved, one that cannot be read too.
@@ -11,10 +11,10 @@ import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { ASSISTANT_MODEL, object } from '../../contract/src/assistant.ts'
 import { getScriptParams } from '../../ui/src/script/parser.ts'
-import { parseJsonLines, parseTurns } from '../src/ai/bench-counts.ts'
-import { readChecklist, reviewRequest, sceneText } from '../src/ai/code-review.ts'
-import { createPiFactory } from '../src/ai/pi.ts'
-import { recordedCalls, replayToReview, type PrefabShape, type ReplayKit } from '../src/ai/review-replay.ts'
+import { parseJsonLines, parseTurns } from '../../service/src/ai/bench-counts.ts'
+import { readChecklist, reviewRequest, sceneText } from '../../service/src/ai/code-review.ts'
+import { createPiFactory } from '../../service/src/ai/pi.ts'
+import { recordedCalls, replayToReview, type PrefabShape, type ReplayKit } from '../../service/src/ai/review-replay.ts'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -22,7 +22,7 @@ const { values, positionals } = parseArgs({
 })
 const [folder] = positionals
 if (folder === undefined || (!values.dry && values.auth === undefined)) {
-  throw new Error('Usage: node packages/service/scripts/review-replay.ts <recording folder> --auth <.auth.json> [--runs 5] [--out <folder>] [--dry]')
+  throw new Error('Usage: node packages/web/validate/review-replay.ts <recording folder> --auth <.auth.json> [--runs 5] [--out <folder>] [--dry]')
 }
 const out = values.out ?? join(folder, 'review-replay')
 // a recording or a reply can name things with control characters, which a terminal would run

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createFileTools, FILE_TOOLS, sameBytes, type FileToolName, type ProjectFiles } from '../../../ui/src/ai/file-tools.ts'
-import type { BrowserToolName } from '../../../contract/src/assistant.ts'
-import { createCodeReview, type CodeReviewMode, type CodeReviewOptions } from './code-review-turn.ts'
-import type { Checklist } from './code-review.ts'
-import type { ModelWriter } from './model-builds.ts'
-import type { BrowserCall, BrowserCallOptions } from './types.ts'
+import { createFileTools, FILE_TOOLS, sameBytes, type FileToolName, type ProjectFiles } from '../../ui/src/ai/file-tools.ts'
+import type { BrowserToolName } from '../../contract/src/assistant.ts'
+import { createCodeReview, type CodeReviewMode, type CodeReviewOptions } from '../../service/src/ai/code-review-turn.ts'
+import type { Checklist } from '../../service/src/ai/code-review.ts'
+import type { ModelWriter } from '../../service/src/ai/model-builds.ts'
+import type { BrowserCall, BrowserCallOptions } from '../../service/src/ai/types.ts'
 
 afterEach(() => { vi.useRealTimers() })
 

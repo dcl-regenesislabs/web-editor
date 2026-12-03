@@ -11,6 +11,14 @@
       "@ui/*": ["../ui/src/*"]
     }
   },
-  "exclude": ["validate/model-agent-turn.ts", "validate/devtools-cli-probe.ts", "validate/model-refinement.test.ts"],
+  "exclude": [
+    "validate/model-agent-turn.ts",
+    "validate/devtools-cli-probe.ts",
+    "validate/model-refinement.test.ts",
+    "validate/code-review-copy.test.ts",
+    "validate/code-review-turn.test.ts",
+    "validate/code-review-live.test.ts",
+    "validate/review-replay.ts"
+  ],
   "include": ["src", "validate/*.ts", "../ui/src/vite-env.d.ts", "../ui/src/ds/styles/css.d.ts"]
 }

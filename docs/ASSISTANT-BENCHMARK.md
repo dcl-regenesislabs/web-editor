@@ -78,7 +78,7 @@ assistant's own writes and reads, the scene from its recorded requests, the guid
 and asks for the review N times, one after another:
 
 ```sh
-env -u ANTHROPIC_API_KEY node packages/service/scripts/review-replay.ts <recording> \
+env -u ANTHROPIC_API_KEY node packages/web/validate/review-replay.ts <recording> \
   --auth <signed-in .auth.json> --runs 5 --out <folder>
 ```
 

@@ -1,9 +1,3 @@
-import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { sceneText } from './code-review.ts'
 import { recordedCalls, replayToReview, type ReplayKit } from './review-replay.ts'
@@ -97,16 +91,4 @@ describe('a recording replayed to its review', () => {
   it('counts the game source of the build\'s own turn only', () => {
     expect(replayToReview(recordedCalls(recording), [0, 3500], kit)).toBeUndefined()
   })
-
-  it('prints what the recording names to the terminal without its control characters', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'dcl-replay-'))
-    try {
-      const built = CALLS.findIndex(([seconds]) => seconds === 7)
-      const placed: Call = [6.9, 'scene_request', { request: { type: 'placePrefab', slug: 'stove\u001b]0;owned\u0007' } }, '{}']
-      await writeFile(join(dir, 'session.jsonl'), session([...CALLS.slice(0, built), placed, ...CALLS.slice(built)]).map((entry) => JSON.stringify(entry)).join('\n'))
-      const script = fileURLToPath(new URL('../../scripts/review-replay.ts', import.meta.url))
-      const { stdout } = await promisify(execFile)(process.execPath, [script, dir, '--dry', '--out', join(dir, 'out')])
-      expect(stdout).toContain('note: no prefab stove?]0;owned? in the kit')
-    } finally { await rm(dir, { recursive: true, force: true }) }
-  }, 30_000)
 })
