@@ -54,6 +54,8 @@ const TOOL_LABELS: Record<BrowserToolName, string> = {
 
 // past the editor's own deadline for a call: the editor answers first, this covers one that never does
 const DEADLINE_GRACE_MS = 30_000
+// the code review's reads are quick or stuck, and nothing waits for them: counted from when the browser gets one
+const REVIEWER_CALL_MS = 5_000
 
 // a picture is quick or stuck: the browser gives up on it sooner, this covers an editor that does not
 export function toolTimeout(tool: BrowserToolName, args: Record<string, unknown> = {}): number {
@@ -67,6 +69,7 @@ interface Pending {
   turnId: string
   tool: BrowserToolName
   writerOnly: boolean
+  by?: BrowserCallOptions['by']
   /** counted: what a result the browser sent took of the turn's reading limit. */
   finish(ok: boolean, text: string, counted?: number): void
 }
@@ -226,11 +229,13 @@ export function createConnection(options: {
     throw new ToolRefused(closingNote(turn.limit, false))
   }
 
-  function call(tool: BrowserToolName, { label: said, ...args }: Record<string, unknown>, signal?: AbortSignal, { writerOnly = false }: BrowserCallOptions = {}): Promise<string> {
+  function call(tool: BrowserToolName, { label: said, ...args }: Record<string, unknown>, signal?: AbortSignal, { writerOnly = false, by }: BrowserCallOptions = {}): Promise<string> {
     const turn = active
     const message = writerOnly ? undefined : turn?.message
     if (turn !== null && !writerOnly) turn.replied = false
     const label = typeof said === 'string' && said.trim() !== '' ? said.trim().slice(0, MAX_LABEL_CHARS) : undefined
+    const reviewer = by === 'reviewer'
+    const queued = Date.now()
     // The browser serializes edits; queued calls must not spend their timeout waiting for earlier ones.
     return browserCalls.run(isCatalogSearch(tool, args), () => {
       if (turn === null || active !== turn || turn.controller.signal.aborted || signal?.aborted) throw new Error('Turn cancelled')
@@ -238,14 +243,21 @@ export function createConnection(options: {
       const live = turn
       const controller = turn.controller
       const callId = crypto.randomUUID()
-      // the model's thinking is the gap since the last step ended, the tool's work is the rest
+      // the model's thinking is the gap since the last step ended, the tool's work is the rest, and the time it waited
+      // behind other calls neither: the review's reads are no steps of the assistant's, so they leave both alone
       const asked = Date.now()
-      const thinking = pending.size === 0 ? asked - live.lastStepAt : 0
+      const waitMs = asked - queued
+      const busy = [...pending.values()].some((request) => request.by !== 'reviewer')
+      const thinking = reviewer || busy ? 0 : Math.max(0, queued - live.lastStepAt)
       const step = ++live.steps
       return new Promise<string>((resolve, reject) => {
         const cancel = () => finish(false, 'The turn was cancelled.')
-        const limit = options.toolTimeoutMs ?? toolTimeout(tool, args)
+        const limit = reviewer ? REVIEWER_CALL_MS : options.toolTimeoutMs ?? toolTimeout(tool, args)
         const timer = setTimeout(() => {
+          if (reviewer) {
+            finish(false, 'The editor did not answer the review\'s read in time.')
+            return
+          }
           tally(live, tool, false)
           // the socket answers pings (server.ts closes it otherwise): the page is there, its editor never answered
           options.logger.info(`assistant tool timeout turn=${live.id} n=${step} tool=${tool} limit=${limit}ms`)
@@ -263,18 +275,21 @@ export function createConnection(options: {
           if (!pending.delete(callId)) return
           clearTimeout(timer)
           const toolMs = Date.now() - asked
-          options.logger.info(`assistant step turn=${live.id} n=${step} tool=${tool} think=${thinking}ms tool_ms=${toolMs} ok=${ok} chars=${text.length}` +
-            (counted === undefined ? '' : ` counted=${counted}`))
+          options.logger.info(`assistant step turn=${live.id} n=${step} tool=${tool}${by === undefined ? '' : ` by=${by}`} think=${thinking}ms ` +
+            `tool_ms=${toolMs} ok=${ok} chars=${text.length}` + (counted === undefined ? '' : ` counted=${counted}`))
           if (live.stepLog.length < MAX_STEPS_LOGGED) {
-            live.stepLog.push({ n: step, tool, thinkMs: thinking, toolMs, ok, chars: text.length, ...counted === undefined ? {} : { counted } })
+            live.stepLog.push({
+              n: step, tool, thinkMs: thinking, toolMs, ok, chars: text.length, ...counted === undefined ? {} : { counted },
+              ...by === undefined ? {} : { by }, ...waitMs > 0 ? { waitMs } : {}
+            })
           }
-          live.lastStepAt = Date.now()
+          if (!reviewer) live.lastStepAt = Date.now()
           signal?.removeEventListener('abort', cancel)
           controller.signal.removeEventListener('abort', cancel)
           if (ok) resolve(text)
           else reject(new Error(text))
         }
-        pending.set(callId, { turnId: turn.id, tool, writerOnly, finish })
+        pending.set(callId, { turnId: turn.id, tool, writerOnly, by, finish })
         signal?.addEventListener('abort', cancel, { once: true })
         turn.controller.signal.addEventListener('abort', cancel, { once: true })
         send({ kind: 'call', turnId: turn.id, callId, tool, args, ...(label === undefined ? {} : { label }) })
@@ -471,7 +486,7 @@ export function createConnection(options: {
           : message.text
         const counted = resultChars(request.tool, ok, text, request.writerOnly)
         active.chars += counted
-        tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && ok, text)
+        if (request.by !== 'reviewer') tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && ok, text)
         if (active.chars > MAX_TURN_RESULT_CHARS) {
           request.finish(false, closingNote('reading', true), counted)
           if (!request.writerOnly) active.told ??= active.message

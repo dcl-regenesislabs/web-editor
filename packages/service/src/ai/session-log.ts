@@ -32,6 +32,10 @@ export interface StepRecord {
   /** Compaction only: estimated context tokens before and after. */
   tokensBefore?: number
   tokensAfter?: number
+  /** A read for the code review, or an edit it sent for the assistant. */
+  by?: 'reviewer' | 'apply'
+  /** How long the call waited behind others before the browser got it; absent when it did not wait. */
+  waitMs?: number
 }
 
 export interface TurnRecord {

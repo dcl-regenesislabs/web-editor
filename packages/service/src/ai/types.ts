@@ -74,6 +74,11 @@ export interface CompactionStep {
 export interface BrowserCallOptions {
   /** The result goes to a model writer: of it only a failure and a preview picture count against what a turn may read. */
   writerOnly?: boolean
+  /**
+   * reviewer: a read for the code review, which is no step of the assistant's: it has a short limit of its own, and
+   * timing out neither pauses the turn nor counts as a failed call. apply: an edit the assistant asked the review to send.
+   */
+  by?: 'reviewer' | 'apply'
 }
 
 export type BrowserCall = (tool: BrowserToolName, args: Record<string, unknown>, signal?: AbortSignal, options?: BrowserCallOptions) => Promise<string>
