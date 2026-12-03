@@ -13,7 +13,7 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "changelog": [
     {
       "version": "1.0.0",
@@ -22,6 +22,10 @@
     {
       "version": "1.0.1",
       "notes": "The AI guide names genres in its examples, not a specific game."
+    },
+    {
+      "version": "1.0.2",
+      "notes": "Explain activity-driven work effects and preserving items when delivery is rejected."
     }
   ],
   "origin": {

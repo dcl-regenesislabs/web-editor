@@ -71,15 +71,20 @@ it('credits each response to the account its own turn was handed, while turns ov
   await accounts.add('Second', 'sk-ant-oat-second')
   let answer!: () => void
   const answered = new Promise<void>((resolve) => { answer = resolve })
+  let handed!: () => void
+  const slowHasToken = new Promise<void>((resolve) => { handed = resolve })
   const slow = accounts.scope(async () => {
     expect(await token(accounts)).toBe('sk-ant-oat-first')
+    handed()
     await answered
     accounts.responded(accounts.current(), 401, {})
   })
+  // the overlap starts once the slow turn holds the first account; before that the limit below could move it too
+  await slowHasToken
   // another turn hits the first account's limit, and the next one moves to the second
   await accounts.scope(async () => {
-      await token(accounts)
-      accounts.responded(accounts.current(), 429, { 'anthropic-ratelimit-unified-status': 'rejected' })
+    await token(accounts)
+    accounts.responded(accounts.current(), 429, { 'anthropic-ratelimit-unified-status': 'rejected' })
   })
   await accounts.scope(async () => expect(await token(accounts)).toBe('sk-ant-oat-second'))
   answer()

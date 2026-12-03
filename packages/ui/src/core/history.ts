@@ -26,6 +26,7 @@ import {
 export type HistoryEntry = {
   entityId: string
   name: string
+  createsEntity?: true
   before?: unknown // undefined = component did not exist
   after?: unknown
 }
@@ -125,6 +126,8 @@ async function applyStep(step: HistoryStep, dir: 'before' | 'after'): Promise<vo
       if (value === undefined) {
         deleteComponent(id, e.name)
       } else {
+        // An autosaved undo removed this entity from the authored baseline.
+        if (dir === 'after' && e.createsEntity) state.createdEntities = new Set([...state.createdEntities, id])
         await writeComponent(id, e.name, JSON.stringify(value))
       }
     }
@@ -220,7 +223,9 @@ export function snapshotValue(entityId: string, name: string): unknown {
 export function creationEntries(entityId: string, names: string[]): HistoryEntry[] {
   return names
     .filter((name) => snapshotValue(entityId, name) !== undefined)
-    .map((name) => ({ entityId, name, before: undefined, after: snapshotValue(entityId, name) }))
+    .map((name): HistoryEntry => ({ entityId, name, before: undefined, after: snapshotValue(entityId, name),
+      ...name === NAME_COMPONENT ? { createsEntity: true } : {}
+    }))
 }
 
 // A created subtree (duplicate, paste, placed prefab) as one step, parents first.

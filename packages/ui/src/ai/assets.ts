@@ -3,6 +3,7 @@ import { state } from '@scene/state'
 import { listLibrary, copyLibraryPrefabIntoProject } from '../prefabs/library'
 import { readPrefabData } from '../prefabs/storage'
 import { inspectModel } from '../model-info'
+import { avatarAnimations, animationPath, downloadAnimation, matchesAnimation } from '../avatar-animations'
 
 const PAGE_SIZE = 30
 
@@ -17,11 +18,16 @@ function page<T>(entries: T[], request: Record<string, unknown>, searchable: (en
 // the project's files as the host holds them: the browser's copy, or the files the desktop read for this call
 export interface AssetProject {
   files(): ReadonlyMap<string, Uint8Array>
+  write(path: string, bytes: Uint8Array, expected: Uint8Array | null, signal: AbortSignal): Promise<void>
 }
 
 export function createAssetRequests(project: AssetProject) {
   return async (request: Record<string, unknown>, signal: AbortSignal): Promise<unknown> => {
     signal.throwIfAborted()
+    if (request.action === 'search_animations') {
+      return page(avatarAnimations.map(({ ref, name, category, seconds, description, tags }) => ({ ref, name, category, seconds, description, tags })),
+        request, entry => [entry.name, entry.description, entry.category, ...entry.tags].join(' '))
+    }
     if (request.action === 'search_prefabs') {
       const library = (await listLibrary()).map((p) => ({ ref: p.ref, scope: p.scope, ...p.data }))
       const local = [...project.files()].flatMap(([path, bytes]) => {
@@ -44,6 +50,20 @@ export function createAssetRequests(project: AssetProject) {
       return { path, ...inspectModel(bytes) }
     }
     if (!state.frozen) throw new Error('Stop Play before importing assets.')
+    if (request.action === 'import_animation') {
+      const entry = avatarAnimations.find(entry => entry.ref === request.ref)
+      if (entry === undefined) throw new Error('Choose an exact animation ref from search_animations.')
+      const path = animationPath(entry)
+      const existing = project.files().get(path)
+      if (existing !== undefined && !(await matchesAnimation(existing, entry))) throw new Error(`${path} already has different content; the import will not overwrite it.`)
+      const bytes = existing ?? await downloadAnimation(entry, signal)
+      signal.throwIfAborted()
+      if (!state.frozen) throw new Error('Stop Play before importing assets.')
+      if (existing === undefined) await project.write(path, bytes, null, signal)
+      return { path, reused: existing !== undefined, clips: inspectModel(bytes).animations, seconds: entry.seconds,
+        requiredPermission: 'ALLOW_TO_TRIGGER_AVATAR_EMOTE',
+        usage: 'Build after importing. Use triggerSceneEmote with this path for the local player; stopEmote on interruption. Inspect the pose and tool contact in both runtimes before using it for an action.' }
+    }
     if (request.action === 'import_prefab') {
       if (typeof request.ref !== 'string') throw new Error('Choose a prefab ref from search_prefabs.')
       if (request.ref.startsWith('custom/') && project.files().has(`${request.ref}/data.json`)) {

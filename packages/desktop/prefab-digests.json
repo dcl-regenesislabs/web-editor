@@ -68,8 +68,8 @@
     "digest": "0f36ec0c78f0872992ca6ffe3490443d668c92be69c101dbfa49a808f40a0bbe"
   },
   "pickup-item": {
-    "version": "1.0.1",
-    "digest": "e7d4f47118004bac59e2712a3cc577cdc6f1bf19e87a9f660b4cd796bf5a1954"
+    "version": "1.1.0",
+    "digest": "f3489b7cbbdd9507bc38a973735a9a6b38816f4ebcc7abf1c06e8814d814592e"
   },
   "resource-node": {
     "version": "1.1.0",
@@ -148,7 +148,7 @@
     "digest": "c24ab74a1d1ddad7fd4251ecf28735d3597052b04cb90671b73f3bff0608b9d4"
   },
   "work-station": {
-    "version": "1.0.1",
-    "digest": "8fd9096d633626a3dbe4f761426a42410f0771bbee231340a3d49b8fee6fa80b"
+    "version": "1.0.2",
+    "digest": "e07cda355ab3e5d8588f06db0ae79de4ba8c015023220e4db9f5e2e47a4c2181"
   }
 }

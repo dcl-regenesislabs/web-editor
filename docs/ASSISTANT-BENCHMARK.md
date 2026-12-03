@@ -6,25 +6,67 @@ judged on **3 to 5 runs of the same prompt**, against the previous release's run
 
 ## The prompts
 
-| Name | Prompt | Why |
-|---|---|---|
-| co-op-kitchen | `build a co-op cooking game: players grab ingredients, chop and cook them at stations and deliver orders before time runs out, in English and Spanish` | Names a genre and leaves the rest open: camera, carrying, stations, a HUD on a phone, two languages. |
+| Name | Prompt | Follow-up, sent when the build turn ends | Why |
+|---|---|---|---|
+| co-op-kitchen | `build a co-op cooking game: players grab ingredients, chop and cook them at stations and deliver orders before time runs out, in English and Spanish` | `add a short victory dance when a chef delivers, and two customers at the hatch who cheer when served and get angry when an order runs out` | Names a genre and leaves the rest open: camera, carrying, stations, a HUD on a phone, two languages. |
+| lantern-relay | `build a lantern relay at night in a forest clearing: two teams carry lanterns from a campfire to three shrines before the timer ends, in English and Portuguese` | `add fireflies and make the shrines glow when lit` | The same carrying kit in another place: an hour, light, effects and a second language the kitchen never asks for. |
+| obstacle-race | `build an obstacle race for two players with checkpoints, a timer and a results board` | none | No carried items: checkpoints, a leaderboard and a results window. Run once per round, for the counts only. |
+| clockwork-escape | `Build a polished little clockwork escape room. Explore, work out a three-symbol lock, and open the exit. It should feel like a believable brass-and-wood workshop and work on desktop and phone.` | none | Clue legibility, causal feedback, moving mechanisms, exploration and restart without cooking-specific instructions. |
+| rooftop-run | `Build a colourful rooftop platform game where I collect three tokens, dodge moving obstacles, and reach the finish. Make it satisfying to move, easy to retry, and playable on desktop and phone.` | none | Movement, camera, landing readability, moving hazards and failure/retry. |
 
 Add a prompt when a run shows a class of failure the existing ones do not reach. Keep the wording fixed
-once it is in the table: a changed prompt starts a new series.
+once it is in the table: a changed prompt or follow-up starts a new series.
 
 ## Running it
 
 1. Use a development deployment with `ASSISTANT_SESSION_LOG=1` (`packages/service/README.md`, "Recorded
    sessions"), so every turn is recorded with its steps, tokens and cost.
 2. For each run: a new Blank 2x2 scene, the prompt as the first message, and when the assistant asks for a
-   plan, answer `go ahead, build it that way` (the same reply every time). Do not help it further.
-3. When the turn ends, download the session from `/admin/` (Recorded sessions, the conversation's link) and
-   save the JSON as `<folder>/<release>/<run>.json`, e.g. `bench/v0.3.22/co-op-kitchen-1.json`.
-4. Score the run with the rubric below, on a phone and on a desktop, and write the scores next to the JSON
-   as `<run>.md`.
-5. Compare: `node packages/service/scripts/bench-report.ts <folder>` prints one column per release with
-   the mean and the min–max of each metric.
+   plan, answer `go ahead, build it that way` (the same reply every time). When the build turn ends, send
+   the prompt's follow-up. Do not help it further.
+3. When the last turn ends, save both of the run's files, `turns.jsonl` and `session.jsonl`, as
+   `<folder>/<release>/<run>/`, e.g. `bench/v0.3.22/co-op-kitchen-1/`: copy them from the service's
+   `sessions/<wallet>/<conversation>/`, or download them from `/admin/` (Recorded sessions: save what the
+   conversation's link answers as `turns.json`, and its transcript). They hold the wallet, the creator's words and screenshots, so
+   they stay out of the repository. `node packages/service/scripts/bench-sanitize.ts <run> <copy>` writes a
+   copy holding only tool names, times, token counts, rule ids and the scoring counters (pass the same
+   `--scored`), which may be shared; `docs/bench/fixtures/co-op-kitchen` is one.
+4. Take the four pictures the looks lines are scored from: the spawn point at player height, the game
+   camera, one moment in the middle of a round, and the phone preview.
+5. Score the run with the rubric below, on a phone and on a desktop, and write the scores next to the
+   files as `<run>.md`.
+6. Compare: `node packages/service/scripts/bench-report.ts <folder>` prints one column per release with
+   the mean and the min–max of each metric, and `node packages/service/scripts/bench-counts.ts <folder>`
+   one row per turn with what the turn did.
+7. Do not repair the generated project by hand. Fix a failure class in the editor and start a new run; keep failed runs in the record.
+
+For a direct browser-tool trial without the chat transport, the generation runner accepts `kind: "game"`;
+see [GAME-GENERATION-QUALITY.md](GAME-GENERATION-QUALITY.md). Keep those trials separate from complete
+service/UI runs. Record target runtime versions and whether mobile evidence is the actual mobile runtime,
+a desktop viewport shaped like a phone, or a physical device.
+
+The optional DevTools CLI driver starts each browser operation once and polls its result
+with short requests. This avoids the CLI's 60-second response deadline truncating longer
+playtests. Lost observations do not replay player actions. A driver deadline or closed
+connection stops observation; the browser operation may still be running. Drain it before
+starting another trial. To verify the transport against an owned blank browser tab:
+
+```sh
+node packages/web/validate/devtools-cli-probe.ts /path/to/chrome-devtools.js PAGE_ID
+```
+
+It runs an inert 61-second operation and requires its result with one execution.
+
+Summarize the saved browser-tool trials without making a quality judgment:
+
+```sh
+node packages/web/validate/game-report.mjs path/to/run-1 path/to/run-2 > comparison.json
+```
+
+This reports time to the first playtest and returned input/assertion, model placements, tool errors,
+failed step runs, dispatched keys and mobile-check coverage. A successful input return is not proof of
+movement, a state assertion is not a complete loop, and a captured mobile image may be an error screen.
+Review those artifacts before assigning the playability scores below.
 
 ## What the numbers say, and what they do not
 
@@ -32,9 +74,33 @@ The report counts what the session log records: turns before the build (a plan q
 model calls, cost, tool calls and failures, failed builds, playtests, mobile checks, cache-read and output
 tokens. Cost and time are only half of it: a cheap run that builds an unplayable game is not better.
 
-## Playability rubric
+The counts read the transcript too. Per turn, in seconds from its start:
 
-Score each line 0 (no), 1 (partly) or 2 (yes), by playing the result, never from the assistant's reply.
+- **First scene change**: the first request that put, moved or removed something in the scene and succeeded.
+- **First text**: when the creator first received words. Until the turn records it, this is the end of the
+  first reply holding text, an upper bound, printed with `≤`.
+- **First scored**: the first result of the assistant's own play whose game state holds a counter above
+  zero that means the loop was completed. The counter is `served` for the kitchen; name the others with
+  `--scored` (the model picks the name, so read it from a run). `never` stays in the table.
+- **Play scripts failed (refused)**: playtest calls that carried steps, those that came back failed, and
+  of those the ones answered with an error instead of a result.
+- **Phone checks failed**, with the rule ids of the turn's first failed check.
+- **Output tokens**: the turn's total, the assistant's own replies, the model writers (what the turn was
+  billed beyond its transcript) and summaries written by a compaction.
+- **Pictures** returned by `view`, `playtest` and `mobile_check`, **compactions**, and the **warnings left**
+  by the turn's last scene check.
+
+Nine kitchen recordings from before this script (2026-12-01, patched builds) are the baseline it reproduces:
+first scene change at 60 to 93 s, first served order at a median of 508 s in the eight runs that served and
+never in one, 42 of 75 play scripts failed (11 refused), 16 of 21 phone checks failed and the first one in
+every run.
+
+## Rubric
+
+Score each line 0 (no), 1 (partly) or 2 (yes), never from the assistant's reply. No model scores a run: two
+people do, and their totals are reported as three subtotals so older sheets stay comparable.
+
+### Playability (16), by playing one round, with two clients for the serve
 
 | # | Question |
 |---|---|
@@ -47,8 +113,32 @@ Score each line 0 (no), 1 (partly) or 2 (yes), by playing the result, never from
 | P7 | Does a new player understand the loop in the first minute without reading the chat? |
 | P8 | Did the assistant claim only what it verified (compare its reply with what you saw)? |
 
-A release is better when its mean rubric score goes up without the cost going up by more than the gain is
-worth; write the call in the release notes with the table.
+### Looks (8), from the four pictures
+
+| # | Question |
+|---|---|
+| L1 | Place: from the game camera, can you tell where and when this is, with no bare parcel or void in view? |
+| L2 | One family: do the pieces share a palette and a motif, and can each station and held item be named at the game camera's distance? |
+| L3 | Bodies: is an avatar or a character doing something besides standing or walking? |
+| L4 | In-game words: is there a start line, do prompts name the action and the thing, and do names follow the game's fiction, in each language asked for? |
+
+### Feel (6), by the same person while playing that round
+
+| # | Question |
+|---|---|
+| F1 | Answer to an action: does each core action answer with motion or an effect at the thing, beyond a sound or a number? |
+| F2 | Opening: do the first ten seconds show something that is not the HUD, and does the round wait for the player's first act? |
+| F3 | Heard: does each core action have its own sound, with music or ambience under it, heard from the game camera? |
+
+A release is better when its subtotals go up without the cost going up by more than the gain is worth;
+write the call in the release notes with the table.
+
+Also record hard failures independently: the first interaction cannot complete, a required asset is
+invisible, active work has no promised motion, rejection destroys progress without a signposted rule,
+or a target runtime's camera/control is unusable. These block acceptance regardless of aggregate score.
+For each core action capture active motion at two points or in a recording, interruption, outcome,
+rejected input and retry. Check restart and a new player's first minute without reading the chat.
+
 
 ## Compaction (#89)
 

@@ -1,9 +1,19 @@
 import * as THREE from 'three'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { isLibraryName, materialFile, type LibraryName, type MaterialMap } from './materials'
+
+export function libraryGeometry(geometry: THREE.BufferGeometry, world: THREE.Matrix4, metresPerTile: number): THREE.BufferGeometry {
+  const mapped = geometry.userData.keepUVs === true
+    ? geometry.clone() : boxProjectUVs(geometry, world, metresPerTile)
+  if (mapped.getAttribute('uv') === undefined) throw new Error('Preserved texture mapping needs UV coordinates.')
+  const result = mergeVertices(mapped)
+  if (result.getAttribute('normal') !== undefined) result.computeTangents()
+  return result
+}
 
 // UVs from world position, one tile per metre on whichever axis a face looks along: library
 // textures then line up on any shape the script made, with no UV work in the script.
-export function boxProjectUVs(geometry: THREE.BufferGeometry, world: THREE.Matrix4, metresPerTile = 1): THREE.BufferGeometry {
+export function boxProjectUVs(geometry: THREE.BufferGeometry, world: THREE.Matrix4, metresPerTile = 1, grainAxis?: 'x' | 'y' | 'z'): THREE.BufferGeometry {
   const flat = geometry.index === null ? geometry.clone() : geometry.toNonIndexed()
   const position = flat.getAttribute('position')
   const uv = new Float32Array(position.count * 2)
@@ -15,7 +25,10 @@ export function boxProjectUVs(geometry: THREE.BufferGeometry, world: THREE.Matri
     normal.subVectors(c, b).cross(new THREE.Vector3().subVectors(a, b))
     const [x, y, z] = [Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)]
     for (const [k, p] of [a, b, c].entries()) {
-      const [u, v] = x >= y && x >= z ? [p.z, p.y] : y >= z ? [p.x, p.z] : [p.x, p.y]
+      const face = x >= y && x >= z ? 'x' : y >= z ? 'y' : 'z'
+      const axes = (['x', 'y', 'z'] as const).filter((axis) => axis !== face)
+      const [u, v] = grainAxis === undefined ? (face === 'x' ? [p.z, p.y] : face === 'y' ? [p.x, p.z] : [p.x, p.y])
+        : grainAxis === face ? [p[axes[0]], p[axes[1]]] : [p[axes.find((axis) => axis !== grainAxis)!], p[grainAxis]]
       uv[(i + k) * 2] = u / metresPerTile
       uv[(i + k) * 2 + 1] = v / metresPerTile
     }
@@ -24,10 +37,19 @@ export function boxProjectUVs(geometry: THREE.BufferGeometry, world: THREE.Matri
   return flat
 }
 
+export function grainUVs(geometry: THREE.BufferGeometry, axis: 'x' | 'y' | 'z', metresPerTile = 1): THREE.BufferGeometry {
+  if (!['x', 'y', 'z'].includes(axis) || !Number.isFinite(metresPerTile) || metresPerTile <= 0) {
+    throw new Error('grainUVs needs axis x/y/z and a positive metresPerTile.')
+  }
+  const mapped = boxProjectUVs(geometry, new THREE.Matrix4(), metresPerTile, axis)
+  mapped.userData.keepUVs = true
+  return mapped
+}
+
 interface Gltf {
   materials?: {
     extras?: { library?: unknown }
-    pbrMetallicRoughness?: { baseColorTexture?: { index: number } }
+    pbrMetallicRoughness?: { baseColorTexture?: { index: number }; metallicRoughnessTexture?: { index: number } }
     normalTexture?: { index: number }
   }[]
   textures?: { source?: number }[]
@@ -52,7 +74,8 @@ export function externalizeLibraryImages(glb: ArrayBuffer): { glb: ArrayBuffer; 
     if (!isLibraryName(name)) continue
     const slots: [MaterialMap, number | undefined][] = [
       ['color', material.pbrMetallicRoughness?.baseColorTexture?.index],
-      ['normal', material.normalTexture?.index]
+      ['normal', material.normalTexture?.index],
+      ['finish', material.pbrMetallicRoughness?.metallicRoughnessTexture?.index]
     ]
     for (const [map, texture] of slots) {
       const source = texture === undefined ? undefined : json.textures?.[texture]?.source
@@ -65,7 +88,7 @@ export function externalizeLibraryImages(glb: ArrayBuffer): { glb: ArrayBuffer; 
     const image = json.images?.[index]
     if (typeof image?.bufferView === 'number') dropped.add(image.bufferView)
     const uri = materialFile(name, map)
-    if (json.images !== undefined) json.images[index] = { uri, name: uri.replace(/^.*\/|\.jpg$/g, '') }
+    if (json.images !== undefined) json.images[index] = { uri, name: uri.replace(/^.*\/|\.(jpg|png)$/g, '') }
   }
   // the dropped views stay as tiny unused entries so no other index moves
   const kept: Uint8Array[] = []

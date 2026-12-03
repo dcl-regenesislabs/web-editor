@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { EDITOR_TOOL_DESCRIPTIONS } from '@dcl-editor/contract'
 import { NAME_COMPONENT } from '@scene/custom-components'
 import { leavePhone, playtest } from './playtest'
+import { setViewportCovered } from '../engine/viewport-activity'
 
 const mock = vi.hoisted(() => ({
+  viewportActive: true,
   state: { frozen: false, saveStatus: '', snapshot: {} as Record<string, Record<string, unknown>> },
-  capture: vi.fn(async () => ({ mimeType: 'image/jpeg', image: 'AAAA', width: 2, height: 2, framed: null })),
+  capture: vi.fn(async (request: Record<string, unknown>) => ({ mimeType: 'image/jpeg', image: request.target === 'editor' ? 'editor-image' : 'phone-image', width: 2, height: 2, framed: request.target === 'editor' ? null : 'mobile preview' })),
   play: vi.fn(async () => {}), restart: vi.fn(async () => {}),
   command: vi.fn(async (_command: string, _args?: string[]) => '(1, 2, 3)'),
   snapshot: vi.fn(async (): Promise<Record<string, Record<string, unknown>>> => ({ '2': { Transform: { rotation: { x: 0, y: 0, z: 0, w: 1 } } }, '512': { UiText: { value: '3 / 5' } } })),
@@ -30,7 +33,10 @@ vi.mock('../engine/console', () => ({ consoleCommand: mock.command, getEngineWin
 vi.mock('../engine/cmd', () => ({ cmd: {
   crdtSnapshot: () => mock.snapshot(), sceneLogs: async () => mock.answers.join('\n')
 } }))
-vi.mock('../engine/hosted', () => ({ hostV1: () => ({ previewServerLogs: () => mock.serverLogs }) }))
+vi.mock('../engine/hosted', () => ({
+  hostV1: () => ({ previewServerLogs: () => mock.serverLogs }),
+  getHost: () => ({ setViewportActive: (active: boolean) => { mock.viewportActive = active } })
+}))
 vi.mock('./view', () => ({ captureView: mock.capture, viewRequest: (args: Record<string, unknown>) => args }))
 
 function answer(state: Record<string, unknown>, extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -38,6 +44,7 @@ function answer(state: Record<string, unknown>, extra: Record<string, unknown> =
 }
 
 beforeEach(async () => {
+  setViewportCovered(false)
   mock.state.frozen = true // stopped: edit mode, so the stop below reads no game
   mock.state.saveStatus = ''
   mock.serverLogs = []
@@ -52,15 +59,117 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers())
 
 describe('assistant playtesting', () => {
-  it('releases held interaction keys when a turn is cancelled', async () => {
+  it('shows short work during a longer key hold and idle after release', async () => {
+    vi.useFakeTimers()
+    const original = mock.capture.getMockImplementation()!
+    onTestFinished(() => { mock.capture.mockReset().mockImplementation(original) })
+    let held = false, working = false
+    const released: number[] = []
+    const started = Date.now()
+    const target = document.querySelector('canvas')!
+    target.addEventListener('keydown', () => { held = working = true; setTimeout(() => { working = false }, 1200) })
+    target.addEventListener('keyup', () => { held = false; released.push(Date.now() - started) })
+    mock.capture.mockImplementation(async () => ({ mimeType: 'image/jpeg', image: held && working ? 'working' : 'idle', width: 2, height: 2, framed: null }))
+    const pending = playtest({ action: 'input', keys: ['F'], durationMs: 5000, view: true }, new AbortController().signal)
+    await vi.runAllTimersAsync()
+    expect(await pending).toMatchObject({ frames: [
+      { duringInput: true, view: { image: 'working' } },
+      { duringInput: true, view: { image: 'working' } },
+      { duringInput: true, view: { image: 'idle' } },
+      { duringInput: false, view: { image: 'idle' } }
+    ] })
+    expect(released).toEqual([5000])
+  })
+
+  it.each(['F', 'W'])('releases %s before a slow capture finishes and marks that frame outside the hold', async (key) => {
+    vi.useFakeTimers()
+    const original = mock.capture.getMockImplementation()!
+    onTestFinished(() => { mock.capture.mockReset().mockImplementation(original) })
+    let held = false
+    const target = document.querySelector('canvas')!
+    target.addEventListener('keydown', () => { held = true })
+    target.addEventListener('keyup', () => { held = false })
+    mock.capture.mockImplementationOnce(async () => {
+      await new Promise(resolve => setTimeout(resolve, 1800))
+      expect(held).toBe(false)
+      return { mimeType: 'image/jpeg', image: 'late-frame', width: 2, height: 2, framed: null }
+    })
+    const pending = playtest({ action: 'input', keys: [key], durationMs: 1000, view: true }, new AbortController().signal)
+    await vi.runAllTimersAsync()
+    const result = await pending
+    if (key === 'W') {
+      expect(result).toHaveProperty('motion.durationMs')
+      expect((result as { motion: { durationMs: number } }).motion.durationMs).toBeLessThan(1500)
+    }
+    expect(result).toMatchObject({ frames: [
+      { duringInput: false, view: { image: 'late-frame' } },
+      { duringInput: true }, { duringInput: true }, { duringInput: false }
+    ] })
+  })
+
+  it('cancels pending captures and releases input without replaying the press', async () => {
+    vi.useFakeTimers()
+    const controller = new AbortController()
+    const events: string[] = []
+    const target = document.querySelector('canvas')!
+    target.addEventListener('keydown', () => { events.push('down'); setTimeout(() => controller.abort(new Error('cancelled')), 400) })
+    target.addEventListener('keyup', () => events.push('up'))
+    const pending = playtest({ action: 'input', keys: ['F'], durationMs: 5000, view: true }, controller.signal)
+    const checked = expect(pending).rejects.toThrow('cancelled')
+    await vi.runAllTimersAsync()
+    await checked
+    expect(events).toEqual(['down', 'up'])
+    expect(mock.capture).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])('activates the covered desktop for input and restores the preview policy (cancel: %s)', async (cancel) => {
+    vi.useFakeTimers()
+    setViewportCovered(true)
+    const controller = new AbortController(), activeDuringInput: boolean[] = []
+    document.querySelector('canvas')!.addEventListener('keydown', () => {
+      activeDuringInput.push(mock.viewportActive)
+      if (cancel) controller.abort(new Error('cancelled'))
+    })
+    const pending = playtest({ action: 'input', keys: ['F'], durationMs: 100 }, controller.signal)
+    const checked = cancel ? expect(pending).rejects.toThrow('cancelled') : expect(pending).resolves.toMatchObject({ playing: true })
+    await vi.runAllTimersAsync()
+    await checked
+    expect(activeDuringInput).toEqual([true])
+    expect(mock.viewportActive).toBe(false)
+  })
+
+  it('releases movement, jump and sprint together when a turn is cancelled', async () => {
     const controller = new AbortController()
     const released: string[] = []
     const canvas = document.querySelector('canvas')!
     canvas.addEventListener('keydown', () => controller.abort())
     canvas.addEventListener('keyup', (event) => released.push(event.code))
-    await expect(playtest({ action: 'input', keys: ['E', 'F'], durationMs: 5000 }, controller.signal)).rejects.toThrow()
-    expect(released).toEqual(['KeyE', 'KeyF'])
-    expect(mock.command).not.toHaveBeenCalled()
+    await expect(playtest({ action: 'input', keys: ['W', 'A', 'Space', 'Shift'], durationMs: 5000 }, controller.signal)).rejects.toThrow()
+    expect(released).toEqual(['KeyW', 'KeyA', 'Space', 'ShiftLeft'])
+    expect(mock.command.mock.calls).toEqual([['player_position']])
+  })
+
+  it('holds a movement combination and lets the game answer a numbered action', async () => {
+    vi.useFakeTimers()
+    const canvas = document.querySelector('canvas')!
+    const held = new Set<string>()
+    let jumping = false
+    canvas.addEventListener('keydown', (event) => {
+      held.add(event.code)
+      if (held.has('KeyW') && held.has('Space')) jumping = true
+      if (event.code === 'Digit1') mock.game = answer({ selected: 1 })
+    })
+    canvas.addEventListener('keyup', (event) => held.delete(event.code))
+    mock.game = answer({ selected: 0 })
+    const pending = playtest({ action: 'steps', steps: [
+      { action: 'input', keys: ['W', 'Space'], durationMs: 100 },
+      { action: 'input', keys: ['1'], durationMs: 0 }
+    ] }, new AbortController().signal)
+    const checked = expect(pending).resolves.toMatchObject({ ok: true, game: { changed: { selected: { before: 0, after: 1 } } } })
+    await vi.runAllTimersAsync()
+    await checked
+    expect(jumping).toBe(true)
+    expect(held.size).toBe(0)
   })
 
   it('refuses a blocked Play and never sends player input in edit mode', async () => {
@@ -86,11 +195,60 @@ describe('assistant playtesting', () => {
   it('reports observed player position and HUD without changing game state', async () => {
     expect(await playtest({ action: 'status' }, new AbortController().signal)).toEqual({
       playing: true, platform: 'desktop', position: { x: 1, y: 2, z: 3 }, hud: ['3 / 5'],
+      camera: { rotation: { x: 0, y: 0, z: 0, w: 1 }, forward: { x: 0, y: 0, z: 1 }, right: { x: 1, y: 0, z: 0 } },
       game: { life: 'running', now: 10_000, round: { id: 'w-1', number: 1, phase: 0 }, state: { score: 0 }, requests: [] },
       errors: [], serverErrors: []
     })
     expect(mock.command).toHaveBeenCalledTimes(1)
     expect(mock.command).toHaveBeenCalledWith('player_position')
+  })
+
+  it('reports camera-relative directions and refuses to invent them for a vertical camera', async () => {
+    const original = mock.snapshot.getMockImplementation()!
+    onTestFinished(() => { mock.snapshot.mockImplementation(original) })
+    mock.snapshot.mockResolvedValueOnce({ '2': { Transform: { rotation: { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 } } } })
+    const result = await playtest({ action: 'status' }, new AbortController().signal) as { camera: { forward: { x: number; z: number }; right: { x: number; z: number } } }
+    expect(result.camera.forward.x).toBeCloseTo(1)
+    expect(result.camera.forward.z).toBeCloseTo(0)
+    expect(result.camera.right.x).toBeCloseTo(0)
+    expect(result.camera.right.z).toBeCloseTo(-1)
+    mock.snapshot.mockResolvedValueOnce({ '2': { Transform: { rotation: { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 } } } })
+    expect(await playtest({ action: 'status' }, new AbortController().signal)).toMatchObject({ camera: { forward: null, right: null } })
+    mock.snapshot.mockResolvedValueOnce({})
+    expect(await playtest({ action: 'status' }, new AbortController().signal)).toMatchObject({ camera: null })
+  })
+
+  it('shows a jump arc even when the player lands at the starting height, and distinguishes a blocked input', async () => {
+    vi.useFakeTimers()
+    const original = mock.command.getMockImplementation()!
+    onTestFinished(() => { mock.command.mockImplementation(original) })
+    let started: number | null = null
+    document.querySelector('canvas')!.addEventListener('keydown', () => { started ??= Date.now() })
+    mock.command.mockImplementation(async () => {
+      const ms = started === null ? 0 : Math.min(400, Date.now() - started)
+      return `(${ms / 100}, ${ms <= 200 ? ms / 100 : (400 - ms) / 100}, 0)`
+    })
+    const jump = playtest({ action: 'input', keys: ['W', 'Space'], durationMs: 400 }, new AbortController().signal)
+    await vi.runAllTimersAsync()
+    expect(await jump).toMatchObject({ motion: {
+      from: { x: 0, y: 0, z: 0 }, to: { x: 4, y: 0, z: 0 }, delta: { x: 4, y: 0, z: 0 }, minY: 0, maxY: 2
+    } })
+    mock.command.mockImplementation(async () => '(4, 0, 0)')
+    const blocked = playtest({ action: 'steps', steps: [{ action: 'input', keys: ['W'], durationMs: 300 }] }, new AbortController().signal)
+    await vi.runAllTimersAsync()
+    expect(await blocked).toMatchObject({ steps: [{ ok: true, motion: { delta: { x: 0, y: 0, z: 0 }, minY: 0, maxY: 0 } }] })
+  })
+
+  it('reports missing motion observations without inventing a stationary player', async () => {
+    vi.useFakeTimers()
+    const original = mock.command.getMockImplementation()!
+    onTestFinished(() => { mock.command.mockImplementation(original) })
+    mock.command.mockImplementation(async () => 'unavailable')
+    const pending = playtest({ action: 'input', keys: ['W'], durationMs: 0 }, new AbortController().signal)
+    await vi.runAllTimersAsync()
+    const result = await pending as { motion: Record<string, unknown> }
+    expect(result.motion).toMatchObject({ samples: 0, unavailable: expect.any(String) })
+    expect(result.motion).not.toHaveProperty('delta')
   })
 
   it('leaves a never-stored key out of the server errors and keeps real ones', async () => {
@@ -107,8 +265,8 @@ describe('assistant playtesting', () => {
 
   it('bounds durations and rejects arbitrary keys and nonfinite targets', async () => {
     for (const request of [
-      { action: 'input', keys: ['Meta'] }, { action: 'input', keys: ['W'] }, { action: 'input', keys: ['E'], durationMs: Infinity },
-      { action: 'wait', durationMs: 5001 }, { action: 'walk', to: { x: NaN, y: 0, z: 0 } },
+      { action: 'input', keys: ['Meta'] }, { action: 'input', keys: ['W', 'A', 'Space', 'Shift', 'E'] }, { action: 'input', keys: ['E'], durationMs: Infinity },
+      { action: 'wait', durationMs: -1 }, { action: 'walk', to: { x: NaN, y: 0, z: 0 } },
       { action: 'click', x: -1, y: 0.5 }
     ]) await expect(playtest(request, new AbortController().signal)).rejects.toThrow()
     expect(mock.command).not.toHaveBeenCalled()
@@ -295,7 +453,7 @@ describe('a playtest run as steps', () => {
       { steps: [{ action: 'status' }] }
     ]
     for (const request of bad) await expect(playtest({ action: 'steps', ...request }, new AbortController().signal)).rejects.toThrow()
-    await expect(playtest({ action: 'steps', steps: [{ action: 'wait' }, { action: 'wait' }, { action: 'input', keys: ['W'] }] }, new AbortController().signal)).rejects.toThrow(/^Step 3: /)
+    await expect(playtest({ action: 'steps', steps: [{ action: 'wait' }, { action: 'wait' }, { action: 'input', keys: ['Meta'] }] }, new AbortController().signal)).rejects.toThrow(/^Step 3: /)
     mock.state.frozen = true
     await expect(playtest({ action: 'steps', steps: [{ action: 'wait' }] }, new AbortController().signal)).rejects.toThrow('make start the first step')
     expect(mock.command).not.toHaveBeenCalled()
@@ -313,6 +471,67 @@ describe('a playtest run as steps', () => {
 
     const late = await run({ steps: [{ action: 'waitFor', path: 'score', changes: true, timeoutMs: 1000 }, { action: 'wait' }] })
     expect(late).toMatchObject({ ok: false, failedStep: 1, skipped: 1, error: 'game.state.score did not change within 1 s: it is 5.' })
+  })
+
+  it('checks an immediate state change against the state before the observed input', async () => {
+    mock.game = kitchen(null, 0)
+    document.querySelector('canvas')!.addEventListener('keydown', () => { mock.game = kitchen(null, 5) })
+    const result = await run({ steps: [
+      { action: 'input', keys: ['E'], durationMs: 0 },
+      { action: 'waitFor', path: 'score', changes: true, timeoutMs: 0 }
+    ] })
+    expect(result).toMatchObject({ ok: true })
+    expect(result.steps[1]).toMatchObject({ ok: true, before: 0, value: 5 })
+    expect(result.steps[0]).toMatchObject({ changed: { score: { before: 0, after: 5 } } })
+  })
+
+  it.each([
+    ['immediate', 0], ['delayed', 2200], ['unsuccessful', null]
+  ] as const)('verifies an %s delivery with the example supplied to the assistant', async (_kind, delay) => {
+    const example = EDITOR_TOOL_DESCRIPTIONS.playtest.split('\n').find((line) => line.startsWith('{"action":"steps"'))
+    if (example === undefined) throw new Error('Missing playtest example')
+    mock.game = answer({ kitchen: { served: 0 } })
+    const serve = () => { mock.game = answer({ kitchen: { served: 1 } }) }
+    document.querySelector('canvas')!.addEventListener('keydown', () => {
+      if (delay === 0) serve()
+      else if (delay !== null) setTimeout(serve, delay)
+    })
+    const result = await run(JSON.parse(example))
+    if (delay === null) {
+      expect(result).toMatchObject({ ok: false, failedStep: 2, steps: [{ ok: true }, { ok: false, changed: {} }] })
+    } else {
+      expect(result).toMatchObject({ ok: true, steps: [{ ok: true }, {
+        ok: true, changed: { 'kitchen.served': { before: 0, after: 1 } }
+      }] })
+    }
+  })
+
+  it('counts a change an observed press already made when the next step waits for that change', async () => {
+    mock.game = answer({ kitchen: { served: 0 } })
+    const canvas = document.querySelector('canvas')!
+    const serve = () => { mock.game = answer({ kitchen: { served: 1 } }) }
+    canvas.addEventListener('keydown', serve)
+    const steps = [{ action: 'input', keys: ['F'] }, { action: 'waitFor', path: 'kitchen.served', changes: true, timeoutMs: 4000 }]
+    const served = await run({ steps })
+    expect(served).toMatchObject({ ok: true, steps: [
+      { ok: true, changed: { 'kitchen.served': { before: 0, after: 1 } } },
+      { ok: true, before: 0, value: 1 }
+    ] })
+
+    canvas.removeEventListener('keydown', serve)
+    const nothing = await run({ steps })
+    expect(nothing).toMatchObject({ ok: false, failedStep: 2, error: 'game.state.kitchen.served did not change within 4 s: it is 1.' })
+  })
+
+  it('shortens a wait or a hold that is too long, with a note, instead of refusing the chain', async () => {
+    const result = await run({ steps: [{ action: 'wait', durationMs: 12_000 }, { action: 'wait', durationMs: 90_000 }, { action: 'input', keys: ['E'], durationMs: 9000 }] })
+    expect(result.ok).toBe(true)
+    expect(result.steps[0]).not.toHaveProperty('note')
+    expect(result.steps[0].ms).toBeGreaterThanOrEqual(12_000)
+    expect(result.steps[1]).toMatchObject({ ok: true, note: expect.stringContaining('60000') })
+    expect(result.steps[1].ms).toBeLessThan(62_000)
+    expect(result.steps[2]).toMatchObject({ ok: true, note: expect.stringContaining('5000') })
+    expect(result.steps[2].ms).toBeLessThan(7000)
   })
 
   it('says there is no game state rather than reporting nothing', async () => {
@@ -336,7 +555,7 @@ describe('a playtest run as steps', () => {
     })
     const walked = await run({ steps: [{ action: 'walk', entity: 'tomato crate' }], view: true })
     expect(mock.command).toHaveBeenCalledWith('walk_player_to', ['9.1', '0', '8', '10'])
-    expect(walked).toMatchObject({ ok: true, steps: [{ ok: true, entity: 'tomato crate', distance: 0.9 }], view: { mimeType: 'image/jpeg' } })
+    expect(walked).toMatchObject({ ok: true, steps: [{ ok: true, entity: 'tomato crate', distance: 0.9 }], view: { mimeType: 'image/jpeg', image: 'editor-image', framed: null } })
 
     at = '(1, 0, 8)'
     mock.command.mockImplementation(async (command: string) => {

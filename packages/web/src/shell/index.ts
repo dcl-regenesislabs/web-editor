@@ -27,7 +27,8 @@ import { createBrowserAssistant } from '../ai/client'
 import { refreshWrittenScript } from '@ui/ai/attach'
 import { state } from '@scene/state'
 import { browserSceneRequest } from '@ui/ai/scene'
-import { sameBytes } from '../ai/tools'
+import { sameBytes, type BrowserProject } from '../ai/tools'
+import { installAutomation } from './automation-hook'
 import { captureView } from '@ui/ai/view'
 import { createAssetRequests } from '@ui/ai/assets'
 import { iconBlockBytes, iconIndexBytes, materialBytes, setLibraryBase, soundBytes } from '../ai/library-files'
@@ -36,7 +37,7 @@ import { runFreshBuild, saveBeforeBuild } from '@ui/actions/verify-build'
 import { flushPendingSave } from '@ui/core/autosave'
 import { ensureScriptRuntime } from '@ui/prefabs/generate'
 import { updateSpawnPoints } from '@ui/spawn-points'
-import { leavePhone, playtest } from '@ui/ai/playtest'
+import { leavePhone, playtest, stopPlay } from '@ui/ai/playtest'
 import { uiLayout } from '@ui/ai/ui-layout'
 import { externalDependencies } from '../archive/dependencies'
 import { createPublisher } from '../publish/publish'
@@ -182,6 +183,56 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   let transitions: Promise<void> = Promise.resolve()
   let fileWrites: Promise<unknown> = Promise.resolve()
 
+  const assistantProject = (open: Preview): { id: string; tools: BrowserProject } => ({
+    id: open.id,
+    tools: {
+      files: () => open.files,
+      write: (path, bytes, expected, signal) => writeFile(open.id, path, bytes, { expected, signal }),
+      assets: createAssetRequests({ files: () => open.files, write: (path, bytes, expected, signal) => writeFile(open.id, path, bytes, { expected, signal }) }),
+      scene: (request, signal) =>
+        browserSceneRequest(request, signal, async (settings) => {
+          const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
+          await flushPendingSave()
+          const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
+          await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings))
+          const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
+          const moved = layout(raw) !== before
+          const parcels = raw?.scene?.parcels ?? []
+          const live = state.scene?.parcels.map(p => `${p.x},${p.y}`).sort().join(';')
+          if (moved || live !== [...parcels].sort().join(';')) {
+            if (!(await open.flush())) throw new Error('The scene did not build. Fix the code and retry sceneSettings to load the new parcels.')
+            signal.throwIfAborted()
+            const realmId = await previewIdOf(open.id)
+            ready = previewReady(raw ?? {}, previews.realmUrl(realmId))
+            await waitForPreviewLayout(parcels, () => {
+              for (const listener of readyListeners) listener(ready!)
+            }, signal)
+          } else if (ready !== null) {
+            const fresh = previewReady(raw ?? {}, ready.realm)
+            if (fresh.spawn !== ready.spawn || fresh.spawnPoints !== ready.spawnPoints) {
+              ready = { ...ready, spawn: fresh.spawn, spawnPoints: fresh.spawnPoints }
+              updateSpawnPoints(fresh.spawn, fresh.spawnPoints)
+            }
+          }
+          return {
+            requiredPermissions: raw?.requiredPermissions ?? [], spawnPoints: raw?.spawnPoints ?? [],
+            parcels, base: raw?.scene?.base ?? null, previewReady: true
+          }
+        }),
+      written: refreshWrittenScript,
+      view: (request, signal) => captureView(request, signal),
+      playtest, uiLayout, turnEnded: leavePhone,
+      build: createBuildTool({
+        saveScene: saveBeforeBuild,
+        fileWrites: () => fileWrites,
+        vendorRuntime: ensureScriptRuntime,
+        compile: () => previews.build(open.id, new Map(open.files)),
+        run: () => runFreshBuild(stopPlay),
+        mobilePreview: phone.status
+      })
+    }
+  })
+
   const assistant = createBrowserAssistant({
     service: services?.services.projects ?? null,
     fetch: (url, init) => {
@@ -197,59 +248,9 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       },
       write: (projectId, account, ref) => store.setAssistantMemory(projectId, account, ref)
     },
-    project: () => {
-      const open = project()
-      return {
-        id: open.id,
-        tools: {
-          files: () => open.files,
-          write: (path, bytes, expected, signal) => writeFile(open.id, path, bytes, { expected, signal }),
-          assets: createAssetRequests({ files: () => open.files }),
-          scene: (request, signal) =>
-            browserSceneRequest(request, signal, async (settings) => {
-              const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
-              await flushPendingSave()
-              const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
-              await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings))
-              const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
-              const moved = layout(raw) !== before
-              const parcels = raw?.scene?.parcels ?? []
-              const live = state.scene?.parcels.map(p => `${p.x},${p.y}`).sort().join(';')
-              if (moved || live !== [...parcels].sort().join(';')) {
-                if (!(await open.flush())) throw new Error('The scene did not build. Fix the code and retry sceneSettings to load the new parcels.')
-                signal.throwIfAborted()
-                const realmId = await previewIdOf(open.id)
-                ready = previewReady(raw ?? {}, previews.realmUrl(realmId))
-                await waitForPreviewLayout(parcels, () => {
-                  for (const listener of readyListeners) listener(ready!)
-                }, signal)
-              } else if (ready !== null) {
-                const fresh = previewReady(raw ?? {}, ready.realm)
-                if (fresh.spawn !== ready.spawn || fresh.spawnPoints !== ready.spawnPoints) {
-                  ready = { ...ready, spawn: fresh.spawn, spawnPoints: fresh.spawnPoints }
-                  updateSpawnPoints(fresh.spawn, fresh.spawnPoints)
-                }
-              }
-              return {
-                requiredPermissions: raw?.requiredPermissions ?? [], spawnPoints: raw?.spawnPoints ?? [],
-                parcels, base: raw?.scene?.base ?? null, previewReady: true
-              }
-            }),
-          written: refreshWrittenScript,
-          view: (request, signal) => captureView(request, signal),
-          playtest, uiLayout, turnEnded: leavePhone,
-          build: createBuildTool({
-            saveScene: saveBeforeBuild,
-            fileWrites: () => fileWrites,
-            vendorRuntime: ensureScriptRuntime,
-            compile: () => previews.build(open.id, new Map(open.files)),
-            run: runFreshBuild,
-            mobilePreview: phone.status
-          })
-        }
-      }
-    }
+    project: () => assistantProject(project())
   })
+  installAutomation(() => current, (open) => assistantProject(open).tools)
 
   function leave(): void {
     assistant.reset()
@@ -626,6 +627,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     onPhonePreviewState: phone.subscribe,
     closePhonePreview: phone.close,
     capturePhonePreview: phone.capture,
+    touchPhonePreview: phone.touch,
     onServersError: (listener) => {
       errorListeners.push(listener)
     },
@@ -752,8 +754,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         })
   }
 
-  // The packages no project's lock names any more: only looked for when projects
-  // were purged, which is the one time a package can lose its last project.
+  // A package can lose its last project only when the trash is purged.
   async function prunePackages(): Promise<void> {
     const wanted = new Set<string>()
     for (const record of [...(await store.list()), ...(await store.trashed())]) {

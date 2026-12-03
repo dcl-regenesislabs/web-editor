@@ -12,6 +12,8 @@ vi.mock('./engine/datalayer', () => ({
 }))
 import { state } from '@scene/state'
 import { sceneBudget, sceneModels, sceneTextures, setPublishedSize } from './scene-budget'
+import { sceneBudgetCheck } from './features/editor/scene-check-budget'
+import { context } from './features/editor/scene-check-fixtures'
 
 const model = (count: number, extra: Record<string, unknown> = {}): Uint8Array => new TextEncoder().encode(JSON.stringify({
   asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
@@ -43,6 +45,27 @@ describe('scene budget over the project files', () => {
     files.set('models/tree.glb', model(300))
     tick.n++
     expect((await sceneBudget()).used.triangles).toBe(101)
+  })
+
+  it('recommends model reuse when identical materials in separate exports exceed the budget', async () => {
+    const bytes = model(30, { materials: [{ name: 'teal', pbrMetallicRoughness: { baseColorFactor: [0, 0.5, 0.5, 1] } }] })
+    state.snapshot = Object.fromEntries(Array.from({ length: 21 }, (_, i) => {
+      const src = `models/radio-${i}.gltf`
+      files.set(src, bytes)
+      return [String(512 + i), { GltfContainer: { src } }]
+    }))
+    const separate = await sceneBudget()
+    expect(separate.used.materials).toBe(21)
+    const warning = sceneBudgetCheck(context({ budget: separate }))[0]
+    expect(warning.detail).toMatch(/reuse existing model files/i)
+    expect(warning.detail).not.toMatch(/same MeshStandardMaterial|phones stutter/)
+
+    state.snapshot = Object.fromEntries(Object.keys(state.snapshot).map(id => [id, { GltfContainer: { src: 'models/radio-0.gltf' } }]))
+    const reused = await sceneBudget()
+    expect(reused.used.materials).toBe(1)
+    expect(reused.used.triangles).toBe(separate.used.triangles)
+    expect(reused.used.bodies).toBe(separate.used.bodies)
+    expect(reused.over).not.toContain('materials')
   })
 
   it('counts a Material\'s image files with the models\' shared ones, each file once, and no video texture', async () => {

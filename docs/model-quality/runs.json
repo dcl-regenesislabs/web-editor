@@ -1,0 +1,62 @@
+[
+  {
+    "variant": "baseline",
+    "case": "chair",
+    "seconds": 68.8,
+    "prompt": "Create an oak dining chair with a curved backrest and a padded cream seat, sized for a person. Build it in code and place it at x=16, y=0, z=16. Make the decisions yourself.",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "toolCalls": 4,
+    "failedToolCalls": 1
+  },
+  {
+    "variant": "intermediate",
+    "case": "chair",
+    "seconds": 56.6,
+    "prompt": "Create an oak dining chair with a curved backrest and a padded cream seat, sized for a person. Build it in code and place it at x=16, y=0, z=16. Make the decisions yourself.",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "toolCalls": 3,
+    "failedToolCalls": 0
+  },
+  {
+    "variant": "baseline",
+    "case": "cartoon",
+    "seconds": 39.6,
+    "prompt": "Create a deliberately chunky, cartoon treasure chest, one metre wide, with a curved red lid and oversized gold bands. Build it in code and place it at x=16, y=0, z=16. Make the decisions yourself.",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "toolCalls": 3,
+    "failedToolCalls": 0
+  },
+  {
+    "variant": "candidate",
+    "case": "cartoon",
+    "seconds": 74.4,
+    "prompt": "Create a deliberately chunky, cartoon treasure chest, one metre wide, with a curved red lid and oversized gold bands. Build it in code and place it at x=16, y=0, z=16. Make the decisions yourself.",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "toolCalls": 6,
+    "failedToolCalls": 0
+  },
+  {
+    "variant": "candidate",
+    "case": "cafe",
+    "seconds": 226.3,
+    "prompt": "Create a polished realistic cafe service station: a 1.8 metre oak counter with joined panels, a brushed-metal espresso machine with a drip tray and controls on top, and two cream ceramic cups with rims and handles. Build the counter, machine and cup as separate models and reuse the cup. Players can approach within one metre. Use a coordinated warm oak, deep green, cream and steel palette. Include visible construction details and natural material scale. Only build and arrange these props; no gameplay code. Build it in code and place it at x=16, y=0, z=16. Make the decisions yourself.",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "toolCalls": 30,
+    "failedToolCalls": 3
+  },
+  {
+    "variant": "candidate",
+    "case": "chair",
+    "seconds": 82.8,
+    "prompt": "Create an oak dining chair with a curved backrest and a padded cream seat, sized for a person. Build it in code and place it at x=16, y=0, z=16. Make the decisions yourself.",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "toolCalls": 3,
+    "failedToolCalls": 0
+  }
+]

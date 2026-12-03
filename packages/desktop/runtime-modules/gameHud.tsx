@@ -4,7 +4,7 @@ import { engine } from '@dcl/sdk/ecs'
 import type { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { sceneUiTheme } from './uiTheme'
-import { ThemedEntity as UiEntity, ProgressPips, UiButton, UiNotice, UiPanel, UiText } from './uiComponents'
+import { ThemedEntity as UiEntity, ProgressPips, UiButton, UiNotice, UiPanel, UiText, uiSizes } from './uiComponents'
 import type { UiTheme } from './pure/uiTheme'
 import { addHudItem, controlsHint, HUD_COLUMN_WIDTH, HUD_NOTICE_WIDTH } from './hudLayout'
 
@@ -13,11 +13,11 @@ export function formatRunTime(ms: number): string {
   return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')}.${tenths % 10}`
 }
 
-export function Metric(props: { label: string; value: string; accent: Color4 }) {
+export function Metric(props: { label: string; value: string; accent: Color4; id?: string }) {
   const theme = sceneUiTheme()
   return <UiEntity uiTransform={{ width: '100%', height: 72, flexDirection: 'column', pointerFilter: 'none' }}>
-    <UiText value={props.label} color={theme.muted} size={16} height={24} />
-    <UiText value={props.value} color={props.accent} size={32} height={44} mono />
+    <UiText uiTransform={{ elementId: props.id ? `${props.id}:label` : undefined }} value={props.label} color={theme.muted} size={uiSizes('hud').small} height={24} />
+    <UiText uiTransform={{ elementId: props.id ? `${props.id}:value` : undefined }} value={props.value} color={props.accent} size={32} height={44} mono />
   </UiEntity>
 }
 
@@ -28,12 +28,12 @@ export function ProgressBar(props: { value: number; maximum: number; accent: Col
   </UiEntity>
 }
 
-function Progress(props: { label: string; value: number; maximum: number; theme: UiTheme }) {
+function Progress(props: { id: string; label: string; value: number; maximum: number; theme: UiTheme }) {
   if (props.maximum === 0) return null
   return <UiEntity uiTransform={{ width: '100%', height: 56, flexDirection: 'column', pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ width: '100%', height: 34, pointerFilter: 'none' }}>
-      <UiText value={props.label} color={props.theme.muted} size={18} uiTransform={{ width: '65%' }} />
-      <UiText value={`${props.value} / ${props.maximum}`} color={props.theme.text} size={18} align="middle-right" mono uiTransform={{ width: '35%' }} />
+      <UiText value={props.label} color={props.theme.muted} size={18} uiTransform={{ elementId: `${props.id}:label`, width: '65%' }} />
+      <UiText value={`${props.value} / ${props.maximum}`} color={props.theme.text} size={18} align="middle-right" mono uiTransform={{ elementId: `${props.id}:value`, width: '35%' }} />
     </UiEntity>
     <ProgressPips value={props.value} maximum={props.maximum} theme={props.theme} />
   </UiEntity>
@@ -68,25 +68,24 @@ function runGoals(props: RunHudProps): string {
 
 function RunPanel(props: { run: RunHudProps; theme: UiTheme }) {
   const { run, theme } = props
-  return <UiPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: 252, padding: 20 }}>
-    <UiText value={run.phase === 'ready' ? 'READY TO RUN' : 'RUN IN PROGRESS'} color={theme.accentText} size={16} height={24} />
-    <UiText value={run.title} color={theme.text} size={24} height={36} />
-    <UiText value={run.phase === 'ready' ? 'Cross the start to begin' : run.objective} color={theme.muted} size={18} height={52} />
-    <Progress label="Collected" value={run.collected} maximum={run.collectibles} theme={theme} />
-    <Progress label="Checkpoint" value={run.checkpoint} maximum={run.checkpoints} theme={theme} />
+  return <UiPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: 154 + 56 * (Number(run.collectibles > 0) + Number(run.checkpoints > 0)), padding: 20 }}>
+    <UiText uiTransform={{ elementId: 'game:phase' }} value={run.phase === 'ready' ? 'READY TO RUN' : 'RUN IN PROGRESS'} color={theme.accentText} size={uiSizes('hud').small} height={24} />
+    <UiText uiTransform={{ elementId: 'game:title' }} value={run.title} color={theme.text} size={24} height={36} />
+    <UiText uiTransform={{ elementId: 'game:objective' }} value={run.phase === 'ready' ? 'Cross the start to begin' : run.objective} color={theme.muted} size={18} height={52} />
+    <Progress id="game:collected" label="Collected" value={run.collected} maximum={run.collectibles} theme={theme} />
+    <Progress id="game:checkpoint" label="Checkpoint" value={run.checkpoint} maximum={run.checkpoints} theme={theme} />
   </UiPanel>
 }
 
-// On a phone the left column runs into the middle of a short screen, so the run is one short card there: name, goals
-// and health, with no controls hint (the joystick shows itself) and no separate health panel.
+// Keep the phone card above the joystick.
 function PhoneRunPanel(props: { run: RunHudProps; theme: UiTheme }) {
   const { run, theme } = props
   const goals = runGoals(run)
   const health = run.respawnSeconds > 0 ? `Respawning in ${Math.ceil(run.respawnSeconds)}…` : run.health !== null ? `Health ${run.health} / ${run.maxHealth}` : ''
   return <UiPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: 16 + 30 + (goals === '' ? 0 : 26) + (health === '' ? 0 : 26), padding: 8 }}>
-    <UiText value={run.phase === 'ready' ? 'Cross the start to begin' : run.title} color={theme.text} size={22} height={30} />
-    {goals !== '' && <UiText value={goals} color={theme.muted} size={20} height={26} />}
-    {health !== '' && <UiText value={health} color={run.respawnSeconds > 0 ? theme.danger : theme.text} size={20} height={26} />}
+    <UiText uiTransform={{ elementId: 'game:title' }} value={run.phase === 'ready' ? 'Cross the start to begin' : run.title} color={theme.text} size={22} height={30} />
+    {goals !== '' && <UiText uiTransform={{ elementId: 'game:goals' }} value={goals} color={theme.muted} size={20} height={26} />}
+    {health !== '' && <UiText uiTransform={{ elementId: 'game:health' }} value={health} color={run.respawnSeconds > 0 ? theme.danger : theme.text} size={20} height={26} />}
   </UiPanel>
 }
 
@@ -95,19 +94,21 @@ function LifePanel(props: { run: RunHudProps; theme: UiTheme; hint: boolean }) {
   const lifeLine = run.health !== null || run.respawnSeconds > 0
   return <UiPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: (lifeLine ? 44 : 0) + (props.hint ? 32 : 0) + 32, padding: 16 }}>
     {lifeLine && <UiEntity uiTransform={{ width: '100%', height: 44, flexDirection: 'column', pointerFilter: 'none' }}>
-      <UiText value={run.respawnSeconds > 0 ? `Respawning in ${Math.ceil(run.respawnSeconds)}…` : `Health ${run.health} / ${run.maxHealth}`} color={run.respawnSeconds > 0 ? theme.danger : theme.text} size={16} height={30} />
+      <UiText uiTransform={{ elementId: 'game:health' }} value={run.respawnSeconds > 0 ? `Respawning in ${Math.ceil(run.respawnSeconds)}…` : `Health ${run.health} / ${run.maxHealth}`} color={run.respawnSeconds > 0 ? theme.danger : theme.text} size={uiSizes('hud').small} height={30} />
       {run.health !== null && <ProgressBar value={run.health} maximum={run.maxHealth} accent={run.health <= run.maxHealth * 0.25 ? theme.danger : theme.accent} />}
     </UiEntity>}
-    {props.hint && <UiText value={controlsHint()} color={theme.muted} size={16} height={32} />}
+    {props.hint && <UiText uiTransform={{ elementId: 'game:controls' }} value={controlsHint()} color={theme.muted} size={uiSizes('hud').small} height={32} />}
   </UiPanel>
 }
 
 function BigTimer(props: { run: RunHudProps; theme: UiTheme }) {
   const { run, theme } = props
   const goals = runGoals(run)
-  return <UiPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: goals === '' ? 120 : 152, padding: 16 }}>
-    <UiText value={formatRunTime(run.elapsedMs)} color={theme.text} size={64} height={88} align="middle-center" mono />
-    {goals !== '' && <UiText value={goals} color={theme.muted} size={16} height={28} align="middle-center" />}
+  const stacked = isMobile() && run.checkpoints > 0 && run.collectibles > 0
+  const goalsHeight = goals === '' ? 0 : stacked ? 56 : 28
+  return <UiPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: 122 + goalsHeight, padding: 16 }}>
+    <UiText uiTransform={{ elementId: 'game:time:value' }} value={formatRunTime(run.elapsedMs)} color={theme.text} size={64} height={88} align="middle-center" mono />
+    {goals !== '' && <UiText uiTransform={{ elementId: 'game:goals' }} value={stacked ? goals.replace('  ·  ', '\n') : goals} color={theme.muted} size={uiSizes('hud').small} height={goalsHeight} align="middle-center" />}
   </UiPanel>
 }
 
@@ -116,22 +117,22 @@ function Completion(props: { run: RunHudProps; theme: UiTheme }) {
   const stats = (run.collectibles > 0 ? 1 : 0) + (run.checkpoints > 0 ? 1 : 0)
   return <UiEntity uiTransform={{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
     uiBackground={{ color: { r: 0, g: 0, b: 0, a: 0.28 } }}>
-    <UiPanel theme={theme} uiTransform={{ elementId: 'game:completion', width: 520, maxWidth: '90%', height: stats === 0 ? 312 : 420, padding: 28 }}>
-      <UiText value="RUN COMPLETE" color={theme.accentText} size={16} height={28} align="middle-center" />
-      <UiText value={run.title} color={theme.text} size={28} height={44} align="middle-center" />
-      <UiText value={formatRunTime(run.elapsedMs)} color={theme.text} size={64} height={88} align="middle-center" mono />
-      <UiText value={run.bestMs === null ? 'Confirming your result…' : `Personal best  ${formatRunTime(run.bestMs)}`} color={theme.muted} size={18} height={36} align="middle-center" />
-      {stats > 0 && <UiEntity uiTransform={{ width: '100%', height: 92, margin: { top: 8, bottom: 16 }, padding: 16, borderRadius: 8, pointerFilter: 'none' }} uiBackground={{ color: theme.surface }}>
+    <UiPanel theme={theme} uiTransform={{ elementId: 'game:completion', width: 520, maxWidth: '90%', height: 254 + (stats > 0 ? 116 : 0) + uiSizes('window').button, padding: 28 }}>
+      <UiText uiTransform={{ elementId: 'game:completion:phase' }} value="RUN COMPLETE" color={theme.accentText} size={uiSizes('hud').small} height={28} align="middle-center" />
+      <UiText uiTransform={{ elementId: 'game:completion:title' }} value={run.title} color={theme.text} size={28} height={44} align="middle-center" />
+      <UiText uiTransform={{ elementId: 'game:completion:time' }} value={formatRunTime(run.elapsedMs)} color={theme.text} size={64} height={88} align="middle-center" mono />
+      <UiText uiTransform={{ elementId: 'game:completion:best' }} value={run.bestMs === null ? 'Confirming your result…' : `Personal best  ${formatRunTime(run.bestMs)}`} color={theme.muted} size={Math.max(18, uiSizes('window').small)} height={36} align="middle-center" />
+      {stats > 0 && <UiEntity uiTransform={{ width: '100%', height: 92, flexShrink: 0, margin: { top: 8, bottom: 16 }, padding: 16, borderRadius: 8, pointerFilter: 'none' }} uiBackground={{ color: theme.surface }}>
         {run.collectibles > 0 && <UiEntity uiTransform={{ width: `${100 / stats}%`, height: 60, flexDirection: 'column', pointerFilter: 'none' }}>
-          <UiText value="COLLECTED" color={theme.muted} size={16} height={24} align="middle-center" />
-          <UiText value={`${run.collected} / ${run.collectibles}`} color={theme.accentText} size={26} height={36} align="middle-center" mono />
+          <UiText uiTransform={{ elementId: 'game:completion:collected:label' }} value="COLLECTED" color={theme.muted} size={uiSizes('hud').small} height={24} align="middle-center" />
+          <UiText uiTransform={{ elementId: 'game:completion:collected:value' }} value={`${run.collected} / ${run.collectibles}`} color={theme.accentText} size={26} height={36} align="middle-center" mono />
         </UiEntity>}
         {run.checkpoints > 0 && <UiEntity uiTransform={{ width: `${100 / stats}%`, height: 60, flexDirection: 'column', pointerFilter: 'none' }}>
-          <UiText value="CHECKPOINT" color={theme.muted} size={16} height={24} align="middle-center" />
-          <UiText value={`${run.checkpoint} / ${run.checkpoints}`} color={theme.accentText} size={26} height={36} align="middle-center" mono />
+          <UiText uiTransform={{ elementId: 'game:completion:checkpoint:label' }} value="CHECKPOINT" color={theme.muted} size={uiSizes('hud').small} height={24} align="middle-center" />
+          <UiText uiTransform={{ elementId: 'game:completion:checkpoint:value' }} value={`${run.checkpoint} / ${run.checkpoints}`} color={theme.accentText} size={26} height={36} align="middle-center" mono />
         </UiEntity>}
       </UiEntity>}
-      <UiButton theme={theme} label="Run again" onClick={run.restart} />
+      <UiButton theme={theme} label="Run again" onClick={run.restart} uiTransform={{ elementId: 'game:completion:restart' }} />
     </UiPanel>
   </UiEntity>
 }
@@ -156,16 +157,16 @@ export function RunHud(props: RunHudProps) {
     </UiEntity>
     <UiEntity uiTransform={column('right')}>
       {full && <UiPanel theme={theme} uiTransform={{ width: 208, height: 120 }}>
-        <Metric label="TIME" value={formatRunTime(props.elapsedMs)} accent={theme.text} />
+        <Metric id="game:time" label="TIME" value={formatRunTime(props.elapsedMs)} accent={theme.text} />
       </UiPanel>}
       <UiEntity uiTransform={{ width: 1, height: 12, pointerFilter: 'none' }} />
-      <UiButton theme={theme} label="Restart run" secondary onClick={props.restart} uiTransform={{ width: 172 }} />
+      <UiButton theme={theme} label="Restart run" secondary onClick={props.restart} uiTransform={{ elementId: 'game:restart', width: 172 }} />
     </UiEntity>
     {!full && <UiEntity uiTransform={{ positionType: 'absolute', position: { top: 20 }, width: '100%', justifyContent: 'center', pointerFilter: 'none' }}>
       <BigTimer run={props} theme={theme} />
     </UiEntity>}
     {props.notice !== '' && <UiEntity uiTransform={{ positionType: 'absolute', position: { bottom: 20 }, width: '100%', height: 64, justifyContent: 'center', pointerFilter: 'none' }}>
-      <UiNotice theme={theme} text={props.notice} uiTransform={{ width: HUD_NOTICE_WIDTH }} />
+      <UiNotice theme={theme} text={props.notice} uiTransform={{ elementId: 'game:notice', width: HUD_NOTICE_WIDTH }} />
     </UiEntity>}
   </UiEntity>
 }
@@ -186,11 +187,11 @@ export function mountRunHud(read: () => RunHudProps): () => void {
       ? <LifePanel run={run} theme={theme()} hint={full()} /> : null, { order: -90 }),
     addHudItem('top', () => playing() && !full() ? <BigTimer run={run} theme={theme()} /> : null, { order: -100 }),
     addHudItem('right', () => playing() && full() ? <UiPanel theme={theme()} uiTransform={{ width: 208, height: 120 }}>
-      <Metric label="TIME" value={formatRunTime(run.elapsedMs)} accent={theme().text} />
+      <Metric id="game:time" label="TIME" value={formatRunTime(run.elapsedMs)} accent={theme().text} />
     </UiPanel> : null, { order: -100 }),
     addHudItem('right', () => playing() ? <UiButton theme={theme()} label="Restart run" secondary onClick={run.restart}
-      uiTransform={{ width: 172 }} /> : null, { order: -90 }),
-    addHudItem('bottom', () => playing() && run.notice !== '' ? <UiNotice theme={theme()} text={run.notice} uiTransform={{ width: HUD_NOTICE_WIDTH }} /> : null),
+      uiTransform={{ elementId: 'game:restart', width: 172 }} /> : null, { order: -90 }),
+    addHudItem('bottom', () => playing() && run.notice !== '' ? <UiNotice theme={theme()} text={run.notice} uiTransform={{ elementId: 'game:notice', width: HUD_NOTICE_WIDTH }} /> : null),
     addHudItem('modal', () => <Completion run={run} theme={theme()} />, { open: () => !playing() })
   ]
   return () => {

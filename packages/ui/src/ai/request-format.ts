@@ -27,7 +27,8 @@ export interface PlacePrefabRequest {
   type: 'placePrefab'
   slug: string
   name?: string
-  /** World metres, the frame the roster reports. Omitted = the camera drop point. */
+  parent?: string
+  /** World metres at the scene root; local metres with a parent. */
   position?: Vec3
   scale?: Vec3
   params?: Record<string, ParamValue>
@@ -130,6 +131,14 @@ function place(entry: Record<string, unknown>, problems: string[]): PlacePrefabR
   const request: PlacePrefabRequest = { type: 'placePrefab', slug }
   const name = str(entry.name)
   if (name !== undefined) request.name = name
+  if (entry.parent !== undefined) {
+    const parent = str(entry.parent)
+    if (parent === undefined) {
+      problems.push(`skipped "${slug}" — parent must be an entity name or id string`)
+      return null
+    }
+    request.parent = parent
+  }
   if (entry.position !== undefined) {
     const position = vec3(entry.position)
     if (position === undefined) problems.push(`ignored an unreadable position for "${slug}"`)

@@ -1,6 +1,7 @@
 import { object, type OpenPreview, type PhonePreviewCapture, type PhonePreviewState, type PreviewCaptureSignal } from '@dcl-editor/contract'
 import { previewEntityId } from '@dcl-editor/scene-compiler'
 import { createPreviewTransport } from './phone-preview-transport'
+import { createPreviewTouch } from './phone-preview-touch'
 
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]']
 
@@ -39,12 +40,14 @@ export function createPhonePreview(
   let pauseAfterCapture: number | null = null
   let disposed = false
   let activeTab: Window | null = null
+  const touches = createPreviewTouch(() => state, message => channel.send({ ...message, session, instance }))
 
   const publish = (next: PhonePreviewState): void => {
     state = next
     for (const listener of listeners) listener()
   }
   const stop = (): void => {
+    touches.cancel('The mobile preview was closed.')
     if (instance !== '') channel.send({ type: 'stop', session, instance })
     channel.reset()
     activeTab?.close()
@@ -62,6 +65,7 @@ export function createPhonePreview(
   window.addEventListener('pagehide', close)
   const receive = (message: Record<string, unknown>): void => {
     if (!object(message) || message.session !== session || message.instance !== instance) return
+    touches.receive(message)
     if (message.type === 'ready') {
       publish({ ...state, ready: true })
       channel.send({ type: 'visibility', session, instance, visible: state.mode !== 'minimized' })
@@ -97,6 +101,7 @@ export function createPhonePreview(
         publish({ ...state, mode })
         channel.send({ type: 'visibility', session, instance, visible: mode !== 'minimized' })
         if (mode === 'minimized') {
+          touches.cancel('The mobile preview was minimized.')
           for (const capture of captures.values()) capture.reject(new Error('Restore the mobile preview before taking a picture.'))
         }
         return { ok: true }
@@ -140,6 +145,7 @@ export function createPhonePreview(
       return { ok: true }
     },
     close,
+    touch: touches.touch,
     capture: async (signal: PreviewCaptureSignal): Promise<PhonePreviewCapture> => {
       signal.throwIfAborted()
       if (state.mode === 'closed' || !state.ready) throw new Error('Open the mobile preview and wait for it to load before taking a picture.')
@@ -178,6 +184,7 @@ export function createPhonePreview(
     },
     built: async (projectId: string): Promise<void> => {
       if (realmOpened === null) return
+      touches.cancel('The scene is rebuilding.')
       const realm = realmOpened
       const realmId = await realmIdOf(projectId)
       const entityId = previewEntityId(realmId, await machineId(realmId))

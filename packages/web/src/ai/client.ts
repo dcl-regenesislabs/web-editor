@@ -1,8 +1,9 @@
-import { ASSISTANT_ID, ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, BROWSER_TOOLS, editorToolDeadlineMs, editorToolTimeoutMessage, isCatalogSearch, object } from '@dcl-editor/contract'
+import { ASSISTANT_ID, ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, BROWSER_TOOLS, createToolQueue, isCatalogSearch, object } from '@dcl-editor/contract'
 import type { AiEvent, AiProviderInfo, AiSendParams, AssistantClientMessage, AssistantMemoryRef, BrowserToolCall, EditorShell, PhonePreviewState } from '@dcl-editor/contract'
 import { trackCreator } from '@ui/analytics'
 import type { HostFetchInit } from '@ui/engine/hosted'
 import { createBrowserTools } from './tools'
+import { withDeadline } from './deadline'
 import type { FileReads } from '@ui/ai/file-tools'
 import type { BrowserProject } from './tools'
 
@@ -30,7 +31,7 @@ export function createBrowserAssistant(options: {
     // for analytics: when it started, which model, and the code of the service's last error event
     started: number; model: string | null; error: string | null
   } | null = null
-  let toolQueue: Promise<void> = Promise.resolve()
+  const toolQueue = createToolQueue()
   // what the conversation has read, across its turns: a new chat, account or project starts over
   let reads: { of: string; files: FileReads } = { of: '', files: new Map() }
   // the connection whose service still holds a conversation a limit paused
@@ -138,13 +139,10 @@ export function createBrowserAssistant(options: {
       const call: BrowserToolCall = typeof label === 'string' ? { ...rest, label } : rest
       if (active === null || active.id !== call.turnId || active.calls.has(call.callId)) return
       active.calls.add(call.callId)
-      const parallel = isCatalogSearch(call.tool, call.args)
-      const result = (parallel ? Promise.resolve() : toolQueue)
-        .then(() => runTool(call)).catch((error: unknown) => {
-          console.error('[assistant] browser tool failed', call.tool, error)
-          if (active?.id === call.turnId) finish(false, 'The browser tool failed.', 'tool_failed')
-        })
-      if (!parallel) toolQueue = result
+      void toolQueue.run(isCatalogSearch(call.tool, call.args), () => runTool(call)).catch((error: unknown) => {
+        console.error('[assistant] browser tool failed', call.tool, error)
+        if (active?.id === call.turnId) finish(false, 'The browser tool failed.', 'tool_failed')
+      })
       return
     }
     if (message.kind !== 'event' || !object(message.event)) return
@@ -239,7 +237,7 @@ export function createBrowserAssistant(options: {
     socket = null
     connecting = null
     old?.close()
-    return toolQueue
+    return toolQueue.idle()
   }
 
   const shell: AssistantShell = {
@@ -316,44 +314,6 @@ export function createBrowserAssistant(options: {
     onAiEvent(listener) { listeners.add(listener); return () => { listeners.delete(listener) } }
   }
   return { shell, reset, dispose() { reset(); listeners.clear() } }
-}
-
-function stuckCause(): string {
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return 'the editor tab is in the background, where the engine runs slowly'
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return 'the browser is offline'
-  return 'the editor may have reloaded the scene, or the engine is busy'
-}
-
-const STOP_GRACE_MS = 1000
-
-// A call stuck in the editor would hold the tool queue and the turn until the service gave up: past its deadline it
-// ends with the likely cause, and the work it started is told to stop. A cancelled turn still waits for the work to
-// wind down, so the next turn's tools never run beside it.
-function withDeadline(execute: (call: BrowserToolCall, signal: AbortSignal) => Promise<string>, call: BrowserToolCall, signal: AbortSignal): Promise<string> {
-  const ms = editorToolDeadlineMs(call.tool, call.args)
-  if (ms === undefined) return execute(call, signal)
-  const inner = new AbortController()
-  const forward = (): void => inner.abort(signal.reason)
-  signal.addEventListener('abort', forward, { once: true })
-  if (signal.aborted) forward()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  return new Promise<string>((resolve, reject) => {
-    let timedOut: Error | null = null
-    const running = execute(call, inner.signal)
-    running.then(resolve, (error: unknown) => reject(timedOut ?? error))
-    timer = setTimeout(() => {
-      const cause = stuckCause()
-      console.warn('[assistant] gave up on a tool call', call.tool, `after ${ms / 1000} s:`, cause)
-      timedOut = new Error(editorToolTimeoutMessage(call.tool, ms, cause))
-      inner.abort(timedOut)
-      // work that stops when told (a batch between requests) answers with what it did; stuck work does not
-      const stuck = timedOut
-      setTimeout(() => reject(stuck), STOP_GRACE_MS)
-    }, ms)
-  }).finally(() => {
-    clearTimeout(timer)
-    signal.removeEventListener('abort', forward)
-  })
 }
 
 function hex(bytes: Uint8Array): string {

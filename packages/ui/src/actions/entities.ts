@@ -2,6 +2,7 @@
 import { state, setSelected } from '@scene/state'
 import {
   addEntity,
+  createEntitiesTogether,
   deleteEntity,
   deleteEntityRecursive,
   deleteEntityReparent,
@@ -49,6 +50,32 @@ const addEntityAsOneStep = async (
   if (id !== null) pushHistory(creationEntries(id, [NAME_COMPONENT, 'Transform', ...Object.keys(components)]))
   syncSelectionToScene()
   ensureTransformTool()
+}
+
+// Many creations in one engine pass, for a batch of them: each is its own undo step, like a single
+// creation. Every spec carries its whole Transform. Answers 1:1 with `specs`, null where one failed.
+export const uiAddEntities = async (specs: Array<{ name: string; components: Record<string, unknown> }>): Promise<Array<string | null>> => {
+  let created: Array<number | null> = specs.map(() => null)
+  await withHistorySuppressed(() =>
+    run(
+      createEntitiesTogether(specs.map((spec) => ({ ...spec.components, [NAME_COMPONENT]: { value: spec.name } }))).then((ids) => {
+        created = ids
+      })
+    )
+  )
+  const ids = created.map((id) => (id === null ? null : String(id)))
+  ids.forEach((id, i) => {
+    if (id !== null) pushHistory(creationEntries(id, [NAME_COMPONENT, ...Object.keys(specs[i].components)]))
+  })
+  const last = ids.filter((id) => id !== null).at(-1)
+  if (last !== undefined) {
+    setSelected([last])
+    state.activeEntity = last
+    revealInTree(last)
+  }
+  syncSelectionToScene()
+  ensureTransformTool()
+  return ids
 }
 
 // A scene-root entity lands at the camera drop point, like an imported model or a

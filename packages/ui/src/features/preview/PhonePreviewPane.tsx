@@ -3,7 +3,7 @@ import { ArrowUpRight, Maximize2, Minus, X } from 'lucide-react'
 import type { PhonePreviewState } from '@dcl-editor/contract'
 import { Spinner } from '../../ds'
 import { registerCss } from '../../ds/styles/registry'
-import { getHost } from '../../engine/hosted'
+import { setViewportCovered } from '../../engine/viewport-activity'
 import css from './phone-preview.css?inline'
 
 registerCss('features/phone-preview', 'features', css)
@@ -19,9 +19,8 @@ export function PhonePreviewPane({ left, right, panelControls }: { left: number;
   const [scale, setScale] = useState(1)
   const embedded = preview.mode === 'embedded' || preview.mode === 'minimized'
   useEffect(() => {
-    const host = getHost()
-    host?.setViewportActive?.(preview.mode !== 'embedded')
-    return () => host?.setViewportActive?.(true)
+    setViewportCovered(preview.mode === 'embedded')
+    return () => setViewportCovered(false)
   }, [preview.mode])
   useEffect(() => {
     if (screen.current === null) return

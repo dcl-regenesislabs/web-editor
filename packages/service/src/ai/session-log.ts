@@ -39,6 +39,8 @@ export interface TurnRecord {
   startedAt: string
   endedAt: string
   ms: number
+  /** When the creator received the first text of the reply, from the turn's start; absent when none was sent. */
+  firstTextMs?: number
   outcome: AssistantTurnOutcome
   model?: string
   prompt: string

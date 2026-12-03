@@ -174,6 +174,18 @@ it('names every item for the mobile check and opens the modal the editor preview
   expect(render()).toEqual(['hud:modals:1', 'hud:left:0', 'hud:modal:0'])
 })
 
+it('opens the previewed modal alone, without one that is open at the start', () => {
+  removers.push(
+    addHudItem('modal', () => ({ component: 'welcome', props: {}, children: [] }) as never, { open: () => true }),
+    addHudItem('modal', () => ({ component: 'results', props: {}, children: [] }) as never, { open: () => false }),
+    addHudItem('modal', () => ({ component: 'stuck', props: {}, children: [] }) as never)
+  )
+  host.preview = { modal: 1 }
+  expect(render()).toEqual(['hud:modals:3', 'hud:modal:1', 'hud:modal:2'])
+  host.preview = { modal: 0 }
+  expect(render()).toEqual(['hud:modals:3', 'hud:modal:0', 'hud:modal:2'])
+})
+
 it('draws windows in their own full-screen layer in front of the HUD', () => {
   removers.push(addHudItem('modal', () => ({ component: 'dialog', props: {}, children: [] }) as never, { open: () => true }))
   expect(host.renderers.map((renderer) => renderer.options)).toEqual([

@@ -8,6 +8,7 @@
   const channels = new Set()
   const NativeChannel = window.BroadcastChannel
   const send = (message, transfer = []) => host.postMessage({ ...message, session, instance }, editorOrigin, transfer)
+  const touch = window.installMobilePreviewTouch(send)
   const realm = new URL(`realm/${session}/${instance}`, location.href).href
   const receive = self.installMobileRealmFetch(realm, message => send(message, message.body ? [message.body] : []))
   const blobs = new Map()
@@ -61,6 +62,7 @@
   window.addEventListener('message', event => {
     const message = event.data
     if (event.source !== host || event.origin !== editorOrigin || message?.session !== session || message?.instance !== instance) return
+    if (touch(message)) return
     if (message.type === 'realm-response') {
       const pending = workers.get(message.requestId)
       if (pending) {

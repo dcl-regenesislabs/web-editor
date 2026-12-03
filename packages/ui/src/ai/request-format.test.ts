@@ -48,6 +48,21 @@ describe('parseRequests', () => {
     expect(requests).toHaveLength(1)
   })
 
+  it('keeps an explicit prefab parent and skips invalid parent references instead of placing at the root', () => {
+    const result = parseRequests(JSON.stringify([
+      { type: 'placePrefab', slug: 'trigger-zone', parent: ' Moving Platform ' },
+      { type: 'placePrefab', slug: 'trigger-zone', parent: '0' },
+      { type: 'placePrefab', slug: 'trigger-zone', parent: '' },
+      { type: 'placePrefab', slug: 'trigger-zone', parent: 512 }
+    ]))
+    expect(result.requests).toEqual([
+      { type: 'placePrefab', slug: 'trigger-zone', parent: 'Moving Platform' },
+      { type: 'placePrefab', slug: 'trigger-zone', parent: '0' }
+    ])
+    expect(result.problems).toHaveLength(2)
+    expect(result.problems.every(problem => problem.includes('parent'))).toBe(true)
+  })
+
   it('never throws on garbage', () => {
     expect(parseRequests('not json at all')).toEqual({
       requests: [],

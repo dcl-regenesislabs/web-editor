@@ -1,6 +1,7 @@
 // Prefabs: placing them into the scene, saving a selection as one, and managing
 // the cross-scene library (save/delete/import/rename).
-import { componentKey, setComponentExpanded, state, topLevelSelected, type Snapshot } from '@scene/state'
+import { isReservedEntity } from '@dcl-editor/contract'
+import { componentKey, isUiEntity, setComponentExpanded, state, topLevelSelected, type Snapshot } from '@scene/state'
 import { writeComponent } from '@scene/inspector'
 import { NAME_COMPONENT, entityName } from '@scene/custom-components'
 import { TRIGGER_AREA } from '@scene/allowed-components'
@@ -63,11 +64,9 @@ function withNotes(headline: string, notes: string[]): string {
   return notes.length === 0 ? headline : `${headline} — ${notes.join('; ')}`
 }
 
-// An explicit placement, for callers that already know where the prefab goes —
-// today the assistant's turn-end request executor (ai/requests.ts). Position is
-// WORLD metres, the frame the AI scene roster reports; anything omitted keeps
-// the ordinary behaviour (camera drop point, the prefab's own size and name).
+// A child uses local metres and defaults to its parent's origin; roots use world metres and the camera drop point.
 export interface PrefabPlacement {
+  parent?: number
   position?: { x: number; y: number; z: number }
   scale?: { x: number; y: number; z: number }
   name?: string
@@ -75,15 +74,15 @@ export interface PrefabPlacement {
   problems?: string[]
 }
 
-// Size and name overrides land as ordinary component writes on the placed root,
-// so they autosave and mirror like a gizmo drag; they undo with the placement.
-// A prefab root is parented to 0, so its local scale IS its world size — no
-// conversion, unlike the position.
+// Overrides undo with the placement, including the new parent relationship.
 async function applyPlacement(rootId: string, placement: PrefabPlacement): Promise<void> {
-  if (placement.scale !== undefined) {
+  if (placement.scale !== undefined || placement.parent !== undefined) {
     const transform = state.snapshot[rootId]?.[TRANSFORM_COMPONENT]
     const base = typeof transform === 'object' && transform !== null ? transform : {}
-    await writeComponent(rootId, TRANSFORM_COMPONENT, JSON.stringify({ ...base, scale: placement.scale }))
+    await writeComponent(rootId, TRANSFORM_COMPONENT, JSON.stringify({ ...base,
+      ...placement.scale === undefined ? {} : { scale: placement.scale },
+      ...placement.parent === undefined ? {} : { parent: placement.parent }
+    }))
   }
   // The prefab already named it, and that name is in the snapshot — asking for
   // the name it just got would otherwise collide with itself and land as "… 2".
@@ -114,6 +113,11 @@ const placePrefab = async (
   state.assetBusy = true
   let rootId: string | null = null
   try {
+    const parent = placement?.parent ?? 0
+    if (!Number.isInteger(parent) || parent < 0 || parent !== 0 &&
+      (state.snapshot[String(parent)] === undefined || isReservedEntity(parent) || isUiEntity(state.snapshot, String(parent)))) {
+      throw new Error('The prefab parent is no longer an editable scene entity.')
+    }
     const { folder, notes } = await resolve()
     // a server-aware prefab in a scene without the auth-server SDK bundles fine
     // and throws at runtime — offer the install instead (prefabs/sdk-gate.ts)
@@ -122,8 +126,8 @@ const placePrefab = async (
       return null
     }
     const asked = placement?.position
-    const drop =
-      asked === undefined ? await dropPosition() : (rootLocalForWorld(state.snapshot, asked) ?? asked)
+    const drop = parent !== 0 ? asked ?? { x: 0, y: 0, z: 0 }
+      : asked === undefined ? await dropPosition() : (rootLocalForWorld(state.snapshot, asked) ?? asked)
     let placed = null as InstantiateResult | null
     await withHistorySuppressed(async () => {
       placed = await instantiatePrefab(folder, drop)
@@ -132,7 +136,7 @@ const placePrefab = async (
       // Only for camera drops: an explicit position is the caller's (the assistant is
       // instructed to set y so the volume reaches the ground — lifting again would
       // double it).
-      if (root !== null && asked === undefined) await liftOntoGround(root)
+      if (root !== null && asked === undefined && parent === 0) await liftOntoGround(root)
     })
     if (placed === null) return null
     rootId = placed.rootId

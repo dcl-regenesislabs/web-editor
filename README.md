@@ -85,7 +85,7 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **Spawner** | A built-in prefab that makes copies of another prefab appear while the game runs — the enemies, the crates, the pickups. The quickest way in is the right-click menu: right-click anything in the scene and pick **Add a spawner**, and a spawner drops onto it already wired — to a Trigger Area it fires when a player walks in, to anything else when a player clicks it. Then pick what appears from its dropdown. The rest of its settings are the whole design: on a timer, or when another script asks for it by name; how many copies may exist at once and how long each one sticks around — several copies spread out on their own so they don't stack. Copies appear the instant the trigger fires, only on this player's client — no wiring, no code. |
 | **Camera Rig** | A built-in prefab for games played on a board, an arena or a kitchen you want to see whole. Drop it in the middle of the play area and stretch it with the scale handles until its box covers the floor: while a player stands inside, their view glides to a fixed camera — **isometric** (angled, the default), **top-down**, or **follow** (the same angle, tracking the player) — far enough back that the whole box fits their screen, phones included. Turn it to choose which side is the top of the screen. Walking out gives the normal camera back; set **Active when** to **always** to keep it for the whole scene. |
 | **Multiplayer Server prefabs** | In the Prefabs tab, configurable systems for rounds, health, results and timed courses. **Game Flow** runs it from start to end — a lobby that waits for players, a countdown, rounds, and the winners between them; set the round length, or hand the ending to your own script and let the length be a ceiling. Choose **2D UI** to show its themed lobby countdown and round timer. **Health & Respawn** gives players hit points the server owns and sends them back to a point you pick, with a "die below height" plane for anything you can fall off; its **Health Bar** setting shows hit points on the Run Progress HUD; turn it off for a game without damage. **Leaderboard** shows scores on a 3D panel or themed screen overlay. Choose **Run best times** and match the Course Id to Run Progress for automatic, persisted rankings; choose **State key** for scores from custom server code. **Announcer** shows a themed message when a player enters or leaves a Trigger Area selected in its inspector, or receives shared announcements from server code. Each one carries a guide the assistant reads before writing anything that touches it. To go past what they do on their own, [`docs/BUILD-A-MULTIPLAYER-GAME.md`](./docs/BUILD-A-MULTIPLAYER-GAME.md) builds one whole game — Tower of Madness — from these items plus nine files of your own. |
-| **Run Progress** | A built-in course manager: pick start and finish Trigger Areas, then add and reorder checkpoints, safe spawn markers and collectible visuals in the inspector. Each player gets their own timer, progress, HUD, results and restart button; its **HUD** setting picks the full panel, one big centred timer, or none for a custom HUD. Pickups and HUD progress react locally, then reconcile server validation. Pair it with Health & Respawn to return fallen players to their latest checkpoint. Platforms and decorations remain ordinary editable entities. |
+| **Run Progress** | A built-in course manager: pick start and finish Trigger Areas, then add and reorder checkpoints, safe spawn markers and collectible visuals in the inspector. Each player gets their own timer, progress, HUD, results and restart button; its **HUD** setting picks the full panel, one big centred timer, or none for a custom HUD. The shared HUD names its text and press targets for mobile layout checks and sizes its results panel for the device’s replay button. Pickups and HUD progress react locally, then reconcile server validation. Pair it with Health & Respawn to return fallen players to their latest checkpoint. Platforms and decorations remain ordinary editable entities. |
 | **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind ("Tomato"), make it an endless crate, let it be thrown. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). One floating label shows what E and F do on the nearest thing, in words you set for the scene's language. |
 | **Resource Node** | A rock, tree or fishing spot players gather from. Press E (or the phone's main button) with empty hands, stay beside it while the bar fills, and what it gives ("Wood") lands in your hand as a carried item, ready for a Work Station. It runs out after a few uses and shows a countdown ("Back in 0:24") until it comes back, or disappears if you prefer. The Multiplayer Server decides, so two players never get the same one. |
 | **UI Theme** | Place one from the library and choose an accent color and Dark or Light. Changes preview while paused without advancing gameplay; enable the scene UI toolbar toggle if the HUD is hidden. Run Progress, Announcer, and the 2D displays of Game Flow, Server Clock and Leaderboard share the same palette, including progress, buttons and results. These HUDs respect the Explorer sidebar and other reserved screen margins. Constructor parameters typed as `ColorHex`, `EntityName(s)` or `ZoneName(s)` get color or ordered entity pickers; custom UI can reuse the scene theme and components in `src/scripts/runtime/`. |
@@ -243,10 +243,13 @@ In the **web editor**, the assistant connects through the editor service. You
 don't install a coding tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
-For a new game it proposes a short plan and asks what to change before building, then builds in
-stages you can react to. It checks its work with builds and scene checks; playing it through is
-yours. When you ask, it plays to reproduce a problem, walking on the ground and clicking the HUD;
-jumps are left for you to try. Parcel changes load the new preview during the same turn, so it can keep building.
+For a new game its guidance calls for a short inferred design brief and a representative playable
+loop before expanding the content and art. It asks when a consequential choice cannot be inferred.
+Its playtest tools can walk, click and hold movement, jump and action keys,
+then inspect the resulting game state. Generated games still need a human playthrough to judge their
+feel and presentation. Parcel changes load the new preview during the same turn, so it can keep building.
+Its visual-review guidance covers the assembled gameplay view, close-up detail and object contact,
+using effects supported by the target runtime; a model's studio preview is only one part of that review.
 Ask it for a thumbnail and it paints the scene's 16:9 key art in the style you name and sets it as the scene's map image.
 If another edit changes a file while it is working, it must read the new version
 before saving. Service setup: [Web assistant](./docs/WEB-ASSISTANT.md).
@@ -255,18 +258,66 @@ linked to this browser. **New chat** clears the browser's key and, while connect
 deletes the service's copy.
 Game-building turns can run for up to an hour, with up to 15 minutes per build or scene edit.
 Usage and context meters are hidden; hosting limits are documented in the service guide.
-The assistant can import library prefabs, inspect model bounds and animation names, and use viewport images
-and runtime diagnostics to refine the result. For new games it blocks out with primitives first, then turns
+The assistant can import library prefabs and search 45 Creator Hub avatar animation clips. Animation imports
+download only a selected catalog entry, verify its content hash and preserve existing project files. They
+return a local `_emote.glb` path; the assistant still needs to wire playback and inspect motion in the game.
+It can inspect model bounds and animation names, and use viewport images
+and runtime diagnostics to refine the result. It can attach prefabs to existing scene objects so visuals
+and trigger areas follow their movement. Redone creations remain authored and survive later saves,
+including when the earlier undo was already saved. For new games it blocks out with primitives first, then turns
 them into catalog models in place; model searches run alongside scene edits.
 After UI changes, the web assistant is instructed to inspect a screenshot of an open mobile preview after
-building, fix visible layout problems and recheck. When the preview is closed, it asks you to open
-**Preview → As a phone** for a mobile check. It reports unavailable checks instead of claiming they passed.
+building, fix visible layout problems and recheck. It can open **Preview → As a phone** for requested
+mobile inspection or game-runtime validation. It reports unavailable checks instead of claiming they passed.
 When nothing in the catalog fits, or you ask for something specific, it builds the model in code (three.js,
 run in a sandbox with no network) and saves the script next to it in `models/src/`, so "make the roof taller"
-edits and rebuilds it. Built models can move (a looping clip plays on its own) and share a library of 21
-photo-scanned materials (stone, brick, wood, metal, grass, snow and more, with relief; CC0 from ambientCG)
-stored once in `models/materials/` as `T_<Name>_D.jpg` / `T_<Name>_N.jpg`; each costs the scene two textures, so a build that would go over the
-parcels' texture limit is refused. For sound it has a library of 25 CC0 sounds from Kenney (coin, jump, win, door,
+edits and rebuilds it. On the web, when a scene needs several built models, the assistant creates a visual target
+for each and hands every one a brief: the scripts are written by separate model calls, four at a time, and each
+target receives its model as its build lands while the assistant goes on with the game's code. The assistant can patch that saved script and rebuild by path without
+resending all its code; the same sandbox and budget checks apply. Its reply identifies
+generated models and catalog imports. Built models can move (a looping clip plays on its own) and share a library of 22
+photo-scanned materials (stone, brick, wood, metal, grass, snow and white oak; CC0 from ambientCG and Poly Haven).
+Color, normal and packed roughness/metalness maps are stored once in `models/materials/`
+as `T_<Name>_D.jpg`, `T_<Name>_N.jpg` and `T_<Name>_RM.png`. Each surface uses three shared textures;
+`finish:false` omits the finish map, and `relief:false` omits the normal map.
+Scene texture recommendations produce warnings so close-up models can retain necessary detail.
+Material warnings recommend reusing model files; identical colors in separate exports still count separately.
+Budget counts do not establish runtime performance. Custom models default to believable proportions and natural detail,
+while following an explicitly requested art style. Reusable helpers build branched trees, shaped foliage,
+irregular rocks, curved tapered parts and turned profiles with less modeling code. Curved parts keep their
+directional texture mapping. Each build returns three studio views of the exported model for the assistant
+to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
+preview is unavailable, the saved model remains usable and the assistant is told to inspect it in the scene.
+Parallel builds deliver labelled previews with their next tool response or end-of-turn follow-up,
+so the assistant can inspect the exported assets before deciding what to revise.
+Each tool answer carries at most four model previews within a shared payload limit;
+other models remain listed and can be inspected with `view`. Script writes and edits
+protect `models/src/` in `.dclignore` even before the first model build.
+The assistant uses medium reasoning effort on web and desktop, with model budgets,
+preview images and visual-check instructions. Its modeling skill covers camera distance, construction,
+material scale and both realistic and stylized art. Usual model budgets (8,000 triangles, six materials,
+four custom textures) produce warnings; browser safeguards remain at 100,000 triangles, 16 materials,
+16 custom textures and a 20 MB GLB. Custom textures can be up to 1024 pixels per side.
+[Model quality analysis](docs/MODEL-QUALITY.md) distinguishes authoring choices from runtime constraints.
+Parallel model writers also receive construction and surface-finish guidance: shell
+thickness, openings, joined parts and material choices appropriate to paint, bare
+metal, ceramic or timber. These instructions require visual validation; they do
+not establish a realism guarantee.
+For a targeted art correction, `build_models` accepts the returned saved `script`
+path together with the existing `into` target. It supplies that source to the writer,
+saves with a revision check, and rebuilds the same entity. A concurrent creator edit
+stops the refinement. See the [measured refinement comparison](docs/MODEL-REFINEMENT.md)
+for the observed gain and its limits.
+Its core geometry and material guidance is included in every turn, so common models
+can use those helpers and surfaces without another guide lookup.
+Content-map checks stop after ten seconds if Bevy does not confirm a saved file.
+The file stays in the project and can be reused after reloading the preview.
+For catalog models, the assistant can request a height in metres. The editor fits
+the downloaded model and grounds it at the requested spot using its actual bounds,
+so an offset pivot or incorrect catalog dimensions do not require a second placement.
+Catalog searches include descriptions and labelled thumbnail sheets, so the assistant
+can compare shapes and styles before downloading models into the project.
+For sound it has a library of 25 CC0 sounds from Kenney (coin, jump, win, door,
 explosion, a few loops and more; credits in `packages/ui/src/sounds/CREDITS.md`), each copied into
 `assets/audio/library/` the first time a game uses it and played with an AudioSource. For UI and gamepad prompts it
 searches a catalog of about 14,000 free icons (game-icons.net, Tabler, Lucide, Pixelarticons and Kenney's input
@@ -280,6 +331,67 @@ Model files nothing uses, and older builds kept for undo, are counted in a dismi
 For self-hosting, use the [service Docker deployment](./packages/service/README.md#container-deployment).
 The web assistant includes [Decentraland SDK skills](./packages/service/skills/README.md)
 for scene scripting, interactions, UI, animation and other SDK features, loaded on demand.
+For games, the prompt asks the assistant to prove one complete playable loop before
+expanding content, including sustained action feedback, interruption, rejected actions,
+camera framing and the HUD. Manual-work guidance calls for coordinated character and tool motion;
+automatic processes animate their mechanism or material. Missing required motion remains a prototype limitation.
+Art guidance checks scene lighting in both runtimes before compensating with material changes.
+The [lighting review](packages/service/skills/game-feel/lighting-review.md) covers a verified mobile
+gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took effect.
+It keeps fixed and changing time under one explicit scene controller; builds do not inject lighting overrides.
+For new games and substantial redesigns, the web assistant records a
+`plan_game` brief with starting states and first-loop success, rejection/retry, restart and full-game completion outcomes. Custom model generation outside
+its declared functional targets waits for matching playtest assertions and a desktop gameplay view.
+The first three checks unlock expansion; final review also requires the declared full-game completion.
+After expansion or other edits, final review requires fresh evidence.
+Each named playtest reports whether it counted and, if not, the missing evidence and exact declared
+starting state and outcome. A failed named sequence with clean runtime logs retains independent
+checks for the same build; edits, rebuilds and runtime errors invalidate them.
+Long checks can span bounded `steps` calls carrying the same check name on the same running playtest.
+`inProgress` reports the retained baseline and input; the final result reports how many calls and steps
+supplied the evidence. Restarts, edits, failures, platform changes, other checks and unlabelled input
+discard partial evidence. This preserves the full objective without increasing per-call limits.
+The web runner also asks for
+missing build, desktop/mobile view and passing-layout evidence; unresolved results remain labeled prototypes. This
+checks review coverage, not visual quality or fun. Before finishing a changed game, it also replays the latest desktop
+and actual mobile gameplay captures together for an assembled-scene review, requesting visible corrections and another
+comparison. Edits invalidate those captures. At most two such review continuations run per turn; requesting a review
+does not certify its judgment or prove a polished result. The [cooking acceptance brief](packages/service/skills/game-feel/cooking-review.md)
+provides a concrete example. These are generation and review instructions; passing
+compilation or automated layout checks alone does not establish game quality.
+Dialog layout checks require visible measured content inside that dialog; unrelated
+HUD panels cannot stand in for a missing window.
+
+The playtest tool supports bounded W/A/S/D, Space, Shift, E/F and 1–4 key combinations for
+movement, jump and action checks. It reports camera-relative directions and samples movement during
+the input, so a dispatched key can be distinguished from an observed response. These observations do
+not certify a safe landing or establish mobile touch behavior. Playtest screenshots show the editor
+viewport being controlled, even when a separate mobile preview is open.
+Standalone keyboard input with `view: true` attempts three staggered captures during holds of at
+least 500 ms and one after release. Capture timestamps identify frames inside the actual key hold;
+inspect the action itself because a held key can outlast the work. Captures never extend the key hold.
+Desktop playtests temporarily restore normal viewport activity while they run, so the embedded
+preview's background frame cap does not disrupt walking. The current preview policy resumes afterward.
+For the actual mobile runtime,
+`playtest` also supports bounded touch gestures on its canvas, including joystick drag-and-hold and
+two contacts together. It can return three staggered images during a hold and one after release; inspect these for action
+feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
+touches follow the mobile input path but do not establish physical-device performance. Model
+batches are instructed to cover the next playable checkpoint, so scenery need not delay the first interaction test.
+
+For animated generated props, `build_models.models[].requiredClips` names the clips that must export; the result
+includes clip names and the saved source for gameplay wiring. Refining an existing placed model keeps
+its scale, collision settings and separate collider; empty visual targets also preserve their authored
+transforms on first placement. Game guidance separates visuals from the gameplay root and proxy colliders.
+The assistant can explicitly disable model mesh collision, and an implicit scale reset of a primitive
+with children is refused. Explicit placement overrides still apply. Workstation scripts can use
+`stationActivity(name)` from the carry runtime to drive active, paused and completed effects without
+a second progress clock. Generation quality is evaluated across genres with fresh, unassisted builds;
+see [the generation review](docs/GAME-GENERATION-QUALITY.md) and
+[reproducible PR evidence](docs/PR118-VALIDATION.md). The
+[integrated cooking trial](docs/PR118-COOKING-TRIAL.md) demonstrates desktop
+completion and visible corrections; reliable automatic completion, the full
+phone loop and convincing action contact remain unverified.
 
 **Script Studio** (the Script component's *Edit code in Studio* button) opens
 the full view: your code and the chat side by side, with the 3D scene still
@@ -295,6 +407,19 @@ one, **⌘S** saves, **⌘W** closes the tab, **⌘⇧[** / **⌘⇧]** cycle ta
 > project — and run commands on your computer — without asking first. Only use
 > it on scenes and prompts you trust, especially scenes downloaded from other
 > people. Details in [`docs/AI-ASSISTANT.md`](./docs/AI-ASSISTANT.md).
+
+The assistant's visual workflow is organized into a discoverable **art-direction** skill,
+**model-building** with a focused material reference, and the existing lighting, animation,
+game-feel and scene-UI guides. Materials remain reusable library assets rather than one
+skill per texture. [The source mapping and PR scope](docs/MODEL-SKILLS.md) explain how
+Meng To's 3D guides and Texel Atlas are adapted to the editor's actual capabilities.
+
+Parallel model builds return labelled studio images, source paths and exported clip names
+to the coordinator. Requested animation clips get a repair attempt when missing. Refining
+an existing model preserves its transform, separate colliders and model collision masks;
+scaled primitives with attachments require an explicit scale or a separate visual target.
+Material recommendations do not force otherwise accepted models through simplification.
+These changes improve authoring and review; complete-game visual quality remains unproven.
 
 ## Staying up to date
 

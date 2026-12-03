@@ -11,5 +11,6 @@
       "@ui/*": ["../ui/src/*"]
     }
   },
+  "exclude": ["validate/model-agent-turn.ts", "validate/devtools-cli-probe.ts", "validate/model-refinement.test.ts"],
   "include": ["src", "validate/*.ts", "../ui/src/vite-env.d.ts", "../ui/src/ds/styles/css.d.ts"]
 }

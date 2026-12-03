@@ -1,4 +1,4 @@
-import { object } from '@dcl-editor/contract'
+import { object, PLAYTEST_KEYS } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { syncFrozenState, writeCustomComponent } from '@scene/inspector'
 import { uiPlay } from '../actions/playback'
@@ -6,11 +6,14 @@ import { restartScene } from '../boot/boot'
 import { consoleCommand, getEngineWindow } from '../engine/console'
 import { cmd } from '../engine/cmd'
 import { hostV1 } from '../engine/hosted'
+import { withActiveViewport } from '../engine/viewport-activity'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { worldTransformOf } from '@scene/world-pos'
 import { bounded, gameView, holds, mergeRequests, parseProbe, statePath, stateChanges, type ProbeAnswer, type ProbeRequest, type StateCondition } from './game-probe'
 import { resolveEntityRef } from './request-format'
 import { captureView, viewRequest } from './view'
+import { mobileTouch } from './mobile-touch'
+import { captureKeyHold } from './input-frames'
 
 const WAIT_FOR_TEXT_MS = 15_000
 const SETTLE_MS = 300
@@ -18,6 +21,8 @@ const MAX_STEPS = 20
 const STEPS_MS = 180_000
 const WAIT_FOR_STATE_MS = 10_000
 const MAX_WAIT_FOR_MS = 60_000
+const MAX_HOLD_MS = 5000
+const MAX_WAIT_MS = 60_000
 const STATE_POLL_MS = 250
 const WALK_TO_ENTITY_MS = 10_000
 const MAX_WALK_MS = 20_000
@@ -31,8 +36,14 @@ const PROBE = 'editor::GameProbe'
 // for in full every time.
 const PROBE_WAIT_MS = 8000
 const SILENT_PROBE_WAIT_MS = 150
-const KEYS: Record<string, { key: string; code: string; keyCode: number }> = {
-  E: { key: 'e', code: 'KeyE', keyCode: 69 }, F: { key: 'f', code: 'KeyF', keyCode: 70 }
+type PlaytestKey = (typeof PLAYTEST_KEYS)[number]
+const KEYS: Record<PlaytestKey, { key: string; code: string; keyCode: number }> = {
+  W: { key: 'w', code: 'KeyW', keyCode: 87 }, A: { key: 'a', code: 'KeyA', keyCode: 65 },
+  S: { key: 's', code: 'KeyS', keyCode: 83 }, D: { key: 'd', code: 'KeyD', keyCode: 68 },
+  Space: { key: ' ', code: 'Space', keyCode: 32 }, Shift: { key: 'Shift', code: 'ShiftLeft', keyCode: 16 },
+  E: { key: 'e', code: 'KeyE', keyCode: 69 }, F: { key: 'f', code: 'KeyF', keyCode: 70 },
+  '1': { key: '1', code: 'Digit1', keyCode: 49 }, '2': { key: '2', code: 'Digit2', keyCode: 50 },
+  '3': { key: '3', code: 'Digit3', keyCode: 51 }, '4': { key: '4', code: 'Digit4', keyCode: 52 }
 }
 
 // The explorer's /mobile_ui: the host makes the canvas phone-shaped (1600x720) and a scene
@@ -101,10 +112,76 @@ function playerPosition(value: string): { x: number; y: number; z: number } | nu
   return [x, y, z].every(Number.isFinite) ? { x, y, z } : null
 }
 
+function cameraView(snapshot: Record<string, Record<string, unknown>>): Record<string, unknown> | null {
+  const transform = snapshot['2']?.Transform
+  if (!object(transform) || !object(transform.rotation)) return null
+  const { x, y, z, w } = transform.rotation
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number' || typeof w !== 'number' || ![x, y, z, w].every(Number.isFinite)) return null
+  const length = Math.hypot(x, y, z, w)
+  if (length < 0.001) return null
+  const [qx, qy, qz, qw] = [x, y, z, w].map((value) => value / length)
+  const fx = 2 * (qx * qz + qw * qy)
+  const fz = 1 - 2 * (qx * qx + qy * qy)
+  const horizontal = Math.hypot(fx, fz)
+  return {
+    rotation: { x, y, z, w },
+    forward: horizontal < 0.001 ? null : { x: fx / horizontal, y: 0, z: fz / horizontal },
+    right: horizontal < 0.001 ? null : { x: fz / horizontal, y: 0, z: (0 - fx) / horizontal }
+  }
+}
+
+async function trackMotion(press: () => Promise<void>, signal: AbortSignal): Promise<Record<string, unknown>> {
+  type Position = NonNullable<ReturnType<typeof playerPosition>>
+  const samples: Position[] = []
+  let unavailable: string | undefined
+  const sample = async () => {
+    try {
+      const position = playerPosition(await consoleCommand('player_position'))
+      if (position === null) unavailable = 'Player position was unavailable for part of this input.'
+      else samples.push(position)
+    } catch (error) {
+      unavailable = message(error)
+    }
+  }
+  await sample()
+  signal.throwIfAborted()
+  const started = Date.now()
+  let running = true
+  const sampling = (async () => {
+    while (running && !signal.aborted && unavailable === undefined) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      if (running && !signal.aborted) await sample()
+    }
+  })()
+  try {
+    await press()
+    await wait(SETTLE_MS, signal)
+  } finally {
+    running = false
+    await sampling
+  }
+  await sample()
+  const from = samples[0], to = samples.at(-1)
+  return {
+    samples: samples.length, durationMs: Date.now() - started,
+    ...(from && to ? {
+      from, to, delta: { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z },
+      minY: Math.min(...samples.map((point) => point.y)), maxY: Math.max(...samples.map((point) => point.y))
+    } : {}),
+    ...(unavailable === undefined ? {} : { unavailable })
+  }
+}
+
 function duration(value: unknown, fallback: number, max = 5000, name = 'durationMs'): number {
   if (value === undefined) return fallback
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max) throw new Error(`${name} must be between 0 and ${max}.`)
   return value
+}
+
+// A hold or a wait over its limit runs for the limit and says so: one number does not refuse a whole chain.
+function capped(value: unknown, fallback: number, max: number, instead: string): { ms: number; note?: string } {
+  if (typeof value === 'number' && Number.isFinite(value) && value > max) return { ms: max, note: `durationMs ${value} is over the limit of ${max}: this ran for ${max} ms. ${instead}` }
+  return { ms: duration(value, fallback, max) }
 }
 
 async function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -171,24 +248,34 @@ async function pressing(press: () => Promise<void>, measure: boolean, signal: Ab
   return {}
 }
 
-function inputAction(keys: unknown, ms: number, waitFor: unknown, signal: AbortSignal, measure: boolean): PlayerAction {
-  if (!Array.isArray(keys) || keys.length > 2 || keys.some((key) => typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(KEYS, key))) {
-    throw new Error('input presses the interaction keys E or F. Move the player with walk.')
+function inputAction(keys: unknown, hold: { ms: number; note?: string }, waitFor: unknown, signal: AbortSignal, measure: boolean, pictures: boolean): PlayerAction {
+  if (!Array.isArray(keys) || keys.length < 1 || keys.length > 4 || !keys.every((key): key is PlaytestKey => typeof key === 'string' && Object.prototype.hasOwnProperty.call(KEYS, key))) {
+    throw new Error(`input holds one to four keys from: ${PLAYTEST_KEYS.join(', ')}.`)
   }
   if (waitFor !== undefined && (typeof waitFor !== 'string' || waitFor.trim() === '')) throw new Error('waitFor must be HUD text to wait for.')
-  const held = [...new Set(keys as string[])]
+  const held = [...new Set(keys)]
   return {
     run: async (budgetMs) => {
       if (typeof waitFor === 'string') await untilText(waitFor, signal, Math.min(WAIT_FOR_TEXT_MS, budgetMs))
       const target = canvas()
+      let motion: Record<string, unknown> | undefined
+      let images: Awaited<ReturnType<typeof captureKeyHold>> | undefined
       return pressing(async () => {
-        try {
-          for (const key of held) target.dispatchEvent(new KeyboardEvent('keydown', { ...KEYS[key], bubbles: true }))
-          await wait(ms, signal)
-        } finally {
-          for (const key of held) target.dispatchEvent(new KeyboardEvent('keyup', { ...KEYS[key], bubbles: true }))
+        const press = async () => {
+          try {
+            for (const key of held) target.dispatchEvent(new KeyboardEvent('keydown', { ...KEYS[key], bubbles: true }))
+            await wait(hold.ms, signal)
+          } finally {
+            for (const key of held) target.dispatchEvent(new KeyboardEvent('keyup', { ...KEYS[key], bubbles: true }))
+          }
         }
-      }, measure, signal)
+        const run = async (hold: () => Promise<void>) => {
+          if (held.some((key) => ['W', 'A', 'S', 'D', 'Space'].includes(key))) motion = await trackMotion(hold, signal)
+          else await hold()
+        }
+        if (pictures) images = await captureKeyHold(press, hold.ms, signal, run)
+        else await run(press)
+      }, measure, signal).then((feedback) => ({ ...feedback, ...(hold.note === undefined ? {} : { note: hold.note }), ...images, ...(motion === undefined ? {} : { motion }) }))
     }
   }
 }
@@ -199,9 +286,9 @@ function walkAction(to: unknown): PlayerAction {
     run: async () => {
       await consoleCommand('walk_player_to', [String(to.x), String(to.y), String(to.z), '5']).catch(async () => {
         const at = await consoleCommand('player_position').catch(() => 'unknown')
-        throw new Error(`The walk stopped before ${to.x} ${to.y} ${to.z}: something blocks the way or the target is higher than a step. The player is at ${at}. Walk around it in shorter legs; a route that needs a jump is for the creator to try.`)
+        throw new Error(`The walk stopped before ${to.x} ${to.y} ${to.z}: something blocks the way or the target is higher than a step. The player is at ${at}. Walk around it in shorter legs, or test a jump with input keys ["W", "Space"] relative to the gameplay camera.`)
       })
-      return {}
+      return { position: playerPosition(await consoleCommand('player_position')) }
     }
   }
 }
@@ -242,7 +329,7 @@ function walkToEntity(name: string, within: number, ms: number): PlayerAction {
         const why = walked ? 'the walk ended short of it' : 'something blocks the straight line or the walk timed out'
         throw new Error(`The walk to "${name}" stopped ${distance} m from it, at ${metres(end.x)} ${metres(end.y)} ${metres(end.z)}: ${why}. Walk around it in shorter legs to coordinates first.`)
       }
-      return { entity: name, distance }
+      return { entity: name, distance, position: end }
     }
   }
 }
@@ -270,12 +357,19 @@ function clickAction(x: unknown, y: unknown, signal: AbortSignal, measure: boole
   }
 }
 
-function playerAction(request: Record<string, unknown>, signal: AbortSignal, measure = false): PlayerAction {
+function playerAction(request: Record<string, unknown>, signal: AbortSignal, measure = false, pictures = false): PlayerAction {
   switch (request.action) {
-    case 'input': return inputAction(request.keys, duration(request.durationMs, 300), request.waitFor, signal, measure)
+    case 'input': return inputAction(request.keys, capped(request.durationMs, 300, MAX_HOLD_MS, 'A press needs no longer.'), request.waitFor, signal, measure, pictures)
     case 'wait': {
-      const ms = duration(request.durationMs, 1000)
-      return { run: async () => { await wait(ms, signal); return {} } }
+      const limit = capped(request.durationMs, 1000, MAX_WAIT_MS, 'Wait for what should happen with waitFor instead.')
+      return {
+        run: async (budgetMs) => {
+          const ms = Math.min(limit.ms, Math.max(0, budgetMs))
+          await wait(ms, signal)
+          if (ms < limit.ms) return { note: `The steps' ${STEPS_MS / 1000} s ran out: this waited ${Math.round(ms)} ms.` }
+          return limit.note === undefined ? {} : { note: limit.note }
+        }
+      }
     }
     case 'walk': {
       if (request.entity === undefined) return walkAction(request.to)
@@ -293,28 +387,26 @@ function playerAction(request: Record<string, unknown>, signal: AbortSignal, mea
 const NO_GAME = 'No game state: the scene did not answer the probe. It does not use the game module, or its runtime copy predates the probe (reopen the project to refresh it).'
 const LATE_GAME = 'No game state this time: the game answered earlier in this run but not within 8 s now, so this result says nothing about what changed. Run status to read it again.'
 
-async function observed(): Promise<{ position: unknown; hud: string[]; errors: string[]; serverErrors: string[] }> {
+async function observed(): Promise<{ position: unknown; camera: Record<string, unknown> | null; hud: string[]; errors: string[]; serverErrors: string[] }> {
   const [position, snapshot, logs] = await Promise.all([consoleCommand('player_position'), cmd.crdtSnapshot(), cmd.sceneLogs(100)])
   return {
     position: playerPosition(position),
+    camera: cameraView(snapshot),
     hud: hudTexts(snapshot).slice(0, 80),
     errors: errorLines(logs).slice(-20),
     serverErrors: hostV1()?.previewServerLogs?.(0).filter(isServerError).slice(-20).map((line) => line.msg) ?? []
   }
 }
 
-async function status(signal: AbortSignal, before: ProbeAnswer | null, since: string, path?: string): Promise<unknown> {
+async function status(signal: AbortSignal, before: ProbeAnswer | null, since: string, path?: string): Promise<Record<string, unknown>> {
   const answer = await probeGame(signal)
-  const { position, hud, errors, serverErrors } = await observed()
+  const observation = await observed()
   if (answer !== null) lastGame = answer
   return {
     playing: !state.frozen,
     platform,
-    position,
-    hud,
+    ...observation,
     ...(state.frozen ? {} : { game: answer === null ? (gameAnswered ? LATE_GAME : NO_GAME) : gameView(answer, before, since, path) }),
-    errors,
-    serverErrors
   }
 }
 
@@ -340,7 +432,8 @@ async function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise
   await wait(1200, signal)
 }
 
-async function stopPlay(): Promise<void> {
+/** Back to edit mode on desktop, whoever started Play. */
+export async function stopPlay(): Promise<void> {
   forget()
   await usePlatform('desktop')
   await restartScene()
@@ -351,6 +444,9 @@ async function stopPlay(): Promise<void> {
 interface Steps {
   /** the game's answer the next step's changes are measured from */
   last: ProbeAnswer | null
+  /** what a wait for a change compares with: `last`, or right after a press what `last` was before it, so a change
+   * the press made at once, already reported by its own step, still counts */
+  from: ProbeAnswer | null
   /** an answer a step read itself, which stands for the read after it */
   fresh: ProbeAnswer | null
   deadline: number
@@ -392,8 +488,8 @@ function shown(value: unknown): string {
 // Read the game until the condition holds: the state as this client sees it, polled, never a fixed sleep.
 async function untilState(path: string, want: StateCondition, ms: number, steps: Steps, signal: AbortSignal): Promise<Record<string, unknown>> {
   const started = Date.now()
-  let start = steps.last === null ? undefined : statePath(steps.last.state, path)
-  let baseline = steps.last !== null
+  let start = steps.from === null ? undefined : statePath(steps.from.state, path)
+  let baseline = steps.from !== null
   let value: unknown
   for (;;) {
     const answer = await probeGame(signal)
@@ -401,7 +497,7 @@ async function untilState(path: string, want: StateCondition, ms: number, steps:
       steps.record(answer)
       value = statePath(answer.state, path)
       if (!baseline && 'changes' in want) start = value
-      else if (holds(want, value, start)) return { path, value: bounded(value).value, waitedMs: Date.now() - started }
+      else if (holds(want, value, start)) return { path, ...('changes' in want && start !== undefined ? { before: bounded(start).value } : {}), value: bounded(value).value, waitedMs: Date.now() - started }
       baseline = true
     } else if (!gameAnswered) {
       throw new Error(`waitFor reads game.state, and there is none. ${NO_GAME} Wait for HUD text with hud instead.`)
@@ -502,7 +598,7 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   if (chain[0].action !== 'start') needPlay()
   let requests: ProbeRequest[] = []
   const steps: Steps = {
-    last: null, fresh: null, deadline: Date.now() + STEPS_MS,
+    last: null, from: null, fresh: null, deadline: Date.now() + STEPS_MS,
     record: (answer) => {
       steps.fresh = answer
       requests = mergeRequests(requests, answer.requests)
@@ -517,8 +613,13 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   }
   const outcomes: Array<Record<string, unknown>> = []
   let failed: { step: number; error: string } | null = null
+  let pressed = false
+  let beforePress: ProbeAnswer | null = null
   for (const [i, current] of chain.entries()) {
     const started = Date.now()
+    steps.from = pressed ? beforePress : steps.last
+    pressed = current.action === 'input' || current.action === 'click'
+    if (pressed) beforePress = steps.last
     const outcome: Record<string, unknown> = { step: i + 1, action: current.action }
     outcomes.push(outcome)
     try {
@@ -555,7 +656,7 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   let picture: Record<string, unknown> = {}
   if (request.view === true) {
     try {
-      picture = { view: await captureView(viewRequest({}), signal) }
+      picture = { view: await captureView(viewRequest({ target: 'editor' }), signal) }
     } catch (e) {
       if (signal.aborted) throw e
       picture = { viewError: message(e) }
@@ -575,22 +676,29 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
 
 export async function playtest(request: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
   signal.throwIfAborted()
+  if (request.action === 'touch') return mobileTouch(request, signal)
+  return withActiveViewport(() => desktopPlaytest(request, signal))
+}
+
+async function desktopPlaytest(request: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
   const action = request.action
+  if (request.view !== undefined && typeof request.view !== 'boolean') throw new Error('view is true or false.')
   if (action === 'steps') return runSteps(request, signal)
   const path = readOf(request)
   let before = action === 'status' ? lastGame : null
   let since = 'the previous playtest result'
+  let detail: Record<string, unknown> = {}
   if (action === 'start') {
     await startPlay(platformOf(request.platform), signal)
   } else if (action === 'stop') {
     await stopPlay()
   } else if (action !== 'status') {
     if (state.frozen) throw new Error('Start playtesting before sending player input.')
-    const act = playerAction(request, signal)
+    const act = playerAction(request, signal, false, action === 'input' && request.view === true)
     if (!gameSilent) before = await probeGame(signal)
     since = `before this ${String(action)}`
-    await act.run(Infinity)
-    await wait(SETTLE_MS, signal)
+    detail = await act.run(Infinity)
+    if (detail.motion === undefined) await wait(SETTLE_MS, signal)
   }
-  return status(signal, before, since, path)
+  return { ...detail, ...await status(signal, before, since, path) }
 }

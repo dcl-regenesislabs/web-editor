@@ -1,0 +1,96 @@
+import { execFile } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { describe, expect, it } from 'vitest'
+import { countRecording, countsTable } from './bench-counts.ts'
+import { sanitizeTranscript, sanitizeTurns } from './bench-sanitize.ts'
+import type { TurnRecord } from './session-log.ts'
+
+const WALLET = `0x${'ab12'.repeat(10)}`
+const at = (seconds: number): string => new Date(Date.UTC(2026, 0, 1) + seconds * 1000).toISOString()
+
+function turn(startS: number, endS: number, tools: string[], over: Partial<TurnRecord> = {}): TurnRecord {
+  return {
+    turnId: 'private-turn', projectId: 'my-scene', conversation: 'c', startedAt: at(startS), endedAt: at(endS), ms: (endS - startS) * 1000,
+    outcome: 'completed', prompt: 'a creator wrote this', steps: tools.map((tool, n) => ({ n, tool, thinkMs: 0, toolMs: 0, ok: true, chars: 0 })),
+    toolCalls: tools.length, failedToolCalls: 0, builds: 0, failedBuilds: 0,
+    usage: { cost: 0, tokens: { input: 0, output: 1000, cacheRead: 0, cacheWrite: 0 }, calls: 1, unreported: 0 },
+    ...over
+  }
+}
+
+const say = (seconds: number, output: number, content: unknown[]) =>
+  ({ type: 'message', timestamp: at(seconds), message: { role: 'assistant', usage: { output }, content } })
+const call = (id: string, name: string, args: unknown = {}) => ({ type: 'toolCall', id, name, arguments: args })
+const answer = (seconds: number, id: string, result: unknown, extra: { isError?: boolean; images?: number } = {}) => ({
+  type: 'message', timestamp: at(seconds),
+  message: { role: 'toolResult', toolCallId: id, isError: extra.isError === true, content: [
+    ...Array.from({ length: extra.images ?? 0 }, () => ({ type: 'image', mimeType: 'image/jpeg', data: 'c2NyZWVuc2hvdA==' })),
+    { type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }
+  ] }
+})
+
+// a plan question that only reads the scene, the build, then a follow-up that scores: three turns in one transcript
+const turns = [
+  turn(0, 10, ['scene_request']),
+  turn(20, 120, ['scene_request', 'playtest', 'mobile_check', 'compaction'], { usage: { cost: 0, tokens: { input: 0, output: 1000, cacheRead: 0, cacheWrite: 0 }, calls: 3, unreported: 0 } }),
+  turn(200, 260, ['playtest'], { firstTextMs: 4000 })
+]
+const transcript = [
+  { type: 'session', timestamp: at(0), cwd: '/Users/someone/checkout' },
+  say(3, 20, [call('o', 'scene_request', { request: { type: 'outline' } })]),
+  answer(4, 'o', { total: 0, lines: [] }),
+  say(5, 30, [{ type: 'text', text: 'Shall I build it this way?' }]),
+  say(40, 300, [call('a', 'scene_request', { request: { type: 'batch', requests: [{ type: 'findModels' }, { type: 'createEntity' }, { type: 'check' }] } })]),
+  answer(50, 'a', { results: [{ ok: true, result: {} }, { ok: true, result: { id: '512' } }, { ok: true, result: { findings: [{ level: 'warning', title: 'x' }, { level: 'blocker' }] } }] }),
+  say(60, 200, [{ type: 'text', text: 'Stations are in.' }, call('b', 'playtest', { action: 'steps', steps: [{ action: 'wait', durationMs: 9000 }] }), call('c', 'playtest', { action: 'steps', steps: [{ action: 'start' }] })]),
+  answer(61, 'b', 'Validation failed for tool "playtest"', { isError: true }),
+  answer(70, 'c', { ok: false, error: `carry is {"who":"${WALLET}"}`, game: { state: { kitchen: { served: 0 }, players: { [WALLET]: 3 } } } }, { images: 1 }),
+  { type: 'compaction', timestamp: at(80), summary: 'the creator asked for a kitchen', usage: { output: 100 } },
+  say(90, 150, [call('d', 'mobile_check'), call('e', 'mobile_check')]),
+  answer(95, 'd', { passed: false, issues: [{ rule: 'C2', detail: 'x' }, { rule: 'U1' }, { rule: 'C2' }] }, { images: 2 }),
+  answer(99, 'e', { passed: true, issues: [] }, { images: 2 }),
+  say(210, 80, [{ type: 'text', text: 'Added the dance.' }, call('f', 'playtest', { action: 'steps', steps: [{ action: 'start' }] })]),
+  answer(230, 'f', { ok: true, game: { state: { Alice: { served: 2 } } } }, { images: 1 })
+]
+
+describe('the benchmark counts', () => {
+  it('counts each turn from the transcript entries written during it', () => {
+    const [plan, build, followUp] = countRecording(turns, transcript)
+    expect(plan).toMatchObject({ building: false, firstSceneChangeS: null, firstTextS: 5, firstTextRecorded: false, left: null })
+    expect(build).toMatchObject({
+      building: true, seconds: 100, firstSceneChangeS: 30, firstTextS: 40, firstScoredS: null,
+      playScripts: { run: 2, failed: 2, refused: 1 },
+      phoneChecks: { run: 2, failed: 1, firstPassed: false, firstFailureRules: ['C2', 'U1'] },
+      output: { total: 1000, coordinator: 650, compaction: 100, writers: 250 },
+      pictures: { view: 0, playtest: 1, phone: 4 }, compactions: 1, left: { blockers: 1, warnings: 1 }
+    })
+    expect(followUp).toMatchObject({ building: false, firstTextS: 4, firstTextRecorded: true, firstScoredS: 30, playScripts: { run: 1, failed: 0, refused: 0 } })
+    expect(countsTable([{ name: 'a', turns: [plan, build, followUp] }])).toContain('First scored: never in 1')
+  })
+
+  it('finds the loop by the counter a prompt names', () => {
+    const relay = [turn(0, 60, ['playtest'])]
+    const played = [say(1, 10, [call('p', 'playtest', { action: 'status' })]), answer(9, 'p', { game: { state: { relay: { shrinesLit: 1 } } } })]
+    expect(countRecording(relay, played)[0].firstScoredS).toBeNull()
+    expect(countRecording(relay, played, { scored: ['shrinesLit'] })[0].firstScoredS).toBe(9)
+  })
+
+  it('keeps the counts and nothing a creator typed, owned or saw when a recording is sanitised', () => {
+    const cleanTurns = sanitizeTurns(turns)
+    const clean = sanitizeTranscript(transcript)
+    expect(countRecording(cleanTurns, clean)).toEqual(countRecording(turns, transcript))
+    const text = JSON.stringify([cleanTurns, clean])
+    for (const secret of [WALLET, 'someone', 'creator', 'Alice', 'kitchen', 'my-scene', 'private-turn', 'c2NyZWVuc2hvdA', 'Stations', 'Validation']) expect(text).not.toContain(secret)
+  })
+
+  it('prints the committed kitchen run as the script does', async () => {
+    const script = fileURLToPath(new URL('../../scripts/bench-counts.ts', import.meta.url))
+    const fixture = fileURLToPath(new URL('../../../../docs/bench/fixtures', import.meta.url))
+    const { stdout } = await promisify(execFile)(process.execPath, [script, fixture])
+    const row = stdout.split('\n').find((line) => line.startsWith('| co-op-kitchen |'))?.split('|').map((cell) => cell.trim())
+    expect(row?.slice(2)).toEqual(['1 (build)', 'completed', '571', '85', '≤90', '424', '4 of 5 (1)', '2 of 3', 'L5 U1 C2',
+      '98514', '49887', '48627', '0', '2/4/8', '0', '2', ''])
+    expect(stdout).toContain('Phone checks failed: 2 of 3; the first check passed in 0 of 1')
+  })
+})

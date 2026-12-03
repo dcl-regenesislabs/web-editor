@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const scene = vi.hoisted(() => ({
   state: {
     snapshot: {} as Record<string, Record<string, unknown>>,
+    createdEntities: new Set<string>(),
     activeEntity: null as string | null,
     assetBusy: false,
     saveStatus: '',
@@ -131,6 +132,7 @@ import { uiPlacePrefab } from './prefabs'
 beforeEach(async () => {
   while (canUndo()) await undo()
   scene.state.snapshot = {}
+  scene.state.createdEntities = new Set()
   scene.created = []
   scene.observer = (entityId, name, after, before) => {
     if (!isHistorySuppressed()) pushHistory([{ entityId, name, before, after }])

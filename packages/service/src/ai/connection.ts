@@ -1,3 +1,4 @@
+import { createToolQueue } from '../../../contract/src/assistant-queue.ts'
 import type { ILoggerComponent } from '@well-known-components/interfaces'
 import { ASSISTANT_ID, ASSISTANT_MAX_IMAGE_BYTES, isCatalogSearch, object } from '../../../contract/src/assistant.ts'
 import type { AssistantServerMessage, BrowserToolName } from '../../../contract/src/assistant.ts'
@@ -57,6 +58,8 @@ interface ActiveTurn {
   resumable: boolean
   steps: number
   lastStepAt: number
+  startedAt: number
+  firstTextMs?: number
   cause?: StopCause
   /** The creator reset or forgot the conversation while this turn ran: neither the agent nor its memory is kept. */
   discarded: boolean
@@ -120,7 +123,7 @@ export function createConnection(options: {
   let running: Promise<void> | undefined
   let stopping: Promise<void> | undefined
   let saving: Promise<void> = Promise.resolve()
-  let browserCalls: Promise<void> = Promise.resolve()
+  const browserCalls = createToolQueue()
   // the kept agent's last turn was stopped by the creator
   let stoppedBefore = false
   const pending = new Map<string, Pending>()
@@ -142,9 +145,8 @@ export function createConnection(options: {
   function call(tool: BrowserToolName, { label: said, ...args }: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
     const turn = active
     const label = typeof said === 'string' && said.trim() !== '' ? said.trim().slice(0, MAX_LABEL_CHARS) : undefined
-    const parallel = isCatalogSearch(tool, args)
     // The browser serializes edits; queued calls must not spend their timeout waiting for earlier ones.
-    const result = (parallel ? Promise.resolve() : browserCalls).then(() => {
+    return browserCalls.run(isCatalogSearch(tool, args), () => {
       if (turn === null || active !== turn || turn.controller.signal.aborted || signal?.aborted) throw new Error('Turn cancelled')
       const live = turn
       const controller = turn.controller
@@ -188,8 +190,6 @@ export function createConnection(options: {
         send({ kind: 'call', turnId: turn.id, callId, tool, args, ...(label === undefined ? {} : { label }) })
       })
     })
-    if (!parallel) browserCalls = result.then(() => {}, () => {})
-    return result
   }
 
   // the summary runs between steps: its time is neither the model's thinking nor the next tool's
@@ -222,7 +222,7 @@ export function createConnection(options: {
   async function prompt(turnId: string, projectId: string, params: AiSendParams, ref: MemoryRef | null): Promise<void> {
     const startedAt = Date.now()
     const turn: ActiveTurn = {
-      id: turnId, controller: new AbortController(), chars: 0, resumable: false, discarded: false, steps: 0, lastStepAt: startedAt,
+      id: turnId, controller: new AbortController(), chars: 0, resumable: false, discarded: false, steps: 0, lastStepAt: startedAt, startedAt,
       tools: { toolCalls: 0, failedToolCalls: 0, builds: 0, failedBuilds: 0 }, stepLog: []
     }
     active = turn
@@ -256,7 +256,10 @@ export function createConnection(options: {
         await saving
         const restore = ref === null ? null : await options.memory?.load(ref) ?? null
         const created = await options.factory.create(params, call, ({ text }) => {
-          if (active !== null && !active.controller.signal.aborted) send({ kind: 'event', event: { kind: 'text', turnId: active.id, text } })
+          if (active === null || active.controller.signal.aborted) return
+          // the agent outlives the turn that created it: the turn timed is the running one
+          active.firstTextMs ??= Date.now() - active.startedAt
+          send({ kind: 'event', event: { kind: 'text', turnId: active.id, text } })
         }, restore ?? undefined, options.images, compacted)
         if (closed || turn.controller.signal.aborted) {
           created.dispose()
@@ -309,7 +312,7 @@ export function createConnection(options: {
         const record = {
           turnId, projectId, conversation, startedAt: new Date(startedAt).toISOString(), endedAt: new Date().toISOString(),
           ms: Date.now() - startedAt, outcome, model: turnAgent?.model ?? params.model, prompt: params.text,
-          steps: turn.stepLog, ...turn.tools, usage: spent
+          ...turn.firstTextMs === undefined ? {} : { firstTextMs: turn.firstTextMs }, steps: turn.stepLog, ...turn.tools, usage: spent
         }
         void sessions.record(record, snapshot).catch(() => { options.logger.error('Assistant session log write failed') })
       }

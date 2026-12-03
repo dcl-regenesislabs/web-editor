@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["model-agent-turn.ts", "devtools-cli-probe.ts", "model-refinement.test.ts"],
+  "exclude": []
+}
