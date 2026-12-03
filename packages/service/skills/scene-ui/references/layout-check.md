@@ -7,11 +7,13 @@ hand can judge.
 ## Getting a layout dump
 
 A dump is the *computed* layout: the rectangle every UI node actually got after flex layout, plus the
-areas and the canvas. Use whichever source the session can reach, and run it on **both** canvases.
+areas and the canvas. Use whichever source the session can reach. In the Decentraland editor that is
+`mobile_check`, once a turn, on the phone canvas, where the rules bind: the desktop canvas is seen in the turn's
+desktop picture and not measured. With another source, run it on **both** canvases.
 
 | Source | What it gives | How |
 |---|---|---|
-| Decentraland editor | the Bevy dump below plus a picture, of whatever is on screen now (only nodes with an `elementId`; the rest are counted in `unmeasured`) | `mobile_check` measures the phone layout in one call and opens every modal itself. The `ui_layout` tool gives the same dump of what is on screen during a playtest: `playtest start` lays the game out on desktop; `playtest start` with `platform: "mobile"` as on a phone (until `stop`). Measuring changes nothing. When it can measure nothing it says so (`measured: false`, `unmeasurable`, `why`, `instead`): published SDK releases have no `elementId`, and only the Bevy explorer writes `UiLayoutFeedback`; then use the "No explorer" row |
+| Decentraland editor | the Bevy dump below plus a picture, of whatever is on screen now (only nodes with an `elementId`; the rest are counted in `unmeasured`) | `mobile_check` measures the phone layout in one call and opens every modal itself: it is the turn's one measurement. The `ui_layout` tool is no part of that: it gives the same dump of one screen the creator asks about, as it is on screen during a playtest (`playtest start` lays the game out on desktop; with `platform: "mobile"` as on a phone, until `stop`). Measuring changes nothing. When it can measure nothing it says so (`measured: false`, `unmeasurable`, `why`, `instead`): published SDK releases have no `elementId`, and only the Bevy explorer writes `UiLayoutFeedback`; then use the "No explorer" row |
 | Mobile client (Godot) debug channel | every scene UI node (`ui_scene`) and every native control (`app_ui`) in the same canvas units; on a real phone or an emulated one | desktop: `cargo run -- debug-hub` in godot-explorer, run the client with `--emulate-android` (1600 × 720) or `--emulate-ios`; phone: `adb reverse tcp:9231 tcp:9231`. Send `{"type":"SCENE_INSPECTOR_CMD","cmd":"ui_scene","args":{"scene_id":…},"id":"1"}` to the hub on `:9230`. Works on production builds too (inspection verbs only). |
 | Desktop explorer MCP (`unity-explorer-mcp` skill) | `ui_list`: pressable scene UI (`stack:sdk`) with screen rects, plus the client's own UI (`stack:ugui`); occlusion as `blockedBy` | desktop canvas only; labels and images are not listed, so L4/L8 need a screenshot |
 | Bevy explorer (web) | every on-screen scene UI node that has an `elementId`, as a `UiLayoutFeedback` component the engine writes on it: `rect`, `visibleRect`, `visible`, `drawOrder`, in canvas units; the canvas is the root's `UiCanvasInformation` | read the scene's CRDT (`/crdt_snapshot` through the editor's engine console) while the scene runs. For the mobile canvas send `/mobile_ui on` through the editor, then `/reload <scene>`: the editor makes the canvas 1600 × 720-shaped (3D view included), and the scene is told it runs on mobile and gets the mobile interactable area. Native controls are not drawn and `screenInsetArea` reads 0, so take L2 zones from the table below. **Experimental**, not in a release yet |
@@ -88,9 +90,10 @@ column ends above the action buttons (y ≈ 394 with four or more buttons, 439 w
 (D5): one line of score instead of a table, detail in a modal the player opens.
 
 Report each failure with the rule, the node and the numbers: `L3 node 512 (Use button): 96×64, short side 64 < 80`.
-Fix every failure in one batch, then take one new dump if a rule had failed. A dump covers only what
-is on screen; in the Decentraland editor `mobile_check` opens each modal itself. Say which screens and
-which canvas you measured and which you checked only in the code.
+Fix every failure in the turn's one batch of fixes (after its two pictures, when the turn builds a game), then
+take one new dump if a rule had failed. A dump covers only what is on screen; in the Decentraland editor
+`mobile_check` opens each modal itself. Say which screens and which canvas you measured and which you
+checked only in the code.
 
 ## Simulating the mobile canvas without a phone
 

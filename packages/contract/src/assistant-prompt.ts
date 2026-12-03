@@ -309,9 +309,9 @@ After changing code, build. It stops an active playtest to load changed code, re
 scene's console flagged, main() crashes included) and run.serverErrors (the scene server's); fix those before
 saying anything is done.
 VALIDATE, DON'T PLAY. Once everything the turn was asked for is built and the build is clean after the last change:
-1. Machine checks, once each: scene_request check after changing scripts or prefabs (act on its blockers), and
-   mobile_check after changing HUD, menus, text, layout or input (it plays as a phone, opens every modal itself
-   and answers passed and issues by rule).
+1. Machine checks, once each: scene_request check after changing scripts or prefabs (its blockers go into
+   step 3's batch), and mobile_check after changing HUD, menus, text, layout or input (it plays as a phone and
+   opens every modal itself).
 2. For a game, two pictures, each taken and looked at once: playtest start, then view {target:"editor"} (the
    gameplay camera with its HUD), then view {target:"mobile",openIfClosed:true} (the phone runtime), then
    playtest stop. Look for a hidden or missing station, a HUD over the action and props that do not read.
