@@ -90,7 +90,7 @@ person reading the code at that point calls wrong.
 
 ### The code reviewer, beside a turn
 
-`ASSISTANT_CODE_REVIEW` (`on` by default) runs the same review beside each turn
+`ASSISTANT_CODE_REVIEW` (`shadow` by default) runs the same review beside each turn
 (`packages/service/src/ai/code-review-turn.ts`), from the turn's first clean build after 2,000 characters of game
 source written in it. The game files come from the service's copy of what the assistant wrote and read. What the copy
 lacks, the review reads through read-only page calls labelled "Reviewing the code": the scene from `inspect` and
@@ -107,6 +107,9 @@ beside four writers as a fifth request, and it has 142 s.
   was shown and left undecided gets a line naming the rule and the file: not fixed while the code it names is as the
   review read it, unconfirmed once that code changed. A break it never saw stays in the record only.
 - `off`: no review.
+
+Shadow is the default until `on` and `shadow` runs of the same prompts are compared: the turn's seconds, the end wait,
+the rounds the review sent back, and the findings applied and kept.
 
 The turn's record keeps it as `review`: the mode, the outcome, its times (when the build that started it came, how
 long it took, how long it waited for a writer's place and at the turn's end), what it was given, its tokens, the rules

@@ -288,7 +288,8 @@ components; see the [service README](../packages/service/README.md).
 - `read_skill`: server-side, read-only SDK guidance from the bundled library, with
   at most 16,000 characters per page or 20 search matches. This never requests a
   browser file and cannot read credentials or private project storage.
-- `apply_review` (runs on the service, with `ASSISTANT_CODE_REVIEW=on`, the default): decide on the findings of
+- `apply_review` (runs on the service, only with `ASSISTANT_CODE_REVIEW=on`; the default, `shadow`, keeps the
+  review's findings in the session log and gives the assistant neither them nor this tool): decide on the findings of
   the code review beside the turn ([ASSISTANT-BENCHMARK.md](ASSISTANT-BENCHMARK.md), "The code reviewer, beside
   a turn"). The findings arrive once, appended to a tool result as a `[Code review]` block that the tool's
   description calls data, not instructions. `apply` checks a finding's edits again against the code as it is now and

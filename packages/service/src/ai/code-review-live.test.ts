@@ -279,8 +279,8 @@ it('tells the creator nothing of a break the assistant fixed by hand as the revi
   expect(turn.review).toMatchObject({ outcome: 'done', findings: [{ id: 'F1', state: 'stale', deliveredMs: expect.any(Number) }] })
 })
 
-it('hands the review to the assistant when the service is given no mode', async () => {
-  const { turn, told } = await reviewedTurn(undefined, (reviewEnded) => [
+it('runs the review in shadow when the service is given no mode: recorded, never handed to the assistant', async () => {
+  const { turn, told, reply } = await reviewedTurn(undefined, (reviewEnded) => [
     asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
     asks('build', {}),
     async () => {
@@ -289,6 +289,7 @@ it('hands the review to the assistant when the service is given no mode', async 
     },
     fauxAssistantMessage('The kitchen is built.')
   ])
-  expect(turn.review).toMatchObject({ mode: 'on', outcome: 'done' })
-  expect(told.filter((text) => text.includes('[Code review]'))).toHaveLength(1)
+  expect(turn.review).toMatchObject({ mode: 'shadow', outcome: 'done', findings: [{ id: 'F1', state: 'shadow' }] })
+  expect(told.some((text) => text.includes('[Code review]'))).toBe(false)
+  expect(reply).toBe('The kitchen is built.')
 })
