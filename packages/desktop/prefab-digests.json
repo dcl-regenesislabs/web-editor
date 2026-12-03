@@ -71,6 +71,10 @@
     "version": "1.1.0",
     "digest": "f3489b7cbbdd9507bc38a973735a9a6b38816f4ebcc7abf1c06e8814d814592e"
   },
+  "resource-node": {
+    "version": "1.1.0",
+    "digest": "90ca77e8d15a837536ccfd4f90cd52559a3785474de16285604cb8ed8beac120"
+  },
   "run-progress": {
     "version": "1.4.1",
     "digest": "9b395ac6df5c94b309cfe3d955758665308a67e646dc5af33722f45ec86bdbcc"

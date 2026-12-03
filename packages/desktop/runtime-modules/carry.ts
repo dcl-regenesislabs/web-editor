@@ -25,7 +25,8 @@
 //                               start(), outside the isServer() branch): the server decides, the client shows the prompt.
 //   setCombine(station, a, b, output) — putting `b` on a station holding `a` (or the reverse) makes `output`. Both sides.
 // Server only (inside if (isServer()); each returns false/null when it cannot):
-//   giveItem(player, kind)    → boolean — a new item in an empty hand
+//   giveItem(player, kind)    → boolean — a new item in an empty hand. In a scene with no Pickup Item or Work
+//                               Station, call ensureCarry() on both sides first, or no client draws what it gives.
 //   takeItem(player)          → kind | null — removes what the player holds (a delivery, a key used on a door)
 //   putOnStation(station, kind | null) → boolean — replaces what sits there; null clears it
 //   takeFromStation(station)  → kind | null — removes what sits there
@@ -274,6 +275,13 @@ export function setCombine(station: string, a: string, b: string, output: string
   h.extras.set(id, extras)
   const rule = h.rules.stations[id]
   if (rule !== undefined) rule.combines[comboKey(a, b)] = output.trim()
+}
+
+/** Starts carrying on this side even when the scene places no Pickup Item or Work Station: a module that hands items
+ *  out with giveItem (a Resource Node) calls it, or the server would give an item the player's client never draws,
+ *  never offers to drop, and still counts as held. */
+export function ensureCarry(): void {
+  start(hub())
 }
 
 function start(h: CarryHub): void {
