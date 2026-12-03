@@ -179,7 +179,8 @@ function WindowView(props: { window: Registered }) {
 // ---------------------------------------------------------------- registration
 
 /** Called by the Window prefab from start(), on the client. */
-export function registerScreenWindow(spec: ScreenWindowSpec): void {
+export function registerScreenWindow(given: ScreenWindowSpec): void {
+  let spec = given
   const h = hub()
   const name = nameOf(spec.entity)
   const id = zoneKey(name)
@@ -190,6 +191,12 @@ export function registerScreenWindow(spec: ScreenWindowSpec): void {
   if (h.windows.has(id)) {
     reportProblem('Window', `Two Windows are named "${name}". Give each its own Name.`)
     return
+  }
+  // A window the player could never leave: no close button and no button that closes or moves on. It keeps the X.
+  const buttons = spec.buttons.filter((button) => button.label.trim() !== '').slice(0, MAX_BUTTONS)
+  if (!spec.showClose && !buttons.some((button) => button.does !== 'stay open')) {
+    reportProblem('Window', `The Window "${name}" has no close button and no button that closes it, so it shows its X anyway.`)
+    spec = { ...spec, showClose: true }
   }
   const window: Registered = { spec, id, name }
   h.windows.set(id, window)

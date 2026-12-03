@@ -35,10 +35,12 @@ import ReactEcs, { Dropdown, Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { dclColor, dclPalette, type DclColor } from './pure/dclUi'
-import { DCL_MODAL_SIZES, dclModalLayout, wrappedLines, type DclModalSizes } from './pure/dclModalLayout'
+import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, dclModalLayout, textWidth, wrappedLines, type DclModalSize, type DclModalSizes } from './pure/dclModalLayout'
 import { hasSceneUiTheme, sceneUiTheme } from './uiTheme'
 import { actionIcon } from './actionIcons'
 import { addHudItem } from './hudLayout'
+
+export { DCL_MODAL_WIDTHS, type DclModalSize }
 
 // ---------------------------------------------------------------- colors and sizes
 
@@ -156,7 +158,7 @@ export function dclModalSizes(phone = isMobile()): DclModalSizes {
 
 /** The width a single line of text takes, from the average glyph width of the sans-serif font. */
 export function dclTextWidth(text: string, fontSize: number): number {
-  return Math.ceil(text.length * fontSize * 0.56)
+  return textWidth(text, fontSize)
 }
 
 // ---------------------------------------------------------------- basics
@@ -221,22 +223,16 @@ export function DclCloseButton(props: { id: string; onPress(): void; size?: numb
 
 // ---------------------------------------------------------------- Modal
 
-export type DclModalSize = 'small' | 'medium' | 'large'
 export interface DclAction { label: string; variant?: 'primary' | 'secondary'; onPress(): void }
-
-// dcl-one's Modal is 560 wide on a desktop; a phone's 1600-wide canvas takes a somewhat wider one for its larger text.
-export const DCL_MODAL_WIDTHS: Record<DclModalSize, { desktop: number; phone: number }> = {
-  small: { desktop: 440, phone: 600 },
-  medium: { desktop: 560, phone: 720 },
-  large: { desktop: 760, phone: 960 }
-}
 
 export interface DclModalProps {
   id: string
   title?: string
   description?: string
-  /** An image path in the scene, shown above the text at 16:9. */
+  /** An image path in the scene, shown above the text. */
   image?: string
+  /** The image's height over its width; 9 / 16 by default. */
+  imageAspect?: number
   actions?: DclAction[]
   onClose?: () => void
   size?: DclModalSize
@@ -251,7 +247,7 @@ export interface DclModalProps {
 const MAX_ACTIONS = 3
 
 export function dclModalSize(props: DclModalProps, phone = isMobile()) {
-  return dclModalLayout({ title: props.title ?? '', description: props.description ?? '', imageAspect: (props.image ?? '') === '' ? 0 : 9 / 16,
+  return dclModalLayout({ title: props.title ?? '', description: props.description ?? '', imageAspect: (props.image ?? '') === '' ? 0 : props.imageAspect ?? 9 / 16,
     buttons: Math.min(MAX_ACTIONS, props.actions?.length ?? 0), divider: props.divider === true, closeButton: props.onClose !== undefined,
     maxLines: props.maxLines ?? (phone ? 6 : 10), content: props.contentHeight ?? 0 },
   DCL_MODAL_WIDTHS[props.size ?? 'medium'][phone ? 'phone' : 'desktop'], dclModalSizes(phone))
@@ -264,17 +260,20 @@ export function DclModal(props: DclModalProps) {
   const actions = (props.actions ?? []).slice(0, MAX_ACTIONS)
   const sections: Array<{ height: number; element: ReactEcs.JSX.Element }> = []
   if (layout.image > 0) {
-    sections.push({ height: layout.image, element: <UiEntity uiTransform={{ elementId: `${props.id}-image`, width: inner, height: layout.image, flexShrink: 0,
-      borderRadius: sizes.buttonRadius, pointerFilter: 'none' }} uiBackground={{ texture: { src: props.image ?? '' }, textureMode: 'stretch' }} /> })
+    sections.push({ height: layout.image, element: <UiEntity uiTransform={{ elementId: `${props.id}-image-box`, width: inner, height: layout.image,
+      flexShrink: 0, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ elementId: `${props.id}-image`, width: layout.imageWidth, height: layout.image, flexShrink: 0,
+        borderRadius: sizes.buttonRadius, pointerFilter: 'none' }} uiBackground={{ texture: { src: props.image ?? '' }, textureMode: 'stretch' }} />
+    </UiEntity> })
   }
   if (layout.text > 0) {
     sections.push({ height: layout.text, element: <UiEntity uiTransform={{ elementId: `${props.id}-text`, width: inner, height: layout.text, flexShrink: 0, flexDirection: 'column',
       alignItems: 'center', pointerFilter: 'none' }}>
-      {layout.title > 0 && <DclText id={`${props.id}-title`} value={props.title ?? ''} size={sizes.title} color={palette.title} width={inner - 2 * layout.titleInset}
+      {layout.title > 0 && <DclText id={`${props.id}-title`} value={layout.titleText} size={sizes.title} color={palette.title} width={inner - 2 * layout.titleInset}
         height={layout.title} align="top-center" wrap />}
       {layout.description > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-description-box`, width: inner, height: layout.description, flexShrink: 0,
-        margin: { top: layout.title > 0 ? sizes.textGap : 0 }, pointerFilter: 'none' }}>
-        <DclText id={`${props.id}-description`} value={(props.description ?? '').replace(/\\n/g, '\n')} size={sizes.body} color={palette.text} width={inner}
+        margin: { top: layout.title > 0 ? sizes.textGap : 0 }, overflow: 'hidden', pointerFilter: 'none' }}>
+        <DclText id={`${props.id}-description`} value={layout.descriptionText} size={sizes.body} color={palette.text} width={inner}
           height={layout.description} align="top-center" wrap />
       </UiEntity>}
     </UiEntity> })

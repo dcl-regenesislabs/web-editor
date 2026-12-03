@@ -21,7 +21,10 @@ export interface Vec3 {
 
 // A list is the shape a `PrefabRef[]` param wants, so an array of strings is a
 // param value like any scalar.
-export type ParamValue = string | number | boolean | string[]
+export type ParamField = string | number | boolean
+/** A row of a list of settings (a Window's button) or a group of settings: plain fields only. */
+export type ParamRow = Record<string, ParamField>
+export type ParamValue = ParamField | string[] | ParamRow[] | ParamRow
 
 export interface PlacePrefabRequest {
   type: 'placePrefab'
@@ -90,6 +93,26 @@ function stringList(value: unknown[]): string[] | null {
   return out
 }
 
+function paramRow(v: unknown): ParamRow | null {
+  if (!isRecord(v)) return null
+  const row: ParamRow = {}
+  for (const [key, field] of Object.entries(v)) {
+    if (typeof field === 'string' || typeof field === 'boolean' || (typeof field === 'number' && Number.isFinite(field))) row[key] = field
+    else return null
+  }
+  return row
+}
+
+function paramRows(value: unknown[]): ParamRow[] | null {
+  const rows: ParamRow[] = []
+  for (const item of value) {
+    const row = paramRow(item)
+    if (row === null) return null
+    rows.push(row)
+  }
+  return rows
+}
+
 function params(v: unknown, problems: string[]): Record<string, ParamValue> | undefined {
   if (v === undefined) return undefined
   if (!isRecord(v)) {
@@ -102,9 +125,12 @@ function params(v: unknown, problems: string[]): Record<string, ParamValue> | un
     else if (typeof value === 'number' && Number.isFinite(value)) out[name] = value
     else if (Array.isArray(value)) {
       const list = stringList(value)
-      if (list === null) problems.push(`ignored the param "${name}" — a list may only hold prefab names`)
-      else out[name] = list
-    } else problems.push(`ignored the param "${name}" — only text, numbers, true/false and lists are settable`)
+      const rows = list === null ? paramRows(value) : null
+      if (list !== null) out[name] = list
+      else if (rows !== null) out[name] = rows
+      else problems.push(`ignored the param "${name}" — a list holds names, or rows of text, numbers and true/false`)
+    } else if (paramRow(value) !== null) out[name] = paramRow(value) as ParamRow
+    else problems.push(`ignored the param "${name}" — only text, numbers, true/false, lists and rows of those are settable`)
   }
   return Object.keys(out).length === 0 ? undefined : out
 }

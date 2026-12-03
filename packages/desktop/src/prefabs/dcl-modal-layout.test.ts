@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DCL_MODAL_SIZES, dclModalLayout, type DclModalContent } from '../../runtime-modules/pure/dclModalLayout'
+import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, dclModalLayout, fitText, wrapText, type DclModalContent } from '../../runtime-modules/pure/dclModalLayout'
 
 const content = (over: Partial<DclModalContent> = {}): DclModalContent =>
   ({ title: 'Leave this scene?', description: 'You will return to Genesis Plaza.', imageAspect: 0, buttons: 2, divider: false, closeButton: true, maxLines: 10, ...over })
@@ -13,7 +13,7 @@ describe("dcl-one's Modal measured for React-ECS", () => {
     expect(layout.height).toBe(2 * 32 + layout.text + 48 + 56)
     // one action sits in the middle at a fixed width, on a sideways phone too
     expect(dclModalLayout(content({ buttons: 1 }), 560, desktop).buttonWidth).toBe(240)
-    expect(dclModalLayout(content({ buttons: 1 }), 720, DCL_MODAL_SIZES.phone).buttonWidth).toBe(360)
+    expect(dclModalLayout(content({ buttons: 1 }), 600, DCL_MODAL_SIZES.phone).buttonWidth).toBe(360)
   })
 
   it('grows with its text, up to the line limit', () => {
@@ -33,5 +33,54 @@ describe('room for content of its own', () => {
     const plain = dclModalLayout(content(), 560, desktop)
     const withContent = dclModalLayout(content({ content: 120 }), 560, desktop)
     expect(withContent.height).toBe(plain.height + 120 + desktop.section)
+  })
+})
+
+// What a sideways phone (1600 by 720) leaves a window: the explorer keeps its left edge (the chat strip to 436, its
+// top buttons to 466), and the scene-ui rules ask a window for body text of 24 or more and a main action 96 or more.
+const PHONE = { width: 1600, height: 720, explorerEdge: 466 }
+const { phone } = DCL_MODAL_SIZES
+const LONG = 'Reach the flag before anyone else. Mind the gaps between the platforms, they get wider. '.repeat(6)
+
+describe('a window on a phone', () => {
+  it('meets the size rules for a window, and centres clear of the explorer\'s buttons at every size', () => {
+    expect(phone.body).toBeGreaterThanOrEqual(24)
+    expect(phone.button).toBeGreaterThanOrEqual(96)
+    for (const { phone: width } of Object.values(DCL_MODAL_WIDTHS)) {
+      // with room to see they do not touch
+      expect((PHONE.width - width) / 2).toBeGreaterThanOrEqual(PHONE.explorerEdge + 20)
+    }
+  })
+
+  it.each(Object.keys(DCL_MODAL_WIDTHS) as Array<keyof typeof DCL_MODAL_WIDTHS>)('fits the screen at %s, with an image and long text', (size) => {
+    const width = DCL_MODAL_WIDTHS[size].phone
+    const layout = dclModalLayout(content({ description: LONG, imageAspect: 9 / 16, maxLines: 6 }), width, phone)
+    expect(layout.height).toBeLessThanOrEqual(phone.maxHeight)
+    expect(phone.maxHeight).toBeLessThan(PHONE.height)
+    // the image gave way, keeping its shape, rather than the actions
+    if (layout.image > 0) expect(layout.imageWidth / layout.image).toBeCloseTo(16 / 9, 1)
+    expect(layout.actions).toBe(phone.button)
+  })
+
+  it('cuts text to the lines it reserved, never drawing more than it measured', () => {
+    const layout = dclModalLayout(content({ description: LONG, maxLines: 6 }), DCL_MODAL_WIDTHS.medium.phone, phone)
+    const drawn = layout.descriptionText.split('\n')
+    expect(drawn.length).toBe(Math.round(layout.description / (phone.body * 1.5)))
+    expect(drawn.length).toBeLessThanOrEqual(6)
+    expect(drawn[drawn.length - 1].endsWith('…')).toBe(true)
+  })
+})
+
+describe('the wrap estimate', () => {
+  it('breaks at words and on a typed \\n, and splits a word longer than a line', () => {
+    expect(wrapText('one two\\nthree', 1000, 20)).toEqual(['one two', 'three'])
+    expect(wrapText('x'.repeat(40), 200, 20).every((line) => line.length <= 17)).toBe(true)
+    expect(fitText('short', 400, 20, 3)).toEqual({ text: 'short', lines: 1 })
+    expect(fitText('', 400, 20, 3)).toEqual({ text: '', lines: 0 })
+  })
+
+  it('breaks a typed \\n in a title too, as a phone and a desktop both draw it', () => {
+    const layout = dclModalLayout(content({ title: 'Round over\\nYou win' }), DCL_MODAL_WIDTHS.medium.phone, phone)
+    expect(layout.titleText).toBe('Round over\nYou win')
   })
 })

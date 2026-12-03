@@ -112,6 +112,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclZoneBus_v1` | `zoneBus.ts` |
 | `__dclHudLayout_v2` | `hudLayout.tsx` — the HUD items and touch-button declarations every renderer shares |
 | `__dclScreenWindows_v1` | `screenWindow.tsx` — the registered windows, which one is open and the button listeners |
+| `__dclKitToast_v1` | `dclKit.tsx` — the toast `showDclToast` shows at the top of the screen, and until when |
 | `__dclSpawner_v1` | `spawner.ts` — snapshots and live pools |
 | `__dclOutcomes_v1` | `outcomes.ts` — ledgers and the one wired rpc instance |
 | `__dclSpawnPoints_v1` | `spawnPoints.ts` — the spawn-point registry |

@@ -26,10 +26,19 @@ cursor handling are already right, and every window in the scene looks the same.
 
 ## API
 
-Params (set them in the placePrefab request):
+Params: set them all, buttons included, in the placePrefab request, and change
+them later with setParams the same way. A list of buttons is a JSON array of
+objects, exactly as below; nothing else is needed:
 
-- `title`, `text`: what it says. Type `\n` in `text` to start a new line. Keep
-  text short (a few lines); use the scene's language.
+```json
+{"type":"placePrefab","slug":"window","name":"Race Rules","params":{
+  "title":"Race","text":"Reach the flag first.","opens":"when a player enters a zone",
+  "zone":"Start Line","buttons":[{"label":"Not yet","does":"close"},{"label":"Ready","does":"close"}]}}
+```
+
+- `title`, `text`: what it says. Type `\n` to start a new line. Keep the text
+  short: a phone shows six lines and cuts the rest with an ellipsis; a title
+  shows two.
 - `image`: an image path in the scene, shown above the text; empty for none.
 - `size`: "small", "medium" (default) or "large".
 - `opens`: "when the scene starts" (default), "when a player enters a zone"
@@ -38,8 +47,12 @@ Params (set them in the placePrefab request):
   player walks out.
 - `showClose`: the X in the corner, and a tap outside, close it (default true).
 - `buttons`: up to three `{ label, does, window }`; the last is the main one.
-  `does` is "close", "open window" (opens the Window named in `window`, closing
-  this one) or "stay open". Every press also tells scripts.
+  `does` is "close" (default), "open window" (opens the Window named in
+  `window`, closing this one) or "stay open". A field left out keeps its
+  default. Every press also tells scripts. A window with no X and no button
+  that closes it shows its X anyway, so a player is never stuck.
+- An image keeps its shape and shrinks, or is left out, so the window fits a
+  phone screen; the text and the buttons always stay on screen.
 
 Script API: `src/scripts/runtime/screenWindow.tsx`, imported as
 `./runtime/screenWindow`. Read the module header in that file (openWindow,
@@ -55,7 +68,7 @@ Windows are client-side: call them outside `if (isServer())`.
   or index; send anything the server must decide as a game request from there.
 - DON'T draw your own dialog, popup or modal UI for a message this covers.
 - DO show a result with the Window and set its text when it is known:
-  `openWindow('Results', { text: \`You finished in ${seconds} seconds\` })`.
+  ``openWindow('Results', { text: `You finished in ${seconds} seconds` })``.
 - DON'T use it for a shop or any list of items; it shows one text and up to
   three buttons.
 - DON'T put more than about six lines of text in one window; split it.
