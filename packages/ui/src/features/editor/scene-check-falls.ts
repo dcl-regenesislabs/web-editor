@@ -29,6 +29,11 @@ const THROW_AT_6 = 1.85
 const THROW_AT_14 = 7.3
 // a shove with no knockback to read gets the strongest one measured
 const UNKNOWN_KNOCKBACK = 14
+// an edge is read only this far past the parcels, as far as a passage and the strongest throw reach: nothing further
+// out is in the scene, and a side as long as a stretched model would take seconds to sample
+const PAST_PARCELS = PASSAGE_GAP + THROW_AT_14
+// where the parcels are unknown, a side gets at most this many points, spread over all of it
+const MAX_SIDE_POINTS = 2000
 
 const RUN_PROGRESS_TARGETS = [
   { param: 'collectibleAreas', role: 'collectible', fallback: 'Orb 1, Orb 2, Orb 3, Orb 4, Orb 5' },
@@ -41,7 +46,8 @@ type Side = 'west' | 'east' | 'south' | 'north'
 const SIDES: Side[] = ['west', 'east', 'south', 'north']
 interface Point { x: number; z: number; dx: number; dz: number }
 interface Collider { id: string; box: Bounds }
-interface Edge { surface: Collider; side: Side; points: Point[] }
+interface Edge { surface: Collider; side: Side; points: Point[]; open: number }
+interface Run { points: Point[]; step: number }
 type Reach = { kind: 'box'; area: Rect } | { kind: 'disc'; x: number; z: number; radius: number }
 interface Hazard { id: string; name: string; low: number; high: number; reach: Reach; by?: string; shove: boolean; hurt: boolean; knockback: number }
 interface Target { role: 'collectible' | 'finish' | 'spawn' | 'exit'; label: string; area: Rect; low: number; high: number }
@@ -52,6 +58,7 @@ interface Scene {
   built: string[]
   rows: Map<string, ScriptRow[]>
   colliders: Collider[]
+  rects: Rect[] | null
 }
 
 function sceneOf(ctx: SceneCheckContext): Scene {
@@ -64,7 +71,7 @@ function sceneOf(ctx: SceneCheckContext): Scene {
   const colliders = built
     .filter((id) => meshKind(ctx.snapshot[id]?.MeshCollider) === 'box' && ctx.snapshot[id]?.TriggerArea === undefined)
     .map((id) => ({ id, box: space.bounds(id) }))
-  return { ctx, space, built, rows, colliders }
+  return { ctx, space, built, rows, colliders, rects: parcelRects(ctx.snapshot, ctx.parcels, space) }
 }
 
 const name = (scene: Scene, id: string): string => entityName(scene.ctx.snapshot, id) ?? id
@@ -85,19 +92,37 @@ function surfaces(scene: Scene): Collider[] {
   return scene.colliders.filter((c) => top(c) >= RAISED && c.box.max.x - c.box.min.x >= MIN_STAND && c.box.max.z - c.box.min.z >= MIN_STAND)
 }
 
-function samples(from: number, to: number): number[] {
-  // a turned box is a hair longer than its exact size
-  const n = Math.max(2, Math.ceil((to - from) / STEP - 1e-6) + 1)
-  return Array.from({ length: n }, (_, i) => from + ((to - from) * i) / (n - 1))
+const EVERYWHERE: Rect = { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: Infinity }
+const NO_POINTS: Run = { points: [], step: STEP }
+
+function extent(rects: Rect[], by: number): Rect {
+  const out: Rect = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }
+  for (const r of rects) {
+    out.x0 = Math.min(out.x0, r.x0 - by)
+    out.x1 = Math.max(out.x1, r.x1 + by)
+    out.z0 = Math.min(out.z0, r.z0 - by)
+    out.z1 = Math.max(out.z1, r.z1 + by)
+  }
+  return out
 }
 
-function edgePoints(b: Bounds): Record<Side, Point[]> {
-  return {
-    west: samples(b.min.z, b.max.z).map((z) => ({ x: b.min.x, z, dx: -1, dz: 0 })),
-    east: samples(b.min.z, b.max.z).map((z) => ({ x: b.max.x, z, dx: 1, dz: 0 })),
-    south: samples(b.min.x, b.max.x).map((x) => ({ x, z: b.min.z, dx: 0, dz: -1 })),
-    north: samples(b.min.x, b.max.x).map((x) => ({ x, z: b.max.z, dx: 0, dz: 1 }))
-  }
+// points STEP or less apart along the part of a side between lo and hi; further apart only past `most` of them
+function samples(from: number, to: number, lo: number, hi: number, most: number, point: (along: number) => Point): Run {
+  const start = Math.max(from, lo)
+  const end = Math.min(to, hi)
+  if (!(start < end)) return NO_POINTS
+  // a turned box is a hair longer than its exact size
+  const wanted = Math.max(2, Math.ceil((end - start) / STEP - 1e-6) + 1)
+  const n = Math.min(wanted, most)
+  const points = Array.from({ length: n }, (_, i) => point(start + ((end - start) * i) / (n - 1)))
+  return { points, step: n < wanted ? (end - start) / (n - 1) : STEP }
+}
+
+function edgePoints(b: Bounds, ground: Rect, most: number): Record<Side, Run> {
+  const { x0, x1, z0, z1 } = ground
+  const alongZ = (x: number, dx: number): Run => x0 <= x && x <= x1 ? samples(b.min.z, b.max.z, z0, z1, most, (z) => ({ x, z, dx, dz: 0 })) : NO_POINTS
+  const alongX = (z: number, dz: number): Run => z0 <= z && z <= z1 ? samples(b.min.x, b.max.x, x0, x1, most, (x) => ({ x, z, dx: 0, dz })) : NO_POINTS
+  return { west: alongZ(b.min.x, -1), east: alongZ(b.max.x, 1), south: alongX(b.min.z, -1), north: alongX(b.max.z, 1) }
 }
 
 // just outside the edge: a floor going on at about the same height, or a wall or rail rising above it
@@ -114,14 +139,22 @@ function blocked(scene: Scene, surface: Collider, p: Point): boolean {
 }
 
 function openEdges(scene: Scene): Edge[] {
+  const ground = scene.rects === null ? EVERYWHERE : extent(scene.rects, PAST_PARCELS)
+  const most = scene.rects === null ? MAX_SIDE_POINTS : Infinity
   const out: Edge[] = []
   for (const surface of surfaces(scene)) {
-    const sides = edgePoints(surface.box)
+    const sides = edgePoints(surface.box, ground, most)
     for (const side of SIDES) {
-      const free = sides[side].filter((p) => !blocked(scene, surface, p))
-      if (free.length >= 2) out.push({ surface, side, points: free })
+      const free = sides[side].points.filter((p) => !blocked(scene, surface, p))
+      if (free.length >= 2) out.push({ surface, side, points: free, open: sides[side].step * (free.length - 1) })
     }
   }
+  return out
+}
+
+function least(points: Point[], metres: (p: Point) => number): number {
+  let out = Infinity
+  for (const p of points) out = Math.min(out, metres(p))
   return out
 }
 
@@ -225,15 +258,15 @@ function what(h: Hazard): string {
 
 export const raisedEdgeOpen: SceneCheck = (ctx) => {
   const scene = sceneOf(ctx)
-  const rects = parcelRects(ctx.snapshot, ctx.parcels, scene.space)
+  const { rects } = scene
   const shoves = hazards(scene).filter((h) => h.shove)
   const out: SceneFinding[] = []
   for (const edge of openEdges(scene)) {
     const height = top(edge.surface)
-    const outside = rects === null ? null : Math.min(...edge.points.map((p) => toSceneEdge(rects, p)))
+    const outside = rects === null ? null : least(edge.points, (p) => toSceneEdge(rects, p))
     const throws = shoves
       .filter((h) => h.low <= height + 2 && h.high >= height && reaches(h.reach, footprint(edge.surface.box)))
-      .map((h) => ({ h, gap: Math.min(...edge.points.map((p) => distanceToReach(h.reach, p.x, p.z))), metres: throwMetres(h.knockback) }))
+      .map((h) => ({ h, gap: least(edge.points, (p) => distanceToReach(h.reach, p.x, p.z)), metres: throwMetres(h.knockback) }))
       .filter(({ gap, metres }) => gap <= metres)
     const boundary = outside !== null && outside <= NEAR_BOUNDARY
     if (!boundary && throws.length === 0) continue
@@ -252,7 +285,7 @@ export const raisedEdgeOpen: SceneCheck = (ctx) => {
       id: FALL_CHECK_IDS.openEdge,
       level: 'warning',
       title: `"${floor}" has an open ${edge.side} edge ${height.toFixed(1)} m up`,
-      detail: `"${floor}" is a floor ${height.toFixed(1)} m up, and ${(STEP * (edge.points.length - 1)).toFixed(1)} m of its ${edge.side} edge has ` +
+      detail: `"${floor}" is a floor ${height.toFixed(1)} m up, and ${edge.open.toFixed(1)} m of its ${edge.side} edge has ` +
         `no wall, rail or floor beyond it: ${reasons.join('; ')}. To keep players on it, ${fixes.join(', or ')}.`,
       entityId: edge.surface.id
     })

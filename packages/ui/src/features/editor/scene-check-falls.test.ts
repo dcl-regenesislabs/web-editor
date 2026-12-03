@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PrefabSnapshot } from '../../prefabs/format'
 import { FALL_CHECK_IDS } from './scene-check-falls'
 import { check, context, entityScripts, scriptRow, transform } from './scene-check-fixtures'
+import { runSceneChecks } from './scene-checks'
 
 const NAME = 'core-schema::Name'
 const COLLIDER = { mesh: { $case: 'box', box: {} } }
@@ -78,6 +79,16 @@ describe('a raised floor with an open edge', () => {
     const found = run(context({ snapshot, parcels: ONE_PARCEL }))
     expect(found.map((f) => f.title)).toEqual(['"Ledge" has an open south edge 4.0 m up'])
     expect(found[0].detail).toContain('2.0 m of its south edge has no wall, rail or floor beyond it: it faces the scene\'s edge 0.5 m away')
+  })
+
+  it('reads a floor stretched far past the parcels only where it meets the scene, and promptly', () => {
+    // 1,000 km square, its east edge at x 5 running through the parcel: its other edges are 500 km and more away
+    const snapshot = { ...ORIGIN, '512': floor('Sky Deck', at(5 - 5e5, 3.5, 8), at(1e6, 1, 1e6)) }
+    const start = performance.now()
+    const found = runSceneChecks(context({ snapshot, parcels: ONE_PARCEL })).filter((f) => f.id === FALL_CHECK_IDS.openEdge)
+    expect(performance.now() - start).toBeLessThan(500)
+    expect(found.map((f) => f.title)).toEqual(['"Sky Deck" has an open east edge 4.0 m up'])
+    expect(found[0].detail).toContain('it faces the scene\'s edge 0.0 m away')
   })
 })
 
