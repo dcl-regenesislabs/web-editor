@@ -55,7 +55,6 @@ import { runtimeTypes, sceneTemplates, templateFiles } from './bundled'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
 import { type Preview, browserSecret, createPreviews, previewMachineId } from './preview'
 import { createPhonePreview, mobilePreviewEntry, previewEnvironment } from './phone-preview'
-import { relayServerLogs } from './server-logs'
 import { waitForPreviewLayout } from './preview-layout'
 import { createUserPrefabs } from './user-prefabs'
 import { fileIntegrity, threeWorkerSource } from '../workers'
@@ -159,7 +158,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   let current: Preview | null = null
   // the realm the open project is previewed at
   let currentRealm: string | null = null
-  let stopServerLogs: (() => void) | null = null
 
   async function previewIdOf(id: string): Promise<string> {
     const known = (await store.list()).find((project) => project.id === id)?.previewId
@@ -253,8 +251,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
 
   function leave(): void {
     assistant.reset()
-    stopServerLogs?.()
-    stopServerLogs = null
     if (current === null) return
     current.stop()
     store.close(current.id)
@@ -458,7 +454,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       }
       const scene = parseSceneJson(preview.files.get('scene.json')) ?? {}
       ready = previewReady(scene, realmUrl)
-      stopServerLogs = relayServerLogs((line) => host.engineConsole(line), log)
       for (const listener of readyListeners) listener(ready)
     } catch (error) {
       fail(describe(error))

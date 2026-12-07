@@ -2,6 +2,7 @@
 // page hands over this object (editor host contract v0 or v1); null only before
 // it has, and in unit tests.
 import { reactive } from '@scene/reactive'
+import { legacyLogText } from '@scene/scene-logs'
 
 export interface DclEditorHostV0 {
   version: 0
@@ -105,6 +106,13 @@ export function getHost(): DclEditorHost | null {
 // A v0 host has no services and signs nothing: sync and publish are unavailable.
 export function hostV1(h: DclEditorHost | null = host): DclEditorHostV1 | null {
   return h !== null && h.version === 1 ? h : null
+}
+
+/** The host's `previewServerLogs`, its messages in the shape the editor reads (`scene-logs.ts`); undefined without one. */
+export function previewServerLogReader(h: DclEditorHost | null = host): ((after: number) => ServerLogLine[]) | undefined {
+  const v1 = hostV1(h)
+  if (v1?.previewServerLogs === undefined) return undefined
+  return (after) => (v1.previewServerLogs?.(after) ?? []).map((line) => ({ ...line, msg: legacyLogText(line.msg) }))
 }
 
 // There is no page navigation: null is no scene open. `opens`
