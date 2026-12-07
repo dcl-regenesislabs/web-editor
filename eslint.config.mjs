@@ -18,7 +18,7 @@ const SCENE_SEAM = {
 }
 const BUS_FUNNEL = {
   group: ['**/bus'],
-  message: 'Only the funnels (boot, dev-hmr, actions/*, engine/*, assets, spawn-points) may import the bus; go through actions.'
+  message: 'Only the funnels (boot, actions/*, engine/*, assets, spawn-points) may import the bus; go through actions.'
 }
 const NO_ACTIONS = {
   group: ['**/actions/*'],
@@ -88,7 +88,6 @@ export default tseslint.config(
     // the remaining bus funnels (boot dispatches; the action layer mutates)
     files: [
       'packages/ui/src/boot/boot.ts',
-      'packages/ui/src/boot/dev-hmr.ts',
       'packages/ui/src/actions/*.ts',
       'packages/ui/src/assets.ts',
       'packages/ui/src/spawn-points.ts'

@@ -314,9 +314,10 @@ Cross-Origin-Resource-Policy: cross-origin
 
 - **`dcl-editor`** (this repo) — React DOM UI + engine in a same-origin iframe; the
   RPC seam (`packages/ui/src/console.ts`, `packages/scene/src/commands.ts`), the
-  `BroadcastChannel` bus (`packages/scene/src/editor-channel.ts`, `ui/src/bus.ts`),
-  the COOP/COEP static server (`packages/desktop/src/servers.ts`, `scripts/dev.mjs`),
-  and engine-from-npm resolution (`packages/desktop/src/config.ts`).
+  `BroadcastChannel` bus (`packages/scene/src/editor-channel.ts`, `ui/src/bus.ts`).
+  The COOP/COEP static server and engine-from-npm resolution lived in the desktop
+  app, removed since; the explorer in `decentraland/dcl-one` now serves the engine
+  and hosts the editor (`docs/WEB-EDITOR.md`).
 - **`opendcl-studio`** — React + the engine on the web; serves the npm package from
   `node_modules` in dev and **proxies unpkg** in prod (`client/functions/bevy-explorer/[[path]].ts`,
   `client/vite.config.ts`) — the cleanest "serve the engine same-origin" reference.

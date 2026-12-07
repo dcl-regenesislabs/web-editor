@@ -1,5 +1,7 @@
 # Refactor plan — structure audit, 2026-08-04
 
+> **History.** The desktop app (`packages/desktop`) was removed in #161; the web editor is the only product. Its built-in prefabs, runtime modules and templates moved to `packages/kit`. Mentions of `packages/desktop` below describe the tree as it was.
+
 > **Status: all five phases done.** Every god file is retired
 > (`scripts/lint-allowlist.mjs` is down to one entry, `viewport/gizmo.ts`), the
 > lint gate is the first step of `npm run validate`, the `src/` root is folded

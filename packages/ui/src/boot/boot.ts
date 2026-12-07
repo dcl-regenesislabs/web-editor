@@ -63,7 +63,6 @@ import { entityName } from '@scene/custom-components'
 import { SCRIPT_COMPONENT } from '@scene/allowed-components'
 import type { Snapshot } from '@scene/state'
 import { setSceneBaseCorner } from '@scene/world-origin'
-import { startDevSceneReload, notifyDevSceneReady } from './dev-hmr'
 import { startThemePreview } from '../engine/theme-preview'
 import '../engine/gizmo-debug'
 import { installCameraGestures } from '../engine/camera-gestures'
@@ -196,7 +195,6 @@ export async function boot(): Promise<void> {
   setBootPhase('waiting-scene')
 
   startBusPolling()
-  startDevSceneReload() // dev-only: in-place editor-scene reload on rebuild (no-op in prod)
   onSceneMessage(handleSceneMessage)
 
   if (wired) {
@@ -492,12 +490,6 @@ function isTypingInAField(): boolean {
 function handleSceneMessage(msg: SceneToPageMessage): void {
   switch (msg.type) {
     case 'scene-ready': {
-      // dev in-place reload: the fresh editor-scene instance is up — re-push the
-      // page's state to it and don't adopt its blank state (project scene + camera
-      // are untouched, so nothing else to re-sync).
-      if (notifyDevSceneReady()) {
-        break
-      }
       // the system scene the engine loaded may be an older cached build — edits
       // would desync (stale gizmo, transform snap-back). It reports the protocol
       // it knows, so we can name what's missing instead of just "it's old".

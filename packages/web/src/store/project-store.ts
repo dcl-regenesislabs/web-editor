@@ -19,7 +19,6 @@ export interface ProjectRecord {
   name: string
   createdAt: number
   lastOpened: number
-  favourite: boolean
   // null unless the project is in the trash
   deletedAt: number | null
   // the last publish made from this device
@@ -215,7 +214,7 @@ export class ProjectStore {
       const dir = await this.dir(id, true)
       for (const [path, bytes] of files) if (storablePath(path)) await this.put(dir, path, bytes)
       const created = Date.now()
-      const record: ProjectRecord = { id, name: name.trim(), createdAt: created, lastOpened: created, favourite: false, deletedAt: null }
+      const record: ProjectRecord = { id, name: name.trim(), createdAt: created, lastOpened: created, deletedAt: null }
       projects.push(record)
       return record
     })
@@ -286,7 +285,7 @@ export class ProjectStore {
     return this.writeJson('sync', id, record)
   }
 
-  patch(id: string, change: Partial<Pick<ProjectRecord, 'lastOpened' | 'favourite' | 'published' | 'previewId' | 'copiedFrom'>>): Promise<void> {
+  patch(id: string, change: Partial<Pick<ProjectRecord, 'lastOpened' | 'published' | 'previewId' | 'copiedFrom'>>): Promise<void> {
     return this.mutate((projects) => {
       const record = projects.find((project) => project.id === id)
       if (record !== undefined) Object.assign(record, change)
@@ -302,7 +301,6 @@ export class ProjectStore {
           const record = projects.find((project) => project.id === id && project.deletedAt === null)
           if (record === undefined) return false
           record.deletedAt = Date.now()
-          record.favourite = false
           return true
         })
       )

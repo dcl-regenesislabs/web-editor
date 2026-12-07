@@ -1,6 +1,6 @@
 # Client/Server Entity Spawning in `@dcl/sdk@auth-server` Scenes — Final Research Report
 
-Sources: authoritative-server & multiplayer-sync skill docs (`agent/skills/…`), dcl-editor project docs (`docs/MULTIPLAYER-PLAN.md`, `docs/PREFABS.md`), prefab runtime code (`packages/kit/prefabs/`, `packages/kit/runtime-modules/`), the actual auth-server SDK source (`@dcl/sdk` 7.24.4-…commit-697ce9e under `towerofmadness/node_modules/@dcl/sdk`, aka `SDK/`), and the bevy-explorer engine (`/Users/boedo/Documents/Decentraland/bevy-explorer`). Where docs and engine/SDK code disagree, **code wins**; each such conflict is called out inline. Note: the dcl-editor repo root pins a non-auth build (`7.22.6`, no `registerMessages`) — never use it as a reference for this feature.
+Sources: authoritative-server & multiplayer-sync skill docs (`agent/skills/…`), dcl-editor project docs (`docs/MULTIPLAYER-PLAN.md`, `docs/PREFABS.md`), prefab runtime code (`packages/kit/prefabs/`, `packages/kit/runtime-modules/`), the actual auth-server SDK source (`@dcl/sdk` 7.24.4-…commit-697ce9e under `towerofmadness/node_modules/@dcl/sdk`, aka `SDK/`), and the bevy-explorer engine. Where docs and engine/SDK code disagree, **code wins**; each such conflict is called out inline. Note: the dcl-editor repo root pins a non-auth build (`7.22.6`, no `registerMessages`) — never use it as a reference for this feature.
 
 ---
 

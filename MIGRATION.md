@@ -1,5 +1,7 @@
 # Monorepo migration — status & steps
 
+> **History.** The desktop app (`packages/desktop`) was removed in #161; the web editor is the only product. Its built-in prefabs, runtime modules and templates moved to `packages/kit`. Mentions of `packages/desktop` below describe the tree as it was.
+
 > ✅ **CUTOVER COMPLETE (2026-06-15). This monorepo is now the SOURCE OF TRUTH.**
 > The full editor (scene + ui + desktop) was synced from the originals at their
 > latest state, wired to `@dcl-editor/contract`, and the whole tree builds and

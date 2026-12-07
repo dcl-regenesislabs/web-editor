@@ -45,7 +45,7 @@ There is ONE rule, and it is a biconditional so nobody has to guess:
 - Scene modules are imported ONLY via the `@scene/*` alias (tsconfig + vite + vitest all
   resolve it; eslint bans `../../scene/src` paths). Treat what the ui imports through
   `@scene/*` as the scene package's public API.
-- Only boot.ts and the mutation funnels (actions, assets, spawn-points, dev-hmr,
+- Only boot.ts and the mutation funnels (actions, assets, spawn-points,
   bevy-api-web) may import `bus.ts` — enforced by eslint. Panels and features go
   through actions.
 - `src/test/` — the render harness only (`render.tsx`, `setup-dom.ts`). Nothing

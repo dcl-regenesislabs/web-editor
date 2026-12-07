@@ -4,7 +4,7 @@
 // confirm nothing is broken: it lints, type-checks every package, runs the unit
 // suites and builds every bundle. Fast, hermetic, no engine needed.
 //
-// The steps run CONCURRENTLY. None of them reads another's output: the three
+// The steps run CONCURRENTLY. None of them reads another's output: the two
 // bundles land in separate dist dirs. Their output is buffered and replayed per
 // step so concurrent writers can't interleave.
 //
