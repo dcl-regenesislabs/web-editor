@@ -6,6 +6,7 @@
 // SAME typed surface works on both sides — the scene binds it to BevyApi
 // (scene/cmd.ts), the host UI binds it to the engine console (ui/cmd.ts).
 import { type Snapshot } from './state'
+import { legacySceneLogs } from './scene-logs'
 
 // Run `cmd` (no leading slash) with string args; resolve the reply string,
 // reject with the failure message.
@@ -34,7 +35,7 @@ export function makeCommands(raw: RawConsole) {
     componentSchema: (name: string): Promise<string> => raw('component_schema', [name]),
     componentDefault: (name: string): Promise<string> => raw('component_default', [name]),
     sceneStats: (): Promise<string> => raw('scene_stats'),
-    sceneLogs: (count: number): Promise<string> => raw('scene_logs', [String(count)]),
+    sceneLogs: async (count: number): Promise<string> => legacySceneLogs(await raw('scene_logs', [String(count)])),
 
     // --- mutation ---
     setComponent: (entityId: string, name: string, json: string): Promise<string> =>

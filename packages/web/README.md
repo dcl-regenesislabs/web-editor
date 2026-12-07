@@ -128,10 +128,8 @@ Its `shell` is the editor's backend, the `EditorShell` of `@dcl-editor/contract`
   always by the scene's id, on Play, on Stop and on a save in the code editor.
 - **Build reports** go to the editor as typed `SceneBuildEvent`s (`onBuildEvent`), which drive
   the error banner and Play's wait for a rebuild. The `onStackLog` lines are only displayed.
-- **The in-tab server copy** of an authoritative scene (`src/shell/server-logs.ts`): while a
-  project is open the shell polls `scene_logs 200 --server` through `host.engineConsole` and
-  relays each new line once on `onStackLog`, so the Game tab shows its `[server]` lines; an engine without a server copy rejects the command and
-  nothing is relayed. The logs drawer's Storage tab reads and writes the scene data the copy keeps
+- **The in-tab server copy** of an authoritative scene: its console reaches the Game tab through
+  the host's `previewServerLogs`, read by the editor. The logs drawer's Storage tab reads and writes the scene data the copy keeps
   at the preview realm's own storage routes (`<realm>/values`, `<realm>/players/<address>/values`,
   the shape `sdk-commands start` serves), through the host's `previewStorageFetch(path, init)`:
   the page's service worker answers them only with the server copy's token, which the host adds

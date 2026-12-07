@@ -8,7 +8,7 @@ const { state, cmd, pauseScene, reloadSnapshot } = vi.hoisted(() => ({
 }))
 vi.mock('@scene/state', () => ({ state }))
 vi.mock('../engine/cmd', () => ({ cmd }))
-vi.mock('../engine/hosted', () => ({ hostV1: () => null }))
+vi.mock('../engine/hosted', () => ({ hostV1: () => null, previewServerLogReader: () => undefined }))
 vi.mock('@scene/inspector', () => ({ pauseScene, reloadSnapshot, syncFrozenState: async () => {} }))
 vi.mock('../features/editor/log-roles', () => ({ errorLines: () => [], isServerError: () => false }))
 const dirty = vi.hoisted(() => ({ value: true }))
