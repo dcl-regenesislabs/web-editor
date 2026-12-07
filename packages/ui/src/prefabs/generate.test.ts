@@ -75,7 +75,7 @@ const GATED = 'custom/zzz/composite.json'
 // The masters are bundled into this build (prefabs/runtime-masters.ts), so every
 // test here reads the same bytes the app vendors. Reading them off disk is how
 // the assertions name the expected content without restating it.
-const MASTERS = new URL('../../../desktop/runtime-modules/', import.meta.url)
+const MASTERS = new URL('../../../kit/runtime-modules/', import.meta.url)
 
 const readMaster = (rel: string): string | null => {
   const file = fileURLToPath(new URL(rel, MASTERS))
@@ -128,8 +128,7 @@ beforeEach(() => {
   holds.clear()
   passes.count = 0
   attached.mockReset()
-  // no shell at all — the web build. The masters are bundled into this build, so
-  // it vendors exactly what the desktop app does.
+  // no shell at all: the masters are bundled into this build either way
   shell()
   realm.value = 'realm-a'
   sceneState.snapshot = {}
@@ -245,14 +244,6 @@ describe('coalescing', () => {
 // master that grows an import must reach scenes in the same pass, or the creator
 // gets a build error inside generated code they never wrote.
 describe('the modules a project script imports', () => {
-  /** a scene whose installed SDK carries the Multiplayer Server */
-  function shellWithServer(): void {
-    shell(
-      { sdkCapability: async () => ({ authServer: true, installed: true }) },
-      '?project=/scenes/arena'
-    )
-  }
-
   const vendored = (): string[] =>
     [...disk.keys()].filter((p) => p.startsWith('src/scripts/runtime/')).sort()
 
@@ -269,28 +260,6 @@ describe('the modules a project script imports', () => {
     // byte-identical to the master, which is what makes an editor-side fix reach
     // the scene through the refresh pass
     for (const rel of closure) expect(disk.get(`src/scripts/runtime/${rel}`)).toBe(readMaster(rel))
-  })
-
-  // Opening a server scene to deploy it must not dirty the tree: the game module
-  // used to go in unasked here, closure and all.
-  it('writes nothing into a server scene whose scripts never import a runtime module', async () => {
-    shellWithServer()
-    disk.set('src/scripts/spin.ts', "import { engine } from '@dcl/sdk/ecs'\nexport class Spin {}\n")
-    const before = [...disk.keys()].sort()
-
-    const result = await regenerateSpawnables()
-
-    expect(result.vendored).toEqual([])
-    expect(vendored()).toEqual([])
-    expect([...disk.keys()].sort()).toEqual(before)
-  })
-
-  it('leaves a scene with no Multiplayer Server alone', async () => {
-    shell({ sdkCapability: async () => ({ authServer: false, installed: true }) }, '?project=/scenes/arena')
-    disk.set('src/scripts/spin.ts', "import { engine } from '@dcl/sdk/ecs'\nexport class Spin {}\n")
-
-    expect((await regenerateSpawnables()).vendored).toEqual([])
-    expect(vendored()).toEqual([])
   })
 
   it('leaves a scene whose scripts import nothing from runtime/ untouched', async () => {
@@ -330,11 +299,8 @@ describe('the modules a project script imports', () => {
     expect(result.vendored).toContain('src/scripts/runtime/game.ts')
   })
 
-  // blockedBySdk lets a Multiplayer Server item place into a project whose
-  // node_modules are not installed, where the presence probe answers `unknown`.
-  // The prefab's own import is what vendors here — nothing may wait on the probe.
-  it('vendors for a placed prefab even when the server presence is unknown', async () => {
-    shell({ sdkCapability: async () => ({ authServer: false, installed: false }) }, '?project=/scenes/arena')
+  // The prefab's own import is what vendors here: nothing else is asked first.
+  it('vendors for a placed Multiplayer Server prefab', async () => {
     putPrefab('custom/server_clock', 'Server Clock', false)
     disk.set(
       'custom/server_clock/scripts/server-clock.ts',

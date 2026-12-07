@@ -5,7 +5,7 @@
 //   - places API (world thumbnails / live user counts)
 //   - creators-data (the once-a-day analytics export behind the Analytics tab)
 
-import { hostV1, isHosted, type SignedServices } from '../../engine/hosted'
+import { hostV1, type SignedServices } from '../../engine/hosted'
 import { readKey } from '../../core/persist'
 
 // Hosted, the page says which Worlds server deployments go to, and everything
@@ -63,10 +63,9 @@ export function metricsApi(): string {
   if (hosted !== null) return hosted
   return 'https://creators-data.decentraland.org/v2'
 }
-// Hosted, signing needs the page's services.signed; and storage and creators-data
+// Signing needs the page's services.signed; and storage and creators-data
 // only answer decentraland.org's origin, so a local page can't reach them either
 export function signedServicesOutOfReach(): boolean {
-  if (!isHosted()) return false
   return hostV1()?.services.signed === undefined || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 }
 export function chainId(): number {

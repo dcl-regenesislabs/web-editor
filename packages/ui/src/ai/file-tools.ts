@@ -1,5 +1,5 @@
 // The project-file tools both assistants call (list_files, search_files, read_file, edit_file,
-// write_file): over the browser's copy of the project on the web, over the files on disk on desktop.
+// write_file), over the browser's copy of the project.
 import { ASSET_KINDS, ASSISTANT_MAX_FILE_BYTES, assetKind, assistantReadable, assistantWritable, isModelScriptPath } from '@dcl-editor/contract'
 import { modelScriptExclusion } from './model-scripts'
 

@@ -21,8 +21,7 @@ afterEach(() => {
 })
 
 describe('entry mode', () => {
-  it('is where the web editor starts, and the desktop app does not', () => {
-    expect(entryMode()).toBe(false)
+  it('is where the editor starts', () => {
     setHost(webHost({ advanced: true }))
     expect(entryMode()).toBe(true)
   })
@@ -31,7 +30,6 @@ describe('entry mode', () => {
     run(() => setAdvanced(true))
     setHost(webHost({ advanced: true }))
     expect(entryMode()).toBe(false)
-    setHost(null)
     run(() => setAdvanced(false))
     expect(entryMode()).toBe(true)
   })
@@ -51,8 +49,7 @@ describe('entry mode', () => {
 })
 
 describe('advanced', () => {
-  it('is offered by the desktop app and a v0 host, and by a v1 host only when its features say so', () => {
-    expect(advancedOffered()).toBe(true)
+  it('is offered by a v0 host, and by a v1 host only when its features say so', () => {
     setHost(webHost({ advanced: true }))
     expect(advancedOffered()).toBe(true)
     for (const features of [undefined, {}, { advanced: false }]) {

@@ -130,8 +130,7 @@
      px, not rem: nothing here sets html's font-size, so `rem` resolved against the
      browser's 16px while .eui-root ran at 13px and every step rendered 1.231x what
      this file said (these px values are what the rem ones already rendered). Device
-     pixels on purpose — the editor is fixed chrome, so do not "restore" rem; scaling
-     the whole app is webContents.setZoomFactor in packages/desktop, not CSS.
+     pixels on purpose — the editor is fixed chrome, so do not "restore" rem.
      Nothing below --fs-2xs on purpose: the ~20 raw 10px type sites are a staged
      migration, and the rung that names them lands with them. */
   --fs-2xs: 11px;  /* micro caption: Notice, prop hints, shelf notes */

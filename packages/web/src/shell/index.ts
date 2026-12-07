@@ -22,7 +22,6 @@ import { LOCK_FILE, PREVIEW_CACHE_NAME, PREVIEW_STORAGE_CACHE_NAME, assetPacksSt
 import { notify } from '@scene/reactive'
 import { hostV1 } from '@ui/engine/hosted'
 import { persistReady } from '@ui/core/persist'
-import { version } from '../../package.json'
 import { createBrowserAssistant } from '../ai/client'
 import { refreshWrittenScript } from '@ui/ai/attach'
 import { state } from '@scene/state'
@@ -395,7 +394,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       world: scene?.worldConfiguration?.name || null,
       parcels: Array.isArray(scene?.scene?.parcels) ? scene.scene.parcels.length : 0,
       thumbnail: await thumbnail(record.id, scene?.display?.navmapThumbnail),
-      favourite: record.favourite,
       lastOpened: record.lastOpened,
       published: record.published,
       deletedAt: record.deletedAt ?? undefined
@@ -575,8 +573,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         }
       }
     }),
-    // a folder or a zip comes in through importProject
-    pickProject: async () => {},
     openProject: (id) => transition((mine) => open(id, mine)),
     relaunchProject: (id) => transition((mine) => open(id, mine)),
     closeProject: () =>
@@ -601,15 +597,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         })
       )
       return {
-        recentProjects: [...records].sort((a, b) => b.lastOpened - a.lastOpened).map((record) => record.id),
         projects: [...(await Promise.all(records.map((record) => info(record, states)))), ...onAccount],
-        logs: [...logs],
-        bevyWebDir: '',
-        editorSceneDir: '',
-        webPort: 0,
-        scenePort: 0,
-        editorScenePort: 0,
-        favourites: records.filter((record) => record.favourite).map((record) => record.id)
+        logs: [...logs]
       }
     },
     onStackLog: (listener) => {
@@ -632,10 +621,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       errorListeners.push(listener)
     },
 
-    toggleFavourite: async (id) => {
-      const record = (await store.list()).find((candidate) => candidate.id === id)
-      if (record !== undefined) await store.patch(id, { favourite: !record.favourite })
-    },
     deleteProject: async (id) => {
       const trashed = await store.trash(id)
       if (trashed) sync.trashed(id)
@@ -691,7 +676,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     renameProject: (id, title) => editSceneJson(id, (raw) => ({ ...raw, display: { ...(raw.display ?? {}), title: title.trim() } })),
     duplicateProject: (id) => duplicate(id, 'copy'),
     sceneTemplates: async () => sceneTemplates(),
-    createScene: async (_parent, name, template) => {
+    createScene: async (name, template) => {
       const files = templateFiles(template)
       const scene = parseSceneJson(files.get('scene.json'))
       if (scene === null) throw new Error(`template not found: ${template}`)
@@ -734,7 +719,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       await writeFile(id, path, bytes)
       return { path, dataUrl: imageDataUrl(path, bytes) }
     },
-    appVersion: async () => version,
 
     prefabLibraryList: () => prefabs.list(),
     prefabLibraryCopyIn: async (ref, id) => prefabs.copyIn(ref, openFiles(id)),

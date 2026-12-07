@@ -46,7 +46,7 @@ export function autoSaveEnabled(): boolean {
 // The project the editor's scene state was loaded for. Hosted, one page opens
 // project after project and the data layer writes into whichever is open when the
 // write lands, so a composite built from one scene must never reach another.
-// Null on desktop (one project per page) and between hosted projects.
+// Null between projects.
 let owner: string | null = null
 
 export function bindSavesTo(project: string | null): void {

@@ -4,11 +4,8 @@
 // (the same frame relations.ts and the gizmo draw in) — so an unconverted point
 // would be drawn a whole scene-offset away for any scene not based at 0,0.
 //
-// Its own module (not boot.ts) because it must be sent TWICE: at boot, and
-// again by dev-hmr whenever the editor scene reloads in place — the fresh
-// instance starts with an empty spawn list, and a dev session that rebuilds the
-// editor scene on every source change would otherwise never show a spawn
-// marker again until a full restart.
+// Sent at boot and again on every re-attach: a fresh editor-scene instance
+// starts with an empty spawn list.
 import { launchParam, baseParcelCorner, patchLaunchParams } from './boot/launch-params'
 import { sendToScene } from './engine/bus'
 

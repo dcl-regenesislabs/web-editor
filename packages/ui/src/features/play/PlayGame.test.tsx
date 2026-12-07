@@ -9,10 +9,8 @@ import { PROBLEM_MARKER } from '../editor/log-roles'
 import { resetForTest } from './run-window'
 
 const { sceneLogs } = vi.hoisted(() => ({ sceneLogs: vi.fn(async () => '') }))
-const { readServerPresence } = vi.hoisted(() => ({ readServerPresence: vi.fn(async () => 'unknown') }))
 
 vi.mock('../../engine/cmd', () => ({ cmd: { sceneLogs } }))
-vi.mock('./server-presence', () => ({ readServerPresence }))
 
 // Mutate the property, never the window itself — this suite renders into the DOM.
 const shellHost = window as unknown as {
@@ -97,8 +95,6 @@ beforeEach(() => {
 
 afterEach(() => {
   sceneLogs.mockReset()
-  readServerPresence.mockReset()
-  readServerPresence.mockResolvedValue('unknown')
   delete shellHost.editorShell
   vi.useRealTimers()
   run(() => {
@@ -139,40 +135,6 @@ describe('the Game strip', () => {
     expect(hud.text()).toContain('Can’t reach the Multiplayer Server')
     hud.click(hud.find('.eui-play-game-logs'))
     expect(onLogs).toHaveBeenCalledOnce()
-    hud.unmount()
-  })
-
-  it('names the missing server, and the item that adds one, in a scene that has no server', async () => {
-    scene({ 'src/race.ts': GAME_SCRIPT })
-    sceneLogs.mockResolvedValue('[1.0] Log: hello')
-    readServerPresence.mockResolvedValue('absent')
-    const hud = mount(<PlayGame onLogs={() => {}} />)
-    await hud.settle()
-    expect(hud.text()).toBe('○ This scene has no Multiplayer Server — place a Game Flow item to add one.')
-    expect(hud.find('.eui-play-game-logs')).toBeNull()
-    hud.unmount()
-  })
-
-  it('still calls a server that should be answering unreachable', async () => {
-    vi.useFakeTimers()
-    scene({ 'src/race.ts': GAME_SCRIPT })
-    sceneLogs.mockResolvedValue('[1.0] Log: hello')
-    readServerPresence.mockResolvedValue('present')
-    const hud = mount(<PlayGame onLogs={() => {}} />)
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(GAME_SILENT_MS + 1000)
-    })
-    expect(hud.text()).toContain('Can’t reach the Multiplayer Server')
-    hud.unmount()
-  })
-
-  it('believes the scene over the probe once the game reports', async () => {
-    scene({ 'src/race.ts': GAME_SCRIPT })
-    sceneLogs.mockResolvedValue(`[1.0] Log: ${GAME_LIFE_MARKER} running`)
-    readServerPresence.mockResolvedValue('absent')
-    const hud = mount(<PlayGame onLogs={() => {}} />)
-    await hud.settle()
-    expect(hud.text()).toBe('')
     hud.unmount()
   })
 

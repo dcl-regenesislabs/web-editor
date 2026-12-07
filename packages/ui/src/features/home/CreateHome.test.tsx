@@ -5,15 +5,8 @@ import { mount, run } from '../../test/render'
 
 function hostState(projects: ProjectInfo[]): HostState {
   return {
-    recentProjects: [],
     projects,
-    logs: [],
-    bevyWebDir: '',
-    editorSceneDir: '',
-    webPort: 0,
-    scenePort: 0,
-    editorScenePort: 0,
-    favourites: []
+    logs: []
   }
 }
 
@@ -29,7 +22,6 @@ describe('the Create page', () => {
     let push: (next: SyncStatus) => void = () => {}
     let listed: ProjectInfo[] = []
     const shell: EditorShell = {
-      pickProject: async () => {},
       openProject: async () => {},
       getState: async () => hostState(listed),
       onStackLog: () => {},
@@ -60,7 +52,6 @@ describe('the Create page', () => {
   it('tells a guest where the scenes are kept while the local list loads, as the picker does', async () => {
     let answer: (state: HostState) => void = () => {}
     const shell: EditorShell = {
-      pickProject: async () => {},
       openProject: async () => {},
       getState: () => new Promise<HostState>((resolve) => (answer = resolve)),
       onStackLog: () => {},

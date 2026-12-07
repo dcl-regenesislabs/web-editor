@@ -1,149 +1,16 @@
-/* ---- home (project picker) ---- */
-.eui-home {
-  pointer-events: auto;
-  position: fixed; inset: 0; display: flex;
-  background: var(--paper); color: var(--text);
-  font-family: var(--font-family);
-}
-/* 240px, not 216: the rail is as wide as the longest thing in it, and that is the
-   product lockup. "Decentraland Studio" needs 166px at --fs-lg/700, which a 216px
-   rail's 148px text column cannot hold without dropping the app's own name onto
-   the nav row's step. */
-.eui-home-rail {
-  width: 240px; flex: none; display: flex; flex-direction: column; gap: var(--space-1);
-  padding: var(--space-5) var(--space-3); background: var(--input); border-right: 1px solid var(--divider-soft);
-}
-/* nowrap because a lockup is one thing: wrapped, "Decentraland" over "Studio"
-   read as a heading with a subtitle. */
-.eui-home-brand {
-  display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-5);
-  font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; color: var(--text); white-space: nowrap;
-}
-.eui-home-logo { width: var(--icon-md); height: var(--icon-md); object-fit: contain; }
-.eui-home-navitem {
-  position: relative; display: flex; align-items: center; text-align: left; background: none; border: 0;
-  color: var(--text-2); height: var(--control-h-lg); padding: 0 var(--space-3); border-radius: var(--r-control);
-  cursor: pointer; font: 600 var(--fs-md)/1 var(--font-family);
-  transition: background 0.12s, color 0.12s;
-}
-.eui-home-navitem:hover { background: var(--hover); color: var(--text); }
-.eui-home-navitem.on { background: var(--primary-selected); color: var(--text); }
-.eui-home-main { flex: 1; overflow-y: auto; overflow-x: hidden; padding: var(--space-8); }
-/* the account avatar sits in the window's top-right corner, matching the
-   in-scene inspector topbar — the main column scrolls under it */
-.eui-home-account { position: absolute; top: var(--space-3); right: var(--space-5); z-index: 6; }
-/* padding-right, not a nudge on the Worlds button: the account avatar is pinned
-   to the window corner (.eui-home-account, right --space-5, 46px wide) and hangs
-   over the top of the main column, so it is EVERY section head's problem. One
-   reserved gutter here means the next head with an action in it cannot rediscover
-   the overlap. The avatar band ends 64px from the window edge (--space-5 inset +
-   a --control-h-lg badge) and the column's own edge is --space-8, so --space-5
-   clears it. */
+/* ---- shared section chrome (Worlds) and the add-a-scene modal ---- */
 .eui-home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-5); padding-right: var(--space-5); }
 .eui-home-head h1 { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.02em; margin: 0 0 var(--space-2); }
 .eui-home-head p { color: var(--text-2); margin: 0; font-size: var(--fs-md); }
-/* where the scenes are kept: one line, never a dialog */
-.eui-home-head p.eui-home-sync { margin-top: var(--space-2); font-size: var(--fs-sm); color: var(--text-3); }
-.eui-home-head p.eui-home-sync.busy { color: var(--text-2); }
-.eui-home-head p.eui-home-sync.attention { color: var(--warning); }
-.eui-scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-4); }
-.eui-scene-card {
-  display: flex; flex-direction: column; text-align: left; padding: 0; gap: 0;
-  background: var(--paper-hi); border: 1px solid var(--divider-soft); border-radius: var(--r-card);
-  overflow: hidden; cursor: pointer; color: var(--text);
-  transition: border-color 0.14s, box-shadow 0.14s, transform 0.08s;
-}
-/* the hover emphasis is a ring, not a wider border: growing the border reflows
-   every card in the row */
-.eui-scene-card:hover { border-color: var(--primary-border); box-shadow: 0 0 0 1px var(--primary-border), 0 10px 30px rgba(0,0,0,0.45); transform: translateY(-2px); }
-.eui-scene-card:active { transform: translateY(0); }
-.eui-scene-thumb { width: 100%; aspect-ratio: 16 / 10; overflow: hidden; background: var(--input); }
-.eui-scene-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.eui-scene-thumb-fallback {
-  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(circle at 50% 38%, var(--paper-hi), var(--input)); color: var(--text-3);
-}
-.eui-scene-meta { padding: var(--space-3) var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.eui-scene-name { font-weight: 600; font-size: var(--fs-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eui-scene-sub { font-size: var(--fs-sm); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .eui-home-empty { color: var(--text-2); font-size: var(--fs-md); margin-top: var(--space-5); }
-
-/* ---- Home redesign ---- */
 .eui-home-cta { display: flex; gap: var(--space-3); align-items: center; }
-/* The row's two controls share one rung and one corner language: SearchField lg
-   and Select density="large" are both --control-h-lg pills. --control-h-xl is
-   for full-window surfaces, and a toolbar row is not one. */
-.eui-home-toolbar { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-6); }
-.eui-home-search { flex: 1; max-width: 442px; }
-/* names the control beside it — the Select's own value reads as a value, not as
-   what is being sorted. A label takes a --label-* step, so at 14px it sits below
-   the 15px value it labels instead of half a pixel above it. */
-.eui-home-sortby { color: var(--text-2); font: 600 var(--label-lg)/1 var(--font-family); letter-spacing: .04em; white-space: nowrap; }
-/* one size and one colour for every shelf heading — Favourites, Recent and the
-   Account section's Application. */
-.eui-home-shelf { font: 600 var(--label-lg)/1 var(--font-family); letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); margin: var(--space-6) 0 var(--space-3); }
-.eui-home-shelf:first-of-type { margin-top: 0; }
 
-/* card overlays (actions / menu / pin / rename / ago / missing) */
-.eui-scene-card { position: relative; overflow: visible; }
-/* the image's corner is the card's corner less the 1px frame it sits inside */
-.eui-scene-thumb { border-top-left-radius: calc(var(--r-card) - 1px); border-top-right-radius: calc(var(--r-card) - 1px); }
-.eui-scene-pin { position: absolute; top: var(--space-2); left: var(--space-2); color: var(--gold); font-size: var(--icon-md); filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); z-index: 1; }
-.eui-scene-ago { font-size: var(--fs-sm); color: var(--text-2); opacity: .85; }
-/* the rename input replaces the card's title in place, so it takes the title's
-   type and line-height and declares no box of its own: a height here is a second
-   source of truth for the same line, and the card jumps the moment the two
-   disagree. The frame is an inset shadow for the same reason. */
-.eui-scene-rename {
-  background: var(--input); border: 0; box-shadow: inset 0 0 0 1px var(--primary-border);
-  border-radius: var(--r-xs); color: var(--text); font: 600 var(--fs-lg)/1.4 var(--font-family);
-  padding: 0 var(--space-1); width: 100%; outline: none;
-}
-.eui-scene-actions { position: absolute; top: var(--space-2); right: var(--space-2); display: flex; gap: var(--space-2); opacity: 0; transition: opacity .12s; z-index: 2; }
-.eui-scene-card:hover .eui-scene-actions, .eui-scene-card:focus-within .eui-scene-actions { opacity: 1; }
-.eui-scene-iact { width: var(--control-h-md); height: var(--control-h-md); border-radius: var(--r-control); border: 0; background: var(--scrim); backdrop-filter: blur(4px); color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: var(--icon-sm); }
-.eui-scene-iact:hover { background: rgba(0,0,0,.78); }
-.eui-scene-iact.on { color: var(--gold); }
 /* reuse the DS context-menu (.eui-ctx + .eui-menu-item); only override position
    so it anchors inside the card instead of at a fixed cursor point. The offset is
    composed from the row it opens under — inset, button, inset — so growing the
    icons cannot park the menu on top of them. */
 .eui-scene-menu { position: absolute; top: calc(var(--space-2) + var(--control-h-md) + var(--space-2)); right: var(--space-2); z-index: 20; min-width: 192px; cursor: default; }
-/* Hovering the open menu hovers its card too (the menu is a child), and the
-   hover rule's transform makes the card a stacking context — which traps the
-   menu's z-index inside it, so the next card in the grid painted OVER the menu
-   and took the pointer. The card itself has to out-stack its siblings while the
-   menu is open; a z-index on the menu can never do it from in there. */
-/* 70 puts it over the new-scene FAB (--z-overlay, 60) as well as its siblings,
-   and under the modal backdrop (82) — the ladder is menu < modal, always. */
-.eui-scene-card.menu-open { z-index: 70; }
 .eui-menu-sep { height: 1px; background: var(--divider-soft); margin: var(--space-1); }
-.eui-scene-card.missing { opacity: .6; }
-.eui-scene-card.missing .eui-scene-thumb { filter: grayscale(1); }
-.eui-scene-card.missing .eui-scene-sub { color: var(--error); }
-.eui-scene-card.missing:hover { transform: none; box-shadow: none; border-color: var(--divider-soft); }
-/* in the trash: shown, not openable; Restore is its one action */
-.eui-scene-card.trashed { cursor: default; }
-.eui-scene-card.trashed .eui-scene-thumb { filter: grayscale(1); opacity: .6; }
-.eui-scene-card.trashed:hover { transform: none; box-shadow: none; border-color: var(--divider-soft); }
-
-/* New-scene FAB: fixed to the window (.eui-home is inset:0), so it stays put
-   while the scene column scrolls under it. Circular and brand-filled — the one
-   loud control on the screen, which is the point of a single primary action. */
-.eui-home-fab {
-  position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: var(--z-overlay);
-  width: 60px; height: 60px; padding: 0; border-radius: var(--r-pill);
-  display: flex; align-items: center; justify-content: center;
-  background: var(--primary); border: 0; color: var(--text); cursor: pointer;
-  box-shadow: 0 10px 28px var(--primary-glow), var(--shadow-modal);
-  transition: background 0.12s, transform 0.08s, box-shadow 0.12s;
-}
-.eui-home-fab:hover { background: var(--brand-hover); box-shadow: 0 14px 34px var(--primary-glow), var(--shadow-modal); }
-/* P2 (review): the dashed tile it replaced was an in-flow focusable card; a
-   keyboard user needs to see where they are on the button too. */
-.eui-home-fab:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
-.eui-home-fab:active { transform: translateY(1px); }
-.eui-home-fab svg { width: var(--icon-lg); height: var(--icon-lg); }
 
 /* first-run */
 .eui-home-first { max-width: 480px; margin: var(--space-7) auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); color: var(--text-2); }
@@ -151,10 +18,9 @@
 .eui-home-first .t { font-size: var(--fs-xl); font-weight: 700; color: var(--text); margin: 0; }
 .eui-home-first .s { font-size: var(--fs-md); margin: 0 0 var(--space-3); }
 
-/* add-a-scene modal — the ds .eui-modal shell carries the chrome; the fields,
-   starter grid and location row below are this dialog's. Its WIDTH is the ds size
-   (Modal size="xl"), and the min() only the small-window escape hatch: the 728px
-   this rule used to declare was silently clamped to the primitive's 680px max. */
+/* add-a-scene modal — the ds .eui-modal shell carries the chrome; the fields and
+   starter grid below are this dialog's. Its WIDTH is the ds size (Modal size="xl"),
+   and the min() only the small-window escape hatch. */
 .eui-home-modal { width: min(var(--modal-w-xl), 90vw); }
 .eui-home-field { display: flex; flex-direction: column; gap: var(--space-3); }
 .eui-home-flabel { font: 600 var(--label-sm)/1 var(--font-family); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
@@ -163,23 +29,3 @@
 .eui-tpl-card.on { border-color: var(--primary-border); background: var(--primary-selected); }
 .eui-tpl-card .nm { font-weight: 600; font-size: var(--fs-lg); color: var(--text); }
 .eui-tpl-card .ds { font-size: var(--fs-sm); color: var(--text-3); line-height: 1.4; }
-
-
-/* add-a-scene chooser */
-.eui-choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); padding: var(--space-1) 0 var(--space-2); }
-.eui-choice-card { text-align: left; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); background: var(--paper-hi); border: 1px solid var(--divider-soft); border-radius: var(--r-card); cursor: pointer; color: var(--text); }
-.eui-choice-card:hover { border-color: var(--primary-border); background: var(--hover); }
-/* the disc is a container, not a glyph: the icon ladder sizes the mark inside it */
-.eui-choice-card .ic { width: var(--space-8); height: var(--space-8); border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--primary-selected); color: var(--primary); margin-bottom: var(--space-1); }
-.eui-choice-card .nm { font-weight: 700; font-size: var(--fs-lg); }
-.eui-choice-card .ds { font-size: var(--fs-sm); color: var(--text-3); line-height: 1.5; }
-
-/* location picker: the whole row is the control */
-/* the height is declared, not derived from padding: this control shares a form
-   column with the Name field, and both take --control-h-lg */
-.eui-loc-btn { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: var(--control-h-lg); text-align: left; font-size: var(--fs-md); color: var(--text); background: var(--input); border: 1px solid var(--divider-soft); border-radius: var(--r-control); padding: 0 var(--space-3); cursor: pointer; }
-.eui-loc-btn:hover { border-color: var(--primary-border); }
-.eui-loc-btn svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-3); }
-.eui-loc-btn .path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-.eui-loc-btn.ph .path { color: var(--text-3); direction: ltr; }
-.eui-loc-btn .act { flex: none; font: 600 var(--label-sm)/1 var(--font-family); color: var(--primary); }

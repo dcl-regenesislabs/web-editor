@@ -13,12 +13,10 @@ Code map:
 | Worlds UI (tab, detail, per-tab panels) | `packages/ui/src/features/worlds/` |
 | Scene removal (scene-scoped undeploy) | `packages/ui/src/features/worlds/undeploy.ts` |
 | Publish state machine | `packages/ui/src/features/publish/publish-flow.ts` |
-| Publish pre-flight (footprint, capability, permission) | `packages/ui/src/features/publish/publish-preflight.ts` |
+| Publish pre-flight (footprint, permission) | `packages/ui/src/features/publish/publish-preflight.ts` |
 | Collision arithmetic + the "who is on my parcels" read | `packages/ui/src/features/publish/publish-conflict.ts` |
-| Exit classification | `packages/ui/src/features/publish/publish-classify.ts` |
 | Publish sentences | `packages/ui/src/features/publish/publish-copy.ts` |
-| The deploy job in main | `packages/desktop/src/publish.ts` |
-| Deploy capability probe + arg builder | `packages/desktop/src/publish-args.ts` |
+| Build, entity, signature and upload | `packages/web/src/publish/` |
 
 ---
 
@@ -33,8 +31,8 @@ A world with no matching local scene still shows up.
 ## Scene ↔ world linking
 
 Scenes link to worlds via `scene.json`'s `worldConfiguration.name`, **set automatically on
-publish** (`set-world-name` IPC → `setWorldName` in `packages/desktop/src/main.ts`; the
-name is trimmed + lowercased, and merged into any existing `worldConfiguration` object —
+publish** (`setWorld` in `packages/web/src/shell/index.ts`; the
+name is lowercased, and merged into any existing `worldConfiguration` object —
 its presence is also what marks the deployment as a World deployment). The link drives
 both directions of the UI:
 
@@ -151,11 +149,11 @@ telling which level it is looking at.
 | **Overview** | world | world name | reads the worlds store — no requests (removal is signed, below) |
 | **Settings** | world | world name | `GET`/`PUT /world/{name}/settings` |
 | **Permissions** | world | world name (grants may be *narrowed* per parcel, never *set* per scene) | `PUT`/`DELETE /world/{name}/permissions/...` (worlds-content-server) |
-| **Analytics** | scene | `(world, x, y)` | creators-data `POST /v2/metrics`, via the `signedRelay` relay |
+| **Analytics** | scene | `(world, x, y)` | creators-data `POST /v2/metrics`, signed by the hosting page (`services.signed`) |
 | **Streaming** | scene | one `scene_stream_access` row per `place_id`, resolved by `(world, parcel)` | comms-gatekeeper `/scene-stream-access` |
 | **Moderation** | scene | rows keyed on `place_id` | comms-gatekeeper `/scene-admin` + `/scene-bans` |
 | **Logs** | scene | world realm + scene `parcel` | multiplayer server `/logs` (SSE) |
-| **Server storage** | **unverified** — see below | `realm` only, at the wire | storage API, via the `signedRelay` relay |
+| **Server storage** | **unverified** — see below | `realm` only, at the wire | storage API, signed by the hosting page (`services.signed`) |
 
 Two consequences worth stating, because they are what keep the shell safe:
 
@@ -303,20 +301,6 @@ scene's coordinate. A **signed SSE stream** from the multiplayer
 server's `/logs` — the in-app counterpart of `sdk-commands sdk-server-logs`. Opened only
 on an **explicit Connect**; output is level-colored and bounded (500-line buffer).
 
-## The `signedRelay` relay
-
-The storage and creators-data APIs answer `access-control-allow-origin: false` for
-localhost origins, so **only those calls** relay through a main-process forwarder
-(`signed-relay` IPC in `packages/desktop/src/main.ts`). The relay is **host-pinned** —
-https plus exact-hostname equality against `RELAY_HOSTS` (`packages/contract/src/shell.ts`,
-enforced by `assertRelayHost` in `packages/desktop/src/relay-host.ts`): the two `storage.`
-hosts, the one prod `creators-data.` host, and nothing else. A suffix test would turn it
-into an org-wide proxy carrying the user's identity, so it must never become one. Nothing
-unreachable belongs on that list either — `creators-data.decentraland.zone` is absent
-because the analytics endpoint is prod-only in both environments. **Signing stays
-in the renderer**: the request arrives at main already carrying its `x-identity-*`
-headers. Every other worlds call is a plain renderer fetch.
-
 ---
 
 # Publishing
@@ -337,7 +321,7 @@ Two consequences:
 1. **A world holds many scenes.** Publishing is an *add*, not a *takeover*, as long as the
    footprints don't intersect.
 2. **The only way to destroy someone's work is a parcel collision**, and a collision is
-   knowable *before* anything is spawned: one `POST /world/{name}/scenes` with
+   knowable *before* anything is uploaded: one `POST /world/{name}/scenes` with
    `{"coordinates": [...]}` — the scene's own parcels — returns exactly the deployed scenes
    standing on them. That request is `fetchScenesAt` in `publish-conflict.ts`. It is
    unsigned, like the plain `/scenes` read next to it: this is public world state.
@@ -351,199 +335,34 @@ The server does **not** require `scene.base` to be a member of `scene.parcels` �
 
 ## The three rules
 
-1. Always pass `--multi-scene` when the project's `sdk-commands` declares it, so the CLI's
-   destructive branch is unreachable.
-2. The only remaining way to replace work is a parcel collision, and only that case gets a
+1. Publishing is one `POST /entities` and nothing else: nothing in the flow empties a world
+   first.
+2. The only way to replace work is a parcel collision, and only that case gets a
    confirmation.
 3. Removal is its own named, scene-scoped action in the Worlds surface — never inside
    Publish. No module may ever call `DELETE /entities/`.
-
-## The incident this replaced
-
-`packages/desktop/src/publish.ts` used to spawn the CLI with `stdio: ['ignore','pipe','pipe']`,
-so the child's stdin was `/dev/null`.
-
-sdk-commands 7.25 `deploy`, when the target world already holds scenes on **non-overlapping**
-parcels and `--multi-scene` was not passed, warns and then blocks on
-`promptUser('Continue? (y/N) ')` — Node `readline` over `process.stdin`. With stdin closed,
-EOF arrives instantly, the `rl.question` callback **never fires**, and the process
-**exits with code 0 without building anything**.
-
-`publish-flow.ts` then treated any exit during `building` as a build failure regardless of
-the exit code and printed *"The build failed."* over a run that never compiled a line.
-
-Both halves are fixed: the flag makes the branch unreachable, and
-`classifyPublishExit` no longer reads a zero exit as a broken build (below).
-
-## Why `--multi-scene` is always passed when supported
-
-The CLI's entire destructive pre-flight sits inside one guard:
-
-```js
-if (isWorld && !multiScene && worldName) { /* fetch world scenes → warn → prompt → needsDelete */ }
-```
-
-Passing the flag gates **the whole block** off: no world-scenes fetch, no warning, no
-prompt, no `needsDelete`, no `DELETE /entities/{world}`. The uploaded payload is
-**byte-identical** either way — the flag changes nothing about what is deployed, only
-whether the CLI first offers to empty the world.
-
-So it costs nothing and removes the only path by which a publish could take down scenes
-the creator never saw. `buildDeployArgs` appends it whenever the capability probe says
-`additive`.
-
-It also moves the server's authorization question from "may this wallet touch this world"
-to "may it touch **these parcels**" — which is why `publish-preflight.ts` checks the
-per-parcel permission list (`/world/{name}/permissions/deployment/address/{addr}/parcels`)
-and not only the world-wide one. A parcel-scoped collaborator would otherwise get no
-warning at all before the server refused them.
-
-## Why `--yes` is NEVER passed
-
-`--yes` looks like the obvious way to unblock a prompt. It is the opposite of what we want.
-
-It does not decline the prompt — it **skips** it and then takes the destructive branch:
-it sets `needsDelete = true`. The CLI then hard-errors when `linkerResponse.deleteSignature`
-is missing, and Studio's linker driver (`driveLinker` in `publish-flow.ts`) posts only
-`{ address, authChain, chainId }`. So on a world that already holds scenes, `--yes` fails
-the deploy outright with `DEPLOY_DELETE_FAILED`.
-
-Making it "work" would mean signing a delete payload in the renderer — i.e. **shipping a
-world-wipe path in the editor**, triggered as a side effect of a publish, over scenes whose
-project folders this machine may not even have. That is exactly the outcome the whole
-design exists to prevent. `--yes` stays out, permanently.
-
-Also never passed: `--force-upload` and `--skip-version-checks`. Both are declared by the
-CLI and never read — passing them would be cargo cult.
-
-## Why stdin is written `"n"` and closed immediately
-
-`publish.ts` now spawns with `stdio: ['pipe','pipe','pipe']` and calls `declineStdin(child.stdin)`
-on the statement **right after** `spawnNpm`, before any `await` and before any listener is
-registered. `declineStdin` attaches an error handler and does `stdin.end('n\n')`.
-
-There are three possible stdin shapes and only one is safe:
-
-| stdin | what happens if the CLI ever asks a question |
-|---|---|
-| `'ignore'` (`/dev/null`) | instant EOF; `rl.question`'s callback never fires; **exit 0, nothing built** — the original incident |
-| a pipe left open and unwritten | readline waits for a line that never comes; **the child hangs forever** and only the 300 s ready-timeout ends it. This is the variant that genuinely hangs, and it is what you get by "just switching to `pipe`" without writing |
-| a pipe written `"n\n"` and closed | the prompt reads *no*, the CLI throws `DEPLOY_CANCELLED`, exits non-zero, and **deletes nothing** |
-
-The flag already makes the known prompt unreachable, so this is belt and braces — but it is
-**version-independent**: it holds for a prompt this codebase has never seen, in a CLI
-version that does not exist yet, without needing a new probe marker. A future confirmation
-gets answered "no" and surfaces as a clean stop instead of a hang.
-
-Writing to an already-dead child raises `EPIPE`/`ENOENT` asynchronously, hence the
-unconditional `stdin.on('error', () => {})` before the write and the `try/catch` around it.
-
-## The capability probe
-
-`deployCapability(projectDir)` in `packages/desktop/src/publish-args.ts` scans the
-**installed** `dist/commands/deploy` of the project's own `sdk-commands` for two literal
-markers:
-
-```ts
-const MULTI_SCENE_FLAG = '--multi-scene'
-const CONFIRM_PROMPT = 'Continue? (y/N) '   // the trailing space is real
-```
-
-Version numbers are not usable here: the flag differs per project install, and the
-protocol-squad channel builds this project pins share version numbers across commits
-(see the SDK pin note in the repo memory). The source is the only truth.
-
-| result | meaning | what we pass |
-|---|---|---|
-| `additive` | the flag is declared | `--multi-scene` |
-| `legacy-additive` | neither marker — the build predates the whole branch | nothing |
-| `destructive` | the prompt exists but the flag does not | nothing; the UI blocks the publish *if the world holds scenes it does not overlap* |
-| `unknown` | `node_modules` not installed yet, so the scan cannot answer | nothing |
-
-Three traps, all handled:
-
-- **Never cache `unknown`.** `deployCapability` returns `{ kind: 'unknown' }` *before* any
-  `cache.set` when the deploy dir is missing, exactly as `supportsNoClient` does in
-  `servers.ts`. Caching a "not installed yet" answer would pin the wrong capability for the
-  lifetime of the process.
-- **The cache is stamped, not just keyed.** A blocked creator's next move is
-  `npm i @dcl/sdk@latest` *in that folder*, so an entry keyed on the path alone would hand
-  back the pre-update verdict for the life of the process — the block telling them to do the
-  thing they just did. Entries carry the `mtime:size` of the installed
-  `dist/commands/deploy/index.js`, and a reinstall moves it.
-- **The probe must run after `ensureProjectDeps`.** In `publishStart` it does — the call
-  sits between the install and the spawn, so main's decision to pass the flag is always
-  made against a real installed CLI.
-
-The renderer has its own copy via `shell.deployCapability(dir)`, used only to decide
-whether to *block or warn*. It can legitimately answer `unknown` at pick time (deps not
-installed yet). **Main computes the flag independently at spawn time**; the renderer's copy
-never decides the arg array. `unknown` means "not yet answerable", never "old SDK".
-
-## Why an old SDK without the flag publishes unchanged, and silently
-
-The destructive block and the flag were added **in the same change**. The guard is
-`if (isWorld && !multiScene && worldName)` — so in a build old enough not to declare
-`--multi-scene`, the world-scenes fetch, the warning, the prompt and the delete **do not
-exist at all**. Such a build goes straight to `POST /entities`, which is additive by
-construction: it replaces only the scenes whose parcels intersect.
-
-The result is that a `legacy-additive` build is *safer* than the 7.25-era one, and it
-publishes with **no warning of any kind** — there is nothing to warn about.
-
-**And this is exactly why the flag must not be passed to it.** An unknown argument in
-sdk-commands is an `ArgError`: the CLI catches it, prints its help text, and **returns
-without deploying**. Exit code 0, no upload, no error the creator can act on — a second
-silent no-op, indistinguishable from the incident above. The flag can only ever go to a
-build that declares it, which is what the three-valued probe is for.
-
-So `legacy-additive` is **not** blocked: there is nothing in such a build to block. It
-publishes exactly like `additive` does, minus a flag it would choke on.
-
-`destructive` is the only capability the UI refuses to spawn — and only when the CLI would
-actually take its destructive branch. That branch is three conditions deep, not one:
-
-```js
-if (isWorld && !multiScene && worldName)        // 1. a world, no flag
-  if (existingScenes.length > 0)                 // 2. the world holds something
-    if (getScenesOnOtherParcels(...).length > 0) // 3. …that we don't overlap
-      warn → promptUser('Continue? (y/N) ') → needsDelete = true
-```
-
-Blocking on the SDK version alone would refuse a publish into an empty world — or a plain
-republish onto the scene's own parcels — and offer "update your SDK" as the only way out of
-a situation that was never dangerous. So `publish-flow.ts` mirrors condition 3:
-`destructiveVerdict(world, parcels)` reads the world and blocks with the old-SDK message
-only when it holds scenes this publish does **not** overlap. If the world cannot be read at
-all, the offline message blocks instead — for `destructive` alone, an unknown world is not
-a world worth guessing about.
 
 ## The flow
 
 `publish-flow.ts` is a module singleton state machine:
 
 ```
-idle → checking → [ review | blocked ] → building → uploading → success | error
+idle → checking → review → building → uploading → success | error
 ```
 
-- **checking** — read the scene's own parcels (`sceneSettings` IPC), probe the capability,
-  check permissions, then ask who is standing on those parcels.
+- **checking** — read the scene's own parcels, check permissions, then ask who is standing
+  on those parcels.
 - **review** — one decision is waiting: either a real collision (`kind: 'conflict'`) or the
   world could not be read (`kind: 'unreadable'`).
-- **blocked** — this scene's SDK cannot publish next to other scenes (`old-sdk`), or we are
-  offline *and* the SDK is old (`offline`). No spawn happens.
-- **building / uploading** — main's job; `ready` is the renderer's cue to sign the rootCID
-  and POST to the local linker.
+- **building / uploading** — `publishScene` (`packages/web/src/publish/`): a production
+  build, the entity, the hosting page's confirmation and signature of the entity id, then
+  the upload.
 
-**Everything that could replace someone's work is decided before the spawn.** Once the CLI
-runs, the only lever it has is a stdin prompt nobody can answer, so a question asked after
-the spawn is a question that never gets asked.
+**Everything that could replace someone's work is decided before the upload.**
 
-Failing open is the rule for every pre-flight except the capability probe: an unreachable
-permissions endpoint, an unrecognised response shape, or an empty allow-list is not proof
-of a denial, and refusing to publish on a guess is worse than letting the server answer.
-The capability probe is the exception because a check that blocks on its own failure would
-be a worse bug than the one it guards.
+Failing open is the rule for every pre-flight: an unreachable permissions endpoint, an
+unrecognised response shape, or an empty allow-list is not proof of a denial, and refusing
+to publish on a guess is worse than letting the server answer.
 
 ### The conflict review
 
@@ -558,7 +377,7 @@ replaced a live scene with nothing said. Title is no better: two untouched templ
 both called *New Scene*.
 
 The entity id is the one thing that says "this deployment came out of this folder", and we
-know it because we signed it — the linker's `rootCID` **is** the entity id the world stores,
+know it because we signed it — the entity id the host signs **is** the one the world stores,
 and it comes back as `entityId` on every row of `/scenes`. `publish-identity.ts` records it
 per `dir + world` on every successful publish.
 
@@ -584,32 +403,14 @@ replace anything:
 
 ### The lease
 
-A conflict takes time to read and longer to read *about*. Before spawning, `confirmPublish`
+A conflict takes time to read and longer to read *about*. Before publishing, `confirmPublish`
 re-reads the same parcels and compares `leaseOf(rows)` — a sorted digest of
 `{entityId, parcels}` only, insensitive to server row order and blind to title/timestamp
 churn. It fires exactly when the sentence the creator agreed to stopped being true, and
 then nothing is published.
 
 A **failed** re-read does not block: it is not evidence that anything moved, and
-`--multi-scene` bounds the write to the parcels they just agreed to replace.
-
-### Classifying an exit
-
-`classifyPublishExit({ ready, code, sawPrompt }, world)`:
-
-| facts | verdict |
-|---|---|
-| `ready` | `ignored` — past `ready` the upload owns the outcome |
-| `sawPrompt` (a `(y/N)` line appeared in the log) | `stopped`, **whatever the exit code** |
-| `code === 0` before ready | `stopped` |
-| `code === null` (signal — including our own `publishStop`) | `stopped` |
-| any other non-zero code | `failed` — *"The build failed."* |
-
-Both pre-upload verdicts carry `worldUnchanged: true` as a **typed field**. That is a fact,
-not a hope: everything classified here happened before a single byte was signed, and
-because `--multi-scene` is always passed the CLI's destructive pre-flight is unreachable.
-The approved copy for the failure sentence carries no "nothing changed" clause, so the
-assertion lives in the type rather than being invented in prose.
+`POST /entities` bounds the write to the parcels they just agreed to replace.
 
 ---
 
@@ -707,8 +508,9 @@ first:
 
 All authenticated management calls are signed-fetch — ADR-44 `x-identity-*` headers
 (payload `method:path:timestamp:metadata`, each auth-chain link as an
-`x-identity-auth-chain-<i>` header) — **renderer-side**, in
-`packages/ui/src/features/worlds/signed-fetch.ts`, using the AuthIdentity from sign-in.
+`x-identity-auth-chain-<i>` header) — through
+`packages/ui/src/features/worlds/signed-fetch.ts`, which hands them to the hosting page
+(`services.signed`): the page holds the wallet and signs.
 
 The world reads that are public state are deliberately **unsigned** plain fetches:
 `GET /world/{name}/scenes`, `POST /world/{name}/scenes` (the collision question), and

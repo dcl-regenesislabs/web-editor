@@ -1,8 +1,8 @@
 # Decentraland Scene Editor — Architecture
 
 This is the architecture reference for the Decentraland scene editor: an editor
-that runs **both** in-world (in a browser, alongside a running explorer) **and**
-as a standalone **Electron desktop app**, sharing one editor implementation. It is
+that runs in-world, in a browser, loaded by the Decentraland explorer's Create
+page (`packages/web`, see [`docs/WEB-EDITOR.md`](./docs/WEB-EDITOR.md)). It is
 intended as a replacement for the official Creator Hub editing flow, built on top
 of the `bevy-explorer` engine.
 
@@ -19,9 +19,9 @@ of the `bevy-explorer` engine.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│ 4. Electron shell  (packages/desktop)                                  │
-│    Desktop window, project picker, spawns scene dev-servers, serves   │
-│    the bevy web build, IPC lifecycle. NON-terminal users.             │
+│ 4. Web target  (packages/web)                                         │
+│    editor.js, loaded by the explorer's Create page. The in-page shell │
+│    (window.editorShell): projects, in-browser build, preview realm.   │
 │      └ renders ─┐                                                     │
 ├─────────────────┼─────────────────────────────────────────────────────┤
 │ 3. Host UI  (packages/ui)   ◄── also runs in-world in-browser │
@@ -49,10 +49,10 @@ The engine is an external dependency (a prebuilt npm package); the rest is this 
 | `bevy-explorer` | 1 (engine) | Rust engine. **Not ours / external — stock upstream, unmodified.** Consumed as the `@dcl-regenesislabs/bevy-explorer-web` npm package; no editor changes. |
 | `packages/scene` | 2 | The editor's in-engine SDK7 scene (`src/`) — gizmos, picking, overlays, CRDT bridge. |
 | `packages/ui` | 3 | The React host-page UI — panels + orchestration; also bundles the scene's logic modules. |
-| `packages/desktop` | 4 | Electron desktop shell. Hosts the UI with the engine in an iframe. |
-| `packages/contract` | seams | Shared types for the editor bus + the Electron IPC shell (single source of truth). |
+| `packages/kit` | content | What the editor puts into a creator's scene: built-in prefabs, runtime modules, action icons, new-scene templates. |
+| `packages/contract` | seams | Shared types for the editor bus + the `EditorShell` backend interface (single source of truth). |
 | `packages/scene-compiler` | web | Builds a scene in the browser (esbuild-wasm in a Web Worker over an in-memory file system and a snapshot of the pinned SDK) and writes it into the preview realm store. No UI; see its README. |
-| `packages/web` | web | The editor UI as one ES module (`dist/editor.js`) for a page that already runs the engine: it mounts into the host page's container and talks to the engine through the host object the page hands it. Also assembles what is served next to it (`scene-compiler/`, `scene/`). See its README. |
+| `packages/web` | 4 | The editor UI as one ES module (`dist/editor.js`) for a page that already runs the engine: it mounts into the host page's container and talks to the engine through the host object the page hands it. Also assembles what is served next to it (`scene-compiler/`, `scene/`). See its README. |
 | `packages/service` | web | Wallet-authenticated project storage and an optional Node assistant, composed with Decentraland Well-Known Components. The agent asks the browser to read/write the working project and execute editor actions over WebSocket. See `docs/WEB-ASSISTANT.md`. |
 
 ---
@@ -103,8 +103,8 @@ editor code in the engine at all.
 ## 3. The contract: how the host UI talks to the scene
 
 The host UI talks to the editor scene over a single transport — a same-origin
-**`BroadcastChannel`** editor bus. (The engine runs in a same-origin iframe, so the
-page and the in-engine scene share an origin and can open the same channel.)
+**`BroadcastChannel`** editor bus. (The page and the in-engine scene share an
+origin, so they can open the same channel.)
 
 ### The editor message bus (`packages/scene/src/editor-channel.ts`)
 A `BroadcastChannel` carrying JSON messages between the React host page and the
@@ -138,7 +138,7 @@ toggles write `inspector::Lock` / `inspector::Hide` — the same flags the
 official Creator Hub writes, so they round-trip between the two editors. The UI's look is the
 bevy-explorer react-web design system (Explorer 2.0 tokens + primitives),
 ported into the shadow-root stylesheet (`styles.ts`, `ds/`); browse it via
-`design-system.html` (served by the desktop web server too).
+`design-system.html`.
 
 ### State sync
 `src/state.ts` is a single mutable object that is bundled into **both** the scene
@@ -154,52 +154,36 @@ helpers in `state.ts`. See [`docs/STATE-ARCHITECTURE.md`](./docs/STATE-ARCHITECT
 
 ---
 
-## 4. Lifecycle (Electron app)
+## 4. Lifecycle (opening a scene)
 
-1. **Picker** → `editorShell.openProject(dir)` (IPC).
-2. Main validates `scene.json`, navigates the window to the **loading screen**
-   (`?project=…`), then starts two dev servers (`sdk-commands start`): the editor
-   system scene (`:8005`, reused across projects) and the project scene
-   (`:8004`, fresh per open, streams build logs).
-3. Main emits `servers-ready { realm, systemScene, position }`.
-4. The host mounts the engine **iframe** in the background; `boot()` waits for the
-   engine console, then handshakes `init` → `scene-ready` over the bus, pulls the
-   CRDT snapshot, and flips `status = 'ready'`; the loading overlay lifts.
-5. **Recovery:** if the engine never becomes ready within 40 s (corrupt
-   IndexedDB), the host calls `recoverEngineStorage()` (IPC) to clear the bad
-   browser storage, reloads the iframe, and re-points the console — the running
-   `boot()` loop then completes. (Recovery is implemented in `main-embed.tsx`; the
-   `validate:e2e` harness clears storage pre-launch.)
+1. **Create page** → `editorShell.openProject(id)` (the in-page shell,
+   `packages/web/src/shell`); the editor switches to the loading screen.
+2. The shell builds the scene in the browser (`packages/scene-compiler`) and
+   publishes it to the preview realm.
+3. It answers `onServersReady { realm, systemScene, position, spawn }` (or
+   `onServersError`). The contract is spelled out in `packages/web/src/seam.ts`.
+4. The editor waits for the engine console, then handshakes `init` →
+   `scene-ready` over the bus, pulls the CRDT snapshot, and flips
+   `status = 'ready'`; the loading overlay lifts.
 
 ---
 
 ## 5. Build topology
 
 ```
-root: npm run build   (scene → ui → desktop)
+root: npm run build   (scene → web)
   ├─ packages/scene   sdk-commands build  → bin/index.js                          (in-engine scene)
-  ├─ packages/ui      vite build          → dist/editor-app.html + dist/assets/editor-app-<hash>.js
-  │     entries: editor-app.html → src/main-embed.tsx, which serves BOTH the
-  │     Electron host and the no-Electron direct-attach route
-  │     (editor-app.html?realm=… ; window.editorShell is optional), and
-  │     engine.html → src/engine-host.ts, the iframe page that boots the
-  │     upstream engine via its boot contract (/engine/boot.js + __bevyLaunch).
-  └─ packages/desktop esbuild.mjs         → dist/{main,preload}.cjs               (Electron)
+  └─ packages/web     scripts/build.mjs   → dist/editor.js (+ editor.css), scene-compiler/, prefabs/
 
 bevy-explorer (engine wasm — external, prebuilt, NOT built here):
-  comes from the @dcl-regenesislabs/bevy-explorer-web npm package (tarball
-  includes the wasm). `npm install` yields a runnable engine — no Rust, no
-  wasm-pack. Resolution order at serve time: BEVY_WEB_DIR env → installed npm
-  package → ../dcl-one/rendering/bevy-explorer/source/deploy/web sibling fallback.
+  published as the @dcl-regenesislabs/bevy-explorer-web npm package (tarball
+  includes the wasm). The explorer page that hosts the editor serves it; for
+  local development it is copied into a dcl-one checkout (docs/WEB-EDITOR.md).
 ```
 
-The UI builds into **`packages/ui/dist`** (self-contained — nothing is written
-into the engine package). At runtime the desktop's web server (`servers.ts`)
-serves the UI dir **and** the resolved engine web dir under **one origin** with
-COOP/COEP headers (required for wasm threads + the same-origin host↔iframe wiring
-and the `BroadcastChannel` bus). The engine is a prebuilt npm dependency, not a
-sibling build (a local `../dcl-one/rendering/bevy-explorer/source/deploy/web` is only used when an engine
-dev sets `BEVY_WEB_DIR`).
+`packages/web/dist` is served as it is; the host page decides where
+(`editorBase`), and `dist/scene/` holds the editor scene's static export
+(`npm run export-static -w @dcl-editor/scene`), kept across builds.
 
 ---
 
@@ -226,15 +210,5 @@ working today, but they are the path to "easy to add features".
   properties.tsx).
 - No unit tests; the pure functions (`buildFromSchema`, `computeSaveDiff`,
   `buildComposite`) are the obvious first targets.
-
-**Electron shell (layer 4)**
-- `main.ts` mixes window/menu/IPC/project-metadata; split into modules.
-- The preload `onStackLog`/`onServersReady`/`onServersError` use `ipcRenderer.on`
-  and are never removed — listeners accumulate per `openProject`. Switch to
-  `once` or return a disposer the renderer calls.
-- `ProjectInfo` and the `EditorShell` interface are duplicated across repos with
-  no shared type; a shared `@editor/contract` package would remove the drift.
-- `lsof`/`sips` make servers + the gizmo test macOS/Linux-only.
-- The validate scripts each reimplement the CDP boilerplate; extract `cdp.mjs`.
 
 See `CONTRIBUTING.md` for how to extend each layer.

@@ -108,7 +108,7 @@ describe('AiPanel new chat', () => {
 
 describe('AiPanel providers', () => {
   it('asks again when the account arrives after the panel mounted', async () => {
-    const claude: AiProviderInfo = { id: 'claude', label: 'Claude', available: true, defaultModel: 'default', models: ['default'], transport: 'service' }
+    const claude: AiProviderInfo = { id: 'claude', label: 'Claude', available: true, defaultModel: 'default', models: ['default'] }
     let owner: string | null = null
     const aiProviders = vi.fn(async (): Promise<AiProviderInfo[]> =>
       owner === null ? [{ ...claude, available: false, reason: 'Sign in to Decentraland to use the assistant.' }] : [claude])

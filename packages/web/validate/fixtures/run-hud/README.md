@@ -18,7 +18,7 @@ server or generated models.
 The render-tree regression is runnable without a browser:
 
 ```sh
-npx vitest run packages/desktop/src/prefabs/run-hud.test.ts
+npx vitest run packages/kit/src/prefabs/run-hud.test.ts
 ```
 
 That test checks measurable labels and targets, minimum phone sizes and replay

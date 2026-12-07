@@ -57,28 +57,6 @@ export default defineConfig({
   },
   plugins: [sceneShims(), react()],
   define: {
-    'process.env.NODE_ENV': '"production"',
-    __EDITOR_UI_BUILD__: JSON.stringify(new Date().toISOString())
-  },
-  server: {
-    // the engine iframe needs crossOriginIsolation (wasm threads / SharedArrayBuffer);
-    // the embedding host page must be isolated too. Applied to dev responses.
-    headers: {
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'require-corp'
-    }
-  },
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-    rollupOptions: {
-      input: {
-        'editor-app': path.resolve(here, 'editor-app.html'),
-        // the engine iframe page — boots the upstream engine via /engine/boot.js
-        engine: path.resolve(here, 'engine.html'),
-        // standalone design-system showcase — ships next to the editor bundle
-        'design-system': path.resolve(here, 'design-system.html')
-      }
-    }
+    'process.env.NODE_ENV': '"production"'
   }
 })

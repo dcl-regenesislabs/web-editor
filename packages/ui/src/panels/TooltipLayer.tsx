@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 // listener on the shadow root covers every current and future `data-tip` control,
 // so individual components just set the attribute (no per-button wiring).
 //
-// Mounted once at the root (see main-embed). The `.eui-tip` style lives in
+// Mounted once at the root (see mount.tsx). The `.eui-tip` style lives in
 // styles.ts. Position is fixed/viewport-space (the shadow host fills the viewport).
 
 // One pause for ~100 tips, and they want opposite things: a label naming a

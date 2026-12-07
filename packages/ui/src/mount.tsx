@@ -1,5 +1,5 @@
 // Mounts an editor view into a shadow root under `parent`, with the registered
-// stylesheet. Shared by the host-app entry (main-embed.tsx) and the web target.
+// stylesheet. The web target's entry (packages/web/src/main.tsx) mounts through it.
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './ds/styles'

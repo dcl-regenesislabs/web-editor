@@ -33,8 +33,8 @@ There is ONE rule, and it is a biconditional so nobody has to guess:
   components, playback, viewport, assets, prefabs). Panels and features call these.
 - `src/boot/` — the composition root: boot handshake, launch params, dev HMR. It
   wires everything, so it is the one layer allowed to import in any direction.
-- The `src/` root keeps only entries and shared leaves: `App.tsx`, `main-embed.tsx`,
-  `ds-showcase.tsx`, `embed.ts`, `icons.tsx`, `log.ts`, `config.ts`, `shortcuts.ts`,
+- The `src/` root keeps only entries and shared leaves: `App.tsx`, `mount.tsx`,
+  `ds-showcase.tsx`, `icons.tsx`, `log.ts`, `config.ts`, `shortcuts.ts`,
   and the asset/spawn data helpers. Feature data-layers do NOT belong at the root —
   they live in `features/<domain>/`.
 - Two back-edges survive this layering (`engine/scene-ui` → core, `core/autosave` →
@@ -45,7 +45,7 @@ There is ONE rule, and it is a biconditional so nobody has to guess:
 - Scene modules are imported ONLY via the `@scene/*` alias (tsconfig + vite + vitest all
   resolve it; eslint bans `../../scene/src` paths). Treat what the ui imports through
   `@scene/*` as the scene package's public API.
-- Only boot.ts and the mutation funnels (actions, assets, spawn-points, dev-hmr,
+- Only boot.ts and the mutation funnels (actions, assets, spawn-points,
   bevy-api-web) may import `bus.ts` — enforced by eslint. Panels and features go
   through actions.
 - `src/test/` — the render harness only (`render.tsx`, `setup-dom.ts`). Nothing
@@ -56,7 +56,7 @@ There is ONE rule, and it is a biconditional so nobody has to guess:
   `MOD`/`ALT`/`SHIFT` glyphs + `keyCombo()` for anything a creator reads. Never
   re-sniff the platform or hardcode `⌘` in a string: on Windows that renders a key
   nobody has.
-- `src/main-embed.tsx` — entry only: shadow mount, style injection, URL routing.
+- `src/mount.tsx` — shadow mount and style injection only.
   **Never add components here.**
 
 ## Styling (shadow-root rules)
@@ -145,7 +145,7 @@ paragraph under it on every resize.
 The ramp is **px, and device pixels on purpose**: the editor is fixed chrome, so it
 does not track the browser/OS root font size. Do not "restore" `rem` — that is the
 mismatch (every step rendering 1.231× what the file said) this ladder was built to
-close. App-wide scaling is `webContents.setZoomFactor`, not CSS.
+close. App-wide scaling is the browser's page zoom, not CSS.
 There is no rung below `2xs`: the ~20 raw 10px type sites are the staged migration
 above, and the rung that names them lands with them. A ladder step whose comment
 claims surfaces it does not own is how the next author concludes the ramp is
@@ -236,8 +236,8 @@ a red test instead of a review someone loses — the rename input that kept its 
 while every sibling grew is the rule that got lost.
 
 And "make the whole app bigger" is not a CSS problem: it is
-`webContents.setZoomFactor` in `packages/desktop` — one call, every metric including
-the JSX-sized ones, no ladder forked.
+the browser's page zoom — every metric including the JSX-sized ones, no ladder
+forked.
 
 ## Components over classes
 Before writing markup with a bare `eui-` class, check `ds/index.tsx`. Modals use `Modal`;

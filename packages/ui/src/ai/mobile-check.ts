@@ -7,7 +7,7 @@ import { state } from '@scene/state'
 import { cmd } from '../engine/cmd'
 import { stateIssues, touchIssues, touchLayout, usedActions, visibleButtons, type Canvas, type Issue, type MeasuredNode } from './mobile-rules'
 import { playtest, playtestPlatform } from './playtest'
-import { checkedNodes, unmeasurable, type SceneSdk } from './ui-measure'
+import { checkedNodes, unmeasurable } from './ui-measure'
 import { captureView } from './view'
 
 type Snapshot = Record<string, Record<string, unknown>>
@@ -95,11 +95,11 @@ function decoded(files: ReadonlyMap<string, Uint8Array>): Array<[string, string]
 }
 
 /** Measure every screen state of the scene's UI on a phone and check it; leaves the mobile playtest running. */
-export async function mobileCheck(signal: AbortSignal, sources: ProjectSources, sdk: SceneSdk | null = null): Promise<unknown> {
+export async function mobileCheck(signal: AbortSignal, sources: ProjectSources): Promise<unknown> {
   signal.throwIfAborted()
   if (state.frozen || playtestPlatform() !== 'mobile') await playtest({ action: 'start', platform: 'mobile' }, signal)
   const first = await untilUi(signal)
-  const blocked = unmeasurable(first, sdk)
+  const blocked = unmeasurable(first)
   // nothing can be measured: the modals can't be found either, and a check of no nodes would pass
   const modals = blocked === null ? modalCount(first) : null
   const states: StateResult[] = []

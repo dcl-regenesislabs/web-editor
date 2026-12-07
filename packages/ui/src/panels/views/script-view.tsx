@@ -30,8 +30,6 @@ import {
   getZoneReactionTemplate,
   isScriptFile
 } from '../../script/template'
-import { readServerPresence } from '../../features/play/server-presence'
-import type { ServerPresence } from '../../features/play/game-life'
 import { refreshConsumers } from '../../prefabs/consumers'
 import { ensureScriptRuntime, shadowedRuntimeProblem } from '../../prefabs/generate'
 import { resetProjectSources } from '../../script/ts-env'
@@ -86,10 +84,8 @@ function reactionStem(zoneName: string): string {
   return slug === '' ? 'zone-reaction' : `${slug}-reaction`
 }
 
-function askPrompt(name: string, server: ServerPresence): string {
-  return server === 'present'
-    ? `Make "${name}" do something every player sees when one of them clicks it`
-    : `Make "${name}" do something when a player clicks it`
+function askPrompt(name: string): string {
+  return `Make "${name}" do something when a player clicks it`
 }
 
 export const ScriptView: ComponentView = (props: ComponentViewProps): JSX.Element => {
@@ -112,16 +108,6 @@ export const ScriptView: ComponentView = (props: ComponentViewProps): JSX.Elemen
   useEffect(ensurePrefabsLoaded, [])
   const hint = driveHint(prefabs, prefabAssetId(snapshot[props.entityId]), items.map((it) => it.path))
   const createRef = useRef<HTMLButtonElement>(null)
-  const [server, setServer] = useState<ServerPresence>('unknown')
-  useEffect(() => {
-    let live = true
-    void readServerPresence().then((presence) => {
-      if (live) setServer(presence)
-    })
-    return () => {
-      live = false
-    }
-  }, [])
   const focusNonce = useStore(() => (scriptFocus.entityId === props.entityId ? scriptFocus.nonce : 0))
   useEffect(() => {
     if (focusNonce === 0) return
@@ -175,17 +161,14 @@ export const ScriptView: ComponentView = (props: ComponentViewProps): JSX.Elemen
   // one click: scaffold a fresh auto-named script and open it in the editor
   const createNew = async (seed?: {
     name: string
-    body: (n: string, hasMultiplayerServer: boolean) => string
-    needsServer?: boolean
+    body: (n: string) => string
   }): Promise<void> => {
     setCreating(true)
     setCreateErr(null)
     try {
       const name = await findAvailableName(items.map((it) => it.path), seed?.name)
       const path = buildScriptPath(name)
-      const onServer =
-        seed === undefined || seed.needsServer === true ? (await readServerPresence()) === 'present' : false
-      const content = seed === undefined ? getScriptTemplateClass(name, onServer) : seed.body(name, onServer)
+      const content = seed === undefined ? getScriptTemplateClass(name) : seed.body(name)
       await dataLayerSaveFile(path, content)
       const { shadowed } = await ensureScriptRuntime()
       resetProjectSources()
@@ -244,7 +227,7 @@ export const ScriptView: ComponentView = (props: ComponentViewProps): JSX.Elemen
           listeners={zoneListeners(snapshot, props.entityId, zoneName, detectorPath)}
           localCount={reactions.length}
           busy={!online || creating}
-          onAdd={() => void createNew({ name: reactionStem(zoneName), body: getZoneReactionTemplate, needsServer: true })}
+          onAdd={() => void createNew({ name: reactionStem(zoneName), body: getZoneReactionTemplate })}
         >
           {reactions.map((item) => (
             <ScriptEntry key={item.path} {...entryProps(item)} />
@@ -277,7 +260,7 @@ export const ScriptView: ComponentView = (props: ComponentViewProps): JSX.Elemen
             {empty && canAskAssistant() && (
               <LinkButton
                 onClick={() =>
-                  prefillAssistant(askPrompt(entityName(snapshot, props.entityId) ?? 'this entity', server))
+                  prefillAssistant(askPrompt(entityName(snapshot, props.entityId) ?? 'this entity'))
                 }
               >
                 Ask the assistant
@@ -613,7 +596,7 @@ function AddScriptForm(props: {
       try {
         content = await dataLayerReadFile(path) // attach if the file already exists
       } catch {
-        content = getScriptTemplateClass(trimmed, (await readServerPresence()) === 'present')
+        content = getScriptTemplateClass(trimmed)
         await dataLayerSaveFile(path, content)
         refreshFileRail()
         created = true

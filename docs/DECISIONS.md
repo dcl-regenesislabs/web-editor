@@ -173,27 +173,28 @@ Shipped in dcl-editor PR #4 (scene-side migration) + #5 (gizmo texture-resolutio
 
 ---
 
-## Operational gotchas
+## 2026-12-02 — Electron app removed; the web editor is the only product
 
-- **Electron binary install** ("Electron failed to install correctly…"): Electron
-  downloads a ~230 MB binary in a postinstall step; if blocked, you get a stub with
-  no `node_modules/electron/path.txt`. Fix: with network, `rm -rf
-  node_modules/electron && npm install`; or copy a working same-version
-  `node_modules/electron/{dist,path.txt}`.
+**Decision.** Remove the Electron desktop app (`packages/desktop`) and its release,
+packaging and e2e tooling (issue #160). The web editor hosted in the explorer is the
+only product. The pieces it shares — built-in prefabs, runtime modules and assets,
+templates, fixtures and their tests — moved to `packages/kit` (`@dcl-editor/kit`).
+
+**Why.** With the web editor as the only product, the desktop shell, its image builds
+and its update feed were upkeep with no users of their own.
+
+**Status.** Desktop-only code paths remaining in `packages/ui` are a follow-up.
+Entries above that mention Electron, the main process or `validate:e2e` describe the
+app as it was.
+
+---
+
+## Operational gotchas
 
 - **IndexedDB boot wedge:** a corrupt IndexedDB makes the engine hang at
   "logging-in" forever (it never registers its console command). The renderer has a
   40s watchdog that asks the main process to clear storage and reloads. The e2e
   harness clears it pre-launch.
-
-- **EPIPE crash:** the desktop main `log()` writes to stdout; when a harness/parent
-  closes the pipe, an unguarded write throws `EPIPE` and crashes the process —
-  `main.ts` now guards stdout/stderr + wraps `console.log` in try/catch.
-
-- **Cmd+R reload froze on "Starting…":** `servers-ready` is a one-shot push from
-  `openProject`, not re-fired on reload. Fixed with a pull: the renderer calls
-  `requestReady()` on mount (in `EditorShell`); the main process returns the cached
-  ready payload.
 
 - **Camera "flew up" dragging after import:** import auto-focused into orbit (target)
   mode, and dragging the gizmo moved the entity → the orbit camera chased it → a

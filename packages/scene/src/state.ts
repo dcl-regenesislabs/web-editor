@@ -143,8 +143,6 @@ export const state = reactive({
   showSpawnAreas: true,
   // viewport: snap gizmo drags to the grid (Shift inverts it while dragging)
   snap: false,
-  // viewport: draw collider/trigger volumes (engine debug view)
-  showColliders: false,
   savedBaseline: null as Snapshot | null,
   // /crdt_initial — the scene as its composite authored it, before any code ran.
   // Loaded once at boot so the UI can mark entities the scene's code spawned.

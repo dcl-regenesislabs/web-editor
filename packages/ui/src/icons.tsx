@@ -37,7 +37,6 @@ import {
   LayoutGrid,
   ListTree,
   Volume2,
-  VolumeOff,
   Box,
   CodeXml,
   Lightbulb,
@@ -77,10 +76,7 @@ export const IconPause = wrap(Pause)
 export const IconStep = wrap(StepForward)
 export const IconStop = wrap(Square)
 export const IconStopPlay = wrap(CircleStop)
-// VolumeOff is the speaker with the diagonal bar through it (VolumeX is the
-// speaker with a ✕, which reads as "no audio device" rather than "muted").
 export const IconSound = wrap(Volume2)
-export const IconSoundMuted = wrap(VolumeOff)
 export const IconDots = wrap(MoreHorizontal)
 export const IconPlus = wrap(Plus)
 export const IconImport = wrap(FolderDown)

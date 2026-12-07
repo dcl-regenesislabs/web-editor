@@ -328,7 +328,7 @@ before touching that prefab. The prompt therefore stays O(1) in prefab count.
 `.claude/skills/add-builtin-prefab/SKILL.md`.
 
 Shared runtime modules are documented once, in the master's header comment in
-`packages/desktop/runtime-modules/` — a project holds one vendored copy, byte-identical
+`packages/kit/runtime-modules/` — a project holds one vendored copy, byte-identical
 to the master by test, so "the module header" points at the same text for every consumer.
 Guides link there instead of restating signatures.
 
@@ -354,8 +354,8 @@ Provenance is a fact, not a label: saving an imported prefab to the library
 a prefab with no origin (or one already `user`/`builtin`) becomes `user` — and
 the record's other fields (like `project`) ride along untouched.
 
-Creating a prefab **always files it into the cross-scene library too** (desktop;
-the web build is project-only). A project deleted from the terminal must not
+Creating a prefab **always files it into the cross-scene library too** while
+signed in (signed out, it stays project-only). A project deleted from the terminal must not
 take the only copy with it. The origin's `project` field names the scene it was
 made in, shown as "made in <scene>" on library cards.
 
@@ -367,7 +367,7 @@ made in, shown as "made in <scene>" on library cards.
 `compareVersions` in `format.ts` is the one comparator (missing = `0.0.0`).
 
 **Editing a built-in prefab is a version bump**, and it is enforced rather than
-remembered: `packages/desktop/prefab-digests.json` records a SHA-256 over every
+remembered: `packages/kit/prefab-digests.json` records a SHA-256 over every
 file each built-in ships, beside the version it shipped under, and
 `scripts/sync-prefab-digests.test.mjs` fails on a moved digest under an unchanged
 version. Bump `version`, add the changelog entry, then run
@@ -381,8 +381,8 @@ renderer-side over the data-layer (dotfiles excluded). That manifest is how
 `updatePrefabCopy(id)` (`prefabs/update.ts`) tells local edits from pristine
 master files: with modified files and no `force`, it reports them and writes
 nothing; with no manifest at all, every carried script is reported as
-potentially modified. The update itself overwrites the copy in place (main-side
-`overwriteProjectCopy` — the folder path never changes, instances resolve
+potentially modified. The update itself overwrites the copy in place (the shell's
+`prefabLibraryUpdateCopy` — the folder path never changes, instances resolve
 resources through it), writes a fresh manifest, then re-merges the Script
 layout of every placed instance whose `CustomAsset.assetId` matches: fresh
 parse supplies params and defaults, edited values survive by name (the same
@@ -435,44 +435,20 @@ first, so a scene is always self-contained and deployable.
 
 | scope | location |
 | --- | --- |
-| `builtin` | `packages/desktop/prefabs/` in dev, `resources/prefabs/` when packaged |
-| `user` | `<userData>/prefabs/<name>/` |
-| staging | `<userData>/prefab-imports/<token>/`, wiped at every app start |
+| `builtin` | `packages/kit/prefabs/`, served next to `editor.js` as `prefabs/catalog.json` + its files (`packages/web/scripts/prefab-catalog.mjs`), every file held to the hash the catalog gives it |
+| `user` | the signed-in wallet's library on the project service (`/prefabs`, `packages/web/src/shell/user-prefabs.ts`); none when signed out |
 
 Adding a built-in prefab is adding a folder — nothing registers it in code.
 
-The library is owned entirely by the Electron main process
-(`packages/desktop/src/prefab-library.ts`, plain `fs`), reached over IPC. Bytes
-never cross IPC: main copies folders directly between the library and the project
-directory. That deliberately bypasses the data-layer; the dev server watches the
-disk and `ensureContentMapped` covers the engine's content map, so it is
-invisible in practice, but it is the one write path in the prefab system that
-does not go through the RPC.
+The library is owned by the web shell (`packages/web/src/shell/prefab-library.ts`),
+reached through `EditorShell`. The shell writes a copy straight into the open
+project's files rather than through the data-layer RPC — the one write path in
+the prefab system that does; the editor reads the folder back through the data
+layer, and `ensureContentMapped` covers the engine's content map.
 
 Copy-in is idempotent per project: if `custom/*/data.json` already holds that
 prefab id, the existing folder is reused. Consequence — if you edit your project
 copy and place the library prefab again, you get your edited copy.
-
-### Import
-
-Two paths, both staged and both requiring an explicit confirmation:
-
-- **folder / `.zip`** — OS picker, extracted with `bsdtar` (with an `unzip`
-  fallback), symlinks / `node_modules` / `.git` stripped.
-- **GitHub URL** — repo or `/tree/` subfolder. `api.github.com` resolves the ref
-  to a SHA, the tarball comes from `codeload`, and the recorded origin pins that
-  commit.
-
-Caps enforced before anything is copied: 2,000 files, 200 MB.
-
-The confirmation dialog lists entity and file counts, `requiredPermissions`,
-component names this editor does not know, and **every script file the prefab
-carries, with expandable source** (truncated at 8,000 chars, at most 400 files
-listed). An import whose composite names a component outside
-`packages/scene/src/custom-registry.ts` (or the SDK protocol set) is **rejected**
-— placing it would silently drop those components and leave a prefab that looks
-fine and does nothing. The security value of the script preview is disclosure,
-not sandboxing: an imported script runs with everything the scene can do.
 
 ## Permissions
 
@@ -633,20 +609,18 @@ the BroadcastChannel bus mirror come for free.
 | `packages/ui/src/panels/views/game-config-view.tsx` | the Game Config editor |
 | `packages/ui/src/panels/GameConfigModal.tsx` | its entry point — the table button in the Scene panel head. The component lives on entity 0, which the hierarchy never lists, so nothing else can reach it. |
 | `packages/ui/src/ds/TableEditor.tsx` | the spreadsheet-plus-row-detail DS primitive it renders with |
-| `packages/desktop/runtime-modules/spawner.ts` | the clone runner — mirrors the SDK's `runtime-script.js` |
-| `packages/desktop/runtime-modules/outcomes.ts` | sequenced, server-validated gameplay events |
-| `packages/desktop/runtime-modules/serverState.ts` | server-private state, opt-in `Storage` persistence |
-| `packages/desktop/runtime-modules/protectedSync.ts` | synced + server-validated components in one call |
-| `packages/desktop/runtime-modules/rng.ts` | seeded draws and the draw-order invariant |
+| `packages/kit/runtime-modules/spawner.ts` | the clone runner — mirrors the SDK's `runtime-script.js` |
+| `packages/kit/runtime-modules/outcomes.ts` | sequenced, server-validated gameplay events |
+| `packages/kit/runtime-modules/serverState.ts` | server-private state, opt-in `Storage` persistence |
+| `packages/kit/runtime-modules/protectedSync.ts` | synced + server-validated components in one call |
+| `packages/kit/runtime-modules/rng.ts` | seeded draws and the draw-order invariant |
 | `packages/ui/src/prefabs/runtime-masters.ts` | the bundled runtime-module masters, read by the vendoring path |
 | `scripts/sync-runtime-modules.mjs` | resolves `~runtime/` across the built-ins; its test asserts which prefabs use the runtime and fails on a specifier naming no master |
-| `packages/desktop/validate/probe-script-runner.mjs` | the runner-contract probe + SDK fingerprint gate |
-| `packages/desktop/validate/probe-spawner.mjs` | the Spawner probe (place → right-click gesture → params → chips → build) |
-| `packages/desktop/validate/fixtures/composite-schemas.json` | every custom component's wire schema, so a probe-written composite can be instanced |
+| `packages/kit/src/runtime-spawner.test.ts` | the Spawner against the SDK's own `runtime-script.js` |
 | `packages/ui/src/panels/Prefabs.tsx` | the Prefabs panel (a left-dock tab), drop layer, instance strip |
 | `packages/ui/src/panels/PrefabUpdate.tsx` | the update dialog both chips open |
 | `packages/ui/src/panels/prefab-store.ts` | reactive store shared by the three surfaces |
-| `packages/desktop/src/prefab-library.ts` | main-process library + staged import |
+| `packages/web/src/shell/prefab-library.ts` | the library and the copy into a project |
 | `packages/scene/src/composite.ts` | composite ⇄ snapshot component names |
 
 The module lives in `packages/ui`, not `packages/scene`, because it needs the
@@ -655,7 +629,7 @@ imported into the sdk-commands-compiled scene bundle.
 
 ## Built-in prefabs
 
-Shipped in `packages/desktop/prefabs/` (no registration — the library lists any
+Shipped in `packages/kit/prefabs/` (no registration — the library lists any
 folder there with a `data.json`). To add one, follow the
 `add-builtin-prefab` skill (`.claude/skills/add-builtin-prefab/SKILL.md`).
 
@@ -765,21 +739,21 @@ it carries no `requiresSdk` gate (the pool modules it imports compile on the SDK
 pin every editor scene gets, the same one the generated `spawnables.ts` already
 lands in any scene with a prefab). None imports another's
 folder — they meet on `globalThis` keys, `game.state` keys and message names,
-listed in `packages/desktop/runtime-modules/README.md`.
+listed in `packages/kit/runtime-modules/README.md`.
 
 **The game kit** — Game Flow, Health & Respawn, Run Progress, Announcer and Leaderboard are
 built on `runtime-modules/game.ts`: they share the project's one copy of the
 `game` closure, they talk to each other only through `game.state` keys and `game.broadcast` /
 `game.onRequest` names, and their own contracts are guarded by
 `packages/ui/src/prefabs/builtin-game-kit.test.ts` (folder facts, params, the
-pure halves) and `packages/desktop/src/prefab-game-kit.test.ts` (the wiring,
+pure halves) and `packages/kit/src/prefab-game-kit.test.ts` (the wiring,
 booted against a mock engine).
 
 **The pre-game family is gone:** round-loop, level-slots, wave-director and
 player-rig predated the `game` module and shipped `hidden: true`, so no creator
 could place one; they were deleted with the `game` API split into request and
-broadcast. Game Flow and Health & Respawn are their successors. `listLibrary`
-(`packages/desktop/src/prefab-library.ts`) still filters `hidden` builtins —
+broadcast. Game Flow and Health & Respawn are their successors. The library
+(`packages/web/src/shell/prefab-library.ts`) still filters `hidden` builtins —
 nothing ships with the flag today, and it is ignored on user-scope prefabs so a
 project copy filed to the library cannot vanish with it.
 
@@ -941,7 +915,7 @@ Admin Tools inspector view) and `asset-packs::Script` pointing at
 `{assetPath}/scripts/admin.tsx`.
 
 ```
-packages/desktop/prefabs/admin-tools/
+packages/kit/prefabs/admin-tools/
   data.json          origin builtin; requiredPermissions USE_FETCH, USE_WEB3_API,
                      USE_WEBSOCKET, ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE
   composite.json     one entity "0", no Transform
@@ -1007,6 +981,6 @@ Things worth knowing before touching it:
 - **`asset-packs::AdminTools` is deliberately absent from `ALLOWED_COMPONENTS`,**
   so it stays out of the Add-Component picker: the config with no `admin.tsx`
   behind it would do nothing. The inspector still renders it for placed prefabs.
-- `packages/desktop/prefabs/tsconfig.json` type-checks the prefab scripts against
-  `@dcl/sdk` as part of the desktop workspace `typecheck`, so drift is caught here
+- `packages/kit/prefabs/tsconfig.json` type-checks the prefab scripts against
+  `@dcl/sdk` as part of the kit workspace `typecheck`, so drift is caught here
   rather than in a creator's project.

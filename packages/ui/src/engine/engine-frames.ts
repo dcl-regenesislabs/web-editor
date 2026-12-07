@@ -1,6 +1,5 @@
 // The engine calls window.__engineHeartbeat() once per rendered frame (the explorer's boot.js), so
 // counting those calls is its real frame rate; the editor page's own animation frames are not.
-import { getEngineWindow } from './console'
 
 type Beat = ((...args: unknown[]) => unknown) & { counted?: true }
 type HeartbeatWindow = Window & { __engineHeartbeat?: Beat }
@@ -39,7 +38,7 @@ export interface EngineFrames {
 
 // null when this engine has no heartbeat to count
 export function engineFrames(): EngineFrames | null {
-  const w = getEngineWindow() as HeartbeatWindow
+  const w = window as HeartbeatWindow
   if (!hook(w)) return null
   const now = w.performance.now()
   const recent = stamps.filter((t) => now - t <= WINDOW_MS)

@@ -34,7 +34,7 @@ interface DclEditorHostV1 extends DclEditorHostV0 {
 Rules:
 - The host API never hands the identity (the ephemeral key) to the editor, and the editor package by policy never reads localStorage identity entries or signs. This is policy, not isolation: `editor.js` runs in the page's realm and is trusted like the HUD bundle, enforced by the pinned version, SRI and review.
 - Signing code must not grow the normal HUD bundle: it loads only when the editor opens (no dynamic import(); a separate same-origin script built by react-web and added with a script tag is fine).
-- Signed payload for signedFetch (ADR-44): `${method}:${path}:${timestamp}:${metadataJson}` lowercased, where timestamp is ms since epoch as a string. `path` is the pathname plus the query (`search`) for `services.projects`, and the pathname only (no query) for `services.signed` (v1.2), the rule the desktop signer uses in production.
+- Signed payload for signedFetch (ADR-44): `${method}:${path}:${timestamp}:${metadataJson}` lowercased, where timestamp is ms since epoch as a string. `path` is the pathname plus the query (`search`) for `services.projects`, and the pathname only (no query) for `services.signed` (v1.2).
 
 ## v1.2 (still `version: 1`, additive)
 ```ts
@@ -76,7 +76,7 @@ comma list, read from the ENTRY url (the engine's url sync keeps it, so a reload
 | `advanced` | passes `features.advanced: true` | shows the Advanced button. Without it the web editor is entry mode only: a remembered pick and the reveals that switch to the whole editor (a prefab, an asset review, a rename, inspecting while playing) do nothing, and without an assistant it says so instead of opening the whole editor |
 
 The flag hides the editor; it is not a boundary. Anything behind it must be safe for whoever types
-it. A host without the field offers no advanced; the desktop app is always the whole editor. Share
+it. A host without the field offers no advanced. Share
 links carry `editor-features` from the page they were made on, so the link opens where it was made.
 
 ## Share links (no host change)

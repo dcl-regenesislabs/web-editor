@@ -21,7 +21,7 @@ files and dependencies in a separate checkout; it does not substitute for visual
 or gameplay acceptance.
 
 ```sh
-npx vitest run packages/desktop/src/prefabs/run-hud.test.ts packages/ui/src/ai/mobile-check.test.ts packages/ui/src/core/history-save.test.ts
+npx vitest run packages/kit/src/prefabs/run-hud.test.ts packages/ui/src/ai/mobile-check.test.ts packages/ui/src/core/history-save.test.ts
 npx vitest run packages/web/validate/model-refinement.test.ts
 npm run validate
 npm run build -w @dcl-editor/web

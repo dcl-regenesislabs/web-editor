@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(here, '../../..')
-const TEMPLATE_DIR = path.join(REPO_ROOT, 'packages/desktop/templates/starter')
+const TEMPLATE_DIR = path.join(REPO_ROOT, 'packages/kit/templates/starter')
 
 // stand-ins the browser build swaps for the scene's own values
 const PLACEHOLDERS = {

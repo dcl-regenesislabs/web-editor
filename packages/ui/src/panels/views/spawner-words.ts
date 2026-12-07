@@ -1,5 +1,5 @@
 // The creator-facing words for the Spawner's "when" dropdown. The STORED
-// values are a wire contract (builtin-kit.test.ts, probe-spawner.mjs, the AI
+// values are a wire contract (builtin-kit.test.ts, the AI
 // prompt and ai.md all write them verbatim), so a friendlier phrasing lives
 // here as display-only words: the layout keeps the stored value, the creator
 // reads the label, and the hint says what actually happens — including the one

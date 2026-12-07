@@ -6,9 +6,11 @@ everything is done.
 
 > **Status:** the codebase is well-architected, type-safe, builds + tests clean
 > from the root, and has been hardened on the points below. It is **ready to hand
-> off and develop against**, and it **is packaged for distribution**: CI produces
-> installable macOS/Windows images on demand and on every release, with signing +
-> notarization wired behind repo secrets (see README "Desktop images & releases").
+> off and develop against**.
+>
+> Written when the editor was an Electron desktop app. That app has been removed
+> (the web editor in the explorer is the only product; see [`RELEASING.md`](./RELEASING.md)),
+> so the Electron, main-process, IPC, packaging and e2e-harness items below no longer apply.
 
 ---
 

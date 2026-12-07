@@ -15,14 +15,14 @@ npm run build -w @dcl-editor/mobile-preview
 npm run serve -w @dcl-editor/mobile-preview
 ```
 
-`npm run dev:web` prepares and starts this server automatically at
+`npm run dev` prepares and starts this server automatically at
 `http://127.0.0.1:8788/mobile-preview/`. The loopback IP differs from the editor's
 `localhost` site to isolate startup. The service image installs the same pinned
 package, verifies its size/SHA-256 manifest, adds the editor transport and serves
 it at `/mobile-preview/`. Generated files stay out of Git and Docker's build context.
 
 For local runtime development, pass an exported directory to the build command or
-set `MOBILE_PREVIEW_EXPORT=/path/to/mobile/build/web` before `npm run dev:web`.
+set `MOBILE_PREVIEW_EXPORT=/path/to/mobile/build/web` before `npm run dev`.
 This explicit development override bypasses npm; normal installs and CI use npm.
 
 To adopt the newest snapshot while retaining an exact version and lockfile integrity:

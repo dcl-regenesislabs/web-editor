@@ -27,7 +27,7 @@ const SPAWNER_PATH = 'custom/spawner/scripts/spawner.ts'
 // the walkthrough's own scene. A rule that fires on either fires on a project
 // nobody wired wrong — which is how the rule this file's overrun check replaces
 // came to be deleted.
-const TOWER_ROOT = new URL('../../../../desktop/validate/fixtures/tower-of-madness/', import.meta.url)
+const TOWER_ROOT = new URL('../../../../kit/fixtures/tower-of-madness/', import.meta.url)
 
 function readAt(dir: URL, prefix: string, into: Record<string, string>): void {
   for (const rel of filesUnder(dir)) {

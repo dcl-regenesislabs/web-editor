@@ -5,13 +5,11 @@ import { isLocalScene } from '@scene/inspector'
 import { type EditorTool } from '@scene/bridge-protocol'
 import { uiPause, uiPlay, uiSave, uiStep } from '../actions/playback'
 import { uiFrameSelectionOrScene, uiSetCamera, uiSetTool } from '../actions/selection'
-import { uiToggleColliders, uiToggleSnap, uiToggleSpawnAreas } from '../actions/viewport'
+import { uiToggleSnap, uiToggleSpawnAreas } from '../actions/viewport'
 import { restartScene } from '../boot/boot'
 import { undo, redo, canUndo, canRedo } from '../core/history'
 import { autoSaveEnabled } from '../core/autosave'
 import { sceneUi, toggleSceneUi } from '../engine/scene-ui'
-import { sceneAudio, toggleSceneAudio } from '../engine/audio'
-import { isHosted } from '../engine/hosted'
 import { toolCombo } from '../shortcuts'
 import { useStore } from '../core/store'
 import { usePersistentFlag, usePersistentNum } from '../core/persist'
@@ -37,9 +35,7 @@ import {
   IconGrid,
   IconUndo,
   IconRedo,
-  IconSceneUi,
-  IconSound,
-  IconSoundMuted
+  IconSceneUi
 } from '../icons'
 
 // state.camMode uses 'none' where the command takes 'off'.
@@ -71,7 +67,6 @@ export function Toolbar(props: {
   const insightsOpen = useInsightsOpen()
   const saveStatus = useStore(() => state.saveStatus)
   const sceneUiHidden = useStore(() => sceneUi.hidden)
-  const muted = useStore(() => sceneAudio.muted)
   const studio = useStore(() => aiStore.mode === 'studio')
   const snap = useStore(() => state.snap)
   const activeAction = useStore(() => state.activeAction)
@@ -202,19 +197,6 @@ export function Toolbar(props: {
         >
           <IconStop />
         </button>
-        {/* Muting belongs beside the transport: it's the same kind of control —
-            what the scene is doing right now, not what you're editing.
-            Hosted, the volume is the host page's own setting. */}
-        {!isHosted() && (
-          <button
-            className={`eui-btn icon ${muted ? 'active' : ''}`}
-            {...labelTip(muted ? `Unmute the scene (${keyCombo(MOD, 'M')})` : `Mute (${keyCombo(MOD, 'M')})`)}
-            aria-pressed={muted}
-            onClick={toggleSceneAudio}
-          >
-            {muted ? <IconSoundMuted /> : <IconSound />}
-          </button>
-        )}
       </div>
 
       <div className="eui-tool-group">
@@ -342,7 +324,6 @@ function MoreMenu(props: {
   setOpen: (v: boolean) => void
 }): JSX.Element {
   const { open, setOpen } = props
-  const showColliders = useStore(() => state.showColliders)
   const showSpawnAreas = useStore(() => state.showSpawnAreas)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -368,12 +349,6 @@ function MoreMenu(props: {
       {open && (
         <div className="eui-menu">
           <div className="eui-menu-label">Viewport</div>
-          {/* the web engine registers /debug_colliders only in preview mode */}
-          {!isHosted() && (
-            <MenuToggleItem checked={showColliders} onClick={() => void uiToggleColliders()}>
-              Show collider &amp; trigger volumes
-            </MenuToggleItem>
-          )}
           <MenuToggleItem checked={showSpawnAreas} onClick={uiToggleSpawnAreas}>
             Show spawn points
           </MenuToggleItem>

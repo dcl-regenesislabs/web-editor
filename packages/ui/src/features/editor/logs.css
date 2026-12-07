@@ -1,0 +1,33 @@
+.eui-logs-drawer {
+  pointer-events: auto;
+  position: fixed; left: 0; right: 0; bottom: 0; height: var(--logs-h);
+  display: flex; flex-direction: column; z-index: 79;
+  background: var(--panel); border-top: 1px solid var(--divider);
+}
+.eui-logs-tabs {
+  display: flex; align-items: center; gap: 4px; padding: 6px 10px;
+  border-bottom: 1px solid var(--divider-soft);
+}
+.eui-logs-tabs > button {
+  background: none; border: 0; color: var(--text-3); cursor: pointer;
+  font: 600 var(--fs-xs)/1 var(--font-family);
+  padding: 5px 10px; border-radius: var(--r-control);
+}
+.eui-logs-tabs > button.on { background: var(--fill-3); color: var(--text); }
+.eui-logs-tabs > button:hover { color: var(--text-2); }
+.eui-logs-search { width: 180px; }
+.eui-logs-spacer { flex: 1; }
+.eui-logs-body {
+  flex: 1; margin: 0; padding: 8px 12px; overflow: auto;
+  font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1.5;
+  color: var(--text-2); white-space: pre-wrap; word-break: break-all;
+}
+/* Which copy of the scene printed the line — the same client/server colour
+   language the chips use (Chip.css: green = the server, blue = the client), as
+   console syntax rather than a chip: it sits inside the monospace flow and must
+   not set its own box. */
+.eui-logs-role { margin-right: 6px; font-weight: 700; }
+.eui-logs-role.server { color: var(--success); }
+.eui-logs-role.you { color: var(--client-blue); }
+/* the rows the Game strip counts — the engine called these errors */
+.eui-logs-line.error { color: var(--error); }

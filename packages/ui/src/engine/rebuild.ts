@@ -1,10 +1,8 @@
 // Knowing when the project's code was rebuilt.
 //
-// The scene is served by its own `sdk-commands start` process, which watches the
-// project and rebuilds on change. We don't get a structured event from it — the
-// desktop shell streams its stdout to us — so the rebuild is detected from the
-// build lines it prints, and the wait below falls back to a timed settle when the
-// line never arrives.
+// The shell rebuilds the scene on change and reports it (onBuildEvent); a shell
+// that only relays build output is read for its build lines instead. The wait
+// below falls back to a timed settle when neither arrives.
 //
 // This signal says only "something rebuilt", never WHAT changed: the editor's own
 // autosave writes main.composite into the project, which the watcher rebuilds too.
@@ -16,7 +14,7 @@ import { REBUILD_WAIT_MS, REBUILD_SETTLE_MS } from '../config'
 const BUILD_LINE = /rebuil|recompil|compiled|built in|updated|hmr|watch/i
 
 let lastBuildAt = 0
-// hosted, each mount of the editor brings a new shell
+// each mount of the editor brings a new shell
 let wiredTo: EditorShell | null = null
 
 function wire(): void {

@@ -189,8 +189,8 @@ export function HierarchyPanel(props: {
   const [filter, setFilter] = useState('')
   const [ctx, setCtx] = useState<CtxMenu | null>(null)
   const [renaming, setRenaming] = useState<RenameTarget | null>(null)
-  // scene.json settings, reached from the gear in the panel head. Desktop-only:
-  // needs the project dir from the host URL.
+  // scene.json settings, reached from the gear in the panel head: needs the open
+  // project and a shell that edits its settings.
   const [sceneSettings, setSceneSettings] = useState(false)
   // The Game Config lives on the scene root, which this tree never shows — this
   // button is the only way to reach it.

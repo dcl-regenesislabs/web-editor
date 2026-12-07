@@ -4,8 +4,8 @@
 // target "scene". This is the SINGLE source of truth for the protocol — both the
 // scene package and the ui package import it from here.
 
-// Minimal parcel coord — kept dependency-free so the desktop/contract packages
-// don't pull in @dcl/sdk. The scene package maps to/from @dcl/sdk's Vector2.
+// Minimal parcel coord — kept dependency-free so the contract package
+// doesn't pull in @dcl/sdk. The scene package maps to/from @dcl/sdk's Vector2.
 export interface ParcelCoord {
   x: number
   y: number
@@ -78,7 +78,7 @@ export type PageToSceneMessage =
       // init's baseCorner again: a scene instance started after boot never got init
       baseCorner?: { x: number; z: number }
     }
-  // scene.json's spawnPoints — read by the desktop shell, drawn by the scene
+  // scene.json's spawnPoints — read by the shell, drawn by the scene
   | { type: 'spawn-points'; points: unknown[] }
   | { type: 'set-selection'; selected: string[]; active: string | null }
   | { type: 'set-camera'; mode: CameraMode; axis?: string }

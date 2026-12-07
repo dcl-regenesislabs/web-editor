@@ -28,7 +28,7 @@ import { state } from '../state'
 import { RELATION_LAYER } from './relations'
 
 // A spawn point's axis is a single number or a [min, max] range the engine picks
-// randomly within. Mirrors packages/desktop/src/scene-meta.ts, which reads them.
+// randomly within. Mirrors packages/web/src/shell/scene-json.ts, which reads them.
 export type SpawnAxis = number | number[]
 export interface SpawnPointSpec {
   name?: string

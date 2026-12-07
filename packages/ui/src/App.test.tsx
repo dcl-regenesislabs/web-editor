@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { mount, run, type Mounted } from './test/render'
 import { aiStore } from './panels/ai-store'
@@ -6,11 +6,17 @@ import { state } from '@scene/state'
 import type { EditorShell, PhonePreviewState } from '@dcl-editor/contract'
 import { setRightOpen } from './core/chrome'
 import { setStoredFlag } from './core/persist'
+import { type DclEditorHost, setHost } from './engine/hosted'
 
 vi.mock('./boot/boot', async (real) => ({ ...(await real<object>()), getBootPhase: () => 'ready', isViewportReady: () => true }))
 
 let ui: Mounted | null = null
+// a v0 host offers the whole editor: the hierarchy and the inspector are on screen
+beforeEach(() => {
+  setHost({ version: 0, engineConsole: async () => '', busSession: '' } as Partial<DclEditorHost> as DclEditorHost)
+})
 afterEach(() => {
+  setHost(null)
   run(() => (aiStore.turnRunning = false))
   ui?.unmount()
   ui = null

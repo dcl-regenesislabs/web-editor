@@ -1,4 +1,4 @@
-// Test-only readers for the prefabs shipped in packages/desktop/prefabs: plain
+// Test-only readers for the prefabs shipped in packages/kit/prefabs: plain
 // folders no app code imports, so the suites that guard them read them off disk.
 // Shared by builtin.test.ts and guides.test.ts so "a prefab folder" and "uses a
 // runtime module" each have ONE definition — the guide biconditional and the
@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-export const PREFABS_ROOT = new URL('../../../desktop/prefabs/', import.meta.url)
+export const PREFABS_ROOT = new URL('../../../kit/prefabs/', import.meta.url)
 
 export function readPrefabFile(rel: string, base: URL = PREFABS_ROOT): string {
   return readFileSync(new URL(rel, base), 'utf8')

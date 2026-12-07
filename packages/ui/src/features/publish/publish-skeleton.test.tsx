@@ -78,8 +78,7 @@ vi.mock('../worlds/worlds-store', async (importOriginal) => ({
 // two agree: a case with a wallet is a case that is signed in.
 vi.mock('../account/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../account/auth')>()),
-  hasValidIdentity: () => store.wallet !== null,
-  useAuth: () => ({ wallet: store.wallet, profile: null, signIn: store.fire('signIn'), signOut: store.fire('signOut') })
+  useAuth: () => ({ wallet: store.wallet, profile: null })
 }))
 
 // Never settles: the real one resolves after the mount and would write state
@@ -362,7 +361,7 @@ describe('the publish dialog, rendered', () => {
 
 describe('the guard is not vacuous', () => {
   it('mounts the real dialog, in every enumerated state', () => {
-    expect(PUBLISH_CASES.length, 'the spec enumerates 20 states (B1–B5, C1, W1–W4, D1–D7, O1–O3)').toBe(20)
+    expect(PUBLISH_CASES.length, 'the spec enumerates 18 states (B1–B3, C1, W1–W4, D1–D7, O1–O3)').toBe(18)
     const seen = new Set<string>()
     eachState((c, o) => {
       expect(o.view.find('.eui-modal'), `${c.id} did not mount`).not.toBeNull()
@@ -371,7 +370,7 @@ describe('the guard is not vacuous', () => {
     // P1, P2, P3 and P5 all pass for free on a dialog that renders no controls.
     expect(seen.size, 'the states should between them offer most of §6’s actions').toBeGreaterThanOrEqual(10)
     expect([...seen]).toContain('Publish')
-    expect([...seen]).toContain('Jump in')
+    expect([...seen]).toContain('Open it')
   })
 
   it('presses reach the flow', () => {
