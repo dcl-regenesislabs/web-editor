@@ -393,8 +393,6 @@ async function openEditor(context, { signedIn = false, openProject = null } = {}
           }
           if (command === 'unfreeze_scene' || command === 'reload') frozen = false
           if (command === 'scene_stats') return frozen ? 'status: blocked({"frozen"})' : 'status: running'
-          // the in-tab server copy's console
-          if (command === 'scene_logs' && line.endsWith(' --server')) return calls.serverLog.join('\n')
           return replies[command] ?? ''
         },
         identity: () => (wallet === null || calls.guest ? { address: null, isGuest: true } : { address: wallet, isGuest: false }),
@@ -433,6 +431,9 @@ async function openEditor(context, { signedIn = false, openProject = null } = {}
               features: { advanced: true },
               openProject,
               services: { projects, worldsContent: `${location.origin}/worlds` },
+              // the open preview's server copy console, as the host hands it over: its messages as the
+              // wasm guest prints them, strings JSON-quoted
+              previewServerLogs: (after) => calls.serverLog.filter((line) => line.seq > after),
               signedFetch: async (url, init = {}) => {
                 if (!url.startsWith(projects)) throw new Error('not-allowed')
                 calls.signed.push(`${init.method ?? 'GET'} ${url.slice(projects.length)}`)
@@ -733,22 +734,11 @@ async function checkGuestEditor() {
   await ui.locator('.eui-toolbar').waitFor()
   ok('two saves in a row are two reloads; the player is never moved with a console command')
 
-  // the in-tab server copy: its console in the logs as desktop shows its Multiplayer Server's, its data in Storage
+  // the in-tab server copy's data in Storage (its console is the signed run's: previewServerLogs is contract v1)
   const reloadsBeforeServer = await reloads()
-  await page.evaluate(() => window.__smoke.serverLog.push('[1.00] Log: [server] round 1 starts', '[1.10] Log: the copy warms up'))
   await revealTopbar(page)
   await ui.getByRole('button', { name: 'Show build / server logs' }).click()
-  const logTab = (name) => ui.locator('.eui-logs-tabs button', { hasText: name })
-  await logTab('Game').click()
-  await ui.locator('.eui-logs-line', { has: page.locator('.eui-logs-role.server') }).filter({ hasText: 'round 1 starts' }).waitFor()
-  assert.equal(await ui.locator('.eui-logs-line', { hasText: 'the copy warms up' }).count(), 0, 'an untagged server line stays out of Game')
-  await page.evaluate(() => window.__smoke.serverLog.push('[2.00] Log: [server] round 2 starts'))
-  await ui.locator('.eui-logs-line', { hasText: 'round 2 starts' }).waitFor()
-  await logTab('Build').click()
-  const buildText = await ui.locator('.eui-logs-body').textContent()
-  assert.equal(buildText.split('round 1 starts').length - 1, 1, 'each server line is relayed once')
-  assert.ok(buildText.includes('the copy warms up'), 'the copy’s other lines are in Build')
-  await logTab('Storage').click()
+  await ui.locator('.eui-logs-tabs button', { hasText: 'Storage' }).click()
   await ui.getByText('Nothing stored yet.').waitFor()
   await ui.getByRole('button', { name: '+ Add value' }).click()
   await ui.locator('.eui-value-modal input').fill('best-time')
@@ -764,7 +754,7 @@ async function checkGuestEditor() {
   assert.equal(previewValues.get(smokePreview)?.size, 0, 'Delete all data clears the preview realm’s storage')
   await revealTopbar(page)
   await ui.getByRole('button', { name: 'Hide logs' }).first().click()
-  ok('the server copy’s [server] lines reach Game once each, its other lines Build; Storage reads, writes and clears the preview realm; no reload')
+  ok('Storage reads, writes and clears the preview realm; no reload')
 
   // 10. back to the scenes, on the Create page the host opens again, and in again, in the same page
   await backToScenes()
@@ -947,6 +937,22 @@ async function checkSignedEditor() {
   await one.locator('.eui-topbar .eui-autosave', { hasText: 'Synced' }).waitFor()
   await checkTopbar(first)
   await shot('4-synced', first)
+
+  // the server copy's console reaches Game through the host's previewServerLogs, unquoted, each line once
+  const quoted = (seq, text) => ({ seq, level: 'log', msg: `LOG ${JSON.stringify(text)} 2` })
+  await first.evaluate((lines) => window.__smoke.serverLog.push(...lines), [quoted(1, 'round 1 starts')])
+  await revealTopbar(first)
+  await one.getByRole('button', { name: 'Show build / server logs' }).click()
+  await one.locator('.eui-logs-tabs button', { hasText: 'Game' }).click()
+  await one.locator('.eui-logs-line', { has: first.locator('.eui-logs-role.server') }).filter({ hasText: 'LOG round 1 starts 2' }).waitFor()
+  await first.evaluate((lines) => window.__smoke.serverLog.push(...lines), [quoted(2, 'round 2 starts')])
+  await one.locator('.eui-logs-line', { hasText: 'round 2 starts' }).waitFor()
+  const gameText = await one.locator('.eui-logs-body').textContent()
+  assert.equal(gameText.split('round 1 starts').length - 1, 1, 'each server line reaches Game once')
+  assert.ok(!gameText.includes('\\"'), 'no escaped quotes reach Game')
+  await revealTopbar(first)
+  await one.getByRole('button', { name: 'Hide logs' }).first().click()
+  ok('the server copy’s console reaches Game through previewServerLogs, unquoted, each line once')
   const [sharedId] = await first.evaluate(() => window.__idsOf('Shared scene'))
   const manifestPut = service.log.findIndex((line) => line.startsWith(`PUT /projects/${sharedId}/manifest`))
   assert.ok(manifestPut > 0 && service.log.slice(0, manifestPut).some((line) => line.startsWith('PUT /uploads/')), service.log.join(' | '))
