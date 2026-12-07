@@ -171,7 +171,7 @@ try {
     const scene = JSON.parse(await fs.readFile(path.join(sdk, 'scene.json'), 'utf8'))
     scene.display.title = `${variant} ${name}`
     await fs.writeFile(path.join(project, 'scene.json'), JSON.stringify(scene))
-    await fs.copyFile(path.join(repo, 'packages/desktop/templates/blank/assets/scene/main.composite'), path.join(project, 'assets/scene/main.composite'))
+    await fs.copyFile(path.join(repo, 'packages/kit/templates/blank/assets/scene/main.composite'), path.join(project, 'assets/scene/main.composite'))
     await fs.writeFile(path.join(project, 'src/index.ts'), `import {engine,Transform,MeshRenderer,MeshCollider,Material} from '@dcl/sdk/ecs';
 export function main(){const e=engine.addEntity();Transform.create(e,{position:{x:16,y:-0.1,z:16},scale:{x:31.5,y:0.2,z:31.5}});MeshRenderer.setBox(e);MeshCollider.setBox(e);Material.setPbrMaterial(e,{albedoColor:{r:0.45,g:0.45,b:0.45,a:1},roughness:1,metallic:0});}`)
     const sceneCli = path.join(sdk, 'node_modules/@dcl/sdk-commands/dist/index.js')
