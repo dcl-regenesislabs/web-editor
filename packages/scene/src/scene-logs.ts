@@ -12,9 +12,13 @@
 // The reply is put back in the older shape, so engines on either side of the
 // change read the same. An older reply passes through untouched. The host's
 // scene server console (`previewServerLogs`) carries the same quoted messages.
+// A message is unquoted whole or not at all: one value outside what the guest
+// prints (a Symbol, a class with no plain name) leaves its line escaped. That
+// is deliberate, since free text from an older runtime must keep its quotes,
+// and the lines the editor parses (game-life, the probe) are single strings.
 
 const HEADER = /^latestSeq=\d+ dropped=\d+ source=\S+(?: omitted=\d+)?$/
-const LINE = /^\d+ \[(\d+(?:\.\d+)?)\] \[scene\] (trace|debug|info|warn|error) ([\s\S]*)$/
+const LINE = /^\d+ \[(\d+(?:\.\d+)?)\] \[(?:scene|client:[^\]]+)\] (trace|debug|info|warn|error) ([\s\S]*)$/
 const CONTINUATION = '    '
 const VERB = /^(LOG|INFO|DEBUG|TRACE|WARN|ERROR) /
 // what the guest prints for a value that is not a string, an object or an array

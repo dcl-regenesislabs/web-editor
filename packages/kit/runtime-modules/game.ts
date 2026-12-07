@@ -80,11 +80,13 @@ const PROBLEM_LINE = '[studio] problem'
 // The editor's playtest asks what this client sees by bumping editor::GameProbe
 // on the root entity, and reads the answer as one console line (`game-probe.ts`
 // in the editor parses it); a scene nobody probes never prints it. Kept under
-// the engine's 8 KB line cap: a key that does not fit is named with its size.
-// The wasm guest prints the line JSON-quoted, so a key is counted as it reads
-// escaped: a state of short strings grows by half once its quotes are escaped.
+// the engine's line cap (`DEFAULT_SCENE_LOG_MAX_LINE_BYTES` in dcl-one's dcl_js),
+// measured on the line as printed: the wasm guest JSON-quotes it, which grows a
+// state of short strings by up to two thirds and a stored reply, already
+// escaped once, by more. A state key that does not fit is named with its size.
 const PROBE_LINE = '[studio] game-probe'
 const PROBE_STATE_BYTES = 6000
+const LINE_BYTES = 8 * 1024
 const RECENT_REQUESTS = 6
 const REPLY_CHARS = 200
 
@@ -706,25 +708,57 @@ function clientTick(d: GameDriver): void {
   const probe = GameProbe.getOrNull(engine.RootEntity)
   if (probe !== null && probe.seq !== d.probeSeen) {
     d.probeSeen = probe.seq
-    console.log(`${PROBE_LINE} ${probe.seq} ${probeAnswer(d)}`)
+    console.log(probeLine(d, probe.seq))
   }
 }
 
-function probeAnswer(d: GameDriver): string {
+function utf8Bytes(text: string): number {
+  let bytes = 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    if (c < 0x80) bytes += 1
+    else if (c < 0x800) bytes += 2
+    else if (c >= 0xd800 && c < 0xdc00 && i + 1 < text.length) {
+      bytes += 4
+      i++
+    } else bytes += 3
+  }
+  return bytes
+}
+
+// what the engine receives for console.log(line) from the wasm guest; the browser runtime printed less
+function printedBytes(line: string): number {
+  return utf8Bytes(`LOG ${JSON.stringify(line)}`)
+}
+
+function probeLine(d: GameDriver, seq: number): string {
   const state: Record<string, unknown> = {}
   const omitted: Record<string, number> = {}
+  const sizes: Record<string, number> = {}
   let room = PROBE_STATE_BYTES
   for (const [key, value] of Object.entries(d.core.state)) {
     const text = JSON.stringify(value) ?? 'null'
-    const json = text.length
+    sizes[key] = text.length
     const bytes = JSON.stringify(text).length + key.length + 4
-    if (bytes > room) omitted[key] = json
+    if (bytes > room) omitted[key] = text.length
     else {
       state[key] = value
       room -= bytes
     }
   }
-  return JSON.stringify({ state, omitted, now: Number(getServerTime()), life: serverLifeState(), requests: d.recent })
+  const line = (): string =>
+    `${PROBE_LINE} ${seq} ${JSON.stringify({ state, omitted, now: Number(getServerTime()), life: serverLifeState(), requests: d.recent })}`
+  // the budget above counts state alone, in characters; the requests and their replies, and a
+  // state written in more than ASCII, can still carry the line past the cap
+  let text = line()
+  while (printedBytes(text) > LINE_BYTES) {
+    const largest = Object.keys(state).sort((a, b) => sizes[b] - sizes[a])[0]
+    if (largest === undefined) break
+    omitted[largest] = sizes[largest]
+    delete state[largest]
+    text = line()
+  }
+  return text
 }
 
 // Layouts are client-built: every client reconstructs the same field from the

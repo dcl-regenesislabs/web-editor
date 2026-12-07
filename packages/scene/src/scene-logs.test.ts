@@ -44,6 +44,11 @@ describe('legacySceneLogs', () => {
     ])
   })
 
+  test("the client's own lines read as the scene's do", () => {
+    const reply = 'latestSeq=3 dropped=0 source=scene+client\n3 [0.50] [client:comms] warn w'
+    expect(legacySceneLogs(reply)).toBe('[0.50] Log: w')
+  })
+
   test('text from the older browser runtime keeps its quotes', () => {
     // a scene run outside the guest (`sceneJs`) prints strings as they are
     const reply = 'latestSeq=1 dropped=0 source=scene\n1 [1.00] [scene] info LOG she said "hi" twice'
