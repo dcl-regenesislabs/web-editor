@@ -1,0 +1,29 @@
+{
+  "id": "a9544644-9744-4972-8251-6221c0a02531",
+  "name": "Enemies",
+  "description": "Enemies appear here and chase the nearest player — the same enemies for everyone. The Multiplayer Server moves them and keeps their hit points. Works with: Health & Respawn, Game Flow.",
+  "category": "custom",
+  "group": "Multiplayer Server",
+  "tags": [
+    "enemy",
+    "enemies",
+    "chase",
+    "zombie",
+    "monster",
+    "wave",
+    "shooter",
+    "multiplayer",
+    "server"
+  ],
+  "requiresSdk": "auth-server",
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: copies of an enemy prefab appear at this spot on a timer and chase the nearest player, the same for everyone, with hit points the server keeps, touch damage through Health & Respawn, an optional wait for Game Flow's rounds, and a script API to hit enemies and react when one is defeated."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

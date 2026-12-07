@@ -325,7 +325,8 @@ const GLOBAL_KEYS = [
   '__dclPlayerStoreKeys_v1',
   '__dclSpawner_v1',
   '__dclOutcomes_v1',
-  '__dclCarry_v1'
+  '__dclCarry_v1',
+  '__dclEnemies_v1'
 ]
 
 // Every deadline in the kit is `game.now()`, which is Date.now() on the server —
@@ -1002,5 +1003,114 @@ describe('Leaderboard', () => {
 
     await arrive('leaderboard', [{ p: 'ana', score: 3 }])
     expect(String(host.textShape.get(5).text)).toContain('No scores yet — be the first!')
+  })
+})
+
+interface EnemiesModule {
+  Enemies: new (
+    src: string,
+    entity: number,
+    enemy?: string,
+    everySeconds?: number,
+    atMostAtOnce?: number,
+    speed?: number,
+    hitsToDefeat?: number,
+    touchDamage?: number,
+    spreadMeters?: number,
+    active?: 'always' | 'during a round'
+  ) => Script
+}
+
+interface EnemiesRuntime {
+  enemiesAlive(group?: string): number
+  onEnemyDefeated(fn: (event: { group: string; id: number; by: string }) => void): () => void
+}
+
+describe('Enemies', () => {
+  let call = 0
+
+  function spot(entity: number, name: string, x: number, z: number): void {
+    const names = host.engine.getComponentOrNull('core-schema::Name') ?? host.engine.defineComponent('core-schema::Name')
+    names.create(entity, { value: name })
+    host.transform.create(entity, { position: { x, y: 0, z }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 1, y: 1, z: 1 } })
+  }
+
+  async function hit(from: string, body: Record<string, unknown>): Promise<{ ok: boolean; defeated: boolean }> {
+    const id = `hit-${++call}`
+    host.deliver('game.rpc.req', { id, method: 'enemies.hit', body: JSON.stringify(JSON.stringify(body)) }, { from })
+    await settle()
+    await settle()
+    const res = host.sent.find((message) => message.name === 'game.rpc.res' && (message.value as { id: string }).id === id)
+    let reply: unknown = (res?.value as { body?: unknown } | undefined)?.body
+    while (typeof reply === 'string') reply = JSON.parse(reply)
+    return reply as { ok: boolean; defeated: boolean }
+  }
+
+  function rows(game: GameHandle, group: string): number[][] {
+    return ((game.state.enemies as Record<string, { rows: number[][] }> | undefined)?.[group]?.rows) ?? []
+  }
+
+  async function arena(touchDamage = 0, hitsToDefeat = 2): Promise<{ game: GameHandle; enemies: EnemiesRuntime }> {
+    host.setServer(true)
+    const game = await sharedGame()
+    const enemies = await vi.importActual<EnemiesRuntime>('../runtime-modules/enemies')
+    const { Enemies } = await vi.importActual<EnemiesModule>('../prefabs/enemies/scripts/enemies')
+    spot(830, 'Crypt', 0, 0)
+    new Enemies('', 830, 'zombie-prefab', 1, 3, 2, hitsToDefeat, touchDamage, 0, 'always').start()
+    await boot()
+    join(700, '0xAda')
+    host.transform.create(700, { position: { x: 10, y: 0, z: 0 } })
+    await pump(3)
+    return { game, enemies }
+  }
+
+  it('makes enemies appear only while a player is in the scene, and walks them at the nearest one', async () => {
+    const { game, enemies } = await arena()
+    await pump(8)
+    expect(enemies.enemiesAlive('Crypt')).toBeGreaterThan(0)
+    const first = rows(game, 'Crypt')[0]
+    // [id, fromX, fromZ, toX, toZ, startMs, legMs, hp]: heading east, towards the player at x = 10
+    expect(first[3]).toBeGreaterThan(first[1])
+    expect(first[7]).toBe(2)
+    await pump(40)
+    // they gather round the player, spaced out, without walking through them
+    for (const row of rows(game, 'Crypt')) {
+      const gap = Math.hypot(row[3] - 10, row[4])
+      expect(gap).toBeGreaterThan(0.5)
+      expect(gap).toBeLessThan(2.5)
+    }
+    expect(rows(game, 'Crypt').length).toBeLessThanOrEqual(3)
+
+    host.identity.values.delete(700)
+    await pump(4)
+    expect(enemies.enemiesAlive()).toBe(0)
+  })
+
+  it('takes hits the server believes, and tells everyone who defeated it', async () => {
+    const { game, enemies } = await arena(0, 2)
+    await pump(6)
+    const heard: string[] = []
+    enemies.onEnemyDefeated((event) => heard.push(`${event.group}:${event.id}:${event.by}`))
+    const id = rows(game, 'Crypt')[0][0]
+    expect(await hit('0xAda', { group: 'Crypt', id: 999 })).toEqual({ ok: false, defeated: false })
+    expect(await hit('0xAda', { group: 'Crypt', id })).toEqual({ ok: true, defeated: false })
+    clockOffsetMs += 100
+    host.sent.length = 0
+    expect(await hit('0xAda', { group: 'Crypt', id })).toEqual({ ok: true, defeated: true })
+    expect(rows(game, 'Crypt').some((row) => row[0] === id)).toBe(false)
+    expect(heard).toEqual([`Crypt:${id}:0xada`])
+    const told = host.sent.find((message) => message.name === 'game.broadcast' && (message.value as { name: string }).name === 'enemies.defeated')
+    expect(told).toBeDefined()
+  })
+
+  it('hurts a player it reaches through Health & Respawn', async () => {
+    host.setServer(true)
+    const { HealthRespawn } = await vi.importActual<Pick<HealthModule, 'HealthRespawn'>>('../prefabs/health-respawn/scripts/health-respawn')
+    const health = await vi.importActual<HealthModule>('../prefabs/health-respawn/scripts/health')
+    new HealthRespawn('custom/health_respawn/scripts', 4, 0, 100).start()
+    await arena(15)
+    expect(health.healthOf('0xada')).toBe(100)
+    await pump(60)
+    expect(health.healthOf('0xada')).toBeLessThan(100)
   })
 })

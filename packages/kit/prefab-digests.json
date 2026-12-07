@@ -35,13 +35,17 @@
     "version": "1.2.0",
     "digest": "1265e417084368ba262f74698d53654532faa9d803a64b1a2177d03a5298971d"
   },
+  "enemies": {
+    "version": "1.0.0",
+    "digest": "d38056ea6b920754c15cfd8d75fcf038d6da1d2d904f3f2ecc17afe10510a8ca"
+  },
   "game-flow": {
     "version": "1.3.2",
     "digest": "87486865ae43bf007e81a78bc9a793a9c62cebea63183a1fb75da7e8844b95aa"
   },
   "health-respawn": {
-    "version": "1.3.2",
-    "digest": "6e69ea6d6a38ff571a2ecb8b3a9b95034214d3188902120e0425930e8615727b"
+    "version": "1.4.0",
+    "digest": "7f5275b8439ca9f5bd0fce827099d4482a7922a5f4210c397ec663a2f29020b3"
   },
   "high-stool": {
     "version": "1.2.0",

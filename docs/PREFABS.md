@@ -838,6 +838,20 @@ project copy filed to the library cannot vanish with it.
   `respawnAt`, `maxHealth`, `dieBelowHeight`, `respawnDelay`, `protectionSeconds`,
   `healthBar` (publishes `game.state.healthBar`; Run Progress hides hit points
   only when it is false). Requires `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE`.
+  It also receives `harmPlayer(player, amount)` from the shared `harm` module, so
+  another prefab (Enemies' touch) hurts players without importing this folder.
+- **enemies** ("Enemies") — copies of an enemy prefab appear at the spot on a
+  timer and chase the nearest player, the same for everyone. The server keeps
+  each enemy as a straight leg `{from, to, start, end}` and writes the next one
+  every half second into `game.state.enemies`; every client draws its own
+  `'seeded'` copies and interpolates the leg on `game.now()`, so motion is smooth
+  at two small writes a second and late joiners read positions from the state.
+  No pathfinding: enemies walk straight and gather round their target. Hits go
+  through the `enemies.hit` request (server checks the enemy, the range and the
+  rate); defeats are broadcast as `enemies.defeated`. Touch damage goes through
+  the `harm` module to Health & Respawn. Params: `enemy`, `everySeconds`,
+  `atMostAtOnce`, `speed`, `hitsToDefeat`, `touchDamage`, `spreadMeters`, `active`
+  (`'during a round'` follows Game Flow's `round` phase).
 - **run-progress** ("Run Progress") — independently timed courses, backed by
   server-validated Trigger Area entries. Ordered checkpoints, one pickup per
   collectible, a finish that requires every goal, personal best time and a
