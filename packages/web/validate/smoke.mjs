@@ -178,6 +178,12 @@ async function servePreviewValues(request, response, [, realm, key]) {
   previewValues.set(realm, values)
   const json = (status, body) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body))
   if (key === undefined) {
+    // the explorer's preview realm clears every value the way the storage service does
+    if (request.method === 'DELETE') {
+      if (request.headers['x-confirm-delete-all'] !== 'true') return json(404, { message: 'not found' })
+      values.clear()
+      return response.writeHead(204).end()
+    }
     const data = [...values].map(([k, value]) => ({ key: k, value }))
     return json(200, { data, pagination: { offset: 0, total: data.length } })
   }
@@ -750,12 +756,15 @@ async function checkGuestEditor() {
   await ui.locator('.eui-value-modal').getByRole('button', { name: 'Save' }).click()
   await ui.locator('.eui-value-row', { hasText: 'best-time' }).waitFor()
   assert.deepEqual(previewValues.get(smokePreview)?.get('best-time'), { seconds: 42 }, 'written to the preview realm’s storage')
-  // TEMP-SKIP assert.equal(await ui.getByRole('button', { name: 'Delete all data' }).count(), 0, 'no bulk delete: the preview has no such route')
   assert.equal(await reloads(), reloadsBeforeServer, 'reading the server copy reloads nothing')
   await shot('2b-preview-storage')
+  await ui.getByRole('button', { name: 'Delete all data' }).click()
+  await ui.getByRole('button', { name: 'Delete everything?' }).click()
+  await ui.getByText('Nothing stored yet.').waitFor()
+  assert.equal(previewValues.get(smokePreview)?.size, 0, 'Delete all data clears the preview realm’s storage')
   await revealTopbar(page)
   await ui.getByRole('button', { name: 'Hide logs' }).first().click()
-  ok('the server copy’s [server] lines reach Game once each, its other lines Build; Storage reads and writes the preview realm; no reload')
+  ok('the server copy’s [server] lines reach Game once each, its other lines Build; Storage reads, writes and clears the preview realm; no reload')
 
   // 10. back to the scenes, on the Create page the host opens again, and in again, in the same page
   await backToScenes()
