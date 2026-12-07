@@ -81,6 +81,8 @@ const PROBLEM_LINE = '[studio] problem'
 // on the root entity, and reads the answer as one console line (`game-probe.ts`
 // in the editor parses it); a scene nobody probes never prints it. Kept under
 // the engine's 8 KB line cap: a key that does not fit is named with its size.
+// The wasm guest prints the line JSON-quoted, so a key is counted as it reads
+// escaped: a state of short strings grows by half once its quotes are escaped.
 const PROBE_LINE = '[studio] game-probe'
 const PROBE_STATE_BYTES = 6000
 const RECENT_REQUESTS = 6
@@ -713,8 +715,9 @@ function probeAnswer(d: GameDriver): string {
   const omitted: Record<string, number> = {}
   let room = PROBE_STATE_BYTES
   for (const [key, value] of Object.entries(d.core.state)) {
-    const json = (JSON.stringify(value) ?? 'null').length
-    const bytes = json + key.length + 4
+    const text = JSON.stringify(value) ?? 'null'
+    const json = text.length
+    const bytes = JSON.stringify(text).length + key.length + 4
     if (bytes > room) omitted[key] = json
     else {
       state[key] = value

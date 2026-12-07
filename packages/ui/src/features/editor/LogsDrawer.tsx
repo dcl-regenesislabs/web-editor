@@ -6,7 +6,7 @@ import { BUILD_TAB_EMPTY, GAME_TAB_EMPTY, GAME_TAB_TIP, PROBLEM_MARKER, gameTabL
 import { stripAnsi } from './scene-health'
 import { SearchField, Segmented, labelTip } from '../../ds'
 import { launchParam } from '../../boot/launch-params'
-import { getHost, hostV1 } from '../../engine/hosted'
+import { getHost, previewServerLogReader } from '../../engine/hosted'
 import { PreviewStorage } from './PreviewStorage'
 
 // Bottom-docked log drawer: the inspected scene's own console output (what the
@@ -59,7 +59,7 @@ export function LogsDrawer(props: {
     )
   }, [])
   useEffect(() => {
-    const read = hostV1()?.previewServerLogs
+    const read = previewServerLogReader()
     if (read === undefined || !open || tab !== 'scene') return
     let after = 0
     const poll = (): void => {

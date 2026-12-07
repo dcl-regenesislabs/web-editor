@@ -2,7 +2,7 @@
 // A bundle that compiles can still throw in main(); without this the assistant called it done.
 import { state } from '@scene/state'
 import { cmd } from '../engine/cmd'
-import { hostV1 } from '../engine/hosted'
+import { previewServerLogReader } from '../engine/hosted'
 import { pauseScene, reloadSnapshot, syncFrozenState } from '@scene/inspector'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { flushServerRestart, noteSceneUpToDate, sceneNeedsReload } from '../features/editor/scene-health'
@@ -68,7 +68,7 @@ async function pauseFresh(): Promise<boolean> {
  *  check leave the scene playing, and a build asked for then is asked for to be run. */
 export async function runFreshBuild(stopPlay?: () => Promise<void>): Promise<BuildRun> {
   const hash = state.scene?.hash
-  const serverLogs = hostV1()?.previewServerLogs
+  const serverLogs = previewServerLogReader()
   const serverSince = serverLogs === undefined ? 0 : (serverLogs(0).at(-1)?.seq ?? 0)
   let reloaded = false
   let reason: string | undefined

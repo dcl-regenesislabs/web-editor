@@ -1496,6 +1496,8 @@ describe('the state probe the assistant playtest reads', () => {
       host.tick() // fork as client
       host.components.get('runtime::SharedFact')!.create(770, { key: 'boards', json: '{"left":{"chopped":1}}', rev: 1 })
       host.components.get('runtime::SharedFact')!.create(771, { key: 'huge', json: JSON.stringify('z'.repeat(7000)), rev: 1 })
+      // small raw, but two thirds of it are quotes the wasm guest escapes
+      host.components.get('runtime::SharedFact')!.create(772, { key: 'quotes', json: JSON.stringify(Array(1900).fill('')), rev: 1 })
       await game.request('chop', { pad: 'x'.repeat(5000) }).catch(() => {})
       host.tick()
       expect(lines.filter((line) => line.startsWith('[studio] game-probe'))).toEqual([]) // nobody asked
@@ -1506,10 +1508,11 @@ describe('the state probe the assistant playtest reads', () => {
       const answers = lines.filter((line) => line.startsWith('[studio] game-probe'))
       expect(answers).toHaveLength(1)
       expect(answers[0].length).toBeLessThan(8 * 1024)
+      expect(`LOG ${JSON.stringify(answers[0])}`.length).toBeLessThan(8 * 1024) // as the wasm guest prints it
       const answer = JSON.parse(answers[0].slice('[studio] game-probe 41 '.length)) as Record<string, unknown>
       expect(answer).toMatchObject({
         state: { boards: { left: { chopped: 1 } } },
-        omitted: { huge: 7002 },
+        omitted: { huge: 7002, quotes: 5701 },
         life: 'waking',
         requests: [{ name: 'chop', refused: "'chop' carries too much data — send less than 4096 bytes." }]
       })

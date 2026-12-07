@@ -35,6 +35,7 @@ vi.mock('../engine/cmd', () => ({ cmd: {
 } }))
 vi.mock('../engine/hosted', () => ({
   hostV1: () => ({ previewServerLogs: () => mock.serverLogs }),
+  previewServerLogReader: () => () => mock.serverLogs,
   getHost: () => ({ setViewportActive: (active: boolean) => { mock.viewportActive = active } })
 }))
 vi.mock('./view', () => ({ captureView: mock.capture, viewRequest: (args: Record<string, unknown>) => args }))

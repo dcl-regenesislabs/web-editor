@@ -36,4 +36,16 @@ describe('relaying the in-tab server copy’s console', () => {
       '[0.05] Log: [server] booted'
     ])
   })
+
+  it('reads an engine whose console quotes strings and numbers its lines', async () => {
+    vi.useFakeTimers()
+    const emitted: string[] = []
+    const stop = relayServerLogs(
+      async () => `latestSeq=8 dropped=0 source=scene\n8 [0.10] [scene] info LOG ${JSON.stringify('[server] [timeSync] ready')}`,
+      (line) => emitted.push(line)
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    stop()
+    expect(emitted).toEqual(['[0.10] Log: LOG [server] [timeSync] ready'])
+  })
 })

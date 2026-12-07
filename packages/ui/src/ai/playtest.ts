@@ -5,7 +5,7 @@ import { uiPlay } from '../actions/playback'
 import { restartScene } from '../boot/boot'
 import { consoleCommand } from '../engine/console'
 import { cmd } from '../engine/cmd'
-import { hostV1 } from '../engine/hosted'
+import { hostV1, previewServerLogReader } from '../engine/hosted'
 import { withActiveViewport } from '../engine/viewport-activity'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { worldTransformOf } from '@scene/world-pos'
@@ -394,7 +394,7 @@ async function observed(): Promise<{ position: unknown; camera: Record<string, u
     camera: cameraView(snapshot),
     hud: hudTexts(snapshot).slice(0, 80),
     errors: errorLines(logs).slice(-20),
-    serverErrors: hostV1()?.previewServerLogs?.(0).filter(isServerError).slice(-20).map((line) => line.msg) ?? []
+    serverErrors: previewServerLogReader()?.(0).filter(isServerError).slice(-20).map((line) => line.msg) ?? []
   }
 }
 

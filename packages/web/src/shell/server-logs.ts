@@ -1,3 +1,5 @@
+import { legacySceneLogs } from '@scene/scene-logs'
+
 // The in-tab server copy prints into the engine, not a process the shell can read, so its console is polled as a tail.
 const TAIL = 200
 const POLL_MS = 2000
@@ -20,7 +22,7 @@ export function relayServerLogs(engineConsole: (line: string) => Promise<string>
     try {
       const reply = await engineConsole(`scene_logs ${TAIL} --server`)
       if (stopped) return
-      const tail = reply.split('\n').filter((line) => line.trim() !== '' && !NOT_A_LINE.test(line.trim()))
+      const tail = legacySceneLogs(reply).split('\n').filter((line) => line.trim() !== '' && !NOT_A_LINE.test(line.trim()))
       for (const line of unseenLines(previous, tail)) emit(line)
       previous = tail
     } catch {
