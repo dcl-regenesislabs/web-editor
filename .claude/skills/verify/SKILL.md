@@ -33,7 +33,7 @@ mkdir -p /tmp/ext && cd /tmp/ext
 v=$(npm view @dcl-regenesislabs/bevy-explorer-web dist-tags.next)
 git clone https://github.com/decentraland/dcl-one dcl-one
 cd dcl-one && git checkout "${v##*commit-}"
-# the movement scene's animations are in Git LFS; without them the avatar does not animate
+# the movement scene's animations are in Git LFS (needs git-lfs: `git lfs install` once); without them the avatar does not animate
 git lfs pull --include "rendering/bevy-explorer/source/movement-scene/**"
 mkdir -p /tmp/bew && npm pack "@dcl-regenesislabs/bevy-explorer-web@$v" --pack-destination /tmp/bew
 tar -xzf /tmp/bew/*.tgz -C /tmp/bew
@@ -55,7 +55,8 @@ npm run dev -- --bevy /tmp/ext/dcl-one > /tmp/stack.log 2>&1 &
 The first start builds the editor (about a minute); `--no-build` skips that on a restart.
 Ready means the log shows the service on `:8787`, the bridge scene on `:8100`, the movement
 scene on `:8101` and vite on `:5173`. `npm run dev` refuses to start, and says what to run, when
-an engine folder or one of the pnpm installs above is missing. If the page stops at "Starting... 0%" or vite reports a missing export
+an engine folder or the HUD's or bridge scene's pnpm install is missing; a missing movement-scene
+install or LFS pull is a warning, and the player will not move until it is done. If the page stops at "Starting... 0%" or vite reports a missing export
 from `./pkg/webgpu_build.js`, the explorer checkout and the engine are from different commits.
 
 ## 3. Open it on a hardware GPU, headed

@@ -50,7 +50,7 @@ on the zone page points the session, and the editor's Worlds server, at org.
 
 ## Develop locally (no Docker)
 
-You need Node 24, git, and both repos side by side:
+You need Node 24, pnpm, git with [git-lfs](https://git-lfs.com) (the movement scene's animations), and both repos side by side:
 
 ```
 ~/code/dcl-one
@@ -112,7 +112,8 @@ The explorer is `dcl-one/rendering/bevy-explorer/source`; the paths below are re
    cannot move), then from the `dcl-one` root
    `git lfs pull --include "rendering/bevy-explorer/source/movement-scene/**"` for the movement
    scene's animations. `npm run dev` checks the engine folders and these installs before it
-   starts. After
+   starts: a missing engine folder, HUD or bridge-scene install stops it; the movement scene, which
+   only moves the player, gets a warning. After
    every checkout `./scripts/gen-ts-bindings.sh` (needs cargo): the HUD imports types generated from
    the Rust structs into the gitignored `react-web/src/engine/generated`, and a stale copy fails the
    page with a missing export such as `LANGUAGES`.

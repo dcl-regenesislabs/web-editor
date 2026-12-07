@@ -48,15 +48,22 @@ it('asks only for the folders this checkout’s engine loads', () => {
   expect(explorerSetupProblems(explorer).errors).toEqual([])
 })
 
-it('names each scene whose pnpm install was skipped, and skips a scene the checkout does not have', () => {
+it('stops at a skipped pnpm install of the HUD or the bridge scene, and only warns for the movement scene', () => {
   fs.rmSync(at('movement-scene', 'node_modules'), { recursive: true })
   fs.rmSync(at('react-web', 'bridge-scene', 'node_modules'), { recursive: true })
-  expect(explorerSetupProblems(explorer).errors).toEqual([
-    expect.stringContaining(`${at('react-web', 'bridge-scene')} has no node_modules`),
-    expect.stringContaining(`${at('movement-scene')} has no node_modules`)
-  ])
+  const { errors, warnings } = explorerSetupProblems(explorer)
+  expect(errors).toEqual([expect.stringContaining(`${at('react-web', 'bridge-scene')} has no node_modules`)])
+  expect(warnings).toEqual([expect.stringContaining(`${at('movement-scene')} has no node_modules`)])
   fs.rmSync(at('movement-scene'), { recursive: true })
-  expect(explorerSetupProblems(explorer).errors).toHaveLength(1)
+  expect(explorerSetupProblems(explorer).warnings).toEqual([])
+})
+
+it('reads the folders from template literals, imports and nested files too', () => {
+  write(at('deploy', 'web', 'engine', 'sandbox_worker.js'), "import init from './pkg-rewrite/rewrite.js'\nconst w = new URL(`./pkg-worker/w.js${q}`, import.meta.url)\n")
+  write(at('deploy', 'web', 'engine', 'workers', 'nested.js'), 'fetch(new URL("./pkg-nested/n.wasm", import.meta.url))\n')
+  // a pkg folder's own JS is the build, not what the explorer loads
+  write(at('deploy', 'web', 'engine', 'pkg', 'glue.js'), 'new URL("./pkg-inside/x.wasm", import.meta.url)\n')
+  expect(explorerSetupProblems(explorer).errors).toEqual([expect.stringContaining('lacks pkg-nested, pkg-rewrite, pkg-worker:')])
 })
 
 it('warns, without stopping, when the movement scene’s assets are still LFS pointers', () => {
