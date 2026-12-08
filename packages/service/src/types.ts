@@ -8,6 +8,7 @@ import type { SkillsComponent } from './adapters/skills.ts'
 import type { TelemetryComponent } from './adapters/telemetry.ts'
 import type { AdminComponent } from './admin/admin.ts'
 import type { PoolComponent } from './pool/component.ts'
+import type { TunnelComponent } from './tunnel/tunnel.ts'
 
 export interface ProjectStorageComponent {
   handle(request: Request, client?: string): Promise<Response>
@@ -28,6 +29,7 @@ export interface BaseComponents {
   projectStorage: ProjectStorageComponent
   assistant: AssistantComponent
   admin: AdminComponent
+  tunnel: TunnelComponent
 }
 
 export type AppComponents = BaseComponents & {

@@ -1,5 +1,6 @@
 import { fromNativeResponse, Router } from '@dcl/http-server'
 import { createMobilePreviewHandler } from '@dcl-editor/mobile-preview/server'
+import { PHONE_TUNNEL_REALM_PREFIX, PHONE_TUNNEL_SOCKET_PATH } from '../../../contract/src/phone-tunnel.ts'
 import { clientAddress } from '../client-ip.ts'
 import { clientIpHeader } from '../config.ts'
 import type { GlobalContext } from '../types.ts'
@@ -21,6 +22,17 @@ export async function setupRouter({ components }: GlobalContext): Promise<Router
   }
   router.get(`${base}/assistant/socket`, async ({ request, components, remoteAddress }) =>
     components.assistant.upgrade(request, clientAddress(request, remoteAddress, ipHeader)))
+  router.get(base + PHONE_TUNNEL_SOCKET_PATH, async ({ request, components, remoteAddress }) =>
+    components.tunnel.upgradeEditor(request, clientAddress(request, remoteAddress, ipHeader)))
+  // the realm root is the app's hot-reload socket; everything under it is the realm itself
+  router.get(`${base}${PHONE_TUNNEL_REALM_PREFIX}:token`, async ({ request, params, components }) =>
+    components.tunnel.upgradePhone(request, params.token))
+  router.all(`${base}${PHONE_TUNNEL_REALM_PREFIX}:token/:path(.*)`, async ({ request, params, components }) => {
+    const url = new URL(request.url)
+    const path = url.pathname.slice(`${base}${PHONE_TUNNEL_REALM_PREFIX}${params.token}`.length)
+    const response = await components.tunnel.handle(request, params.token, path)
+    return { ...fromNativeResponse(response), headers: response.headers }
+  })
   const paths = [
     '/health', '/projects', '/projects/:id', '/projects/:id/manifest',
     '/projects/:id/uploads', '/projects/:id/restore', '/projects/:id/share', '/projects/:id/files/:hash',

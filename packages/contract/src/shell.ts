@@ -4,6 +4,7 @@
 import type { ProjectImportResult, ProjectPackages, ProjectSync, SyncConflictChoice, SyncStatus } from './projects'
 import type { PublishProgress, PublishWorld, PublishedScene, ScenePublishResult } from './publish'
 import type { PreviewTouchRequest, PreviewTouchResult } from './preview-touch'
+import type { PhoneLink } from './phone-tunnel'
 
 // Per-project metadata shown on the home/picker screen.
 export interface ProjectInfo {
@@ -285,6 +286,8 @@ export interface EditorShell {
   // ---- Mobile preview ----
   phonePreview?: (mode?: 'embedded' | 'minimized' | 'tab') => Promise<OpenPreview>
   phonePreviewState?: () => PhonePreviewState
+  // a link the phone app opens to play the scene as it is now, following each build
+  phoneLink?: () => Promise<PhoneLink>
   onPhonePreviewState?: (listener: () => void) => () => void
   closePhonePreview?: () => void
   capturePhonePreview?: (signal: PreviewCaptureSignal) => Promise<PhonePreviewCapture>

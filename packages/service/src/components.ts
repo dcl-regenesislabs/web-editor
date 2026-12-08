@@ -25,6 +25,7 @@ import type { AgentFactory } from './ai/types.ts'
 import { createRateLimiter, createUploadGate, envFromConfig, DEFAULT_LIMITS, walletAllowlist } from './config.ts'
 import { createQuotaStore } from './quota-store.ts'
 import { createPoolComponent } from './pool/component.ts'
+import { createTunnelComponent } from './tunnel/tunnel.ts'
 import { createFsStore } from './fs-store.ts'
 import { metricDeclarations } from './metrics.ts'
 import { createLock } from './store.ts'
@@ -171,14 +172,20 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
       usage: createUsageMeter(join(dirname(imageAuthPath), 'image-usage'), { daily: limits.imagesPerDay, weekly: limits.imagesPerDay * 7 })
     }
   })
+  // a phone on the LAN cannot reach the service at the address the editor uses in development
+  const tunnelUrl = (await config.getString('TUNNEL_PUBLIC_URL')) || env.publicUrl
+  if (tunnelUrl !== undefined && new URL(tunnelUrl).pathname.replace(/\/$/, '') !== (env.basePath ?? '')) {
+    throw new Error(`TUNNEL_PUBLIC_URL must end in the service's BASE_PATH (${env.basePath ?? '/'})`)
+  }
+  const tunnel = createTunnelComponent({ logs }, { allowedOrigins: env.allowedOrigins, basePath: env.basePath, publicUrl: tunnelUrl })
   const server = await createServerComponent<GlobalContext>({ config, logs, ws: assistant.ws }, {})
   if (!metrics.registry) throw new Error('Metrics registry is not initialized')
   await instrumentHttpServerWithPromClientRegistry({ config, metrics, server, registry: metrics.registry })
   const statusChecks = await createStatusCheckComponent({ server, config })
-  const projectStorage = createProjectStorageComponent({ assistant, logs }, env)
+  const projectStorage = createProjectStorageComponent({ assistant, tunnel, logs }, env)
   const purgeJob = createPurgeJobComponent({ projectStorage, logs })
 
   // Stop WebSockets before the HTTP listener, then drain the purge job before storage; telemetry
   // stops after the assistant so the last turns' events are queued.
-  return { config, logs, metrics, store, skills, telemetry, admin, projectStorage, purgeJob, pool, server, statusChecks, assistant }
+  return { config, logs, metrics, store, skills, telemetry, admin, projectStorage, purgeJob, pool, tunnel, server, statusChecks, assistant }
 }

@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 import { ASSISTANT_MAX_MESSAGE_BYTES, ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, object } from '../../../contract/src/assistant.ts'
+import { PHONE_TUNNEL_PROTOCOL } from '../../../contract/src/phone-tunnel.ts'
 import { createRateLimiter } from '../config.ts'
 import { createConnection } from './connection.ts'
 import type { AssistantMemory } from './memory.ts'
@@ -117,7 +118,9 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
   const socketOptions = {
     noServer: true, maxPayload: ASSISTANT_MAX_MESSAGE_BYTES, perMessageDeflate: false,
     maxFragments: 4096, maxBufferedChunks: 16384, closeTimeout: 5000,
-    handleProtocols: () => ASSISTANT_PROTOCOL
+    // the server is shared with the phone tunnel: answer the protocol the client asked for, and only a known one
+    handleProtocols: (protocols: Set<string>) =>
+      protocols.has(ASSISTANT_PROTOCOL) ? ASSISTANT_PROTOCOL : protocols.has(PHONE_TUNNEL_PROTOCOL) ? PHONE_TUNNEL_PROTOCOL : false
   }
   const ws = new WebSocketServer(socketOptions)
   const path = `${options.basePath ?? ''}/assistant/socket`
