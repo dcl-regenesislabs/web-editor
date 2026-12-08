@@ -145,7 +145,7 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   }
   const factory = options.agentFactory ?? (authPath === undefined ? undefined :
     await createPiFactory(authPath, (await config.getString('AI_MODEL')) ?? ASSISTANT_MODEL, setupToken, skills,
-      logs.getLogger('assistant'), accounts, compactAt, warming, { mode: codeReview }))
+      logs.getLogger('assistant'), accounts, { compactAtTokens: compactAt, cacheWarming: warming, codeReview: { mode: codeReview } }))
   const pool = await createPoolComponent({ config, logs })
   env.pool = pool.service
   const poolService = pool.service

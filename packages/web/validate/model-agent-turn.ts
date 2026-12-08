@@ -15,7 +15,7 @@ const config = JSON.parse(await fs.readFile(configPath, 'utf8')) as {
 if (!config.devtools && (!config.cdp || !(config.frame ?? config.url))) throw new Error('Set devtools or cdp and frame/url for the open benchmark scene.')
 const frame: PreviewConnection = config.devtools ? connectDevtoolsCli(config.devtools) : await connectPreview(config.cdp!, (config.frame ?? config.url)!)
 const skills = await createSkillsComponent()
-const factory = await createPiFactory(config.auth, ASSISTANT_MODEL, undefined, skills, { info: (message) => console.log(message) }, undefined, undefined, undefined, { mode: 'off' })
+const factory = await createPiFactory(config.auth, ASSISTANT_MODEL, undefined, skills, { info: (message) => console.log(message) }, undefined, { codeReview: { mode: 'off' } })
 const providers = await factory.providers()
 if (!providers.some((provider) => provider.id === 'claude' && provider.available)) throw new Error('Sign in to the editor service before running the model benchmark.')
 const tools: Array<{ name: string; args: unknown; startedMs: number; durationMs?: number; error?: string; result?: unknown }> = []

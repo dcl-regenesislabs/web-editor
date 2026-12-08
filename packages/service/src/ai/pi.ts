@@ -201,13 +201,19 @@ export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number
 // one model for every turn, and no choice to make in the composer (contract/assistant.ts)
 export { ASSISTANT_MODEL }
 
+export interface PiTuning {
+  compactAtTokens?: number
+  cacheWarming?: CacheWarming
+  codeReview?: CodeReviewSettings
+}
+
 /**
  * With `accounts`, Claude requests go to its accounts in turn as each reaches its limit. `compactAtTokens` 0 leaves
  * compaction to pi, which waits until the model's window is nearly full.
  */
 export async function createPiFactory(authPath: string, preferredModel?: string, setupToken?: string, skills?: SkillsComponent,
-  logger?: { info(message: string): void }, accounts?: AccountPool, compactAtTokens = DEFAULT_COMPACT_AT_TOKENS,
-  cacheWarming: CacheWarming = DEFAULT_CACHE_WARMING, codeReviewSettings: CodeReviewSettings = {}): Promise<AgentFactory> {
+  logger?: { info(message: string): void }, accounts?: AccountPool, tuning: PiTuning = {}): Promise<AgentFactory> {
+  const { compactAtTokens = DEFAULT_COMPACT_AT_TOKENS, cacheWarming = DEFAULT_CACHE_WARMING, codeReview: codeReviewSettings = {} } = tuning
   const skillLibrary = skills ?? await createSkillsComponent()
   if (setupToken !== undefined) await seedSetupToken(authPath, setupToken)
   const runtime = await ModelRuntime.create({ authPath, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })

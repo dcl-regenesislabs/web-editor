@@ -152,7 +152,7 @@ it('summarizes the start of a long turn between its tool calls, keeping the requ
   // each result is about 10k tokens, so the context passes 30k after the third tool
   const call = async (tool: string) => tool === 'build' ? `Build failed: Cannot find name 'Door'. ${'b'.repeat(40_000)}` : 'r'.repeat(40_000)
   const steps: CompactionStep[] = []
-  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, 30_000)
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, { compactAtTokens: 30_000 })
   const params = { provider: 'claude' as const, model: 'test', text: 'Build a co-op kitchen game' }
   const agent = await factory.create(params, call, () => {}, undefined, undefined, (step) => steps.push(step))
   try {
@@ -212,7 +212,7 @@ it('restates the art direction of build_models word for word after every summary
     return script.shift() ?? fauxAssistantMessage('Out of script.')
   }))
   const call = async (tool: string) => tool === 'read_file' ? 'r'.repeat(40_000) : '{}'
-  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, 30_000)
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, { compactAtTokens: 30_000 })
   const params = { provider: 'claude' as const, model: 'test', text: 'Build a picnic kitchen' }
   const agent = await factory.create(params, call, () => {})
   try {
@@ -253,7 +253,7 @@ it('hands every model writer the recorded ONE LOOK word for word, before and aft
     return script.shift() ?? fauxAssistantMessage('Out of script.')
   }))
   const call = async (tool: string) => tool === 'read_file' ? 'r'.repeat(40_000) : '{}'
-  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, 30_000)
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, { compactAtTokens: 30_000 })
   const params = { provider: 'claude' as const, model: 'test', text: 'Build a co-op cooking game' }
   const agent = await factory.create(params, call, () => {})
   try {

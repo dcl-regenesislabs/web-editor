@@ -116,7 +116,7 @@ async function reviewedTurn(mode: CodeReviewMode | undefined, script: (reviewEnd
   const events: AssistantServerMessage[] = []
   const record = vi.fn(async (_turn: TurnRecord) => {})
   const factory = await createPiFactory(join(directory, '.auth.json'), 'test', 'sk-ant-oat-synthetic-test-token', undefined, logger, undefined,
-    undefined, undefined, { mode, ...settings })
+    { codeReview: { mode, ...settings } })
   let agentSnapshot: unknown[] = []
   const connection = createConnection({
     factory: {
