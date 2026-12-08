@@ -50,7 +50,7 @@ on the zone page points the session, and the editor's Worlds server, at org.
 
 ## Develop locally (no Docker)
 
-You need Node 24, git, and both repos side by side:
+You need Node 24, pnpm, git with [git-lfs](https://git-lfs.com) (the movement scene's animations), and both repos side by side:
 
 ```
 ~/code/dcl-one
@@ -60,7 +60,8 @@ You need Node 24, git, and both repos side by side:
 The explorer is `dcl-one/rendering/bevy-explorer/source`; the paths below are relative to it.
 
 1. **The engine.** It is Rust compiled to WebAssembly into `deploy/web/engine/pkg`
-   (the engine) and `pkg-scene` (the scene runtime). The page loads it from that folder, so
+   (the engine), `pkg-scene` (the scene runtime) and `pkg-guest` and `pkg-rewrite` (the scene
+   sandbox). The page loads them from that folder, so
    whichever way it got there, `npm run dev` runs it. Pick one:
 
    **a. Not changing Rust: take the compiled one.** CI builds it and publishes all of
@@ -73,8 +74,11 @@ The explorer is `dcl-one/rendering/bevy-explorer/source`; the paths below are re
    git checkout ${v##*commit-}
    mkdir -p /tmp/bew && npm pack @dcl-regenesislabs/bevy-explorer-web@$v --pack-destination /tmp/bew
    tar -xzf /tmp/bew/*.tgz -C /tmp/bew
-   cp -R /tmp/bew/package/engine/pkg /tmp/bew/package/engine/pkg-scene rendering/bevy-explorer/source/deploy/web/engine/
+   cp -R /tmp/bew/package/engine/pkg* rendering/bevy-explorer/source/deploy/web/engine/
    ```
+
+   Copy every `pkg*` folder: a missing one leaves the page at "Verifying your account..." while
+   the log repeats "scene runtime failed to load".
 
    **b. Changing Rust: build it.** `just wasm` in `rendering/bevy-explorer/source`, or by hand,
    the same steps without the slow optimisation pass. Once:
@@ -95,13 +99,21 @@ The explorer is `dcl-one/rendering/bevy-explorer/source`; the paths below are re
      --outfile=./deploy/web/engine/pkg/sandbox_worker.bundle.js
    ```
 
+   These steps build `pkg` and `pkg-scene` only. `pkg-guest` and `pkg-rewrite` come from
+   `just wasm` (its `_web-scene-runtime` step), or copy them from the published engine as in a.
+
    Reload the page to run the new engine. Engine JS (`deploy/web/engine/*.js`) and the HUD
    (`react-web/src`) need no build: vite serves them live. Engine logic that doesn't need a
    browser is quicker to check natively: `cargo test -p <crate>`, `cargo clippy -p <crate>`.
 
-   Either way, once: `cd react-web && pnpm install && (cd bridge-scene && pnpm install)` (npm fails
-   there with `EUNSUPPORTEDPROTOCOL` on the `workspace:` dependencies, and without the bridge scene's
-   install it cannot start `@dcl/sdk-commands`), and after
+   Either way, once: `cd react-web && pnpm install && (cd bridge-scene && pnpm install) && (cd ../movement-scene && pnpm install)`
+   (npm fails there with `EUNSUPPORTEDPROTOCOL` on the `workspace:` dependencies; without the bridge
+   scene's install it cannot start `@dcl/sdk-commands`, and without the movement scene's the player
+   cannot move), then from the `dcl-one` root
+   `git lfs pull --include "rendering/bevy-explorer/source/movement-scene/**"` for the movement
+   scene's animations. `npm run dev` checks the engine folders and these installs before it
+   starts: a missing engine folder, HUD or bridge-scene install stops it; the movement scene, which
+   only moves the player, gets a warning. After
    every checkout `./scripts/gen-ts-bindings.sh` (needs cargo): the HUD imports types generated from
    the Rust structs into the gitignored `react-web/src/engine/generated`, and a stale copy fails the
    page with a missing export such as `LANGUAGES`.

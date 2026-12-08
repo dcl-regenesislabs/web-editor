@@ -23,6 +23,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { explorerSetupProblems } from './explorer-setup.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { values } = parseArgs({
@@ -55,8 +56,10 @@ if (!fs.existsSync(path.join(reactWeb, 'package.json'))) {
   console.error(`No dcl-one checkout at ${values.bevy}; pass --bevy <dir> or set BEVY_DIR.`)
   process.exit(1)
 }
-if (!fs.existsSync(path.join(explorer, 'deploy', 'web', 'engine', 'pkg'))) {
-  console.error(`The explorer has no engine build in ${explorer}/deploy/web/engine; see docs/WEB-EDITOR.md "Develop locally".`)
+const setup = explorerSetupProblems(explorer)
+for (const warning of setup.warnings) console.warn(`⚠ ${warning}`)
+if (setup.errors.length > 0) {
+  for (const error of setup.errors) console.error(error)
   process.exit(1)
 }
 

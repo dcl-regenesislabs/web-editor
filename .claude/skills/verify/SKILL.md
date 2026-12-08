@@ -33,15 +33,19 @@ mkdir -p /tmp/ext && cd /tmp/ext
 v=$(npm view @dcl-regenesislabs/bevy-explorer-web dist-tags.next)
 git clone https://github.com/decentraland/dcl-one dcl-one
 cd dcl-one && git checkout "${v##*commit-}"
+# the movement scene's animations are in Git LFS (needs git-lfs: `git lfs install` once); without them the avatar does not animate
+git lfs pull --include "rendering/bevy-explorer/source/movement-scene/**"
 mkdir -p /tmp/bew && npm pack "@dcl-regenesislabs/bevy-explorer-web@$v" --pack-destination /tmp/bew
 tar -xzf /tmp/bew/*.tgz -C /tmp/bew
 mkdir -p rendering/bevy-explorer/source/deploy/web/engine
-cp -R /tmp/bew/package/engine/pkg /tmp/bew/package/engine/pkg-scene rendering/bevy-explorer/source/deploy/web/engine/
+# every pkg* folder: the engine, the scene runtime and the scene sandbox's (pkg-guest, pkg-rewrite)
+cp -R /tmp/bew/package/engine/pkg* rendering/bevy-explorer/source/deploy/web/engine/
 
-# the explorer's HUD and bridge scene: pnpm, not npm (npm fails on its workspace: dependencies)
+# the explorer's HUD, bridge scene and movement scene: pnpm, not npm (npm fails on workspace: dependencies)
 cd rendering/bevy-explorer/source/react-web
 pnpm install
 (cd bridge-scene && pnpm install)
+(cd ../movement-scene && pnpm install)
 
 # this repository's stack, in the background, logging to a file
 cd <this repository>
@@ -49,9 +53,10 @@ npm run dev -- --bevy /tmp/ext/dcl-one > /tmp/stack.log 2>&1 &
 ```
 
 The first start builds the editor (about a minute); `--no-build` skips that on a restart.
-Ready means the log shows the service on `:8787`, the bridge scene on `:8100` and vite on
-`:5173`. If the bridge scene says it cannot start `@dcl/sdk-commands`, the pnpm installs
-above were skipped. If the page stops at "Starting... 0%" or vite reports a missing export
+Ready means the log shows the service on `:8787`, the bridge scene on `:8100`, the movement
+scene on `:8101` and vite on `:5173`. `npm run dev` refuses to start, and says what to run, when
+an engine folder or the HUD's or bridge scene's pnpm install is missing; a missing movement-scene
+install or LFS pull is a warning, and the player will not move until it is done. If the page stops at "Starting... 0%" or vite reports a missing export
 from `./pkg/webgpu_build.js`, the explorer checkout and the engine are from different commits.
 
 ## 3. Open it on a hardware GPU, headed
@@ -176,4 +181,5 @@ and what you did not verify. Stop what you started.
 | the welcome screen, never the editor | the canvas clicks did not land; screenshot and re-read positions |
 | a grey or black centre with the panels around it | the engine did not start, or it is not rendering: check the adapter and that the window is visible |
 | "Starting... 0%" forever | engine and explorer checkout from different commits |
+| "Verifying your account..." forever, the log repeating "scene runtime failed to load" | an engine `pkg*` folder was not copied |
 | a software adapter | the screenshot proves nothing about rendering |

@@ -18,7 +18,8 @@ this page fills in the prerequisites that are easy to miss.
 |---|---|---|
 | Node.js | 24 LTS (engines: `^24 \|\| ^26`) | the monorepo (npm workspaces). `npm run validate` refuses odd-numbered releases. `.nvmrc` is `lts/*`; run `nvm install --lts && nvm use`. |
 | npm | 10+ | workspaces (ships with the Node LTS) |
-| pnpm | any recent | the explorer's `react-web` and bridge scene in `dcl-one` (npm fails on their `workspace:` dependencies) |
+| pnpm | any recent | the explorer's `react-web`, bridge scene and movement scene in `dcl-one` (npm fails on their `workspace:` dependencies) |
+| git-lfs | any recent | the movement scene's animations in `dcl-one` (`git lfs install` once) |
 | Platform | macOS / Linux / Windows | `npm run validate` runs on all three (CI runs it on Linux). Running the editor with its 3D view needs a hardware GPU with WebGPU. |
 
 > No Rust toolchain is required. (Rust + `wasm-pack` are only relevant if you
@@ -43,7 +44,8 @@ raycast, gizmo composite, the page↔scene bus, asset import) is implemented
 **scene-side** in `packages/scene` using upstream-only APIs.
 
 The page loads the engine from the explorer's
-`rendering/bevy-explorer/source/deploy/web/engine/{pkg,pkg-scene}`. Take the
+`rendering/bevy-explorer/source/deploy/web/engine/pkg*` (`pkg`, `pkg-scene`,
+`pkg-guest`, `pkg-rewrite`). Take the
 published build, at the `dcl-one` commit it was built from, so the JS around it
 matches. The exact commands (including the pnpm installs) are in
 [`WEB-EDITOR.md` → Develop locally](./WEB-EDITOR.md#develop-locally-no-docker)
@@ -91,6 +93,11 @@ Chromium without an engine. See [`TESTING.md`](./TESTING.md).
 - **The page stops at "Starting... 0%", or vite reports a missing export from
   `./pkg/webgpu_build.js`.** The `dcl-one` checkout and the engine are from
   different commits.
-- **The bridge scene cannot start `@dcl/sdk-commands`.** The pnpm installs in
-  `react-web` and `react-web/bridge-scene` were skipped.
+- **`npm run dev` says an engine folder or a `node_modules` is missing.** Copy
+  every `pkg*` folder of the published engine, or run `pnpm install` in the folder it
+  names (`react-web`, `react-web/bridge-scene`). For `movement-scene` it only warns and
+  starts: the player will not move until you run `pnpm install` there.
+- **The page stays at "Verifying your account..." and the log repeats "scene
+  runtime failed to load".** An engine `pkg*` folder is missing; `npm run dev`
+  checks this before it starts.
 - **More runtime issues:** see [`DEBUGGING.md`](./DEBUGGING.md).
