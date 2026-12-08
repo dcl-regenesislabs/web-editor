@@ -4,7 +4,8 @@
 export interface Vec3 { x: number; y: number; z: number }
 export type PromptButton = 'primary' | 'secondary'
 
-export interface PromptVerb { verb: string; button: PromptButton }
+// note: the text says why the button does nothing here, so it shows with no key in front of it
+export interface PromptVerb { verb: string; button: PromptButton; note?: boolean }
 
 export interface Placed { position: Vec3 | null; range?: number }
 
@@ -43,7 +44,7 @@ export function nearestCandidate<T extends Placed>(candidates: T[], from: Vec3 |
 export function promptText(verbs: PromptVerb[], phone: boolean): string {
   const shown = verbs.filter((entry) => entry.verb.trim() !== '')
   if (phone) return shown.map((entry) => entry.verb).join(' · ')
-  return shown.map((entry) => `[${KEY_LABEL[entry.button]}] ${entry.verb}`).join('   ')
+  return shown.map((entry) => entry.note === true ? entry.verb : `[${KEY_LABEL[entry.button]}] ${entry.verb}`).join('   ')
 }
 
 /** A verb with the item's kind: "{item}" is replaced where the language wants it, otherwise the kind follows. */

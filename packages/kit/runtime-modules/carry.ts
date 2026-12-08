@@ -537,10 +537,14 @@ function worded(h: CarryHub, text: string, kind = ''): string {
   return verbWith(word(h, text), kind === '' ? '' : word(h, kind))
 }
 
+function noticeText(h: CarryHub, message: string, kind = ''): string {
+  const line = word(h, message)
+  return line.includes('{item}') ? verbWith(line, kind === '' ? '' : word(h, kind)) : line
+}
+
 function notice(h: CarryHub, message: string, kind = ''): void {
   if (message === '') return
-  const line = word(h, message)
-  sayNotice(line.includes('{item}') ? verbWith(line, kind === '' ? '' : word(h, kind)) : line)
+  sayNotice(noticeText(h, message, kind))
 }
 
 function act(h: CarryHub, action: CarryAction): void {
@@ -684,11 +688,12 @@ function candidates(h: CarryHub): PromptCandidate[] {
       actions.push({ verb: worded(h, station.workVerb, onIt.kind), button: 'secondary', hold: true,
         run: (pressed) => act(h, { type: 'work', station: station.id, on: pressed }) })
     }
-    // A refusal claims E so the held item's Drop does not answer it and drop the item without a word. A station
-    // with nothing else to offer yields while one in reach takes the item, since claiming E would hide that put.
+    // A refusal claims E so the held item's Drop does not answer it and drop the item without a word, and says why
+    // on the prompt, which E then repeats. A station with nothing else to offer yields while one in reach takes the
+    // item, since claiming E would hide that put.
     if (offer?.type === 'refuse' && mine !== null && (!putInReach || actions.length > 0)) {
       const { message, kind } = offer
-      actions.push({ verb: '', button: 'primary', run: (pressed) => { if (pressed) notice(h, message, kind) } })
+      actions.push({ verb: noticeText(h, message, kind), note: true, button: 'primary', run: (pressed) => { if (pressed) notice(h, message, kind) } })
       if (!actions.some((action) => action.button === 'secondary')) {
         actions.push(...heldActions(h, mine.kind).filter((action) => action.button === 'secondary'))
       }

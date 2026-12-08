@@ -170,6 +170,7 @@ describe('E at a station that refuses the held item', () => {
     kitchen()
     // only the window is in reach
     standAt(2.5, -0.8)
+    expect(label()).toBe('Tomato does not go here')
     pressE()
     expect(host.hint()).toBe('Tomato does not go here')
     expect(host.requests).toEqual([])
@@ -193,7 +194,7 @@ describe('E at a station that refuses the held item', () => {
     }
     // 0.8 m from the board, which holds a Tomato, and 1.5 m from the counter
     standAt(4.9, -0.5)
-    expect(label()).toBe('[F] Chop Tomato')
+    expect(label()).toBe('[F] Chop Tomato   Something is already here')
     pressE()
     expect(host.hint()).toBe('Something is already here')
     expect(host.requests).toEqual([])

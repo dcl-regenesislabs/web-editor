@@ -41,6 +41,7 @@ export type { PromptButton }
 export interface PromptAction {
   verb: string
   button: PromptButton
+  note?: boolean
   hold?: boolean
   run(pressed: boolean): void
 }

@@ -795,6 +795,9 @@ describe('_runtime interact prompt', () => {
     const verbs = [{ verb: 'Take Tomato', button: 'primary' as const }, { verb: 'Chop Tomato', button: 'secondary' as const }]
     expect(promptText(verbs, false)).toBe('[E] Take Tomato   [F] Chop Tomato')
     expect(promptText(verbs, true)).toBe('Take Tomato · Chop Tomato')
+    const refused = [{ verb: 'Tomato does not go here', button: 'primary' as const, note: true }, { verb: 'Throw Tomato', button: 'secondary' as const }]
+    expect(promptText(refused, false)).toBe('Tomato does not go here   [F] Throw Tomato')
+    expect(promptText(refused, true)).toBe('Tomato does not go here · Throw Tomato')
   })
 
   it('puts the kind where the language wants it', () => {
