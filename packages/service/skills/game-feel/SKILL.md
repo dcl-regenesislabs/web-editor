@@ -42,6 +42,13 @@ Then search the library for the pieces before writing systems: asset_request sea
 "pickup", "station", "camera", "timer", "round", "leaderboard". A placed prefab with its guide beats code you
 write in the turn; read its ai.md before wiring it.
 
+**The place.** A game opens in a place, not a bare parcel: on its first build, before its props, placePrefab
+one landscape at the scene's centre, y 0 (x 16, z 16 in 2×2; else scale by width/32) and build in its flat
+middle 20 m. By setting: `landscape-snow` winter; `landscape-desert` desert, western; `landscape-beach` beach,
+pirates; `landscape-autumn` autumn; `landscape-spooky` horror, zombies; `landscape-volcano` lava, dragons;
+`landscape-canyon` climbing, mining; `landscape-alien` space; `landscape-city` city; else `landscape-meadow`.
+One per scene, kept on edits; none indoors or on the creator's own ground.
+
 Add the intended visual style and a compact action contract to these decisions. Choose a coherent look
 from the request; realism is a style choice, not a reason to reduce legibility. For each core verb, specify
 the valid input, immediate response, visible motion while active, completed state, and interruption or

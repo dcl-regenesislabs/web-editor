@@ -61,3 +61,12 @@ describe.each(BIOMES)('$slug', (biome) => {
     expect(model.field(-at, -at)).toBeGreaterThan(0.5)
   })
 })
+
+// game-feel tells the assistant which landscape fits which setting; it must name exactly these
+describe('the game-feel guide', () => {
+  it('routes every setting to a landscape that exists, and to no other', () => {
+    const guide = fs.readFileSync(path.join(PREFABS, '../../service/skills/game-feel/SKILL.md'), 'utf8')
+    const named = [...new Set([...guide.matchAll(/`(landscape-[a-z]+)`/g)].map((m) => m[1]))].sort()
+    expect(named).toEqual(BIOMES.map((b) => b.slug).sort())
+  })
+})
