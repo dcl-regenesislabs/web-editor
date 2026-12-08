@@ -399,9 +399,11 @@ wallets) to a Segment source: [operations dashboard and telemetry](../packages/s
 ## Validation
 
 The browser also handles `asset_request`: `inspect_model` (project path), `search_prefabs` (query, offset), and
-`import_prefab` (exact library/project ref). Imports require edit mode and do not place entities. A prefab import
-returns the actual project folder and guide; `inspect_model` returns transformed static bounds, animation names and
-resource warnings. The service does not download assets or hold a project filesystem.
+`import_prefab` (exact library/project ref). Imports require edit mode and do not place entities. A library prefab
+import returns the actual project folder and guide, and copies the runtime modules its scripts use into
+`src/scripts/runtime/` (`runtimeCopied` lists those it wrote), so the assistant reads them without a build;
+`inspect_model` returns transformed static bounds, animation names and resource warnings. The service does not
+download assets or hold a project filesystem.
 
 Assistant limit and timeout regression tests (no model calls):
 

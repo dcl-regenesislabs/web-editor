@@ -1,6 +1,7 @@
 import { assistantReadable } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { listLibrary, copyLibraryPrefabIntoProject } from '../prefabs/library'
+import { ensureScriptRuntime } from '../prefabs/generate'
 import { readPrefabData } from '../prefabs/storage'
 import { inspectModel } from '../model-info'
 import { avatarAnimations, animationPath, downloadAnimation, matchesAnimation } from '../avatar-animations'
@@ -74,7 +75,10 @@ export function createAssetRequests(project: AssetProject) {
       signal.throwIfAborted()
       if (!state.frozen) throw new Error('Stop Play before importing assets.')
       const result = await copyLibraryPrefabIntoProject(entry.ref)
-      return { ...result, guide: project.files().has(`${result.folder}/ai.md`) ? `${result.folder}/ai.md` : null }
+      // after the copy, so its scripts' imports count: the agent reads the runtime without building to fetch it
+      const runtimeCopied = (await ensureScriptRuntime()).vendored.filter((path) => path.startsWith('src/scripts/runtime/'))
+      return { ...result, guide: project.files().has(`${result.folder}/ai.md`) ? `${result.folder}/ai.md` : null,
+        ...(runtimeCopied.length > 0 ? { runtimeCopied } : {}) }
     }
     throw new Error('Unknown asset action.')
   }
