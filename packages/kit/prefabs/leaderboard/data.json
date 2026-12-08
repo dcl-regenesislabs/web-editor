@@ -17,7 +17,7 @@
   "changelog": [
     {
       "version": "1.10.0",
-      "notes": "A new board is a violet panel with the title on its header and one card per place: a rank badge (gold, silver and bronze for the podium), the player's avatar, the name and the score. A board placed before this keeps its model and one text, and still works."
+      "notes": "A new board has the title on its header and one card per place: a rank badge (gold, silver and bronze for the podium), the player's avatar, the name and the score. Its colours follow the scene's UI Theme, so it matches the game's HUDs (violet with no theme). A board placed before this keeps its model and one text, and still works."
     },
     {
       "version": "1.9.0",

@@ -104,3 +104,52 @@ export function prefabBase(scriptSrc: string): string {
   if (dir === 'scripts') return ''
   return dir.endsWith('/scripts') ? dir.slice(0, -'/scripts'.length) : dir
 }
+
+export interface BoardColor { r: number; g: number; b: number; a: number }
+
+/** The colours a 3D board takes from the scene's UI Theme. */
+export interface BoardPalette {
+  frame: BoardColor
+  header: BoardColor
+  card: BoardColor
+  divider: BoardColor
+  plainBadge: BoardColor
+  /** Text on each surface: white or near-black, whichever reads. */
+  onFrame: BoardColor
+  onHeader: BoardColor
+  onCard: BoardColor
+  onPlainBadge: BoardColor
+}
+
+const WHITE: BoardColor = { r: 1, g: 1, b: 1, a: 1 }
+const INK: BoardColor = { r: 0.08, g: 0.07, b: 0.12, a: 1 }
+
+function mixColor(a: BoardColor, b: BoardColor, weight: number): BoardColor {
+  return { r: a.r + (b.r - a.r) * weight, g: a.g + (b.g - a.g) * weight, b: a.b + (b.b - a.b) * weight, a: 1 }
+}
+
+function lightness(color: BoardColor): number {
+  const linear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  return linear(color.r) * 0.2126 + linear(color.g) * 0.7152 + linear(color.b) * 0.0722
+}
+
+export function textOn(surface: BoardColor): BoardColor {
+  return lightness(surface) > 0.3 ? INK : WHITE
+}
+
+/**
+ * The board in the scene's colours: the frame is the theme's accent, the header and the
+ * cards are the accent pulled toward the theme's panel (darker on Dark, lighter on Light),
+ * so a board in a jungle game is green and in a lava game red without anyone picking.
+ */
+export function boardPalette(theme: { accent: BoardColor; panel: BoardColor; text: BoardColor }): BoardPalette {
+  const frame = { ...theme.accent, a: 1 }
+  const header = mixColor(frame, theme.panel, 0.45)
+  const card = mixColor(frame, theme.panel, 0.35)
+  const plainBadge = mixColor(frame, WHITE, 0.15)
+  return {
+    frame, header, card, plainBadge,
+    divider: mixColor(card, theme.text, 0.35),
+    onFrame: textOn(frame), onHeader: textOn(header), onCard: textOn(card), onPlainBadge: textOn(plainBadge)
+  }
+}

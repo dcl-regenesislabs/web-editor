@@ -12,17 +12,26 @@
 // the one text child gets the title and the places as text.
 // The text sits on the panel's -z face, where players read it (a TextShape reads
 // from -z); a replacement model must face the same way.
-import { Name, TextShape, Transform, VisibilityComponent, engine, type Entity } from '@dcl/sdk/ecs'
+// A card board takes its colours from the scene's UI Theme (accent and Dark/Light),
+// so it matches the game's HUDs; with no theme placed it is violet.
+import { Material, Name, TextShape, Transform, VisibilityComponent, engine, type Entity } from '@dcl/sdk/ecs'
+import { Color3, Color4 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
 import { game } from '~runtime/game'
-import { boardRows, clampRows, prefabBase, renderPanel } from './pure/board'
+import { boardPalette, boardRows, clampRows, prefabBase, renderPanel, type BoardColor, type BoardPalette } from './pure/board'
 import { BoardCards } from './board-cards'
 import { runBoardKey } from '~runtime/pure/runBoard'
 import { playerName } from '~runtime/playerPositions'
 import { mountLeaderboardHud } from './leaderboard-hud'
+import { sceneUiTheme } from '~runtime/uiTheme'
 
 const NAME_REFRESH_S = 1
 const TITLE_CHILD = 'Board Title'
+// the panel's own shapes, recoloured from the theme
+const FRAME_CHILD = 'Board Panel'
+const BAND_CHILDREN = ['Board Header', 'Board Footer']
+// the violet the board shows in a scene with no UI Theme
+const NO_THEME_ACCENT = '#7B3FE4'
 
 const EMPTY_TIMES = 'No times yet — be the first!'
 const EMPTY_SCORES = 'No scores yet — be the first!'
@@ -33,6 +42,9 @@ export class Leaderboard {
   private painted = ''
   private paintedTitle = ''
   private cards: BoardCards | null = null
+  private frame: Entity | null = null
+  private bands: Entity[] = []
+  private themed = ''
 
   constructor(
     public src: string,
@@ -61,7 +73,7 @@ export class Leaderboard {
       return
     }
     this.findTexts()
-    if (this.titleText !== null) this.cards = new BoardCards(this.entity, prefabBase(this.src), clampRows(this.rows))
+    if (this.titleText !== null) this.cards = new BoardCards(this.entity, prefabBase(this.src), clampRows(this.rows), this.palette())
     game.onStateChange(() => this.repaint())
     // Avatar names arrive after the rows do, and with no state change to repaint on.
     let wait = 0
@@ -80,6 +92,7 @@ export class Leaderboard {
       this.paint(renderPanel(content.title, content.rows, content.sort, content.empty))
       return
     }
+    this.applyTheme()
     this.paintTitle(content.title.trim().toUpperCase())
     // the places are cards; the text child only says the board is empty
     this.paint(content.rows.length === 0 ? content.empty : ' ')
@@ -98,11 +111,48 @@ export class Leaderboard {
   // The text lives on children so the panel's shapes can be replaced without touching it.
   private findTexts(): void {
     for (const [entity, transform] of engine.getEntitiesWith(Transform)) {
-      if (transform.parent !== this.entity || TextShape.getOrNull(entity) === null) continue
-      if (Name.getOrNull(entity)?.value === TITLE_CHILD) this.titleText ??= entity
+      if (transform.parent !== this.entity) continue
+      const name = Name.getOrNull(entity)?.value ?? ''
+      if (name === FRAME_CHILD) this.frame ??= entity
+      if (BAND_CHILDREN.includes(name)) this.bands.push(entity)
+      if (TextShape.getOrNull(entity) === null) continue
+      if (name === TITLE_CHILD) this.titleText ??= entity
       else this.panel ??= entity
     }
     this.panel ??= this.entity
+  }
+
+  private palette(): BoardPalette {
+    const theme = sceneUiTheme(NO_THEME_ACCENT)
+    return boardPalette({ accent: theme.accent, panel: theme.panel, text: theme.text })
+  }
+
+  // Checked on every repaint, so picking another accent while playing restyles the board too.
+  private applyTheme(): void {
+    const palette = this.palette()
+    const key = JSON.stringify(palette)
+    if (key === this.themed) return
+    this.themed = key
+    if (this.frame !== null) this.glow(this.frame, palette.frame, 0.35)
+    for (const band of this.bands) this.glow(band, palette.header, 0.8)
+    this.textColor(this.titleText, palette.onHeader)
+    this.textColor(this.panel, palette.onFrame)
+    this.cards?.setPalette(palette)
+  }
+
+  private glow(entity: Entity, color: BoardColor, intensity: number): void {
+    Material.setPbrMaterial(entity, {
+      albedoColor: Color4.create(color.r, color.g, color.b, 1),
+      emissiveColor: Color3.create(color.r, color.g, color.b),
+      emissiveIntensity: intensity,
+      metallic: 0,
+      roughness: 0.8
+    })
+  }
+
+  private textColor(entity: Entity | null, color: BoardColor): void {
+    const shape = entity === null ? null : TextShape.getMutableOrNull(entity)
+    if (shape !== null) shape.textColor = Color4.create(color.r, color.g, color.b, 1)
   }
 
   private paintTitle(text: string): void {

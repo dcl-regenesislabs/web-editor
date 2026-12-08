@@ -21,7 +21,13 @@ The 3D panel is solid and reads from its -z side: at identity rotation players
 stand at -z looking toward +z. Turn the board by rotating its root; never move or
 flip the text children. The title is painted on the "Board Title" child on the
 header; each place is a card the script builds (rank badge, avatar, name, score),
-and "Board Text" only shows the empty line. Restyle the panel's shapes freely.
+and "Board Text" only shows the empty line.
+
+The 3D board's colours come from the scene's UI Theme: its frame is the accent, the
+header and cards are shades of it, and the text turns dark or light to stay readable
+(gold, silver and bronze stay fixed). To match the game, place one UI Theme whose
+accentColor is the main colour of the game's own models or palette; do not recolour
+the board's shapes or texts yourself. With no UI Theme the board is violet.
 
 For other scoring systems choose Source "State key" and provide server-owned rows
 as below. Place one panel per board; use 2D UI when the scores belong on screen.

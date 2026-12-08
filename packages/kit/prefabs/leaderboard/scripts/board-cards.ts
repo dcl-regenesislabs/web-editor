@@ -1,7 +1,8 @@
 // The places on a 3D board as cards, one per row: a rank badge (gold, silver and
 // bronze for the podium), the player's avatar in a circle, the name, a divider and
 // the score. Built under the board's root on each client, so it follows the board
-// when it is moved or turned, and sized to the board's `rows` setting.
+// when it is moved or turned, and sized to the board's `rows` setting. Colours come
+// from a BoardPalette (the scene's UI Theme); the podium's metals stay fixed.
 import {
   Material,
   MaterialTransparencyMode,
@@ -14,7 +15,7 @@ import {
   type Entity
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
-import { fitName, formatScore, rankTone, rowLabel, rowSlots, type BoardRow, type BoardSort, type RankTone } from './pure/board'
+import { fitName, formatScore, rankTone, rowLabel, rowSlots, type BoardColor, type BoardPalette, type BoardRow, type BoardSort, type RankTone } from './pure/board'
 
 // root-local metres: the strip between the header and the footer, on the panel's -z face
 const TOP = 4.13
@@ -24,27 +25,34 @@ const WIDTH = 3.9
 const FACE = -0.09
 const NAME_CHARS = 16
 
-const CARD = Color4.create(0.33, 0.15, 0.69, 1)
-const DIVIDER = Color4.create(0.55, 0.42, 0.9, 1)
-const TONES: Record<RankTone, Color4> = {
+const METALS: Record<Exclude<RankTone, 'plain'>, Color4> = {
   gold: Color4.create(0.98, 0.74, 0.25, 1),
   silver: Color4.create(0.7, 0.75, 0.82, 1),
-  bronze: Color4.create(0.8, 0.46, 0.17, 1),
-  plain: Color4.create(0.48, 0.3, 0.85, 1)
+  bronze: Color4.create(0.8, 0.46, 0.17, 1)
 }
-const WHITE = Color4.create(1, 1, 1, 1)
 const DARK = Color4.create(0.08, 0.07, 0.12, 1)
+const color4 = (c: BoardColor): Color4 => Color4.create(c.r, c.g, c.b, 1)
 
-interface Row { root: Entity; rank: Entity; avatar: Entity; name: Entity; score: Entity; badge: Entity; painted: string }
+interface Row { root: Entity; card: Entity; divider: Entity; rank: Entity; avatar: Entity; name: Entity; score: Entity; badge: Entity; painted: string }
 
 export class BoardCards {
   private readonly rows: Row[] = []
   private readonly textures: { row: string; badge: string; circle: string }
 
-  constructor(private readonly board: Entity, base: string, count: number) {
+  constructor(private readonly board: Entity, base: string, count: number, private palette: BoardPalette) {
     const at = (file: string): string => (base === '' ? `textures/${file}` : `${base}/textures/${file}`)
     this.textures = { row: at('row.png'), badge: at('badge.png'), circle: at('circle.png') }
     for (const slot of rowSlots(count, TOP, BOTTOM, GAP)) this.rows.push(this.build(slot.y, slot.height))
+  }
+
+  /** Recolours every card, e.g. when the creator picks another UI Theme accent. */
+  setPalette(palette: BoardPalette): void {
+    this.palette = palette
+    for (const row of this.rows) {
+      this.tint(row.card, this.textures.row, color4(palette.card))
+      this.glow(row.divider, color4(palette.divider))
+      row.painted = ''
+    }
   }
 
   paint(rows: BoardRow[], sort: BoardSort): void {
@@ -57,10 +65,11 @@ export class BoardCards {
       VisibilityComponent.createOrReplace(row.root, { visible: data !== undefined, propagateToChildren: true })
       if (data === undefined) return
       const tone = rankTone(data.rank)
-      this.setText(row.rank, `${data.rank}`, tone === 'plain' ? WHITE : DARK)
-      this.tint(row.badge, this.textures.badge, TONES[tone])
-      this.setText(row.name, fitName(rowLabel(data), NAME_CHARS), WHITE)
-      this.setText(row.score, formatScore(data.score, sort), WHITE)
+      const p = this.palette
+      this.setText(row.rank, `${data.rank}`, tone === 'plain' ? color4(p.onPlainBadge) : DARK)
+      this.tint(row.badge, this.textures.badge, tone === 'plain' ? color4(p.plainBadge) : METALS[tone])
+      this.setText(row.name, fitName(rowLabel(data), NAME_CHARS), color4(p.onCard))
+      this.setText(row.score, formatScore(data.score, sort), color4(p.onCard))
       Material.setPbrMaterial(row.avatar, {
         texture: Material.Texture.Avatar({ userId: data.player }),
         alphaTexture: Material.Texture.Common({ src: this.textures.circle }),
@@ -74,7 +83,7 @@ export class BoardCards {
     const root = this.child(this.board, Vector3.create(0, y, 0), Vector3.One())
     const card = this.child(root, Vector3.create(0, 0, FACE), Vector3.create(WIDTH, height, 0.01))
     MeshRenderer.setBox(card)
-    this.tint(card, this.textures.row, CARD)
+    this.tint(card, this.textures.row, color4(this.palette.card))
     const side = height * 0.72
     const badgeX = -WIDTH / 2 + 0.08 + side / 2
     const badge = this.child(root, Vector3.create(badgeX, 0, FACE - 0.01), Vector3.create(side, side, 0.01))
@@ -88,10 +97,10 @@ export class BoardCards {
     const dividerX = WIDTH / 2 - 0.7
     const divider = this.child(root, Vector3.create(dividerX, 0, FACE - 0.01), Vector3.create(0.012, height * 0.7, 0.01))
     MeshRenderer.setBox(divider)
-    Material.setPbrMaterial(divider, { albedoColor: DIVIDER, emissiveColor: Color3.create(DIVIDER.r, DIVIDER.g, DIVIDER.b), emissiveIntensity: 0.6 })
+    this.glow(divider, color4(this.palette.divider))
     const score = this.text(root, (dividerX + WIDTH / 2) / 2, height * 5.6, TextAlignMode.TAM_MIDDLE_CENTER)
     VisibilityComponent.create(root, { visible: false, propagateToChildren: true })
-    return { root, rank, avatar, name, score, badge, painted: '' }
+    return { root, card, divider, rank, avatar, name, score, badge, painted: '' }
   }
 
   private child(parent: Entity, position: Vector3, scale: Vector3): Entity {
@@ -102,7 +111,7 @@ export class BoardCards {
 
   private text(parent: Entity, x: number, fontSize: number, textAlign: TextAlignMode): Entity {
     const entity = this.child(parent, Vector3.create(x, 0, FACE - 0.02), Vector3.One())
-    TextShape.create(entity, { text: '', fontSize, textAlign, textWrapping: false, font: 2, textColor: WHITE, outlineWidth: 0 })
+    TextShape.create(entity, { text: '', fontSize, textAlign, textWrapping: false, font: 2, textColor: color4(this.palette.onCard), outlineWidth: 0 })
     return entity
   }
 
@@ -110,6 +119,10 @@ export class BoardCards {
     const shape = TextShape.getMutable(entity)
     if (shape.text !== text) shape.text = text
     shape.textColor = color
+  }
+
+  private glow(entity: Entity, color: Color4): void {
+    Material.setPbrMaterial(entity, { albedoColor: color, emissiveColor: Color3.create(color.r, color.g, color.b), emissiveIntensity: 0.6 })
   }
 
   // a white texture tinted by the colour, with a little glow so it reads in a dark scene

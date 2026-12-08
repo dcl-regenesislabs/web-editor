@@ -18,7 +18,7 @@ import {
   type PrefabComposite,
   type PrefabData
 } from './format'
-import { boardRows, clampRows, renderPanel } from '../../../kit/prefabs/leaderboard/scripts/pure/board'
+import { boardPalette, boardRows, clampRows, renderPanel, rankTone, rowSlots } from '../../../kit/prefabs/leaderboard/scripts/pure/board'
 import {
   advanceFlow,
   asFlowFact,
@@ -375,6 +375,30 @@ describe('the leaderboard', () => {
       { rank: 3, player: 'ana', score: 10 }
     ])
     expect(boardRows('not a board', 'desc', 8)).toEqual([])
+  })
+
+  // the board takes the game's colours from UI Theme, so the assistant matches it by picking one accent
+  it('colours a card board from the scene theme, with text that reads on each surface', () => {
+    const white = { r: 1, g: 1, b: 1, a: 1 }
+    const darkPanel = { r: 0.09, g: 0.09, b: 0.12, a: 1 }
+    const green = { r: 0.2, g: 0.8, b: 0.3, a: 1 }
+    const dark = boardPalette({ accent: green, panel: darkPanel, text: white })
+    expect(dark.frame).toEqual(green)
+    expect(dark.card.g).toBeGreaterThan(dark.card.r)
+    expect(dark.card.g).toBeLessThan(green.g)
+    expect(dark.onCard).toEqual(white)
+    const light = boardPalette({ accent: { r: 0.95, g: 0.85, b: 0.3, a: 1 }, panel: { r: 0.97, g: 0.97, b: 0.98, a: 1 }, text: darkPanel })
+    expect(light.onCard).not.toEqual(white)
+    expect(light.onFrame).not.toEqual(white)
+  })
+
+  it('stacks the cards top to bottom inside the strip and marks the podium', () => {
+    const slots = rowSlots(4, 4, 2, 0.1)
+    expect(slots).toHaveLength(4)
+    expect(slots[0].y).toBeGreaterThan(slots[3].y)
+    expect(slots[0].y + slots[0].height / 2).toBeCloseTo(4)
+    expect(slots[3].y - slots[3].height / 2).toBeCloseTo(2)
+    expect([1, 2, 3, 4].map(rankTone)).toEqual(['gold', 'silver', 'bronze', 'plain'])
   })
 
   it('ranks lowest-first on an asc board and cuts to the visible places', () => {
