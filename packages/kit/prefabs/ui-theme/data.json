@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.2.0",
+  "version": "1.3.0",
   "changelog": [
+    {
+      "version": "1.3.0",
+      "notes": "The guide sends messages, rules and results to the Window prefab, and only shops and lists of items to a hand-built window."
+    },
     {
       "version": "1.2.0",
       "notes": "The guide points custom UI at the shared size set (uiSizes), the compact HUD pieces and the ready-made windows, so a HUD stays small and a shop or dialog is comfortable to tap on a phone."

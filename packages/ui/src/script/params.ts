@@ -3,9 +3,9 @@ import { state, componentKey } from '@scene/state'
 import { entityName } from '@scene/custom-components'
 import { SCRIPT_COMPONENT } from '@scene/allowed-components'
 import { uiSetComponentValue } from '../actions/components'
-import { resolvePrefabRef, type ParamValue, type PrefabRefChoice } from '../ai/request-format'
+import { resolvePrefabRef, type ParamRow, type ParamValue, type PrefabRefChoice } from '../ai/request-format'
 import { scriptItems } from './attach'
-import { parseLayout, type ScriptLayout, type ScriptParam } from './parser'
+import { parseLayout, type ScriptLayout, type ScriptParam, type ScriptValue } from './parser'
 
 type Coerced = { value: ScriptParam['value'] } | { problem: string }
 
@@ -35,6 +35,29 @@ function coerceEntity(value: ParamValue): Coerced {
 // the intent is unambiguous, refuse WITH A REASON where it isn't — a silently
 // wrong enum is the failure mode this whole feature exists to avoid, and a
 // refusal the assistant cannot read is one it will repeat next turn.
+function isRow(value: unknown): value is ParamRow {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+// A row of a list of settings, or a group: each field through the same checks as a setting of its own, a field left
+// out keeping its default, and a field the script does not declare refused, so a typo never lands silently.
+function coerceRow(fields: Record<string, ScriptParam>, row: ParamRow, prefabs: PrefabRefChoice[]): Coerced {
+  // own keys only: a row field named like an Object.prototype member (constructor) is not a declared field
+  const unknown = Object.keys(row).filter((key) => !Object.prototype.hasOwnProperty.call(fields, key))
+  if (unknown.length > 0) return { problem: `has no field ${unknown.map((k) => `"${k}"`).join(', ')}; its fields are ${Object.keys(fields).join(', ')}` }
+  const out: Record<string, ScriptValue> = {}
+  for (const [key, field] of Object.entries(fields)) {
+    if (!Object.prototype.hasOwnProperty.call(row, key)) {
+      if (field.optional !== true) out[key] = field.value
+      continue
+    }
+    const coerced = coerce(field, row[key], prefabs)
+    if ('problem' in coerced) return { problem: `field "${key}" ${coerced.problem}` }
+    out[key] = coerced.value
+  }
+  return { value: out }
+}
+
 function coerce(param: ScriptParam, value: ParamValue, prefabs: PrefabRefChoice[]): Coerced {
   switch (param.type) {
     case 'number': {
@@ -62,6 +85,7 @@ function coerce(param: ScriptParam, value: ParamValue, prefabs: PrefabRefChoice[
       if (param.control === 'color' && (typeof value !== 'string' || !/^#[\da-f]{6}$/i.test(value))) {
         return { problem: 'expects a color in #RRGGBB format' }
       }
+      if (isRow(value) || (Array.isArray(value) && value.some(isRow))) return { problem: 'expects text' }
       return { value: Array.isArray(value) ? value.join(', ') : String(value) }
     case 'entity':
       return coerceEntity(value)
@@ -81,8 +105,21 @@ function coerce(param: ScriptParam, value: ParamValue, prefabs: PrefabRefChoice[
       return { value: ids }
     }
     case 'object':
-    case 'array':
-      return { problem: `is a ${param.type === 'object' ? 'group of settings' : 'list'}, which only the inspector can set` }
+      if (param.fields === undefined || !isRow(value)) return { problem: 'expects a group of settings: { field: value }' }
+      return coerceRow(param.fields, value, prefabs)
+    case 'array': {
+      const item = param.item
+      if (item === undefined || !Array.isArray(value)) return { problem: 'expects a list' }
+      const out: ScriptValue[] = []
+      for (const [index, entry] of value.entries()) {
+        const coerced = item.type === 'object' && item.fields !== undefined
+          ? (isRow(entry) ? coerceRow(item.fields, entry, prefabs) : { problem: 'expects { field: value }' })
+          : coerce(item, entry, prefabs)
+        if ('problem' in coerced) return { problem: `row ${index + 1}: ${coerced.problem}` }
+        out.push(coerced.value)
+      }
+      return { value: out }
+    }
     case 'action':
       return { problem: 'is an action picker, which only the inspector can set' }
   }
