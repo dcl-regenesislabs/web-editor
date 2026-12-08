@@ -7,14 +7,16 @@
 // The panel is ordinary scene content: restyle or replace its shapes and keep
 // (or restyle) the text children — the script writes only their `text`, so font,
 // size and colour stay exactly as authored. A child named "Board Title" gets the
-// title and the other text child the rows; with no such child (boards placed
-// before 1.9.0) the one text child gets both.
+// title, the places are drawn as cards (board-cards.ts) and the other text child
+// only says the board is empty; with no such child (boards placed before 1.9.0)
+// the one text child gets the title and the places as text.
 // The text sits on the panel's -z face, where players read it (a TextShape reads
 // from -z); a replacement model must face the same way.
 import { Name, TextShape, Transform, VisibilityComponent, engine, type Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { game } from '~runtime/game'
-import { boardRows, clampRows, renderPanel } from './pure/board'
+import { boardRows, clampRows, prefabBase, renderPanel } from './pure/board'
+import { BoardCards } from './board-cards'
 import { runBoardKey } from '~runtime/pure/runBoard'
 import { playerName } from '~runtime/playerPositions'
 import { mountLeaderboardHud } from './leaderboard-hud'
@@ -30,6 +32,7 @@ export class Leaderboard {
   private titleText: Entity | null = null
   private painted = ''
   private paintedTitle = ''
+  private cards: BoardCards | null = null
 
   constructor(
     public src: string,
@@ -58,6 +61,7 @@ export class Leaderboard {
       return
     }
     this.findTexts()
+    if (this.titleText !== null) this.cards = new BoardCards(this.entity, prefabBase(this.src), clampRows(this.rows))
     game.onStateChange(() => this.repaint())
     // Avatar names arrive after the rows do, and with no state change to repaint on.
     let wait = 0
@@ -77,8 +81,9 @@ export class Leaderboard {
       return
     }
     this.paintTitle(content.title.trim().toUpperCase())
-    // an empty title keeps the rows where the authored text puts them, below the header
-    this.paint(renderPanel('', content.rows, content.sort, content.empty))
+    // the places are cards; the text child only says the board is empty
+    this.paint(content.rows.length === 0 ? content.empty : ' ')
+    this.cards?.paint(content.rows, content.sort)
   }
 
   private content() {

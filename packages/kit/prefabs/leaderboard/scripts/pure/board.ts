@@ -76,3 +76,31 @@ export function renderPanel(title: string, rows: BoardRow[], sort: BoardSort, pl
   for (const row of rows) lines.push(`${row.rank}. ${rowLabel(row)}   ${formatScore(row.score, sort)}`)
   return lines.join('\n')
 }
+
+export interface RowSlot { y: number; height: number }
+
+/** The centre and height of each of `count` rows stacked from `top` down to `bottom`, `gap` apart. */
+export function rowSlots(count: number, top: number, bottom: number, gap: number): RowSlot[] {
+  const n = Math.max(1, Math.round(count))
+  const height = Math.max(0.01, (top - bottom - gap * (n - 1)) / n)
+  return Array.from({ length: n }, (_, i) => ({ y: top - height / 2 - i * (height + gap), height }))
+}
+
+export type RankTone = 'gold' | 'silver' | 'bronze' | 'plain'
+
+export function rankTone(rank: number): RankTone {
+  return rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : 'plain'
+}
+
+/** A name short enough for its row: longer ones end in an ellipsis. */
+export function fitName(name: string, max: number): string {
+  return name.length > max ? `${name.slice(0, Math.max(1, max - 1))}…` : name
+}
+
+/** The prefab's folder from the script's own location, so a second copy finds its own textures. */
+export function prefabBase(scriptSrc: string): string {
+  const slash = scriptSrc.lastIndexOf('/')
+  const dir = (/\.tsx?$/.test(scriptSrc) && slash > -1 ? scriptSrc.slice(0, slash) : scriptSrc).replace(/\/+$/, '')
+  if (dir === 'scripts') return ''
+  return dir.endsWith('/scripts') ? dir.slice(0, -'/scripts'.length) : dir
+}

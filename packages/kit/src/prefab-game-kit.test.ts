@@ -112,7 +112,9 @@ const host = vi.hoisted(() => {
   const triggerArea = define('core::TriggerArea')
   const textShape = define('core::TextShape')
   const name = define('core-schema::Name')
-  const persistent = [identity, transform, triggerArea, textShape, name]
+  const visibility = define('core::VisibilityComponent')
+  const material = define('core::Material')
+  const persistent = [identity, transform, triggerArea, textShape, name, visibility, material]
 
   const storage = { world: new Map<string, unknown>(), players: new Map<string, unknown>() }
 
@@ -130,6 +132,8 @@ const host = vi.hoisted(() => {
     triggerArea,
     textShape,
     name,
+    visibility,
+    material,
     moved,
     storage,
     isServer: (): boolean => server,
@@ -190,6 +194,14 @@ vi.mock('@dcl/sdk/ecs', () => ({
   TriggerArea: host.triggerArea,
   TextShape: host.textShape,
   Name: host.name,
+  VisibilityComponent: host.visibility,
+  Material: {
+    setPbrMaterial: (entity: number, value: Record<string, unknown>) => host.material.createOrReplace(entity, value),
+    Texture: { Common: (texture: unknown) => ({ common: texture }), Avatar: (avatar: unknown) => ({ avatar }) }
+  },
+  MeshRenderer: { setBox: () => {} },
+  MaterialTransparencyMode: { MTM_ALPHA_TEST: 1 },
+  TextAlignMode: { TAM_MIDDLE_LEFT: 3, TAM_MIDDLE_CENTER: 4 },
   pointerEventsSystem: {
     onPointerDown: (spec: { entity: number }, fn: () => void) => void host.pointer.push({ entity: spec.entity, fn })
   },
@@ -203,7 +215,10 @@ vi.mock('@dcl/sdk/ecs', () => ({
   }
 }))
 vi.mock('@dcl/sdk/math', () => ({
+  Color3: { create: (r = 0, g = 0, b = 0) => ({ r, g, b }) },
+  Color4: { create: (r = 0, g = 0, b = 0, a = 1) => ({ r, g, b, a }) },
   Vector3: {
+    One: () => ({ x: 1, y: 1, z: 1 }),
     create: (x = 0, y = 0, z = 0) => ({ x, y, z }),
     add: (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => ({
       x: a.x + b.x,
@@ -1021,9 +1036,14 @@ describe('Leaderboard', () => {
     expect(String(host.textShape.get(5).text)).not.toContain('BEST TIMES')
     expect(String(host.textShape.get(5).text)).toContain('No scores yet — be the first!')
 
-    await arrive('points', [{ p: 'ana', score: 3 }])
-    expect(String(host.textShape.get(5).text)).toContain('1. ana   3')
+    await arrive('points', [{ p: 'ana', score: 3 }, { p: 'bo', score: 9 }])
+    expect(String(host.textShape.get(5).text).trim()).toBe('')
     expect(host.textShape.get(6).text).toBe('BEST TIMES')
+    // each place is a card of its own: rank, name and score are separate texts
+    const texts = [...host.textShape.values.values()].map((shape) => String(shape.text))
+    expect(texts).toEqual(expect.arrayContaining(['1', 'bo', '9', '2', 'ana', '3']))
+    const avatars = [...host.material.values.values()].filter((m) => typeof m.texture === 'object' && m.texture !== null && 'avatar' in m.texture)
+    expect(avatars.map((m) => (m.texture as { avatar: { userId: string } }).avatar.userId)).toEqual(['bo', 'ana'])
   })
 })
 

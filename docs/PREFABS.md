@@ -901,9 +901,10 @@ project copy filed to the library cannot vanish with it.
   per-entity, so it and admin-tools both draw in one scene with nothing to
   claim. Params: `holdSeconds`, `fontSize`.
 
-- **leaderboard** ("Leaderboard") — a panel of simple shapes (light board, glowing
-  header, footer, two posts) with a `Board Title` text on the header and a `Board Text`
-  child below it showing one board. A pure reader: it paints whatever sits under the
+- **leaderboard** ("Leaderboard") — a panel of simple shapes (violet board, glowing
+  header, footer, two posts) with a `Board Title` text on the header and one card per
+  place (rank badge, avatar, name, score), built by `scripts/board-cards.ts`, showing
+  one board. A pure reader: it paints whatever sits under the
   `boardKey` it is pointed at in `game.state` and decides nothing, so the board a
   script keeps is the board every player sees and a late joiner gets it from the
   CRDT snapshot. Creators name their own row fields, so a row is anything with a
