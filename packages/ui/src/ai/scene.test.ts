@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { browserSceneRequest } from './scene'
 import { playChange } from './play-change'
@@ -7,10 +8,11 @@ import { inspectModel } from '../model-info'
 import { sceneBudget, sceneTextures } from '../scene-budget'
 import { buildCodeModel } from './code-model'
 import { materialFile } from '../three/materials'
-import { dataLayerListFiles, dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
+import { dataLayerListFiles, dataLayerReadFileBytes, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
 import { previewCodeModel } from './model-preview'
 import { previewCatalogModels } from './catalog-preview'
-import { soundBytes } from './library-bytes'
+import { iconBlockBytes, iconIndexBytes, soundBytes } from './library-bytes'
+import { iconFileName, iconPath, loadIconIndex } from './icon-library'
 import { createPrefabFrom } from '../actions/prefabs'
 import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
@@ -38,8 +40,9 @@ vi.mock('../actions/components', () => ({ uiSetComponentValue: setValue, uiDelet
 vi.mock('../assets', () => ({ importCatalogFile: vi.fn(), loadModelCatalog: vi.fn(async () => []), modelById: vi.fn(() => undefined), ensureContentMapped: vi.fn(async () => true) }))
 vi.mock('./catalog-preview', () => ({ previewCatalogModels: vi.fn(async () => undefined) }))
 vi.mock('./model-preview', () => ({ previewCodeModel: vi.fn() }))
-vi.mock('../engine/datalayer', async (real) => ({ ...(await real<object>()), dataLayerReadFile: vi.fn(), dataLayerListFiles: vi.fn(), dataLayerReadFileBytes: vi.fn(async () => new Uint8Array(0)), dataLayerSaveFileBytes: vi.fn() }))
-vi.mock('./library-bytes', () => ({ materialBytes: vi.fn(), soundBytes: vi.fn() }))
+vi.mock('../engine/datalayer', async (real) => ({ ...(await real<object>()), dataLayerReadFile: vi.fn(), dataLayerListFiles: vi.fn(), dataLayerReadFileBytes: vi.fn(async () => new Uint8Array(0)), dataLayerSaveFile: vi.fn(), dataLayerSaveFileBytes: vi.fn() }))
+vi.mock('./library-bytes', () => ({ materialBytes: vi.fn(), soundBytes: vi.fn(), iconIndexBytes: vi.fn(), iconBlockBytes: vi.fn() }))
+vi.mock('./icon-png', async (real) => ({ ...(await real<object>()), iconPng: vi.fn(async () => new Uint8Array(0)) }))
 vi.mock('../engine/bus', () => ({ sendToScene: vi.fn() }))
 vi.mock('./code-model', () => ({ buildCodeModel: vi.fn(async () => { throw new Error('built') }), overBudget: () => [], modelBudgetWarnings: () => [], MODEL_BUDGET: {}, MODEL_LIMITS: {} }))
 vi.mock('./requests', () => ({ runRequestText: vi.fn() }))
@@ -465,6 +468,63 @@ describe('a batch that adds several sounds', () => {
     for (const release of waiting.reverse()) release()
 
     expect(JSON.stringify(await answer)).toMatch(/coin.*win.*jump/)
+  })
+})
+
+describe('a batch that adds several icons', () => {
+  // ten icons of one block, so they wait on one read and go on in step; the store saves the PNGs one by one and gives
+  // each listing's answer to the newest listing waiting
+  async function iconStore(saved: () => void = () => {}): Promise<{ ids: string[]; folder: Map<string, unknown> }> {
+    const pack = readFileSync(new URL('../icon-library/icons.pack', import.meta.url))
+    vi.mocked(iconIndexBytes).mockResolvedValue(new Uint8Array(readFileSync(new URL('../icon-library/icons.index.json', import.meta.url))))
+    vi.mocked(iconBlockBytes).mockImplementation(async (offset, length) => new Uint8Array(pack.subarray(offset, offset + length)))
+    const ids = (await loadIconIndex()).icons.filter(([, block]) => block === 0).slice(0, 10).map(([id]) => id)
+    // promise turns, not milliseconds: the steps interleave the same way on any machine
+    const turns = async (n: number): Promise<void> => {
+      for (let i = 0; i < n; i++) await Promise.resolve()
+    }
+    const folder = new Map<string, unknown>()
+    const waiting: Array<() => void> = []
+    vi.mocked(dataLayerListFiles).mockImplementation(async () => {
+      const files = [...folder.keys()]
+      const answered = new Promise<void>((resolve) => { waiting.push(resolve) })
+      void turns(400).then(() => waiting.pop()?.())
+      await answered
+      return files
+    })
+    let saves = 0
+    vi.mocked(dataLayerSaveFileBytes).mockImplementation(async (file, bytes) => {
+      await turns(30 * saves++)
+      folder.set(file, bytes)
+      saved()
+    })
+    vi.mocked(dataLayerSaveFile).mockImplementation(async (file, text) => { folder.set(file, text) })
+    onTestFinished(() => {
+      for (const mock of [iconIndexBytes, iconBlockBytes, dataLayerListFiles, dataLayerSaveFileBytes, dataLayerSaveFile]) vi.mocked(mock).mockReset()
+    })
+    return { ids, folder }
+  }
+  const credited = (folder: Map<string, unknown>, ids: string[]): string[] =>
+    ids.filter((id) => String(folder.get('assets/images/icons/CREDITS.md')).includes(`\`${iconFileName(id)}\``))
+
+  it('answers in the order asked and credits every one in CREDITS.md, though the store answers the newest listing first', async () => {
+    const { ids, folder } = await iconStore()
+    const answer = await browserSceneRequest({ type: 'batch', requests: ids.map((id) => ({ type: 'addIcon', id })) }, new AbortController().signal) as { results: Array<{ result: { path: string } }> }
+
+    expect(answer.results.map(({ result }) => result.path)).toEqual(ids.map(iconPath))
+    expect(credited(folder, ids)).toEqual(ids)
+  })
+
+  it('credits every icon it saved when the batch is stopped as the first one lands', async () => {
+    const stop = new AbortController()
+    const { ids, folder } = await iconStore(() => stop.abort())
+    await browserSceneRequest({ type: 'batch', requests: ids.map((id) => ({ type: 'addIcon', id })) }, stop.signal).catch(() => undefined)
+
+    await vi.waitFor(() => {
+      const saved = ids.filter((id) => folder.has(iconPath(id)))
+      expect(saved.length).toBeGreaterThan(0)
+      expect(credited(folder, ids)).toEqual(saved)
+    })
   })
 })
 

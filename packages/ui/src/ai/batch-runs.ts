@@ -46,6 +46,7 @@ export function modelSlug(name: string): string {
 function batchResources(item: unknown): { kind: string; keys: string[] } | null {
   if (!object(item)) return null
   if (item.type === 'addSound' && typeof item.name === 'string') return { kind: 'sound', keys: [item.name] }
+  if (item.type === 'addIcon' && typeof item.id === 'string') return { kind: 'icon', keys: [item.id] }
   if (item.type !== 'buildModel' || item.parent !== undefined || item.script !== undefined) return null
   const ref = item.into ?? item.name
   if (typeof ref !== 'string') return null

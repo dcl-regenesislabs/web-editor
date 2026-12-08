@@ -30,7 +30,7 @@ import { materialBytes, soundBytes } from './library-bytes'
 import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
 import { modelImagePath, sceneBudget, sceneTextures } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
-import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, searchIcons } from './icon-library'
+import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, searchIcons, type IconIndex } from './icon-library'
 import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText } from './requests'
@@ -273,16 +273,15 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const index = await loadIconIndex()
     const { svg, entry } = await iconSvg(index, request.id)
     const path = iconPath(request.id)
-    if (!(await dataLayerListFiles()).includes(path)) await dataLayerSaveFileBytes(path, await iconPng(svg, size))
     signal.throwIfAborted()
-    // listed again after the save: another addIcon running alongside may have added its icon meanwhile
-    const files = await dataLayerListFiles()
-    const credits = `${ICON_DIR}/CREDITS.md`
-    await dataLayerSaveFile(credits, iconCredits(index, files.includes(path) ? files : [...files, path]))
+    if (!(await dataLayerListFiles()).includes(path)) await dataLayerSaveFileBytes(path, await iconPng(svg, size))
+    // a saved icon is credited even when the batch stops: game-icons' licence asks for it
+    await creditIcon(index, path)
+    signal.throwIfAborted()
     const mapped = await ensureContentMapped(path)
     const credit = iconCredit(index, entry)
     return {
-      path, size, credits, ...(credit === undefined ? {} : { credit }),
+      path, size, credits: ICON_CREDITS, ...(credit === undefined ? {} : { credit }),
       ...(mapped ? {} : { mapped, note: 'The file is saved; the running scene shows it after the next build.' })
     }
   }
@@ -575,4 +574,17 @@ async function addModelScriptsIgnore(): Promise<void> {
   const current = new TextDecoder('utf-8', { fatal: true }).decode(await readOptionalProjectFile('.dclignore'))
   const next = modelScriptExclusion(current)
   if (next !== current) await dataLayerSaveFile('.dclignore', next)
+}
+
+const ICON_CREDITS = `${ICON_DIR}/CREDITS.md`
+
+// list and write in turn: icons added together could each list before the others' PNGs land and leave them out
+let crediting: Promise<void> = Promise.resolve()
+function creditIcon(index: IconIndex, path: string): Promise<void> {
+  const update = async (): Promise<void> => {
+    const files = await dataLayerListFiles()
+    await dataLayerSaveFile(ICON_CREDITS, iconCredits(index, files.includes(path) ? files : [...files, path]))
+  }
+  crediting = crediting.then(update, update)
+  return crediting
 }
