@@ -1,6 +1,6 @@
 import { object, phoneTunnelResource } from '@dcl-editor/contract'
 
-export const MAX_BUFFERED_BYTES = 64 * 1024 * 1024
+const MAX_BUFFERED_BYTES = 64 * 1024 * 1024
 const MAX_JSON_BYTES = 4 * 1024 * 1024
 
 export interface PreviewResource {

@@ -55,8 +55,15 @@ afterEach(async () => {
 function setup(limits: Partial<TunnelLimits> = {}) {
   const tunnel = createTunnelComponent({ logs: logs as never }, { allowedOrigins: [ORIGIN], publicUrl: SERVICE, limits })
   tunnels.push(tunnel)
-  const open = (origin = ORIGIN, client = '10.0.0.1') => {
-    const response = tunnel.upgradeEditor(new Request(`${SERVICE}/tunnel/socket`, { headers: { origin, upgrade: 'websocket' } }), client)
+  // a ticket as the storage handler mints one for a signed request; `token: null` offers none
+  const ticket = (wallet = '0xabc', client = '10.0.0.1') => {
+    const answer = tunnel.ticket(wallet, ORIGIN, client)
+    return answer.status === 200 ? String(answer.body.token) : null
+  }
+  const open = (origin = ORIGIN, client = '10.0.0.1', token: string | null = ticket('0xabc', client)) => {
+    const headers: Record<string, string> = { origin, upgrade: 'websocket' }
+    if (token !== null) headers['sec-websocket-protocol'] = `dcl-phone-tunnel-v1, dcl-ticket.${token}`
+    const response = tunnel.upgradeEditor(new Request(`${SERVICE}/tunnel/socket`, { headers }), client)
     const connect = getWebSocketCallback(response)
     if (connect === null) return { status: response.status }
     const editor = new FakeSocket()
@@ -65,15 +72,15 @@ function setup(limits: Partial<TunnelLimits> = {}) {
     return { status: response.status, editor, realm, token: realm.slice(`${SERVICE}/t/`.length) }
   }
   const get = (token: string, path: string, init?: RequestInit) => tunnel.handle(new Request(`${SERVICE}/t/${token}${path}`, init), token, path)
-  return { tunnel, open, get }
+  return { tunnel, open, get, ticket }
 }
 
 // the editor's side of one request: wait for it, then answer with these bytes
-async function answer(editor: FakeSocket, body: string, contentType = 'application/octet-stream', cache = false) {
+async function answer(editor: FakeSocket, body: string, cache = false) {
   await vi.waitFor(() => expect(editor.json().some((m) => m.kind === 'request')).toBe(true))
   const request = editor.json().filter((m) => m.kind === 'request').at(-1)!
   const bytes = new TextEncoder().encode(body)
-  editor.text({ kind: 'response', id: request.id, status: 200, contentType, size: bytes.byteLength, cache })
+  editor.text({ kind: 'response', id: request.id, status: 200, size: bytes.byteLength, cache })
   // in two chunks, as a large file arrives
   editor.binary(Number(request.id), bytes.subarray(0, 3))
   editor.binary(Number(request.id), bytes.subarray(3))
@@ -81,19 +88,24 @@ async function answer(editor: FakeSocket, body: string, contentType = 'applicati
 }
 
 describe('phone tunnel', () => {
-  it('gives the editor a lowercase realm under the public url, and only to an allowed origin', () => {
-    const { open } = setup()
-    expect(open('https://evil.example').status).toBe(403)
-    const { status, realm } = open()
+  it('gives the editor a lowercase realm under the public url, and only for an unspent ticket from an allowed origin', () => {
+    const { tunnel, open, ticket } = setup()
+    expect(tunnel.ticket('0xabc', 'https://evil.example').status).toBe(403)
+    expect(open(ORIGIN, '10.0.0.1', null).status).toBe(403)
+    expect(open(ORIGIN, '10.0.0.1', 'made-up').status).toBe(403)
+    const token = ticket()
+    expect(open('https://evil.example', '10.0.0.1', token).status).toBe(403)
+    const { status, realm } = open(ORIGIN, '10.0.0.1', token)
     expect(status).toBe(101)
     expect(realm).toMatch(/^http:\/\/192\.168\.0\.10:5230\/t\/[0-9a-f]{48}$/)
+    expect(open(ORIGIN, '10.0.0.1', token).status).toBe(403)
   })
 
   it('forwards a phone request to the editor and streams its answer back', async () => {
     const { open, get } = setup()
     const { editor, token } = open()
     const pending = get(token!, '/about')
-    const request = await answer(editor!, '{"healthy":true}', 'application/json')
+    const request = await answer(editor!, '{"healthy":true}')
     expect(request).toMatchObject({ kind: 'request', method: 'GET', path: '/about' })
     const response = await pending
     expect(response.status).toBe(200)
@@ -101,11 +113,28 @@ describe('phone tunnel', () => {
     expect(await response.json()).toEqual({ healthy: true })
   })
 
+  it('serves what the editor sends as inert bytes, whatever the editor says it is', async () => {
+    const { open, get } = setup()
+    const { editor, token } = open()
+    const pending = get(token!, '/scene.json')
+    await vi.waitFor(() => expect(editor!.json().some((m) => m.kind === 'request')).toBe(true))
+    editor!.text({ kind: 'response', id: 1, status: 200, contentType: 'text/html', size: 6, cache: false })
+    editor!.binary(1, new TextEncoder().encode('<p>hi'))
+    editor!.binary(1, new TextEncoder().encode('>'))
+    const response = await pending
+    expect(response.headers.get('content-type')).toBe('application/json')
+    expect(response.headers.get('content-disposition')).toBe('attachment')
+    expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox")
+    const content = get(token!, '/content/contents/b64-abc')
+    await answer(editor!, 'model bytes')
+    expect((await content).headers.get('content-type')).toBe('application/octet-stream')
+  })
+
   it('passes a POST body to the editor', async () => {
     const { open, get } = setup()
     const { editor, token } = open()
     const pending = get(token!, '/content/entities/active', { method: 'POST', body: '{"pointers":["0,0"]}' })
-    const request = await answer(editor!, '[]', 'application/json')
+    const request = await answer(editor!, '[]')
     expect(Buffer.from(String(request.body), 'base64').toString()).toBe('{"pointers":["0,0"]}')
     expect((await pending).status).toBe(200)
   })
@@ -124,18 +153,18 @@ describe('phone tunnel', () => {
     const { open, get } = setup()
     const { editor, token } = open()
     const first = get(token!, '/content/contents/b64-abc', { method: 'GET' })
-    await answer(editor!, 'model bytes', 'application/octet-stream', true)
+    await answer(editor!, 'model bytes', true)
     expect(await (await first).text()).toBe('model bytes')
     expect(await (await get(token!, '/content/contents/b64-abc')).text()).toBe('model bytes')
     expect(editor!.json().filter((m) => m.kind === 'request')).toHaveLength(1)
 
     const entity = get(token!, '/content/contents/b64-entity')
-    await answer(editor!, 'entity v1', 'application/octet-stream', true)
+    await answer(editor!, 'entity v1', true)
     expect(await (await entity).text()).toBe('entity v1')
     editor!.text({ kind: 'updated', entityId: 'b64-entity' })
     const again = get(token!, '/content/contents/b64-entity')
     await vi.waitFor(() => expect(editor!.json().filter((m) => m.kind === 'request')).toHaveLength(3))
-    await answer(editor!, 'entity v2', 'application/octet-stream', true)
+    await answer(editor!, 'entity v2', true)
     expect(await (await again).text()).toBe('entity v2')
   })
 
@@ -179,15 +208,32 @@ describe('phone tunnel', () => {
     const { editor, token } = open()
     const pending = get(token!, '/about')
     await vi.waitFor(() => expect(editor!.json().some((m) => m.kind === 'request')).toBe(true))
-    editor!.text({ kind: 'response', id: 1, status: 200, contentType: 'application/json', size: 2, cache: false })
+    editor!.text({ kind: 'response', id: 1, status: 200, size: 2, cache: false })
     editor!.binary(1, new Uint8Array(3))
     expect((await pending).status).toBe(502)
   })
 
-  it('limits tunnels per address', () => {
-    const { open } = setup({ tunnelsPerAddress: 1 })
+  it('limits tunnels per address and per wallet', () => {
+    const { open, ticket } = setup({ tunnelsPerAddress: 1, tunnelsPerWallet: 2 })
     expect(open().status).toBe(101)
-    expect(open().status).toBe(429)
+    expect(ticket('0xdef', '10.0.0.1')).toBeNull()
     expect(open(ORIGIN, '10.0.0.2').status).toBe(101)
+    expect(ticket('0xabc', '10.0.0.3')).toBeNull()
+  })
+
+  it('refuses an answer once the bytes in flight across all tunnels reach their cap', async () => {
+    const { open, get } = setup({ totalBufferedBytes: 10 })
+    const first = open(ORIGIN, '10.0.0.1')
+    const second = open(ORIGIN, '10.0.0.2')
+    const held = get(first.token!, '/about')
+    await vi.waitFor(() => expect(first.editor!.json().some((m) => m.kind === 'request')).toBe(true))
+    // announced and not yet sent: these 6 bytes are held for the first tunnel
+    first.editor!.text({ kind: 'response', id: 1, status: 200, size: 6, cache: false })
+    const refused = get(second.token!, '/about')
+    await vi.waitFor(() => expect(second.editor!.json().some((m) => m.kind === 'request')).toBe(true))
+    second.editor!.text({ kind: 'response', id: 1, status: 200, size: 6, cache: false })
+    expect(await (await refused).text()).toBe('The preview is busy; try again')
+    first.editor!.binary(1, new TextEncoder().encode('{"a":1}').subarray(0, 6))
+    expect((await held).status).toBe(200)
   })
 })

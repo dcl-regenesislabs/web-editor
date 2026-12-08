@@ -173,13 +173,16 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     }
   })
   // a phone on the LAN cannot reach the service at the address the editor uses in development
-  const tunnelUrl = await config.getString('TUNNEL_PUBLIC_URL') ?? env.publicUrl
+  const tunnelUrl = (await config.getString('TUNNEL_PUBLIC_URL')) || env.publicUrl
+  if (tunnelUrl !== undefined && new URL(tunnelUrl).pathname.replace(/\/$/, '') !== (env.basePath ?? '')) {
+    throw new Error(`TUNNEL_PUBLIC_URL must end in the service's BASE_PATH (${env.basePath ?? '/'})`)
+  }
   const tunnel = createTunnelComponent({ logs }, { allowedOrigins: env.allowedOrigins, basePath: env.basePath, publicUrl: tunnelUrl })
   const server = await createServerComponent<GlobalContext>({ config, logs, ws: assistant.ws }, {})
   if (!metrics.registry) throw new Error('Metrics registry is not initialized')
   await instrumentHttpServerWithPromClientRegistry({ config, metrics, server, registry: metrics.registry })
   const statusChecks = await createStatusCheckComponent({ server, config })
-  const projectStorage = createProjectStorageComponent({ assistant, logs }, env)
+  const projectStorage = createProjectStorageComponent({ assistant, tunnel, logs }, env)
   const purgeJob = createPurgeJobComponent({ projectStorage, logs })
 
   // Stop WebSockets before the HTTP listener, then drain the purge job before storage; telemetry

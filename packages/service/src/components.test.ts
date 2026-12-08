@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserToolCall } from '../../contract/src/assistant.ts'
 import { ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX } from '../../contract/src/assistant.ts'
 import { rawCid } from '../../contract/src/cid.ts'
+import { PHONE_TUNNEL_PROTOCOL, PHONE_TUNNEL_TICKET_PREFIX } from '../../contract/src/phone-tunnel.ts'
 import { createConfigComponent } from '@well-known-components/env-config-provider'
 import { initComponents } from './components.ts'
 import { createMemoryStore } from './store.ts'
@@ -109,6 +110,20 @@ describe('component service', () => {
         STORAGE_WALLETS: '*', STORAGE_DIR: '/synthetic-storage', AI_AUTH_PATH: '/synthetic-secrets/.auth.json'
       }) })).rejects.toThrow('ASSISTANT_WALLETS must list')
     } finally { vi.unstubAllEnvs() }
+  })
+
+  it('opens a phone tunnel only for a signed ticket, answering the protocol the tab asked for', async () => {
+    const { base, stop } = await createTestService()
+    cleanup.push(stop)
+    expect((await fetch(base + '/tunnel/connect', { method: 'POST' })).status).toBe(401)
+    const wallet = await createTestWallet({ origin: TEST_ORIGIN })
+    const { token } = await (await wallet.signedFetch(base + '/tunnel/connect', { method: 'POST' })).json() as { token: string }
+    const ws = new WebSocket(base.replace('http:', 'ws:') + '/tunnel/socket', [PHONE_TUNNEL_PROTOCOL, PHONE_TUNNEL_TICKET_PREFIX + token], { origin: TEST_ORIGIN })
+    const [opened] = await once(ws, 'message')
+    expect(ws.protocol).toBe(PHONE_TUNNEL_PROTOCOL)
+    expect(JSON.parse(String(opened))).toMatchObject({ kind: 'opened', realm: expect.stringMatching(/\/t\/[0-9a-f]{48}$/) })
+    ws.close()
+    await once(ws, 'close')
   })
 
   it('stops an active browser tool call and disposes the agent before closing the listener', async () => {

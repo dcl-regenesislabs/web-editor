@@ -11,6 +11,7 @@ import { issueTicket, readTicket } from './tickets.ts'
 import { StorageFull } from './quota-store.ts'
 import { purgeTickets } from './purge.ts'
 import { MAX_ENTITY_BYTES } from './pool/entity.ts'
+import { PHONE_TUNNEL_CONNECT_PATH } from '../../contract/src/phone-tunnel.ts'
 
 const MAX_JSON_BYTES = 2 * 1024 * 1024
 const MAX_NAME_LENGTH = 100
@@ -153,6 +154,15 @@ async function prefixBytes(store: BlobStore, prefix: string, skip?: string): Pro
 /** Bytes of a wallet's manifests, their history and its prefabs, which count against its quota like its blobs. */
 async function manifestBytes(store: BlobStore, wallet: string, skip?: string): Promise<number> {
   return (await prefixBytes(store, keys.projects(wallet), skip)) + (await prefixBytes(store, keys.prefabs(wallet), skip))
+}
+
+const TUNNEL_CONNECTS_PER_MINUTE = 10
+
+// after authenticate(): the origin it checked, from the header or, without one, the signed metadata
+function requestOrigin(request: Request): string {
+  const metadata: unknown = JSON.parse(request.headers.get('x-identity-metadata') ?? '{}')
+  const signed = typeof metadata === 'object' && metadata !== null && 'origin' in metadata ? metadata.origin : undefined
+  return request.headers.get('origin') ?? (typeof signed === 'string' ? signed : '')
 }
 
 const retry = (status: number, error: string, wait: number): Response =>
@@ -592,6 +602,16 @@ async function route(request: Request, env: Env, client: string | undefined): Pr
     if (wait !== null) return wait
     if ((await readBody(request, 0)) == null) return fail(413, 'body-too-large')
     return env.assistant?.handle(request, path, auth.wallet, client) ?? fail(503, 'assistant-unavailable')
+  }
+  if (path === PHONE_TUNNEL_CONNECT_PATH) {
+    if (method !== 'POST') return fail(405, 'method-not-allowed')
+    const auth = await signedBy(request, env, run)
+    if ('error' in auth) return fail(auth.status, auth.error)
+    const wait = limited(run, `tunnel:${auth.wallet}`, TUNNEL_CONNECTS_PER_MINUTE)
+    if (wait !== null) return wait
+    if (env.tunnel === undefined) return fail(503, 'tunnel-unavailable')
+    const ticket = env.tunnel.ticket(auth.wallet, requestOrigin(request), client)
+    return json(ticket.status, ticket.body)
   }
   if (path === '/pool' || path.startsWith('/pool/')) {
     const auth = await signedBy(request, env, run)

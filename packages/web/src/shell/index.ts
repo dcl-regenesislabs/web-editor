@@ -123,10 +123,15 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     for (const listener of logListeners) listener(line)
   }
   const phone = createPhonePreview(mobilePreviewEntry(host.pageDir, services?.services.projects ?? null, location.search), previewIdOf, async (realmId) => previewMachineId(await secret, wallet() ?? 'guest', realmId), previewEnvironment(services?.services.worldsContent ?? null))
-  const tunnel = createPhoneTunnel(services?.services.projects ?? null, async (projectId) => {
-    const realmId = await previewIdOf(projectId)
-    return previewEntityId(realmId, await previewMachineId(await secret, wallet() ?? 'guest', realmId))
-  }, previewEnvironment(services?.services.worldsContent ?? null))
+  const tunnel = createPhoneTunnel({
+    service: services?.services.projects ?? null,
+    entityIdOf: async (projectId) => {
+      const realmId = await previewIdOf(projectId)
+      return previewEntityId(realmId, await previewMachineId(await secret, wallet() ?? 'guest', realmId))
+    },
+    environment: previewEnvironment(services?.services.worldsContent ?? null),
+    signedFetch: (url, init) => services === null ? Promise.reject(new Error('This page has no editor service.')) : services.signedFetch(url, init)
+  })
   const emit = (event: SceneBuildEvent): void => {
     for (const listener of buildListeners) listener(event)
     if (event.type === 'bundleSaved' && current !== null) phone.built(current.id).catch((error: unknown) => console.error('[editor] mobile preview reload failed', error))

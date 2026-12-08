@@ -2,14 +2,17 @@
 // which hands out a public realm URL and forwards the phone's requests here, to be answered from
 // the preview realm this page's service worker serves.
 import {
-  PHONE_TUNNEL_CHUNK_BYTES, PHONE_TUNNEL_SOCKET_PATH, object,
-  type PhoneLink, type PhoneTunnelEditorMessage
+  PHONE_TUNNEL_CHUNK_BYTES, PHONE_TUNNEL_CONNECT_PATH, PHONE_TUNNEL_PROTOCOL, PHONE_TUNNEL_SOCKET_PATH, PHONE_TUNNEL_TICKET_PREFIX,
+  object, type PhoneLink, type PhoneTunnelEditorMessage
 } from '@dcl-editor/contract'
+import type { HostFetchInit } from '@ui/engine/hosted'
 import { fetchPreviewResource } from './preview-resource'
 
 const OPEN_TIMEOUT_MS = 10_000
 const REQUEST_TIMEOUT_MS = 30_000
 const MAX_REQUESTS = 64
+// frames queued in the socket before the next chunk waits for them to drain
+const MAX_QUEUED_BYTES = 4 * PHONE_TUNNEL_CHUNK_BYTES
 
 export function tunnelSocketUrl(service: string): string {
   const url = new URL(PHONE_TUNNEL_SOCKET_PATH.slice(1), service.replace(/\/$/, '') + '/')
@@ -38,25 +41,35 @@ function decodeBody(value: unknown): ArrayBuffer | undefined {
 }
 
 interface Open {
-  socket: WebSocket
+  socket: WebSocket | null
   realm: string
   projectId: string
   link: Promise<PhoneLink>
   controller: AbortController
 }
 
-export function createPhoneTunnel(
-  service: string | null,
-  entityIdOf: (projectId: string) => Promise<string>,
-  environment: string | null,
-  connect: (url: string) => WebSocket = (url) => new WebSocket(url)
-) {
+export interface PhoneTunnelOptions {
+  service: string | null
+  // the scene entity id the phone sees for a project
+  entityIdOf(projectId: string): Promise<string>
+  environment: string | null
+  // a signed request to the service, which answers the socket's ticket
+  signedFetch(url: string, init: HostFetchInit): Promise<Response>
+  connect?(url: string, protocols: string[]): WebSocket
+}
+
+async function drained(socket: WebSocket, live: () => boolean): Promise<void> {
+  while (live() && socket.bufferedAmount > MAX_QUEUED_BYTES) await new Promise((resolve) => setTimeout(resolve, 20))
+}
+
+export function createPhoneTunnel({ service, entityIdOf, environment, signedFetch, connect = (url, protocols) => new WebSocket(url, protocols) }: PhoneTunnelOptions) {
   let current: Open | null = null
   const budget = { used: 0 }
   let requests = 0
 
+  const live = (open: Open): boolean => current === open && open.socket?.readyState === WebSocket.OPEN
   const send = (open: Open, message: PhoneTunnelEditorMessage): void => {
-    if (current === open && open.socket.readyState === WebSocket.OPEN) open.socket.send(JSON.stringify(message))
+    if (live(open)) open.socket?.send(JSON.stringify(message))
   }
 
   async function answer(open: Open, relayRealm: string, message: Record<string, unknown>): Promise<void> {
@@ -77,14 +90,18 @@ export function createPhoneTunnel(
       const entity = `/content/contents/${await entityIdOf(open.projectId)}`
       const cache = message.method === 'GET' && resource.status === 200 && path.startsWith('/content/contents/') && decodeURIComponent(path) !== entity
       const bytes = new Uint8Array(resource.body)
-      send(open, { kind: 'response', id, status: resource.status, contentType: resource.contentType, size: bytes.byteLength, cache })
+      send(open, { kind: 'response', id, status: resource.status, size: bytes.byteLength, cache })
       for (let offset = 0; offset < bytes.byteLength; offset += PHONE_TUNNEL_CHUNK_BYTES) {
-        if (current !== open || open.socket.readyState !== WebSocket.OPEN) break
+        const socket = open.socket
+        if (socket === null) break
+        await drained(socket, () => live(open))
+        // gone mid-answer: the service fails the request when it drops the tunnel
+        if (!live(open)) break
         const chunk = bytes.subarray(offset, offset + PHONE_TUNNEL_CHUNK_BYTES)
         const frame = new Uint8Array(4 + chunk.byteLength)
         new DataView(frame.buffer).setUint32(0, id)
         frame.set(chunk, 4)
-        open.socket.send(frame)
+        socket.send(frame)
       }
     } catch (error) {
       if (!open.controller.signal.aborted) send(open, { kind: 'error', id, message: error instanceof Error ? error.message : String(error) })
@@ -99,7 +116,16 @@ export function createPhoneTunnel(
     current = null
     if (open === null) return
     open.controller.abort()
-    open.socket.close()
+    open.socket?.close()
+  }
+
+  async function ticket(base: string): Promise<string> {
+    const response = await signedFetch(`${base}${PHONE_TUNNEL_CONNECT_PATH}`, { method: 'POST' })
+    const body: unknown = await response.json().catch(() => null)
+    if (!response.ok || !object(body) || typeof body.token !== 'string') {
+      throw new Error(response.status === 429 ? 'Too many phone previews are open; close one and try again.' : 'Sign in to preview on your phone.')
+    }
+    return body.token
   }
 
   return {
@@ -107,13 +133,16 @@ export function createPhoneTunnel(
     open(realm: string, position: string, projectId: string): Promise<PhoneLink> {
       if (service === null) return Promise.resolve({ ok: false, reason: 'unavailable', message: 'This page has no editor service.' })
       const local = realm.replace(/\/$/, '')
-      if (current !== null && current.realm === local && current.socket.readyState <= WebSocket.OPEN) return current.link
+      if (current !== null && current.realm === local && (current.socket?.readyState ?? WebSocket.CONNECTING) <= WebSocket.OPEN) return current.link
       close()
-      const socket = connect(tunnelSocketUrl(service))
-      socket.binaryType = 'arraybuffer'
-      const open: Open = { socket, realm: local, projectId, controller: new AbortController(), link: Promise.resolve({ ok: false, reason: 'unavailable' }) }
+      const base = service.replace(/\/$/, '')
+      const open: Open = { socket: null, realm: local, projectId, controller: new AbortController(), link: Promise.resolve({ ok: false, reason: 'unavailable' }) }
       current = open
-      open.link = new Promise<PhoneLink>((resolve) => {
+      open.link = ticket(base).then((token) => new Promise<PhoneLink>((resolve) => {
+        if (current !== open) { resolve({ ok: false, reason: 'unavailable', message: 'The phone preview was closed.' }); return }
+        const socket = connect(tunnelSocketUrl(base), [PHONE_TUNNEL_PROTOCOL, PHONE_TUNNEL_TICKET_PREFIX + token])
+        socket.binaryType = 'arraybuffer'
+        open.socket = socket
         const timer = setTimeout(() => { resolve({ ok: false, reason: 'unavailable', message: 'The editor service did not answer.' }); if (current === open) close() }, OPEN_TIMEOUT_MS)
         let relayRealm: string | null = null
         socket.addEventListener('message', (event: MessageEvent<unknown>) => {
@@ -132,6 +161,9 @@ export function createPhoneTunnel(
           resolve({ ok: false, reason: 'unavailable', message: 'The editor service closed the connection.' })
           if (current === open) { current = null; open.controller.abort() }
         })
+      }), (error: unknown): PhoneLink => {
+        if (current === open) current = null
+        return { ok: false, reason: 'unavailable', message: error instanceof Error ? error.message : String(error) }
       })
       return open.link
     },

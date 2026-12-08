@@ -1,27 +1,30 @@
 // The phone tunnel (contract/src/phone-tunnel.ts): an editor tab opens a socket here and gets a
 // realm URL; a phone fetches that realm and each request is answered by the tab. Nothing is
-// stored: the tunnel lives as long as the tab's socket.
+// stored: the tunnel lives as long as the tab's socket. A tab opens one only with a ticket from
+// ticket(), which the storage handler mints for a signed request (handler.ts), as for the assistant.
 import type { IHttpServerComponent } from '@dcl/core-commons'
 import { upgradeWebSocketResponse } from '@dcl/http-server/dist/ws.js'
 import { STOP_COMPONENT } from '@well-known-components/interfaces'
 import type { IBaseComponent, ILoggerComponent } from '@well-known-components/interfaces'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
 import type { RawData } from 'ws'
 import {
-  PHONE_TUNNEL_MAX_REQUEST_BYTES, PHONE_TUNNEL_MAX_RESPONSE_BYTES, PHONE_TUNNEL_REALM_PREFIX, PHONE_TUNNEL_SOCKET_PATH,
-  phoneTunnelResource
+  PHONE_TUNNEL_MAX_REQUEST_BYTES, PHONE_TUNNEL_MAX_RESPONSE_BYTES, PHONE_TUNNEL_PROTOCOL, PHONE_TUNNEL_REALM_PREFIX,
+  PHONE_TUNNEL_SOCKET_PATH, PHONE_TUNNEL_TICKET_PREFIX, phoneTunnelContentType, phoneTunnelResource
 } from '../../../contract/src/phone-tunnel.ts'
 import type { PhoneTunnelServerMessage } from '../../../contract/src/phone-tunnel.ts'
 
 export interface TunnelLimits {
   tunnels: number
   tunnelsPerAddress: number
+  tunnelsPerWallet: number
   phonesPerTunnel: number
   requestsAtOnce: number
   requestMs: number
-  // bytes buffered for answers in flight, per tunnel
+  // bytes buffered for answers in flight, per tunnel and across all of them
   bufferedBytes: number
+  totalBufferedBytes: number
   // immutable content kept to answer again without the tab, across all tunnels
   cacheBytes: number
 }
@@ -29,25 +32,27 @@ export interface TunnelLimits {
 export const DEFAULT_TUNNEL_LIMITS: TunnelLimits = {
   tunnels: 64,
   tunnelsPerAddress: 4,
+  tunnelsPerWallet: 2,
   phonesPerTunnel: 8,
   requestsAtOnce: 64,
   requestMs: 30_000,
   bufferedBytes: 128 * 1024 * 1024,
+  totalBufferedBytes: 512 * 1024 * 1024,
   cacheBytes: 256 * 1024 * 1024
 }
 
 const KEEPALIVE_MS = 30_000
+const TICKET_MS = 30_000
+const MAX_TICKETS = 100
 
 interface Answer {
   status: number
-  contentType: string
   body: Buffer
 }
 
 interface Pending {
   path: string
   status: number
-  contentType: string
   cache: boolean
   size: number
   chunks: Buffer[]
@@ -61,6 +66,7 @@ interface Pending {
 interface Tunnel {
   editor: WebSocket
   address?: string
+  wallet: string
   phones: Set<WebSocket>
   pending: Map<number, Pending>
   next: number
@@ -69,17 +75,23 @@ interface Tunnel {
 }
 
 export interface TunnelComponent extends IBaseComponent {
+  // for a signed request: a single-use ticket the tab offers when it opens its socket
+  ticket(wallet: string, origin: string, client?: string): { status: number; body: Record<string, unknown> }
   upgradeEditor(request: Request, client?: string): IHttpServerComponent.IResponse
   // the realm root: the app opens its hot-reload socket here
   upgradePhone(request: Request, token: string): IHttpServerComponent.IResponse
   handle(request: Request, token: string, path: string): Promise<Response>
 }
 
+// The tab says what the bytes are, so they are never a document of this origin (handler.ts fileOf):
+// the app parses them and minds neither the attachment nor the sandbox.
 const HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer'
+  'Referrer-Policy': 'no-referrer',
+  'Content-Disposition': 'attachment',
+  'Content-Security-Policy': "default-src 'none'; sandbox"
 }
 
 function plain(status: number, text: string): Response {
@@ -100,7 +112,9 @@ export function createTunnelComponent(
   const limits = { ...DEFAULT_TUNNEL_LIMITS, ...options.limits }
   const base = options.basePath ?? ''
   const tunnels = new Map<string, Tunnel>()
+  const tickets = new Map<string, { wallet: string; origin: string; client?: string; expires: number }>()
   let cached = 0
+  let buffered = 0
   let stopped = false
 
   function forget(answer: Answer): void {
@@ -140,7 +154,8 @@ export function createTunnelComponent(
     clearTimeout(pending.timer)
     tunnel.pending.delete(id)
     tunnel.buffered -= pending.size
-    const answer = { status: pending.status, contentType: pending.contentType, body: Buffer.concat(pending.chunks, pending.received) }
+    buffered -= pending.size
+    const answer = { status: pending.status, body: Buffer.concat(pending.chunks, pending.received) }
     if (pending.cache && pending.status === 200) remember(tunnel, pending.path, answer)
     pending.resolve(answer)
   }
@@ -150,7 +165,7 @@ export function createTunnelComponent(
     if (pending === undefined) return
     clearTimeout(pending.timer)
     tunnel.pending.delete(id)
-    if (pending.headed) tunnel.buffered -= pending.size
+    if (pending.headed) { tunnel.buffered -= pending.size; buffered -= pending.size }
     pending.reject(new Error(message))
   }
 
@@ -176,17 +191,20 @@ export function createTunnelComponent(
     if (value.kind !== 'response' || pending.headed) return
     const size = value.size
     if (typeof value.status !== 'number' || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 ||
-      size > PHONE_TUNNEL_MAX_RESPONSE_BYTES || typeof value.contentType !== 'string') {
+      size > PHONE_TUNNEL_MAX_RESPONSE_BYTES) {
       fail(tunnel, value.id, 'The editor sent an invalid answer')
       return
     }
-    if (tunnel.buffered + size > limits.bufferedBytes) { fail(tunnel, value.id, 'The preview is busy; try again'); return }
+    if (tunnel.buffered + size > limits.bufferedBytes || buffered + size > limits.totalBufferedBytes) {
+      fail(tunnel, value.id, 'The preview is busy; try again')
+      return
+    }
     pending.headed = true
     pending.status = value.status
-    pending.contentType = value.contentType.slice(0, 200)
     pending.cache = value.cache === true
     pending.size = size
     tunnel.buffered += size
+    buffered += size
     if (size === 0) finish(tunnel, value.id, pending)
   }
 
@@ -202,11 +220,11 @@ export function createTunnelComponent(
     if (pending.received === pending.size) finish(tunnel, id, pending)
   }
 
-  function connectEditor(socket: WebSocket, address: string | undefined, realmBase: string): void {
+  function connectEditor(socket: WebSocket, address: string | undefined, wallet: string, realmBase: string): void {
     if (stopped) { socket.terminate(); return }
     let token = randomBytes(24).toString('hex')
     while (tunnels.has(token)) token = randomBytes(24).toString('hex')
-    const tunnel: Tunnel = { editor: socket, address, phones: new Set(), pending: new Map(), next: 1, buffered: 0, cache: new Map() }
+    const tunnel: Tunnel = { editor: socket, address, wallet, phones: new Set(), pending: new Map(), next: 1, buffered: 0, cache: new Map() }
     tunnels.set(token, tunnel)
     let answered = true
     socket.on('pong', () => { answered = true })
@@ -236,7 +254,7 @@ export function createTunnelComponent(
     return new Promise<Answer>((resolve, reject) => {
       const abort = () => fail(tunnel, id, 'The phone cancelled the request')
       const pending: Pending = {
-        path, status: 0, contentType: '', cache: false, size: 0, chunks: [], received: 0, headed: false,
+        path, status: 0, cache: false, size: 0, chunks: [], received: 0, headed: false,
         timer: setTimeout(() => fail(tunnel, id, 'The editor did not answer in time'), limits.requestMs),
         resolve: (answer) => { signal.removeEventListener('abort', abort); resolve(answer) },
         reject: (error) => { signal.removeEventListener('abort', abort); reject(error) }
@@ -248,25 +266,50 @@ export function createTunnelComponent(
     })
   }
 
-  function respond(method: string, answer: Answer): Response {
-    const headers = { ...HEADERS, 'Content-Type': answer.contentType, 'Content-Length': String(answer.body.byteLength) }
+  function respond(method: string, path: string, answer: Answer): Response {
+    const headers = { ...HEADERS, 'Content-Type': phoneTunnelContentType(path), 'Content-Length': String(answer.body.byteLength) }
     const empty = method === 'HEAD' || [204, 205, 304].includes(answer.status)
     return new Response(empty ? null : new Uint8Array(answer.body), { status: answer.status, headers })
   }
 
+  function liveTickets(): number {
+    const now = Date.now()
+    for (const [token, ticket] of tickets) if (ticket.expires <= now) tickets.delete(token)
+    return tickets.size
+  }
+
+  function full(wallet: string, address: string | undefined): boolean {
+    const held = [...tunnels.values()]
+    return held.length >= limits.tunnels || held.filter((t) => t.wallet === wallet).length >= limits.tunnelsPerWallet ||
+      (address !== undefined && held.filter((t) => t.address === address).length >= limits.tunnelsPerAddress)
+  }
+
   return {
+    ticket(wallet, origin, client) {
+      if (stopped) return { status: 503, body: { error: 'tunnel-unavailable' } }
+      if (!options.allowedOrigins.includes(origin)) return { status: 403, body: { error: 'origin-not-allowed' } }
+      if (liveTickets() >= MAX_TICKETS || full(wallet, client)) return { status: 429, body: { error: 'too-many-tunnels' } }
+      const token = randomUUID()
+      tickets.set(token, { wallet, origin, client, expires: Date.now() + TICKET_MS })
+      return { status: 200, body: { token } }
+    },
     upgradeEditor(request, client) {
       if (stopped) return { status: 503 }
       const url = new URL(request.url)
       const origin = request.headers.get('origin') ?? ''
       if (url.pathname !== base + PHONE_TUNNEL_SOCKET_PATH || !options.allowedOrigins.includes(origin)) return { status: 403 }
       if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return { status: 426 }
-      const held = [...tunnels.values()]
-      if (held.length >= limits.tunnels || (client !== undefined && held.filter((t) => t.address === client).length >= limits.tunnelsPerAddress)) {
-        return { status: 429 }
-      }
+      const protocols = (request.headers.get('sec-websocket-protocol') ?? '').split(',').map((value) => value.trim())
+      if (protocols.length !== 2 || protocols[0] !== PHONE_TUNNEL_PROTOCOL || !protocols[1].startsWith(PHONE_TUNNEL_TICKET_PREFIX)) return { status: 403 }
+      const token = protocols[1].slice(PHONE_TUNNEL_TICKET_PREFIX.length)
+      const ticket = tickets.get(token)
+      if (ticket === undefined || ticket.expires <= Date.now() || ticket.origin !== origin) return { status: 403 }
+      // the ticket's address: a proxy that hides this one must not let the socket escape the count
+      const address = client ?? ticket.client
+      if (full(ticket.wallet, address)) return { status: 429 }
+      tickets.delete(token)
       const realmBase = (options.publicUrl ?? url.origin + base).replace(/\/$/, '')
-      return upgradeWebSocketResponse((socket: WebSocket) => connectEditor(socket, client, realmBase))
+      return upgradeWebSocketResponse((socket: WebSocket) => connectEditor(socket, address, ticket.wallet, realmBase))
     },
     upgradePhone(request, token) {
       const tunnel = tunnels.get(token)
@@ -294,7 +337,7 @@ export function createTunnelComponent(
         // refresh its place: the oldest entries are the ones evicted
         tunnel.cache.delete(path)
         tunnel.cache.set(path, hit)
-        return respond(method, hit)
+        return respond(method, path, hit)
       }
       let body: Buffer | undefined
       if (method === 'POST') {
@@ -303,13 +346,14 @@ export function createTunnelComponent(
         body = bytes
       }
       try {
-        return respond(method, await ask(tunnel, method, path, body, request.signal))
+        return respond(method, path, await ask(tunnel, method, path, body, request.signal))
       } catch (error) {
         return plain(502, error instanceof Error ? error.message : 'The editor could not answer')
       }
     },
     async [STOP_COMPONENT]() {
       stopped = true
+      tickets.clear()
       for (const token of [...tunnels.keys()]) {
         const tunnel = tunnels.get(token)
         tunnel?.editor.close(1001, 'The service is restarting')
