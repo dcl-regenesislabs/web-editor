@@ -74,6 +74,9 @@ interface Scene {
   // a collider that a spinning or sliding script moves → the entity holding that script: itself or a parent
   movers: Map<string, string>
   rects: Rect[] | null
+  // worked out on first use: both fall checks read them in the same pass
+  edges?: Edge[]
+  hazards?: Hazard[]
 }
 
 const tiny = (v: number, a: Vec3): boolean => Math.abs(v) <= Math.hypot(a.x, a.y, a.z) * 1e-6
@@ -128,7 +131,13 @@ function standAt(scene: Scene, c: Collider, x: number, z: number): number | null
   return topAt(scene.space.box(c.id), x, z)
 }
 
+// Both fall checks run in one pass over the same context, and that pass runs on every build: the scene, its open
+// edges and its hazards are worked out once per context. A pass builds a new context, so nothing outlives it.
+const scenes = new WeakMap<SceneCheckContext, Scene>()
+
 function sceneOf(ctx: SceneCheckContext): Scene {
+  const known = scenes.get(ctx)
+  if (known !== undefined) return known
   const space = sceneSpace(ctx.snapshot)
   const built = builtEntities(ctx.snapshot)
   const rows = new Map<string, ScriptRow[]>()
@@ -147,6 +156,7 @@ function sceneOf(ctx: SceneCheckContext): Scene {
     const mover = ancestorOrSelf(scene, id, (found) => found.find((row) => spins(scene, row) || slides(scene, row)))
     if (mover !== null) scene.movers.set(id, mover.id)
   }
+  scenes.set(ctx, scene)
   return scene
 }
 
@@ -238,6 +248,11 @@ function blocked(scene: Scene, surface: Collider, p: Point): boolean {
 }
 
 function openEdges(scene: Scene): Edge[] {
+  scene.edges ??= findOpenEdges(scene)
+  return scene.edges
+}
+
+function findOpenEdges(scene: Scene): Edge[] {
   const ground = scene.rects === null ? EVERYWHERE : extent(scene.rects, PAST_PARCELS)
   const most = scene.rects === null ? MAX_SIDE_POINTS : Infinity
   const out: Edge[] = []
@@ -331,6 +346,11 @@ function ancestorOrSelf(scene: Scene, id: string, test: (rows: ScriptRow[]) => S
 }
 
 function hazards(scene: Scene): Hazard[] {
+  scene.hazards ??= findHazards(scene)
+  return scene.hazards
+}
+
+function findHazards(scene: Scene): Hazard[] {
   const out: Hazard[] = []
   for (const id of scene.built) {
     if (scene.ctx.snapshot[id]?.TriggerArea === undefined) continue
