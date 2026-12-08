@@ -6,6 +6,7 @@ import {
   object, type PhoneLink, type PhoneTunnelEditorMessage
 } from '@dcl-editor/contract'
 import type { HostFetchInit } from '@ui/engine/hosted'
+import { log } from '@ui/log'
 import { fetchPreviewResource } from './preview-resource'
 
 const OPEN_TIMEOUT_MS = 10_000
@@ -125,7 +126,10 @@ export function createPhoneTunnel({ service, entityIdOf, environment, signedFetc
 
   async function ticket(base: string): Promise<string> {
     const response = await signedFetch(`${base}${PHONE_TUNNEL_CONNECT_PATH}`, { method: 'POST', signal: AbortSignal.timeout(OPEN_TIMEOUT_MS) })
-      .catch(() => { throw new Error(UNAVAILABLE) })
+      .catch((error: unknown) => {
+        log.warn('phone tunnel ticket request failed', error)
+        throw new Error(UNAVAILABLE)
+      })
     const body: unknown = await response.json().catch(() => null)
     if (response.ok && object(body) && typeof body.token === 'string') return body.token
     if (response.status === 401 || response.status === 403) throw new Error('Sign in to preview on your phone.')
