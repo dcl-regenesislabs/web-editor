@@ -13,7 +13,7 @@ import { MODEL_COLLISION_MODES, MODEL_TARGET_HAS_ATTACHMENTS, type ModelCollisio
 import type { BrowserCall } from './types.ts'
 
 export const MAX_MODEL_BUILDS = 16
-const DEFAULT_AT_ONCE = 4
+const DEFAULT_AT_ONCE = 8
 // a script the editor refused gets its reason once
 const ATTEMPTS = 2
 

@@ -212,7 +212,7 @@ mobile inspection or game-runtime validation. It reports unavailable checks inst
 When nothing in the catalog fits, or you ask for something specific, it builds the model in code (three.js,
 run in a sandbox with no network) and saves the script next to it in `models/src/`, so "make the roof taller"
 edits and rebuilds it. On the web, when a scene needs several built models, the assistant creates a visual target
-for each and hands every one a brief: the scripts are written by separate model calls, four at a time, and each
+for each and hands every one a brief: the scripts are written by separate model calls, eight at a time, and each
 target receives its model as its build lands while the assistant goes on with the game's code. The assistant can patch that saved script and rebuild by path without
 resending all its code; the same sandbox and budget checks apply. Its reply identifies
 generated models and catalog imports. Built models can move (a looping clip plays on its own) and share a library of 22
