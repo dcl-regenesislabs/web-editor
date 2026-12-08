@@ -11,6 +11,7 @@ import { fetchPreviewResource } from './preview-resource'
 const OPEN_TIMEOUT_MS = 10_000
 const REQUEST_TIMEOUT_MS = 30_000
 const MAX_REQUESTS = 64
+const UNAVAILABLE = 'The editor service is not answering; try again in a moment.'
 // frames queued in the socket before the next chunk waits for them to drain
 const MAX_QUEUED_BYTES = 4 * PHONE_TUNNEL_CHUNK_BYTES
 
@@ -58,8 +59,9 @@ export interface PhoneTunnelOptions {
   connect?(url: string, protocols: string[]): WebSocket
 }
 
-async function drained(socket: WebSocket, live: () => boolean): Promise<void> {
-  while (live() && socket.bufferedAmount > MAX_QUEUED_BYTES) await new Promise((resolve) => setTimeout(resolve, 20))
+// until the socket can take another chunk, the tunnel is gone, or the request is past its deadline
+async function drained(socket: WebSocket, live: () => boolean, signal: AbortSignal): Promise<void> {
+  while (live() && !signal.aborted && socket.bufferedAmount > MAX_QUEUED_BYTES) await new Promise((resolve) => setTimeout(resolve, 20))
 }
 
 export function createPhoneTunnel({ service, entityIdOf, environment, signedFetch, connect = (url, protocols) => new WebSocket(url, protocols) }: PhoneTunnelOptions) {
@@ -77,13 +79,13 @@ export function createPhoneTunnel({ service, entityIdOf, environment, signedFetc
     if (typeof id !== 'number' || typeof message.path !== 'string') return
     if (requests >= MAX_REQUESTS) { send(open, { kind: 'error', id, message: 'Too many preview requests at once' }); return }
     const path = message.path
-    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    const signal = AbortSignal.any([open.controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
     let held = 0
     requests++
     try {
       const resource = await fetchPreviewResource({
         realm: open.realm, relayRealm, path, method: message.method, body: decodeBody(message.body),
-        signal: AbortSignal.any([open.controller.signal, timeout]), budget
+        signal, budget
       })
       held = resource.held
       // the scene entity keeps its id across builds; every other content hash is versioned
@@ -94,9 +96,11 @@ export function createPhoneTunnel({ service, entityIdOf, environment, signedFetc
       for (let offset = 0; offset < bytes.byteLength; offset += PHONE_TUNNEL_CHUNK_BYTES) {
         const socket = open.socket
         if (socket === null) break
-        await drained(socket, () => live(open))
+        await drained(socket, () => live(open), signal)
         // gone mid-answer: the service fails the request when it drops the tunnel
         if (!live(open)) break
+        // the service gave up on it at the same deadline
+        if (signal.aborted) throw new Error('The phone took too long to receive this file')
         const chunk = bytes.subarray(offset, offset + PHONE_TUNNEL_CHUNK_BYTES)
         const frame = new Uint8Array(4 + chunk.byteLength)
         new DataView(frame.buffer).setUint32(0, id)
@@ -120,12 +124,13 @@ export function createPhoneTunnel({ service, entityIdOf, environment, signedFetc
   }
 
   async function ticket(base: string): Promise<string> {
-    const response = await signedFetch(`${base}${PHONE_TUNNEL_CONNECT_PATH}`, { method: 'POST' })
+    const response = await signedFetch(`${base}${PHONE_TUNNEL_CONNECT_PATH}`, { method: 'POST', signal: AbortSignal.timeout(OPEN_TIMEOUT_MS) })
+      .catch(() => { throw new Error(UNAVAILABLE) })
     const body: unknown = await response.json().catch(() => null)
-    if (!response.ok || !object(body) || typeof body.token !== 'string') {
-      throw new Error(response.status === 429 ? 'Too many phone previews are open; close one and try again.' : 'Sign in to preview on your phone.')
-    }
-    return body.token
+    if (response.ok && object(body) && typeof body.token === 'string') return body.token
+    if (response.status === 401 || response.status === 403) throw new Error('Sign in to preview on your phone.')
+    if (response.status === 429) throw new Error('Too many phone previews are open; close one and try again.')
+    throw new Error(UNAVAILABLE)
   }
 
   return {

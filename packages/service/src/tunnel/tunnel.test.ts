@@ -236,4 +236,18 @@ describe('phone tunnel', () => {
     first.editor!.binary(1, new TextEncoder().encode('{"a":1}').subarray(0, 6))
     expect((await held).status).toBe(200)
   })
+
+  it('gives back the bytes of an unfinished answer when its tab goes away', async () => {
+    const { open, get } = setup({ totalBufferedBytes: 10 })
+    const first = open(ORIGIN, '10.0.0.1')
+    const orphan = get(first.token!, '/about')
+    await vi.waitFor(() => expect(first.editor!.json().some((m) => m.kind === 'request')).toBe(true))
+    first.editor!.text({ kind: 'response', id: 1, status: 200, size: 6, cache: false })
+    first.editor!.close()
+    expect((await orphan).status).toBe(502)
+    const second = open(ORIGIN, '10.0.0.2')
+    const pending = get(second.token!, '/about')
+    await answer(second.editor!, '{"a":1}')
+    expect((await pending).status).toBe(200)
+  })
 })

@@ -139,11 +139,8 @@ export function createTunnelComponent(
     const tunnel = tunnels.get(token)
     if (tunnel === undefined) return
     tunnels.delete(token)
-    for (const pending of tunnel.pending.values()) {
-      clearTimeout(pending.timer)
-      pending.reject(new Error('The editor closed the tunnel'))
-    }
-    tunnel.pending.clear()
+    // through fail(): the bytes an answer announced are given back to the shared ceiling too
+    for (const id of [...tunnel.pending.keys()]) fail(tunnel, id, 'The editor closed the tunnel')
     for (const entry of tunnel.cache.values()) forget(entry)
     tunnel.cache.clear()
     for (const phone of tunnel.phones) phone.close(1001, 'The editor closed the preview')
