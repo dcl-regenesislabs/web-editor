@@ -23,12 +23,17 @@ flip the text children. The title is painted on the "Board Title" child on the
 header; each place is a card the script builds (rank badge, avatar, name, score),
 and "Board Text" only shows the empty line.
 
-The 3D board is a framed panel with a gold star at each side of the title and two legs (board.glb). Its
-colours come from the scene's UI Theme: the panel is the accent, the frame a lighter
-shade, the header and cards darker ones, and the text turns dark or light to stay readable
-(gold, silver and bronze stay fixed). To match the game, place one UI Theme whose
-accentColor is the main colour of the game's own models or palette; do not recolour
-the board's model or texts yourself. With no UI Theme the board is blue.
+The 3D board is a framed panel with a gold star at each side of the title and two
+legs (board.glb). Its colours come from the scene's UI Theme: the panel is the accent,
+the frame a lighter shade, the header and cards darker ones, and the text turns dark
+or light to stay readable (the stars, gold, silver and bronze stay fixed).
+
+Whenever you place this board, the scene MUST have one UI Theme. If it has none,
+placePrefab "ui-theme" in the same request with an accentColor from the game's
+setting: Christmas #D62E3A, snow or winter #4FB3E8, Halloween #F07A1A, desert
+#D99A3D, jungle or farm #3FA34D, beach or ocean #1FA3B8, lava or fire #E8461E,
+space #8A5CF6, city #3D7BF2; otherwise the main colour of the game's own models.
+Never recolour the board's model or texts yourself. With no UI Theme it is blue.
 
 For other scoring systems choose Source "State key" and provide server-owned rows
 as below. Place one panel per board; use 2D UI when the scores belong on screen.

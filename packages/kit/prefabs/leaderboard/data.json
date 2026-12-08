@@ -17,7 +17,7 @@
   "changelog": [
     {
       "version": "1.10.0",
-      "notes": "A new board is a framed panel with rounded corners, a gold star at each side of the title and two legs, with one card per place: a rank badge (gold, silver and bronze for the podium), the player's avatar, the name and the score. It lists 5 places by default. Its colours follow the scene's UI Theme, so it matches the game's HUDs (blue with no theme). A board placed before this keeps its model and one text, and still works."
+      "notes": "A new board is a framed panel with rounded corners, a gold star at each side of the title and two legs, with one card per place: a rank badge (gold, silver and bronze for the podium), the player's avatar, the name and the score. It lists 5 places by default. Its colours follow the scene's UI Theme, so it matches the game's HUDs (blue with no theme); its guide has the assistant place a UI Theme in the game's colours with the board. A board placed before this keeps its model and one text, and still works."
     },
     {
       "version": "1.9.0",
