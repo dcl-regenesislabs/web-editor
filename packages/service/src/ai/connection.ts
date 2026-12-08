@@ -488,8 +488,14 @@ export function createConnection(options: {
             'Read the outcome with a smaller request instead of repeating the call.'
           : message.text
         const counted = resultChars(request.tool, ok, text, request.writerOnly)
+        // a read for the code review goes to the reviewer's own request, never into the assistant's context: the
+        // reading limit is the assistant's, so the review's reads (bounded on their own) neither count nor close the turn
+        if (request.by === 'reviewer') {
+          request.finish(ok, text, counted)
+          return
+        }
         active.chars += counted
-        if (request.by !== 'reviewer') tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && ok, text)
+        tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && ok, text)
         if (active.chars > MAX_TURN_RESULT_CHARS) {
           request.finish(false, closingNote('reading', true), counted)
           if (!request.writerOnly) active.told ??= active.message

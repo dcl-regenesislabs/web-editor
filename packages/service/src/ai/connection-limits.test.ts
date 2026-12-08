@@ -272,6 +272,16 @@ it('ends the turn with the assistant\'s reply when its tool results pass 2,000,0
   expect(log.turn()).toMatchObject({ outcome: 'completed', limit: 'reading' })
 })
 
+it('does not charge the code review\'s reads to the assistant\'s reading limit, pictures included', async () => {
+  const got: Array<number | string> = []
+  const log = recorded()
+  const client = setup({ factory: reader(1, got, 'mobile_check', { writerOnly: true, by: 'reviewer' }), sessions: log.sessions })
+  client.send('one')
+  await answer(client, [OVER])
+  expect(got).toEqual([OVER.length])
+  expect(log.turn().limit).toBeUndefined()
+})
+
 it.each([
   { whose: 'it asks for next', notes: 3, ask: async (call: BrowserCall, tell: (error: Error) => void) => {
     await call('mobile_check', {}).catch(tell)
