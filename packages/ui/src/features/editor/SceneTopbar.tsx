@@ -9,6 +9,7 @@ import { AccountBadge } from '../account/account'
 import { PublishModal } from '../publish/PublishModal'
 import { canPublish } from '../publish/publish-preflight'
 import { SceneSettingsModal } from '../scene-settings/SceneSettingsModal'
+import { PhoneLinkModal } from '../preview/PhoneLinkModal'
 import { BACK_LABEL, backToProjects, reloadEditor, useLeaving } from './nav'
 import { openCodeEditor } from '../../panels/ai-store'
 import { IconCode, IconPlay } from '../../icons'
@@ -66,6 +67,7 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
   const [world, setWorld] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [phoneLinkOpen, setPhoneLinkOpen] = useState(false)
   const [previewFail, setPreviewFail] = useState<Extract<OpenPreview, { ok: false }>['reason'] | null>(null)
   // launch an external preview client; failures show as a note inside the menu
   const runPreview = (fn: (() => Promise<OpenPreview>) | undefined): void => {
@@ -171,6 +173,11 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
                 <MenuItem icon={<PhoneIcon />} onClick={() => runPreview(window.editorShell?.phonePreview)}>
                   As a phone
                 </MenuItem>
+                {window.editorShell?.phoneLink !== undefined && (
+                  <MenuItem icon={<PhoneIcon />} onClick={() => { setPreviewOpen(false); setPhoneLinkOpen(true) }}>
+                    On your phone
+                  </MenuItem>
+                )}
                 {previewFail === 'no-scene' && (
                   <span className="eui-menu-note eui-topbar-note">The scene server is still starting — try again in a moment.</span>
                 )}
@@ -220,6 +227,7 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
         </div>
       )}
       {window.editorShell !== undefined && <AccountBadge />}
+      {phoneLinkOpen && <PhoneLinkModal onClose={() => setPhoneLinkOpen(false)} />}
       {settingsOpen && project !== null && (
         <SceneSettingsModal
           dir={project}
