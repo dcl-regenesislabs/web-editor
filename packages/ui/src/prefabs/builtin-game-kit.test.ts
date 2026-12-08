@@ -18,7 +18,7 @@ import {
   type PrefabComposite,
   type PrefabData
 } from './format'
-import { boardRows, clampRows, renderPanel } from '../../../desktop/prefabs/leaderboard/scripts/pure/board'
+import { boardRows, clampRows, renderPanel } from '../../../kit/prefabs/leaderboard/scripts/pure/board'
 import {
   advanceFlow,
   asFlowFact,
@@ -30,14 +30,14 @@ import {
   panelText,
   podiumLine,
   roundState
-} from '../../../desktop/prefabs/game-flow/scripts/pure/flow'
+} from '../../../kit/prefabs/game-flow/scripts/pure/flow'
 import {
   afterDamage,
   asHealthMap,
   clampMax,
   deadPlayers
-} from '../../../desktop/prefabs/health-respawn/scripts/pure/health'
-import { clampHold, toastText } from '../../../desktop/prefabs/announcer/scripts/pure/toast'
+} from '../../../kit/prefabs/health-respawn/scripts/pure/health'
+import { clampHold, toastText } from '../../../kit/prefabs/announcer/scripts/pure/toast'
 
 function data(folder: string): PrefabData {
   return parsePrefabData(read(`${folder}/data.json`), folder, 'fallback')

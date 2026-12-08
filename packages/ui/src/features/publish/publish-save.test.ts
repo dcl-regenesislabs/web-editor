@@ -5,7 +5,7 @@ import { flushPendingSave } from '../../core/autosave'
 import { cancelPublish, startSharedPublish } from './publish-flow'
 
 vi.mock('../../core/autosave', () => ({ flushPendingSave: vi.fn() }))
-vi.mock('../account/auth', () => ({ canSign: () => true, getAccount: () => null, getIdentity: () => null }))
+vi.mock('../account/auth', () => ({ canSign: () => true, getAccount: () => null }))
 vi.mock('../worlds/worlds-store', () => ({ refreshWorlds: () => {}, worldSceneCount: () => ({ known: false, total: 0 }) }))
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))

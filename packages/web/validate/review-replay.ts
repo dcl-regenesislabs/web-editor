@@ -29,8 +29,8 @@ const out = values.out ?? join(folder, 'review-replay')
 const print = (line: string): void => console.log(line.replace(/[\x00-\x1f\x7f]/g, '?'))
 await mkdir(out, { recursive: true })
 
-const PREFABS = new URL('../../desktop/prefabs/', import.meta.url)
-const RUNTIME = new URL('../../desktop/runtime-modules/', import.meta.url)
+const PREFABS = new URL('../../kit/prefabs/', import.meta.url)
+const RUNTIME = new URL('../../kit/runtime-modules/', import.meta.url)
 const read = (url: URL): string | undefined => {
   try { return readFileSync(url, 'utf8') } catch { return undefined }
 }

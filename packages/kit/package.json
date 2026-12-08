@@ -1,0 +1,14 @@
+{
+  "name": "@dcl-editor/kit",
+  "private": true,
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "description": "What the editor puts into a creator's scene: the built-in prefabs, the runtime modules, the action icons and the new-scene templates",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p prefabs/tsconfig.json && tsc --noEmit -p tsconfig.prefab-tests.json && tsc --noEmit -p fixtures/tower-of-madness/tsconfig.json && tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@dcl/sdk-auth": "npm:@dcl/sdk@7.31.1-40606969412.commit-24c05c3",
+    "typescript": "^5.6.0"
+  }
+}

@@ -4,12 +4,11 @@ A step-by-step runbook to go from a clean machine to a running editor. If you
 only need the short version, it's in [CONTRIBUTING → Build & run](../CONTRIBUTING.md#build--run);
 this page fills in the prerequisites that are easy to miss.
 
-> Good news: **the engine ships as an npm package**
-> (`@dcl-regenesislabs/bevy-explorer-web`) — `npm install` pulls a runnable build
-> (the tarball includes the wasm). There is **no Rust/wasm-pack/engine compile**
-> to run the editor. The editor uses **stock, unmodified upstream bevy-explorer**;
-> all editor behaviour is done scene-side. Only set up a local engine build if you
-> are doing engine development (see `BEVY_WEB_DIR`).
+> Good news: **the engine ships prebuilt as an npm package**
+> (`@dcl-regenesislabs/bevy-explorer-web`, wasm included). There is **no
+> Rust/wasm-pack/engine compile** to run the editor: you copy that build into a
+> `decentraland/dcl-one` checkout, whose explorer hosts the editor. Only build the
+> engine yourself if you are changing Rust.
 
 ---
 
@@ -17,73 +16,59 @@ this page fills in the prerequisites that are easy to miss.
 
 | Tool | Version | Needed for |
 |---|---|---|
-| Node.js | current LTS (engines floor: 22) | the monorepo (npm workspaces). Node 18 is EOL — always use an active LTS. `.nvmrc` is `lts/*`; run `nvm install --lts && nvm use`. |
+| Node.js | 24 LTS (engines: `^24 \|\| ^26`) | the monorepo (npm workspaces). `npm run validate` refuses odd-numbered releases. `.nvmrc` is `lts/*`; run `nvm install --lts && nvm use`. |
 | npm | 10+ | workspaces (ships with the Node LTS) |
-| Platform | macOS / Linux | full support incl. `validate:e2e`. Windows runs the app + `npm run validate`, but the e2e harness is POSIX-only. |
+| pnpm | any recent | the explorer's `react-web`, bridge scene and movement scene in `dcl-one` (npm fails on their `workspace:` dependencies) |
+| git-lfs | any recent | the movement scene's animations in `dcl-one` (`git lfs install` once) |
+| Platform | macOS / Linux / Windows | `npm run validate` runs on all three (CI runs it on Linux). Running the editor with its 3D view needs a hardware GPU with WebGPU. |
 
-> No Rust toolchain is required. The engine arrives as a normal npm dependency,
-> so `npm install` is all you need to get a runnable engine. (Rust + `wasm-pack`
-> are only relevant if you choose to build the engine locally for engine
-> development — see step 3.)
+> No Rust toolchain is required. (Rust + `wasm-pack` are only relevant if you
+> change the engine — see step 3.)
 
-## 2. Clone the repo
+## 2. Clone the repos
 
 ```bash
 git clone <dcl-editor remote> dcl-editor
+git clone https://github.com/decentraland/dcl-one dcl-one   # next to it
 cd dcl-editor
 ```
 
-That's it — the engine is a dependency, not a sibling checkout. (A sibling
-`../dcl-one` is only needed if you're doing engine development; see step 3
-and the `BEVY_WEB_DIR` override.)
+`npm run validate` needs only this repo. Running the editor needs the sibling
+`../dcl-one` (or pass `--bevy <dir>` / set `BEVY_DIR`).
 
 ## 3. The engine (no build needed)
 
-The editor runs on **stock, unmodified upstream bevy-explorer** — its published
-web build, packaged as the **`@dcl-regenesislabs/bevy-explorer-web` npm package**.
-There is **no engine fork and no engine-specific patches**: every editor behaviour
-(selection raycast, gizmo composite, the page↔scene bus, asset import) is
-implemented **scene-side** in `packages/scene` using upstream-only APIs. So
-`npm install` (next step) already gives you a runnable engine — there is nothing
-to compile.
+The editor runs on **stock, unmodified upstream bevy-explorer**. There is **no
+engine fork and no engine-specific patches**: every editor behaviour (selection
+raycast, gizmo composite, the page↔scene bus, asset import) is implemented
+**scene-side** in `packages/scene` using upstream-only APIs.
 
-The engine web build is resolved at runtime in this order:
+The page loads the engine from the explorer's
+`rendering/bevy-explorer/source/deploy/web/engine/pkg*` (`pkg`, `pkg-scene`,
+`pkg-guest`, `pkg-rewrite`). Take the
+published build, at the `dcl-one` commit it was built from, so the JS around it
+matches. The exact commands (including the pnpm installs) are in
+[`WEB-EDITOR.md` → Develop locally](./WEB-EDITOR.md#develop-locally-no-docker)
+and in the [`verify`](../.claude/skills/verify/SKILL.md) skill.
 
-1. `BEVY_WEB_DIR` (if set) — a local engine build, for **engine development**.
-2. the installed `@dcl-regenesislabs/bevy-explorer-web` npm package (the default).
-3. a local `../dcl-one/rendering/bevy-explorer/source/deploy/web` sibling, as a fallback.
-
-To bump the engine, change the `@dcl-regenesislabs/bevy-explorer-web` version in
-the root `package.json` — the package tracks the `next` dist-tag.
-
-Only if you are developing the engine itself do you need Rust + `wasm-pack`:
-
-```bash
-# OPTIONAL — engine development only
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-cargo install wasm-pack
-rustup target add wasm32-unknown-unknown
-
-(cd ../dcl-one/rendering/bevy-explorer/source && just wasm)
-# then point the editor at it:
-export BEVY_WEB_DIR=../dcl-one/rendering/bevy-explorer/source/deploy/web
-```
+If you are changing the engine itself, build it there instead (`just wasm` in
+`rendering/bevy-explorer/source`; toolchain in `WEB-EDITOR.md`).
 
 ## 4. Build & run the editor
 
 ```bash
 cd dcl-editor
-npm install            # all workspaces (also pulls the engine package)
-npm run validate       # typecheck + unit tests + build — confirms your setup is sound
-npm start              # build + launch the desktop app
+npm install            # all workspaces
+npm run validate       # lint + typecheck + unit tests + build — confirms your setup is sound
+npm run dev            # the editor hosted in the explorer, plus a local project service
 ```
 
 `npm run validate` is the fast, hermetic confidence check (no engine, no
-Electron). If it passes, your toolchain and the monorepo are healthy. `npm start`
-then launches the Electron app, which serves the engine pulled by `npm install`.
-
-For the day-to-day HMR loop, use `npm run dev` (see
-[CONTRIBUTING → Build & run](../CONTRIBUTING.md#build--run)).
+browser). If it passes, your toolchain and the monorepo are healthy.
+`npm run dev` (`scripts/dev-web.mjs`) builds the editor once, starts the project
+service on `:8787` and the explorer's dev server with this checkout as its
+editor; open `http://localhost:5173/?editor`. See
+[CONTRIBUTING → Build & run](../CONTRIBUTING.md#build--run) for its flags.
 
 ## 5. Configuration (env vars)
 
@@ -91,32 +76,28 @@ All optional — the defaults work for the sibling layout above.
 
 | Var | Default | Purpose |
 |---|---|---|
-| `BEVY_WEB_DIR` | _(unset)_ | override the engine web build with a local one (engine dev). Unset → the installed `@dcl-regenesislabs/bevy-explorer-web` package, then a `../dcl-one/rendering/bevy-explorer/source/deploy/web` sibling fallback |
-| `BEVY_WEB_PORT` | `3010` | the same-origin web server (UI + engine) |
-| `SCENE_PORT` | `8004` | the edited scene's dev-server |
-| `EDITOR_SCENE_PORT` | `8005` | the editor system scene's dev-server |
-| `BEVY_EDITOR_PROJECT` | a sibling test scene | the scene the e2e harness opens |
-| `BEVY_EDITOR_DEBUG` | unset | keeps the window composited for automation |
+| `BEVY_DIR` | `../dcl-one` | the `dcl-one` checkout `npm run dev` hosts the editor in (same as `--bevy`) |
+| `DEV_WEB_SLOT` | `0` | run a second stack beside the first: every port +100 × slot (same as `--slot`) |
 
-## 6. A test scene (for `validate:e2e`)
+## 6. Checking it runs
 
-The e2e harness opens a real DCL scene. Point it at any local SDK7 project:
-
-```bash
-BEVY_EDITOR_PROJECT=/path/to/some-scene npm run validate:e2e
-```
-
-Any folder with a `scene.json` works. The harness needs a GPU (the engine is
-WebGPU) and is macOS/Linux-only. See [`TESTING.md`](./TESTING.md).
+Beyond `npm run validate`, the [`verify`](../.claude/skills/verify/SKILL.md)
+skill opens the editor and its 3D view in a headed browser on a hardware GPU,
+and `npm run validate -w @dcl-editor/web` walks the hosted page in headless
+Chromium without an engine. See [`TESTING.md`](./TESTING.md).
 
 ## Troubleshooting setup
 
-- **App launches but the viewport is blank / stuck at "logging-in".** The engine
-  web build wasn't resolved. Re-run `npm install` to ensure the
-  `@dcl-regenesislabs/bevy-explorer-web` package is present. If you set
-  `BEVY_WEB_DIR` for engine dev, confirm that path's `engine/pkg/` exists.
-- **"Electron failed to install correctly…"** Electron's ~230 MB binary download
-  was blocked. Fix: `rm -rf node_modules/electron && npm install` (with network).
-  Alternatively, if you have another working Electron checkout of the **same
-  version**, copy its `node_modules/electron/{dist,path.txt}` over the stub.
+- **`npm run dev` says the explorer has no engine build.** Copy the engine into
+  `dcl-one` as in step 3.
+- **The page stops at "Starting... 0%", or vite reports a missing export from
+  `./pkg/webgpu_build.js`.** The `dcl-one` checkout and the engine are from
+  different commits.
+- **`npm run dev` says an engine folder or a `node_modules` is missing.** Copy
+  every `pkg*` folder of the published engine, or run `pnpm install` in the folder it
+  names (`react-web`, `react-web/bridge-scene`). For `movement-scene` it only warns and
+  starts: the player will not move until you run `pnpm install` there.
+- **The page stays at "Verifying your account..." and the log repeats "scene
+  runtime failed to load".** An engine `pkg*` folder is missing; `npm run dev`
+  checks this before it starts.
 - **More runtime issues:** see [`DEBUGGING.md`](./DEBUGGING.md).

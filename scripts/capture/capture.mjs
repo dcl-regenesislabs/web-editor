@@ -4,7 +4,7 @@
 //   node scripts/capture/capture.mjs <scenario.json> --out <dir> [--bevy /tmp/ext/dcl-one]
 //
 // It reuses the stack on --page and the Chrome on --cdp when they answer, and otherwise starts them
-// the way SKILL.md does (npm run dev:web; Chrome headed with WebGPU) and stops them at the end. Each
+// the way SKILL.md does (npm run dev; Chrome headed with WebGPU) and stops them at the end. Each
 // run signs in a fresh guest in a fresh browser context, makes a scene from a starter and drives it
 // through the editor's assistant tools (packages/web/src/shell/automation.ts). Each screenshot's
 // path is printed on its own line on stdout; progress goes to stderr. SKILL.md documents the steps.
@@ -139,13 +139,13 @@ function startDetached(command, args, options, what) {
 async function ensureStack() {
   if (await answers(page)) return
   if (opts.bevy === undefined) throw new Error(`nothing answers on ${page}: start the stack (SKILL.md section 2) or pass --bevy <dcl-one checkout>`)
-  // dev:web moves every port by 100 per slot: --page names the slot
+  // dev moves every port by 100 per slot: --page names the slot
   const slot = (Number(new URL(page).port) - 5173) / 100
-  if (!Number.isInteger(slot) || slot < 0 || slot > 9) throw new Error(`--page ${page} is no dev:web page: its port is 5173 + 100 × slot (0–9)`)
+  if (!Number.isInteger(slot) || slot < 0 || slot > 9) throw new Error(`--page ${page} is no dev page: its port is 5173 + 100 × slot (0–9)`)
   const log = path.join(out, 'stack.log')
-  say(`starting the stack (npm run dev:web, slot ${slot}), log in ${log}`)
+  say(`starting the stack (npm run dev, slot ${slot}), log in ${log}`)
   const logFile = fs.openSync(log, 'w')
-  const stack = startDetached('npm', ['run', 'dev:web', '--', '--bevy', opts.bevy, '--slot', String(slot)], { cwd: root, stdio: ['ignore', logFile, logFile] }, `npm run dev:web (log in ${log})`)
+  const stack = startDetached('npm', ['run', 'dev', '--', '--bevy', opts.bevy, '--slot', String(slot)], { cwd: root, stdio: ['ignore', logFile, logFile] }, `npm run dev (log in ${log})`)
   fs.closeSync(logFile)
   const bridge = 8100 + slot * 100
   await until('the stack (vite and the bridge scene)', 600_000, async () =>

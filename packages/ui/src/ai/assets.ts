@@ -15,7 +15,7 @@ function page<T>(entries: T[], request: Record<string, unknown>, searchable: (en
   return { total: matches.length, offset, nextOffset: offset + results.length < matches.length ? offset + results.length : null, results }
 }
 
-// the project's files as the host holds them: the browser's copy, or the files the desktop read for this call
+// the project's files as the host holds them: the browser's copy
 export interface AssetProject {
   files(): ReadonlyMap<string, Uint8Array>
   write(path: string, bytes: Uint8Array, expected: Uint8Array | null, signal: AbortSignal): Promise<void>

@@ -22,7 +22,6 @@ import { LOCK_FILE, PREVIEW_CACHE_NAME, PREVIEW_STORAGE_CACHE_NAME, assetPacksSt
 import { notify } from '@scene/reactive'
 import { hostV1 } from '@ui/engine/hosted'
 import { persistReady } from '@ui/core/persist'
-import { version } from '../../package.json'
 import { createBrowserAssistant } from '../ai/client'
 import { refreshWrittenScript } from '@ui/ai/attach'
 import { state } from '@scene/state'
@@ -56,7 +55,6 @@ import { runtimeTypes, sceneTemplates, templateFiles } from './bundled'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
 import { type Preview, browserSecret, createPreviews, previewMachineId } from './preview'
 import { createPhonePreview, mobilePreviewEntry, previewEnvironment } from './phone-preview'
-import { relayServerLogs } from './server-logs'
 import { waitForPreviewLayout } from './preview-layout'
 import { createUserPrefabs } from './user-prefabs'
 import { fileIntegrity, threeWorkerSource } from '../workers'
@@ -160,7 +158,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   let current: Preview | null = null
   // the realm the open project is previewed at
   let currentRealm: string | null = null
-  let stopServerLogs: (() => void) | null = null
 
   async function previewIdOf(id: string): Promise<string> {
     const known = (await store.list()).find((project) => project.id === id)?.previewId
@@ -254,8 +251,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
 
   function leave(): void {
     assistant.reset()
-    stopServerLogs?.()
-    stopServerLogs = null
     if (current === null) return
     current.stop()
     store.close(current.id)
@@ -395,7 +390,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       world: scene?.worldConfiguration?.name || null,
       parcels: Array.isArray(scene?.scene?.parcels) ? scene.scene.parcels.length : 0,
       thumbnail: await thumbnail(record.id, scene?.display?.navmapThumbnail),
-      favourite: record.favourite,
       lastOpened: record.lastOpened,
       published: record.published,
       deletedAt: record.deletedAt ?? undefined
@@ -460,7 +454,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       }
       const scene = parseSceneJson(preview.files.get('scene.json')) ?? {}
       ready = previewReady(scene, realmUrl)
-      stopServerLogs = relayServerLogs((line) => host.engineConsole(line), log)
       for (const listener of readyListeners) listener(ready)
     } catch (error) {
       fail(describe(error))
@@ -575,8 +568,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         }
       }
     }),
-    // a folder or a zip comes in through importProject
-    pickProject: async () => {},
     openProject: (id) => transition((mine) => open(id, mine)),
     relaunchProject: (id) => transition((mine) => open(id, mine)),
     closeProject: () =>
@@ -601,15 +592,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         })
       )
       return {
-        recentProjects: [...records].sort((a, b) => b.lastOpened - a.lastOpened).map((record) => record.id),
         projects: [...(await Promise.all(records.map((record) => info(record, states)))), ...onAccount],
-        logs: [...logs],
-        bevyWebDir: '',
-        editorSceneDir: '',
-        webPort: 0,
-        scenePort: 0,
-        editorScenePort: 0,
-        favourites: records.filter((record) => record.favourite).map((record) => record.id)
+        logs: [...logs]
       }
     },
     onStackLog: (listener) => {
@@ -632,10 +616,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       errorListeners.push(listener)
     },
 
-    toggleFavourite: async (id) => {
-      const record = (await store.list()).find((candidate) => candidate.id === id)
-      if (record !== undefined) await store.patch(id, { favourite: !record.favourite })
-    },
     deleteProject: async (id) => {
       const trashed = await store.trash(id)
       if (trashed) sync.trashed(id)
@@ -691,7 +671,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     renameProject: (id, title) => editSceneJson(id, (raw) => ({ ...raw, display: { ...(raw.display ?? {}), title: title.trim() } })),
     duplicateProject: (id) => duplicate(id, 'copy'),
     sceneTemplates: async () => sceneTemplates(),
-    createScene: async (_parent, name, template) => {
+    createScene: async (name, template) => {
       const files = templateFiles(template)
       const scene = parseSceneJson(files.get('scene.json'))
       if (scene === null) throw new Error(`template not found: ${template}`)
@@ -734,7 +714,6 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       await writeFile(id, path, bytes)
       return { path, dataUrl: imageDataUrl(path, bytes) }
     },
-    appVersion: async () => version,
 
     prefabLibraryList: () => prefabs.list(),
     prefabLibraryCopyIn: async (ref, id) => prefabs.copyIn(ref, openFiles(id)),

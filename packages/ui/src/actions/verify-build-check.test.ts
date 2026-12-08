@@ -9,7 +9,7 @@ vi.mock('../engine/datalayer', () => ({
   dataLayerReadFileBytes: async () => new Uint8Array(0), dataLayerRealm: () => 'project', dataLayerPathTick: () => 0
 }))
 vi.mock('../engine/cmd', () => ({ cmd: { reload: async () => {}, setScene: async () => {}, sceneLogs: async () => '' } }))
-vi.mock('../engine/hosted', () => ({ hostV1: () => null }))
+vi.mock('../engine/hosted', () => ({ hostV1: () => null, previewServerLogReader: () => undefined }))
 vi.mock('@scene/inspector', () => ({ pauseScene: async () => true, reloadSnapshot: async () => {}, syncFrozenState: async () => {} }))
 vi.mock('../features/editor/scene-health', () => ({ flushServerRestart: () => {}, noteSceneUpToDate: () => {}, sceneNeedsReload: () => false }))
 vi.mock('../features/editor/log-roles', () => ({ errorLines: () => [], isServerError: () => false }))

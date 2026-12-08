@@ -3,9 +3,9 @@ import { state } from '@scene/state'
 import { syncFrozenState, writeCustomComponent } from '@scene/inspector'
 import { uiPlay } from '../actions/playback'
 import { restartScene } from '../boot/boot'
-import { consoleCommand, getEngineWindow } from '../engine/console'
+import { consoleCommand } from '../engine/console'
 import { cmd } from '../engine/cmd'
-import { hostV1 } from '../engine/hosted'
+import { hostV1, previewServerLogReader } from '../engine/hosted'
 import { withActiveViewport } from '../engine/viewport-activity'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { worldTransformOf } from '@scene/world-pos'
@@ -51,14 +51,14 @@ const KEYS: Record<PlaytestKey, { key: string; code: string; keyCode: number }> 
 // started under it is told it runs on a phone and gets the mobile interactable area.
 let platform: 'desktop' | 'mobile' = 'desktop'
 
-// The web editor's host shapes the canvas itself when /mobile_ui passes through it; the desktop
-// page owns its engine frame, so it letterboxes the canvas the same way here.
+// A v1 host shapes the canvas itself when /mobile_ui passes through it; without one the canvas
+// is letterboxed the same way here.
 const PHONE_CANVAS = { width: 'min(100vw, calc(100vh * 20 / 9))', height: 'min(100vh, calc(100vw * 9 / 20))', position: 'absolute', inset: '0', margin: 'auto' }
 const FULL_CANVAS = { width: '100%', height: '100%', position: '', inset: '', margin: '' }
 
 function phoneCanvas(on: boolean): void {
   if (hostV1() !== null) return
-  const target = getEngineWindow().document.getElementById('mygame-canvas')
+  const target = document.getElementById('mygame-canvas')
   if (target !== null) Object.assign(target.style, on ? PHONE_CANVAS : FULL_CANVAS)
 }
 
@@ -197,7 +197,7 @@ async function wait(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 function canvas(): HTMLCanvasElement {
-  const target = getEngineWindow().document.querySelector('canvas')
+  const target = document.querySelector('canvas')
   if (target === null) throw new Error('The engine canvas is not available for playtesting.')
   target.focus()
   return target
@@ -345,7 +345,7 @@ function clickAction(x: unknown, y: unknown, signal: AbortSignal, measure: boole
       const rect = target.getBoundingClientRect()
       // Bevy reads synthetic pointer events in device pixels, whatever the canvas renders at: the
       // editor's lower 3D resolution shrinks target.width, and a click scaled by it misses.
-      const scale = getEngineWindow().devicePixelRatio
+      const scale = window.devicePixelRatio
       const point = { clientX: (rect.left + x * rect.width) * scale, clientY: (rect.top + y * rect.height) * scale, bubbles: true, pointerId: 1, pointerType: 'mouse', isPrimary: true }
       target.dispatchEvent(new PointerEvent('pointermove', point))
       return pressing(async () => {
@@ -397,7 +397,7 @@ async function observed(): Promise<{ position: unknown; camera: Record<string, u
     camera: cameraView(snapshot),
     hud: hudTexts(snapshot).slice(0, 80),
     errors: errorLines(logs).slice(-20),
-    serverErrors: hostV1()?.previewServerLogs?.(0).filter(isServerError).slice(-20).map((line) => line.msg) ?? []
+    serverErrors: previewServerLogReader()?.(0).filter(isServerError).slice(-20).map((line) => line.msg) ?? []
   }
 }
 

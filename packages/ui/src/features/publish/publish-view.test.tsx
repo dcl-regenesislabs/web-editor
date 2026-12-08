@@ -18,7 +18,7 @@ import {
   type PublishView,
   type PublishViewInput
 } from './publish-view'
-import type { PublishBlock, PublishPhase, PublishReview } from './publish-flow'
+import type { PublishPhase, PublishReview } from './publish-flow'
 import {
   caseState,
   CONFLICT,
@@ -52,7 +52,6 @@ function view(over: Partial<PublishViewInput> = {}): PublishView {
   return publishView({
     job: IDLE_JOB,
     wallet: WALLET,
-    signIn: () => undefined,
     worlds: [worldEntry(PICKED_WORLD)],
     worldsStatus: 'ready',
     worldsError: null,
@@ -147,12 +146,10 @@ describe('every publish state', () => {
 
   // A stray backdrop click may not discard an unanswered question or abandon an
   // in-flight scene.json write. Nothing is pending in a state that refuses
-  // before the job starts (B1–B3), so those dismiss like the picker does; B4/B5
-  // are a pre-flight VERDICT, and a verdict is answered, not swiped away.
+  // before the job starts (B1–B3), so those dismiss like the picker does.
   it('G13 lets the backdrop dismiss only what has nothing pending', () => {
     for (const [id, v] of ALL) {
-      const verdict = id === 'B4' || id === 'B5'
-      const pending = v.family === 'wait' || v.family === 'decide' || verdict
+      const pending = v.family === 'wait' || v.family === 'decide'
       expect(v.scrimClose, `${id} scrim`).toBe(!pending)
     }
   })
@@ -190,17 +187,14 @@ describe('every publish state', () => {
   })
 
   it('G15 is total — every reachable combination yields a view', () => {
-    const phases: PublishPhase[] = ['idle', 'checking', 'review', 'blocked', 'building', 'uploading', 'success', 'error']
+    const phases: PublishPhase[] = ['idle', 'checking', 'review', 'building', 'uploading', 'success', 'error']
     const reviews: Array<PublishReview | null> = [null, CONFLICT, MOVED, UNREADABLE]
-    const blocks: Array<PublishBlock | null> = [null, { kind: 'old-sdk', message: 'old' }, { kind: 'offline', message: 'off' }]
     const statuses = ['idle', 'loading', 'ready', 'error'] as const
     for (const phase of phases) {
       for (const review of reviews) {
-        for (const blocked of blocks) {
-          for (const worldsStatus of statuses) {
-            const v = view({ job: job({ phase, review, blocked }), worldsStatus })
-            expect(v.headline, `${phase}/${review?.kind ?? 'none'}/${blocked?.kind ?? 'none'}/${worldsStatus}`).not.toBe('')
-          }
+        for (const worldsStatus of statuses) {
+          const v = view({ job: job({ phase, review }), worldsStatus })
+          expect(v.headline, `${phase}/${review?.kind ?? 'none'}/${worldsStatus}`).not.toBe('')
         }
       }
     }
@@ -216,17 +210,9 @@ describe('every publish state', () => {
 
 describe('the states themselves', () => {
   it('names the refusals instead of leaving a stray sentence', () => {
-    expect(VIEWS.B4.headline).toBe("This scene's Decentraland SDK can't publish next to other scenes")
-    expect(VIEWS.B5.headline).toBe(VIEWS.B4.headline)
     expect(VIEWS.B2.headline).toBe("You don't own a Decentraland NAME yet")
     expect(VIEWS.B3.headline).toBe("Couldn't load your worlds")
     expect(VIEWS.D6.headline).toBe("Couldn't check what's in w.dcl.eth")
-  })
-
-  it('offers a way out of both SDK blocks, and a retry only for the offline one', () => {
-    expect(VIEWS.B4.actions.secondary?.label).toBe('Choose another world')
-    expect(VIEWS.B4.actions.primary?.label).toBe('Update the Decentraland SDK in this scene')
-    expect(VIEWS.B5.actions.primary?.label).toBe('Try again')
   })
 
   it('asks before discarding a running job, and never as the primary', () => {
@@ -281,10 +267,10 @@ describe('the states themselves', () => {
 
   // useAuth().wallet is computed once at module init and never clears on expiry;
   // the flow's own refusal is the only signal that the identity ran out.
-  it('offers sign-in when the flow refused for want of one', () => {
-    const v = view({ job: job({ phase: 'error', error: 'Sign in to publish' }) })
+  it('sends the creator back to the page to sign in when the flow refused for want of one', () => {
+    const v = view({ job: job({ phase: 'error', error: 'Sign in to publish' }), exit: () => undefined })
     expect(v.headline).toBe('Sign in to publish')
-    expect(v.actions.primary?.label).toBe('Sign in with Decentraland')
+    expect(v.actions.primary?.label).toBe('Back to Decentraland')
   })
 
   // The job is a module singleton: it may belong to a different scene folder

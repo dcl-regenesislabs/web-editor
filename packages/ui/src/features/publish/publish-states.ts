@@ -13,7 +13,6 @@
 // Adding a state to the dialog means adding a case here. Nothing else in either
 // guard has to change — which is the point.
 import type { OccupyingScene } from './publish-conflict'
-import { offlineOldSdkNote, oldSdkNote } from './publish-copy'
 import type { ConflictReview, PublishState, UnreadableReview } from './publish-flow'
 import type { PublishFamily, PublishMark } from './publish-view'
 import type { WorldEntry } from '../worlds/inventory'
@@ -40,7 +39,6 @@ export const IDLE_JOB: PublishState = {
   at: null,
   total: null,
   review: null,
-  blocked: null,
   signing: false,
   retry: true,
   shared: false
@@ -121,15 +119,6 @@ export function caseState(c: PublishCase): PublishCaseState {
   }
 }
 
-// The message the flow would have recorded, not a placeholder: the guards read
-// the note a creator would be looking at.
-const blocked = (kind: 'old-sdk' | 'offline'): PublishState =>
-  job({
-    phase: 'blocked',
-    world: JOB_WORLD,
-    blocked: { kind, message: kind === 'offline' ? offlineOldSdkNote(JOB_WORLD) : oldSdkNote(JOB_WORLD) }
-  })
-
 const review = (r: ConflictReview | UnreadableReview, phase: 'review' | 'checking'): PublishState =>
   job({ phase, world: JOB_WORLD, review: r })
 
@@ -139,8 +128,6 @@ export const PUBLISH_CASES: PublishCase[] = [
   // empty AND failed: a refresh that fails does not drop the worlds the store
   // already holds, and a list we still have is not a state that refuses to publish
   { id: 'B3', family: 'blocked', mark: 'problem', worlds: [], worldsStatus: 'error', worldsError: 'Network unreachable' },
-  { id: 'B4', family: 'blocked', mark: 'problem', job: blocked('old-sdk') },
-  { id: 'B5', family: 'blocked', mark: 'problem', job: blocked('offline') },
   { id: 'C1', family: 'choose', mark: 'none' },
   { id: 'W1', family: 'wait', mark: 'none', job: job({ phase: 'checking', world: JOB_WORLD }) },
   { id: 'W2', family: 'wait', mark: 'none', job: job({ phase: 'building', world: JOB_WORLD, logs: ['compiling'] }) },

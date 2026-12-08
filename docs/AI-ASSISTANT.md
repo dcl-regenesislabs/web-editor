@@ -5,12 +5,12 @@
 > agent (console commands, editor bus, the CDP e2e harness), see
 > [`AI-AGENT.md`](./AI-AGENT.md).
 
-The assistant panel edits your **Script components** by prompt. The desktop and
-web shells share `packages/ui/src/panels/AiPanel.tsx` and Script Studio, and one
-system prompt (`ASSISTANT_PROMPT`, `packages/contract/src/assistant-prompt.ts`) and
-one tool set (`packages/contract/src/editor-tools.ts`). This document describes the
-desktop CLI backend; the web backend runs an agent service with browser-owned files
-and browser tools, see [Web assistant](./WEB-ASSISTANT.md).
+The assistant panel edits your **Script components** by prompt. It is
+`packages/ui/src/panels/AiPanel.tsx` and Script Studio, with one system prompt
+(`ASSISTANT_PROMPT`, `packages/contract/src/assistant-prompt.ts`) and one tool set
+(`packages/contract/src/editor-tools.ts`). The backend is an agent service with
+browser-owned files and browser tools; how it runs, signs in and is deployed is in
+[Web assistant](./WEB-ASSISTANT.md).
 
 ---
 
@@ -71,7 +71,7 @@ numbers are not script params, what a clone actually guarantees) live in
 
 Per-prefab knowledge is **not** in the system prompt. A prefab whose scripts
 expose an API other scripts import ships an `ai.md` in its folder
-(`packages/desktop/prefabs/<slug>/ai.md`), which the existing recursive folder
+(`packages/kit/prefabs/<slug>/ai.md`), which the existing recursive folder
 copy installs into the scene at `custom/<slug>/ai.md` — so the guide the
 assistant reads describes the exact copy on disk and cannot desync from it. The
 Update chip carries a new guide into scenes that already have an older copy,
@@ -89,7 +89,7 @@ The assistant finds them by **index and pull**, not by injection:
   mandatory: before writing or editing code that touches a listed prefab, read
   that prefab's guide. The read lands in the chat's collapsed activity row
   (expandable to the full `Read …` list), and
-  the CLI conversation is the cache — within a resumed session the guide is read
+  the conversation is the cache — within a resumed session the guide is read
   once; switching provider starts a new conversation and pays for it again.
 - **Scope is copies, not instances**: a script imports from `custom/<slug>/`
   whether or not an instance is placed, and the `_2` dedup is already per copy.
@@ -108,12 +108,12 @@ zero prompt bytes. The sanctioned exception is the two scene-breaking NEVERs
 in the prompt so they survive a skipped read, with their rationale in the guide.
 
 Two different refresh rules, worth knowing while editing either:
-on desktop the prompt is **main-process** — a change to it needs the app restarted
-before a turn sees it — while an `ai.md` is read off disk on the turn that needs
-it, so editing a guide takes effect immediately.
+the prompt is built into the agent service — a change to it needs the service
+restarted before a turn sees it — while an `ai.md` is read from the project on the
+turn that needs it, so editing a guide takes effect immediately.
 
-Guides are documentation, but they are text that reaches a CLI running with full
-capability, and a prefab can be imported from anywhere. Three things bound that:
+Guides are documentation, but they are text that reaches an agent that edits the
+project, and a prefab can be imported from anywhere. Three things bound that:
 only the path, name, version and a 200-char description ever enter the prompt
 (guide *content* is pulled by the agent's own read tool); the import preview
 shows a folder's `ai.md` alongside its scripts, behind the same reviewed-before-
@@ -244,44 +244,20 @@ blocking on a heuristic would lock someone out of their own file.
 
 ## Image attachments
 
-The composer accepts images — paste one, or attach via the 🖼 button (max 4,
-8 MB each; png/jpeg/gif/webp). The renderer sends them as data URLs; the main
-process writes them to a per-turn temp dir (`writeAttachments`,
-`packages/desktop/src/ai.ts`) and appends their paths to the prompt (Claude's
-Read tool renders images). Files are kept for the app session so a resumed conversation can revisit
-them; the OS owns temp cleanup beyond that.
+The composer accepts images — paste one, or attach via the 🖼 button
+(png/jpeg/gif/webp). Limits and how they reach the model:
+[Web assistant](./WEB-ASSISTANT.md).
 
-## Process model
-
-The assistant drives the local **Claude Code** CLI (`claude -p`) as a child
-process of the Electron main, with the open project as its working directory.
-It gets the web assistant's prompt plus a short desktop adapter
-(`DESKTOP_PROMPT_ADAPTER`), the same model and effort (`ASSISTANT_MODEL`,
-`ASSISTANT_EFFORT`), and the same tools: the main process serves them over MCP
-(`packages/desktop/src/editor-mcp.ts`) and forwards each call to the page, which
-runs it on the engine and the data layer (`packages/ui/src/ai/editor-tools.ts`).
-Of the CLI's own tools it keeps only Skill and Read (for a skill's references).
-None of the creator's own Claude Code setup reaches it: no user settings, hooks,
-`~/.claude/CLAUDE.md`, MCP servers or auto-memory. File writes land like saves,
-`sdk-commands` rebuilds, and ▶ Play picks the result up — see below.
-
-### Why Play has to reload, not just unfreeze
+## Why Play has to reload, not just unfreeze
 
 A turn produces **two** rebuild cycles: one when the assistant writes
-`src/scripts/Foo.ts`, another when attaching it saves `main.composite`
-(visible in the dev-server log as `sdk.d.ts with 1 script type(s)` then `2`).
+`src/scripts/Foo.ts`, another when attaching it saves `main.composite`.
 Neither reaches the running scene on its own. Unfreezing resumes the instance
 the engine already holds, and that instance's `main()` built its Script
 instances from the composite as it was at *load* time — a script attached since
 is in the bundle but was never instantiated, so it silently does nothing.
 
-The dev server does print `Change detected for scene … reloading`, but that is
-the server restarting **its own** instance and pushing a hot-reload the editor's
-engine ignores while frozen. Treating that line as proof the engine had caught
-up is exactly what made the first Play after a turn run stale code, with a Stop
-(a real `cmd.reload`) fixing it.
-
-So Play doesn't infer any of this from the log. `scene-health.ts` latches two
+So Play doesn't infer any of this. `scene-health.ts` latches two
 booleans, and `waitForFreshBuild` (`ui/actions.ts`) reads them:
 
 | | set by | cleared by |
@@ -302,52 +278,6 @@ where they describe a project that is no longer open.
 Deliberately booleans with one setter and one clearer each rather than
 timestamps compared pairwise: there is no ordering to get backwards.
 
-## Billing & auth
-
-Runs on your own subscription, not an API key. The child process inherits your
-CLI's OAuth session; metered API-key env vars (`ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`, custom base-URLs) are stripped from the child env so it can't
-fall back to paid-per-token billing — and so an inherited base-URL override
-can't redirect the OAuth token to a third party. Sign in once from a terminal
-(`claude`).
-
-## Permissions
-
-The CLI runs with `--permission-mode bypassPermissions` because it is headless
-(there is no way to answer a permission prompt), but its tools are the editor's:
-the project's files, the scene and the engine, plus reading skills. It has no
-shell and no network tools.
-
-## Providers
-
-Claude only. Conversations resume across turns with `--resume <sessionId>`. The
-web's other provider, Codex, has no editor tools on desktop.
-
-## The sdk-skills pipeline (`packages/desktop/src/skills.ts`)
-
-SDK7 skills are always on. The app downloads
-[decentraland/sdk-skills](https://github.com/decentraland/sdk-skills) at
-startup into a userData cache (refreshed by commit SHA, atomically swapped,
-offline keeps the last copy) and links it into the open scene as
-`.claude/skills` (and `.agents/skills`), so the assistant gets the official SDK7
-guidance by default.
-
-- **Denylist**: a small denylist drops the `SKILL.md` of skills that duplicate
-  what the editor itself does (scaffolding, deploy, SDK6 migration) so they
-  never trigger, while still shipping their other files — several skills we
-  *do* keep read `../<name>/references/` paths out of them.
-- **Taken as-is**: the content is otherwise not sanitized: it is first-party
-  Decentraland guidance feeding an assistant that already runs unrestricted, so
-  there is nothing to gain by sanitizing it.
-- **Never committed, never deployed**: every app-created link is
-  `.gitignore`-covered (both the whole-dir symlink and the per-skill links when
-  merging into a user's own `.claude/skills`), and dot-dirs never deploy
-  (sdk-commands appends `.*` to every `.dclignore`, custom or not).
-- **User dirs respected**: only links pointing into our own cache are ever
-  repointed — a user's own symlink is left untouched — and a user's own
-  `.claude/skills` dir is merged into, never replaced (their skill of the same
-  name wins).
-
 ## Script Studio
 
 The Script inspector's **"Edit code"** opens a full mode — the CodeMirror
@@ -365,9 +295,6 @@ gutter.
 
 ## Wiring
 
-`packages/desktop/src/ai.ts` (spawn + stream parsing; the prompt is in
-`@dcl-editor/contract`) and `editor-mcp.ts` (the tools) → IPC in
-`main.ts`/`preload.ts` (`@dcl-editor/contract` `Ai*` types) → the
-`packages/ui/src/panels/AiPanel.tsx` chat UI. The web shell implements the same
-contract through `packages/web/src/ai/client.ts`; its server transport and pi agent
-live in `packages/service/src/ai/`.
+`packages/ui/src/panels/AiPanel.tsx` (the chat UI) → `packages/web/src/ai/client.ts`
+(the `@dcl-editor/contract` `Ai*` contract) → the server transport and pi agent in
+`packages/service/src/ai/`.

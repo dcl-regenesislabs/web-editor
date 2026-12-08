@@ -1,24 +1,24 @@
 ---
 name: add-builtin-prefab
-description: Author a new built-in prefab shipped with the editor (packages/desktop/prefabs/). Use when asked to add, port, or modify a built-in prefab, smart item, or ready-made scene object (e.g. "add a jukebox prefab", "port the X smart item from the creator-hub").
+description: Author a new built-in prefab shipped with the editor (packages/kit/prefabs/). Use when asked to add, port, or modify a built-in prefab, smart item, or ready-made scene object (e.g. "add a jukebox prefab", "port the X smart item from the creator-hub").
 ---
 
 # Add a built-in prefab
 
-Built-in prefabs are plain folders in `packages/desktop/prefabs/<slug>/` — no code
+Built-in prefabs are plain folders in `packages/kit/prefabs/<slug>/` — no code
 registers them; the library lists any folder there containing a `data.json`. They
 ship read-only with the app and are copied into a scene's `custom/<slug>/` when
 placed, so the folder must be fully self-contained.
 
 Read `docs/PREFABS.md` first — it is the format spec. Canonical examples:
-- `packages/desktop/prefabs/video-screen/` — minimal: model + components only.
-- `packages/desktop/prefabs/admin-tools/` — maximal: config component + `.tsx`
+- `packages/kit/prefabs/video-screen/` — minimal: model + components only.
+- `packages/kit/prefabs/admin-tools/` — maximal: config component + `.tsx`
   script tree + bundled icons + permissions.
 
 ## Folder anatomy
 
 ```
-packages/desktop/prefabs/<slug>/
+packages/kit/prefabs/<slug>/
   data.json          { id, name, category: "custom", tags, origin: {source:"builtin"},
                        requiredPermissions? }
   composite.json     { version: 1, components: [{ name, data: { "<localId>": { json } } }] }
@@ -42,8 +42,8 @@ project — it documents the exact copy on disk, so it cannot desync from what t
 creator has.
 
 Rules:
-- MOVE, never duplicate. A rule lives in `DCL_SYSTEM_PROMPT`
-  (`packages/desktop/src/ai.ts`) or in the guide — never both; two copies aging
+- MOVE, never duplicate. A rule lives in `ASSISTANT_PROMPT`
+  (`packages/contract/src/assistant-prompt.ts`) or in the guide — never both; two copies aging
   separately is how prompt contradictions happen. `guides.test.ts` lint-bans the
   per-prefab vocabulary from `ai.ts`. The sole exception: a scene-breaking NEVER
   may sit tersely in core with its rationale in the guide.
@@ -55,7 +55,7 @@ Rules:
   guides), `# <Name> — AI guide` + one-line purpose, `## When to use`, `## API`,
   optional extra sections, `## Do / Don't`, `## Example` (one).
 - A guide documents ONLY this folder: shared runtime modules are documented once
-  in their master's header (`packages/desktop/runtime-modules/`) — link to "the
+  in their master's header (`packages/kit/runtime-modules/`) — link to "the
   module header in this folder", never restate signatures. Another prefab's
   semantics get a conditional pointer ("if placed, read `custom/<slug>/ai.md`").
 - Import paths are written as "normally at `custom/<slug>/…`, check what is on
@@ -160,7 +160,7 @@ decentraland/creator-hub `packages/asset-packs/packs/*/assets/<item>/`
    lines; this editor shows the JSDoc above the param itself, so move each line
    there.
 6. Several prefabs sharing one script (the 23 seats) put it in
-   `packages/desktop/runtime-modules/` and keep a thin per-folder class that
+   `packages/kit/runtime-modules/` and keep a thin per-folder class that
    declares the constructor params and `@action` methods — the parser reads
    those from the prefab's own file. Then update the runtime-module lists in
    `scripts/sync-runtime-modules.test.mjs` and `guides.test.ts`.
@@ -178,8 +178,8 @@ shows up in-world. `builtin.test.ts` sweeps every `.glb` for such references.
    those. Add a `describe` block for what is specific to the new prefab: its
    permissions, its script wiring, the entity shape its script expects.
 2. If the prefab has scripts: they are typechecked by
-   `packages/desktop/prefabs/tsconfig.json` — run
-   `npx tsc --noEmit -p packages/desktop/prefabs/tsconfig.json`.
+   `packages/kit/prefabs/tsconfig.json` — run
+   `npx tsc --noEmit -p packages/kit/prefabs/tsconfig.json`.
 3. `npm run typecheck` and `npm test` clean from the repo root.
 4. Add the prefab to the list in `docs/PREFABS.md` and, if creator-facing
    behaviour changed, a short row in `README.md`.

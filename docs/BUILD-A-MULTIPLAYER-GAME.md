@@ -4,7 +4,7 @@ Tower of Madness is a climbing race: every round a tower of three to eight obsta
 
 **What it costs.** Around forty gestures in the editor — eleven of them are the chunk prefabs — plus nine files you type: 497 lines on disk, 349 once blank lines and comments come out. Nothing here is one click.
 
-Everything below is transcribed from `packages/desktop/validate/fixtures/tower-of-madness/`, which compiles against the real SDK signatures and is exercised by `packages/desktop/src/tower-of-madness.test.ts`.
+Everything below is transcribed from `packages/kit/fixtures/tower-of-madness/`, which compiles against the real SDK signatures and is exercised by `packages/kit/src/tower-of-madness.test.ts`.
 
 ---
 
@@ -33,7 +33,7 @@ start() {
 
 **`update()` and `start()` both run on the Multiplayer Server too.** This is the fact that surprises everyone. The server ticks every frame like a client does, so an `update()` without the branch runs twice, once per side, and the server's copy has no avatar to read. The scaffold you get from **New script** already carries the branch in both methods, with that comment in it (`packages/ui/src/script/template.ts:84-99`) — leave it there.
 
-If you put a line on the wrong side the runtime says so by name. `game.setState` called on a client prints *"game.setState only runs on the server. Put this line inside if (isServer())."*, and every server-only verb has its own version of that sentence (`packages/desktop/runtime-modules/pure/gameCore.ts:191-208`).
+If you put a line on the wrong side the runtime says so by name. `game.setState` called on a client prints *"game.setState only runs on the server. Put this line inside if (isServer())."*, and every server-only verb has its own version of that sentence (`packages/kit/runtime-modules/pure/gameCore.ts:191-208`).
 
 Server-only: `setState`, `onRequest`, `broadcast`, `onReady`, `onEnterArea`, `onPlayerJoin`, `onPlayerLeave`, `onRoundStart`, `newRound`, `positionOf`, `saved`, `playerData`. Client-only: `request`, `onBroadcast`, `layout`. Both sides: `state`, `onStateChange`, `now`, `round`, `every`, `childrenOf`.
 
@@ -43,7 +43,7 @@ Server-only: `setState`, `onRequest`, `broadcast`, `onReady`, `onEnterArea`, `on
 
 ### 1. The scene
 
-**Add a scene → Create a new scene → Starter: Blank** (`packages/ui/src/features/home/NewSceneModal.tsx:50,54,91`; the two starters are Blank and Example, `packages/desktop/src/projects.ts:68-71`). The picker asks for a starter, a name and a location, and nothing else, so the scene opens as one parcel — grow it to 3×3 in **Scene settings → Parcels** (`packages/ui/src/features/scene-settings/SceneSettingsModal.tsx:67,121`).
+**Add a scene → Create a new scene → Starter: Blank** (`packages/ui/src/features/home/NewSceneModal.tsx:52,54,94`; the two starters are Blank and Example, `packages/web/src/shell/bundled.ts:13-14`). The picker asks for a starter and a name, and nothing else, so the scene opens as Blank's 2×2 plot — grow it to 3×3 in **Scene settings → Parcels** (`packages/ui/src/features/scene-settings/SceneSettingsModal.tsx:67,121`).
 
 There is no multiplayer starter and nothing to switch on. `src/scripts/runtime/game.ts` and its siblings appear the moment a script says `import { game } from './runtime/game'`.
 
@@ -57,13 +57,13 @@ Model each chunk entry-south / exit-north so the tower stacks without rotation. 
 
 Open the **Prefabs** tab and drag each item into the viewport, or right-click its card → **Place in scene** (`packages/ui/src/panels/PrefabsPanel.tsx:607-608`). The four server items sit together under a **Multiplayer Server** group tile.
 
-The first one you place raises **"Game Flow needs the server SDK"** with one button, **Install and place** (`packages/ui/src/panels/SdkGateDialog.tsx:19,28`). It runs `npm install @dcl/sdk@auth-server @dcl/sdk-commands@auth-server` in this scene (`packages/desktop/src/sdk-capability.ts:34`), takes a minute or two, and places the item when it is done. The second package is why local Play is a real game: that build of `sdk-commands` spawns a Multiplayer Server on every run.
+Nothing asks to install a server SDK first: both starters already pin the auth-server build of `@dcl/sdk` (`packages/kit/templates/blank/package.json:12`), so the server items place straight away, and Play runs the scene with its Multiplayer Server.
 
 Place: **Game Flow**, **Trigger Area**, **Health & Respawn**, **Announcer**, and **Leaderboard** twice.
 
 Then add the plain entities the scripts point at — a plinth, `BaseSpawn`, `Home`, a `Tower` anchor, and a `ClockSign` with two text entities dragged under it. Rename each with right-click → **Rename** (`EntityContextMenu.tsx:128`); child entities come from **New child entity** (`:197`).
 
-Rename the Trigger Area to **Start**. The name *is* the area's id — that is what `game.onEnterArea('Start', …)` matches (`packages/desktop/runtime-modules/game.ts:415-434`).
+Rename the Trigger Area to **Start**. The name *is* the area's id — that is what `game.onEnterArea('Start', …)` matches (`packages/kit/runtime-modules/game.ts:415-434`).
 
 ### 4. Set the params
 

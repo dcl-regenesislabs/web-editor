@@ -30,12 +30,13 @@ vi.mock('@scene/state', () => ({ state: mock.state }))
 vi.mock('@scene/inspector', () => ({ syncFrozenState: async () => {}, writeCustomComponent: mock.probe }))
 vi.mock('../actions/playback', () => ({ uiPlay: mock.play }))
 vi.mock('../boot/boot', () => ({ restartScene: mock.restart }))
-vi.mock('../engine/console', () => ({ consoleCommand: mock.command, getEngineWindow: () => window }))
+vi.mock('../engine/console', () => ({ consoleCommand: mock.command }))
 vi.mock('../engine/cmd', () => ({ cmd: {
   crdtSnapshot: () => mock.snapshot(), sceneLogs: async () => mock.answers.join('\n')
 } }))
 vi.mock('../engine/hosted', () => ({
   hostV1: () => ({ previewServerLogs: () => mock.serverLogs }),
+  previewServerLogReader: () => () => mock.serverLogs,
   getHost: () => ({ setViewportActive: (active: boolean) => { mock.viewportActive = active } })
 }))
 vi.mock('./view', () => ({ captureView: mock.capture, viewRequest: (args: Record<string, unknown>) => args }))

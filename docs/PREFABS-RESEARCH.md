@@ -72,18 +72,14 @@ What was implemented (Phase 2, authoring):
   `mergeLayout`, add-script (scaffold from template or attach existing file).
 - **In-app code editing**: a CodeMirror 6 modal reads/writes the script file over
   the dev server's data-layer RPC (`getFile` added to `packages/ui/src/datalayer.ts`);
-  saving re-parses the constructor and refreshes the param UI. The desktop shell
-  already starts the project server with `--data-layer`, so this works in Electron
-  out of the box.
+  saving re-parses the constructor and refreshes the param UI.
 
-Proven end-to-end in the running Electron app (CDP probes in
-`packages/desktop/validate/probe-script-*.mjs`, run with `BEVY_EDITOR_PROJECT`
-pointing at a scene):
-- **Runtime** (`probe-script-runtime.mjs`): a composite-authored script
+Proven end-to-end in the running editor against a real scene:
+- **Runtime**: a composite-authored script
   instantiates with its layout param values (`speed: 45` observed) and, after
   pressing Play, `update(dt)` visibly rotates the entity in the live CRDT.
   (Scripts only tick in play mode — the edited scene is frozen while editing.)
-- **Authoring** (`probe-script-authoring.mjs`): select entity → add
+- **Authoring**: select entity → add
   `asset-packs::Script` from the picker → name a script → template file written
   to `assets/scene/Scripts/<name>.ts` over the data-layer → the CodeMirror modal
   opens on the scaffolded class → component value + file + `main.composite`

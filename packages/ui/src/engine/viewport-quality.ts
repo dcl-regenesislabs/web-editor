@@ -3,7 +3,7 @@
 // and never writes them to the player's settings. Leaving the editor hands each one back.
 import { storedValue, whenPersisted, writeKey } from '../core/persist'
 import { log } from '../log'
-import { consoleCommand, engineReady, getEngineWindow } from './console'
+import { consoleCommand, engineReady } from './console'
 
 export const RENDER_SCALES = ['0.5', '0.75', '1'] as const
 export type RenderScale = (typeof RENDER_SCALES)[number]
@@ -106,20 +106,19 @@ async function apply(before: ViewportQuality | null): Promise<void> {
   await send(sessionCommands(before, quality))
 }
 
-// applies the stored choices to each engine the editor attaches to, and on leaving gives the
+// applies the stored choices once the engine answers, and on leaving gives the
 // engine back the player's own settings (a hosted engine is the player's explorer)
 export function installViewportQuality(): () => void {
-  let appliedTo: Window | null = null
+  let applied = false
   attached = true
   const timer = setInterval(() => {
-    const w = getEngineWindow()
-    if (w === appliedTo || !engineReady()) return
-    appliedTo = w
+    if (applied || !engineReady()) return
+    applied = true
     void apply(null)
   }, 500)
   return () => {
     clearInterval(timer)
     attached = false
-    if (appliedTo !== null && engineReady()) void send([['render_scale'], ['grass'], ['fps']])
+    if (applied && engineReady()) void send([['render_scale'], ['grass'], ['fps']])
   }
 }

@@ -7,9 +7,8 @@ import { useStore } from '../../core/store'
 import { consumerStore, ensureConsumersLoaded } from '../../prefabs/consumers'
 import { sceneScriptRows } from '../editor/scene-check-model'
 import { usesGame } from '../../script/uses-game'
-import { GAME_LOG_TAIL, GAME_POLL_MS, gameLife, gameStrip, parseGameLife, withProblems, type GameLife, type ServerPresence } from './game-life'
+import { GAME_LOG_TAIL, GAME_POLL_MS, gameLife, gameStrip, parseGameLife, withProblems, type GameLife } from './game-life'
 import { beginRun, runProblems } from './run-window'
-import { readServerPresence } from './server-presence'
 
 const TICK_MS = 1000
 
@@ -18,7 +17,6 @@ export function PlayGame(props: { onLogs: () => void; logsLink?: boolean }): JSX
   const scripts = useStore(() => consumerStore.scripts)
   const snapshot = useStore(() => state.snapshot)
   const [reported, setReported] = useState<{ life: GameLife; at: number } | null>(null)
-  const [server, setServer] = useState<ServerPresence>('unknown')
   const [now, setNow] = useState(() => Date.now())
   const [problems, setProblems] = useState(0)
   const startedAt = useRef(Date.now())
@@ -33,12 +31,6 @@ export function PlayGame(props: { onLogs: () => void; logsLink?: boolean }): JSX
     setProblems(0)
     let live = true
     let seen: GameLife | null = null
-    setServer('unknown')
-    readServerPresence()
-      .then((presence) => {
-        if (live) setServer(presence)
-      })
-      .catch((e) => log.debug('server presence probe failed', e))
     const poll = (): void => {
       cmd
         .sceneLogs(GAME_LOG_TAIL)
@@ -63,7 +55,7 @@ export function PlayGame(props: { onLogs: () => void; logsLink?: boolean }): JSX
     }
   }, [game])
   if (!game) return null
-  const life = gameLife(reported?.life ?? null, now - startedAt.current, server)
+  const life = gameLife(reported?.life ?? null, now - startedAt.current)
   // a healthy running game is the normal case; the bar speaks only when something is off
   if (life === 'running' && problems === 0) return null
   const since = reported?.at ?? startedAt.current

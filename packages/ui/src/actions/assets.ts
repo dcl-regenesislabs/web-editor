@@ -96,7 +96,7 @@ export const uiCheckModelRefs = async (files: File[]): Promise<string[]> => {
   }
 }
 
-// Import files from disk (browser or electron): a model is placed, other media and data files are added.
+// Import files from disk: a model is placed, other media and data files are added.
 export const uiImportFiles = async (files: File[]): Promise<void> => {
   state.assetBusy = true
   try {

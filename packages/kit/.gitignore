@@ -1,0 +1,3 @@
+# the asset-packs stub's dist is SOURCE, not build output — without it a new
+# scene's stub has a dangling `main` and fails to build (Could not resolve @dcl/asset-packs)
+!templates/*/vendor/asset-packs-stub/dist/

@@ -1,7 +1,7 @@
 # Debugging
 
 How to see what the editor is doing and diagnose the common failures. The editor
-spans three processes (engine, scene, page) plus the Electron shell, so most
+spans three processes (engine, scene, page) plus the in-page shell, so most
 debugging is about *which seam* is misbehaving.
 
 ---
@@ -11,13 +11,11 @@ debugging is about *which seam* is misbehaving.
 | Tool | How | What you get |
 |---|---|---|
 | **Bus + scene tracing** | open with `?editorDebug` in the URL | every editor-bus message logged to the page console (timestamped, `page→scene` / `scene→page`), **and** the scene's own debug logs (per-frame picking, highlight, bus poll) |
-| **Live state** | `window.__eui` in the page console | the shared editor `state` object (selection, snapshot, tool, frozen, …) — read it live |
-| **Direct engine command** | `window.__euiCmd('<cmd>', [args])` | run any engine console command from the page console and see the raw reply |
+| **Direct engine command** | `await window.__dclEditorHost.engineConsole('<cmd> <args>')` in the page console | the same console line the editor sends (`packages/ui/src/engine/console.ts`), through the hosting page, with its raw reply |
+| **Drive the editor from a script** | open with `?editorAutomation`, then `window.__dclEditorAutomation` | the assistant's tools, a readiness check and a camera aim, for a script that edits the scene the way the assistant does (`packages/web/src/shell/automation.ts`) |
 | **Gizmo drawn wrong** | `await window.__euiGizmoDebug()` in the page console, right when it happens | the scene's last ~5 s of gizmo frames (camera, anchor, distance, scale), the gizmo camera's entity and `TextureCamera`, the canvas, and the gizmo camera's own render as a PNG data URL — if that render already shows the glitch, the engine drew the gizmo from a pose other than the camera's; if it looks right, the composite is at fault |
-| **Build id** | `window.__editorAppBuild` | which UI bundle is loaded (sanity-check you're not on a stale cache) |
-| **Skip the welcome gate** | `window.__euiGuest()` in the page console | continue as a guest without signing in, and remember the choice — the same thing the welcome screen's Guest button does. The e2e harness calls it so a signed-out run reaches the picker |
-| **Boot timeline** | `[boot]` lines in the page console; `window.__euiBoot.print()` for the table | every step of the attach with timings — servers, engine-host, and the editor scene's login → resolve → `set_scene` → `crdt_snapshot`. The scene's own console only reaches the engine's log buffer, so its steps ride the bus to get here |
-| **Logs drawer** (desktop) | the Logs panel in the app | two streams: the scene **dev-server / build output** (stack-log) and the **engine scene console** (`cmd.sceneLogs`) |
+| **Boot timeline** | `[boot]` lines in the page console; `window.__euiBoot.print()` for the table | every step of the attach with timings — the preview, and the editor scene's resolve → `set_scene` → `crdt_snapshot`. The scene's own console only reaches the engine's log buffer, so its steps ride the bus to get here |
+| **Logs drawer** | the Logs panel in the editor | two streams: the scene **dev-server / build output** (stack-log) and the **engine scene console** (`cmd.sceneLogs`) |
 
 ## The namespaced loggers
 
@@ -42,23 +40,24 @@ debuggable; a silent one looks like success.
 ```
  page (DOM, React)  ──console-RPC──▶  engine  ◀──editor bus──  scene (in engine)
         │                              ▲
-        └────────── Electron IPC (window.editorShell) ──────────┘  (desktop only)
+        └──── window.editorShell (the in-page shell: projects, builds, preview)
 ```
 
-1. **Console-RPC (page ↔ engine).** The page calls
-   `window.engine_console_command_args(cmd, args)` (in the iframe's
-   contentWindow). If `window.__euiCmd('scene_stats')` returns nothing or throws
-   "engine console API not available", the engine isn't ready or the iframe isn't
-   same-origin. Check the engine booted (viewport renders) and COOP/COEP headers
-   are present.
+1. **Console-RPC (page ↔ engine).** The page sends console lines through the
+   hosting page's `engineConsole` (`setConsoleTransport` in
+   `packages/web/src/main.tsx`). If
+   `await window.__dclEditorHost.engineConsole('scene_stats')` returns nothing or
+   throws, the engine isn't ready: check it booted (viewport renders) and the
+   COOP/COEP headers are present. "engine console API not available yet" from the
+   editor means no host was handed over.
 2. **Editor bus (page ↔ scene).** A same-origin `BroadcastChannel`
    (`dcl-editor-bus`, see `packages/scene/src/editor-channel.ts`). Turn
    on `?editorDebug` and watch the message trace. If `page→scene` messages send
    but you never see `scene→page` replies (e.g. no `scene-ready`), the editor
    scene isn't running or didn't pin — check the Logs drawer scene console.
-3. **Electron IPC (page ↔ main).** `window.editorShell.*`. If project open /
-   servers-ready never fires, check the main-process stdout (the `[stack]` lines)
-   or the Logs drawer server stream.
+3. **The shell (page ↔ `packages/web/src/shell`).** `window.editorShell.*`. If
+   project open / servers-ready never fires, the scene's build or preview publish
+   failed: check the Logs drawer build stream and the page console.
 
 ---
 
@@ -66,15 +65,14 @@ debuggable; a silent one looks like success.
 
 | Symptom | Likely cause | What to check / do |
 |---|---|---|
-| **Asset catalog shows "0 models"** | the `/opendcl` CORS proxy isn't serving on the port you're on | hit `http://localhost:<port>/opendcl/ping` — should be `ok`. In dev, this lives in `scripts/dev.mjs`; in the packaged app, in `servers.ts`. Direct CDN fetches are CORS-blocked by design. |
-| **Stuck at "logging-in" forever** | corrupt engine IndexedDB, or the engine web build wasn't resolved | the boot watchdog (`ENGINE_BOOT_WATCHDOG_MS`, 40s) auto-clears storage once and reloads. If it persists, confirm the `@dcl-regenesislabs/bevy-explorer-web` package installed (re-run `npm install`); if you set `BEVY_WEB_DIR` for engine dev, confirm that path's `engine/pkg/` exists. |
-| **Viewport shows the scene but the panels never fill in** | the scene's own thread never answered `/crdt_snapshot` | `__euiCmd('scene_stats')` twice: `in_flight: true` with `tick:` not advancing means the scene's JS is wedged, so the CRDT can never arrive — nothing the editor can retry. A stuck engine build was the cause once (`bevy-explorer-web` `commit-3fd23b5` froze Genesis Plaza at tick 1); bumping the package fixed it. |
-| **Save button disabled / autosave off** | the scene's data-layer isn't reachable | autosave needs the scene dev-server running with `--data-layer` and a local scene. Check `dataLayerAvailable()` and the server log. |
+| **Asset catalog shows "0 models"** | the `/opendcl` CORS proxy isn't serving on the port you're on | hit `http://localhost:<port>/opendcl/ping` — should answer JSON. Without it the catalog is fetched directly, which a crossOriginIsolated page refuses (the CDN sends no CORS/CORP headers). See `packages/ui/src/assets.ts`. |
+| **Stuck at "Starting... 0%"** | the `dcl-one` checkout and its engine build are from different commits | copy the engine published for that commit (see the [`verify`](../.claude/skills/verify/SKILL.md) skill, section 2). |
+| **Viewport shows the scene but the panels never fill in** | the scene's own thread never answered `/crdt_snapshot` | `scene_stats` twice through `engineConsole` (above): `in_flight: true` with `tick:` not advancing means the scene's JS is wedged, so the CRDT can never arrive — nothing the editor can retry. A stuck engine build was the cause once (`bevy-explorer-web` `commit-3fd23b5` froze Genesis Plaza at tick 1); bumping the package fixed it. |
+| **Save button disabled / autosave off** | the project's data layer isn't reachable | the in-page shell supplies it (`packages/web/src/seam.ts`, `dataLayer`). Check `dataLayerAvailable()` and the page console. |
 | **Edits don't persist after Stop** | you edited while the scene was *playing* | by design — play-mode edits are runtime-only and revert on Stop. Pause (freeze) to make authored edits. |
 | **Gizmo drag looks like it works but nothing moves** | the world origin (entity 5) is missing, or the write failed | with `?editorDebug`, watch for `[editor-scene] WARN gizmo transform write failed`. World math needs entity 5. |
-| **Stale UI after a change** | old cached bundle, or a missed re-render | check `window.__editorAppBuild`; the `SCENE_BRIDGE_VERSION` mismatch warning in the console flags a stale cached *scene* bundle. |
+| **Stale UI after a change** | old cached bundle, or a missed re-render | hard-reload the page; the `SCENE_BRIDGE_VERSION` mismatch warning in the console flags a stale cached *scene* bundle. |
 | **RPC times out** | the scene didn't reply within `RPC_TIMEOUT_MS` (10s) | the scene is wedged or not pinned — check the scene console in the Logs drawer. |
-| **Cmd+R "Starting…" hang** | (fixed) the renderer pulls the cached ready payload via `requestReady()` on remount | if it recurs, check the `request-ready` IPC handler. |
 
 ## Tuning the timing knobs
 
@@ -86,7 +84,8 @@ constants live in their owning modules (`inspector.ts` `SETTLE_MS`,
 
 ## Browser-extension / CDP
 
-For scripted inspection you can attach the Chrome extension or drive the desktop
-app over CDP (`BEVY_EDITOR_DEBUG=1` keeps the window composited so the frame
-clock doesn't suspend). The e2e harness uses exactly this — see
+For scripted inspection you can attach the Chrome extension or drive the editor
+over CDP in a headed Chrome on a hardware GPU (a background tab or headless
+Chrome stops rendering). The [`verify`](../.claude/skills/verify/SKILL.md) skill
+and `scripts/capture/capture.mjs` do exactly this — see
 [`AI-AGENT.md`](./AI-AGENT.md).

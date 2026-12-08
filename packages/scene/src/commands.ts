@@ -6,6 +6,7 @@
 // SAME typed surface works on both sides — the scene binds it to BevyApi
 // (scene/cmd.ts), the host UI binds it to the engine console (ui/cmd.ts).
 import { type Snapshot } from './state'
+import { legacySceneLogs } from './scene-logs'
 
 // Run `cmd` (no leading slash) with string args; resolve the reply string,
 // reject with the failure message.
@@ -34,7 +35,7 @@ export function makeCommands(raw: RawConsole) {
     componentSchema: (name: string): Promise<string> => raw('component_schema', [name]),
     componentDefault: (name: string): Promise<string> => raw('component_default', [name]),
     sceneStats: (): Promise<string> => raw('scene_stats'),
-    sceneLogs: (count: number): Promise<string> => raw('scene_logs', [String(count)]),
+    sceneLogs: async (count: number): Promise<string> => legacySceneLogs(await raw('scene_logs', [String(count)])),
 
     // --- mutation ---
     setComponent: (entityId: string, name: string, json: string): Promise<string> =>
@@ -70,19 +71,11 @@ export function makeCommands(raw: RawConsole) {
 
     // --- viewport ---
     highlight: (ids: string[]): Promise<string> => raw('highlight', ids),
-    // Draw collider volumes for the given layer mask (0 = off). Trigger areas,
-    // camera/avatar-modifier areas and colliders on invisible meshes have no
-    // geometry of their own, so without this they can't be seen or reasoned about.
-    debugColliders: (mask: number): Promise<string> => raw('debug_colliders', [String(mask)]),
     // hours 0-24 and clock speed (0 = stopped). The engine's day/night clock runs
     // off real time at speed 12 — a full cycle every ~2h — independent of scene
     // freeze, so an editing session drifts into night unless we pin it.
     time: (hours: number, speed: number): Promise<string> =>
-      raw('time', [String(hours), String(speed)]),
-    // console-sourced move: unlike the SDK's movePlayerTo (which the engine bounds-
-    // checks against the calling scene) this one is unrestricted.
-    movePlayerTo: (x: number, y: number, z: number): Promise<string> =>
-      raw('move_player_to', [String(x), String(y), String(z)])
+      raw('time', [String(hours), String(speed)])
   }
 }
 

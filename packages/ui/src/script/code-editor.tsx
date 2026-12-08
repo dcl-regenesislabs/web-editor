@@ -10,7 +10,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { EditorView, basicSetup } from 'codemirror'
 import { EditorState, Compartment } from '@codemirror/state'
 import { keymap, tooltips } from '@codemirror/view'
-import { indentWithTab, undo as cmUndo, redo as cmRedo } from '@codemirror/commands'
+import { indentWithTab } from '@codemirror/commands'
 import { javascript } from '@codemirror/lang-javascript'
 import { autocompletion } from '@codemirror/autocomplete'
 import { openSearchPanel } from '@codemirror/search'
@@ -41,12 +41,8 @@ export interface CodeEditorHandle {
   reviewAgainstDisk: () => Promise<boolean>
   // an AI diff is on screen awaiting accept/discard — navigation must not drop it
   isReviewing: () => boolean
-  // open CodeMirror's find panel (⌘F is claimed by the main process — see boot.ts)
+  // open CodeMirror's find panel (⌘F is offered to the Studio first — see ai-store.runStudioChord)
   openSearch: () => boolean
-  // text undo/redo when the editor has focus (⌘Z never reaches CodeMirror's own
-  // keymap — the main process claims it); false = not ours, treat as scene undo
-  textUndo: () => boolean
-  textRedo: () => boolean
 }
 
 // design-system skin for CM's popups (autocomplete, hover, diagnostics).
@@ -240,14 +236,6 @@ export const CodeEditor = forwardRef<
         if (view === null) return false
         view.focus()
         return openSearchPanel(view)
-      },
-      textUndo: () => {
-        const view = viewRef.current
-        return view !== null && view.hasFocus && cmUndo(view)
-      },
-      textRedo: () => {
-        const view = viewRef.current
-        return view !== null && view.hasFocus && cmRedo(view)
       },
       reviewAgainstDisk: async () => {
         const view = viewRef.current

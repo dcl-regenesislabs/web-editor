@@ -30,7 +30,7 @@ function composite(components: Array<[string, Record<string, unknown>]>): Prefab
 }
 
 // A single-entity prefab whose only resource is its script, the shape every
-// built-in in packages/desktop/prefabs/ has.
+// built-in in packages/kit/prefabs/ has.
 const FOLDER = 'custom/zone_authority'
 const SCRIPT_PATH = `${FOLDER}/scripts/trigger-zone-server.ts`
 

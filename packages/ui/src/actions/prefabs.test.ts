@@ -112,7 +112,6 @@ vi.mock('../prefabs/instantiate', () => ({
   })
 }))
 vi.mock('../prefabs/update', () => ({ updatePrefabCopy: async () => ({ updated: false }) }))
-vi.mock('../prefabs/sdk-gate', () => ({ blockedBySdk: async () => false }))
 vi.mock('../prefabs/storage', () => ({
   createPrefabFromSelection: async () => {
     calls.order.push('capture')
@@ -122,7 +121,6 @@ vi.mock('../prefabs/storage', () => ({
   renamePrefabFolder: async () => created.data
 }))
 vi.mock('../prefabs/library', () => ({
-  commitPrefabImport: async () => ({}),
   copyLibraryPrefabIntoProject: async () => ({}),
   deleteLibraryPrefab: async () => {},
   libraryAvailable: () => false,

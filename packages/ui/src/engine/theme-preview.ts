@@ -1,6 +1,6 @@
 import { state, setSnapshotComponents, type Snapshot } from '@scene/state'
 import { subscribe } from '@scene/reactive'
-import { createUiTheme, type UiAppearance, type UiColorToken } from '../../../desktop/runtime-modules/pure/uiTheme'
+import { createUiTheme, type UiAppearance, type UiColorToken } from '../../../kit/runtime-modules/pure/uiTheme'
 import { scriptsOn } from '../script/references'
 import { parseLayout } from '../script/parser'
 import { isRecord } from '../prefabs/format'

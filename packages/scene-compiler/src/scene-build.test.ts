@@ -55,7 +55,7 @@ it('builds an older Blank scene whose asset-packs stub predates the events entry
   ])
   for (const file of ['package.json', 'dist/index.js', 'dist/index.d.ts', 'dist/scene-entrypoint.js']) {
     const path = `vendor/asset-packs-stub/${file}`
-    files.set(path, readFileSync(new URL(`../../desktop/templates/blank/${path}`, import.meta.url)))
+    files.set(path, readFileSync(new URL(`../../kit/templates/blank/${path}`, import.meta.url)))
   }
   let release = async () => {}
   const session = new SceneBuildSession({ context: async (options) => {

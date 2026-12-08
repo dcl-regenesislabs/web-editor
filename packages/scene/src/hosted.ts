@@ -1,7 +1,8 @@
 import { type LiveSceneInfo } from './bevy-api/interface'
 
 // Hosted (bevy-web): spawned beside the host's own privileged scene, which owns the
-// session and the engine settings. Standalone (desktop): the only privileged scene.
+// session and the engine settings. Standalone: the only privileged scene, which the
+// editor no longer runs as, but the engine is asked rather than assumed.
 export function hostedAmong(live: LiveSceneInfo[]): boolean {
   return live.filter((s) => s.isSuper).length > 1
 }

@@ -64,7 +64,6 @@ const RPC_METHODS = new Set([
   'loginPrevious',
   'loginGuest',
   'liveSceneInfo',
-  // the toolbar mute drives the engine's "Master Volume" setting (engine/audio.ts)
   'setSetting'
 ])
 

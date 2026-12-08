@@ -15,7 +15,7 @@ import { locatePinnedSdk } from '../scripts/make-sdk-snapshot.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root, 'dist')
-const template = path.resolve(root, '../desktop/templates/starter')
+const template = path.resolve(root, '../kit/templates/starter')
 const sdk = locatePinnedSdk()
 
 function readTree(dir, base = dir, out = {}) {

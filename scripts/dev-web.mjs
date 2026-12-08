@@ -1,9 +1,9 @@
 // The web editor hosted in the explorer's HUD (dcl-one's rendering/bevy-explorer/source), with a
 // local project service, in one command:
 //
-//   npm run dev:web                                  # dcl-one next to this checkout
-//   npm run dev:web -- --bevy ../dcl-one --world gate.eth
-//   npm run dev:web -- --slot 1                      # a second stack beside the first: every port +100
+//   npm run dev                                      # dcl-one next to this checkout
+//   npm run dev -- --bevy ../dcl-one --world gate.eth
+//   npm run dev -- --slot 1                      # a second stack beside the first: every port +100
 //
 // It builds the editor scene's export and packages/web once, starts the project service on
 // :8787 (its data under .data/service), optionally a stand-in Worlds server on :8799 that lets
@@ -23,6 +23,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { explorerSetupProblems } from './explorer-setup.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { values } = parseArgs({
@@ -55,8 +56,10 @@ if (!fs.existsSync(path.join(reactWeb, 'package.json'))) {
   console.error(`No dcl-one checkout at ${values.bevy}; pass --bevy <dir> or set BEVY_DIR.`)
   process.exit(1)
 }
-if (!fs.existsSync(path.join(explorer, 'deploy', 'web', 'engine', 'pkg'))) {
-  console.error(`The explorer has no engine build in ${explorer}/deploy/web/engine; see docs/WEB-EDITOR.md "Develop locally".`)
+const setup = explorerSetupProblems(explorer)
+for (const warning of setup.warnings) console.warn(`⚠ ${warning}`)
+if (setup.errors.length > 0) {
+  for (const error of setup.errors) console.error(error)
   process.exit(1)
 }
 

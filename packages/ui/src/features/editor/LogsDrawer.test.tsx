@@ -13,21 +13,13 @@ vi.mock('../../engine/cmd', () => ({ cmd: { sceneLogs } }))
 
 function hostState(logs: string[]): HostState {
   return {
-    recentProjects: [],
     projects: [],
-    logs,
-    bevyWebDir: '',
-    editorSceneDir: '',
-    webPort: 8000,
-    scenePort: 8004,
-    editorScenePort: 8005,
-    favourites: []
+    logs
   }
 }
 
 function shell(logs: string[], live?: { push: (line: string) => void }): EditorShell {
   return {
-    pickProject: async () => {},
     openProject: async () => {},
     getState: async () => hostState(logs),
     onStackLog: (fn) => {

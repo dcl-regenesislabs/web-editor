@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { ACTION_ICON_DIR, actionIconFiles, missingActionIcons } from './action-icons'
 
-const ASSETS = fileURLToPath(new URL('../../../desktop/runtime-assets/action-icons/', import.meta.url))
-const MODULE = readFileSync(fileURLToPath(new URL('../../../desktop/runtime-modules/actionIcons.tsx', import.meta.url)), 'utf8')
+const ASSETS = fileURLToPath(new URL('../../../kit/runtime-assets/action-icons/', import.meta.url))
+const MODULE = readFileSync(fileURLToPath(new URL('../../../kit/runtime-modules/actionIcons.tsx', import.meta.url)), 'utf8')
 
 describe('the shipped action icons', () => {
   it('are the PNGs rendered from the sources, byte for byte', () => {

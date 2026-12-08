@@ -1,8 +1,7 @@
 // The cross-scene prefab library in the browser: the built-ins shipped next to
 // editor.js and, signed in, the wallet's own library on the project service.
-// Placing copies a library folder into the open project's custom/<slug>/, with
-// the desktop app's rules (packages/desktop/src/prefab-library.ts): one copy per
-// prefab id, `~runtime/` resolved on the way in, and an update that keeps what
+// Placing copies a library folder into the open project's custom/<slug>/: one
+// copy per prefab id, `~runtime/` resolved on the way in, and an update that keeps what
 // the creator added but drops what the last master shipped and this one does not.
 import type { PrefabCopyResult, PrefabLibraryEntry, PrefabLibraryScope } from '@dcl-editor/contract'
 import { slugify } from '@ui/prefabs/format'
@@ -99,7 +98,6 @@ function freeFolder(files: ReadonlyMap<string, Uint8Array>, base: string): strin
   return `${PROJECT_PREFAB_DIR}/${name}`
 }
 
-// The same rewrite as the desktop app's, so a copy lands byte-identical there and here.
 function resolveRuntimeAlias(bytes: Uint8Array, folder: string, rel: string): Uint8Array {
   let text: string
   try {

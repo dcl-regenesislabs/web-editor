@@ -108,9 +108,8 @@ function taggedLines(logs: string): LogLine[] {
     .map((line) => taggedLine(line))
 }
 
-// The shared copy of the scene runs in the Multiplayer Server process, which the
-// desktop shell spawns — its console goes to the build stream, not to this
-// client's. So the Game tab reads that stream too and keeps the lines the
+// The shared copy of the scene runs in the Multiplayer Server, whose console the
+// shell relays in the build stream, not in this client's. So the Game tab reads that stream too and keeps the lines the
 // runtime tagged; everything else there is build output and stays in Build.
 //
 // servers.ts relays that stream one whole line per entry, but the shell's own
