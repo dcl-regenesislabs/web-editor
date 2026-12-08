@@ -2,6 +2,7 @@ import { createLock } from './store.ts'
 import type { BlobStore, Clock, Lock } from './store.ts'
 import type { AssistantService } from './ai/types.ts'
 import type { PoolService } from './pool/pool.ts'
+import type { TunnelComponent } from './tunnel/tunnel.ts'
 import type { IConfigComponent } from '@well-known-components/interfaces'
 
 export interface Limits {
@@ -74,6 +75,7 @@ export interface Env {
   logError?: (error: unknown) => void
   assistant?: AssistantService
   pool?: PoolService
+  tunnel?: Pick<TunnelComponent, 'ticket'>
   store: BlobStore
   /** Exact origins (`https://host[:port]`) the editor may be served from. */
   allowedOrigins: readonly string[]

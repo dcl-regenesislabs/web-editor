@@ -18,7 +18,7 @@ import type {
 } from '@dcl-editor/contract'
 import { TRASH_DAYS, copySuffix, object } from '@dcl-editor/contract'
 import { contentCid } from '@dcl-editor/contract/cid'
-import { LOCK_FILE, PREVIEW_CACHE_NAME, PREVIEW_STORAGE_CACHE_NAME, assetPacksStubUpgrades, fetchVerified, lockedKey, parseLock } from '@dcl-editor/scene-compiler'
+import { LOCK_FILE, PREVIEW_CACHE_NAME, PREVIEW_STORAGE_CACHE_NAME, assetPacksStubUpgrades, fetchVerified, lockedKey, parseLock, previewEntityId } from '@dcl-editor/scene-compiler'
 import { notify } from '@scene/reactive'
 import { hostV1 } from '@ui/engine/hosted'
 import { persistReady } from '@ui/core/persist'
@@ -55,6 +55,7 @@ import { runtimeTypes, sceneTemplates, templateFiles } from './bundled'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
 import { type Preview, browserSecret, createPreviews, previewMachineId } from './preview'
 import { createPhonePreview, mobilePreviewEntry, previewEnvironment } from './phone-preview'
+import { createPhoneTunnel } from './phone-tunnel'
 import { waitForPreviewLayout } from './preview-layout'
 import { createUserPrefabs } from './user-prefabs'
 import { fileIntegrity, threeWorkerSource } from '../workers'
@@ -122,9 +123,19 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     for (const listener of logListeners) listener(line)
   }
   const phone = createPhonePreview(mobilePreviewEntry(host.pageDir, services?.services.projects ?? null, location.search), previewIdOf, async (realmId) => previewMachineId(await secret, wallet() ?? 'guest', realmId), previewEnvironment(services?.services.worldsContent ?? null))
+  const tunnel = createPhoneTunnel({
+    service: services?.services.projects ?? null,
+    entityIdOf: async (projectId) => {
+      const realmId = await previewIdOf(projectId)
+      return previewEntityId(realmId, await previewMachineId(await secret, wallet() ?? 'guest', realmId))
+    },
+    environment: previewEnvironment(services?.services.worldsContent ?? null),
+    signedFetch: (url, init) => services === null ? Promise.reject(new Error('This page has no editor service.')) : services.signedFetch(url, init)
+  })
   const emit = (event: SceneBuildEvent): void => {
     for (const listener of buildListeners) listener(event)
     if (event.type === 'bundleSaved' && current !== null) phone.built(current.id).catch((error: unknown) => console.error('[editor] mobile preview reload failed', error))
+    if (event.type === 'bundleSaved' && current !== null) tunnel.built(current.id).catch((error: unknown) => console.error('[editor] phone tunnel reload failed', error))
   }
   // where each project's npm packages stand, for as long as the page lives
   const packages = new Map<string, ProjectPackages>()
@@ -462,6 +473,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
 
   function transition(work: (mine: number) => Promise<void>): Promise<void> {
     phone.close()
+    tunnel.close()
     ready = null
     const mine = ++generation
     const stopped = assistant.reset()
@@ -608,6 +620,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     requestReady: async () => ready,
     phonePreview: async (mode) => (ready === null ? { ok: false, reason: 'no-scene' } : phone.open(ready.realm, ready.position, mode)),
     phonePreviewState: phone.state,
+    phoneLink: async () => (ready === null || current === null ? { ok: false, reason: 'no-scene' } : tunnel.open(ready.realm, ready.position, current.id)),
     onPhonePreviewState: phone.subscribe,
     closePhonePreview: phone.close,
     capturePhonePreview: phone.capture,
@@ -766,6 +779,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     ...(sharing === null ? {} : { copyShared: sharing.copyShared }),
     dispose: () => {
       phone.dispose()
+      tunnel.close()
       assistant.dispose()
       generation++
       leave()
