@@ -1,0 +1,32 @@
+{
+  "id": "469a1572-2340-4693-ac48-ba5b04a56aff",
+  "name": "Green Hills",
+  "description": "Green grassy hills with trees all around the edge of the scene, closing the horizon: farm, park, countryside, sports and adventure games. The default when no other setting fits. Place one per scene at the scene's centre (x 16, y 0, z 16 in a 2×2 scene); the middle 20 m square stays flat at height 0 for the game. For a bigger scene scale x and z to its width over 32.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "landscape",
+    "terrain",
+    "grass",
+    "meadow",
+    "countryside",
+    "park",
+    "farm",
+    "hills",
+    "trees",
+    "forest",
+    "nature",
+    "summer",
+    "surroundings"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: surroundings along the edge of a 2×2 scene, a flat 20 m middle, and a walkable collider."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

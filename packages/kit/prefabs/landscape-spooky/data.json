@@ -1,0 +1,31 @@
+{
+  "id": "b0a10a89-7867-43ea-bfb0-344941381c7f",
+  "name": "Spooky Woods",
+  "description": "Dark hills with bare, dead trees all around the edge of the scene: zombies, horror, Halloween, graveyard and night games. Place one per scene at the scene's centre (x 16, y 0, z 16 in a 2×2 scene); the middle 20 m square stays flat at height 0 for the game. For a bigger scene scale x and z to its width over 32.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "landscape",
+    "terrain",
+    "spooky",
+    "horror",
+    "halloween",
+    "zombies",
+    "dead",
+    "dark",
+    "graveyard",
+    "night",
+    "woods",
+    "surroundings"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: surroundings along the edge of a 2×2 scene, a flat 20 m middle, and a walkable collider."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

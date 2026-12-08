@@ -1,0 +1,30 @@
+{
+  "id": "f49ed1a9-8770-43e3-aa82-31619ac54a6f",
+  "name": "City Skyline",
+  "description": "City blocks with tall buildings all around the edge of the scene and a street in the middle: city, street, heist, police and urban games. Place one per scene at the scene's centre (x 16, y 0, z 16 in a 2×2 scene); the middle 20 m square stays flat at height 0 for the game. For a bigger scene scale x and z to its width over 32.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "landscape",
+    "city",
+    "urban",
+    "street",
+    "buildings",
+    "skyline",
+    "downtown",
+    "town",
+    "heist",
+    "police",
+    "surroundings"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: surroundings along the edge of a 2×2 scene, a flat 20 m middle, and a walkable collider."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}
