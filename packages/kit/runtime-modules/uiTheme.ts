@@ -44,6 +44,12 @@ export function setUiTheme(entity: Entity, accent: string, appearance: UiAppeara
   ThemeConfigComponent.createOrReplace(entity, { accent, appearance })
 }
 
+/** Whether the scene has a UI Theme placed, as opposed to sceneUiTheme's fallback palette. */
+export function hasSceneUiTheme(): boolean {
+  for (const _ of engine.getEntitiesWith(ThemeConfigComponent)) return true
+  return false
+}
+
 export function sceneUiTheme(fallbackAccent = '#FF2D55') {
   let selected: { entity: Entity; config: ThemeConfig } | undefined
   for (const [entity, config] of engine.getEntitiesWith(ThemeConfigComponent)) {

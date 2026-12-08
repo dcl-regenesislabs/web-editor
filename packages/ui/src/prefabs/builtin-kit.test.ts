@@ -240,6 +240,64 @@ describe('the pickup item and the work station', () => {
   })
 })
 
+// One message per Window, drawn client-side in the Explorer HUD's look. It must
+// not pull in the game module: that needs the Multiplayer Server SDK, and a
+// window needs no server.
+describe('the window', () => {
+  const FOLDER = 'window'
+
+  it('runs on each client with no server and no permission, beside the UI Theme', () => {
+    const value = data(FOLDER)
+    expect(value.requiresSdk).toBeUndefined()
+    expect(value.requiredPermissions ?? []).toEqual([])
+    expect(value.group).toBe('Scene UI')
+    const source = read(`${FOLDER}/scripts/${FOLDER}.ts`)
+    expect(source).toContain("from '~runtime/screenWindow'")
+    const module = read('../runtime-modules/screenWindow.tsx')
+    expect(module).not.toContain("from './game'")
+    expect(module).toContain("from './dclKit'")
+    expect(module).toContain('isPointerLocked: false')
+  })
+
+  it('is one entity with no look of its own', () => {
+    const layout = prefabLayout(composite(FOLDER))
+    expect(layout.entities.map((entity) => entity.localId)).toEqual(['0'])
+    const names = composite(FOLDER).components.map((component) => component.name)
+    expect(names).toEqual(['core-schema::Name', 'asset-packs::Script'])
+    expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/window.ts`)
+  })
+
+  it('exposes the window settings its guide is written against', () => {
+    const { params, error } = getScriptParams(read(`${FOLDER}/scripts/window.ts`))
+    expect(error).toBeUndefined()
+    expect(Object.keys(params)).toEqual([
+      'title', 'text', 'image', 'size', 'opens', 'zone', 'closeOnLeave', 'showClose', 'buttons'
+    ])
+    expect(params.size.options).toEqual(['small', 'medium', 'large'])
+    expect(params.opens.options).toEqual(['when the scene starts', 'when a player enters a zone', 'from a script'])
+    expect(params.opens.value).toBe('when the scene starts')
+    expect(params.buttons.type).toBe('array')
+    expect(params.buttons.value).toEqual([{ label: 'OK', does: 'close', window: '' }])
+  })
+
+  // A window shows one text and up to three buttons: a result is one when a script can set its text in play, a shop
+  // never is. The guide, the catalogue tags and the runtime have to agree, or the assistant follows whichever it read.
+  it('offers results with text set in play, and never a shop', () => {
+    const guide = read(`${FOLDER}/ai.md`)
+    expect(guide).toContain('setWindowText')
+    expect(guide).not.toMatch(/shop or quest offer/i)
+    expect(data(FOLDER).tags ?? []).not.toContain('shop')
+    expect(read('../runtime-modules/screenWindow.tsx')).toContain('export function setWindowText(')
+  })
+
+  // The UI Theme's guide is read for any custom UI: it must not send a dialog or a result back to a hand-built window.
+  it('is where the UI Theme guide sends messages and results', () => {
+    const theme = read('ui-theme/ai.md')
+    expect(theme).not.toMatch(/\((?:[^)]*\b(?:dialog|results)\b[^)]*)\) from `~runtime\/uiWindow`/)
+    expect(theme).toMatch(/Window prefab/)
+  })
+})
+
 // Which built-ins say how a creator drives them, and which say nothing.
 //
 // The complaint that produced the field: an Announcer offers hold seconds and
@@ -256,7 +314,7 @@ describe('the line a placed item says it is driven by', () => {
   // an empty row on every one of these cards. Furniture is the bulk of it — you
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
-    'run-progress', 'announcer', 'ui-theme', 'camera-rig', 'pickup-item', 'work-station',
+    'run-progress', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station',
     'game-flow', 'server-clock', 'leaderboard', 'spawner', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',
