@@ -193,6 +193,8 @@ components; see the [service README](../packages/service/README.md).
   warnings about stations and stand-ins wait for those models, and the files written in the turn or
   since the last clean build: a script among them that runs on no entity is a blocker, where the card only warns.
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
+  A model's `also` names the other targets that show the same file, each placed like `into`;
+  the report counts them and says why any was refused. A rebuild moves every copy of the earlier build.
   Finished reports include labelled studio previews as images, delivered through the next
   browser-tool response or a follow-up after the assistant stops. They share that response's
   image-count and payload limits; omitted previews remain named.

@@ -18,6 +18,7 @@ import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
 import { worldTransformOf } from '@scene/world-pos'
+import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS } from '@dcl-editor/contract'
 
 const { setValue, deleteValue, status } = vi.hoisted(() => {
   const status = new Map<string, string>()
@@ -76,6 +77,38 @@ async function found(query: string): Promise<string[]> {
   vi.mocked(loadModelCatalog).mockResolvedValueOnce(catalog)
   const reply = await browserSceneRequest({ type: 'findModels', query }, new AbortController().signal) as { models: { name: string }[] }
   return reply.models.map((m) => m.name)
+}
+
+// a copy of the scene the edits write into and remove from, as the editor's own snapshot does, put back when the test
+// ends; the fixtures stay as given, so a test can compare against them
+function editing(snapshot: typeof state.snapshot): void {
+  const previous = state.snapshot
+  const set = setValue.getMockImplementation()
+  const remove = deleteValue.getMockImplementation()
+  state.snapshot = structuredClone(snapshot)
+  setValue.mockImplementation(async (key: string, ...args: unknown[]) => {
+    const [id, component, json] = args
+    if (typeof id !== 'string' || typeof component !== 'string' || typeof json !== 'string') throw new Error('Invalid component write')
+    state.snapshot[id][component] = JSON.parse(json)
+    status.set(key, '✓ set')
+  })
+  deleteValue.mockImplementation((id: string, name: string) => { delete state.snapshot[id][name] })
+  onTestFinished(() => {
+    state.snapshot = previous
+    setValue.mockImplementation(set!)
+    if (remove === undefined) deleteValue.mockReset()
+    else deleteValue.mockImplementation(remove)
+    vi.mocked(dataLayerSaveFileBytes).mockClear()
+  })
+}
+
+// one build's reads: an 8-byte model with no shared materials, and the scene's budget before and after
+function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>): void {
+  vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+  vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
+  vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+    sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+  vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
 }
 
 describe('assistant scene requests', () => {
@@ -273,6 +306,83 @@ describe('assistant scene requests', () => {
     }
     expect(buildCodeModel).not.toHaveBeenCalled()
     expect(importCatalogFile).not.toHaveBeenCalled()
+  })
+
+  // the targets the recorded builds copied a built model onto by hand, as the kit places them, and one that cannot take it
+  it('places a built model on its also targets as on into, with the model\'s collisions or their own, and answers the one it refused', async () => {
+    const box = { mesh: { box: {} } }
+    const paint = { material: { pbr: { albedoColor: { r: 0.96, g: 0.55, b: 0.2, a: 1 } } } }
+    const lookRoot = { Transform: { position: { x: 3, y: 1, z: 2 }, scale: { x: 0.3, y: 0.3, z: 0.3 } }, MeshRenderer: box, Material: paint }
+    const stationTop = { Transform: { parent: 613, position: { x: 0, y: 0.45, z: 0 }, scale: { x: 1, y: 0.9, z: 0.8 } }, MeshRenderer: box, MeshCollider: box, Material: paint }
+    const attached = { Transform: { scale: { x: 2, y: 1, z: 1 } }, MeshRenderer: box }
+    const budget = await sceneBudget()
+    editing({
+      '600': { Transform: { parent: 610 } },
+      '601': { Transform: { parent: 611, position: { x: 0, y: 0.1, z: 0 } } },
+      '602': lookRoot,
+      '603': stationTop,
+      '604': attached,
+      '605': { Transform: { parent: 604 } }
+    })
+    buildOnce(budget)
+    const result = await browserSceneRequest({ type: 'buildModel', into: '600', code: 'root', collisions: 'model',
+      also: ['601', '604', { into: '602', collisions: 'none' }, '603'] }, new AbortController().signal) as { also: unknown }
+
+    const model = state.snapshot['600'].GltfContainer
+    expect(model).toEqual({ src: expect.stringMatching(/^models\/box-[0-9a-f]{8}\.glb$/), visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 })
+    expect(state.snapshot['601']).toEqual({ Transform: { parent: 611, position: { x: 0, y: 0.1, z: 0 } }, GltfContainer: model })
+    expect(state.snapshot['602']).toEqual({ Transform: { ...lookRoot.Transform, scale: { x: 1, y: 1, z: 1 } },
+      GltfContainer: { ...(model as object), visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 } })
+    expect(state.snapshot['603']).toEqual({ Transform: { ...stationTop.Transform, scale: { x: 1, y: 1, z: 1 } }, GltfContainer: model })
+    expect(state.snapshot['604']).toEqual(attached)
+    expect(result.also).toEqual([{ into: '601', id: '601' }, { into: '604', refused: expect.stringContaining(MODEL_TARGET_HAS_ATTACHMENTS) },
+      { into: '602', id: '602' }, { into: '603', id: '603' }])
+  })
+
+  it('moves the copies of a model\'s earlier build onto its rebuild, those with its collisions to its new ones, and no copies of another file', async () => {
+    const earlier = { src: 'models/box-0badc0de.glb', visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 }
+    const pine = { src: 'models/catalog/pine.glb', visibleMeshesCollisionMask: 3 }
+    const budget = await sceneBudget()
+    editing({
+      '600': { Transform: {}, GltfContainer: earlier },
+      '601': { Transform: {}, GltfContainer: { src: earlier.src } },
+      '602': { Transform: {}, GltfContainer: pine },
+      '603': { Transform: {}, GltfContainer: pine },
+      '604': { Transform: {}, GltfContainer: earlier }
+    })
+    buildOnce(budget)
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('root'))
+    const refined = await browserSceneRequest({ type: 'buildModel', into: '600', script: 'models/src/box.js', collisions: 'none' },
+      new AbortController().signal) as { also: unknown }
+    const { src } = state.snapshot['600'].GltfContainer as { src: string }
+    expect(src).not.toBe(earlier.src)
+    expect(state.snapshot['600'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    expect(state.snapshot['604'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    expect(state.snapshot['601'].GltfContainer).toEqual({ src })
+    expect(refined.also).toEqual([{ into: 'Box', id: '601' }, { into: 'Box', id: '604' }])
+
+    // an unchanged script builds the same file: a change of collisions still reaches the copies that share them
+    buildOnce(budget)
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('root'))
+    const same = await browserSceneRequest({ type: 'buildModel', into: '600', script: 'models/src/box.js', collisions: 'model' },
+      new AbortController().signal) as { also: unknown }
+    expect(same.also).toEqual([{ into: 'Box', id: '604' }])
+    expect(state.snapshot['600'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 })
+    expect(state.snapshot['604'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 })
+    expect(state.snapshot['601'].GltfContainer).toEqual({ src })
+
+    buildOnce(budget)
+    await browserSceneRequest({ type: 'buildModel', into: '602', code: 'root' }, new AbortController().signal)
+    expect(state.snapshot['602'].GltfContainer).toMatchObject({ src })
+    expect(state.snapshot['603'].GltfContainer).toEqual(pine)
+  })
+
+  it('refuses more also targets than one model takes, before building it', async () => {
+    editing({ '600': { Transform: {} } })
+    const builds = vi.mocked(buildCodeModel).mock.calls.length
+    await expect(browserSceneRequest({ type: 'buildModel', into: '600', code: 'root', also: Array.from({ length: MAX_MODEL_COPIES + 1 }, (_, i) => `Copy ${i}`) },
+      new AbortController().signal)).rejects.toThrow(`up to ${MAX_MODEL_COPIES}`)
+    expect(vi.mocked(buildCodeModel).mock.calls.length).toBe(builds)
   })
 
   it('rebuilds the saved model script without resending its code', async () => {

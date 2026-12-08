@@ -1,6 +1,6 @@
 // Runs of batch requests that need not wait on each other: placed entities created in one engine pass, and
 // requests that touch only their own files and entity.
-import { object } from '@dcl-editor/contract'
+import { modelCopies, object } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { entityName, nameKey } from '@scene/custom-components'
 import { resolveEntityRef } from './request-format'
@@ -49,11 +49,13 @@ function batchResources(item: unknown): { kind: string; keys: string[] } | null 
   if (item.type === 'addIcon' && typeof item.id === 'string') return { kind: 'icon', keys: [item.id] }
   if (item.type !== 'buildModel' || item.parent !== undefined || item.script !== undefined) return null
   const ref = item.into ?? item.name
-  if (typeof ref !== 'string') return null
+  const copies = modelCopies(item.also)
+  if (typeof ref !== 'string' || copies === null) return null
   const id = resolveEntityRef(state.snapshot, ref)
   const name = typeof item.name === 'string' && item.name.trim() !== '' ? item.name
     : (id === null ? undefined : entityName(state.snapshot, id)) ?? ref
-  return { kind: 'model', keys: [`entity:${id ?? nameKey(ref)}`, `source:${modelSlug(name)}`] }
+  const entityKey = (target: string): string => `entity:${resolveEntityRef(state.snapshot, target) ?? nameKey(target)}`
+  return { kind: 'model', keys: [entityKey(ref), `source:${modelSlug(name)}`, ...copies.map((copy) => entityKey(copy.into))] }
 }
 
 export function ownRun(items: unknown[], start: number): number {
