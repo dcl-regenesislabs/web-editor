@@ -73,6 +73,10 @@ Rules for modules in this folder:
 | `uiComponents` | themed React-ECS panels, text, buttons, progress pips and notices, and `uiSizes`: the one size set per surface (HUD or window) and platform; `.tsx` |
 | `hudKit` | the compact HUD set (timer, score, objective line, status, icon button) and `mountCompactHud`, for what stays on screen during play; `.tsx` |
 | `uiWindow` | windows for the moments the player interacts (shop, choice, dialog, results): `UiWindow`, a thumb-sized choice grid and action row, and `mountWindow` in the modal slot; `.tsx` |
+| `screenWindow` | the Window prefab's windows: title, text, image and up to three buttons, drawn as dcl-one's Modal with `dclKit`, opened on start, on entering a zone or from a script (`openWindow`, `closeWindow`, `isWindowOpen`, `onWindowButton`), every box a fixed size; client only; `.tsx` |
+| `dclKit` | dcl-one's UI components ported to React-ECS, each sizing itself from its props: `DclModal` (title, description, image, actions, close), `DclButton`, `DclCloseButton`, `DclTag`, `DclProgressBar`, `DclToast` and `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs` (pill, underline), `DclDropdown`, `DclInput`, in Decentraland's brand colors or the scene's UI Theme; client only; `.tsx` |
+| `pure/dclModalLayout` | the measurements of dcl-one's Modal for desktop and phone, and `dclModalLayout`, which sizes each part of a modal from its content |
+| `pure/dclUi` | Decentraland's design tokens (semantic colors, the palette under them, radii, spacing) generated from dcl-one `library/ui/foundations` by `scripts/sync-dcl-ui.mjs` |
 | `hudLayout` | the one screen layout every HUD shares: stacking columns clear of the phone touch controls (the right one ends above the action buttons), full-screen windows that hide them, the touch buttons the scene declares, and an elementId on every item for the mobile check; `.tsx` |
 | `actionIcons` | the action-icon set (`actionIcon(name)`, `ActionIcon`, `ActionHint`) for touch buttons and HUD hints; its PNGs live in `../runtime-assets/action-icons/` and are copied into a scene's `assets/images/action-icons/` only when a script imports this module; `.tsx` |
 | `statusHud` | a one-line themed status readout in the shared HUD layout; `.tsx` |
@@ -108,6 +112,8 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 |---|---|
 | `__dclZoneBus_v1` | `zoneBus.ts` |
 | `__dclHudLayout_v2` | `hudLayout.tsx` — the HUD items and touch-button declarations every renderer shares |
+| `__dclScreenWindows_v1` | `screenWindow.tsx` — the registered windows, which one is open and the button listeners |
+| `__dclKitToast_v1` | `dclKit.tsx` — the toast `showDclToast` shows at the top of the screen, and until when |
 | `__dclSpawner_v1` | `spawner.ts` — snapshots and live pools |
 | `__dclOutcomes_v1` | `outcomes.ts` — ledgers and the one wired rpc instance |
 | `__dclSpawnPoints_v1` | `spawnPoints.ts` — the spawn-point registry |

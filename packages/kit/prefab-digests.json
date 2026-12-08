@@ -128,12 +128,16 @@
     "digest": "ea879e29a7cb08806535872537c06e03c1d202db8288103e3fae330f84c1f404"
   },
   "ui-theme": {
-    "version": "1.2.0",
-    "digest": "04c79c8d7c8e7f695d7def4f8fd8a4142ef06a8b75b7862c2935835bf2747f32"
+    "version": "1.3.0",
+    "digest": "c86cc29a5ca1f5fbb650161174e7186fb70fb4984aad2615c17d9f61069827d1"
   },
   "video-screen": {
     "version": "1.0.0",
     "digest": "63e488eea76ad2c726e5ea94f2effb2324dcbc48972b79180177e43051548c3e"
+  },
+  "window": {
+    "version": "1.0.0",
+    "digest": "c4401bc70d7ee59e29208b9a17f9426673d15b20f347ef84c5891a9a5dfde08c"
   },
   "wooden-chair": {
     "version": "1.2.0",

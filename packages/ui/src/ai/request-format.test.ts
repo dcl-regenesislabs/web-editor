@@ -101,7 +101,7 @@ describe('parseRequests', () => {
     expect(problems).toEqual(['ignored an unreadable position for "trigger-zone"'])
   })
 
-  it('keeps a list of prefab names, and refuses a list of anything else', () => {
+  it('keeps a list of prefab names, and refuses a list of bare numbers', () => {
     const { requests, problems } = parseRequests(
       JSON.stringify({
         requests: [
@@ -110,7 +110,15 @@ describe('parseRequests', () => {
       })
     )
     expect((requests[0] as { params?: unknown }).params).toEqual({ arenas: ['Ruins', 'Rooftop'] })
-    expect(problems).toEqual(['ignored the param "counts" — a list may only hold prefab names'])
+    expect(problems).toEqual(['ignored the param "counts" — a list holds names, or rows of text, numbers and true/false'])
+  })
+
+  // A Window's buttons are a list of rows; the script's declared fields check each one where it lands.
+  it('keeps a list of rows of plain fields, as a Window\'s buttons are', () => {
+    const buttons = [{ label: 'Not yet', does: 'close', window: '' }, { label: 'Ready', does: 'close', window: '' }]
+    const { requests, problems } = parseRequests(JSON.stringify({ requests: [{ type: 'placePrefab', slug: 'window', params: { buttons } }] }))
+    expect((requests[0] as { params?: unknown }).params).toEqual({ buttons })
+    expect(problems).toEqual([])
   })
 
   it('reads a setParams request and needs both halves of it', () => {
@@ -130,10 +138,10 @@ describe('parseRequests', () => {
     ])
   })
 
-  it('rejects param values that are not scalars', () => {
+  it('rejects param values nested deeper than a row of plain fields', () => {
     const { requests, problems } = parseRequests(
       JSON.stringify({
-        requests: [{ type: 'placePrefab', slug: 'z', params: { ok: 1, bad: { x: 1 }, nan: NaN } }]
+        requests: [{ type: 'placePrefab', slug: 'z', params: { ok: 1, bad: { x: { y: 1 } }, nan: NaN } }]
       })
     )
     expect((requests[0] as { params?: unknown }).params).toEqual({ ok: 1 })
