@@ -114,7 +114,9 @@ const host = vi.hoisted(() => {
   const name = define('core-schema::Name')
   const visibility = define('core::VisibilityComponent')
   const material = define('core::Material')
-  const persistent = [identity, transform, triggerArea, textShape, name, visibility, material]
+  const gltf = define('core::GltfContainer')
+  const nodeModifiers = define('core::GltfNodeModifiers')
+  const persistent = [identity, transform, triggerArea, textShape, name, visibility, material, gltf, nodeModifiers]
 
   const storage = { world: new Map<string, unknown>(), players: new Map<string, unknown>() }
 
@@ -134,6 +136,8 @@ const host = vi.hoisted(() => {
     name,
     visibility,
     material,
+    gltf,
+    nodeModifiers,
     moved,
     storage,
     isServer: (): boolean => server,
@@ -184,7 +188,8 @@ vi.mock('@dcl/sdk/ecs', () => ({
   engine: host.engine,
   AvatarBase: { getOrNull: () => null },
   EntityState: { Removed: 2 },
-  GltfContainer: { getMutableOrNull: () => null },
+  GltfContainer: host.gltf,
+  GltfNodeModifiers: host.nodeModifiers,
   PlayerIdentityData: {
     ...host.identity,
     getOrNull: (entity: number) =>
@@ -1030,6 +1035,7 @@ describe('Leaderboard', () => {
     host.transform.create(6, { parent: 4 })
     host.textShape.create(6, { text: '' })
     host.name.create(6, { value: 'Board Title' })
+    host.gltf.create(4, { src: 'custom/leaderboard/board.glb' })
     const board = await place('points')
     board.start()
     expect(host.textShape.get(6).text).toBe('BEST TIMES')
@@ -1044,6 +1050,9 @@ describe('Leaderboard', () => {
     expect(texts).toEqual(expect.arrayContaining(['1', 'bo', '9', '2', 'ana', '3']))
     const avatars = [...host.material.values.values()].filter((m) => typeof m.texture === 'object' && m.texture !== null && 'avatar' in m.texture)
     expect(avatars.map((m) => (m.texture as { avatar: { userId: string } }).avatar.userId)).toEqual(['bo', 'ana'])
+    // the model's parts take the theme's colours by node name; the gold star is left as shipped
+    const modifiers = host.nodeModifiers.get(4).modifiers as Array<{ path: string }>
+    expect(modifiers.map((m) => m.path)).toEqual(['panel', 'frame', 'header', 'medallion', 'legs'])
   })
 })
 

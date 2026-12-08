@@ -110,7 +110,11 @@ export interface BoardColor { r: number; g: number; b: number; a: number }
 /** The colours a 3D board takes from the scene's UI Theme. */
 export interface BoardPalette {
   frame: BoardColor
+  /** The frame around the panel: the accent, lighter. */
+  trim: BoardColor
   header: BoardColor
+  /** The medallions behind the stars: the accent, darker than the header. */
+  deep: BoardColor
   card: BoardColor
   divider: BoardColor
   plainBadge: BoardColor
@@ -149,6 +153,8 @@ export function boardPalette(theme: { accent: BoardColor; panel: BoardColor; tex
   const plainBadge = mixColor(frame, WHITE, 0.15)
   return {
     frame, header, card, plainBadge,
+    trim: mixColor(frame, WHITE, 0.35),
+    deep: mixColor(frame, theme.panel, 0.6),
     divider: mixColor(card, theme.text, 0.35),
     onFrame: textOn(frame), onHeader: textOn(header), onCard: textOn(card), onPlainBadge: textOn(plainBadge)
   }

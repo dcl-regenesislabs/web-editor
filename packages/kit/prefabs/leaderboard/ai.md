@@ -23,11 +23,12 @@ flip the text children. The title is painted on the "Board Title" child on the
 header; each place is a card the script builds (rank badge, avatar, name, score),
 and "Board Text" only shows the empty line.
 
-The 3D board's colours come from the scene's UI Theme: its frame is the accent, the
-header and cards are shades of it, and the text turns dark or light to stay readable
+The 3D board is a framed panel with a gold star at each side of the title and two legs (board.glb). Its
+colours come from the scene's UI Theme: the panel is the accent, the frame a lighter
+shade, the header and cards darker ones, and the text turns dark or light to stay readable
 (gold, silver and bronze stay fixed). To match the game, place one UI Theme whose
 accentColor is the main colour of the game's own models or palette; do not recolour
-the board's shapes or texts yourself. With no UI Theme the board is violet.
+the board's model or texts yourself. With no UI Theme the board is blue.
 
 For other scoring systems choose Source "State key" and provide server-owned rows
 as below. Place one panel per board; use 2D UI when the scores belong on screen.
@@ -63,7 +64,7 @@ Params of the prefab's script — set them in the placePrefab request:
   reads the same key for its winners line — point both at one key.
 - `sort`: `'desc'` (highest wins — points) or `'asc'` (lowest wins — best times,
   which also renders the score as m:ss).
-- `rows`: how many places to list (default 8; max 25 in 3D, 10 on screen, 3 on phones, where the HUD stays compact).
+- `rows`: how many places to list (default 5; max 25 in 3D, 10 on screen, 3 on phones, where the HUD stays compact).
 
 For Run best times, Board Key and Sort are hidden: the course supplies the key,
 scores in seconds and ascending order. The shared key is `run:<courseId>:leaderboard`.

@@ -4,17 +4,17 @@
 // two independent boards in one scene, and two pointed at the same key show the
 // same thing on both walls.
 //
-// The panel is ordinary scene content: restyle or replace its shapes and keep
-// (or restyle) the text children — the script writes only their `text`, so font,
-// size and colour stay exactly as authored. A child named "Board Title" gets the
+// The board is board.glb (made by scripts/generate-leaderboard.mjs) and two text
+// children; the script writes only their `text` and colour. A child named "Board Title" gets the
 // title, the places are drawn as cards (board-cards.ts) and the other text child
 // only says the board is empty; with no such child (boards placed before 1.9.0)
 // the one text child gets the title and the places as text.
 // The text sits on the panel's -z face, where players read it (a TextShape reads
 // from -z); a replacement model must face the same way.
 // A card board takes its colours from the scene's UI Theme (accent and Dark/Light),
-// so it matches the game's HUDs; with no theme placed it is violet.
-import { Material, Name, TextShape, Transform, VisibilityComponent, engine, type Entity } from '@dcl/sdk/ecs'
+// so it matches the game's HUDs: each part of board.glb is repainted by name through
+// GltfNodeModifiers. With no theme placed it is blue, as the model ships.
+import { GltfContainer, GltfNodeModifiers, Name, TextShape, Transform, VisibilityComponent, engine, type Entity } from '@dcl/sdk/ecs'
 import { Color3, Color4 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
 import { game } from '~runtime/game'
@@ -27,11 +27,16 @@ import { sceneUiTheme } from '~runtime/uiTheme'
 
 const NAME_REFRESH_S = 1
 const TITLE_CHILD = 'Board Title'
-// the panel's own shapes, recoloured from the theme
-const FRAME_CHILD = 'Board Panel'
-const BAND_CHILDREN = ['Board Header', 'Board Footer']
-// the violet the board shows in a scene with no UI Theme
-const NO_THEME_ACCENT = '#7B3FE4'
+// board.glb's parts and the palette colour each takes; the star stays gold
+const THEMED_PARTS: Array<{ path: string; colour: (p: BoardPalette) => BoardColor; glow: number; metallic?: number }> = [
+  { path: 'panel', colour: (p) => p.frame, glow: 0.4 },
+  { path: 'frame', colour: (p) => p.trim, glow: 0.4 },
+  { path: 'header', colour: (p) => p.header, glow: 0.4 },
+  { path: 'medallion', colour: (p) => p.deep, glow: 0.4 },
+  { path: 'legs', colour: (p) => ({ r: p.header.r * 0.55, g: p.header.g * 0.55, b: p.header.b * 0.55, a: 1 }), glow: 0, metallic: 0.5 }
+]
+// the blue the board shows in a scene with no UI Theme, as board.glb ships
+const NO_THEME_ACCENT = '#2F86EB'
 
 const EMPTY_TIMES = 'No times yet — be the first!'
 const EMPTY_SCORES = 'No scores yet — be the first!'
@@ -42,8 +47,6 @@ export class Leaderboard {
   private painted = ''
   private paintedTitle = ''
   private cards: BoardCards | null = null
-  private frame: Entity | null = null
-  private bands: Entity[] = []
   private themed = ''
 
   constructor(
@@ -56,7 +59,7 @@ export class Leaderboard {
     /** For "State key": highest keeps points, lowest keeps best times. */
     public sort: 'desc' | 'asc' = 'desc',
     /** How many places the panel lists. */
-    public rows: number = 8,
+    public rows: number = 5,
     public source: 'State key' | 'Run best times' = 'State key',
     /** For "Run best times": match the Course Id on Run Progress. */
     public courseId: string = 'course',
@@ -112,11 +115,8 @@ export class Leaderboard {
   private findTexts(): void {
     for (const [entity, transform] of engine.getEntitiesWith(Transform)) {
       if (transform.parent !== this.entity) continue
-      const name = Name.getOrNull(entity)?.value ?? ''
-      if (name === FRAME_CHILD) this.frame ??= entity
-      if (BAND_CHILDREN.includes(name)) this.bands.push(entity)
       if (TextShape.getOrNull(entity) === null) continue
-      if (name === TITLE_CHILD) this.titleText ??= entity
+      if (Name.getOrNull(entity)?.value === TITLE_CHILD) this.titleText ??= entity
       else this.panel ??= entity
     }
     this.panel ??= this.entity
@@ -133,21 +133,29 @@ export class Leaderboard {
     const key = JSON.stringify(palette)
     if (key === this.themed) return
     this.themed = key
-    if (this.frame !== null) this.glow(this.frame, palette.frame, 0.35)
-    for (const band of this.bands) this.glow(band, palette.header, 0.8)
+    if (GltfContainer.getOrNull(this.entity) !== null) {
+      GltfNodeModifiers.createOrReplace(this.entity, {
+        modifiers: THEMED_PARTS.map((part) => ({ path: part.path, material: this.material(part.colour(palette), part.glow, part.metallic ?? 0) }))
+      })
+    }
     this.textColor(this.titleText, palette.onHeader)
     this.textColor(this.panel, palette.onFrame)
     this.cards?.setPalette(palette)
   }
 
-  private glow(entity: Entity, color: BoardColor, intensity: number): void {
-    Material.setPbrMaterial(entity, {
-      albedoColor: Color4.create(color.r, color.g, color.b, 1),
-      emissiveColor: Color3.create(color.r, color.g, color.b),
-      emissiveIntensity: intensity,
-      metallic: 0,
-      roughness: 0.8
-    })
+  private material(color: BoardColor, glow: number, metallic: number) {
+    return {
+      material: {
+        $case: 'pbr' as const,
+        pbr: {
+          albedoColor: Color4.create(color.r, color.g, color.b, 1),
+          emissiveColor: Color3.create(color.r, color.g, color.b),
+          emissiveIntensity: glow,
+          metallic,
+          roughness: 0.6
+        }
+      }
+    }
   }
 
   private textColor(entity: Entity | null, color: BoardColor): void {

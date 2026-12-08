@@ -332,10 +332,10 @@ describe('the announcer', () => {
 describe('the leaderboard', () => {
   const FOLDER = 'leaderboard'
 
-  // the script finds its title by this name and paints the places on the other text child
-  it('builds a panel of shapes with a title and a places text, and runs the script on the root', () => {
+  // the script finds its title by this name, and recolours board.glb's parts by node name
+  it('shows board.glb on the root with a title and a places text, and runs the script on the root', () => {
     const byName = new Map(composite(FOLDER).components.map((component) => [component.name, component.data]))
-    expect(Object.keys(byName.get('core::GltfContainer') ?? {})).toEqual([])
+    expect((byName.get('core::GltfContainer') ?? {})['512']?.json).toMatchObject({ src: '{assetPath}/board.glb' })
     expect(Object.keys(byName.get('core::TextShape') ?? {})).toEqual(['513', '514'])
     expect(Object.keys(byName.get(SCRIPT_COMPONENT) ?? {})).toEqual(['512'])
     const names = byName.get('core-schema::Name') ?? {}
@@ -346,7 +346,6 @@ describe('the leaderboard', () => {
       const child = transforms[id]?.json
       expect(isRecord(child) && child.parent, id).toBe(512)
     }
-    expect(Object.keys(byName.get('core::MeshCollider') ?? {})).toEqual(['515'])
   })
 
   // boardKey is the whole contract with the rest of the kit: Game Flow reads the
@@ -384,6 +383,9 @@ describe('the leaderboard', () => {
     const green = { r: 0.2, g: 0.8, b: 0.3, a: 1 }
     const dark = boardPalette({ accent: green, panel: darkPanel, text: white })
     expect(dark.frame).toEqual(green)
+    // the frame is a lighter shade of the accent, the medallions a darker one than the header
+    expect(dark.trim.g).toBeGreaterThan(green.g)
+    expect(dark.deep.g).toBeLessThan(dark.header.g)
     expect(dark.card.g).toBeGreaterThan(dark.card.r)
     expect(dark.card.g).toBeLessThan(green.g)
     expect(dark.onCard).toEqual(white)
