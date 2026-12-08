@@ -4,46 +4,137 @@
     {
       "name": "core-schema::Name",
       "data": {
-        "512": {
-          "json": {
-            "value": "Leaderboard"
-          }
-        },
-        "513": {
-          "json": {
-            "value": "Board Text"
-          }
-        }
+        "512": { "json": { "value": "Leaderboard" } },
+        "513": { "json": { "value": "Board Text" } },
+        "514": { "json": { "value": "Board Title" } },
+        "515": { "json": { "value": "Board Panel" } },
+        "516": { "json": { "value": "Board Header" } },
+        "517": { "json": { "value": "Board Footer" } },
+        "518": { "json": { "value": "Board Post" } },
+        "519": { "json": { "value": "Board Post" } }
       }
     },
     {
       "name": "core::Transform",
       "data": {
-        "512": {
-          "json": {
-            "position": { "x": 0, "y": 0, "z": 0 },
-            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
-            "scale": { "x": 2, "y": 2, "z": 2 }
-          }
-        },
         "513": {
           "json": {
-            "position": { "x": 0, "y": 0.45, "z": -0.02 },
+            "position": { "x": 0, "y": 3.1, "z": -0.2 },
             "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
             "scale": { "x": 1, "y": 1, "z": 1 },
+            "parent": 512
+          }
+        },
+        "514": {
+          "json": {
+            "position": { "x": 0, "y": 4.45, "z": -0.2 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 1, "y": 1, "z": 1 },
+            "parent": 512
+          }
+        },
+        "515": {
+          "json": {
+            "position": { "x": 0, "y": 3, "z": 0 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 4.2, "y": 3.4, "z": 0.15 },
+            "parent": 512
+          }
+        },
+        "516": {
+          "json": {
+            "position": { "x": 0, "y": 4.45, "z": -0.06 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 4.2, "y": 0.5, "z": 0.1 },
+            "parent": 512
+          }
+        },
+        "517": {
+          "json": {
+            "position": { "x": 0, "y": 1.33, "z": -0.06 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 4.2, "y": 0.06, "z": 0.1 },
+            "parent": 512
+          }
+        },
+        "518": {
+          "json": {
+            "position": { "x": -1.7, "y": 0.65, "z": 0.08 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 0.16, "y": 1.3, "z": 0.16 },
+            "parent": 512
+          }
+        },
+        "519": {
+          "json": {
+            "position": { "x": 1.7, "y": 0.65, "z": 0.08 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+            "scale": { "x": 0.16, "y": 1.3, "z": 0.16 },
             "parent": 512
           }
         }
       }
     },
     {
-      "name": "core::GltfContainer",
+      "name": "core::MeshRenderer",
       "data": {
-        "512": {
+        "515": { "json": { "mesh": { "$case": "box", "box": { "uvs": [] } } } },
+        "516": { "json": { "mesh": { "$case": "box", "box": { "uvs": [] } } } },
+        "517": { "json": { "mesh": { "$case": "box", "box": { "uvs": [] } } } },
+        "518": { "json": { "mesh": { "$case": "box", "box": { "uvs": [] } } } },
+        "519": { "json": { "mesh": { "$case": "box", "box": { "uvs": [] } } } }
+      }
+    },
+    {
+      "name": "core::MeshCollider",
+      "data": {
+        "515": { "json": { "mesh": { "$case": "box", "box": {} } } }
+      }
+    },
+    {
+      "name": "core::Material",
+      "data": {
+        "515": {
           "json": {
-            "src": "{assetPath}/board-panel.glb",
-            "visibleMeshesCollisionMask": 2,
-            "invisibleMeshesCollisionMask": 0
+            "material": { "$case": "pbr", "pbr": { "albedoColor": { "r": 0.95, "g": 0.93, "b": 0.88, "a": 1 }, "metallic": 0, "roughness": 1 } }
+          }
+        },
+        "516": {
+          "json": {
+            "material": {
+              "$case": "pbr",
+              "pbr": {
+                "albedoColor": { "r": 0.7, "g": 0.42, "b": 1, "a": 1 },
+                "emissiveColor": { "r": 0.7, "g": 0.42, "b": 1 },
+                "emissiveIntensity": 1.6,
+                "metallic": 0,
+                "roughness": 0.6
+              }
+            }
+          }
+        },
+        "517": {
+          "json": {
+            "material": {
+              "$case": "pbr",
+              "pbr": {
+                "albedoColor": { "r": 0.7, "g": 0.42, "b": 1, "a": 1 },
+                "emissiveColor": { "r": 0.7, "g": 0.42, "b": 1 },
+                "emissiveIntensity": 1.6,
+                "metallic": 0,
+                "roughness": 0.6
+              }
+            }
+          }
+        },
+        "518": {
+          "json": {
+            "material": { "$case": "pbr", "pbr": { "albedoColor": { "r": 0.18, "g": 0.18, "b": 0.22, "a": 1 }, "metallic": 0.6, "roughness": 0.4 } }
+          }
+        },
+        "519": {
+          "json": {
+            "material": { "$case": "pbr", "pbr": { "albedoColor": { "r": 0.18, "g": 0.18, "b": 0.22, "a": 1 }, "metallic": 0.6, "roughness": 0.4 } }
           }
         }
       }
@@ -53,12 +144,26 @@
       "data": {
         "513": {
           "json": {
-            "text": "LEADERBOARD\n\nNo scores yet — be the first!",
-            "fontSize": 0.6,
+            "text": "\n\nNo scores yet — be the first!",
+            "font": 2,
+            "fontSize": 2.1,
+            "textAlign": 4,
+            "width": 3.6,
             "textWrapping": true,
-            "width": 1.5,
-            "textColor": { "r": 0.08, "g": 0.09, "b": 0.11, "a": 1 },
-            "outlineColor": { "r": 1, "g": 1, "b": 1 },
+            "textColor": { "r": 0.02, "g": 0.02, "b": 0.03, "a": 1 },
+            "outlineColor": { "r": 0.04, "g": 0.03, "b": 0.08 },
+            "outlineWidth": 0
+          }
+        },
+        "514": {
+          "json": {
+            "text": "LEADERBOARD",
+            "font": 2,
+            "fontSize": 3,
+            "textAlign": 4,
+            "width": 4,
+            "textWrapping": false,
+            "textColor": { "r": 0.02, "g": 0.02, "b": 0.03, "a": 1 },
             "outlineWidth": 0
           }
         }

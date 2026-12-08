@@ -111,7 +111,8 @@ const host = vi.hoisted(() => {
   const transform = define('core::Transform')
   const triggerArea = define('core::TriggerArea')
   const textShape = define('core::TextShape')
-  const persistent = [identity, transform, triggerArea, textShape]
+  const name = define('core-schema::Name')
+  const persistent = [identity, transform, triggerArea, textShape, name]
 
   const storage = { world: new Map<string, unknown>(), players: new Map<string, unknown>() }
 
@@ -128,6 +129,7 @@ const host = vi.hoisted(() => {
     transform,
     triggerArea,
     textShape,
+    name,
     moved,
     storage,
     isServer: (): boolean => server,
@@ -187,6 +189,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
   Transform: host.transform,
   TriggerArea: host.triggerArea,
   TextShape: host.textShape,
+  Name: host.name,
   pointerEventsSystem: {
     onPointerDown: (spec: { entity: number }, fn: () => void) => void host.pointer.push({ entity: spec.entity, fn })
   },
@@ -1003,6 +1006,24 @@ describe('Leaderboard', () => {
 
     await arrive('leaderboard', [{ p: 'ana', score: 3 }])
     expect(String(host.textShape.get(5).text)).toContain('No scores yet — be the first!')
+  })
+
+  it('paints the title on the Board Title child and the places below it', async () => {
+    await sharedGame()
+    host.transform.create(5, { parent: 4 })
+    host.textShape.create(5, { text: '' })
+    host.transform.create(6, { parent: 4 })
+    host.textShape.create(6, { text: '' })
+    host.name.create(6, { value: 'Board Title' })
+    const board = await place('points')
+    board.start()
+    expect(host.textShape.get(6).text).toBe('BEST TIMES')
+    expect(String(host.textShape.get(5).text)).not.toContain('BEST TIMES')
+    expect(String(host.textShape.get(5).text)).toContain('No scores yet — be the first!')
+
+    await arrive('points', [{ p: 'ana', score: 3 }])
+    expect(String(host.textShape.get(5).text)).toContain('1. ana   3')
+    expect(host.textShape.get(6).text).toBe('BEST TIMES')
   })
 })
 

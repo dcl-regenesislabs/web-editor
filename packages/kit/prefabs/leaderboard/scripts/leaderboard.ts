@@ -4,12 +4,14 @@
 // two independent boards in one scene, and two pointed at the same key show the
 // same thing on both walls.
 //
-// The panel is ordinary scene content: swap board-panel.glb for your own model
-// and keep (or restyle) the text child — the script writes only its `text`, so
-// font, size and colour stay exactly as authored.
+// The panel is ordinary scene content: restyle or replace its shapes and keep
+// (or restyle) the text children — the script writes only their `text`, so font,
+// size and colour stay exactly as authored. A child named "Board Title" gets the
+// title and the other text child the rows; with no such child (boards placed
+// before 1.9.0) the one text child gets both.
 // The text sits on the panel's -z face, where players read it (a TextShape reads
 // from -z); a replacement model must face the same way.
-import { TextShape, Transform, VisibilityComponent, engine, type Entity } from '@dcl/sdk/ecs'
+import { Name, TextShape, Transform, VisibilityComponent, engine, type Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { game } from '~runtime/game'
 import { boardRows, clampRows, renderPanel } from './pure/board'
@@ -18,13 +20,16 @@ import { playerName } from '~runtime/playerPositions'
 import { mountLeaderboardHud } from './leaderboard-hud'
 
 const NAME_REFRESH_S = 1
+const TITLE_CHILD = 'Board Title'
 
 const EMPTY_TIMES = 'No times yet — be the first!'
 const EMPTY_SCORES = 'No scores yet — be the first!'
 
 export class Leaderboard {
   private panel: Entity | null = null
+  private titleText: Entity | null = null
   private painted = ''
+  private paintedTitle = ''
 
   constructor(
     public src: string,
@@ -52,7 +57,7 @@ export class Leaderboard {
       mountLeaderboardHud(this.position, () => this.content())
       return
     }
-    this.panel = this.findPanel()
+    this.findTexts()
     game.onStateChange(() => this.repaint())
     // Avatar names arrive after the rows do, and with no state change to repaint on.
     let wait = 0
@@ -67,9 +72,13 @@ export class Leaderboard {
 
   private repaint(): void {
     const content = this.content()
-    this.paint(
-      renderPanel(content.title, content.rows, content.sort, content.empty)
-    )
+    if (this.titleText === null) {
+      this.paint(renderPanel(content.title, content.rows, content.sort, content.empty))
+      return
+    }
+    this.paintTitle(content.title.trim().toUpperCase())
+    // an empty title keeps the rows where the authored text puts them, below the header
+    this.paint(renderPanel('', content.rows, content.sort, content.empty))
   }
 
   private content() {
@@ -81,12 +90,22 @@ export class Leaderboard {
       empty: sort === 'asc' ? EMPTY_TIMES : EMPTY_SCORES }
   }
 
-  // The text lives on a child so the model can be replaced without touching it.
-  private findPanel(): Entity {
+  // The text lives on children so the panel's shapes can be replaced without touching it.
+  private findTexts(): void {
     for (const [entity, transform] of engine.getEntitiesWith(Transform)) {
-      if (transform.parent === this.entity && TextShape.getOrNull(entity) !== null) return entity
+      if (transform.parent !== this.entity || TextShape.getOrNull(entity) === null) continue
+      if (Name.getOrNull(entity)?.value === TITLE_CHILD) this.titleText ??= entity
+      else this.panel ??= entity
     }
-    return this.entity
+    this.panel ??= this.entity
+  }
+
+  private paintTitle(text: string): void {
+    const title = this.titleText
+    if (title === null || text === this.paintedTitle) return
+    this.paintedTitle = text
+    const shape = TextShape.getMutableOrNull(title)
+    if (shape !== null) shape.text = text
   }
 
   private paint(text: string): void {

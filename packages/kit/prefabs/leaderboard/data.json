@@ -13,8 +13,12 @@
     "board"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "changelog": [
+    {
+      "version": "1.9.0",
+      "notes": "A new board is a light panel with a glowing header: the title sits on the header in its own text (Board Title) and the places below it, dark and centred. A board placed before this keeps its model and one text, and still works."
+    },
     {
       "version": "1.8.0",
       "notes": "The on-screen board names its title, rows and empty line, so the editor's phone check measures them."

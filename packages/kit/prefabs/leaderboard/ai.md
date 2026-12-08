@@ -19,7 +19,8 @@ custom score code is needed. One course has one top-25 board.
 
 The 3D panel is solid and reads from its -z side: at identity rotation players
 stand at -z looking toward +z. Turn the board by rotating its root; never move or
-flip the text child.
+flip the text children. The title is painted on the "Board Title" child on the
+header and the places on "Board Text"; restyle the shapes freely.
 
 For other scoring systems choose Source "State key" and provide server-owned rows
 as below. Place one panel per board; use 2D UI when the scores belong on screen.

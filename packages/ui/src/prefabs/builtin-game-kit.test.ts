@@ -332,13 +332,21 @@ describe('the announcer', () => {
 describe('the leaderboard', () => {
   const FOLDER = 'leaderboard'
 
-  it('anchors its text to the panel model and runs the script on the root', () => {
+  // the script finds its title by this name and paints the places on the other text child
+  it('builds a panel of shapes with a title and a places text, and runs the script on the root', () => {
     const byName = new Map(composite(FOLDER).components.map((component) => [component.name, component.data]))
-    expect(Object.keys(byName.get('core::GltfContainer') ?? {})).toEqual(['512'])
-    expect(Object.keys(byName.get('core::TextShape') ?? {})).toEqual(['513'])
+    expect(Object.keys(byName.get('core::GltfContainer') ?? {})).toEqual([])
+    expect(Object.keys(byName.get('core::TextShape') ?? {})).toEqual(['513', '514'])
     expect(Object.keys(byName.get(SCRIPT_COMPONENT) ?? {})).toEqual(['512'])
-    const child = (byName.get('core::Transform') ?? {})['513']?.json
-    expect(isRecord(child) && child.parent).toBe(512)
+    const names = byName.get('core-schema::Name') ?? {}
+    expect(names['513']?.json).toEqual({ value: 'Board Text' })
+    expect(names['514']?.json).toEqual({ value: 'Board Title' })
+    const transforms = byName.get('core::Transform') ?? {}
+    for (const id of Object.keys(transforms)) {
+      const child = transforms[id]?.json
+      expect(isRecord(child) && child.parent, id).toBe(512)
+    }
+    expect(Object.keys(byName.get('core::MeshCollider') ?? {})).toEqual(['515'])
   })
 
   // boardKey is the whole contract with the rest of the kit: Game Flow reads the
