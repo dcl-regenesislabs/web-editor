@@ -48,6 +48,13 @@ tag; org runs one version checked against its hash (`PINNED_EDITOR` in dcl-one's
 carrying `node packages/web/scripts/pin.mjs <version> decentraland.org`. `?baseDomain=decentraland.org`
 on the zone page points the session, and the editor's Worlds server, at org.
 
+**Redeploy the service before releasing a page that needs it.** The page and the service share the
+tool contract (`packages/contract`), and a newer page against an older service can break: since #162 the
+phone check sends no picture of a state that passed, and a service from before #162 answers that check
+with `The editor sent no picture.` A newer service takes an older page. So when a release changes
+`packages/contract`, redeploy the service ([below](#the-deployed-project-service)) first, then publish
+the release that zone and org load.
+
 ## Develop locally (no Docker)
 
 You need Node 24, pnpm, git with [git-lfs](https://git-lfs.com) (the movement scene's animations), and both repos side by side:
