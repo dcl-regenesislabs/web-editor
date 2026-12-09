@@ -229,8 +229,18 @@ Message 5 checks what a summary lost: its answer is compared with the stations, 
   noise ($6.78–8.94 off), so the saving here is not proven. What 200k buys is the long tail: recorded creator
   conversations reached 300–560k (99 nights in the forest), and every cold cache rewrite of those is paid at the
   write price.
-- **The service default is 200000.** 150k, which the replay-based analyses in `docs/transcripts/analysis-2026-11-0*`
-  recommended, is ruled out by these runs.
+- **200000 was the service default until 2026-12-08.** 150k, which the replay-based analyses in
+  `docs/transcripts/analysis-2026-11-0*` recommended, is ruled out by these runs.
+
+**The default is 400000 since 2026-12-08.** A larger game passes 200k inside its first build turn: four builds of
+the co-op-kitchen prompt with a full design added ("Mercado Rush") each summarized 678–746 s into turns of 792–964 s
+and paused 56–76 s for it, and three of them then read a runtime file they had already read. Eight builds of the
+co-op-kitchen prompt alone peaked at 162–197k, just under it. One Mercado Rush build at 400k grew to 253k with no
+summary and no failed request. Its 23 requests past 200k took 1.2 s each beyond writing, against 0.8 s below, about
+9 s in all, and wrote as fast (136 tokens/s, against 143 for the same commit at 200k). Its turn took 937 s, against
+826 s at 200k: it was 46 s slower before its conversation reached 170k, where the setting changes nothing, and
+after that its phone check found problems, so it fixed and checked again (30 requests against 19). One build does
+not measure the turn; the pause is what this removes. Long conversations still summarize, at 400k.
 
 ## Prompt-cache retention (#90), from recorded sessions
 
@@ -247,7 +257,7 @@ session actually ran under, so it shows how far the other columns can be trusted
 | 5 min + warm 30 min, every gap | $70.27 (−6%) |
 | 5 min + warm 60 min, every gap | $72.95 (−2%) |
 | pi idle warming (`ASSISTANT_CACHE_WARMING=idle`) | $70.42 (−5%) |
-| pi idle warming + compaction at 200k (the defaults) | $62.49 (−16%) |
+| pi idle warming + compaction at 200k (the defaults until 2026-12-08) | $62.49 (−16%) |
 
 - **1 h** costs 15–20% more on the usual 10–40-minute session, because every write is billed at 2× input instead
   of 1.25×. It pays off only in a long session with gaps: 99 nights goes from $23.6 to $17.7.
