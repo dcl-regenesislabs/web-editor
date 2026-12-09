@@ -111,7 +111,12 @@ const host = vi.hoisted(() => {
   const transform = define('core::Transform')
   const triggerArea = define('core::TriggerArea')
   const textShape = define('core::TextShape')
-  const persistent = [identity, transform, triggerArea, textShape]
+  const name = define('core-schema::Name')
+  const visibility = define('core::VisibilityComponent')
+  const material = define('core::Material')
+  const gltf = define('core::GltfContainer')
+  const nodeModifiers = define('core::GltfNodeModifiers')
+  const persistent = [identity, transform, triggerArea, textShape, name, visibility, material, gltf, nodeModifiers]
 
   const storage = { world: new Map<string, unknown>(), players: new Map<string, unknown>() }
 
@@ -128,6 +133,11 @@ const host = vi.hoisted(() => {
     transform,
     triggerArea,
     textShape,
+    name,
+    visibility,
+    material,
+    gltf,
+    nodeModifiers,
     moved,
     storage,
     isServer: (): boolean => server,
@@ -178,7 +188,8 @@ vi.mock('@dcl/sdk/ecs', () => ({
   engine: host.engine,
   AvatarBase: { getOrNull: () => null },
   EntityState: { Removed: 2 },
-  GltfContainer: { getMutableOrNull: () => null },
+  GltfContainer: host.gltf,
+  GltfNodeModifiers: host.nodeModifiers,
   PlayerIdentityData: {
     ...host.identity,
     getOrNull: (entity: number) =>
@@ -187,6 +198,15 @@ vi.mock('@dcl/sdk/ecs', () => ({
   Transform: host.transform,
   TriggerArea: host.triggerArea,
   TextShape: host.textShape,
+  Name: host.name,
+  VisibilityComponent: host.visibility,
+  Material: {
+    setPbrMaterial: (entity: number, value: Record<string, unknown>) => host.material.createOrReplace(entity, value),
+    Texture: { Common: (texture: unknown) => ({ common: texture }), Avatar: (avatar: unknown) => ({ avatar }) }
+  },
+  MeshRenderer: { setBox: () => {} },
+  MaterialTransparencyMode: { MTM_ALPHA_TEST: 1 },
+  TextAlignMode: { TAM_MIDDLE_LEFT: 3, TAM_MIDDLE_CENTER: 4 },
   pointerEventsSystem: {
     onPointerDown: (spec: { entity: number }, fn: () => void) => void host.pointer.push({ entity: spec.entity, fn })
   },
@@ -200,7 +220,10 @@ vi.mock('@dcl/sdk/ecs', () => ({
   }
 }))
 vi.mock('@dcl/sdk/math', () => ({
+  Color3: { create: (r = 0, g = 0, b = 0) => ({ r, g, b }) },
+  Color4: { create: (r = 0, g = 0, b = 0, a = 1) => ({ r, g, b, a }) },
   Vector3: {
+    One: () => ({ x: 1, y: 1, z: 1 }),
     create: (x = 0, y = 0, z = 0) => ({ x, y, z }),
     add: (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => ({
       x: a.x + b.x,
@@ -1003,6 +1026,33 @@ describe('Leaderboard', () => {
 
     await arrive('leaderboard', [{ p: 'ana', score: 3 }])
     expect(String(host.textShape.get(5).text)).toContain('No scores yet — be the first!')
+  })
+
+  it('paints the title on the Board Title child and the places below it', async () => {
+    await sharedGame()
+    host.transform.create(5, { parent: 4 })
+    host.textShape.create(5, { text: '' })
+    host.transform.create(6, { parent: 4 })
+    host.textShape.create(6, { text: '' })
+    host.name.create(6, { value: 'Board Title' })
+    host.gltf.create(4, { src: 'custom/leaderboard/board.glb' })
+    const board = await place('points')
+    board.start()
+    expect(host.textShape.get(6).text).toBe('BEST TIMES')
+    expect(String(host.textShape.get(5).text)).not.toContain('BEST TIMES')
+    expect(String(host.textShape.get(5).text)).toContain('No scores yet — be the first!')
+
+    await arrive('points', [{ p: 'ana', score: 3 }, { p: 'bo', score: 9 }])
+    expect(String(host.textShape.get(5).text).trim()).toBe('')
+    expect(host.textShape.get(6).text).toBe('BEST TIMES')
+    // each place is a card of its own: rank, name and score are separate texts
+    const texts = [...host.textShape.values.values()].map((shape) => String(shape.text))
+    expect(texts).toEqual(expect.arrayContaining(['1', 'bo', '9', '2', 'ana', '3']))
+    const avatars = [...host.material.values.values()].filter((m) => typeof m.texture === 'object' && m.texture !== null && 'avatar' in m.texture)
+    expect(avatars.map((m) => (m.texture as { avatar: { userId: string } }).avatar.userId)).toEqual(['bo', 'ana'])
+    // the model's parts take the theme's colours by node name; the gold star is left as shipped
+    const modifiers = host.nodeModifiers.get(4).modifiers as Array<{ path: string }>
+    expect(modifiers.map((m) => m.path)).toEqual(['panel', 'frame', 'header', 'medallion', 'legs'])
   })
 })
 

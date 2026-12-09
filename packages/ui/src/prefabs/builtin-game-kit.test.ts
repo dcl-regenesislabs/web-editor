@@ -18,7 +18,7 @@ import {
   type PrefabComposite,
   type PrefabData
 } from './format'
-import { boardRows, clampRows, renderPanel } from '../../../kit/prefabs/leaderboard/scripts/pure/board'
+import { boardPalette, boardRows, clampRows, renderPanel, rankTone, rowSlots } from '../../../kit/prefabs/leaderboard/scripts/pure/board'
 import {
   advanceFlow,
   asFlowFact,
@@ -332,13 +332,20 @@ describe('the announcer', () => {
 describe('the leaderboard', () => {
   const FOLDER = 'leaderboard'
 
-  it('anchors its text to the panel model and runs the script on the root', () => {
+  // the script finds its title by this name, and recolours board.glb's parts by node name
+  it('shows board.glb on the root with a title and a places text, and runs the script on the root', () => {
     const byName = new Map(composite(FOLDER).components.map((component) => [component.name, component.data]))
-    expect(Object.keys(byName.get('core::GltfContainer') ?? {})).toEqual(['512'])
-    expect(Object.keys(byName.get('core::TextShape') ?? {})).toEqual(['513'])
+    expect((byName.get('core::GltfContainer') ?? {})['512']?.json).toMatchObject({ src: '{assetPath}/board.glb' })
+    expect(Object.keys(byName.get('core::TextShape') ?? {})).toEqual(['513', '514'])
     expect(Object.keys(byName.get(SCRIPT_COMPONENT) ?? {})).toEqual(['512'])
-    const child = (byName.get('core::Transform') ?? {})['513']?.json
-    expect(isRecord(child) && child.parent).toBe(512)
+    const names = byName.get('core-schema::Name') ?? {}
+    expect(names['513']?.json).toEqual({ value: 'Board Text' })
+    expect(names['514']?.json).toEqual({ value: 'Board Title' })
+    const transforms = byName.get('core::Transform') ?? {}
+    for (const id of Object.keys(transforms)) {
+      const child = transforms[id]?.json
+      expect(isRecord(child) && child.parent, id).toBe(512)
+    }
   })
 
   // boardKey is the whole contract with the rest of the kit: Game Flow reads the
@@ -367,6 +374,33 @@ describe('the leaderboard', () => {
       { rank: 3, player: 'ana', score: 10 }
     ])
     expect(boardRows('not a board', 'desc', 8)).toEqual([])
+  })
+
+  // the board takes the game's colours from UI Theme, so the assistant matches it by picking one accent
+  it('colours a card board from the scene theme, with text that reads on each surface', () => {
+    const white = { r: 1, g: 1, b: 1, a: 1 }
+    const darkPanel = { r: 0.09, g: 0.09, b: 0.12, a: 1 }
+    const green = { r: 0.2, g: 0.8, b: 0.3, a: 1 }
+    const dark = boardPalette({ accent: green, panel: darkPanel, text: white })
+    expect(dark.frame).toEqual(green)
+    // the frame is a lighter shade of the accent, the medallions a darker one than the header
+    expect(dark.trim.g).toBeGreaterThan(green.g)
+    expect(dark.deep.g).toBeLessThan(dark.header.g)
+    expect(dark.card.g).toBeGreaterThan(dark.card.r)
+    expect(dark.card.g).toBeLessThan(green.g)
+    expect(dark.onCard).toEqual(white)
+    const light = boardPalette({ accent: { r: 0.95, g: 0.85, b: 0.3, a: 1 }, panel: { r: 0.97, g: 0.97, b: 0.98, a: 1 }, text: darkPanel })
+    expect(light.onCard).not.toEqual(white)
+    expect(light.onFrame).not.toEqual(white)
+  })
+
+  it('stacks the cards top to bottom inside the strip and marks the podium', () => {
+    const slots = rowSlots(4, 4, 2, 0.1)
+    expect(slots).toHaveLength(4)
+    expect(slots[0].y).toBeGreaterThan(slots[3].y)
+    expect(slots[0].y + slots[0].height / 2).toBeCloseTo(4)
+    expect(slots[3].y - slots[3].height / 2).toBeCloseTo(2)
+    expect([1, 2, 3, 4].map(rankTone)).toEqual(['gold', 'silver', 'bronze', 'plain'])
   })
 
   it('ranks lowest-first on an asc board and cuts to the visible places', () => {

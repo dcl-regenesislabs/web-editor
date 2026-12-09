@@ -76,3 +76,86 @@ export function renderPanel(title: string, rows: BoardRow[], sort: BoardSort, pl
   for (const row of rows) lines.push(`${row.rank}. ${rowLabel(row)}   ${formatScore(row.score, sort)}`)
   return lines.join('\n')
 }
+
+export interface RowSlot { y: number; height: number }
+
+/** The centre and height of each of `count` rows stacked from `top` down to `bottom`, `gap` apart. */
+export function rowSlots(count: number, top: number, bottom: number, gap: number): RowSlot[] {
+  const n = Math.max(1, Math.round(count))
+  const height = Math.max(0.01, (top - bottom - gap * (n - 1)) / n)
+  return Array.from({ length: n }, (_, i) => ({ y: top - height / 2 - i * (height + gap), height }))
+}
+
+export type RankTone = 'gold' | 'silver' | 'bronze' | 'plain'
+
+export function rankTone(rank: number): RankTone {
+  return rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : 'plain'
+}
+
+/** A name short enough for its row: longer ones end in an ellipsis. */
+export function fitName(name: string, max: number): string {
+  return name.length > max ? `${name.slice(0, Math.max(1, max - 1))}…` : name
+}
+
+/** The prefab's folder from the script's own location, so a second copy finds its own textures. */
+export function prefabBase(scriptSrc: string): string {
+  const slash = scriptSrc.lastIndexOf('/')
+  const dir = (/\.tsx?$/.test(scriptSrc) && slash > -1 ? scriptSrc.slice(0, slash) : scriptSrc).replace(/\/+$/, '')
+  if (dir === 'scripts') return ''
+  return dir.endsWith('/scripts') ? dir.slice(0, -'/scripts'.length) : dir
+}
+
+export interface BoardColor { r: number; g: number; b: number; a: number }
+
+/** The colours a 3D board takes from the scene's UI Theme. */
+export interface BoardPalette {
+  frame: BoardColor
+  /** The frame around the panel: the accent, lighter. */
+  trim: BoardColor
+  header: BoardColor
+  /** The medallions behind the stars: the accent, darker than the header. */
+  deep: BoardColor
+  card: BoardColor
+  divider: BoardColor
+  plainBadge: BoardColor
+  /** Text on each surface: white or near-black, whichever reads. */
+  onFrame: BoardColor
+  onHeader: BoardColor
+  onCard: BoardColor
+  onPlainBadge: BoardColor
+}
+
+const WHITE: BoardColor = { r: 1, g: 1, b: 1, a: 1 }
+const INK: BoardColor = { r: 0.08, g: 0.07, b: 0.12, a: 1 }
+
+function mixColor(a: BoardColor, b: BoardColor, weight: number): BoardColor {
+  return { r: a.r + (b.r - a.r) * weight, g: a.g + (b.g - a.g) * weight, b: a.b + (b.b - a.b) * weight, a: 1 }
+}
+
+function lightness(color: BoardColor): number {
+  const linear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  return linear(color.r) * 0.2126 + linear(color.g) * 0.7152 + linear(color.b) * 0.0722
+}
+
+export function textOn(surface: BoardColor): BoardColor {
+  return lightness(surface) > 0.3 ? INK : WHITE
+}
+
+/**
+ * The board in the scene's colours: the frame is the theme's accent, the header and the
+ * cards are the accent pulled toward the theme's panel (darker on Dark, lighter on Light),
+ * so a board in a jungle game is green and in a lava game red without anyone picking.
+ */
+export function boardPalette(theme: { accent: BoardColor; panel: BoardColor; text: BoardColor }): BoardPalette {
+  const frame = { ...theme.accent, a: 1 }
+  const header = mixColor(frame, theme.panel, 0.45)
+  const card = mixColor(frame, theme.panel, 0.35)
+  const plainBadge = mixColor(frame, WHITE, 0.15)
+  return {
+    frame, header, card, plainBadge,
+    trim: mixColor(frame, WHITE, 0.35),
+    deep: mixColor(frame, theme.panel, 0.6),
+    divider: mixColor(card, theme.text, 0.35),
+    onFrame: textOn(frame), onHeader: textOn(header), onCard: textOn(card), onPlainBadge: textOn(plainBadge)
+  }
+}

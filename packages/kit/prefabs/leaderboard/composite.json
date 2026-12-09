@@ -13,25 +13,10 @@
           "json": {
             "value": "Board Text"
           }
-        }
-      }
-    },
-    {
-      "name": "core::Transform",
-      "data": {
-        "512": {
-          "json": {
-            "position": { "x": 0, "y": 0, "z": 0 },
-            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
-            "scale": { "x": 2, "y": 2, "z": 2 }
-          }
         },
-        "513": {
+        "514": {
           "json": {
-            "position": { "x": 0, "y": 0.45, "z": -0.02 },
-            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
-            "scale": { "x": 1, "y": 1, "z": 1 },
-            "parent": 512
+            "value": "Board Title"
           }
         }
       }
@@ -41,9 +26,56 @@
       "data": {
         "512": {
           "json": {
-            "src": "{assetPath}/board-panel.glb",
-            "visibleMeshesCollisionMask": 2,
-            "invisibleMeshesCollisionMask": 0
+            "src": "{assetPath}/board.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        }
+      }
+    },
+    {
+      "name": "core::Transform",
+      "data": {
+        "513": {
+          "json": {
+            "position": {
+              "x": 0,
+              "y": 2.8,
+              "z": -0.2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "514": {
+          "json": {
+            "position": {
+              "x": 0,
+              "y": 4.45,
+              "z": -0.2
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
           }
         }
       }
@@ -53,12 +85,40 @@
       "data": {
         "513": {
           "json": {
-            "text": "LEADERBOARD\n\nNo scores yet — be the first!",
-            "fontSize": 0.6,
+            "text": "No scores yet — be the first!",
+            "font": 2,
+            "fontSize": 2.1,
+            "textAlign": 4,
+            "width": 3.6,
             "textWrapping": true,
-            "width": 1.5,
-            "textColor": { "r": 0.08, "g": 0.09, "b": 0.11, "a": 1 },
-            "outlineColor": { "r": 1, "g": 1, "b": 1 },
+            "textColor": {
+              "r": 1,
+              "g": 1,
+              "b": 1,
+              "a": 1
+            },
+            "outlineColor": {
+              "r": 0.04,
+              "g": 0.03,
+              "b": 0.08
+            },
+            "outlineWidth": 0
+          }
+        },
+        "514": {
+          "json": {
+            "text": "LEADERBOARD",
+            "font": 2,
+            "fontSize": 3,
+            "textAlign": 4,
+            "width": 4,
+            "textWrapping": false,
+            "textColor": {
+              "r": 1,
+              "g": 1,
+              "b": 1,
+              "a": 1
+            },
             "outlineWidth": 0
           }
         }
