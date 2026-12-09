@@ -1,0 +1,30 @@
+{
+  "id": "5e7f3a96-4a97-4c65-8c54-22f77e2128d7",
+  "name": "Rocky Canyon",
+  "description": "Terraced canyon walls and boulders all around the edge of the scene: climbing, mining, parkour and adventure games. Place one per scene at the scene's centre (x 16, y 0, z 16 in a 2×2 scene); the middle 20 m square stays flat at height 0 for the game. For a bigger scene scale x and z to its width over 32.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "landscape",
+    "terrain",
+    "canyon",
+    "rocks",
+    "cliffs",
+    "mountains",
+    "mining",
+    "climbing",
+    "parkour",
+    "adventure",
+    "surroundings"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: surroundings along the edge of a 2×2 scene, a flat 20 m middle, and a walkable collider."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

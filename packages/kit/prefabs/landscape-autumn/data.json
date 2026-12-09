@@ -1,0 +1,30 @@
+{
+  "id": "c945a997-7fed-4cde-b051-f87cccd2017e",
+  "name": "Autumn Forest",
+  "description": "Rolling hills with orange, red and yellow trees all around the edge of the scene: autumn, harvest, mystery and cosy Halloween games. Place one per scene at the scene's centre (x 16, y 0, z 16 in a 2×2 scene); the middle 20 m square stays flat at height 0 for the game. For a bigger scene scale x and z to its width over 32.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "landscape",
+    "terrain",
+    "autumn",
+    "fall",
+    "forest",
+    "trees",
+    "harvest",
+    "halloween",
+    "leaves",
+    "hills",
+    "surroundings"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: surroundings along the edge of a 2×2 scene, a flat 20 m middle, and a walkable collider."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

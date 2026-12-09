@@ -1,0 +1,31 @@
+{
+  "id": "47ba92b0-54b4-416e-b0c6-9b144e8b45d3",
+  "name": "Tropical Beach",
+  "description": "A sandy beach with palm trees and turquoise sea all around the edge of the scene: tropical, pirates, island, summer and surf games. Place one per scene at the scene's centre (x 16, y 0, z 16 in a 2×2 scene); the middle 20 m square stays flat at height 0 for the game. For a bigger scene scale x and z to its width over 32.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "landscape",
+    "terrain",
+    "beach",
+    "tropical",
+    "island",
+    "sea",
+    "ocean",
+    "palm",
+    "sand",
+    "pirates",
+    "summer",
+    "surroundings"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: surroundings along the edge of a 2×2 scene, a flat 20 m middle, and a walkable collider."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}
