@@ -315,7 +315,7 @@ describe('the line a placed item says it is driven by', () => {
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
     'run-progress', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station',
-    'game-flow', 'server-clock', 'leaderboard', 'spawner', 'admin-tools', 'video-screen',
+    'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',
     'rustic-bench', 'rustic-round-stool', 'rustic-square-stool', 'simple-chair', 'sit-spot',

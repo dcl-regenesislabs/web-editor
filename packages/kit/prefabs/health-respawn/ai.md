@@ -33,6 +33,8 @@ owns all three, and health a client can edit is health nobody can trust.
   Healing caps at maxHealth and cannot revive a dead player. kill forces health to zero.
 - `lifeOf(player)` — reads life number, death count, dead status, respawnAt and
   protectedUntil, or null before the player joins. Times use game.now().
+- Another prefab's harm (Enemies' touchDamage) reaches `damage()` through
+  `src/scripts/runtime/harm.ts`; nothing to wire.
 - `game.state.health` — the whole `{ wallet: points }` map, readable on every
   client and by late joiners. Read it to draw bars or count who is alive; never
   write it.

@@ -63,6 +63,7 @@ Rules for modules in this folder:
 | `spawnPoints` | spawn points by name: `requestSpawn('Crate Spawner')` from any script |
 | `zoneBus` | trigger-zone membership, keyed by entity Name |
 | `respawn` | per-player safe destinations and respawn requests; Health & Respawn owns health and the actual move |
+| `harm` | `harmPlayer(player, amount)` from any server code; Health & Respawn is the one receiver and owns the hit points |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |
 | `runs` | validated starts, ordered checkpoints, pickups, timed finishes and personal restarts |
 | `sceneNames` | unique entity lookup and positions composed through parent transforms |
@@ -86,6 +87,8 @@ Rules for modules in this folder:
 | `carry` | what players carry: one server-decided holder per item, right-hand display, drop/throw, stations that hold and turn items, and the script API (`heldBy`, `giveItem`, `onStation`, `setWords`…); Pickup Item and Work Station register into it |
 | `pure/carryRules` | the carry rules both sides run: pick, drop, throw, put, take, hold-to-work, timed turns, combines, used-up items coming home |
 | `pure/carryPrediction` | this player's carry actions shown before the server answers, replayed over server state and rolled back on refusal or expiry |
+| `enemies` | enemies that chase the nearest player, the same for everyone: server-decided legs in `game.state.enemies`, client copies interpolated on the shared clock, and the script API (`hitEnemy`, `onEnemyDefeated`…); the Enemies prefab registers into it |
+| `pure/chase` | where an enemy is on its leg, the next step towards a target with crowd spacing, spawn spots, and the compact wire shape |
 | `interactPrompt`, `interactHint` | one floating "[E] Verb" label over the nearest usable thing (the bare verb on phones), E/F press and hold dispatch, and the bottom-slot hint and notice; `interactHint` is `.tsx` |
 | `pure/interactPick` | nearest candidate within range, prompt text per device, and where a kind goes in a verb |
 
@@ -120,6 +123,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclProtectedSync_v1` | `protectedSync.ts` — the protected-registration ledger |
 | `__dclServerLife_v1` | `serverLife.ts` — the one heartbeat driver and its pending-participant set |
 | `__dclCarry_v1` | `carry.ts` — registered items and stations, rules, server state, client visuals and the game's words |
+| `__dclEnemies_v1` | `enemies.ts` — registered groups, server enemies and roster, client copies |
 | `__dclInteract_v1` | `interactPrompt.ts` — candidate providers, the label entity and the held button |
 | `__dclServerState_v1` | `serverState.ts` — store-key claims |
 | `__dclPlayerStoreKeys_v1` | `playerStore.ts` — store-key claims |
@@ -145,6 +149,7 @@ keys) do not touch the engine's message table but must not collide either:
 | Name | Owner |
 |---|---|
 | request `carry.act`, broadcast `carry.event`, state `game.state.carry` | `carry.ts` (claimed by the Pickup Item guide) |
+| request `enemies.hit`, broadcast `enemies.defeated`, state `game.state.enemies` | `enemies.ts` (claimed by the Enemies guide) |
 
 Synced-entity ids are hand-allocated and must not collide (admin-tools holds
 8000; the editor allocates scene entities from 8001):
