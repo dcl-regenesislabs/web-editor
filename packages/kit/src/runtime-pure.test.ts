@@ -39,6 +39,7 @@ import {
   framingDistance,
   marginFor,
   pitchFor,
+  playerInArea,
   releaseCamera,
   yawOf,
   type Box,
@@ -61,6 +62,7 @@ import {
   readCarry,
   setStationKind,
   stationActivity,
+  stationOffer,
   stationProgress,
   tickCarry,
   useHeld,
@@ -571,6 +573,28 @@ describe('_runtime camera rig framing', () => {
     releaseCamera(claims, 1)
     expect(cameraOnTop(claims)).toBeNull()
   })
+
+  it('knows a player stands in the area from the feet or the middle of the body', () => {
+    const level: Quat = { x: 0, y: 0, z: 0, w: 1 }
+    const kitchen = { position: { x: 16, y: 0, z: 16 }, rotation: level, scale: { x: 14, y: 4, z: 10 } }
+    expect(playerInArea(kitchen, false, { x: 16, y: 0, z: 13 })).toBe(true)
+    expect(playerInArea(kitchen, false, { x: 16, y: 0, z: 21.5 })).toBe(false)
+
+    const turned = { ...kitchen, rotation: { x: 0, y: Math.sin(Math.PI / 4), z: 0, w: Math.cos(Math.PI / 4) } }
+    expect(playerInArea(turned, false, { x: 16, y: 0, z: 22 })).toBe(true)
+    expect(playerInArea(turned, false, { x: 22, y: 0, z: 16 })).toBe(false)
+
+    const floor = { position: { x: 0, y: 0, z: 0 }, rotation: level, scale: { x: 4, y: 0.4, z: 4 } }
+    expect(playerInArea(floor, false, { x: 1, y: 0, z: 1 })).toBe(true)
+    const ledge = { position: { x: 0, y: 10, z: 0 }, rotation: level, scale: { x: 4, y: 1, z: 4 } }
+    expect(playerInArea(ledge, false, { x: 0, y: 9.2, z: 0 })).toBe(true)
+    expect(playerInArea(ledge, false, { x: 0, y: 7, z: 0 })).toBe(false)
+
+    const ball = { position: { x: 0, y: 0, z: 0 }, rotation: level, scale: { x: 6, y: 6, z: 6 } }
+    expect(playerInArea(ball, true, { x: 2.9, y: 0, z: 0 })).toBe(true)
+    expect(playerInArea(ball, true, { x: 2.9, y: 0, z: 2.9 })).toBe(false)
+    expect(playerInArea({ ...ball, scale: { x: 0, y: 6, z: 6 } }, true, { x: 0, y: 0, z: 0 })).toBe(false)
+  })
 })
 
 describe('_runtime carry rules', () => {
@@ -618,13 +642,25 @@ describe('_runtime carry rules', () => {
 
   it('holds one item per station, takes only what it accepts and gives it back', () => {
     const tomato = apply(freshCarry(), { type: 'pick', item: 'tomato crate' }).state
-    expect(apply(tomato, { type: 'put', station: 'stove' })).toMatchObject({ accepted: false, message: 'Tomato does not go here' })
+    expect(apply(tomato, { type: 'put', station: 'stove' })).toMatchObject({ accepted: false, message: '{item} does not go here', kind: 'Tomato' })
     const onBoard = apply(tomato, { type: 'put', station: 'board' }).state
     expect(heldItem(onBoard, 'a')).toBeNull()
     expect(onBoard.stations.board.item).toBe('tomato crate#1')
     const other = apply(onBoard, { type: 'pick', item: 'tomato crate' }, 'b').state
     expect(apply(other, { type: 'put', station: 'board' }, 'b')).toMatchObject({ accepted: false, message: 'Something is already here' })
     expect(heldItem(apply(onBoard, { type: 'take', station: 'board' }, 'b').state, 'b')?.kind).toBe('Tomato')
+  })
+
+  // Offering nothing lets E fall through to the held item's Drop.
+  it('offers a held item the reason a station refuses it, not nothing', () => {
+    const tomato = apply(freshCarry(), { type: 'pick', item: 'tomato crate' }).state
+    expect(stationOffer(tomato, rules, 'stove', 'a', 0)).toEqual({ type: 'refuse', message: '{item} does not go here', kind: 'Tomato' })
+    expect(stationOffer(tomato, rules, 'board', 'a', 0)).toEqual({ type: 'put' })
+    const onBoard = apply(tomato, { type: 'put', station: 'board' }).state
+    expect(stationOffer(onBoard, rules, 'board', 'a', 0)).toEqual({ type: 'take', kind: 'Tomato' })
+    expect(stationOffer(onBoard, rules, 'stove', 'a', 0)).toBeNull()
+    const both = apply(onBoard, { type: 'pick', item: 'tomato crate' }).state
+    expect(stationOffer(both, rules, 'board', 'a', 0)).toEqual({ type: 'refuse', message: 'Something is already here' })
   })
 
   it('turns an item only while someone holds work, and keeps the progress when they stop', () => {
@@ -759,6 +795,9 @@ describe('_runtime interact prompt', () => {
     const verbs = [{ verb: 'Take Tomato', button: 'primary' as const }, { verb: 'Chop Tomato', button: 'secondary' as const }]
     expect(promptText(verbs, false)).toBe('[E] Take Tomato   [F] Chop Tomato')
     expect(promptText(verbs, true)).toBe('Take Tomato · Chop Tomato')
+    const refused = [{ verb: 'Tomato does not go here', button: 'primary' as const, note: true }, { verb: 'Throw Tomato', button: 'secondary' as const }]
+    expect(promptText(refused, false)).toBe('Tomato does not go here   [F] Throw Tomato')
+    expect(promptText(refused, true)).toBe('Tomato does not go here · Throw Tomato')
   })
 
   it('puts the kind where the language wants it', () => {

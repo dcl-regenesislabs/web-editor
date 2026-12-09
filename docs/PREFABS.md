@@ -175,14 +175,19 @@ deliberately no "when the game starts" trigger: that job is the folder's.
 ### Scene checks
 
 `features/editor/scene-checks.ts` is a registry of pure lints over the project
-(prefab folders, script texts, the scene snapshot, the Game Config). Seventeen ship
-today: `config-shadowing`, `server-pool-multi-entity`,
+(prefab folders, script texts, the scene snapshot, the Game Config, scene.json).
+`BUILTIN_SCENE_CHECKS` in `scene-check-rules.ts` registers thirty:
+`outside-scene-bounds`, `config-shadowing`, `server-pool-multi-entity`,
 `bespoke-script-on-kit-instance`, `empty-prefab-ref`, `unspawnable-prefab-ref`,
-`spawned-only-server-half`, `spawnable-trigger-area`, `round-never-ends`,
-`mixed-pool-authority`, `spawner-nested-spawn`, `spawner-click-no-collider`,
-`spawner-nothing-picked`, `spawner-pool-overrun`, `zone-name-unmatched`,
-`message-unanswered`, `server-read-at-module-scope`,
-`client-only-call-on-server`. The last two are
+`spawnable-trigger-area`, `prefab-runtime-import`, `mixed-pool-authority`,
+`spawner-nested-spawn`, `spawner-click-no-collider`, `spawner-nothing-picked`,
+`spawner-pool-overrun`, `zone-name-unmatched`, `message-unanswered`,
+`round-never-ends`, `broadcast-unsent`, `server-read-at-module-scope`,
+`client-only-call-on-server`, `scene-over-budget`, `swallowed-request-error`,
+`script-runs-nowhere`, `carry-draws-nothing`, `carry-still-a-box`,
+`look-children-on-phones`, `pick-sources-too-close`, `raised-edge-open`,
+`hazard-reaches-target`, `no-thumbnail` and `scene-title-unset`.
+`server-read-at-module-scope` and `client-only-call-on-server` are
 the sides rules (`features/editor/scene-check-sides.ts`): `isServer()` read at
 the top of a file, where it is false on both sides, and a client-only call left
 inside an `if (isServer())` branch, where it resolves and does nothing.
@@ -227,6 +232,54 @@ from its capture (`drift.ts` `withoutNestedInstances`, entities carrying
 placed instance was never drift of that instance.
 This is deliberately NOT `scene-health.ts`, which parses the dev
 server's log stream — different question, different source.
+
+Eight rules come from the recorded generated games, each measured on their
+final scenes before it shipped. `script-runs-nowhere`
+(`scene-check-script-use.ts`) names a script under `src/scripts/` that exports
+`start()` or a class built with `(src, entity)`, is attached to no entity, and
+whose entry no other script reaches (by building or extending a class it
+exports, under any name, importing its `start()` or a function that builds
+one, or calling one through a namespace import), so the game it holds never
+runs; a script another hands on where the check cannot follow
+(`attach(Hud, entity)`) gets a warning that it may run on no entity. It is a
+`blocker` only in a build, for a script the assistant wrote in the same turn or
+since its last clean build; on the card it is a warning and never holds Play,
+since a script the creator removed from its entity in the inspector keeps its
+file. The rest are warnings. `carry-draws-nothing`, `carry-still-a-box` and
+`look-children-on-phones` (`scene-check-carry.ts`) read Work Stations and Pickup
+Items: one that draws nothing itself or through a child (a station may instead
+have a model on its spot, within 0.6 m across and 1.5 m up or down), one still
+only a box once the assistant ordered models, and a look whose drawn children
+phones leave on view. `pick-sources-too-close` (`scene-check-picks.ts`) names two
+pick-up sources of different kinds less than 1.6 m apart on one floor, with one
+spot in reach of both.
+`raised-edge-open` and `hazard-reaches-target` (`scene-check-falls.ts`) read box
+colliders and trigger areas. The first warns of a floor 2 m or more up, level to
+within 5°, with an open edge (no wall, rail or floor just beyond it that stays
+put or moves with it; a tipped box is floor where a player can stand on it and
+the floor goes on 1 m, over it or the next box) that a shove can throw a player
+over (1.85 m at knockback 6, 7.3 m at 14), or that a player jogging straight off
+it (8 m/s) comes down beyond the scene's edge (11.3 m out from 10 m up), unless
+a square box that stays put stops them on the way: one rising 0.8 m past their
+feet, or a floor the check measures itself. Sprints, jumps and runs off a corner
+go further. The second warns of a hurting or shoving area whose reach, swept by
+a spinning or sliding parent, covers a collectible, the finish, a spawn or the
+way to the next floor.
+`scene-title-unset` warns on the card while scene.json still says "My Scene";
+the assistant may not change the title, so a build's answer leaves it out. Positions
+go through every parent's rotation and scale (`scene-check-space.ts`), as
+`areaVolume` does at run time.
+
+The assistant's `build` runs the same registry on what it built
+(`actions/verify-build.ts`) and answers it as `run.check`, without touching the
+card. The service adds which model builds are still in flight, so
+`carry-draws-nothing` and `carry-still-a-box` wait for a model still being built,
+and `carry-still-a-box` stays quiet until the first `build_models` (on the card it
+never fires). It also adds the files written in the turn or since the last clean
+build, which `script-runs-nowhere` blocks on; the desktop's Claude CLI sends
+neither, so its builds get that rule as a warning. A blocker leaves the build unclean for the
+turn's tracker; warnings never do, and a check that cannot run says why and
+blocks nothing.
 
 Findings gate **Play**, not Deploy. `playBlockingFindings()` has exactly one
 caller (`actions/playback.ts`), and `startPublish` does not consult it, so a
@@ -905,10 +958,15 @@ project copy filed to the library cannot vanish with it.
   upper-body masks; a pose needs both reaching the SDK plus a clip).
   The prompt is `runtime/interactPrompt.ts`: one billboard `TextShape` over the
   nearest candidate any script offers, "[E] Verb" on desktop and the bare verb
-  on phones, with what a held item can do in the bottom HUD slot. Both prefabs
-  declare E as the phone's main button (plus F where used, and jump, which
-  declaring would otherwise hide). Spawner copies cannot be pickups: they are
-  client-local and nameless.
+  on phones, with what a held item can do in the bottom HUD slot. Carry builds
+  every verb and notice through the lookup a game gives `setWords` (the text as
+  given by default, and when the lookup throws), with the verb or line and the
+  kind looked up apart (a line whose words leave out "{item}" names no kind), so
+  a language button switches them on the next frame. A refusal that names a kind
+  travels as its "{item}" line plus the kind; ids, recipes, events, requests and
+  synced state keep the given words. Both prefabs declare E as the phone's main
+  button (plus F where used, and jump, which declaring would otherwise hide).
+  Spawner copies cannot be pickups: they are client-local and nameless.
 
 **Right-click → Add a spawner.** The one gesture that configures a prefab for
 you (`actions/prefabs.ts` `uiAddSpawnerFor`, the menu item directly under

@@ -57,7 +57,7 @@ export interface SceneBuildDiagnostic {
 export type SceneBuildEvent =
   // a project is being opened or was closed: what came before is another project's
   | { type: 'sessionStarted' }
-  // `changed`: the project files written since the previous build started
+  // `changed`: the project files written since the previous build started, and those of builds that failed since one worked
   | { type: 'buildStarted'; changed: string[] }
   | { type: 'diagnostics'; diagnostics: SceneBuildDiagnostic[] }
   // the scene the engine loads on its next reload is this build

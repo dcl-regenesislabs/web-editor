@@ -14,8 +14,12 @@
     "restart"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "changelog": [
+    {
+      "version": "1.4.2",
+      "notes": "The assistant's guide no longer asks for the game to be played in the turn that builds it."
+    },
     {
       "version": "1.4.1",
       "notes": "The assistant's guide sets up a moving platform the way the assistant can attach it: a script of its own that extends the bundled one."

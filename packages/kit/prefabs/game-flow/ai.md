@@ -64,7 +64,9 @@ Params of the prefab's script — set them in the placePrefab request:
   (`{present}/{needed}`, after the waiting label), `startingLabel` (`Starting`),
   `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`),
   `winnersLabel` (`Round over — {winners}`), `noWinnersLabel`. Keep the
-  `{…}` placeholders; an empty label falls back to English.
+  `{…}` placeholders; an empty label falls back to English. These words stay
+  as set while the game runs, so a game that switches language keeps them in
+  its first language or draws its own round lines from `game.state.flow`.
 
 For an individual obstacle-course timer use Run Progress. Game Flow owns shared
 rounds and restarts everyone on a new round; do not add it merely to show a stopwatch.

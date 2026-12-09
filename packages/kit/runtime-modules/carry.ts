@@ -24,6 +24,17 @@
 //   setRecipe(station, input, output, seconds) — work turns `input` into `output` there. Call it on BOTH sides (in
 //                               start(), outside the isServer() branch): the server decides, the client shows the prompt.
 //   setCombine(station, a, b, output) — putting `b` on a station holding `a` (or the reverse) makes `output`. Both sides.
+//   setWords(fn)              — every verb, kind and kit line a player reads goes through fn(text) as its prompt or
+//                               notice is built (an answer that is not a string, or a lookup that throws, shows the
+//                               text as given), so a game that looks up its current language there switches them all at
+//                               once. Call it on the client (in start(), outside the isServer() branch). A verb or line
+//                               keeps its "{item}" and the kind is looked up alone: a verb without one is followed by
+//                               the kind, a line without one says no kind. Ids, recipes, events and synced state keep
+//                               the given words. Kit words: "Pick up" and "Drop" (a kind no Pickup Item has), "Your
+//                               hands are full", "That is gone", "Someone else has it", "Something is already here",
+//                               "{item} does not go here", "Nothing to take", "Put something here first", "Nothing to
+//                               do with {item} here", "Someone is already working here", "Move closer", "No answer from
+//                               the server. Try again."
 // Server only (inside if (isServer()); each returns false/null when it cannot):
 //   giveItem(player, kind)    → boolean — a new item in an empty hand
 //   takeItem(player)          → kind | null — removes what the player holds (a delivery, a key used on a door)
@@ -79,6 +90,7 @@ import {
   recipeFor,
   setStationKind,
   stationActivity as activityOf,
+  stationOffer,
   stationProgress as progressOf,
   tickCarry,
   useHeld,
@@ -92,9 +104,10 @@ import {
   type Recipe,
   type StationMode,
   type StationActivity,
+  type StationOffer,
   type Vec3
 } from './pure/carryRules'
-import { verbWith } from './pure/interactPick'
+import { inReach, verbWith } from './pure/interactPick'
 
 export type { CarryEvent, CarryEventType, StationMode, StationActivity }
 
@@ -155,6 +168,8 @@ interface CarryHub {
   holdUntil: number
   // the player's InputModifier from before a pick's hold, put back when it ends
   heldInput: PBInputModifier | null
+  words?: (text: string) => string
+  wordsFailed?: boolean
 }
 
 const KEY = '__dclCarry_v1'
@@ -274,6 +289,10 @@ export function setCombine(station: string, a: string, b: string, output: string
   h.extras.set(id, extras)
   const rule = h.rules.stations[id]
   if (rule !== undefined) rule.combines[comboKey(a, b)] = output.trim()
+}
+
+export function setWords(words: (text: string) => string): void {
+  hub().words = words
 }
 
 function start(h: CarryHub): void {
@@ -435,7 +454,7 @@ function target(h: CarryHub, action: CarryAction): { at: Vec3; range: number } |
   return null
 }
 
-function serverAct(h: CarryHub, data: unknown, player: Player): { ok: boolean; message?: string } {
+function serverAct(h: CarryHub, data: unknown, player: Player): { ok: boolean; message?: string; kind?: string } {
   let action = readAction(data)
   if (action === null) return { ok: false }
   const goal = target(h, action)
@@ -446,7 +465,7 @@ function serverAct(h: CarryHub, data: unknown, player: Player): { ok: boolean; m
   }
   if (action.type === 'throw') action = { type: 'throw', from: action.from, to: clampThrow(action.from, action.to) }
   const result = applyCarry(h.state, action, player, h.rules, game.now())
-  return commit(h, result) ? { ok: true } : { ok: false, message: result.message }
+  return commit(h, result) ? { ok: true } : { ok: false, message: result.message, kind: result.kind }
 }
 
 function serverTick(h: CarryHub): void {
@@ -490,10 +509,42 @@ function readEvent(data: unknown): CarryEvent | null {
   return event
 }
 
-function replyOk(reply: unknown): { ok: boolean; message: string } {
-  if (typeof reply !== 'object' || reply === null) return { ok: false, message: '' }
+function replyOk(reply: unknown): { ok: boolean; message: string; kind: string } {
+  if (typeof reply !== 'object' || reply === null) return { ok: false, message: '', kind: '' }
   const raw = reply as Record<string, unknown>
-  return { ok: raw.ok === true, message: typeof raw.message === 'string' ? raw.message : '' }
+  return {
+    ok: raw.ok === true,
+    message: typeof raw.message === 'string' ? raw.message : '',
+    kind: typeof raw.kind === 'string' ? raw.kind : ''
+  }
+}
+
+// a lookup that misses or throws shows the text as given rather than lose every prompt; prompts are built every frame
+function word(h: CarryHub, text: string): string {
+  if (h.words === undefined) return text
+  try {
+    const shown = h.words(text)
+    return typeof shown === 'string' ? shown : text
+  } catch (e) {
+    if (h.wordsFailed !== true) console.error(`[carry] the setWords lookup failed on "${text}":`, e)
+    h.wordsFailed = true
+    return text
+  }
+}
+
+// looked up apart, so the verb or line keeps its "{item}" and each language places the kind
+function worded(h: CarryHub, text: string, kind = ''): string {
+  return verbWith(word(h, text), kind === '' ? '' : word(h, kind))
+}
+
+function noticeText(h: CarryHub, message: string, kind = ''): string {
+  const line = word(h, message)
+  return line.includes('{item}') ? verbWith(line, kind === '' ? '' : word(h, kind)) : line
+}
+
+function notice(h: CarryHub, message: string, kind = ''): void {
+  if (message === '') return
+  sayNotice(noticeText(h, message, kind))
 }
 
 function act(h: CarryHub, action: CarryAction): void {
@@ -501,7 +552,7 @@ function act(h: CarryHub, action: CarryAction): void {
   if (prediction === null) return
   const predicted = prediction.predict(action, game.now())
   if (predicted.id === null) {
-    if (predicted.message !== '') sayNotice(predicted.message)
+    notice(h, predicted.message, predicted.kind)
     return
   }
   const id = predicted.id
@@ -510,10 +561,10 @@ function act(h: CarryHub, action: CarryAction): void {
     const answer = replyOk(reply)
     if (answer.ok) return
     prediction.reject(id)
-    if (answer.message !== '') sayNotice(answer.message)
+    notice(h, answer.message, answer.kind)
   }, (error: unknown) => {
     prediction.reject(id)
-    sayNotice('No answer from the server. Try again.')
+    notice(h, 'No answer from the server. Try again.')
     console.log(`[carry] ${action.type} failed: ${String(error)}`)
   })
 }
@@ -567,7 +618,7 @@ function facing() {
 function heldActions(h: CarryHub, kind: string): PromptAction[] {
   const spec = kindSpec(h, kind)
   const actions: PromptAction[] = [{
-    verb: verbWith(spec?.dropVerb ?? 'Drop', ''), button: 'primary', run: (pressed) => {
+    verb: worded(h, spec?.dropVerb ?? 'Drop'), button: 'primary', run: (pressed) => {
       const feet = localPlayerPosition()
       if (!pressed || feet === null) return
       const ahead = Vector3.add(feet, Vector3.scale(facing(), DROP_AHEAD_M))
@@ -576,7 +627,7 @@ function heldActions(h: CarryHub, kind: string): PromptAction[] {
   }]
   if (spec?.throwable === true) {
     actions.push({
-      verb: verbWith(spec.throwVerb, ''), button: 'secondary', run: (pressed) => {
+      verb: worded(h, spec.throwVerb), button: 'secondary', run: (pressed) => {
         const feet = localPlayerPosition()
         if (!pressed || feet === null) return
         const to = Vector3.add(feet, Vector3.scale(facing(), THROW_M))
@@ -600,7 +651,7 @@ function candidates(h: CarryHub): PromptCandidate[] {
       const at = worldPosition(pickup.entity)
       if (at === null) continue
       out.push({ key: `source:${pickup.id}`, position: at, range: pickup.range, actions: [{
-        verb: verbWith(pickup.pickVerb, pickup.kind), button: 'primary',
+        verb: worded(h, pickup.pickVerb, pickup.kind), button: 'primary',
         run: (pressed) => { if (pressed) act(h, { type: 'pick', item: pickup.id }) }
       }] })
     }
@@ -609,30 +660,45 @@ function candidates(h: CarryHub): PromptCandidate[] {
       const at = flightPosition(row, now)
       const spec = kindSpec(h, row.kind)
       out.push({ key: `item:${item}`, position: at, range: spec?.range ?? 2, actions: [{
-        verb: verbWith(spec?.pickVerb ?? 'Pick up', row.kind), button: 'primary',
+        verb: worded(h, spec?.pickVerb ?? 'Pick up', row.kind), button: 'primary',
         run: (pressed) => { if (pressed) act(h, { type: 'pick', item }) }
       }] })
     }
   }
+  const feet = localPlayerPosition()
+  const reached: Array<{ station: Station; position: Vec3 | null; offer: StationOffer }> = []
   for (const station of h.stations.values()) {
+    const position = worldPosition(station.entity)
+    // only a station in reach can take the prompt, so only those run the put rule
+    if (!inReach({ position, range: station.range }, feet)) continue
+    reached.push({ station, position, offer: stationOffer(view, h.rules, station.id, me, now) })
+  }
+  const putInReach = reached.some(({ offer }) => offer?.type === 'put')
+  for (const { station, position, offer } of reached) {
     const rule = h.rules.stations[station.id]
     const row = view.stations[station.id]
     const onIt = row?.item === undefined ? undefined : view.items[row.item]
     const actions: PromptAction[] = []
-    if (mine !== null) {
-      const fits = onIt === undefined
-        ? rule.accepts.length === 0 || rule.accepts.includes(key(mine.kind))
-        : rule.combines[comboKey(onIt.kind, mine.kind)] !== undefined
-      if (fits) actions.push({ verb: verbWith(station.putVerb, mine.kind), button: 'primary', run: (pressed) => { if (pressed) act(h, { type: 'put', station: station.id }) } })
-    } else if (onIt !== undefined) {
-      actions.push({ verb: verbWith(station.takeVerb, onIt.kind), button: 'primary', run: (pressed) => { if (pressed) act(h, { type: 'take', station: station.id }) } })
+    if (offer?.type === 'put' && mine !== null) {
+      actions.push({ verb: worded(h, station.putVerb, mine.kind), button: 'primary', run: (pressed) => { if (pressed) act(h, { type: 'put', station: station.id }) } })
+    } else if (offer?.type === 'take') {
+      actions.push({ verb: worded(h, station.takeVerb, offer.kind), button: 'primary', run: (pressed) => { if (pressed) act(h, { type: 'take', station: station.id }) } })
     }
     if (rule.mode === 'hold' && onIt !== undefined && recipeFor(rule, onIt.kind) !== null && (row?.by === undefined || row.by === me)) {
-      actions.push({ verb: verbWith(station.workVerb, onIt.kind), button: 'secondary', hold: true,
+      actions.push({ verb: worded(h, station.workVerb, onIt.kind), button: 'secondary', hold: true,
         run: (pressed) => act(h, { type: 'work', station: station.id, on: pressed }) })
     }
-    out.push({ key: `station:${station.id}`, position: worldPosition(station.entity), range: station.range,
-      height: station.itemHeight + 0.7, actions })
+    // A refusal claims E so the held item's Drop does not answer it and drop the item without a word, and says why
+    // on the prompt, which E then repeats. A station with nothing else to offer yields while one in reach takes the
+    // item, since claiming E would hide that put.
+    if (offer?.type === 'refuse' && mine !== null && (!putInReach || actions.length > 0)) {
+      const { message, kind } = offer
+      actions.push({ verb: noticeText(h, message, kind), note: true, button: 'primary', run: (pressed) => { if (pressed) notice(h, message, kind) } })
+      if (!actions.some((action) => action.button === 'secondary')) {
+        actions.push(...heldActions(h, mine.kind).filter((action) => action.button === 'secondary'))
+      }
+    }
+    out.push({ key: `station:${station.id}`, position, range: station.range, height: station.itemHeight + 0.7, actions })
   }
   if (mine !== null) out.push({ key: 'held', position: null, actions: heldActions(h, mine.kind) })
   return out

@@ -103,7 +103,7 @@ export interface Unmeasurable {
   instead: string
 }
 
-const BY_HAND = 'Check the layout rules by hand instead: the sizes and positions in the UI code against the scene-ui rules, and the picture (playtest with platform mobile for the phone). Say which rules you checked only that way.'
+const BY_HAND = 'Check the layout rules by hand instead: the sizes and positions in the UI code against the scene-ui rules, and the turn\'s phone picture. Say which rules you checked only that way.'
 
 /**
  * Why nothing on screen can be measured, or null when the engine measured at least one node:

@@ -26,33 +26,33 @@ a photorealistic scan, or a uniform polygon allocation onto every game.
 For parallel `build_models`, include the closest viewing distance, real dimensions,
 visible joints and openings, and the exact material palette in each brief. Workers
 receive the helper API but cannot read this guide or see the surrounding game.
-The coordinator must review the assembled scene and correct mismatched pieces.
-Inspect the gameplay camera with its HUD before expanding the scene: can the player identify the next
-target, held item and active motion? Correct framing, object size, distracting surface repetition or
-excess empty space at their cause, then compare the same view. Extra detail in a studio render does not
+The coordinator corrects mismatched pieces from the previews the builds return and, for a game, from the
+turn's two pictures: can the player identify the next target and the held item from the gameplay camera
+with its HUD? Correct framing, object size, distracting surface repetition or excess empty space at their
+cause, in the turn's one batch of fixes. Extra detail in a studio render does not
 resolve a prop that is unreadable in play. Use art-direction.md for close-up and material review.
-Choose and verify the scene lighting before changing a model's colors to compensate for it.
+Choose the scene lighting before changing a model's colors to compensate for it.
 Read lighting-environment/SKILL.md when setting the atmosphere. For a fixed time on mobile,
 also set `SkyboxTime` on `engine.RootEntity`; scene metadata alone did not apply it in the tested runtime.
 
 For a functional prop, include its action contract in the model brief: moving parts,
 pivot locations, resting pose, required clips and the states that start and stop them.
 State the local front direction and rotation axis explicitly for clues, dials and doors, including which
-symbol or face is visible at the resting angle. Verify that mapping at the gameplay camera before reusing
+symbol or face is visible at the resting angle. Read that mapping in the build's preview before reusing
 the model. A valid export with backwards clues is still an unusable puzzle component.
 When using build_models, include requiredClips with those exact names so a static
 export triggers a repair instead of being accepted as the animated asset.
 A chopping station needs a working knife, not only a knife-shaped decoration. Keep
 food/state variants consistent in scale and origin so a change reads as one object.
 The worker creates the asset; the coordinator connects it to the game's existing
-state and verifies it in use. A successful GLB export does not complete that wiring.
+state. A successful GLB export does not complete that wiring.
 
 Use named pivot groups and `THREE.AnimationClip` entries in `clips` for baked prop
 motion; `addons.swing`, `addons.bob` and `addons.spin` provide looping tracks. The
 first clip autoplays without an Animator override, so explicitly establish the
 resting state for action-driven props. Start, interrupt and stop work from the
-station state, including reset and loss of the worker. Inspect returned clip names
-and the motion in the gameplay view. Read animations-tweens for scene-side control;
+station state, including reset and loss of the worker. Wire the clip names the build
+returned, not the ones the brief asked for. Read animations-tweens for scene-side control;
 an avatar pose needs the avatar-animation API and compatible rig, not a prop clip.
 
 ## Keep gameplay stable while changing art
@@ -66,14 +66,15 @@ scaled, the visual child's compensating scale is authored data and must remain i
 Set `collisions:"none"` in buildModel/placeModel or each build_models entry when the existing gameplay
 colliders already own contact. This disables both visible and invisible model meshes as colliders.
 `collisions:"model"` deliberately uses the model's meshes. Omitting it preserves an existing GLB's masks;
-a new model collides by default. Decorative details must not introduce new obstacles into a tested route.
+a new model collides by default. Decorative details must not introduce new obstacles into the player's route.
 Remove only the temporary visual after the model is placed; retain the proxy collider and gameplay root.
 Animate a dedicated visual group for recoil or feedback, rather than scaling every child including hitboxes.
 
 An empty target or placed GLB keeps its Transform. Replacing a primitive leaf still removes its renderer,
-material and collider and normalizes its scale; use that shortcut for isolated decoration, not a tested
-interactive object. Implicitly rescaling a primitive with children is refused. After an art swap, verify
-contact, attachment positions, moving parts and the same gameplay route again.
+material and collider and normalizes its scale; use that shortcut for isolated decoration, not an
+interactive object. Implicitly rescaling a primitive with children is refused. An art swap keeps the
+contact, the attachment positions and the moving parts its gameplay root owns: compare the new model's
+returned bounds with the stand-in's.
 
 ## Build with reusable geometry
 
@@ -136,8 +137,8 @@ root.add(new THREE.Mesh(addons.lathe(profile), clay));
 Use `addons.material(name)` for the shared scanned surfaces. Read [materials.md](materials.md)
 when choosing or changing a finish: it lists the surfaces, map channels, color spaces,
 directional mapping, tile scale, texture limits and material reuse rules. Material names
-are library data, not separate skills. Inspect the result under the game's light before
-compensating with tint or extra geometry.
+are library data, not separate skills. Judge the result under the game's light, not the
+studio's, before compensating with tint or extra geometry.
 
 ## Inspect and finish
 
@@ -158,8 +159,8 @@ then call `buildModel` with `script:"models/src/<name>.js"` and `into` instead o
 resending the whole script as `code`. Use exactly one of `script` and `code`.
 The saved script runs through the same sandbox, budget checks and previews.
 
-Use `view` on the placed model for actual scene scale and lighting. The studio has its own reflection environment; it is not evidence of how Bevy lights it. If the preview fails, the model was
-still saved: use `view` instead of creating another copy. State any unverified view.
+Use `view` on the placed model once for actual scene scale and lighting when the turn builds no game; a game turn's two pictures show them. The studio has its own reflection environment; it is not evidence of how Bevy lights it. If the preview fails, the model was
+still saved: do not create another copy to get one. State any view you did not take.
 
 For a whole scene, inspect each distinct asset, then reuse it. Do not spend a full
 modeling pass on every repeated chair, tree or rock. A feature too small to see

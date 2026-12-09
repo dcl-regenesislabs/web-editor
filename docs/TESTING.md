@@ -52,6 +52,11 @@ in the scene is inside a function, so it doesn't run at module load.
 3. Keep tests pure — if a function needs `state` or engine ops, either inject a
    minimal fixture (see the `Snapshot` cast helper in `world-pos.test.ts`) or
    leave it for the verify tier.
+4. A test under `packages/service` imports only the service, `packages/contract`
+   and the service's own dependencies: the service image typechecks and tests it
+   with nothing else installed. One that also needs the page's code (its file
+   tools, its script parser) goes in `packages/web/validate/`, listed in that
+   folder's `tsconfig.json`, like `code-review-turn.test.ts`.
 
 > Good first targets to grow coverage: `custom-components` codec round-trips,
 > `schema` defaults/validation, and the `composite` builder.

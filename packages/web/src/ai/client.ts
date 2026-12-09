@@ -1,4 +1,4 @@
-import { ASSISTANT_ID, ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, BROWSER_TOOLS, createToolQueue, isCatalogSearch, object } from '@dcl-editor/contract'
+import { ASSISTANT_ID, ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, BROWSER_TOOLS, EDITOR_RESULT_MAX_CHARS, createToolQueue, editorResultTooLarge, isCatalogSearch, object } from '@dcl-editor/contract'
 import type { AiEvent, AiProviderInfo, AiSendParams, AssistantClientMessage, AssistantMemoryRef, BrowserToolCall, EditorShell, PhonePreviewState } from '@dcl-editor/contract'
 import { trackCreator } from '@ui/analytics'
 import type { HostFetchInit } from '@ui/engine/hosted'
@@ -117,7 +117,7 @@ export function createBrowserAssistant(options: {
         }
       }
       text = await withDeadline(turn.execute, call, turn.controller.signal)
-      if (text.length > 500_000) throw new Error('The tool result is too large. Ask for a smaller part of the project.')
+      if (text.length > EDITOR_RESULT_MAX_CHARS) throw new Error(editorResultTooLarge(call.tool, text.length))
       turn.controller.signal.throwIfAborted()
       ok = true
       reportTool(turn.id, call, text, shown)

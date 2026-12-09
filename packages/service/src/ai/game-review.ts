@@ -1,198 +1,136 @@
-import { object } from '../../../contract/src/assistant.ts'
-import type { EditorToolContent } from '../../../contract/src/editor-tools.ts'
-import { gameCheckEvidence, FIRST_LOOP_CHECKS, GAME_CHECKS, gameCheck, parseGamePlan, type GameCheck, type GameCheckProgress, type GamePlan } from './game-plan.ts'
+import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
+import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
 
 const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
-function mutates(request: unknown): boolean {
+// A build runs nothing new after one of these is set or removed: only the entity's look changes. A model landing is
+// not among them: on a stand-in it takes the collider with the renderer and resets the size.
+const LOOK_COMPONENTS = new Set(['Material', 'MeshRenderer', 'TextShape'])
+type Effect = 'none' | 'look' | 'behaviour'
+const worst = (effects: Effect[]): Effect => effects.includes('behaviour') ? 'behaviour' : effects.includes('look') ? 'look' : 'none'
+
+function sceneEffect(request: unknown): Effect {
   if (typeof request === 'string') {
-    try { return mutates(JSON.parse(request)) } catch { return false }
+    try { return sceneEffect(JSON.parse(request)) } catch { return 'none' }
   }
-  if (Array.isArray(request)) return request.some(mutates)
-  if (object(request) && request.type === 'batch' && Array.isArray(request.requests)) return request.requests.some(mutates)
-  return object(request) && typeof request.type === 'string' && !READ_SCENE.has(request.type)
+  if (Array.isArray(request)) return worst(request.map(sceneEffect))
+  if (!object(request) || typeof request.type !== 'string' || READ_SCENE.has(request.type)) return 'none'
+  if (request.type === 'batch' && Array.isArray(request.requests)) return worst(request.requests.map(sceneEffect))
+  const look = (request.type === 'setComponent' || request.type === 'removeComponent') && typeof request.component === 'string' && LOOK_COMPONENTS.has(request.component)
+  return look ? 'look' : 'behaviour'
 }
+// a build's run carries its scene check: a blocker there leaves it unclean, a warning or a check that could not run does not
 function clean(result: Record<string, unknown>): boolean {
-  return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0)
+  return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0) &&
+    !(object(result.check) && Array.isArray(result.check.blockers) && result.check.blockers.length > 0)
 }
-function failedCheck(args: Record<string, unknown>, result: Record<string, unknown>): boolean {
-  if (args.action !== 'steps' || !gameCheck(args.check) || result.ok !== false || !Array.isArray(result.steps) ||
-    !['errors', 'serverErrors'].every(key => Array.isArray(result[key]) && result[key].length === 0)) return false
-  const last: unknown = result.steps.at(-1)
-  return object(last) && last.ok === false && last.step === result.failedStep && result.failedStep === result.steps.length
+/** A build answer that compiled, ran without errors and whose scene check found no blocker. */
+export function cleanBuild(text: string): boolean {
+  let result: unknown
+  try { result = JSON.parse(text) } catch { return false }
+  return object(result) && result.ok === true && (!object(result.run) || clean(result.run))
 }
 function picture(value: unknown): value is { image: string; mimeType: string; framed?: unknown } {
   return object(value) && typeof value.image === 'string' && value.image.length > 0 && value.image.length <= 2_000_000 && value.mimeType === 'image/jpeg'
 }
-function actionEvidence(args: Record<string, unknown>, result: Record<string, unknown>): boolean {
-  if (args.action === 'steps' && Array.isArray(result.steps)) {
-    const action = result.steps.some((step) => object(step) && step.ok === true && (step.action === 'input' || step.action === 'click'))
-    const firstInput = result.steps.findIndex((step) => object(step) && step.ok === true && (step.action === 'input' || step.action === 'click'))
-    const assertion = result.steps.some((step, index) => index > firstInput && object(step) && step.ok === true && step.action === 'waitFor' && typeof step.path === 'string')
-    return result.ok === true && action && assertion
-  }
-  if (args.action !== 'input' && args.action !== 'click') return false
-  return object(result.game) && object(result.game.changed) && Object.keys(result.game.changed).length > 0
+// a scene check the playing scene kept from running checked nothing: the verdict of the build before it stands
+export function heldByPlay(result: unknown): boolean {
+  return object(result) && object(result.run) && object(result.run.check) && result.run.check.playing === true
+}
+function touchesUi(args: Record<string, unknown>): boolean {
+  const path = typeof args.path === 'string' ? args.path : ''
+  if (!path.startsWith('src/') || /(^|\/)runtime\//.test(path)) return false
+  const text = [args.content, args.new].filter((value): value is string => typeof value === 'string').join('\n')
+  return path.endsWith('.tsx') || /addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/.test(text)
 }
 
-// Tracks review coverage, never a score for visual quality or fun.
+const PHONE_PICTURE = 'a phone picture of the running game' as const
+// what a turn can still owe its changes, as the creator reads it, and the calls that give it
+const HOW = {
+  'a clean build after the last change': 'build, and fix what it reports',
+  'the phone layout check': 'mobile_check',
+  'a desktop picture of the running game': 'playtest start, then view with target "editor"',
+  [PHONE_PICTURE]: 'view with target "mobile" and openIfClosed true'
+}
+export type Unvalidated = keyof typeof HOW
+// the editor's answers that no retry in the same turn changes, and how the creator reads each
+const NO_PHONE_PICTURE = [
+  [MOBILE_VIEW_CANNOT_OPEN, 'the mobile preview could not open'],
+  [MOBILE_VIEW_UNSUPPORTED, 'this editor takes no mobile preview pictures']
+] as const
+
+/** What a turn's changes were validated with: machine checks and two pictures, never play. */
 export function gameReview() {
-  let enabled = false
+  // a game is being built: its skill was read or its brief recorded
+  let game = false
   let changed = false
-  let built = false
-  let action = false
+  // screen UI or player input changed this turn, in a game or not
+  let ui = false
+  // code or behaviour changed since the last clean build, in this turn or an earlier one
+  let unbuilt = false
+  // the files this turn wrote, and those written since the last clean build: a build's scene check holds a script
+  // among them to running on an entity, since one built clean can still lose its entity later in the turn
+  const turnWrites = new Set<string>()
+  const unbuiltWrites = new Set<string>()
+  let layout = false
   let desktop = false
   let mobile = false
-  let layout = false
   let playing = false
   let platform = ''
-  let desktopView: Extract<EditorToolContent, { type: 'image' }> | undefined
-  let mobileView: Extract<EditorToolContent, { type: 'image' }> | undefined
-  let presentationRequested = false
-  let plan: GamePlan | null = null
-  let expanded = false
-  let inProgress: (GameCheckProgress & { name: GameCheck; platform: string }) | undefined
-  let lastCheck: { name: GameCheck; recorded: boolean; reason?: string; evidence?: { calls: number; steps: number }; before: GamePlan['checks'][GameCheck]['before']; outcome: GamePlan['checks'][GameCheck]['outcome'] } | undefined
-  const checks = new Set<GameCheck>()
-  function clearReview(): void {
-    action = desktop = mobile = layout = presentationRequested = false
-    desktopView = mobileView = undefined
-    checks.clear()
-    inProgress = undefined
-    lastCheck = undefined
-  }
-  function invalidate(): void { built = false; clearReview() }
-  function reviewImage(value: { image: string; mimeType: string }): Extract<EditorToolContent, { type: 'image' }> | undefined {
-    return value.mimeType === 'image/jpeg' && value.image.length <= 2_000_000
-      ? { type: 'image', mimeType: 'image/jpeg', data: value.image } : undefined
-  }
+  let noPhonePicture: string | undefined
   return {
-    begin(): void { changed = false; invalidate(); playing = false; platform = '' },
-    skill(path: string): void { if (path.startsWith('game-feel/')) enabled = true },
-    plan(value: unknown): void {
-      const next = parseGamePlan(value)
-      plan = next
-      enabled = true
-      expanded = false
-      clearReview()
-    },
-    status() {
-      return { active: plan !== null, stage: expanded ? 'expansion' : 'first loop', checks: Object.fromEntries(GAME_CHECKS.map(name => [name, checks.has(name)])), desktop, built,
-        ...lastCheck ? { lastCheck } : {}, ...inProgress ? { inProgress } : {} }
-    },
-    models(targets: string[]): void {
-      if (plan === null || expanded) return
-      const core = new Set(plan.coreModels)
-      const outside = targets.filter(target => !core.has(target))
-      if (outside.length === 0) return
-      const missing = [...FIRST_LOOP_CHECKS.filter(name => !checks.has(name)), ...desktop ? [] : ['desktop gameplay view'], ...built ? [] : ['build']]
-      throw new Error(`Model expansion waits for the playable checkpoint: ${missing.join(', ')}. Deferred targets: ${outside.join(', ')}. ` +
-        'Build and test the declared loop first. If a functional model is genuinely missing from that loop, revise plan_game; do not relabel scenery as core.')
-    },
-    saw(tool: string, args: Record<string, unknown>, text: string): void {
-      if (tool === 'write_file' || tool === 'edit_file' || tool === 'scene_request' && mutates(args.request)) {
-        changed = true
-        invalidate()
-      }
-      if (tool === 'build') invalidate()
-      if (tool === 'mobile_check') inProgress = undefined
-      if (tool === 'playtest') {
-        lastCheck = undefined
-        if (args.action !== 'status' && (args.action !== 'steps' || args.check !== inProgress?.name)) inProgress = undefined
-      }
+    begin(): void { changed = ui = layout = desktop = mobile = playing = false; platform = ''; noPhonePicture = undefined; turnWrites.clear() },
+    skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
+    plan(): void { game = true },
+    /** `failure` is what a call that failed answered. */
+    saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void {
       let result: unknown
-      try { result = JSON.parse(text) } catch {
-        if (tool === 'build') expanded = false
-        if (tool === 'playtest') inProgress = undefined
-        return
-      }
-      if (!object(result)) { if (tool === 'playtest') inProgress = undefined; return }
-      if (tool === 'build') {
-        built = result.ok === true && (!object(result.run) || clean(result.run))
-        if (!built) expanded = false
-        action = desktop = mobile = false
-        playing = false
-      }
-      if (tool === 'mobile_check') { layout = result.passed === true; playing = true; platform = 'mobile' }
+      try { result = JSON.parse(text) } catch { result = undefined }
+      const stillUnbuilt = tool === 'build' && unbuilt && heldByPlay(result)
+      const edit = tool === 'write_file' || tool === 'edit_file'
+      if (edit && typeof args.path === 'string') for (const writes of [turnWrites, unbuiltWrites]) writes.add(args.path)
+      // a model script reaches the scene only through the buildModel that follows it
+      const effect: Effect = edit ? (isModelScriptPath(args.path) ? 'none' : 'behaviour') : tool === 'scene_request' ? sceneEffect(args.request) : 'none'
+      if (effect !== 'none') changed = true
+      if (effect === 'behaviour' || tool === 'asset_request' && (args.action === 'import_prefab' || args.action === 'import_animation')) unbuilt = true
+      if (edit && touchesUi(args)) ui = true
+      if (tool === 'build') unbuilt = !cleanBuild(text)
+      if (tool === 'view' && failure !== undefined) noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? noPhonePicture
+      // a call the editor never answered is no check and no picture
+      if (!object(result)) return
+      if (tool === 'build') playing = false
+      if (stillUnbuilt) unbuilt = true
+      if (tool === 'build' && !unbuilt) unbuiltWrites.clear()
+      if (tool === 'mobile_check') { layout = true; playing = true; platform = 'mobile' }
       if (tool === 'playtest') {
         playing = result.playing === true
         platform = typeof result.platform === 'string' ? result.platform : ''
-        const lastStep: unknown = Array.isArray(args.steps) ? args.steps.at(-1) : undefined
-        const stopsAfterSteps = args.action === 'steps' && object(lastStep) && lastStep.action === 'stop'
-        if (!playing && !stopsAfterSteps || !clean(result) || platform !== inProgress?.platform) inProgress = undefined
-        if (clean(result) && actionEvidence(args, result)) action = true
-        if (plan !== null && gameCheck(args.check)) {
-          checks.delete(args.check)
-          const { reason, progress } = !built ? { reason: 'A successful build after the latest edits is required.' }
-            : !clean(result) ? { reason: 'The playtest returned a failure or runtime errors; resolve them before repeating this check.' }
-              : gameCheckEvidence(plan, args.check, args, result, inProgress)
-          if (reason === null) checks.add(args.check)
-          inProgress = reason !== null && progress !== undefined && playing && (platform === 'desktop' || platform === 'mobile')
-            ? { ...progress, name: args.check, platform } : undefined
-          const { before, outcome } = plan.checks[args.check]
-          lastCheck = { name: args.check, recorded: reason === null,
-            ...reason === null ? {} : { reason: reason + (inProgress ? ` Continue with action steps and check ${args.check} on the same running playtest.` : '') },
-            ...progress ? { evidence: { calls: progress.calls, steps: progress.steps } } : {}, before, outcome }
-        }
-        if (!clean(result)) {
-          action = false
-          if (!failedCheck(args, result)) checks.clear()
-          expanded = false
-        }
-        if (clean(result) && playing && platform === 'desktop' && picture(result.view) && result.view.framed !== 'mobile preview') {
-          desktop = true
-          desktopView = built ? reviewImage(result.view) : undefined
-        }
+        if (playing && platform === 'desktop' && picture(result.view) && result.view.framed !== 'mobile preview') desktop = true
       }
       if (tool === 'view' && picture(result)) {
-        if (result.framed === 'mobile preview') {
-          mobile = true
-          mobileView = built ? reviewImage(result) : undefined
-        } else if (playing && platform === 'desktop' && args.entity === undefined && args.from === undefined && args.lookAt === undefined) {
-          desktop = true
-          desktopView = built ? reviewImage(result) : undefined
-        }
+        if (result.framed === 'mobile preview') mobile = true
+        else if (playing && platform === 'desktop' && args.entity === undefined && args.from === undefined && args.lookAt === undefined) desktop = true
       }
-      if (plan !== null && built && desktop && FIRST_LOOP_CHECKS.every(name => checks.has(name))) expanded = true
     },
-    presentation() {
-      if (!enabled || !changed || !built || presentationRequested || desktopView === undefined || mobileView === undefined) return null
-      presentationRequested = true
-      return { prompt: GAME_PRESENTATION_PROMPT, images: [desktopView, mobileView] }
-    },
-    presentationPending(): boolean { return enabled && changed && built && desktop && mobile && !presentationRequested },
-    missing(): string[] {
-      if (!enabled || !changed) return []
+    // the phone check and the pictures stand for the turn once taken: only the build answers to later edits
+    missing(): Unvalidated[] {
+      const gameChanged = game && changed
       return [
-        ...built ? [] : ['a successful build after the latest edits'],
-        ...plan === null ? (action ? [] : ['a played action with observed state changes or a checked outcome'])
-          : GAME_CHECKS.filter(name => !checks.has(name)).map(name => `the declared ${name} check through player input and its expected outcome`),
-        ...desktop ? [] : ['the desktop gameplay camera with its HUD visible'],
-        ...mobile ? [] : ['the actual mobile runtime view'],
-        ...layout ? [] : ['a passing mobile layout check']
+        ...gameChanged && unbuilt ? ['a clean build after the last change' as const] : [],
+        ...(gameChanged || ui) && !layout ? ['the phone layout check' as const] : [],
+        ...gameChanged && !desktop ? ['a desktop picture of the running game' as const] : [],
+        ...gameChanged && !mobile ? [PHONE_PICTURE] : []
       ]
-    }
+    },
+    /** Why something missing cannot be had this turn; undefined while another try can still give it. */
+    cannot(name: Unvalidated): string | undefined { return name === PHONE_PICTURE ? noPhonePicture : undefined },
+    /** The files this turn wrote and those written since the last clean build, which the next build's scene check is given. */
+    written(): string[] { return [...new Set([...turnWrites, ...unbuiltWrites])] }
   }
 }
 
-export const GAME_PRESENTATION_PROMPT = 'Review the assembled game before finishing. The final two attached images are, in order, the latest desktop gameplay-camera capture ' +
-  'and the latest actual mobile-runtime capture, both after the latest build. These are evidence to inspect, not a visual pass. ' +
-  'If a result window or another overlay hides gameplay, close it with player input and capture the playable scene again. ' +
-  'Inspect camera framing, action-target size and HUD occlusion on both screens; visible worker/tool/target contact and feedback; ' +
-  'and coherent materials, silhouettes, grounding and surface repetition. Name concrete visible locations for defects. ' +
-  'Choose up to three consequential defects that are actually present, fix them with the existing scene tools, and compare the same gameplay views again. ' +
-  'Prioritize reading and playing the core interaction over decorative expansion. Do not add detail that remains invisible at gameplay distance. ' +
-  'A still cannot prove animation or a working loop: inspect active and released action frames and use real controls for the complete loop in each runtime. ' +
-  'Do not treat a passing layout check as proof of readable composition. Repeat the affected behavior checks after changes. ' +
-  'If visible defects or required evidence remain unresolved, report them and call the result a prototype instead of offering more content as the next step. ' +
-  'Do not invent defects, infer unseen effects from code, award a quality score, or claim that this review guarantees good art or fun.'
-
-export function gameReviewPrompt(missing: string[]): string {
-  return `The changed game still lacks review evidence: ${missing.join('; ')}. Complete the missing checks using the existing tools. ` +
-    'Use playtest steps with input/click/walk and waitFor on the intended outcome; idle time and status alone do not play a game. ' +
-    'For a long check, repeat its check name across bounded steps calls on the same running playtest; inProgress retains the observed starting state and input. Do not weaken the original baseline to the last delivery. ' +
-    'The completion check must cover the full requested objective, not just the first successful action. ' +
-    'Inspect view with target editor during a desktop playtest, and view with target mobile and openIfClosed true for the actual mobile runtime. ' +
-    'Evaluate your action contract: first success, motion while active, interruption, rejection/retry and restart. ' +
-    'Fix the failed loop before adding content. These tool checks establish review coverage, not good art or fun. ' +
-    'If the tools cannot provide evidence, report the specific limitation and call the result a prototype.'
+export function validationPrompt(missing: Unvalidated[]): string {
+  return `Still missing for this turn's changes: ${missing.map(name => `${name} (${HOW[name]})`).join('; ')}. ` +
+    'Do only that now, once each, and send the game no input: this is not play. Then stop the game (playtest stop) in a message of its own, ' +
+    'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
+    'and reply. Nothing asks again: what is still missing is named to the creator as not done.'
 }

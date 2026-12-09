@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.3.0",
+  "version": "1.3.1",
   "changelog": [
+    {
+      "version": "1.3.1",
+      "notes": "The assistant's guide no longer asks for a screenshot of each HUD state in the turn that builds it."
+    },
     {
       "version": "1.3.0",
       "notes": "The guide sends messages, rules and results to the Window prefab, and only shops and lists of items to a hand-built window."

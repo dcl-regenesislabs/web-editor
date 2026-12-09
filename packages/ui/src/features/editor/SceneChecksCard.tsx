@@ -8,6 +8,7 @@ import { useStore } from '../../core/store'
 import { revealPrefab } from '../../panels/prefab-store'
 import { askAssistant, canAskAssistant, prefillAssistant } from '../../panels/ai-store'
 import { THUMBNAIL_FIX_ACTION } from './scene-check-thumbnail'
+import { TITLE_CHECK_ID } from './scene-check-title'
 import { uiFocusEntity, uiSelectEntity } from '../../actions/selection'
 import { uiPlay } from '../../actions/playback'
 import css from './scene-checks.css?inline'
@@ -55,10 +56,11 @@ function findingKey(finding: SceneFinding, index: number): string {
 // list renders by: two findings of one rule on two entities share an id and can
 // share a detail, and folding them together dismissed both at once.
 // Findings the assistant can fix by editing the scene: the thumbnail already goes to it with
-// a style for the creator to fill in, and which unused files to delete is the creator's call.
+// a style for the creator to fill in, which unused files to delete is the creator's call, and
+// only the creator may rename the scene.
 function assistantFixable(finding: SceneFinding): boolean {
   const action = finding.fix?.action
-  return action !== THUMBNAIL_FIX_ACTION && action !== REVIEW_UNUSED_ACTION
+  return action !== THUMBNAIL_FIX_ACTION && action !== REVIEW_UNUSED_ACTION && finding.id !== TITLE_CHECK_ID
 }
 
 export function fixRequest(findings: SceneFinding[]): string {

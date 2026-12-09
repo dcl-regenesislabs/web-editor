@@ -36,7 +36,12 @@ import {
 import type { SceneCheck, SceneCheckContext, SceneCheckPrefab, SceneFinding } from './scene-checks'
 import { sceneBoundsCheck } from './scene-check-bounds'
 import { sceneThumbnailCheck, THUMBNAIL_CHECK_ID } from './scene-check-thumbnail'
+import { sceneTitleCheck, TITLE_CHECK_ID } from './scene-check-title'
 import { BUDGET_CHECK_ID, sceneBudgetCheck } from './scene-check-budget'
+import { SCRIPT_USE_CHECK_ID, scriptRunsNowhere } from './scene-check-script-use'
+import { CARRY_SCENE_CHECKS } from './scene-check-carry'
+import { PICKS_CHECK_ID, pickSourcesTooClose } from './scene-check-picks'
+import { FALL_SCENE_CHECKS } from './scene-check-falls'
 
 export const CHECK_IDS = {
   shadowing: 'config-shadowing',
@@ -385,5 +390,10 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   ...SIDES_SCENE_CHECKS,
   [BUDGET_CHECK_ID, sceneBudgetCheck],
   ...REQUEST_SCENE_CHECKS,
-  [THUMBNAIL_CHECK_ID, sceneThumbnailCheck]
+  [SCRIPT_USE_CHECK_ID, scriptRunsNowhere],
+  ...CARRY_SCENE_CHECKS,
+  [PICKS_CHECK_ID, pickSourcesTooClose],
+  ...FALL_SCENE_CHECKS,
+  [THUMBNAIL_CHECK_ID, sceneThumbnailCheck],
+  [TITLE_CHECK_ID, sceneTitleCheck]
 ]

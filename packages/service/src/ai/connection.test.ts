@@ -523,4 +523,54 @@ describe('assistant tool bridge', () => {
     expect(logger.info).toHaveBeenCalledWith('assistant memory turn=one kept=too_large')
     await connection.close()
   })
+  it('drops a code review read the editor never answers after its own 5 s, without pausing the turn or taking it for a step of the assistant', async () => {
+    vi.useFakeTimers()
+    const events: AssistantServerMessage[] = []
+    const record = vi.fn(async (_turn: TurnRecord, _transcript: unknown[] | undefined) => {})
+    let read = ''
+    const factory: AgentFactory = {
+      providers: async () => [],
+      create: async (_params, call) => ({
+        async prompt() {
+          const reading = call('read_file', { path: 'custom/work_station/ai.md', label: 'Reviewing the code' }, undefined, { writerOnly: true, by: 'reviewer' })
+            .catch((error: unknown) => { read = String(error) })
+          // the assistant thinks 1 s before a catalog search, which runs beside the read, and 2 s before a build, which waits behind it
+          await new Promise((resolve) => setTimeout(resolve, 1_000))
+          await call('scene_request', { request: { type: 'findModels', query: 'stove' } })
+          await new Promise((resolve) => setTimeout(resolve, 2_000))
+          await call('build', {})
+          await reading
+        },
+        abort: async () => {}, dispose: () => {}, snapshot: () => [], takeUsage: () => ({ cost: 0 })
+      })
+    }
+    const connection = createConnection({ factory, logger: { error: vi.fn(), info: vi.fn() }, send: (e) => events.push(e), allowTurn: () => true, sessions: { record } })
+    const calls = () => events.flatMap((e) => e.kind === 'call' ? [e] : [])
+    try {
+      connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'scene', params })
+      await vi.advanceTimersByTimeAsync(1_500)
+      connection.receive({ kind: 'result', turnId: 'one', callId: calls()[1].callId, ok: true, text: '{"models":[]}' })
+      await vi.advanceTimersByTimeAsync(3_499)
+      expect(read).toBe('')
+      expect(calls().map((call) => call.tool)).toEqual(['read_file', 'scene_request'])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(read).toBe('Error: The editor did not answer the review\'s read in time.')
+      await vi.advanceTimersByTimeAsync(1_000)
+      connection.receive({ kind: 'result', turnId: 'one', callId: calls()[2].callId, ok: true, text: '{"ok":true}' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'one', ok: true } })
+      expect(events.some((e) => e.kind === 'event' && e.event.kind === 'error')).toBe(false)
+      expect(record.mock.calls[0][0]).toMatchObject({
+        toolCalls: 2, failedToolCalls: 0, builds: 1,
+        steps: [
+          { n: 2, tool: 'scene_request', thinkMs: 1_000, toolMs: 500, ok: true },
+          { n: 1, tool: 'read_file', by: 'reviewer', thinkMs: 0, toolMs: 5_000, ok: false },
+          { n: 3, tool: 'build', thinkMs: 2_000, waitMs: 1_500, toolMs: 1_000, ok: true }
+        ]
+      })
+    } finally {
+      await connection.close()
+      vi.useRealTimers()
+    }
+  })
 })

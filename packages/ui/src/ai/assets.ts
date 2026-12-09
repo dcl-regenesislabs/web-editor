@@ -62,7 +62,7 @@ export function createAssetRequests(project: AssetProject) {
       if (existing === undefined) await project.write(path, bytes, null, signal)
       return { path, reused: existing !== undefined, clips: inspectModel(bytes).animations, seconds: entry.seconds,
         requiredPermission: 'ALLOW_TO_TRIGGER_AVATAR_EMOTE',
-        usage: 'Build after importing. Use triggerSceneEmote with this path for the local player; stopEmote on interruption. Inspect the pose and tool contact in both runtimes before using it for an action.' }
+        usage: 'Build after importing. Use triggerSceneEmote with this path for the local player; stopEmote on interruption.' }
     }
     if (request.action === 'import_prefab') {
       if (typeof request.ref !== 'string') throw new Error('Choose a prefab ref from search_prefabs.')

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { EDITOR_TOOL_DESCRIPTIONS } from '@dcl-editor/contract'
 import { NAME_COMPONENT } from '@scene/custom-components'
 import { leavePhone, playtest } from './playtest'
+import { playChangeSettled } from './play-change'
 import { setViewportCovered } from '../engine/viewport-activity'
 
 const mock = vi.hoisted(() => ({
@@ -76,7 +77,6 @@ describe('assistant playtesting', () => {
     expect(await pending).toMatchObject({ frames: [
       { duringInput: true, view: { image: 'working' } },
       { duringInput: true, view: { image: 'working' } },
-      { duringInput: true, view: { image: 'idle' } },
       { duringInput: false, view: { image: 'idle' } }
     ] })
     expect(released).toEqual([5000])
@@ -104,7 +104,7 @@ describe('assistant playtesting', () => {
     }
     expect(result).toMatchObject({ frames: [
       { duringInput: false, view: { image: 'late-frame' } },
-      { duringInput: true }, { duringInput: true }, { duringInput: false }
+      { duringInput: true }, { duringInput: false }
     ] })
   })
 
@@ -296,6 +296,19 @@ describe('assistant playtesting', () => {
     await leavePhone()
     expect(mock.restart).toHaveBeenCalledTimes(1)
     await expect(playtest({ action: 'start', platform: 'tablet' }, new AbortController().signal)).rejects.toThrow('desktop or mobile')
+  })
+
+  it('holds scene edits from the moment a stop begins until the scene has restarted', async () => {
+    let restarted = (): void => {}
+    mock.restart.mockImplementationOnce(() => new Promise<void>((resolve) => { restarted = resolve }))
+    const stop = playtest({ action: 'stop' }, new AbortController().signal)
+    const released = vi.fn()
+    void playChangeSettled(new AbortController().signal).then(released)
+    await vi.waitFor(() => expect(mock.restart).toHaveBeenCalled())
+    expect(released).not.toHaveBeenCalled()
+    restarted()
+    await stop
+    await vi.waitFor(() => expect(released).toHaveBeenCalled())
   })
 
   it('presses as soon as the awaited text is on the HUD, and says when it never came', async () => {

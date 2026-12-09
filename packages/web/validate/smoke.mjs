@@ -220,7 +220,7 @@ const server = http.createServer((request, response) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 const aiFactory = process.env.ASSISTANT_LIVE_AUTH
-  ? await createPiFactory(process.env.ASSISTANT_LIVE_AUTH, process.env.ASSISTANT_LIVE_MODEL)
+  ? await createPiFactory(process.env.ASSISTANT_LIVE_AUTH, process.env.ASSISTANT_LIVE_MODEL, undefined, undefined, undefined, undefined, { codeReview: { mode: 'off' } })
   : assistantFixture
 assert.ok((await aiFactory.providers()).some((provider) => provider.available), 'the assistant needs an OAuth session; run packages/service/scripts/assistant-login.ts first')
 const assistantData = fs.mkdtempSync(path.join(os.tmpdir(), 'dcl-assistant-smoke-'))

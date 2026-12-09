@@ -10,33 +10,20 @@ rarely ask for these things by name: "a co-op cooking game" already says top-dow
 hands, chop by holding a button, orders as small cards. Decide them yourself, before the first script, and
 write them in the plan or, when you build without one, at the top of the reply.
 
-For a new game or a substantial redesign, complete one playable loop before expanding its content. When
-improving an existing game, play that loop before choosing whether its assets, layout or systems are worth
-keeping. A score from an earlier test does not establish how this version feels.
+For a new game or a substantial redesign, decide these things first and build the whole requested game on
+them. When improving an existing game, read its code and scene before choosing whether its assets, layout or
+systems are worth keeping. A score from an earlier version does not establish how this one feels.
 
-Use construction checkpoints: (1) one objective with readable functional props, player controls, camera,
-feedback and a minimal HUD; (2) an observed success, rejection/retry and restart; (3) expanded content and
-finished art, followed by those checks and full-game completion. A visual puzzle needs working clue faces in the first
-checkpoint; it does not need every wall fitting. A platformer needs a reachable landing and recovery before
-a skyline. Keep custom-model batches scoped to the next checkpoint because playtest waits for their builds.
-This orders the work; it does not make temporary art acceptable as the final result.
+In the web assistant, record the design with `plan_game` before implementing a new game or substantial
+redesign: nine headings, each to the bar the tool states, with the camera in THE PLACE and the controls in
+THE LOOP, and every name and number decided. It declares no checks and lists no models. Assistants without
+this tool keep the same brief in their working plan.
 
-In the web assistant, record this brief with `plan_game` before implementing a new game or substantial
-redesign. Declare each check's required starting state and distinct success, rejection/retry or restart
-outcome, plus a separate `completion` check for the whole requested game. A first pickup is not a
-three-token course and finish; an endless game needs a representative complete round or cycle.
-Use the matching `playtest` check name with `waitFor` for that starting state, input/click/walk, then
-`waitFor` for the outcome. Walking establishes ground traversal; test jumping and action verbs with their inputs. A timer
-tick or a previously earned score cannot prove the action. List only functional first-loop model targets
-in `coreModels`; other custom models wait for the three first-loop checks and a desktop gameplay view.
-Final review needs all four checks after the latest edits. Changing only the plan clears behavioral/view
-evidence but preserves a current build. Assistants without this tool keep the same
-brief and evidence in their working plan.
-
-A long round may need several bounded `steps` calls. Keep the same `check` on each call;
-`inProgress` retains its observed baseline and input until the declared outcome passes. Do not change
-a zero-progress baseline to the last delivery merely to fit one call. Status and views may intervene;
-edits, builds, restarts, failures, platform changes, another check or unlabelled input discard partial evidence.
+Order the work so nothing waits: place every piece as a named stand-in, order every custom model the game
+needs at once and before its code, write the whole game while they build, then build clean and validate
+once, as the system prompt's VALIDATE, DON'T PLAY says: machine checks and two pictures, no play. A visual
+puzzle needs working clue faces and a platformer a reachable landing and recovery: that is design, built in
+the first pass, not a checkpoint to prove. Temporary art is not acceptable as the final result.
 
 ## 1. Read the genre
 
@@ -66,12 +53,12 @@ legible turns. Match the camera, pacing, character motion and presentation to th
 player's experience, then choose the kit pieces that support it. A prefab's default appearance or timer
 is not the art direction or game design.
 
-For cooking, read [the worked acceptance brief](cooking-review.md).
+For cooking, read [the worked brief](cooking-review.md).
 
 Choose the environment light with the visual style, before judging model materials. When the game
 needs a fixed time or controlled day/night changes, read [the lighting review](lighting-review.md)
 before the first build. A scene.json time alone did not control the tested mobile renderer; keep one
-explicit owner for scene lighting and inspect the result in both runtimes.
+explicit owner for scene lighting; the turn's two pictures show it in both runtimes.
 
 ## 2. Camera (F1)
 
@@ -79,13 +66,13 @@ explicit owner for scene lighting and inspect the result in both runtimes.
   is wider and shorter than a monitor, so frame for 1600x720). That is the built-in "camera-rig" prefab:
   placePrefab it at the play area's centre with its scale set to the area's size, then read
   custom/camera_rig/ai.md. Never write VirtualCamera or MainCamera code yourself.
-- Keep the play area compact enough to fit one frame: a co-op kitchen is about 12 x 8 m, not a parcel
-  of scattered stations.
-- Look at it from the camera's point of view before you finish: view from the rig's position, and on mobile.
-- Frame the playable bounds and avatar height, leaving space for the actual HUD. Test the narrowest target
-  aspect and every edge station; an editor overview or studio thumbnail is not the player's camera.
-  Inspect the effective camera in each runtime. A property in a newer SDK reference may be absent from the
-  scene's pinned SDK. Do not assume the runtime applied a requested lens or projection.
+- Keep the play area compact enough to fit one frame: a co-op kitchen of 2.4 m stations is about 16 x 12 m,
+  not a parcel of scattered stations.
+- The turn's two pictures are taken from this camera, on desktop and on the phone: judge the framing there.
+- Frame the playable bounds and avatar height, leaving space for the actual HUD, at the narrowest target
+  aspect and with every edge station in frame; an editor overview or studio thumbnail is not the player's
+  camera. A property in a newer SDK reference may be absent from the scene's pinned SDK. Do not assume the
+  runtime applied a requested lens or projection: the two pictures show what it did.
 
 ## 3. Controls and verbs (F2)
 
@@ -99,8 +86,8 @@ explicit owner for scene lighting and inspect the result in both runtimes.
   delivery is scored from its station events; read custom/work_station/ai.md. Never write your own progress
   timer for it.
 - Tap targets on the world (IA_POINTER on an object) work on both platforms; prefer them for anything rare.
-- Test the target from the player's camera before detailing its mesh. A thin lever or knob needs a usable
-  pointer collider; visual geometry alone may be hard to click or tap. Check the SDK's player-distance and
+- Size the target for the player's camera before detailing its mesh. A thin lever or knob needs a usable
+  pointer collider; visual geometry alone may be hard to click or tap. Read the SDK's player-distance and
   camera-distance options rather than assuming they mean the same thing.
 
 ## 4. Held things (F3)
@@ -138,14 +125,15 @@ the knife at the board, or the hammer meets the workpiece. An idle worker beside
 unfinished action. Automatic processes instead animate their mechanism or material, such as a cooker
 simmering without a nearby worker. Read animations-tweens for prop motion and the avatar-animation guide
 for a player pose. A progress bar or successful state change does not establish either kind of motion.
-Choose and test a compatible pose during the first loop. If the available clips cannot perform the action,
-report the missing motion as a prototype limitation; do not silently replace it with a floating tool.
+Choose a compatible pose with the game's first build. If the available clips cannot perform the action,
+report the missing motion as a limitation; do not silently replace it with a floating tool.
 For avatar work, first search `asset_request` with `action: "search_animations"` and the action or pose,
 then `import_animation` with an exact returned ref. It supplies a local `_emote.glb` for
-`triggerSceneEmote`; declare the returned permission and build before playback. These are existing Creator
-Hub clips, not generated rigs. Inspect what the clip actually does: an emote called "hammer" can be a dance,
-and a working pose may put the hands above or below this game's countertop. Match facing, distance, hand
-height and tool motion to the action; a clip name or successful API call is insufficient.
+`triggerSceneEmote`; declare the returned permission and build. These are existing Creator
+Hub clips, not generated rigs. A name does not say what a clip does: an emote called "hammer" can be a dance,
+and a working pose may put the hands above or below this game's countertop. Choose by the search result's
+description, match facing, distance, hand height and tool motion to the action, and say in the reply that
+the pose was not seen in play.
 For Work Station props, `stationActivity(name)` from './runtime/carry' reports whether work is active,
 its input/output kinds, worker and progress. It distinguishes paused hold work from timed work. Map this
 state to named model clips or supported effects; inspect the returned build clips before wiring Animator.
@@ -153,9 +141,9 @@ Start and stop effects from the existing gameplay state; do not add a second aut
 Cancellation, moving away, losing authority and restarting must stop the animation and looping audio.
 Avatar playback belongs to the local worker: compare the active station's worker with the local player,
 and change playback only when that state changes. Do not animate every player's avatar because one station
-is busy. Serialize asynchronous starts/stops so a delayed stop cannot cancel newly resumed work. Inspect
-release, walking interruption and rapid resume with real controls in both runtimes; upper-body masking
-needs a movement check, not just a stationary pose. Keep gameplay progress independent of emote completion.
+is busy. Serialize asynchronous starts/stops so a delayed stop cannot cancel newly resumed work. Release,
+walking interruption and rapid resume are the cases to write for; upper-body masking matters while moving,
+not just in a stationary pose. Keep gameplay progress independent of emote completion.
 
 ## 6. The HUD of a game
 
@@ -170,66 +158,58 @@ measures them; this is the look:
 - **One look**: the UI Theme prefab's palette and the components in './runtime/uiComponents', with the same
   border, padding and font size everywhere.
 - **Status that matters most is biggest**: the clock in the last 10 seconds, an order about to expire.
-- Instructions do not live in the HUD: a 2–3 line card at the start (section 7) and prompts in the world.
+- Instructions do not live in the HUD: one line at the start (section 7) and prompts in the world.
 
 ## 7. The first minute (F6)
 
 - The scene makes sense the moment a player arrives: they see the area, the stations are labelled in the
-  world (a short sign over each), and the round waits for them or is already running at an easy pace.
-- One short card explains the loop in at most three lines with the action icons ("Take, chop, plate, serve"),
-  closes with one press and never shows again for that player.
+  world (the painted sign with its icon on each), and the round waits for them or is already running at
+  an easy pace.
+- No rules window: the first goal slides in and one line says what to do ("Grab a tomato"); the action
+  icons on the buttons and the prompts in the world teach the rest.
 - The first order or goal is the simplest one. Point at the next step in the world (a bobbing arrow over the
   station) until the player has done it once.
-- Check that every tutorial target exists, is visibly modeled, and is usable. Advance the guide using the
+- Every tutorial target exists, is visibly modeled, and is usable. Advance the guide using the
   item's actual station and work state as well as the player's hands; empty hands after placing an item
   must not send the player back to the supply crate.
 - For a newly joined player, explain whether the round is already live. A solo tutorial should not silently
   consume its first deadline behind a welcome screen. Preserve a shared multiplayer clock for late joiners.
 - Validate an attempted delivery before consuming the dish or awarding points. A rejected action should
-  preserve the player's work unless losing it is an explicit, signposted game rule.
+  preserve the player's work unless losing it is an explicit, signposted game rule: a rejected dish goes
+  back to the hand that brought it, not onto the station, where it would block every later delivery.
 - The end of a round says how it went (stars, served, missed), names the best score, and offers to play again
   with one press.
 
-## 8. Before you say it plays
+## 8. Before you reply
 
-- Play the core loop once with playtest (on mobile when the game is for phones too) and compare game.state
-  before and after each stateful action. For movement, check the observed trajectory and landing instead;
-  walking and jumping need not change game.state.
-- Name what you checked and how, and what you did not ("I picked up and chopped a tomato; I did not try two
-  players at once"). Never say a mechanic works because the code that should make it work compiled.
-- Check the action contract against the running scene: input acknowledged, visible active work, completed
-  model, reward, rejected action and retry. Observe interruption as well as completion. Capture motion at
-  more than one point while the same action is active; a single still does not prove animation.
-  For desktop holds, use standalone `playtest` input with `view:true`: it captures early and later work
-  plus release without extending the key hold. Check `duringInput` and the visible work state;
-  a key may remain held after the action finishes. A steps call only captures its final view.
-- Inspect the same gameplay camera with the HUD visible on both target runtimes. Every required station
-  and the held item must be readable; no core control may be hidden or covered. Test the first press and a
-  sustained action with real input. `mobile_check` passing is layout evidence, not a judgment of fun or art.
-- For the art pass, use model-building/art-direction.md's assembled-game review: gameplay, close-up and
-  oblique views, then repair the most visible defects and compare again. Use techniques the target
-  runtime supports; adding a Three.js post-processing pass to a model script cannot change DCL rendering.
-- Movement games can use playtest input with W/A/S/D, Space, Shift and numbered actions in bounded holds.
-  Use the reported camera.forward/right to choose direction and motion.delta/minY/maxY to inspect the
-  response. A zero delta can be blocked input; a height change can be a jump, fall or knockback. Check the
-  landing and intended game state, not just that a key was dispatched. A changes assertion immediately after input or click compares with the state before that press,
-  including an immediate response. Do not repeat a scored action just to satisfy an assertion.
-  Keyboard input and a
-  phone-shaped desktop viewport do not verify the mobile runtime's touch controls. Inspect `view` with
-  target `mobile`, then use `playtest` action `touch` with one or two `touches` at normalized x/y positions
-  from that image. `moveTo` drags a contact before holding it, useful for the joystick or camera. Holds
-  last at most 5000 ms. With `view:true`, holds of at least 500 ms attempt three staggered captures
-  during the hold, including early work, and one after release. A held button can outlast the action;
-  check that the work is still active in each frame. Only frames marked `duringTouch:true` were obtained during the hold; compare
-  the visible action and interruption rather than treating dispatch as success. This action uses the
-  actual mobile runtime, separately from desktop steps and game.state assertions. Reinspect after a
-  timeout before repeating a scored action. It does not replace physical-phone validation.
-- Only expand recipes or scenery after this loop works and reads clearly. Report technical success,
-  observed presentation and remaining subjective review separately. If core evidence is unavailable, the
-  deliverable is a prototype, not a finished game. Do not replace evidence with a self-awarded quality score.
+The system prompt's VALIDATE, DON'T PLAY is the whole of it: a clean build with its scene check, `mobile_check`,
+and two pictures taken and looked at once, on desktop and on the phone runtime. A turn that builds a game
+sends it no input: its rules are read in the code, not played.
+
+- In the two pictures, look for what a player would run into first: every required station and the held
+  item's place readable from the gameplay camera, no core control hidden or covered by the HUD, the play
+  area inside the frame on the phone's wider and shorter screen, materials and silhouettes that read at
+  that distance. `mobile_check` passing is layout evidence, not a judgment of fun or art.
+- When the game opens under a window (one the creator asked for, or an existing game's), judge what shows
+  around it, say in the reply that the pictures were taken under it, and do not press it away.
+- Fix what the checks and the pictures show in one batch, the art included and with any errors
+  `playtest start` answered, then build clean. Use techniques the target runtime supports; adding a Three.js
+  post-processing pass to a model script cannot change DCL rendering.
+- Read the action contract against the code: input acknowledged, visible active work, completed model,
+  reward, rejected action and retry, interruption. Name in the reply the ones the code does not cover.
+- Never say a mechanic works because the code that should make it work compiled. Say the game was not played
+  this turn, so its rules are untested by play, and do not put a self-awarded quality score in its place.
+- When the creator asks for a test or reports a bug, play to reproduce it: `playtest` steps with waitFor on
+  game.state for a stateful action; the reported motion for movement, since walking and jumping need not
+  change game.state; a standalone input with `view:true` for motion while a key is held; action `touch` on
+  the mobile preview for touch controls. Keyboard input and a phone-shaped desktop viewport say nothing
+  about the phone's touch controls.
 
 ## Report
 
 List the decisions F1–F6 of section 1 in one line each (the camera you chose, the verbs and their buttons, what
-is held and how it shows, the pace, how failure shows coming, the first minute), then what you verified and
-how, and what the creator should try first. The system prompt sets the reply's length and its closing block.
+is held and how it shows, the pace, how failure shows coming, the first minute), then what was built, what the
+machine checks said, what the two pictures showed and what you fixed after them, one sentence that the game
+was not played this turn so its rules are untested by play, and what the creator should try first. A turn that
+played says instead what it exercised and marks the rest untested. The system prompt sets the reply's length
+and its closing block.

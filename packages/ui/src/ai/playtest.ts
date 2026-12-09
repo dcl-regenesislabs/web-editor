@@ -14,6 +14,7 @@ import { resolveEntityRef } from './request-format'
 import { captureView, viewRequest } from './view'
 import { mobileTouch } from './mobile-touch'
 import { captureKeyHold } from './input-frames'
+import { playChange } from './play-change'
 
 const WAIT_FOR_TEXT_MS = 15_000
 const SETTLE_MS = 300
@@ -101,8 +102,10 @@ export function playtestPlatform(): 'desktop' | 'mobile' {
 // a turn that ended on the phone leaves the creator's scene as it was before: desktop, editing
 export async function leavePhone(): Promise<void> {
   if (platform === 'desktop') return
-  await usePlatform('desktop')
-  await restartScene()
+  await playChange(async () => {
+    await usePlatform('desktop')
+    await restartScene()
+  })
 }
 
 function playerPosition(value: string): { x: number; y: number; z: number } | null {
@@ -421,22 +424,26 @@ function platformOf(value: unknown): 'desktop' | 'mobile' {
   return value === 'mobile' ? 'mobile' : 'desktop'
 }
 
-async function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise<void> {
-  forget()
-  await usePlatform(on)
-  await restartScene()
-  signal.throwIfAborted()
-  await uiPlay()
-  await syncFrozenState()
-  if (state.frozen) throw new Error(`Play did not start: ${state.saveStatus}`)
-  await wait(1200, signal)
+function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise<void> {
+  return playChange(async () => {
+    forget()
+    await usePlatform(on)
+    await restartScene()
+    signal.throwIfAborted()
+    await uiPlay()
+    await syncFrozenState()
+    if (state.frozen) throw new Error(`Play did not start: ${state.saveStatus}`)
+    await wait(1200, signal)
+  })
 }
 
 /** Back to edit mode on desktop, whoever started Play. */
-export async function stopPlay(): Promise<void> {
-  forget()
-  await usePlatform('desktop')
-  await restartScene()
+export function stopPlay(): Promise<void> {
+  return playChange(async () => {
+    forget()
+    await usePlatform('desktop')
+    await restartScene()
+  })
 }
 
 // ---- steps: one call runs a chain of actions and reports the game across all of it ----

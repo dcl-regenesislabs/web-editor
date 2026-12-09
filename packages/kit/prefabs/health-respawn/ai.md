@@ -62,8 +62,7 @@ The owner also publishes game.state.healthLife and game.state.healthMax for HUDs
 
 For a course, read Run Progress and Trigger Area too. Place the start and checkpoint
 markers inside the active parcels, above a collidable landing. Enable
-`ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE` through sceneSettings. Test falling, returning
-to each checkpoint, and Restart run through playtest before finishing the turn.
+`ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE` through sceneSettings.
 If the preview still has the old parcels, retry sceneSettings and wait for success;
 an outside respawn destination is a broken game, not a task to leave to the creator.
 
@@ -79,6 +78,9 @@ belongs to the area. `game.onEnterArea` is a server verb:
         return
       }
     }
+
+A moving hazard is checked where the server's own copy has it: move the area, or
+what it is parented to, from `game.now()` in code both sides run.
 
 ## Do / Don't
 

@@ -4,7 +4,8 @@
 import { appendFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
-import type { TurnUsage } from './types.ts'
+import type { TurnLimit, TurnUsage } from './types.ts'
+import type { ReviewRecord } from './code-review-turn.ts'
 
 const WALLET = /^0x[a-f0-9]{40}$/
 export const CONVERSATION_ID = /^[a-f0-9]{32}$/
@@ -27,9 +28,15 @@ export interface StepRecord {
   ok: boolean
   /** The result's size; for a compaction, the summary's. */
   chars: number
+  /** What the browser's result counted against the turn's reading limit: a picture a fixed amount, a model writer's result only its picture or its failure. */
+  counted?: number
   /** Compaction only: estimated context tokens before and after. */
   tokensBefore?: number
   tokensAfter?: number
+  /** A read for the code review, or an edit it sent for the assistant. */
+  by?: 'reviewer' | 'apply'
+  /** How long the call waited behind others before the browser got it; absent when it did not wait. */
+  waitMs?: number
 }
 
 export interface TurnRecord {
@@ -42,6 +49,8 @@ export interface TurnRecord {
   /** When the creator received the first text of the reply, from the turn's start; absent when none was sent. */
   firstTextMs?: number
   outcome: AssistantTurnOutcome
+  /** The limit the turn reached. With outcome `completed`, it closed with the assistant's reply. */
+  limit?: TurnLimit
   model?: string
   prompt: string
   steps: StepRecord[]
@@ -50,6 +59,8 @@ export interface TurnRecord {
   builds: number
   failedBuilds: number
   usage?: TurnUsage
+  /** The code review beside the turn. */
+  review?: ReviewRecord
 }
 
 export interface SessionSummary {
@@ -141,7 +152,7 @@ export function createSessionLog(dir: string, limits = DEFAULT_SESSION_LOG_LIMIT
     let steps = 0
     for (const turn of turns) {
       outcomes[turn.outcome] = (outcomes[turn.outcome] ?? 0) + 1
-      steps += turn.steps.length
+      steps += turn.steps.filter((step) => step.by !== 'reviewer').length
       cost += turn.usage?.cost ?? 0
       for (const key of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) tokens[key] += turn.usage?.tokens?.[key] ?? 0
     }

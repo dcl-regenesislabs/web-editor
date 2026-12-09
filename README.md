@@ -57,11 +57,11 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **Camera Rig** | A built-in prefab for games played on a board, an arena or a kitchen you want to see whole. Drop it in the middle of the play area and stretch it with the scale handles until its box covers the floor: while a player stands inside, their view glides to a fixed camera — **isometric** (angled, the default), **top-down**, or **follow** (the same angle, tracking the player) — far enough back that the whole box fits their screen, phones included. Turn it to choose which side is the top of the screen. Walking out gives the normal camera back; set **Active when** to **always** to keep it for the whole scene. |
 | **Multiplayer Server prefabs** | In the Prefabs tab, configurable systems for rounds, health, results and timed courses. **Game Flow** runs it from start to end — a lobby that waits for players, a countdown, rounds, and the winners between them; set the round length, or hand the ending to your own script and let the length be a ceiling. Choose **2D UI** to show its themed lobby countdown and round timer. **Health & Respawn** gives players hit points the server owns and sends them back to a point you pick, with a "die below height" plane for anything you can fall off; its **Health Bar** setting shows hit points on the Run Progress HUD; turn it off for a game without damage. **Leaderboard** shows scores on a 3D panel or themed screen overlay. Choose **Run best times** and match the Course Id to Run Progress for automatic, persisted rankings; choose **State key** for scores from custom server code. **Announcer** shows a themed message when a player enters or leaves a Trigger Area selected in its inspector, or receives shared announcements from server code. Each one carries a guide the assistant reads before writing anything that touches it. To go past what they do on their own, [`docs/BUILD-A-MULTIPLAYER-GAME.md`](./docs/BUILD-A-MULTIPLAYER-GAME.md) builds one whole game — Tower of Madness — from these items plus nine files of your own. |
 | **Run Progress** | A built-in course manager: pick start and finish Trigger Areas, then add and reorder checkpoints, safe spawn markers and collectible visuals in the inspector. Each player gets their own timer, progress, HUD, results and restart button; its **HUD** setting picks the full panel, one big centred timer, or none for a custom HUD. The shared HUD names its text and press targets for mobile layout checks and sizes its results panel for the device’s replay button. Pickups and HUD progress react locally, then reconcile server validation. Pair it with Health & Respawn to return fallen players to their latest checkpoint. Platforms and decorations remain ordinary editable entities. |
-| **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind ("Tomato"), make it an endless crate, let it be thrown. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). One floating label shows what E and F do on the nearest thing, in words you set for the scene's language. |
+| **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind ("Tomato"), make it an endless crate, let it be thrown. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). One floating label shows what E and F do on the nearest thing, in words you set for the scene's language; a game with a language button switches them while it runs. |
 | **UI Theme** | Place one from the library and choose an accent color and Dark or Light. Changes preview while paused without advancing gameplay; enable the scene UI toolbar toggle if the HUD is hidden. Run Progress, Announcer, and the 2D displays of Game Flow, Server Clock and Leaderboard share the same palette, including progress, buttons and results. These HUDs respect the Explorer sidebar and other reserved screen margins. Constructor parameters typed as `ColorHex`, `EntityName(s)` or `ZoneName(s)` get color or ordered entity pickers; custom UI can reuse the scene theme and components in `src/scripts/runtime/`. |
 | **Window** | A window on the player's screen in Decentraland's own look, or the scene's UI Theme colors when one is placed: a title, a short text, an optional image and up to three buttons. It opens when the scene starts, when a player walks into a Trigger Zone, or when a script asks; a button closes it, opens another window, or tells your scripts. Each player sees their own, and it fits on a phone. |
 | **Spawning prefabs** | Every prefab can be spawned by your game — the zombies, the pickups. Build the thing in the scene, right-click it and pick **Create prefab…**: the dialog asks a name and when it appears — *From the start*, or *When spawned* (it moves to the Prefabs tab and the game brings copies in while playing). Pick the prefab in the **Spawner**'s dropdown and that is the whole setup. *From the start* and a Spawner are not the same thing: the folder holds the one you built, placed once; a Spawner brings in a fresh copy each time, capped and timed. The scene tree shows the split: **From the start** holds what players see the moment the game begins, **When spawned** holds what you built for the game to bring in while it plays — ordinary entities either way, edited in place, moved between the folders from the right-click menu. The card's chips say what the game guarantees about those copies: what the server owns, and what each player's own client decides. |
-| **Scene checks** | A card in the editor that checks entity positions against the live parcels and height limit, reads what you wired together, and says what cannot work — a wave spawning more enemies than the prefab allows alive at once, the same number set in two places, a placed copy you changed but never saved back to its prefab. The serious ones hold Play until they are fixed, with **Play anyway** if you disagree. |
+| **Scene checks** | A card in the editor that checks entity positions against the live parcels and height limit, reads what you wired together, and says what cannot work — a wave spawning more enemies than the prefab allows alive at once, the same number set in two places, a placed copy you changed but never saved back to its prefab. It also warns of what players cannot see or survive: a station or carried item that draws nothing, pick-up spots too close together, a roof edge that drops players out of the scene, a hazard over a goal. The serious ones hold Play until they are fixed, with **Play anyway** if you disagree. The assistant's build runs the same checks, and a serious one keeps the build from counting as clean. |
 | **Game Config** | A table of the numbers your game runs on — how many enemies in wave 5, how much damage a bite does. Open it from the table button at the top of the **Scene** panel; it is written out as one file every script reads. Change a number and it lands at the next round, without a code edit. |
 | **Folders** | Keep the tree tidy: select things that belong together and press `⌘G` (or right-click → **Group into a folder**) — the selection is wrapped in a folder, ready for you to name. Drag rows in or out any time; nothing moves in the world, because a folder organizes without placing: it has no position, no gizmo, nothing to click in the viewport. **Ungroup** (`⇧⌘G`) moves the contents up a level and removes the folder, and the folder button above the tree makes an empty one. Hiding or locking a folder carries everything inside it, and moving a folder between **From the start** and **When spawned** moves its whole group's place in the game. |
 | **Lock & hide** | Each hierarchy row has lock and eye toggles (the same flags the official Creator Hub uses, so they carry over). A locked entity can't be picked or dragged; a hidden one isn't drawn. |
@@ -183,13 +183,15 @@ The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
-For a new game its guidance calls for a short inferred design brief and a representative playable
-loop before expanding the content and art. It asks when a consequential choice cannot be inferred.
-Its playtest tools can walk, click and hold movement, jump and action keys,
-then inspect the resulting game state. Generated games still need a human playthrough to judge their
-feel and presentation. Parcel changes load the new preview during the same turn, so it can keep building.
-Its visual-review guidance covers the assembled gameplay view, close-up detail and object contact,
-using effects supported by the target runtime; a model's studio preview is only one part of that review.
+For a new game it first writes a full design of its own (nine headings, each with a bar to meet, every name
+and number decided; a design you wrote is copied instead) and then builds the whole requested game in one turn. It asks when a consequential choice cannot be inferred. It validates what it built without
+playing it: a clean build, the scene check, the phone layout check, and one desktop and one phone picture
+of the running game. Its reply says the game was not played, so its rules, feel and presentation still
+need a human playthrough. Its playtest tools can walk, click and hold movement, jump and action keys,
+then inspect the resulting game state; it uses them when you ask for a test or report a bug.
+Parcel changes load the new preview during the same turn, so it can keep building.
+Its art guidance covers the assembled gameplay view, construction and object contact,
+using effects supported by the target runtime; a model's studio preview shows the model, not the game.
 Ask it for a thumbnail and it paints the scene's 16:9 key art in the style you name and sets it as the scene's map image.
 If another edit changes a file while it is working, it must read the new version
 before saving. Service setup: [Web assistant](./docs/WEB-ASSISTANT.md).
@@ -271,53 +273,61 @@ Model files nothing uses, and older builds kept for undo, are counted in a dismi
 For self-hosting, use the [service Docker deployment](./packages/service/README.md#container-deployment).
 The web assistant includes [Decentraland SDK skills](./packages/service/skills/README.md)
 for scene scripting, interactions, UI, animation and other SDK features, loaded on demand.
-For games, the prompt asks the assistant to prove one complete playable loop before
-expanding content, including sustained action feedback, interruption, rejected actions,
-camera framing and the HUD. Manual-work guidance calls for coordinated character and tool motion;
-automatic processes animate their mechanism or material. Missing required motion remains a prototype limitation.
-Art guidance checks scene lighting in both runtimes before compensating with material changes.
+For games, the prompt asks the assistant to build the whole requested game and then validate it once,
+without playing it: a clean build after the last change, which runs the scene check, the phone layout check, and two
+pictures of the running game, each taken once (the gameplay camera with its HUD on desktop, and the phone
+runtime). It fixes what those show in one batch and sends the game no input; it plays only when the creator
+asks for a test or reports a bug. Its reply says the game was not played, so its rules are untested by play.
+Play and visual testing of generated games are moving to an offline benchmark: see the 2026-12-02 section of
+[the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why.
+The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
+the HUD. Manual-work guidance calls for coordinated character and tool motion;
+automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.
+Art guidance settles scene lighting before compensating with material changes.
 The [lighting review](packages/service/skills/game-feel/lighting-review.md) covers a verified mobile
 gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took effect.
 It keeps fixed and changing time under one explicit scene controller; builds do not inject lighting overrides.
-For new games and substantial redesigns, the web assistant records a
-`plan_game` brief with starting states and first-loop success, rejection/retry, restart and full-game completion outcomes. Custom model generation outside
-its declared functional targets waits for matching playtest assertions and a desktop gameplay view.
-The first three checks unlock expansion; final review also requires the declared full-game completion.
-After expansion or other edits, final review requires fresh evidence.
-Each named playtest reports whether it counted and, if not, the missing evidence and exact declared
-starting state and outcome. A failed named sequence with clean runtime logs retains independent
-checks for the same build; edits, rebuilds and runtime errors invalidate them.
-Long checks can span bounded `steps` calls carrying the same check name on the same running playtest.
-`inProgress` reports the retained baseline and input; the final result reports how many calls and steps
-supplied the evidence. Restarts, edits, failures, platform changes, other checks and unlabelled input
-discard partial evidence. This preserves the full objective without increasing per-call limits.
-The web runner also asks for
-missing build, desktop/mobile view and passing-layout evidence; unresolved results remain labeled prototypes. This
-checks review coverage, not visual quality or fun. Before finishing a changed game, it also replays the latest desktop
-and actual mobile gameplay captures together for an assembled-scene review, requesting visible corrections and another
-comparison. Edits invalidate those captures. At most two such review continuations run per turn; requesting a review
-does not certify its judgment or prove a polished result. The [cooking acceptance brief](packages/service/skills/game-feel/cooking-review.md)
-provides a concrete example. These are generation and review instructions; passing
-compilation or automated layout checks alone does not establish game quality.
+For new games and substantial redesigns, the web assistant records a `plan_game` design under nine headings
+(the game, one look, the place, the screen, the loop, content, a round, feedback, the first ten seconds),
+each field carrying the bar it must meet, with one worked example; a design the creator wrote is copied
+under them, every name and number kept. When a round's one-player numbers are given, a top score they
+cannot reach is refused with its shortfall. The service hands the design's ONE LOOK, word for word, to
+every model writer, and restates the whole design after a conversation summary. The design declares no
+checks and gates no model: every custom model a game needs is ordered in one `build_models` call before
+the game's code is written, so the models build meanwhile.
+In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
+phone layout check that ran, a desktop gameplay picture and a phone-runtime picture. An edit clears only the
+clean build, and so does a model that lands. A reply that lacks any of them is sent back once, naming what is
+missing; after that the reply stands and the service adds one line naming what was not done. A phone picture
+the editor answered it cannot give, because the mobile preview would not open, is not asked for again: the
+line names it with that reason. A turn outside a game that changed screen UI or player input is asked the
+same way for the phone layout check alone. This tracks that the validation ran, not that the game works,
+looks good or is fun. The [cooking brief](packages/service/skills/game-feel/cooking-review.md)
+provides a worked example. Passing compilation or automated layout checks alone does not establish game quality.
 Dialog layout checks require visible measured content inside that dialog; unrelated
 HUD panels cannot stand in for a missing window.
+Beside a turn that has written 2,000 characters of scene code, game or not, the service can also have the same model
+read that code once, from the turn's first clean build after it with the game stopped. `ASSISTANT_CODE_REVIEW=shadow`
+keeps what it finds in the session log only: it is the default with `ASSISTANT_SESSION_LOG=1`, `off` is the default
+without, and the service refuses to start with `shadow` and no session log. With `on` the assistant gets the findings
+to apply or skip, a reply may wait up to 20 s for a review still running and is sent back once more to decide them,
+and a break it saw and left adds one line to the reply ([Web assistant](./docs/WEB-ASSISTANT.md), `apply_review`).
 
-The playtest tool supports bounded W/A/S/D, Space, Shift, E/F and 1–4 key combinations for
-movement, jump and action checks. It reports camera-relative directions and samples movement during
+When a creator asks for a test or reports a bug, the playtest tool supports bounded W/A/S/D, Space,
+Shift, E/F and 1–4 key combinations for movement, jump and action checks. It reports camera-relative directions and samples movement during
 the input, so a dispatched key can be distinguished from an observed response. These observations do
 not certify a safe landing or establish mobile touch behavior. Playtest screenshots show the editor
 viewport being controlled, even when a separate mobile preview is open.
-Standalone keyboard input with `view: true` attempts three staggered captures during holds of at
-least 500 ms and one after release. Capture timestamps identify frames inside the actual key hold;
+Standalone keyboard input with `view: true` attempts two staggered captures during holds of at
+least 500 ms and one after release, which together fit one tool result. Capture timestamps identify frames inside the actual key hold;
 inspect the action itself because a held key can outlast the work. Captures never extend the key hold.
 Desktop playtests temporarily restore normal viewport activity while they run, so the embedded
 preview's background frame cap does not disrupt walking. The current preview policy resumes afterward.
 For the actual mobile runtime,
 `playtest` also supports bounded touch gestures on its canvas, including joystick drag-and-hold and
-two contacts together. It can return three staggered images during a hold and one after release; inspect these for action
+two contacts together. It can return two staggered images during a hold and one after release; inspect these for action
 feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
-touches follow the mobile input path but do not establish physical-device performance. Model
-batches are instructed to cover the next playable checkpoint, so scenery need not delay the first interaction test.
+touches follow the mobile input path but do not establish physical-device performance.
 
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export; the result
 includes clip names and the saved source for gameplay wiring. Refining an existing placed model keeps

@@ -6,7 +6,7 @@ export interface BrowserProject {
   files(): ReadonlyMap<string, Uint8Array>
   write(path: string, bytes: Uint8Array, expected: Uint8Array | null, signal: AbortSignal): Promise<void>
   scene(request: unknown, signal: AbortSignal): Promise<unknown>
-  build(signal: AbortSignal): Promise<unknown>
+  build(signal: AbortSignal, args: Record<string, unknown>): Promise<unknown>
   playtest?(request: Record<string, unknown>, signal: AbortSignal): Promise<unknown>
   // the screen UI as laid out on the desktop canvas or a phone's, with a picture; with check, every
   // screen state measured on a phone and checked against the layout and touch rules
@@ -56,7 +56,7 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
       if (project.assets === undefined) throw new Error('Asset tools require an updated editor.')
       return JSON.stringify(await project.assets(args, signal))
     }
-    if (tool === 'build') return JSON.stringify(await project.build(signal))
+    if (tool === 'build') return JSON.stringify(await project.build(signal, args))
     if (tool === 'view') {
       return JSON.stringify(await project.view(viewRequest(args), signal))
     }

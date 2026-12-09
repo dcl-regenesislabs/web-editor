@@ -4,7 +4,8 @@
 export interface Vec3 { x: number; y: number; z: number }
 export type PromptButton = 'primary' | 'secondary'
 
-export interface PromptVerb { verb: string; button: PromptButton }
+// note: the text says why the button does nothing here, so it shows with no key in front of it
+export interface PromptVerb { verb: string; button: PromptButton; note?: boolean }
 
 export interface Placed { position: Vec3 | null; range?: number }
 
@@ -14,16 +15,25 @@ const MAX_HEIGHT_GAP = 2.5
 
 export const KEY_LABEL: Record<PromptButton, string> = { primary: 'E', secondary: 'F' }
 
+function reachDistance(candidate: Placed, from: Vec3 | null): number | null {
+  const at = candidate.position
+  if (at === null || from === null || Math.abs(at.y - from.y) > MAX_HEIGHT_GAP) return null
+  const distance = Math.hypot(at.x - from.x, at.z - from.z)
+  return distance > (candidate.range ?? DEFAULT_RANGE) ? null : distance
+}
+
+/** Whether `from` is within the candidate's range, measured across the floor. */
+export function inReach(candidate: Placed, from: Vec3 | null): boolean {
+  return reachDistance(candidate, from) !== null
+}
+
 /** The closest candidate within its range of `from`, measured across the floor; null when none is. */
 export function nearestCandidate<T extends Placed>(candidates: T[], from: Vec3 | null): T | null {
-  if (from === null) return null
   let best: T | null = null
   let bestDistance = Infinity
   for (const candidate of candidates) {
-    const at = candidate.position
-    if (at === null || Math.abs(at.y - from.y) > MAX_HEIGHT_GAP) continue
-    const distance = Math.hypot(at.x - from.x, at.z - from.z)
-    if (distance > (candidate.range ?? DEFAULT_RANGE) || distance >= bestDistance) continue
+    const distance = reachDistance(candidate, from)
+    if (distance === null || distance >= bestDistance) continue
     best = candidate
     bestDistance = distance
   }
@@ -34,7 +44,7 @@ export function nearestCandidate<T extends Placed>(candidates: T[], from: Vec3 |
 export function promptText(verbs: PromptVerb[], phone: boolean): string {
   const shown = verbs.filter((entry) => entry.verb.trim() !== '')
   if (phone) return shown.map((entry) => entry.verb).join(' · ')
-  return shown.map((entry) => `[${KEY_LABEL[entry.button]}] ${entry.verb}`).join('   ')
+  return shown.map((entry) => entry.note === true ? entry.verb : `[${KEY_LABEL[entry.button]}] ${entry.verb}`).join('   ')
 }
 
 /** A verb with the item's kind: "{item}" is replaced where the language wants it, otherwise the kind follows. */

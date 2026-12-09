@@ -98,7 +98,7 @@ reactions. Decide by what the reaction acts on:
   exists so you never do.
 - The volume IS the entity's Transform scale in metres. For a model, use
   `asset_request inspect_model` and account for its scale, rotation and pivot.
-  Fit the area to the interaction space and verify entry/exit in play. Bounds
+  Fit the area to the interaction space. Bounds
   exclude animation; leave clearance for moving models and avatar height.
 - Keep the whole volume and its movement range inside the active parcels.
   Resize with sceneSettings first and wait for its successful preview result.

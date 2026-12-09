@@ -27,7 +27,7 @@ export async function previewCatalogModels(models: readonly ModelAsset[], signal
     ctx.fillRect(0, 0, width, height)
     ctx.fillStyle = '#24282d'
     ctx.font = '14px sans-serif'
-    ctx.fillText('Catalog thumbnails — verify the chosen asset in the scene', 10, 21, width - 20)
+    ctx.fillText('Catalog thumbnails — not the scene\'s scale or light', 10, 21, width - 20)
     for (const [index, picture] of pictures.entries()) {
       const x = index % columns * 256, y = 32 + Math.floor(index / columns) * 288
       if (picture.status === 'fulfilled' && picture.value !== null) ctx.drawImage(picture.value, x, y, 256, 256)

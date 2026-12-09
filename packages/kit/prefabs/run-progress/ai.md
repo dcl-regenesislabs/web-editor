@@ -75,19 +75,19 @@ folder) with the same constructor, `super(src, entity, axis, distance,
 periodSeconds)`, and attach it to an authored platform with a MeshCollider.
 `axis` is x/y/z, `distance` the travel amplitude in metres, `periodSeconds` one cycle.
 Keep its whole path inside the parcels. Every player uses the same shared clock;
-test riding and jumping from it in the engine before treating it as reachable.
+leave a jump from it well inside the controller's reach.
 
 ## Do / Don't
 
 - DO use the existing Health & Respawn and Trigger Area guides.
 - DO size trigger areas generously enough for the moving avatar.
-- DO walk toward a safe takeoff edge before longer jumps; target landing centres.
-- DO keep jumps within the existing controller's reach and test the actual route.
+- DO give each longer jump a safe takeoff edge and a landing wide enough to aim at its centre.
+- DO keep jumps within the existing controller's reach.
 - DON'T add a second timer, checkpoint map, collectible counter or restart handler,
   and never rewrite the run in your own script to change its look: set `hud`.
 - DON'T use Game Flow merely for individual restarts; reserve it for shared rounds.
-- DON'T claim completion from a build alone. Test falling, an incomplete finish,
-  all pickups/checkpoints, the finish screen and Run again.
+- DON'T claim the run works from a build alone: falling, an incomplete finish,
+  the pickups and checkpoints, the finish screen and Run again are untested until played.
 
 ## Example
 

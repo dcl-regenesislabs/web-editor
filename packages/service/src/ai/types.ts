@@ -1,17 +1,45 @@
 import type { AiEvent, AiProviderInfo, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import type { WalletImages } from './thumbnail.ts'
+import type { ReviewInput, ReviewRun } from './code-review.ts'
+import type { ReviewRecord } from './code-review-turn.ts'
+
+/**
+ * The limit a turn reached: what it may read of tool results, how long it may run, or how long it may go on once its
+ * assistant, having said it was done, was sent back for the validation its changes lack.
+ */
+export type TurnLimit = 'reading' | 'time' | 'review'
+
+/** A turn that reaches a limit closes: no more tools run, and it ends with the reply the assistant writes next. */
+export interface TurnClose {
+  /** Aborted when the turn starts closing. From then nothing may send the assistant back to work. */
+  signal: AbortSignal
+  /**
+   * Called for each tool the assistant asks for, with the number of its message that asks. Throws ToolRefused once the
+   * turn is closing, and stops the turn when the assistant, told so, goes on sending messages that ask for tools.
+   */
+  admit(tool: string, message: number): void
+  /** Called when the assistant is sent back, once a turn, for the validation its changes lack. It starts the time the turn has left. */
+  sentBack(): void
+}
+
+/** Answers a tool that did not run because its turn is closing. */
+export class ToolRefused extends Error {}
 
 export interface AssistantAgent {
   /** The model id the agent was created with. */
   readonly model?: string
-  prompt(params: AiSendParams): Promise<void>
+  prompt(params: AiSendParams, close?: TurnClose): Promise<void>
   abort(): Promise<void>
   dispose(): void
   /** Model calls since the last take, including compaction. */
   takeUsage(): TurnUsage
   /** What the model remembers so far, for `create` to start from again. */
   snapshot(): unknown[]
+  /** One reading of the game's code by the conversation's model, outside the conversation. It never rejects. */
+  review?(input: ReviewInput, signal: AbortSignal): Promise<ReviewRun>
+  /** What the code review beside the last turn did, once. */
+  takeReview?(): ReviewRecord | undefined
 }
 
 export interface TurnUsage {
@@ -46,7 +74,17 @@ export interface CompactionStep {
   summaryChars: number
 }
 
-export type BrowserCall =(tool: BrowserToolName, args: Record<string, unknown>, signal?: AbortSignal) => Promise<string>
+export interface BrowserCallOptions {
+  /** The result goes to a model writer: of it only a failure and a preview picture count against what a turn may read. */
+  writerOnly?: boolean
+  /**
+   * reviewer: a read for the code review, which is no step of the assistant's: it has a short limit of its own, and
+   * timing out neither pauses the turn nor counts as a failed call. apply: an edit the assistant asked the review to send.
+   */
+  by?: 'reviewer' | 'apply'
+}
+
+export type BrowserCall = (tool: BrowserToolName, args: Record<string, unknown>, signal?: AbortSignal, options?: BrowserCallOptions) => Promise<string>
 
 export interface AgentFactory {
   providers(): Promise<AiProviderInfo[]>

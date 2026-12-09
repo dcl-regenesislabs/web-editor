@@ -1,0 +1,282 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Entity } from '@dcl/sdk/ecs'
+import { heldBy, setWords } from '../../runtime-modules/carry'
+import { PickupItem } from '../../prefabs/pickup-item/scripts/pickup-item'
+import { WorkStation } from '../../prefabs/work-station/scripts/work-station'
+
+const host = vi.hoisted(() => {
+  type Value = Record<string, unknown>
+  const stores: Array<Map<number, Value>> = []
+  const component = () => {
+    const values = new Map<number, Value>()
+    stores.push(values)
+    return {
+      values,
+      has: (entity: number) => values.has(entity),
+      get: (entity: number) => values.get(entity),
+      getOrNull: (entity: number) => values.get(entity) ?? null,
+      getMutable: (entity: number) => values.get(entity),
+      create: (entity: number, value: Value = {}) => void values.set(entity, value),
+      createOrReplace: (entity: number, value: Value = {}) => void values.set(entity, value),
+      deleteFrom: (entity: number) => void values.delete(entity),
+      setBox: () => {},
+      setPbrMaterial: () => {}
+    }
+  }
+  let next = 900
+  return {
+    component,
+    stores,
+    name: component(),
+    transform: component(),
+    textShape: component(),
+    visibility: component(),
+    systems: [] as Array<() => void>,
+    pressed: false,
+    requests: [] as unknown[],
+    answer: (_reply: unknown): void => {},
+    state: {} as Record<string, unknown>,
+    hint: (): string => '',
+    addEntity: () => next++
+  }
+})
+
+vi.mock('@dcl/sdk/ecs', () => ({
+  engine: {
+    PlayerEntity: 1,
+    CameraEntity: 2,
+    RootEntity: 0,
+    addEntity: host.addEntity,
+    removeEntity: () => {},
+    addSystem: (system: () => void) => void host.systems.push(system),
+    getComponentOrNull: (name: string) => (name === 'core-schema::Name' ? host.name : null),
+    defineComponent: () => host.name,
+    getEntitiesWith: (component: { values: Map<number, Record<string, unknown>> }) => [...component.values]
+  },
+  Transform: host.transform,
+  TextShape: host.textShape,
+  VisibilityComponent: host.visibility,
+  PlayerIdentityData: { getOrNull: (entity: number) => (entity === 1 ? { address: '0xAda' } : null) },
+  AvatarAttach: host.component(),
+  Billboard: host.component(),
+  GltfContainer: host.component(),
+  InputModifier: host.component(),
+  Material: host.component(),
+  MeshRenderer: host.component(),
+  AvatarAnchorPointType: { AAPT_RIGHT_HAND: 1 },
+  BillboardMode: { BM_Y: 2, BM_ALL: 7 },
+  InputAction: { IA_PRIMARY: 1, IA_SECONDARY: 2, IA_JUMP: 3 },
+  PointerEventType: { PET_UP: 0, PET_DOWN: 1 },
+  Schemas: { String: 'string' },
+  inputSystem: {
+    isTriggered: (action: number, type: number) => host.pressed && action === 1 && type === 1,
+    isPressed: () => false
+  }
+}))
+vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
+vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => false }))
+vi.mock('~system/RestrictedActions', () => ({ triggerSceneEmote: async () => ({}) }))
+vi.mock('../../runtime-modules/game', () => ({
+  game: {
+    state: host.state,
+    now: () => 1000,
+    onBroadcast: () => () => {},
+    request: (name: string, data: unknown) => {
+      host.requests.push({ name, data })
+      return new Promise((resolve) => { host.answer = resolve })
+    }
+  },
+  reportProblem: (name: string, message: string) => {
+    throw new Error(`${name}: ${message}`)
+  }
+}))
+vi.mock('../../runtime-modules/interactHint', () => ({
+  mountInteractHint: (read: () => string) => {
+    host.hint = read
+    return () => {}
+  }
+}))
+vi.mock('../../runtime-modules/hudLayout', () => ({ declareTouchButtons: () => () => {} }))
+vi.mock('../../runtime-modules/actionIcons', () => ({ actionIcon: (name: string) => name }))
+
+const CRATE = 512 as Entity
+const WINDOW = 513 as Entity
+const BOARD = 514 as Entity
+const COUNTER = 515 as Entity
+const LEVEL = { x: 0, y: 0, z: 0, w: 1 }
+const ONE = { x: 1, y: 1, z: 1 }
+
+function place(entity: number, x: number, z: number, name?: string): void {
+  if (name !== undefined) host.name.create(entity, { value: name })
+  host.transform.create(entity, { position: { x, y: 0, z }, rotation: LEVEL, scale: ONE })
+}
+
+function kitchen(): void {
+  place(CRATE, 0, -6, 'Tomato Crate')
+  place(WINDOW, 4, 0, 'Serving Window')
+  place(BOARD, 5.5, 0, 'Chopping Board')
+  new PickupItem('', CRATE, 'Tomato', 'endless').start()
+  new WorkStation('', WINDOW, 'counter', '', 3, 'Chopped Tomato').start()
+  new WorkStation('', BOARD, 'hold to work', 'Tomato > Chopped Tomato').start()
+  host.state.carry = { items: { 'tomato crate#1': { kind: 'Tomato', at: 'hand', who: '0xada' } }, stations: {}, n: 1 }
+}
+
+function tick(): void {
+  for (const system of [...host.systems]) system()
+  host.pressed = false
+}
+
+// one frame for carry's view of the synced state, one for the prompt drawn over it
+function standAt(x: number, z: number): void {
+  place(1, x, z)
+  tick()
+  tick()
+}
+
+function pressE(): void {
+  host.pressed = true
+  tick()
+}
+
+function label(): string {
+  for (const [entity, shape] of host.textShape.values) {
+    if (host.visibility.get(entity)?.visible === true) return String(shape.text)
+  }
+  return ''
+}
+
+beforeEach(() => {
+  for (const store of host.stores) store.clear()
+  host.systems.length = 0
+  host.requests.length = 0
+  for (const key of Object.keys(host.state)) delete host.state[key]
+  const globals = globalThis as unknown as Record<string, unknown>
+  delete globals.__dclCarry_v1
+  delete globals.__dclInteract_v1
+})
+
+describe('E at a station that refuses the held item', () => {
+  it('goes to a station in reach that takes the item, though the refusing one is nearer', () => {
+    kitchen()
+    // 1 m from the window, 1.2 m from the board
+    standAt(4.6, -0.8)
+    expect(label()).toBe('[E] Put down Tomato')
+    pressE()
+    expect(host.requests).toEqual([{ name: 'carry.act', data: { type: 'put', station: 'chopping board' } }])
+    expect(host.hint()).toBe('')
+  })
+
+  it('keeps the item in hand and says why when no station in reach takes it', () => {
+    kitchen()
+    // only the window is in reach
+    standAt(2.5, -0.8)
+    expect(label()).toBe('Tomato does not go here')
+    pressE()
+    expect(host.hint()).toBe('Tomato does not go here')
+    expect(host.requests).toEqual([])
+    expect(heldBy('0xAda')).toEqual({ item: 'tomato crate#1', kind: 'Tomato' })
+  })
+
+  it('says why when it keeps the prompt for its own work, though a station in reach takes the item', () => {
+    place(CRATE, 0, -6, 'Lettuce Crate')
+    place(BOARD, 5.5, 0, 'Chopping Board')
+    place(COUNTER, 3.5, 0, 'Counter')
+    new PickupItem('', CRATE, 'Lettuce', 'endless').start()
+    new WorkStation('', BOARD, 'hold to work', 'Tomato > Chopped Tomato').start()
+    new WorkStation('', COUNTER, 'counter').start()
+    host.state.carry = {
+      items: {
+        'lettuce crate#1': { kind: 'Lettuce', at: 'hand', who: '0xada' },
+        'tomato crate#2': { kind: 'Tomato', at: 'station', station: 'chopping board' }
+      },
+      stations: { 'chopping board': { item: 'tomato crate#2', work: 0 } },
+      n: 2
+    }
+    // 0.8 m from the board, which holds a Tomato, and 1.5 m from the counter
+    standAt(4.9, -0.5)
+    expect(label()).toBe('[F] Chop Tomato   Something is already here')
+    pressE()
+    expect(host.hint()).toBe('Something is already here')
+    expect(host.requests).toEqual([])
+  })
+})
+
+describe("a game's words", () => {
+  // keyed by the words the scene was made with; a word a table lacks shows as given
+  const words: Record<string, Record<string, string>> = {
+    en: {},
+    es: {
+      Tomato: 'Tomate',
+      'Put down': 'Dejar {item} aquí',
+      Take: 'Tomar',
+      Chop: 'Picar',
+      'Pick up': 'Coger',
+      '{item} does not go here': '{item} no va aquí',
+      'Move closer': 'Acércate'
+    }
+  }
+
+  it("shows a station's and a pickup's prompt in the language the game has now", () => {
+    let language = 'es'
+    setWords((text) => words[language][text])
+    kitchen()
+    // only the board is in reach
+    standAt(6.5, 0)
+    expect(label()).toBe('[E] Dejar Tomate aquí')
+    host.state.carry = { items: {}, stations: {}, n: 1 }
+    standAt(0, -5)
+    expect(label()).toBe('[E] Coger Tomate')
+    language = 'en'
+    tick()
+    expect(label()).toBe('[E] Pick up Tomato')
+  })
+
+  it('says a refusal in those words, and keeps the given ones for recipes, requests and reads', () => {
+    setWords((text) => words.es[text])
+    kitchen()
+    // only the window, which takes only Chopped Tomato, is in reach
+    standAt(2.5, -0.8)
+    pressE()
+    expect(host.hint()).toBe('Tomate no va aquí')
+    expect(heldBy('0xAda')?.kind).toBe('Tomato')
+    standAt(6.5, 0)
+    pressE()
+    expect(host.requests).toEqual([{ name: 'carry.act', data: { type: 'put', station: 'chopping board' } }])
+    tick()
+    // the board offers its work only because its recipe matched the given kind
+    expect(label()).toBe('[E] Tomar Tomate   [F] Picar Tomate')
+  })
+
+  it('says a line whose words leave out {item} without the kind', () => {
+    const table: Record<string, string> = { ...words.es, '{item} does not go here': 'Esto no va aquí' }
+    setWords((text) => table[text])
+    kitchen()
+    standAt(2.5, -0.8)
+    pressE()
+    expect(host.hint()).toBe('Esto no va aquí')
+  })
+
+  it('shows a word whose lookup throws as given, and logs that once', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    setWords((text) => {
+      if (text === 'Tomato') throw new Error('no Tomato yet')
+      return words.es[text]
+    })
+    kitchen()
+    standAt(6.5, 0)
+    tick()
+    expect(label()).toBe('[E] Dejar Tomato aquí')
+    expect(logged).toHaveBeenCalledTimes(1)
+    logged.mockRestore()
+  })
+
+  it("says the server's refusal in those words", async () => {
+    setWords((text) => words.es[text])
+    kitchen()
+    standAt(6.5, 0)
+    pressE()
+    host.answer({ ok: false, message: 'Move closer' })
+    await Promise.resolve()
+    expect(host.hint()).toBe('Acércate')
+  })
+})
