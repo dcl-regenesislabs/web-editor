@@ -55,7 +55,7 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **Trigger Area** | A built-in prefab: an invisible area that knows who is standing in it. Place the **Trigger Area** card from the **Prefabs** tab — the area drops in front of the camera and its hierarchy row opens ready for you to type a name, and that name is what other scripts ask for. Then drag it into place and use the scale handles until it covers the doorway or the arena. Its settings say who it reacts to (just you, or anyone), how often an entry counts, and how long someone may step out before they count as gone. Other scripts react by asking for the area by name, so nothing has to be wired up; ask the assistant to "open this when someone's in Front Hall" and it writes that script for you. Use **Show a message** or **Spawn a prefab** in its inspector for ready-made reactions, then edit their inputs. An area is decided on each player's own client, which is what you want for doors, lights and sound. |
 | **Spawner** | A built-in prefab that makes copies of another prefab appear while the game runs — the enemies, the crates, the pickups. The quickest way in is the right-click menu: right-click anything in the scene and pick **Add a spawner**, and a spawner drops onto it already wired — to a Trigger Area it fires when a player walks in, to anything else when a player clicks it. Then pick what appears from its dropdown. The rest of its settings are the whole design: on a timer, or when another script asks for it by name; how many copies may exist at once and how long each one sticks around — several copies spread out on their own so they don't stack. Copies appear the instant the trigger fires, only on this player's client — no wiring, no code. |
 | **Camera Rig** | A built-in prefab for games played on a board, an arena or a kitchen you want to see whole. Drop it in the middle of the play area and stretch it with the scale handles until its box covers the floor: while a player stands inside, their view glides to a fixed camera — **isometric** (angled, the default), **top-down**, or **follow** (the same angle, tracking the player) — far enough back that the whole box fits their screen, phones included. Turn it to choose which side is the top of the screen. Walking out gives the normal camera back; set **Active when** to **always** to keep it for the whole scene. |
-| **Multiplayer Server prefabs** | In the Prefabs tab, configurable systems for rounds, health, results and timed courses. **Game Flow** runs it from start to end — a lobby that waits for players, a countdown, rounds, and the winners between them; set the round length, or hand the ending to your own script and let the length be a ceiling. Choose **2D UI** to show its themed lobby countdown and round timer. **Health & Respawn** gives players hit points the server owns and sends them back to a point you pick, with a "die below height" plane for anything you can fall off; its **Health Bar** setting shows hit points on the Run Progress HUD; turn it off for a game without damage. **Leaderboard** shows scores on a 3D panel or themed screen overlay. Choose **Run best times** and match the Course Id to Run Progress for automatic, persisted rankings; choose **State key** for scores from custom server code. **Enemies** makes copies of an enemy prefab appear at its spot and chase the nearest player — the same enemies for everyone, with hit points the server keeps, touch damage through Health & Respawn, and an optional wait for Game Flow's rounds. **Announcer** shows a themed message when a player enters or leaves a Trigger Area selected in its inspector, or receives shared announcements from server code. Each one carries a guide the assistant reads before writing anything that touches it. To go past what they do on their own, [`docs/BUILD-A-MULTIPLAYER-GAME.md`](./docs/BUILD-A-MULTIPLAYER-GAME.md) builds one whole game — Tower of Madness — from these items plus nine files of your own. |
+| **Multiplayer Server prefabs** | In the Prefabs tab, configurable systems for rounds, health, results and timed courses. **Game Flow** supports timed rounds and untimed shared objectives that stay open until a script completes them. It runs the round — a lobby that waits for players, a countdown, rounds, and the winners between them; set the round length, or hand the ending to your own script and let the length be a ceiling. Choose **2D UI** to show its themed lobby countdown and round timer. **Health & Respawn** gives players hit points the server owns and sends them back to a point you pick, with a "die below height" plane for anything you can fall off; its **Health Bar** setting shows hit points on the Run Progress HUD; turn it off for a game without damage. **Leaderboard** shows scores on a 3D panel or themed screen overlay. Choose **Run best times** and match the Course Id to Run Progress for automatic, persisted rankings; choose **State key** for scores from custom server code. **Enemies** makes copies of an enemy prefab appear at its spot and chase the nearest player — the same enemies for everyone, with hit points the server keeps, touch damage through Health & Respawn, and an optional wait for Game Flow's rounds. **Announcer** shows a themed message when a player enters or leaves a Trigger Area selected in its inspector, or receives shared announcements from server code. Each one carries a guide the assistant reads before writing anything that touches it. To go past what they do on their own, [`docs/BUILD-A-MULTIPLAYER-GAME.md`](./docs/BUILD-A-MULTIPLAYER-GAME.md) builds one whole game — Tower of Madness — from these items plus nine files of your own. |
 | **Run Progress** | A built-in course manager: pick start and finish Trigger Areas, then add and reorder checkpoints, safe spawn markers and collectible visuals in the inspector. Each player gets their own timer, progress, HUD, results and restart button; its **HUD** setting picks the full panel, one big centred timer, or none for a custom HUD. The shared HUD names its text and press targets for mobile layout checks and sizes its results panel for the device’s replay button. Pickups and HUD progress react locally, then reconcile server validation. Pair it with Health & Respawn to return fallen players to their latest checkpoint. Platforms and decorations remain ordinary editable entities. |
 | **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind ("Tomato"), make it an endless crate, let it be thrown. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). One floating label shows what E and F do on the nearest thing, in words you set for the scene's language; a game with a language button switches them while it runs. |
 | **Landscapes** | A game opens in a place: ten built-in landscapes (snowy hills, green hills, desert, tropical beach, autumn forest, spooky woods, volcano, canyon, alien planet, city skyline) fill the edge of a 2×2 scene with hills, trees, rocks or buildings and leave the middle flat for the game. The assistant places the one that fits your game's setting on its first build; you can also place one from the **Landscape** group of the Prefabs tab, at the middle of the scene. |
@@ -227,8 +227,10 @@ Scene texture recommendations produce warnings so close-up models can retain nec
 Material warnings recommend reusing model files; identical colors in separate exports still count separately.
 Budget counts do not establish runtime performance. Custom models default to believable proportions and natural detail,
 while following an explicitly requested art style. Reusable helpers build branched trees, shaped foliage,
-irregular rocks, curved tapered parts and turned profiles with less modeling code. Curved parts keep their
-directional texture mapping. Each build returns three studio views of the exported model for the assistant
+irregular rocks, curved parts and turned profiles with less modeling code. Tubes take one radius for a
+uniform pipe or one per path point for a taper. Curved parts keep their
+directional texture mapping, including when authored UVs are merged. Each build returns two opposing low
+views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
 preview is unavailable, the saved model remains usable and the assistant is told to inspect it in the scene.
 Parallel builds deliver labelled previews with their next tool response or end-of-turn follow-up,
@@ -247,7 +249,11 @@ thickness, openings, joined parts and material choices appropriate to paint, bar
 metal, ceramic or timber. These instructions require visual validation; they do
 not establish a realism guarantee.
 For a targeted art correction, `build_models` accepts the returned saved `script`
-path together with the existing `into` target. It supplies that source to the writer,
+path together with the existing `into` target. Add `usePreview: true` to show the
+writer that target's last studio export from this creator turn. Any brief can select
+a desired design image from the creator's current attachments using `referenceImage`
+(1-based). With a text-only request, a batch can use `styleFrom` to share a finished focal asset's
+studio image across related model writers in that turn. The editor supplies the saved source for a correction,
 saves with a revision check, and rebuilds the same entity. A concurrent creator edit
 stops the refinement. See the [measured refinement comparison](docs/MODEL-REFINEMENT.md)
 for the observed gain and its limits.
@@ -276,6 +282,9 @@ Model files nothing uses, and older builds kept for undo, are counted in a dismi
 For self-hosting, use the [service Docker deployment](./packages/service/README.md#container-deployment).
 The web assistant includes [Decentraland SDK skills](./packages/service/skills/README.md)
 for scene scripting, interactions, UI, animation and other SDK features, loaded on demand.
+For generated models the assistant chooses the detail visible from the intended camera. It can assign
+an individual asset a triangle budget when the scene needs one. A browser modeling helper can bake
+flat colors sharing a surface finish into a single material while preserving geometry. Browser authoring limits still apply.
 For games, the prompt asks the assistant to build the whole requested game and then validate it once,
 without playing it: a clean build after the last change, which runs the scene check, the phone layout check, and two
 pictures of the running game, each taken once (the gameplay camera with its HUD on desktop, and the phone
@@ -290,14 +299,13 @@ Art guidance settles scene lighting before compensating with material changes.
 The [lighting review](packages/service/skills/game-feel/lighting-review.md) covers a verified mobile
 gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took effect.
 It keeps fixed and changing time under one explicit scene controller; builds do not inject lighting overrides.
-For new games and substantial redesigns, the web assistant records a `plan_game` design under nine headings
-(the game, one look, the place, the screen, the loop, content, a round, feedback, the first ten seconds),
-each field carrying the bar it must meet, with one worked example; a design the creator wrote is copied
-under them, every name and number kept. When a round's one-player numbers are given, a top score they
-cannot reach is refused with its shortfall. The service hands the design's ONE LOOK, word for word, to
-every model writer, and restates the whole design after a conversation summary. The design declares no
-checks and gates no model: every custom model a game needs is ordered in one `build_models` call before
-the game's code is written, so the models build meanwhile.
+For new games and substantial redesigns, the assistant records the player's decisions, the setting and
+viewpoint, how play develops, feedback and the first action in `plan_game`. It chooses a play structure
+suited to the request, including untimed and persistent experiences. The plan includes the ground
+footprint in metres. When more land serves the route and the creator has left the layout flexible,
+`sceneSettings.fitArea` adds the intersecting parcels and keeps the existing land and base. For scored
+rounds, unreachable targets above the supplied upper bound are reported. Every model writer receives the
+recorded art direction, setting and gameplay camera. The service preserves the design across summaries.
 In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
 phone layout check that ran, a desktop gameplay picture and a phone-runtime picture. An edit clears only the
 clean build, and so does a model that lands. A reply that lacks any of them is sent back once, naming what is

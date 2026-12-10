@@ -84,7 +84,7 @@ Use `packages/web/validate/model-agent-turn.ts` with `kind: "game"` to record a 
 Despite its historical filename, the runner no longer requires a model placement for game trials. It
 supports an already connected Google DevTools CLI (`devtools: {cli, pageId, canvasUid}`) or a dedicated
 browser's CDP endpoint (`cdp`, `frame`/`url`), without Playwright. Authentication uses the existing OAuth
-session through the normal assistant factory. Do not copy credentials into a report or benchmark fixture.
+session through the normal assistant factory. A bench configuration can supply `referenceJpeg` as a path relative to that configuration, sending one creator attachment through the same prompt. Do not copy credentials into a report or benchmark fixture.
 The test driver uses the same browser-tool queue and service factory, but does not prove the chat UI or
 WebSocket transport. Verify those separately for changes to that path.
 
@@ -1115,3 +1115,29 @@ and a rooftop course 8.3 against 13.4. Main stopped the first two at the turn's 
 so its times there are a minimum. Checklist fails, on the lines both audits tested: 1, 1 and 0 against
 main's 2, 2 and 1. One build and one audit per game, and the auditors judged the same symptom differently,
 so the fails read as about even with main, not fewer.
+
+## Genre, footprint and model comparisons
+
+Two ordinary text-only requests went through the default coordinator, starting from one parcel. Each run
+ended when the web shell applied its first scene settings change to an in-memory project.
+
+| Creator request | First change | Proposed play |
+| --- | --- | --- |
+| Make a rooftop parkour game. | 48 × 32 m, six parcels, after 99 s | Wait for the moving gondola or risk an early jump. |
+| Make a cozy exploration game set in a forest. | 48 × 48 m, nine parcels, after 94 s | Follow sounds to six mushroom rings to open a lookout. The swarms expired after eight minutes, putting time pressure on the main discovery. |
+
+The cozy-game guidance now asks for lasting progress toward the main reward. A forest rerun ended before
+the provider returned a plan, so that correction still needs a fresh sample.
+
+The kitchen comparison holds the Bevy camera and lighting fixed across 19 placements from the exported
+scene. Grouping the prep and cooking stations reduced the ingredient-to-pass distance measured between
+station centers from 22.4 m to 7.5 m. The final frame keeps those positions and replaces three models
+commissioned against one concept image. The stove and serving pass stand out, but empty floor still
+dominates the foreground. The chopping-board animation received a manual correction.
+
+| Original placement | Regrouped stations | Same layout, new stove, boards and pass |
+| --- | --- | --- |
+| ![Original kitchen](model-quality/kitchen-bevy-original.jpg) | ![Two prep islands face the cooking line](model-quality/kitchen-bevy-layout.jpg) | ![A teal stove, paired butcher blocks and a copper serving lamp](model-quality/kitchen-bevy-kit.jpg) |
+
+These windowless renders show the model geometry and composition. Gameplay, HUD readability, player
+enjoyment and the 12–15 minute budget for a complete game still need separate evaluation.

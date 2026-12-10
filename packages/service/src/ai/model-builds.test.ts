@@ -1,5 +1,6 @@
+import { validateToolArguments } from '@earendil-works/pi-ai'
 import { expect, it, vi } from 'vitest'
-import { createModelBuilds } from './model-builds.ts'
+import { createModelBuilds, MAX_MODEL_BUILDS, MODEL_WRITER_PROMPT } from './model-builds.ts'
 import type { ModelWriter } from './model-builds.ts'
 import { MODEL_TARGET_HAS_ATTACHMENTS } from '../../../contract/src/model-placement.ts'
 
@@ -109,13 +110,14 @@ it('tells a build whether any model was ordered and which stand-ins still wait f
 
 it('sends a build that is far over its share back once, and keeps the second with a note when it is still heavy', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
-  const heavy = JSON.stringify({ stats: { triangles: 5200, materials: 7 }, kb: 80 })
+  const heavy = JSON.stringify({ stats: { triangles: 5200, materials: 7 }, kb: 80, preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 } })
   const call = vi.fn(async () => heavy)
   const builds = createModelBuilds({ write, call })
   await start(builds, ['Stove'])
   await builds.settled()
 
-  expect(write.mock.calls[1][0][2].text).toBe('That built, but it is over this piece\'s share of the scene: 5200 triangles (this piece may use 1500). Reply with the whole script again, simpler.')
+  expect(write.mock.calls[1][0][2]).toMatchObject({ images: [{ type: 'image', mimeType: 'image/jpeg', data: 'AAAA' }] })
+  expect(write.mock.calls[1][0][2].text).toContain('5200 triangles (this piece may use 1500)')
   expect(call).toHaveBeenCalledTimes(2)
   expect(builds.takeReport()?.text).toContain('- "Stove": built (5200 triangles, 7 materials, 80 kb); OVER its share: 5200 triangles (this piece may use 1500)')
 })
@@ -135,6 +137,38 @@ it('keeps an accepted model above the material recommendation without commission
   expect(report).not.toContain('OVER its share')
 })
 
+it('builds a focal asset without an allocation, keeps the first accepted export and reports its measured cost', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const warning = '12400 triangles exceeds the recommendation of 8000.'
+  const call = vi.fn(async () => JSON.stringify({ stats: { triangles: 12400, materials: 7 }, kb: 210, warnings: [warning] }))
+  const builds = createModelBuilds({ write, call })
+  const brief = 'A range seen from above, with recessed burners and a thick handle around the pot.'
+  const args = { style: 'Cream enamel and cast iron.', models: [{ into: 'Range', brief }] }
+  const validated = validateToolArguments(builds.tool, { type: 'toolCall', name: 'build_models', id: 'call', arguments: args })
+  await builds.tool.execute('call', validated, undefined, undefined, {} as never)
+  await builds.settled()
+
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(call).toHaveBeenCalledTimes(1)
+  const request = write.mock.calls[0][0][0].text
+  expect(request).toContain(brief)
+  expect(request).not.toContain('Allocation:')
+  expect(`${MODEL_WRITER_PROMPT}\n${request}`).not.toMatch(/8,?000 triangles|6 materials recommended|2[–-]4 compatible materials/i)
+  const report = builds.takeReport()?.text
+  expect(report).toContain('built (12400 triangles, 7 materials, 210 kb)')
+  expect(report).toContain(warning)
+  expect(report).not.toContain('OVER its share')
+})
+
+it.each([null, '1500', 49, 80.5, 100001])('rejects an invalid explicit triangle allocation %s before starting writers', async (triangles) => {
+  const write = vi.fn<ModelWriter>()
+  const builds = createModelBuilds({ write, call: vi.fn(async () => built) })
+  await expect(builds.tool.execute('call', {
+    style: 'Cream enamel.', models: [{ into: 'Range', brief: 'A kitchen range.' }, { into: 'Tray', brief: 'A baking tray.', triangles }]
+  }, undefined, undefined, {} as never)).rejects.toThrow('triangles')
+  expect(write).not.toHaveBeenCalled()
+})
+
 it('returns the saved model source and clips so the coordinator can connect motion', async () => {
   const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }),
     call: async () => JSON.stringify({ id: '512', script: 'models/src/press.js', stats: { triangles: 900, materials: 2 }, kb: 20, clips: ['Rest', 'Work'] }) })
@@ -144,6 +178,148 @@ it('returns the saved model source and clips so the coordinator can connect moti
   expect(report).toContain('models/src/press.js')
   expect(report).toContain('Rest')
   expect(report).toContain('Work')
+})
+
+it('only forwards selected images, from this creator turn and the matching export, before commissioning a batch', async () => {
+  const script = 'models/src/press.js'
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const builds = createModelBuilds({ write, call: async () => built })
+  const request = { type: 'buildModel', into: 'Press' }
+  const spec = { into: 'Press', brief: 'Enamel handles', script, usePreview: true }
+  const order = (...models: unknown[]) => builds.tool.execute('call', { style: 'Cream.', models }, undefined, undefined, {} as never)
+  const tile = { id: '512', script, preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 } }
+  builds.resetImages([{ type: 'image', mimeType: 'image/png', data: 'BBBB' }])
+  const other = { into: 'Shelf', brief: 'Oak.' }
+  await expect(order(other, { ...spec, referenceImage: 2 })).rejects.toThrow('absent')
+  await expect(order(other, { ...spec, referenceImage: '../picture' })).rejects.toThrow('referenceImage')
+  builds.observeExport({ type: 'batch', requests: [request] }, JSON.stringify({ results: [{ ok: true, result: tile }] }))
+  await expect(order({ ...spec, into: 'Other' })).rejects.toThrow('usePreview')
+  await expect(order({ ...spec, script: 'models/src/other.js' })).rejects.toThrow('usePreview')
+  await expect(order({ ...spec, script: undefined })).rejects.toThrow('usePreview')
+  builds.observeExport({ type: 'buildModel', into: '512' }, JSON.stringify({ ...tile, preview: { ...tile.preview, width: 0 } }))
+  await expect(order(spec)).rejects.toThrow('usePreview')
+  builds.observeExport(request, JSON.stringify(tile))
+  builds.resetImages()
+  await expect(order(spec)).rejects.toThrow('usePreview')
+  await expect(order({ ...other, referenceImage: 1 })).rejects.toThrow('absent')
+  expect(write).not.toHaveBeenCalled()
+  builds.resetImages([{ type: 'image', mimeType: 'image/png', data: 'BBBB' }])
+  await order(other)
+  await builds.settled()
+  expect(write.mock.calls[0][0][0]).not.toHaveProperty('images')
+})
+
+it('sends two related writers the completed focal export on a text-only request', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const focal = { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 }
+  const builds = createModelBuilds({ write, call: async () => JSON.stringify({ id: '520', script: 'models/src/beacon.js', preview: focal }) })
+  await start(builds, ['Beacon'])
+  await builds.settled()
+  const batch = { style: 'Weathered copper.', styleFrom: 'Beacon', models: [
+    { into: 'Winch', brief: 'A spool and crank.' }, { into: 'Bollard', brief: 'Two cast posts.' }
+  ] }
+  const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'kit', name: 'build_models', arguments: batch })
+  await builds.tool.execute('kit', args, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(3)
+  expect(write.mock.calls[0][0][0]).not.toHaveProperty('images')
+  for (const [i, model] of batch.models.entries()) {
+    const turn = write.mock.calls[i + 1][0][0]
+    expect(turn.text).toContain(model.brief)
+    expect(turn.text).toContain('Image 1 is the focal export of "Beacon"')
+    expect(turn).toMatchObject({ images: [{ type: 'image', mimeType: 'image/jpeg', data: focal.image }] })
+  }
+})
+
+it('restores shared batch fields for exports and invalidates focal images after compacted edits', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const builds = createModelBuilds({ write, call: async () => built })
+  const preview = { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 }
+  const script = 'models/src/lamp.js'
+  const order = (styleFrom: string) => builds.tool.execute('kit', { styleFrom, style: 'Copper.',
+    models: [{ into: 'Winch', brief: 'A spool.' }] }, undefined, undefined, {} as never)
+  builds.observeExport({ type: 'batch', requests: ['North', 'South'].map(into => ({ type: 'buildModel', into, script })) },
+    JSON.stringify({ same: { buildModel: { script } }, results: [
+      { ok: true, result: { id: '520', preview } }, { ok: true, result: { id: '521', preview: { ...preview, image: 'BBBB' } } }
+    ] }))
+  await order('South')
+  await builds.settled()
+  expect(write.mock.calls[0][0][0]).toMatchObject({ images: [{ data: 'BBBB' }] })
+  const replace = { type: 'setComponent', component: 'GltfContainer', patch: { src: 'models/new.glb' } }
+  builds.observeExport({ type: 'batch', requests: ['520', '520', '521'].map(to => ({ ...replace, to })) },
+    JSON.stringify({ same: { setComponent: { id: '520' } }, results: [
+      { ok: true }, { ok: true }, { ok: true, result: { id: '521' } }
+    ] }))
+  await expect(order('North')).rejects.toThrow('styleFrom')
+  await expect(order('South')).rejects.toThrow('styleFrom')
+  expect(write).toHaveBeenCalledTimes(1)
+})
+
+it('labels creator, correction and focal images independently and enforces the combined studio image budget', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const builds = createModelBuilds({ write, call: async name => name === 'read_file' ? '{"content":"root.clear()","revision":"a"}'
+    : name === 'write_file' ? '{"revision":"b"}' : '{}' })
+  const observe = (into: string, id: string, script: string, image: string) => builds.observeExport({ type: 'buildModel', into },
+    JSON.stringify({ id, script, preview: { mimeType: 'image/jpeg', image, width: 4, height: 4 } }))
+  const script = 'models/src/winch.js'
+  const models = [{ into: 'Winch', brief: 'Fix the crank.', script, referenceImage: 1, usePreview: true }]
+  const order = (styleFrom: string) => builds.tool.execute('kit', { style: 'Copper.', styleFrom, models }, undefined, undefined, {} as never)
+  builds.resetImages([{ type: 'image', mimeType: 'image/png', data: 'BBBB' }])
+  observe('Beacon', '520', 'models/src/beacon.js', 'A'.repeat(200_001))
+  observe('Winch', '521', script, 'C'.repeat(200_000))
+  await expect(order('520')).rejects.toThrow('size limit')
+  expect(write).not.toHaveBeenCalled()
+  observe('Beacon', '520', 'models/src/beacon.js', 'AAAA')
+  observe('Winch', '521', script, 'CCCC')
+  await order('520')
+  await builds.settled()
+  const turn = write.mock.calls[0][0][0]
+  expect(turn).toMatchObject({ images: [{ data: 'BBBB' }, { data: 'CCCC' }, { data: 'AAAA' }] })
+  expect(turn.text).toContain('Image 1 is the selected creator design reference')
+  expect(turn.text).toContain("Image 2 is the studio preview of this target's existing export")
+  expect(turn.text).toContain('Image 3 is the focal export of "Beacon"')
+  observe('Winch', '521', script, 'CCCC')
+  await order('Winch')
+  await builds.settled()
+  expect(write.mock.calls[1][0][0]).toMatchObject({ images: [{ data: 'BBBB' }, { data: 'CCCC' }] })
+  expect(write.mock.calls[1][0][0].text).toContain('Image 2 is the focal export of "Winch"')
+})
+
+it('refuses missing, invalid, ambiguous, evicted and earlier-turn style targets before starting any writer', async () => {
+  const write = vi.fn<ModelWriter>()
+  const builds = createModelBuilds({ write, call: async () => built })
+  const observe = (id: number, width = 4) => builds.observeExport({ type: 'buildModel', into: 'Beacon' }, JSON.stringify({
+    id: String(id), script: 'models/src/beacon.js', preview: { mimeType: 'image/jpeg', image: 'AAAA', width, height: 4 }
+  }))
+  const order = (styleFrom: unknown) => builds.tool.execute('kit', { style: 'Copper.', styleFrom,
+    models: [{ into: 'Winch', brief: 'A spool.' }, { into: 'Lamp', brief: 'A lamp.' }] }, undefined, undefined, {} as never)
+  for (const invalid of [null, 123, ' ', 'Unknown']) await expect(order(invalid)).rejects.toThrow('styleFrom')
+  observe(100, 0)
+  await expect(order('100')).rejects.toThrow('styleFrom')
+  observe(100)
+  builds.observeExport({ type: 'placeModel', into: 'Beacon' }, '{"id":"100","model":"models/other.glb"}')
+  await expect(order('Beacon')).rejects.toThrow('styleFrom')
+  observe(100)
+  builds.observeExport({ type: 'deleteEntity', entity: 'Parent' }, '{"deleted":[{"id":"99"},{"id":"100"}]}')
+  await expect(order('100')).rejects.toThrow('styleFrom')
+  for (let i = 0; i <= MAX_MODEL_BUILDS; i++) observe(i)
+  await expect(order('Beacon')).rejects.toThrow('entity ID')
+  await expect(order('0')).rejects.toThrow('styleFrom')
+  builds.resetImages()
+  await expect(order(String(MAX_MODEL_BUILDS))).rejects.toThrow('styleFrom')
+  expect(write).not.toHaveBeenCalled()
+})
+
+it('requires a completed focal build when a visible export still lacks a requested clip', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const builds = createModelBuilds({ write, call: async () => JSON.stringify({ id: '510', script: 'models/src/crane.js',
+    preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 }, clips: [] }) })
+  await builds.tool.execute('focal', { style: 'Steel.', models: [{ into: 'Crane', brief: 'A crane with a hoist.', requiredClips: ['Lift'] }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(builds.takeReport()?.text).toContain('NOT ready')
+  await expect(builds.tool.execute('kit', { styleFrom: 'Crane', style: 'Steel.', models: [{ into: 'Winch', brief: 'A spool.' }] },
+    undefined, undefined, {} as never)).rejects.toThrow('styleFrom')
+  expect(write).toHaveBeenCalledTimes(2)
 })
 
 it('keeps what the editor answered a build short in the report, however long it was', async () => {
@@ -188,7 +364,7 @@ it('repairs a valid export missing required motion and reports an incomplete ass
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
   const call = vi.fn(async () => JSON.stringify({ id: '512', stats: { triangles: 900, materials: 2 }, kb: 20, clips: [] }))
   const builds = createModelBuilds({ write, call })
-  await builds.tool.execute('call', { style: 'Steel press.', models: [{ into: 'Press', brief: 'A moving press, one metre wide.', triangles: 1500, requiredClips: ['Rest', 'Work'] }] }, undefined, undefined, {} as never)
+  await builds.tool.execute('call', { style: 'Steel press.', models: [{ into: 'Press', brief: 'A moving press, one metre wide.', requiredClips: ['Rest', 'Work'] }] }, undefined, undefined, {} as never)
   await builds.settled()
   expect(write).toHaveBeenCalledTimes(2)
   expect(write.mock.calls[0][0][0].text).toContain('Rest')

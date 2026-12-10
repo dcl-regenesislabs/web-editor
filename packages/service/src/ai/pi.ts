@@ -19,7 +19,7 @@ import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
-import { designOf, GAME_PLAN_DESCRIPTION, GAME_PLAN_RECORDED, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign } from './game-plan.ts'
+import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -353,7 +353,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       let current: AgentSession | undefined
       let acceptingBuilds = false
       const builds = createModelBuilds({
-        write: sessionWriter(runtime, model, () => current), call: observedCall, logger, canStart: () => acceptingBuilds, look: () => design?.look
+        write: sessionWriter(runtime, model, () => current), call: observedCall, logger, canStart: () => acceptingBuilds, design: () => design
       })
       const tools: ToolDefinition[] = (Object.keys(schema) as BrowserToolName[]).map((name) => ({
         name, label: name, description: descriptions[name], parameters: schema[name],
@@ -362,6 +362,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           // what looks at the scene sees the models, not the stand-ins their builds are still replacing
           if (LOOKS_AT_SCENE.has(name)) await builds.settled()
           const text = await observedCall(name, name === 'build' ? { ...args, modelBuilds: builds.status(), written: review.written() } : args, signal)
+          if (name === 'scene_request') builds.observeExport(args.request, text)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
           const report = builds.takeReport(content)
           const notes = codeReview.takeReport()
@@ -379,7 +380,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (short !== undefined) throw new Error(short)
           review.plan()
           design = designOf(args) ?? design
-          return { content: [{ type: 'text', text: GAME_PLAN_RECORDED }], details: {} }
+          return { content: [{ type: 'text', text: gamePlanReceipt(design) }], details: {} }
         }
       })
       tools.push({
@@ -526,6 +527,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             if (unfixed !== null) emit({ text: `\n\n${unfixed}` })
           }
           const run = async () => {
+            builds.resetImages(images)
             acceptingBuilds = true
             close?.signal.addEventListener('abort', stopBuilds, { once: true })
             try {
@@ -576,6 +578,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               acceptingBuilds = false
               await builds.settled()
               builds.takeReport()
+              builds.resetImages()
             }
           }
           await (claude && accounts !== undefined ? accounts.scope(run) : run())

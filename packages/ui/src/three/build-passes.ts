@@ -38,6 +38,7 @@ export function mergeParts(geometries: THREE.BufferGeometry[], useGroups = false
   const parts = mixed ? geometries.map((g) => (g.index === null ? g : g.toNonIndexed())) : geometries
   const merged = mergeGeometries(parts, useGroups)
   if (merged === null) throw new Error(`addons.mergeGeometries: ${mergeFailure(parts)}`)
+  if (geometries.every((geometry) => geometry.userData.keepUVs === true)) merged.userData.keepUVs = true
   return merged
 }
 

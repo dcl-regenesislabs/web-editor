@@ -5,25 +5,15 @@ description: "Make a game feel like its genre from the first build: the camera, 
 
 # Game feel — what makes it play like the game they meant
 
-A game that compiles, passes its checks and still plays badly fails on what this skill covers. Creators
-rarely ask for these things by name: "a co-op cooking game" already says top-down camera, items carried in the
-hands, chop by holding a button, orders as small cards. Decide them yourself, before the first script, and
-write them in the plan or, when you build without one, at the top of the reply.
+For a new game or substantial redesign, decide the camera, controls, feedback and opening from the genre.
+Record the design in `plan_game` before writing scripts, with the camera in THE PLACE and controls in
+THE LOOP. Without the tool, keep the brief in the working plan. For an existing game, read its scene and code
+before choosing which assets, layout and systems to keep.
 
-For a new game or a substantial redesign, decide these things first and build the whole requested game on
-them. When improving an existing game, read its code and scene before choosing whether its assets, layout or
-systems are worth keeping. A score from an earlier version does not establish how this one feels.
-
-In the web assistant, record the design with `plan_game` before implementing a new game or substantial
-redesign: nine headings, each to the bar the tool states, with the camera in THE PLACE and the controls in
-THE LOOP, and every name and number decided. It declares no checks and lists no models. Assistants without
-this tool keep the same brief in their working plan.
-
-Order the work so nothing waits: place every piece as a named stand-in, order every custom model the game
-needs at once and before its code, write the whole game while they build, then build clean and validate
-once, as the system prompt's VALIDATE, DON'T PLAY says: machine checks and two pictures, no play. A visual
-puzzle needs working clue faces and a platformer a reachable landing and recovery: that is design, built in
-the first pass, not a checkpoint to prove. Temporary art is not acceptable as the final result.
+Place stand-ins at their real footprints. Trace a first trip and a later choice through them, including where
+players approach, turn, pass an item or get in each other's way. Give each model writer the camera, its
+asset's neighbors, and the shape that distinguishes its job at that distance. Develop the game while its assets build.
+Read the loop and its payoff in the code. Judge the assembled scene in the turn's two pictures.
 
 ## 1. Read the genre
 
@@ -31,34 +21,31 @@ Name the genre the request implies and what defines it. Answer each row before b
 
 | Decision | Ask yourself | Examples |
 |---|---|---|
-| **Camera** (F1) | Must the player see the whole play area at once? | Co-op cooking, party games, puzzles, tower defense: fixed top-down or isometric. Racing, platformers, exploration: the default third person. |
-| **Verbs** (F2) | What does the player do, in one word each? | Pick up, drop, chop, cook, serve, throw, jump, shoot. At most three on buttons. |
+| **Camera** (F1) | What must be seen together, and what should a player discover as they move? | A board puzzle can frame the whole board. A driving camera looks through the next bend. A walker can discover a courtyard beyond an arch. |
+| **Verbs** (F2) | Which actions express the player's role? | Steer, inspect, arrange, dodge, tune, trade. Keep frequent actions within reach on phone and desktop. |
 | **Held things** (F3) | Does the player carry something? | An ingredient, a ball, a key, a box: it is in the hands and every player sees it. |
-| **Pace** (F4) | Rounds, a clock, waves, endless? | Co-op cooking: 2–3 minute shifts with stars. |
-| **Failure** (F5) | What goes wrong, and how does the player see it coming? | Burning food smokes before it burns; an order's bar turns red before it expires. |
-| **First minute** (F6) | How does a new player learn the loop? | The first order is the easiest, and the next step is pointed at in the world. |
+| **Decisions and pace** (F4) | Why would a player choose one action or route over another? | A fast inside line has less steering room. A visitor can follow a distant song or explore a doorway; each reveals a different part of the place. |
+| **Consequences** (F5) | What changes, and what can the player perceive in advance? | A platform flexes before it falls. In a quiet garden, opening a sluice carries water to the bed the player selected. |
+| **First minute** (F6) | What makes someone want to take the first action? | A rival leaves the line, an unlit mural catches a reflection, a character responds as the player approaches. |
 
-Then search the library for the pieces before writing systems: asset_request search_prefabs for "carry",
-"pickup", "station", "camera", "timer", "round", "leaderboard". A placed prefab with its guide beats code you
-write in the turn; read its ai.md before wiring it.
+Search `asset_request search_prefabs` for pieces that serve those decisions and read each selected prefab's ai.md.
 
-Add the intended visual style and a compact action contract to these decisions. Choose a coherent look
-from the request; realism is a style choice, not a reason to reduce legibility. For each core verb, specify
-the valid input, immediate response, visible motion while active, completed state, and interruption or
-rejection. A timed action needs feedback throughout its duration, not just a completion sound. Use this
-contract when commissioning models: identify moving parts, their pivots, clip names and state variants.
-Do not turn the genre examples into a fixed recipe for every game. A puzzle needs readable clues and
-causal feedback; a platformer needs reliable landings and immediate retry; a race needs speed cues and
-legible turns. Match the camera, pacing, character motion and presentation to the request. Start with the
-player's experience, then choose the kit pieces that support it. A prefab's default appearance or timer
-is not the art direction or game design.
+Choose the visual style from the request. For each core verb, specify valid input, immediate response,
+visible motion during work, completion, interruption and rejection. Brief the model writer on the moving
+parts, pivots, clip names and states those actions need. Match the presentation to the genre. A puzzle
+needs readable clues, a platformer reliable landings and immediate retry, and a race clear speed cues and turns.
+
+Let later play change what the player can do. A bridge they repair can open a return route. A second
+instrument can change which harmonies they can arrange. In free play, preserve their choices when they
+walk away and let them resume or try another arrangement. Use a deadline or a score when the requested
+experience gives it a job. Trace travel, input and recovery time against any deadline in the rules.
 
 For cooking, read [the worked brief](cooking-review.md).
 
 Choose the environment light with the visual style, before judging model materials. When the game
 needs a fixed time or controlled day/night changes, read [the lighting review](lighting-review.md)
 before the first build. A scene.json time alone did not control the tested mobile renderer; keep one
-explicit owner for scene lighting; the turn's two pictures show it in both runtimes.
+explicit owner for scene lighting. Inspect it from the gameplay camera in both runtimes.
 
 ## 2. Camera (F1)
 
@@ -66,13 +53,10 @@ explicit owner for scene lighting; the turn's two pictures show it in both runti
   is wider and shorter than a monitor, so frame for 1600x720). That is the built-in "camera-rig" prefab:
   placePrefab it at the play area's centre with its scale set to the area's size, then read
   custom/camera_rig/ai.md. Never write VirtualCamera or MainCamera code yourself.
-- Keep the play area compact enough to fit one frame: a co-op kitchen of 2.4 m stations is about 16 x 12 m,
-  not a parcel of scattered stations.
-- The turn's two pictures are taken from this camera, on desktop and on the phone: judge the framing there.
-- Frame the playable bounds and avatar height, leaving space for the actual HUD, at the narrowest target
-  aspect and with every edge station in frame; an editor overview or studio thumbnail is not the player's
-  camera. A property in a newer SDK reference may be absent from the scene's pinned SDK. Do not assume the
-  runtime applied a requested lens or projection: the two pictures show what it did.
+- Size the area around travel time, movement speed and the player's decision. Place a warning far enough
+  before a fast turn for the driver to react; at walking pace, use sightlines and sound to invite a detour.
+- Frame playable bounds and avatar height with the HUD present on desktop and phone. Check the actual
+  runtime frame, including edge stations. The scene's pinned SDK determines the available camera settings.
 
 ## 3. Controls and verbs (F2)
 
@@ -104,21 +88,11 @@ explicit owner for scene lighting; the turn's two pictures show it in both runti
 
 ## 5. Feedback on every action
 
-Every action answers on the frame it happens, on the player's own client, before the server confirms:
-
-1. **Show it now**: the item moves to the hand, the progress bar starts, the number ticks. The server's
-   answer then confirms it, or rolls it back with a reason the player sees ("Too far", "Nobody ordered that").
-   Never leave a press with nothing to see while the request is in flight.
-2. **Sound** on the same frame (game-sounds).
-3. **Motion**: a scale pop on what changed (Tween scale 1 to 1.2 to 1 in 150 ms), a small hop when something
-   lands, a shake when something fails.
-4. **An effect where it matters**: steam while cooking, smoke before burning, sparks on a hit, confetti on a
-   win. Payloads are in particle-system's references/particle-presets.md; keep maxParticles small (the scene's
-   total is about 1000) and stop emitters you no longer need.
-5. **Floating text** for gains and losses: "+20" rising from the serving window over half a second.
-
-A failed action is feedback too: the error sound, a short shake, and the reason in a toast. A press that the
-server refuses and that the player cannot see is the worst bug a game can have.
+Respond locally to input while the server confirms it. Match the response to what the player touched.
+A turning valve can hiss, release water downstream and fall quiet when closed. A nervous animal may
+turn to watch footsteps, then settle as the player steps back. Tie sound, motion and any effects to those
+states. Stop loops and emitters when the state ends. Pair an important audio cue with a visible change.
+If an action is refused, preserve the player's work when the rules allow and make the reason clear.
 
 For sustained manual work, coordinate the worker's body, tool and contact with the target: hands operate
 the knife at the board, or the hammer meets the workpiece. An idle worker beside a moving tool is an
@@ -132,8 +106,8 @@ then `import_animation` with an exact returned ref. It supplies a local `_emote.
 `triggerSceneEmote`; declare the returned permission and build. These are existing Creator
 Hub clips, not generated rigs. A name does not say what a clip does: an emote called "hammer" can be a dance,
 and a working pose may put the hands above or below this game's countertop. Choose by the search result's
-description, match facing, distance, hand height and tool motion to the action, and say in the reply that
-the pose was not seen in play.
+description and match facing, distance, hand height and tool motion to the action. Report an unseen
+pose as unverified.
 For Work Station props, `stationActivity(name)` from './runtime/carry' reports whether work is active,
 its input/output kinds, worker and progress. It distinguishes paused hold work from timed work. Map this
 state to named model clips or supported effects; inspect the returned build clips before wiring Animator.
@@ -157,18 +131,17 @@ measures them; this is the look:
 - **Icons over words** wherever an icon is clear (ingredients, actions, stars); words for names and results.
 - **One look**: the UI Theme prefab's palette and the components in './runtime/uiComponents', with the same
   border, padding and font size everywhere.
-- **Status that matters most is biggest**: the clock in the last 10 seconds, an order about to expire.
-- Instructions do not live in the HUD: one line at the start (section 7) and prompts in the world.
+- Give the most relevant state priority. A timed match may emphasize its final seconds. An exploration
+  scene may need only a contextual interaction or an optional journal.
 
 ## 7. The first minute (F6)
 
-- The scene makes sense the moment a player arrives: they see the area, the stations are labelled in the
-  world (the painted sign with its icon on each), and the round waits for them or is already running at
-  an easy pace.
-- No rules window: the first goal slides in and one line says what to do ("Grab a tomato"); the action
-  icons on the buttons and the prompts in the world teach the rest.
-- The first order or goal is the simplest one. Point at the next step in the world (a bobbing arrow over the
-  station) until the player has done it once.
+- Let the first camera frame show where to act. In an overhead kitchen, a pot with handles and a visible
+  interior distinguishes the stove from the flat cutting surface and blade. Add a prompt where the action
+  or its current availability needs explanation.
+- For a task-driven opening, teach the simplest useful action first. Derive any HUD prompt and world cue
+  from the same active objective. For self-directed play, show an inviting affordance at arrival and let
+  the player choose whether to follow it or explore.
 - Every tutorial target exists, is visibly modeled, and is usable. Advance the guide using the
   item's actual station and work state as well as the player's hands; empty hands after placing an item
   must not send the player back to the supply crate.
@@ -177,8 +150,8 @@ measures them; this is the look:
 - Validate an attempted delivery before consuming the dish or awarding points. A rejected action should
   preserve the player's work unless losing it is an explicit, signposted game rule: a rejected dish goes
   back to the hand that brought it, not onto the station, where it would block every later delivery.
-- The end of a round says how it went (stars, served, missed), names the best score, and offers to play again
-  with one press.
+- In a round-based game, show the result in the terms the player cared about and offer a quick restart.
+  An open-ended experience can leave the world in the state the player created.
 
 ## 8. Before you reply
 
@@ -197,6 +170,9 @@ sends it no input: its rules are read in the code, not played.
   post-processing pass to a model script cannot change DCL rendering.
 - Read the action contract against the code: input acknowledged, visible active work, completed model,
   reward, rejected action and retry, interruption. Name in the reply the ones the code does not cover.
+- For co-op, trace a shared objective from both players' perspectives. When one prepares and another finishes,
+  follow the shared state into each player's guidance. Both should see the result and have a useful next move.
+  If the game tracks individual contributions, make sure its credit reflects the work each role performs.
 - Never say a mechanic works because the code that should make it work compiled. Say the game was not played
   this turn, so its rules are untested by play, and do not put a self-awarded quality score in its place.
 - When the creator asks for a test or reports a bug, play to reproduce it: `playtest` steps with waitFor on

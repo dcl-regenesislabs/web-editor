@@ -39,7 +39,7 @@ asset conversion. Those are distinct from the editor's chosen per-model limits.
 |---|---|
 | 8,000 triangles / six materials / four custom maps per model | Warn; a close-up asset can justify more |
 | Scene texture recommendation | Warn and measure the assembled scene |
-| Parallel worker's triangle allocation | Keep as an explicit share chosen by the scene coordinator; allow shares above 8,000 |
+| Parallel worker's triangle allocation | Optional when there is a measured scene constraint; an explicit share is enforced by the worker |
 | Custom texture resolution | Increase 512 → 1024; use UV density and tiling before oversized maps |
 | Browser safeguards | Keep 100,000 triangles, 16 materials, 16 custom maps and 20 MB per GLB; these are authoring bounds, not a performance guarantee |
 | Runaway scripts and resource access | Keep the worker timeout, vertex guard, sandbox and checked external-resource list |
@@ -118,6 +118,38 @@ Model generation has no inherent ten-minute minimum. Worker geometry/export time
 is distinct from model inference, tool round trips, repair attempts, scene startup
 and gameplay verification. Preserve timings for each phase; shortening the review
 loop by reusing and patching saved scripts is preferable to discarding needed review.
+
+## Diagnose the arrangement before rebuilding a kit
+
+Keep a copy of the project, move the gameplay roots in the copy, and compare the
+first route at the same scale and camera. Move pickups with their supply props.
+Keep the GLBs, HUD, light and rules fixed. Check whether a player can identify the
+first action, see the destination and approach both sides of a handoff.
+
+In one cooking scene, grouping supplies with prep and lining up the stove and pass
+reduced the sum of the three center-to-center distances for a soup order from
+22.40 m to 7.46 m. All 29 GLBs matched byte for byte. All 14 interactive targets
+still had a reachable nearest-target position in a floor-plan check with a 35 cm
+avatar radius. This measures spacing and approximate clearance. Player travel time,
+choice under pressure and co-op congestion still need a human playthrough.
+
+## Browser tools tested on this pipeline
+
+- **Shared concept art.** A coordinator can select one attached design image for
+  several model writers so they see the same proportions and finishes. A saved-script
+  revision can also include the latest studio export from the current turn. By
+  comparison, the linked generator delegates image-to-3D to Tripo. Adopting that
+  generator would add a remote asset service. [Three.js generator skill](https://github.com/majidmanzarpour/threejs-game-skills/blob/main/skills/threejs-3d-generator/SKILL.md)
+- **Browser Blender.** In one cold load on a Mac, the community port transferred
+  59.6 MB and reached its Python console in 8.4 s. A CPU bevel and OBJ round trip
+  worked. Its bundled glTF exporter failed while importing Python's `_ctypes`.
+  Three.js converted the OBJ mesh and an explicitly assigned PBR material into a
+  loadable GLB. Full material and animation transfer remain unverified. [Blender WASM port](https://github.com/HeyPuter/blender-wasm)
+- **Mesh reduction.** On one existing static stove, the browser simplified 6,512
+  triangles to 3,304 in a median 14.4 ms after warm-up. The exported file shrank
+  from 143,776 to 78,632 bytes and retained all nine materials. The pot rim and
+  enamel highlights changed in matched renders. Keep the original for inspection
+  and select a lower-detail copy where runtime cost warrants it. [Meshoptimizer](https://github.com/zeux/meshoptimizer/tree/master/js)
 
 ## Observed results
 

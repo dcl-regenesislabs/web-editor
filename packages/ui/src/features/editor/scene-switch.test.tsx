@@ -5,6 +5,7 @@ import type { DclEditorHostV0 } from '../../engine/hosted'
 import { hostedRoute, setHost } from '../../engine/hosted'
 import { type DataLayerClient, setDataLayerClient } from '../../engine/datalayer'
 import { flushPendingSave, markDirty } from '../../core/autosave'
+import { sceneBudget } from '../../scene-budget'
 import { boot, stopBoot } from '../../boot/boot'
 import { backToProjects } from './nav'
 
@@ -36,13 +37,14 @@ const NAME = 'core-schema::Name'
 const disk = new Map<string, Map<string, string>>()
 let open: string | null = null
 const store: DataLayerClient = {
+  get realm() { return open },
   saveFile: async ({ path, content }) => {
     if (open === null) throw new Error('no project is open')
     const files = disk.get(open) ?? new Map<string, string>()
     files.set(path, new TextDecoder().decode(content))
     disk.set(open, files)
   },
-  getFile: async () => ({ content: new Uint8Array() }),
+  getFile: async ({ path }) => ({ content: new TextEncoder().encode(open === null ? '' : disk.get(open)?.get(path) ?? '') }),
   removeFiles: async () => ({ success: [], failed: [] }),
   getFilesSizes: async () => ({ files: [] })
 }
@@ -128,6 +130,19 @@ describe('switching scenes in one hosted page', () => {
     expect(written).toContain('Second start')
     expect(written).not.toContain('FirstGame.ts')
     expect(written).not.toContain('Crate')
+  })
+
+  it('counts the active project’s model when another project imported a model with the same path', async () => {
+    const src = 'models/counter.gltf'
+    const snapshot = { '512': { GltfContainer: { src } }, '513': { MeshRenderer: { mesh: { box: {} } }, Material: {} } }
+    for (const [id, count] of [['first', 90], ['second', 66]] as const) {
+      const document = { asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{}], materials: Array.from({ length: count }, () => ({})) }
+      disk.set(id, new Map([[src, JSON.stringify(document)]]))
+      await openProject(id)
+      loadScene(id, snapshot)
+      expect((await sceneBudget()).used.materials).toBe(count + 1)
+      await leaveProject()
+    }
   })
 
   it('writes nothing of the last scene into the next one before the next one boots', async () => {

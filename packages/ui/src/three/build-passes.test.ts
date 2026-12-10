@@ -5,6 +5,8 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
+import { grainUVs, libraryGeometry } from './library-glb'
+import { metresPerTile } from './materials'
 
 describe('a model build', () => {
   it('takes only power-of-two canvas sides up to 1024', () => {
@@ -19,6 +21,24 @@ describe('a model build', () => {
     expect(merged.getAttribute('position').count).toBe(rounded.getAttribute('position').count + box.getIndex()!.count)
     const bare = new THREE.BoxGeometry().deleteAttribute('uv')
     expect(() => mergeParts([box, bare])).toThrow(/mergeGeometries: parts have different attributes \(part 0: normal, position, uv; part 1: normal, position\)/)
+  })
+
+  it('exports the authored grain scale of grain-mapped parts merged into one oak board', async () => {
+    const base = grainUVs(new THREE.BoxGeometry(0.62, 0.05, 0.46), 'y', 0.25)
+    const rim = grainUVs(new THREE.BoxGeometry(0.62, 0.01, 0.03), 'y', 0.25).translate(0, 0.03, 0.21)
+    const board = new THREE.Mesh(mergeParts([base, rim]), new THREE.MeshStandardMaterial())
+    const root = new THREE.Group().add(board)
+    toSceneAxes(root, [])
+    board.geometry = libraryGeometry(board.geometry, board.matrixWorld, metresPerTile('white-oak'))
+    const glb = await new GLTFExporter().parseAsync(root, { binary: true })
+    const { scene } = await new GLTFLoader().parseAsync(glb as ArrayBuffer, '')
+    const mesh = scene.getObjectByProperty('type', 'Mesh') as THREE.Mesh<THREE.BufferGeometry>
+    const { normal, uv, position } = mesh.geometry.attributes
+    const topU: number[] = []
+    for (let i = 0; i < position.count; i++) {
+      if (normal.getY(i) > 0.99 && position.getY(i) < 0.026) topU.push(uv.getX(i))
+    }
+    expect(Math.max(...topU) - Math.min(...topU)).toBeCloseTo(0.62 / 0.25)
   })
 
   it('drops vertex and instance colours and says so', () => {

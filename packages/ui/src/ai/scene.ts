@@ -110,6 +110,7 @@ export interface AssistantSceneSettings {
   spawnPoints?: unknown
   parcels?: unknown
   base?: unknown
+  fitArea?: unknown
   thumbnailPath?: unknown
 }
 
@@ -173,7 +174,7 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
   }
   if (request.type === 'sceneSettings') {
     if (settings === undefined) throw new Error('Scene settings cannot be changed here.')
-    return settings({ permissions: request.permissions, spawnPoints: request.spawnPoints, parcels: request.parcels, base: request.base })
+    return settings({ permissions: request.permissions, spawnPoints: request.spawnPoints, parcels: request.parcels, base: request.base, fitArea: request.fitArea })
   }
   if (request.type === 'saveThumbnail') {
     if (settings === undefined) throw new Error('The thumbnail cannot be saved here.')

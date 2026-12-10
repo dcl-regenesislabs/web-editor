@@ -154,8 +154,9 @@ components; see the [service README](../packages/service/README.md).
   `buildModel` runs a three.js script the assistant writes and places the GLB it exports.
   The script runs in a worker inside a sandboxed frame with an origin of its own and a
   policy that allows no network; the page checks the reply (size caps, known material
-  names) and measures the exported GLB. The usual per-model budget (8,000 triangles,
-  6 materials, 4 custom textures) produces warnings. Browser safeguards reject more than
+  names) and measures the exported GLB. The editor reports advisory thresholds (8,000 triangles,
+  6 materials, 4 custom textures). A writer can build from the visual brief alone; an explicit triangle
+  allocation is enforced when the coordinator supplies one. Browser safeguards reject more than
   100,000 triangles, 16 materials, 16 custom textures or a 20 MB GLB; custom maps must
   be power-of-two images through 1024 px. It writes `models/<name>-<hash>.glb`, the script
   to `models/src/` (kept out of the published scene) and the shared materials it
@@ -196,16 +197,19 @@ components; see the [service README](../packages/service/README.md).
   Finished reports include labelled studio previews as images, delivered through the next
   browser-tool response or a follow-up after the assistant stops. They share that response's
   image-count and payload limits; omitted previews remain named.
-  The writer receives a text brief. The coordinator reads the images and can revise saved
-  scripts; there is no automatic visual-quality score or extra writer call per asset. Studio
-  images show construction and materials; scale and lighting show in the turn's two pictures of the
-  running game. A game's models are all ordered in one call, before its code is written, and no model
-  waits for a check.
+  A batch can select a completed focal target from the current creator turn with `styleFrom`. Its studio picture accompanies each related writer's brief, including for text-only creator requests. Each brief can select one desired design reference with
+  `referenceImage`, the 1-based attachment number from the current creator message. A revision
+  with the existing target and saved `script` can also request `usePreview: true` to show
+  the writer the target's latest studio export from this turn. If an export already needs a
+  repair for missing clips or an explicit triangle allocation, the repair receives its studio
+  preview when available. These images travel in the existing writer request. Studio images
+  show construction and materials. Gameplay views show actual scale and lighting.
+  A coordinator can inspect a representative prop's studio preview before commissioning related assets in parallel.
 - `asset_request` also supports `search_animations` and `import_animation`. Search returns
   paginated Creator Hub avatar clips; import accepts an exact catalog ref, downloads its
   pinned bytes and writes a local `_emote.glb` without creating an entity. It refuses Play,
   changed content, arbitrary URLs and overwriting a different local file. Build before
-  playback and declare the returned permission. A turn that builds a game does not see the pose in play.
+  playback and declare the returned permission. A requested playtest can check the pose from the gameplay camera.
 - `view`: capture the viewport, optionally framing an entity or setting the camera pose.
   `target: 'mobile'` captures the open Godot mobile preview, including touch controls and scene UI,
   in the editor or a separate tab. Mobile capture uses the player's current camera. With no
@@ -241,23 +245,23 @@ components; see the [service README](../packages/service/README.md).
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.
   There is no shell, package installation, deletion or publishing tool.
-- `plan_game`: record the design of a new game or a substantial redesign under nine headings: THE GAME,
-  ONE LOOK, THE PLACE (with the game camera), THE SCREEN, THE LOOP (with each verb's control), CONTENT,
-  A ROUND, FEEDBACK and THE FIRST TEN SECONDS. Each field's schema description carries its bar (a size
-  or a sign for something a player works at; passing things in a co-op game; a length, a pace and three
-  lives for a game against the clock, checkpoints for a course), and the tool description holds one
-  worked example ("Faro Rojo") whose numbers reach its top star. The description says a bar about
-  something the game does not have does not apply, and what the creator asked for stands over a bar, in
-  a one-line request as in a written design. A design in the creator's message is copied under the
-  headings, every name and number kept, and only what it leaves out is decided. Each field takes 40 to
-  1,000 characters.
+- `plan_game` records nine sections and the ground footprint in metres. The sections cover the game,
+  look, place, screen, loop, content, play structure, feedback and first ten seconds. The assistant
+  preserves the creator's stated decisions. In an exploration game the play structure can describe
+  how discoveries persist. A race can define its start trigger, recovery and scoring. Each narrative
+  field takes 40 to 1,000 characters. Older accepted plans with an `A ROUND` section can still be restored.
+  The receipt returns the planned width and depth. When the current land is flexible and needs to grow,
+  `sceneSettings.fitArea` accepts those dimensions and optional local `x` and `z` offsets from the
+  base. It adds intersecting parcels while preserving the existing parcel list and base. The usual
+  connected-layout and 100-parcel checks apply.
   The optional `reach` gives a round's numbers for one player (`seconds`, `every`, `pays`, `top`): a top
   that ceil(seconds ÷ every) × pays cannot reach is refused with the shortfall, and nothing is recorded;
   the refusal says to leave `reach` out when the round pays what it cannot hold (a bonus at the finish).
-  Scaling the stars with more players is in A ROUND's bar, not checked. The rule in the system prompt
+  Scaling the stars with more players remains a design decision. The rule in the system prompt
   says this design is the brief the shared prompt asks for, written once as the tool's arguments.
-  The service keeps the latest accepted design: every model writer's first message opens with its ONE
-  LOOK word for word, ahead of the `build_models` style; a conversation summary is followed by the whole
+  THE PLACE traces one player trip, the objects used together and the space for an approach or handoff.
+  Every model writer receives ONE LOOK and THE PLACE from the latest accepted design, including the
+  gameplay camera and setting, followed by the `build_models` style. A conversation summary is followed by the whole
   design word for word in a `<game-design>` block; a restored conversation recovers it from the saved
   call whose answer was not an error. The description asks for the design again, with the new ONE LOOK,
   when the creator changes a recorded game's colours or material, so a restyle replaces the look the

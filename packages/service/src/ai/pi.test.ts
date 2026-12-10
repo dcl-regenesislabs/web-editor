@@ -266,9 +266,14 @@ it('hands every model writer the recorded ONE LOOK word for word, before and aft
       entry.message.content.some(part => part.type === 'toolCall' && part.name === 'build_models' && JSON.stringify(part.arguments).includes('Basin')))
     expect(basin).toBeGreaterThan(compactions[0])
     expect(briefs).toHaveLength(2)
-    for (const brief of briefs) expect(brief).toContain(DESIGN.look)
+    for (const brief of briefs) {
+      expect(brief).toContain(DESIGN.look)
+      expect(brief).toContain(DESIGN.place)
+      expect(brief).not.toContain(DESIGN.session)
+    }
     expect(lastRequest).toContain(`ONE LOOK. ${DESIGN.look}`)
-    expect(lastRequest).toContain(`A ROUND. ${DESIGN.round}`)
+    expect(lastRequest).toContain(`PLAY STRUCTURE. ${DESIGN.session}`)
+    expect(lastRequest).toContain('GROUND FOOTPRINT. 28 × 20 m')
   } finally { agent.dispose() }
 })
 
@@ -402,6 +407,73 @@ it.each(['tool response', 'continuation'] as const)('delivers parallel-model pre
   } finally { agent.dispose() }
 })
 
+it('puts the selected creator reference and the current target preview into the delegated provider requests', async () => {
+  const faux = registerTestModel()
+  const reference = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XavcAAAAASUVORK5CYII='
+  const other = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+  const preview = readFileSync(new URL('./avatar-lineup.jpg', import.meta.url)).toString('base64')
+  const script = 'models/src/press.js'
+  const spec = { into: 'Press', brief: 'A folding enamel press', referenceImage: 2 }
+  const order = (model: typeof spec & { script?: string; usePreview?: boolean }) =>
+    fauxAssistantMessage(fauxToolCall('build_models', { style: 'Enamel', models: [model] }), { stopReason: 'toolUse' })
+  const coordinator = [
+    order(spec), fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }),
+    order({ ...spec, script, usePreview: true }), fauxAssistantMessage('Done.'), fauxAssistantMessage('Done.')
+  ]
+  const received: string[][] = []
+  const response: FauxResponseFactory = context => {
+    if (context.messages[0]?.role === 'system' && textOf([context.messages[0]]).startsWith('You write one three.js model script')) {
+      received.push(context.messages.flatMap(message => message.role === 'user' && Array.isArray(message.content)
+        ? message.content.flatMap(part => part.type === 'image' ? [part.data] : []) : []))
+      return fauxAssistantMessage('root.clear()')
+    }
+    return coordinator.shift() ?? fauxAssistantMessage('Done.')
+  }
+  faux.setResponses(Array.from({ length: 12 }, () => response))
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Match the second picture only.', images: [
+    { name: 'bad.gif', dataUrl: `data:image/gif;base64,${other}` }, { name: 'desired.png', dataUrl: `data:image/png;base64,${reference}` }
+  ] }
+  const agent = await factory.create(params, async name => {
+    if (name === 'read_file') return JSON.stringify({ content: 'root.clear()', revision: 'r1' })
+    if (name === 'write_file') return JSON.stringify({ revision: 'r2' })
+    if (name === 'view') return JSON.stringify({ mimeType: 'image/jpeg', image: preview })
+    return JSON.stringify({ id: '512', script, preview: { mimeType: 'image/jpeg', image: preview, width: 1024, height: 655 } })
+  }, () => {})
+  try {
+    await agent.prompt(params)
+    expect(received).toEqual([[reference], [reference, preview]])
+  } finally { agent.dispose() }
+})
+
+it('passes the focal JPEG to each sibling writer through the provider on a text-only kit request', async () => {
+  const faux = registerTestModel()
+  const jpeg = readFileSync(new URL('./avatar-lineup.jpg', import.meta.url)).toString('base64')
+  const parts = ['Dock Crane', 'Winch', 'Bollard']
+  const order = (targets: string[], styleFrom?: string) => fauxAssistantMessage(fauxToolCall('build_models', {
+    style: 'Weathered copper', ...(styleFrom ? { styleFrom } : {}), models: targets.map(into => ({ into, brief: `Model the ${into}.` }))
+  }), { stopReason: 'toolUse' })
+  const coordinator = [order([parts[0]]), fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }),
+    order(parts.slice(1), parts[0]), fauxAssistantMessage('Done.')]
+  const received = new Map<string, string[]>()
+  const response: FauxResponseFactory = context => {
+    if (!textOf([context.messages[0]]).startsWith('You write one three.js model script')) return coordinator.shift() ?? fauxAssistantMessage('Done.')
+    const target = parts.find(into => textOf(context.messages).includes(`Build: ${into}.`))
+    if (target) received.set(target, context.messages.flatMap(message => message.role === 'user' && Array.isArray(message.content)
+      ? message.content.flatMap(part => part.type === 'image' ? [part.data] : []) : []))
+    return fauxAssistantMessage('root.clear()')
+  }
+  faux.setResponses(Array.from({ length: 12 }, () => response))
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a weathered harbor kit.' }
+  const agent = await factory.create(params, async name => name === 'scene_request' ?
+    JSON.stringify({ id: '512', script: 'models/src/dock-crane.js', preview: { mimeType: 'image/jpeg', image: jpeg, width: 1024, height: 655 } }) : '{}', () => {})
+  try {
+    await agent.prompt(params)
+    expect(received).toEqual(new Map([['Dock Crane', []], ['Winch', [jpeg]], ['Bollard', [jpeg]]]))
+  } finally { agent.dispose() }
+})
+
 it('asks once for mobile_check when a turn changed screen UI without one, and not when it ran', async () => {
   const faux = registerTestModel()
   const hud = { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }
@@ -480,9 +552,10 @@ const DESIGN = {
   screen: 'Cream panels with a teal edge: order tickets top left with an icon for each part, the shift clock and the coins top right, three chili-pepper icons for lives.',
   loop: 'Grab from an ingredient crate, chop on a board (hold), cook on a drum stove (it burns if left), put the parts on a plate, serve at the awning. A served plate comes back dirty to the basin after 7 s and must be washed (hold) before it is used again. Anything can be thrown to a teammate.',
   content: 'Ensalada: chopped tomato and chopped lettuce. Taco: tortilla, cooked meat, chopped onion. Sopa: cooked tomato and cooked onion, in a bowl. Only ensalada at the start; taco joins at 40 s, sopa at 80 s.',
-  round: '3 minutes. Nothing starts until someone first grabs an ingredient. Orders arrive every 20 s, at most 2 plus the number of cooks waiting at once; each waits 75 s. A served order pays 20 coins plus up to 10 for speed. A missed order burns one of three chili-pepper lives; with none left the shift ends early. At the end: one to three stars at 60, 140 and 220 coins for one cook, 45% more per extra cook, and a "play again" button.',
+  session: '3 minutes. Nothing starts until someone first grabs an ingredient. Orders arrive every 20 s, at most 2 plus the number of cooks waiting at once; each waits 75 s. A served order pays 20 coins plus up to 10 for speed. A missed order burns one of three chili-pepper lives; with none left the shift ends early. At the end: one to three stars at 60, 140 and 220 coins for one cook, 45% more per extra cook, and a "play again" button.',
   feedback: 'Every action answers at the thing itself, with a sound and something that moves: a chop makes the board hop, a stove shows steam while it cooks and smoke when it burns, a serve rings the bell and makes the cook cheer, a missed order shakes its ticket. The prompt at each station names the action and the thing ("Chop tomato", "Picar tomate").',
   firstTenSeconds: 'The player arrives facing the stall, a ticket for the first ensalada slides in, and one line says what to do. No rules window.',
+  footprint: { width: 28, depth: 20 },
   reach: { seconds: 180, every: 20, pays: 30, top: 220 }
 }
 const BRIEF = { loop: 'Unlock the exit', controls: 'E to use a key, click Retry', camera: 'Third person', style: 'Brass keys on dark oak', feedback: 'The lock turns and the door swings' }
@@ -621,6 +694,7 @@ const CHECKED = { ...BRIEF, coreModels: ['Key'], setting: ['Cell Floor'], checks
 
 it.each([
   { saved: 'its design', plan: DESIGN, result: undefined, look: DESIGN.look },
+  { saved: 'a design recorded before footprints and open-ended sessions', plan: { ...DESIGN, session: undefined, footprint: undefined, round: DESIGN.session }, result: undefined, look: DESIGN.look },
   // an older plan has no look: its style sentence was only that conversation's first style, which later ones replaced
   { saved: 'the brief of five sentences an earlier service took', plan: BRIEF, result: undefined, look: undefined },
   // as that service answered it: the plan inside its checkpoint status
@@ -736,7 +810,7 @@ it('asks a validated game for one more build when a model lands after its last o
   expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nBuilt with the door in.' })
 })
 
-it('offers playtest without a check to name, and plan_game as a design under nine headings, each field with its bar and its heading in the worked example', async () => {
+it('offers a measurable footprint and a play structure that accommodates open-ended games', async () => {
   const faux = registerTestModel()
   let offered: Record<string, unknown> = {}
   let described: Record<string, string> = {}
@@ -754,13 +828,12 @@ it('offers playtest without a check to name, and plan_game as a design under nin
     expect(offered.playtest).toMatchObject({ properties: { action: expect.anything(), steps: expect.anything() } })
     expect(offered.playtest).not.toHaveProperty('properties.check')
     const { properties, required } = offered.plan_game as { properties: Record<string, { description?: string }>; required: string[] }
-    expect(required).toHaveLength(9)
-    // each field opens with the heading a summary restates it under, the one the hand-written worked example uses
-    for (const field of required) {
-      const heading = properties[field].description?.split('. ')[0] ?? ''
-      expect(heading).toMatch(/^[A-Z][A-Z ]+$/)
-      expect(described.plan_game).toContain(`\n${heading}. `)
-    }
+    expect(required).toEqual(expect.arrayContaining(['footprint', 'session', 'place', 'loop', 'content']))
+    expect(properties.look.description).toMatch(/silhouette.*gameplay camera.*finish/)
+    expect(properties.loop.description).toMatch(/decision.*alternatives.*payoff.*co-op/i)
+    expect(described.plan_game).toContain('copy it word for word')
+    expect(properties.session.description).toContain('open-ended')
+    expect(properties.footprint.description).toContain('metres')
   } finally { agent.dispose() }
 })
 

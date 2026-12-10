@@ -186,6 +186,34 @@ export const ASSISTANT_PERMISSIONS = [
 
 const MAX_ASSISTANT_PARCELS = 100
 
+function parcelSpan(start: unknown, length: unknown, base: number): [number, number] {
+  if (typeof start !== 'number' || !Number.isFinite(start) || typeof length !== 'number' || !Number.isFinite(length) || length <= 0) {
+    throw new Error('fitArea needs positive width and depth and finite x and z in metres')
+  }
+  const end = start + length
+  if (!Number.isFinite(end) || end <= start) throw new Error('fitArea extends beyond representable scene metres')
+  // Include the cell at start and exclude the cell starting exactly at end.
+  const first = base + (Math.trunc(start / 16) - (start % 16 < 0 ? 1 : 0))
+  const last = base + (Math.trunc(end / 16) - (end % 16 <= 0 ? 1 : 0))
+  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last < first) throw new Error('fitArea extends beyond representable parcel coordinates')
+  return [first, last]
+}
+
+function fitParcels(area: unknown, base: string, existing: string[]): string[] {
+  if (typeof area !== 'object' || area === null || Array.isArray(area)) throw new Error('fitArea needs {width,depth,x?,z?} in metres')
+  const { width, depth, x = 0, z = 0 } = area as Record<string, unknown>
+  const [baseX, baseZ] = base.split(',').map(Number)
+  const [left, right] = parcelSpan(x, width, baseX)
+  const [bottom, top] = parcelSpan(z, depth, baseZ)
+  if ((right - left + 1) * (top - bottom + 1) > MAX_ASSISTANT_PARCELS) throw new Error(`fitArea exceeds ${MAX_ASSISTANT_PARCELS} parcels`)
+  const union = new Set(existing)
+  for (let pz = bottom; pz <= top; pz++) {
+    for (let px = left; px <= right; px++) union.add(`${px},${pz}`)
+  }
+  if (union.size > MAX_ASSISTANT_PARCELS) throw new Error(`fitArea exceeds ${MAX_ASSISTANT_PARCELS} parcels with the existing layout`)
+  return [...union]
+}
+
 // one piece: every parcel reachable from the first through shared edges
 function connected(parcels: string[]): boolean {
   const all = new Set(parcels)
@@ -220,19 +248,31 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
     const current = Array.isArray(raw.requiredPermissions) ? (raw.requiredPermissions as unknown[]).filter((p) => typeof p === 'string') : []
     next.requiredPermissions = [...new Set([...current, ...(s.permissions as string[])])]
   }
-  if (s.parcels !== undefined || s.base !== undefined) {
+  if (s.parcels !== undefined || s.base !== undefined || s.fitArea !== undefined) {
+    if (s.fitArea !== undefined && (s.parcels !== undefined || s.base !== undefined)) throw new Error('Use fitArea separately from parcels or base')
     const current = raw.scene ?? {}
     const parcels = s.parcels ?? current.parcels
     if (!Array.isArray(parcels) || parcels.length === 0 || parcels.length > MAX_ASSISTANT_PARCELS ||
       parcels.some((p) => typeof p !== 'string' || !PARCEL_RE.test(p))) {
       throw new Error(`parcels must be a list of 1–${MAX_ASSISTANT_PARCELS} "x,y" coordinates`)
     }
-    const list = (parcels as string[]).map((p) => p.split(',').map(Number).join(','))
+    const list = (parcels as string[]).map((p) => {
+      const coords = p.split(',').map(Number)
+      if (!coords.every(Number.isSafeInteger)) throw new Error('Parcel coordinates must be safe integers')
+      return coords.join(',')
+    })
     if (new Set(list).size !== list.length) throw new Error('parcels has duplicates')
-    if (!connected(list)) throw new Error('parcels must form one connected area: each one shares an edge with another')
-    const base = s.base ?? (typeof current.base === 'string' && list.includes(current.base) ? current.base : list[0])
-    if (typeof base !== 'string' || !list.includes(base)) throw new Error('base must be one of the parcels')
-    next.scene = { ...current, parcels: list, base }
+    let layout = list
+    if (s.fitArea !== undefined) {
+      if (typeof current.base !== 'string' || !parcels.includes(current.base)) throw new Error('fitArea needs an existing base in the parcel layout')
+      layout = fitParcels(s.fitArea, current.base, list)
+      if (layout.length !== list.length) next.scene = { ...current, parcels: [...parcels, ...layout.slice(list.length)] }
+    } else {
+      const base = s.base ?? (typeof current.base === 'string' && list.includes(current.base) ? current.base : list[0])
+      if (typeof base !== 'string' || !list.includes(base)) throw new Error('base must be one of the parcels')
+      next.scene = { ...current, parcels: list, base }
+    }
+    if (!connected(layout)) throw new Error('parcels must form one connected area: each one shares an edge with another')
   }
   if (s.spawnPoints !== undefined) {
     if (!Array.isArray(s.spawnPoints) || s.spawnPoints.length > 16) throw new Error('spawnPoints must be a list of up to 16 points')
@@ -250,5 +290,5 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
       }
     })
   }
-  return next
+  return Object.keys(next).every(key => next[key] === raw[key]) ? raw : next
 }

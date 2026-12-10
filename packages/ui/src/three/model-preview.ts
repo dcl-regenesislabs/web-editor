@@ -34,8 +34,10 @@ export async function renderModelPreview(bytes: ArrayBuffer, files: Record<strin
     const sheet = new OffscreenCanvas(1152, 384)
     const ctx = sheet.getContext('2d')
     if (ctx === null) throw new Error('The model preview could not be drawn.')
-    for (const [i, yaw] of [Math.PI / 4, -Math.PI / 4, Math.PI * 1.25].entries()) {
-      camera.position.copy(center).add(new THREE.Vector3(Math.sin(yaw), 0.3, Math.cos(yaw)).normalize().multiplyScalar(radius * 3.3))
+    const angles = [[45, 17], [-45, 55], [225, 17]] as const
+    for (const [i, [yaw, elevation]] of angles.entries()) {
+      const offset = new THREE.Vector3().setFromSphericalCoords(radius * 3.3, THREE.MathUtils.degToRad(90 - elevation), THREE.MathUtils.degToRad(yaw))
+      camera.position.copy(center).add(offset)
       camera.lookAt(center)
       renderer.render(scene, camera)
       ctx.drawImage(canvas, i * 384, 0)

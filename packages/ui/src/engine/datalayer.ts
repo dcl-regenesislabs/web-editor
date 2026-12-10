@@ -10,6 +10,7 @@ type GetFilesSizesRequest = { path: string; ignore: string[] }
 type GetFilesSizesResponse = { files: Array<{ path: string }> }
 
 export type DataLayerClient = {
+  readonly realm?: string | null
   saveFile: (req: SaveFileRequest) => Promise<unknown>
   getFile: (req: GetFileRequest) => Promise<GetFileResponse>
   removeFiles: (req: RemoveFilesRequest) => Promise<RemoveFilesResponse>
@@ -24,9 +25,9 @@ export function setDataLayerClient(client: DataLayerClient | null): void {
   availableFlag = null
 }
 
-// which project the store is for, as the page URL names it: a key for caches of its files
+// Hosted projects switch stores without navigating the page.
 export function dataLayerRealm(): string | null {
-  return new URLSearchParams(window.location.search).get('realm')
+  return provided?.realm ?? new URLSearchParams(window.location.search).get('realm')
 }
 
 function getClient(): Promise<DataLayerClient> {

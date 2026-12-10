@@ -80,6 +80,14 @@ async function found(query: string): Promise<string[]> {
 }
 
 describe('assistant scene requests', () => {
+  it('hands a requested metre footprint to the host scene-settings editor', async () => {
+    const fitArea = { width: 37, depth: 21, x: -4, z: 3 }
+    const settings = vi.fn().mockResolvedValue({ parcels: ['0,0', '1,0'] })
+    const answer = await browserSceneRequest({ type: 'sceneSettings', fitArea }, new AbortController().signal, settings)
+    expect(settings).toHaveBeenCalledWith(expect.objectContaining({ fitArea }))
+    expect(answer).toEqual({ parcels: ['0,0', '1,0'] })
+  })
+
   it('writes a oneof the model gave in the SDK form the way the engine reads it', async () => {
     const green = { r: 0.1, g: 0.8, b: 0.2, a: 1 }
     await browserSceneRequest(

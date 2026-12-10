@@ -11,6 +11,7 @@ import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, ty
 import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
 import { foliage, leafMaterial, tree, type TreeOptions } from './model-nature'
+import { palette } from './model-palette'
 import { renderModelPreview } from './model-preview'
 import { modelStudio } from './model-studio'
 import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
@@ -84,7 +85,7 @@ const libraryOf = (node: THREE.Mesh): LibraryName | undefined =>
 
 const addons = {
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
-  material: libraryMaterial,
+  material: libraryMaterial, palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
   tree: (options: Partial<TreeOptions> = {}) => tree({
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
