@@ -23,6 +23,10 @@ to the playable surfaces and then to small detail. Repeat construction details
 where they reveal how the place fits together. Give a destination or important
 choice a distinct silhouette, movement or contrast at the distance it is seen.
 
+For an interior, look from the entrance toward the first interaction. A roof cut away for an overhead
+camera can reveal an unrelated skyline at eye level. Frame what players see through windows and above
+the walls with surroundings that belong to the room. Keep important controls clear of foreground trim.
+
 Let a player's actions leave traces the next visitor can read when shared state
 is part of play. A raised bridge exposes the channel, its warning lamp switches
 on and boats can pass. Brief the bridge, banks and boats from that same view

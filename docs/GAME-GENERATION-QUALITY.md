@@ -1150,3 +1150,27 @@ dominates the foreground. The chopping-board animation received a manual correct
 
 These windowless renders show the model geometry and composition. Gameplay, HUD readability, player
 enjoyment and the 12–15 minute budget for a complete game still need separate evaluation.
+
+### A fresh workshop build
+
+The default Opus coordinator received “Make a puzzle game in a clockmaker’s workshop” again from a
+blank project at commit `02d2cad`. It built three coupled dials in a timber workshop on four parcels.
+The first SDK build containing the assembled rules and art compiled at **11m04s**. The turn ended at
+**11m43s**. The harness used the editor’s authoring tools, model exporter and SDK compiler with a local
+scene store, CPU texture painting and native Bevy model previews. It could compile and check the project.
+The in-game desktop and mobile views, HUD layout and a live runtime check were unavailable. Production
+end-to-end time and player enjoyment still need measurement.
+
+| From the saved spawn toward its camera target | Whole-parcel overview |
+| --- | --- |
+| ![Three clock faces and their brass handwheels viewed from the workshop entrance](model-quality/clockmaker-spawn.jpg) | ![The open-roof workshop surrounded by block buildings](model-quality/clockmaker-parcels.jpg) |
+
+The final project places 20 instances from 11 distinct GLBs. The dials share a readable silhouette and
+finish with their controls. A block skyline shows through the rafters. These static Bevy views use
+review lighting and omit runtime labels, moving hands, avatars and HUD.
+
+An isolated execution of the saved puzzle rules checked all 1,728 dial positions in each of three gearings.
+Every position was reachable. In 500 seeded final-stage starts, 25 had a one-move solution despite an
+advertised par of seven. The game-feel guide now asks authors to select puzzle starts by solution difficulty.
+The art guide now calls for checking what is visible through windows and over cutaway walls at player
+height. This build predates both refinements.

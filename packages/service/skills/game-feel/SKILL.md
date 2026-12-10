@@ -40,6 +40,11 @@ instrument can change which harmonies they can arrange. In free play, preserve t
 walk away and let them resume or try another arrangement. Use a deadline or a score when the requested
 experience gives it a job. Trace travel, input and recovery time against any deadline in the rules.
 
+For a puzzle with difficulty tiers, choose openings by what solving them takes. Seven shuffle moves can
+cancel out and leave a one-move finish. On a small reversible board, work outward from the solved state
+to pick positions at known distances. For larger puzzles, use authored starts with checked solutions.
+Introduce a new rule or clue as the player progresses, and base any advertised move target on a solution.
+
 For cooking, read [the worked brief](cooking-review.md).
 
 Choose the environment light with the visual style, before judging model materials. When the game
