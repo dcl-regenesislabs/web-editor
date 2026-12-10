@@ -489,7 +489,7 @@ it('asks once for mobile_check when a turn changed screen UI without one, and no
   const calls: string[] = []
   const call = async (tool: string) => {
     calls.push(tool)
-    return tool === 'mobile_check' ? JSON.stringify({ passed: true, issues: [], states: [] }) : '{}'
+    return tool === 'mobile_check' ? JSON.stringify({ passed: true, issues: [], states: [] }) : JSON.stringify({ revision: 'hud-v2' })
   }
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
   const params = { provider: 'claude' as const, model: 'test', text: 'Add a HUD' }
@@ -530,7 +530,7 @@ it('drains builds submitted during the mobile follow-up, sent as the writers\' o
   const agent = await factory.create(params, async (tool, args, _signal, options) => {
     if (tool === 'scene_request') props.push(args.label)
     if (options?.writerOnly === true) writerOnly.push(tool)
-    return '{}'
+    return tool === 'write_file' ? JSON.stringify({ revision: 'hud-v2' }) : '{}'
   }, () => {})
   try {
     await agent.prompt(params)
@@ -656,7 +656,7 @@ it('takes a design as the whole plan, starts every model it is asked for at once
   ], async (tool, args) => {
     if (tool === 'scene_request' && String(args.label).startsWith('Building ')) landed()
     if (tool === 'write_file') await landings
-    return answered(tool, args, false)
+    return answered(tool, args)
   })
   expect(turn).toMatchObject({ writers: 2, errors: [], followUps: [], unasked: 0, answer: 'Built and validated; not played.' })
 })
@@ -774,9 +774,23 @@ it.each([
   expect(turn.answer).toBe(`Built; the phone preview would not open.${asked.length === 0 ? '' : '\n\nSent back once more.'}\n\nNot done this turn: ${line}.`)
 })
 
-it('does not send a turn back whose phone check ran and failed: what it does about the issues is the assistant\'s', async () => {
-  const turn = await gameTurn([...asks([HUD, ['mobile_check', {}], HUD]), fauxAssistantMessage('Moved the score off the joystick.')], (tool, args) => answered(tool, args, false))
-  expect(turn).toMatchObject({ followUps: [], unasked: 0, answer: 'Moved the score off the joystick.' })
+it('asks once for a passing phone check after a HUD repair, then accepts the repaired layout', async () => {
+  let checks = 0
+  const turn = await gameTurn([
+    ...asks([HUD, ['mobile_check', {}], HUD]), fauxAssistantMessage('Moved the score off the joystick.'),
+    ...asks([['mobile_check', {}]]), fauxAssistantMessage('The repaired HUD fits.')
+  ], (tool, args) => answered(tool, args, tool !== 'mobile_check' || ++checks === 2))
+  expect(turn.followUps).toHaveLength(1)
+  expect(turn.followUps[0].text).toContain('a phone check of the updated layout')
+  expect(turn).toMatchObject({ unasked: 0, answer: 'Moved the score off the joystick.\n\nThe repaired HUD fits.' })
+})
+
+it('reports a phone layout that failed its recheck without requesting a third check', async () => {
+  const turn = await gameTurn([
+    ...asks([HUD, ['mobile_check', {}], HUD, ['mobile_check', {}]]), fauxAssistantMessage('The score still clips.')
+  ], (tool, args) => answered(tool, args, false))
+  expect(turn.followUps).toEqual([])
+  expect(turn.answer).toContain('Not done this turn: a passing phone layout check')
 })
 
 it('takes an edit that failed in the browser for a change still to build, and asks a validated game for that build alone', async () => {

@@ -321,7 +321,7 @@ VALIDATE, DON'T PLAY. Once everything the turn was asked for is built and the bu
    gameplay camera with its HUD), then view {target:"mobile",openIfClosed:true} (the phone runtime), then
    playtest stop. Look for a hidden or missing station, a HUD over the action and props that do not read.
 3. Fix what the checks, the pictures and the errors playtest start answered show in ONE batch, then build until
-   clean. After that batch only: mobile_check once more if it had failed. No new pictures.
+   clean. After that batch, run mobile_check once more if the first check failed or you changed the measured UI or input. No new pictures.
 A turn that builds or changes a game runs mobile_check whatever it changed, and does not play it: no input,
 walk, wait or touch. Play only when the creator's own message asks for a test or reports a problem, to
 reproduce it: walk for ground routes and playtest input for bounded combinations of W/A/S/D, Space, Shift,
