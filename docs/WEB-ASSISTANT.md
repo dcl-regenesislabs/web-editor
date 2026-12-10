@@ -254,10 +254,11 @@ components; see the [service README](../packages/service/README.md).
   `sceneSettings.fitArea` accepts those dimensions and optional local `x` and `z` offsets from the
   base. It adds intersecting parcels while preserving the existing parcel list and base. The usual
   connected-layout and 100-parcel checks apply.
-  The optional `reach` gives a round's numbers for one player (`seconds`, `every`, `pays`, `top`): a top
-  that ceil(seconds ÷ every) × pays cannot reach is refused with the shortfall, and nothing is recorded;
-  the refusal says to leave `reach` out when the round pays what it cannot hold (a bonus at the finish).
-  Scaling the stars with more players remains a design decision. The rule in the system prompt
+  The optional `reach` describes a paced round with `seconds`, `every`, `pays` and `top`. A solo game can
+  use a single object. A multiplayer game can give a list with the player count in each row. Each row
+  uses that team's combined opportunities and payouts. The planner reports all targets above
+  ceil(seconds ÷ every) × pays before recording the design. If scoring includes refills or other rewards
+  outside this formula, the assistant describes those rules in PLAY STRUCTURE. The rule in the system prompt
   says this design is the brief the shared prompt asks for, written once as the tool's arguments.
   THE PLACE traces one player trip, the objects used together and the space for an approach or handoff.
   Every model writer receives ONE LOOK and THE PLACE from the latest accepted design, including the

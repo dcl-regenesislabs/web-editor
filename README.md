@@ -305,8 +305,9 @@ viewpoint, how play develops, feedback and the first action in `plan_game`. It c
 suited to the request, including untimed and persistent experiences. The plan includes the ground
 footprint in metres. When more land serves the route and the creator has left the layout flexible,
 `sceneSettings.fitArea` adds the intersecting parcels and keeps the existing land and base. For scored
-rounds, unreachable targets above the supplied upper bound are reported. Every model writer receives the
-recorded art direction, setting and gameplay camera. The service preserves the design across summaries.
+rounds, the assistant checks targets against the supplied opportunities and payouts for each team size.
+Every model writer receives the recorded art direction, setting and gameplay camera. The service preserves
+the design across summaries.
 In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
 phone layout check that ran, a desktop gameplay picture and a phone-runtime picture. An edit clears only the
 clean build, and so does a model that lands. A reply that lacks any of them is sent back once, naming what is

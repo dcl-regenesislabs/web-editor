@@ -1215,3 +1215,13 @@ open the same bridge, and the plan describes the choice as “which glow to foll
 guidance now asks how a particular discovery informs a later action when discovery drives progression.
 A scenic walk can reward the player with the place itself. These four runs measured plans and preceded
 that change.
+
+### Scoring with more than one player
+
+An archived Mercado Rush game showed a top reward of 319 coins for two cooks. It offered one order at
+the start of a 180-second shift and another every 20 seconds. Nine perfect orders at 30 coins each
+could pay at most 270. Adding players raised the reward threshold while leaving that schedule intact.
+Other generated versions refilled orders on delivery, so their ceiling cannot be inferred from the same
+interval. The planner can now check each team's supplied schedule and report all impossible targets in
+one reply. The regression exercises the recorded shortfalls for two, three and four players and accepts
+a two-player game with more frequent opportunities.

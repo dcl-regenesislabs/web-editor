@@ -37,6 +37,7 @@ const SECTIONS = {
 const section = ([heading, bar]: readonly [string, string]) =>
   Type.String({ minLength: 40, maxLength: 1000, description: `${heading}. ${bar}` })
 const positive = Type.Number({ exclusiveMinimum: 0 })
+const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
   game: section(SECTIONS.game), look: section(SECTIONS.look), place: section(SECTIONS.place), screen: section(SECTIONS.screen),
@@ -45,10 +46,14 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   footprint: Type.Object({ width: positive, depth: positive }, { description: 'Ground footprint in metres along local X and Z, including ' +
     'the playable route, approaches and scenery visible along it. Size it for travel, reveals and the player camera. Keep a compact game ' +
     'compact and respect any land or size the creator specifies. A winding route can be longer than either dimension.' }),
-  reach: Type.Optional(Type.Object({ seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }, {
-    description: 'A scored round\'s numbers for one player, when its targets (orders, ships, waves) come at a pace: seconds the round ' +
-      'lasts, every the shortest time between two, pays the most one pays with its bonus, top the top star or score. A top that ' +
-      'ceil(seconds ÷ every) × pays cannot reach is refused with the shortfall.'
+  reach: Type.Optional(Type.Union([
+    Type.Object(scoreBounds),
+    Type.Array(Type.Object({ players: Type.Integer({ minimum: 1 }), ...scoreBounds }), { minItems: 1 })
+  ], {
+    description: 'For paced scoring, give the round length (seconds), shortest interval between scoring opportunities for the whole team (every), ' +
+      'maximum payout per opportunity including bonuses (pays), and top target (top). Use one object for solo play. For multiplayer, ' +
+      'give a row with players for each supported team size with these rules. Account for extra opportunities from teammates. ' +
+      'If refills or separate rewards make this bound inapplicable, describe their scoring in PLAY STRUCTURE and omit those rows.'
   }))
 })
 
@@ -126,17 +131,23 @@ const figure = (value: number): string => String(Math.round(value * 100) / 100)
 // in floating point 3 × 0.7 is 2.0999999999999996 and 21 ÷ 0.7 is 30.000000000000004
 const SLACK = 1e-9
 
-/** Why one player cannot reach a round's top star by the numbers given in reach; undefined when they can, or none were given. */
 export function outOfReach(plan: unknown): string | undefined {
-  if (!object(plan) || !object(plan.reach)) return undefined
-  const { seconds, every, pays, top } = plan.reach
-  if (typeof seconds !== 'number' || typeof every !== 'number' || typeof pays !== 'number' || typeof top !== 'number' || every <= 0) return undefined
-  const targets = Math.ceil(seconds / every - SLACK)
-  const most = targets * pays
-  if (most >= top - SLACK * Math.max(1, top)) return undefined
-  return `Not recorded: one player cannot reach the round's top star. ${figure(seconds)} s with one every ${figure(every)} s brings at ` +
-    `most ${targets}: ${targets} × ${figure(pays)} = ${figure(most)}, ${figure(top - most)} short of the top ${figure(top)}. Change the ` +
-    'fewest numbers that reach it (a faster pace, a longer round, a higher pay or a lower top) in the session and in reach, also in a ' +
-    'design the creator wrote, say which in your reply, and call plan_game again. pays is what one target pays (a whole wave, ' +
-    'not one foe); where the round pays what reach cannot hold (a bonus at the finish), leave reach out instead.'
+  if (!object(plan) || plan.reach === undefined) return undefined
+  const bounds: unknown[] = Array.isArray(plan.reach) ? plan.reach : [plan.reach]
+  const shortfalls: string[] = []
+  for (const bound of bounds) {
+    if (!object(bound)) continue
+    const { seconds, every, pays, top, players = 1 } = bound
+    if (typeof seconds !== 'number' || typeof every !== 'number' || typeof pays !== 'number' || typeof top !== 'number' || every <= 0) continue
+    const targets = Math.ceil(seconds / every - SLACK)
+    const most = targets * pays
+    if (most < top - SLACK * Math.max(1, top)) {
+      const party = players === 1 ? '1 player' : `${players} players`
+      shortfalls.push(`${party} in ${figure(seconds)} s at one opportunity every ${figure(every)} s: ${targets} × ${figure(pays)} = ${figure(most)}, ` +
+        `${figure(top - most)} short of the top ${figure(top)}.`)
+    }
+  }
+  if (shortfalls.length === 0) return undefined
+  return `Design not recorded. ${shortfalls.join(' ')} Adjust the figures you chose in PLAY STRUCTURE and reach, then call plan_game again. ` +
+    'If the creator specified conflicting rules, explain the conflict and preserve their choice of which rule to change.'
 }

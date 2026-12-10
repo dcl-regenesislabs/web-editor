@@ -689,6 +689,22 @@ it('logs a recorded design by its size, never the creator\'s words it copies', a
   expect(info.mock.calls.map(([line]) => String(line)).join('\n')).not.toContain(DESIGN.loop)
 })
 
+it('reports every impossible team reward before recording a scored game', async () => {
+  const reach = [220, 319, 418, 517].map((top, index) => ({ ...DESIGN.reach, top, players: index + 1 }))
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach }]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toHaveLength(1)
+  expect(turn.errors[0]).toContain('2 players')
+  expect(turn.errors[0]).toContain('49 short of the top 319')
+  expect(turn.errors[0]).toContain('148 short of the top 418')
+  expect(turn.errors[0]).toContain('247 short of the top 517')
+})
+
+it('uses the team’s actual opportunity rate for a co-op-only scored game', async () => {
+  const reach = [{ ...DESIGN.reach, players: 2, every: 15, top: 319 }]
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach }]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toEqual([])
+})
+
 const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
 const CHECKED = { ...BRIEF, coreModels: ['Key'], setting: ['Cell Floor'], checks: { success: flag('escaped'), rejection: flag('refused'), restart: flag('restarted'), completion: flag('finished') } }
 

@@ -375,7 +375,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         name: 'plan_game', label: 'Record game design', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
         execute: async (_id, args) => {
           // a design copies the creator's own words: the operator's log keeps only its size
-          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && object(args.reach) ? ' reach' : ''}`)
+          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}`)
           const short = outOfReach(args)
           if (short !== undefined) throw new Error(short)
           review.plan()
