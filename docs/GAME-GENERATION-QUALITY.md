@@ -1126,8 +1126,17 @@ ended when the web shell applied its first scene settings change to an in-memory
 | Make a rooftop parkour game. | 48 × 32 m, six parcels, after 99 s | Wait for the moving gondola or risk an early jump. |
 | Make a cozy exploration game set in a forest. | 48 × 48 m, nine parcels, after 94 s | Follow sounds to six mushroom rings to open a lookout. The swarms expired after eight minutes, putting time pressure on the main discovery. |
 
-The cozy-game guidance now asks for lasting progress toward the main reward. A forest rerun ended before
-the provider returned a plan, so that correction still needs a fresh sample.
+After the cozy-game guidance changed, the same request produced a plan in 60 s. Four sites south of
+a stream can be discovered in any order. The third discovery opens a bridge to the north bank. The
+sixth makes the oak bloom, with no deadline for either milestone. The bridge stays when the lanterns
+dim 15 minutes after completion. This run ended at plan acceptance. In a separate 54 s run, the
+assistant expanded to four parcels before recording a design. The instructions now put the route
+and footprint ahead of resizing. The earlier rooftop and forest timings above each stop at a parcel edit.
+
+With that ordering, “Make a puzzle game in a clockmaker’s workshop” produced a 16 × 16 m design in
+100 s, before any parcel edit. Turning a gear counter-turns its neighbours. The next clock has a clamped
+gear that players can move only indirectly. Solving both clocks unlocks a regulator with a different
+gear ratio. The room fits the starting parcel. This was a plan-only run.
 
 The kitchen comparison holds the Bevy camera and lighting fixed across 19 placements from the exported
 scene. Grouping the prep and cooking stations reduced the ingredient-to-pass distance measured between
