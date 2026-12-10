@@ -1,6 +1,7 @@
 ---
 prefab: game-flow
 claims-state: game.state.flow
+claims-rpc: gameFlow.start
 ---
 
 # Game Flow — AI guide
@@ -51,6 +52,12 @@ Params of the prefab's script — set them in the placePrefab request:
   (default 10).
 - `intermissionSeconds`: how long the winners stay up between rounds (default 10).
 - `minPlayers`: players needed before a round starts (default 1).
+- `startsWhen`: `'Start button'` (default: with enough players in, every
+  player sees a Start button and the countdown begins when one presses it, so
+  entering the scene never starts a game) or `'enough players'` (the countdown
+  starts by itself). Start counts rounds from 1 again, and when the last player
+  leaves the flow goes back to the lobby at round 0. Do not build your own Start
+  button or a trigger that starts the game; set this param.
 - `endsWhen`: `'timer'` (the clock ends the round) or `'script'` (your code ends
   it with `game.newRound()`, and the sign hides a clock it does not own).
 - `boardKey`: the `game.state` key the winners line is read from (default
@@ -62,6 +69,7 @@ Params of the prefab's script — set them in the placePrefab request:
   `gameTitle` (shown while players gather; empty shows `lobbyLabel`),
   `lobbyLabel` (`LOBBY`), `waitingLabel` (`Waiting for players`), `playersLabel`
   (`{present}/{needed}`, after the waiting label), `startingLabel` (`Starting`),
+  `pressStartLabel` (`Press Start to play`), `startButtonLabel` (`Start`),
   `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`),
   `winnersLabel` (`Round over — {winners}`), `noWinnersLabel`. Keep the
   `{…}` placeholders; an empty label falls back to English. These words stay

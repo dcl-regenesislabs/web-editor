@@ -14,8 +14,12 @@
     "winners"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "changelog": [
+    {
+      "version": "1.4.0",
+      "notes": "The lobby waits for a player to press Start, so pressing Play no longer starts the game by itself; set \"Starts When\" to \"enough players\" for the old behaviour. Start counts the rounds from 1 again, and when the last player leaves the game goes back to the lobby at round 0, so every Play starts fresh."
+    },
     {
       "version": "1.3.2",
       "notes": "The assistant's guide says the round words stay as set while the game runs, so a game that switches language keeps them in its first language or draws its own round lines."

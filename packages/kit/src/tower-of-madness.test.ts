@@ -448,6 +448,7 @@ describe('the round loop', () => {
         countdownSeconds: number,
         intermissionSeconds: number,
         minPlayers: number,
+        startsWhen: 'Start button' | 'enough players',
         endsWhen: 'timer' | 'script',
         boardKey: string
       ) => Script
@@ -470,7 +471,7 @@ describe('the round loop', () => {
       scale: { x: 6, y: 3, z: 6 }
     })
 
-    const flow = new flowModule.GameFlow('custom/game_flow/scripts', 517, 180, 3, 10, 1, 'script', 'leaderboard')
+    const flow = new flowModule.GameFlow('custom/game_flow/scripts', 517, 180, 3, 10, 1, 'enough players', 'script', 'leaderboard')
     const results = new resultsModule.RoundResults('src/scripts', 517, 60, 5, 514)
     const race = new raceModule.MadnessRace('src/scripts', 516)
     flow.start()
