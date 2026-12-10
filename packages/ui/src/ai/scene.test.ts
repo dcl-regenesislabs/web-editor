@@ -53,8 +53,8 @@ vi.mock('../core/autosave', () => ({ asAssistant: <T>(work: () => Promise<T>) =>
 vi.mock('../panels/prefab-store', () => ({ prefabStore: { items: [] }, refreshPrefabs: vi.fn(async () => [{ folder: 'custom/zombie', data: { id: 'p-zombie', name: 'Zombie' } }]) }))
 vi.mock('../model-info', async (real) => ({ ...(await real<object>()), inspectModel: vi.fn() }))
 vi.mock('../scene-budget', async (real) => {
-  const module = await real<{ sceneBudget: typeof sceneBudget }>()
-  return { ...module, sceneTextures: vi.fn(), sceneBudget: vi.fn(module.sceneBudget) }
+  const module = await real<{ sceneBudget: typeof sceneBudget; sceneTextures: typeof sceneTextures }>()
+  return { ...module, sceneTextures: vi.fn(module.sceneTextures), sceneBudget: vi.fn(module.sceneBudget) }
 })
 vi.mock('./request-format', () => ({ resolveEntityRef: (_: unknown, ref: string) => ref }))
 vi.mock('../features/editor/scene-check-context', () => ({
@@ -174,7 +174,6 @@ describe('assistant scene requests', () => {
     const controller = new AbortController()
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [] } as unknown as ReturnType<typeof inspectModel>)
-    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
     vi.mocked(previewCodeModel).mockImplementationOnce(async () => { controller.abort(new Error('Stopped')); throw controller.signal.reason })
     vi.mocked(sceneBudget).mockClear()
@@ -184,16 +183,61 @@ describe('assistant scene requests', () => {
     } finally { vi.mocked(dataLayerSaveFileBytes).mockClear() }
   })
 
-  it('saves a model above the scene texture recommendation with a warning, counting existing maps once', async () => {
-    const maps = (['stone-blocks', 'red-brick'] as const).flatMap((name) => [materialFile(name, 'color'), materialFile(name, 'normal')])
-    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: ['stone-blocks', 'red-brick'], warnings: [] })
-    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [{}, {}], textures: 4, largestImage: 512, sharedImages: maps, externalResources: maps } as unknown as ReturnType<typeof inspectModel>)
-    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 8, limit: 10, shared: new Set([`models/${materialFile('stone-blocks', 'color')}`]) })
-    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
-    const result = await browserSceneRequest({ type: 'buildModel', into: '512', name: 'Tower', code: 'root' }, new AbortController().signal)
-    expect(result).toMatchObject({ id: '512', warnings: [expect.stringContaining('11 textures (recommended 10)')] })
-    expect(dataLayerSaveFileBytes).toHaveBeenCalledWith(expect.stringMatching(/models\/tower-.*\.glb$/), expect.any(Uint8Array))
-    vi.mocked(dataLayerSaveFileBytes).mockClear()
+  it.each([['buildModel', false], ['buildModel', true], ['placeModel', false], ['placeModel', true]] as const)(
+    '%s reports placed textures on replacement (a sibling keeps the old model: %s)', async (type, sibling) => {
+    const shared = materialFile('stone-blocks', 'color')
+    const textures = Array.from({ length: 5 }, () => ({ uri: 'data:image/png;base64,AAAA' }))
+    const bytes = (name: string) => new TextEncoder().encode(JSON.stringify({
+      asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ name }], images: [...textures, { uri: shared }]
+    }))
+    const dir = type === 'placeModel' ? 'models/catalog/' : 'models/'
+    const old = dir + 'old.glb'
+    const catalogPath = dir + 'panel.glb'
+    const files = new Map([[old, bytes('old')], [catalogPath, bytes('new')], ['.dclignore', new TextEncoder().encode('models/src/\n')]])
+    const snapshot = state.snapshot
+    const set = setValue.getMockImplementation()
+    const read = vi.mocked(dataLayerReadFileBytes).getMockImplementation()
+    state.snapshot = { '512': { GltfContainer: { src: old } }, ...(sibling ? { '513': { GltfContainer: { src: old } } } : {}) }
+    vi.stubGlobal('window', { location: { search: '?realm=texture-refinement-' + sibling } })
+    onTestFinished(() => {
+      state.snapshot = snapshot
+      setValue.mockImplementation(set!)
+      vi.unstubAllGlobals()
+      vi.mocked(inspectModel).mockReset()
+      vi.mocked(dataLayerReadFileBytes).mockReset().mockImplementation(read!)
+      vi.mocked(dataLayerSaveFileBytes).mockReset()
+    })
+    setValue.mockImplementation(async (key: string, ...args: unknown[]) => {
+      const [id, component, json] = args
+      if (typeof id !== 'string' || typeof component !== 'string' || typeof json !== 'string') throw new Error('Invalid component write')
+      state.snapshot[id][component] = JSON.parse(json)
+      status.set(key, '✓ set')
+    })
+    vi.mocked(inspectModel).mockImplementation((await vi.importActual<{ inspectModel: typeof inspectModel }>('../model-info')).inspectModel)
+    vi.mocked(dataLayerReadFileBytes).mockImplementation(async (p) => files.get(p) ?? new Uint8Array())
+    vi.mocked(dataLayerSaveFileBytes).mockImplementation(async (p, data) => { files.set(p, Uint8Array.from(data)) })
+    const signal = new AbortController().signal
+    if (type === 'buildModel') {
+      vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: bytes('new'), clips: [], library: ['stone-blocks'], warnings: [] })
+      const result = await browserSceneRequest({ type, into: '512', name: 'Panel', code: 'root' }, signal)
+      expect(result).toMatchObject({ scene: { used: { textures: sibling ? 11 : 6 } } })
+      if (sibling) expect(result).toMatchObject({ warnings: [expect.stringContaining('11 textures (recommended 10)')] })
+      else expect(result).not.toHaveProperty('warnings')
+    } else {
+      const place = (into: string) => {
+        vi.mocked(modelById).mockReturnValueOnce(asset({ name: 'Panel', category: 'decoration', tags: [] }))
+        vi.mocked(importCatalogFile).mockResolvedValueOnce(catalogPath)
+        return browserSceneRequest({ type, into, id: 'Panel' }, signal)
+      }
+      const result = await place('512')
+      expect(result).toMatchObject({ sceneTexturesLeft: sibling ? -1 : 4 })
+      if (sibling) {
+        expect(result).toMatchObject({ warning: expect.stringContaining('11 of its 10 textures') })
+        const repeated = await place('513')
+        expect(repeated).toMatchObject({ sceneTexturesLeft: 4 })
+        expect(repeated).not.toHaveProperty('warning')
+      } else expect(result).not.toHaveProperty('warning')
+    }
   })
 
   it('builds into a stand-in without a name, the way the prompt shows it', async () => {
@@ -224,7 +268,6 @@ describe('assistant scene requests', () => {
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
       sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
-    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
     await browserSceneRequest({ type: 'buildModel', into: '512', code: 'root' }, new AbortController().signal)
     expect(state.snapshot['512'].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 1,
@@ -258,7 +301,6 @@ describe('assistant scene requests', () => {
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
       sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
-    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
     await browserSceneRequest({ type: 'buildModel', into: '512', code: 'root', collisions: 'none' }, new AbortController().signal)
     expect(worldTransformOf(state.snapshot, '512')).toEqual(slot)
@@ -299,7 +341,6 @@ describe('assistant scene requests', () => {
   it('keeps the source path and reports exported clips rather than worker claims when rebuilding', async () => {
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Phantom'], library: [], warnings: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: ['Rest'] } as unknown as ReturnType<typeof inspectModel>)
-    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
     onTestFinished(() => { vi.mocked(dataLayerSaveFileBytes).mockClear() })
     const script = 'models/src/oak-chair.js'
     vi.mocked(dataLayerReadFileBytes)
@@ -341,11 +382,11 @@ describe('assistant scene requests', () => {
       .resolves.toMatchObject({ path: 'assets/audio/library/coin.mp3', mapped: false, note: expect.stringContaining('next build') })
   })
 
-  it('places a catalog model that takes the scene past its texture limit, and says so, counting a file the scene has once', async () => {
+  it('reports the measured remaining textures after a catalog placement', async () => {
     vi.mocked(modelById).mockReturnValueOnce(asset({ name: 'Stone 03', category: 'nature', tags: [] }))
     vi.mocked(importCatalogFile).mockResolvedValueOnce('models/catalog/stone-03.glb')
     vi.mocked(inspectModel).mockReturnValueOnce({ materials: ['Stone'], textures: 3, sharedImages: ['materials/T_Rock_D.jpg'] } as unknown as ReturnType<typeof inspectModel>)
-    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 9, limit: 10, shared: new Set(['models/catalog/materials/T_Rock_D.jpg']) })
+    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 11, limit: 10, shared: new Set(['models/catalog/materials/T_Rock_D.jpg']) })
     const placed = await browserSceneRequest({ type: 'placeModel', id: 'Stone 03', into: '512' }, new AbortController().signal)
     expect(placed).toMatchObject({ model: 'models/catalog/stone-03.glb', textures: 3, materials: 1, sceneTexturesLeft: -1, warning: expect.stringContaining('11 of its 10 textures') })
   })
@@ -524,8 +565,8 @@ describe('a batch that edits many entities', () => {
     vi.mocked(modelById).mockReturnValue(asset({ name: 'Pine Tree 02', category: 'nature', subcategory: 'tree', tags: ['tree'], width: 2.14, height: 6.42, depth: 2.31 }))
     vi.mocked(importCatalogFile).mockResolvedValue('models/catalog/pine-tree-02.glb')
     vi.mocked(inspectModel).mockReturnValue({ materials: ['Bark', 'Leaves'], textures: 2, sharedImages: [], triangles: 320, bytes: 2048 } as unknown as ReturnType<typeof inspectModel>)
-    // the first tree leaves more of the texture limit than the rest
-    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 10, limit: 40, shared: new Set() }).mockResolvedValue({ used: 12, limit: 40, shared: new Set() })
+    // A concurrent edit adds two textures after the first placement.
+    vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 12, limit: 40, shared: new Set() }).mockResolvedValue({ used: 14, limit: 40, shared: new Set() })
     for (let i = 0; i < 10; i++) state.snapshot[String(600 + i)] = { Transform: { position: { x: i * 1.1, y: 0.3, z: 4.7 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 1, y: 1, z: 1 }, parent: 0 } }
     const requests = [
       ...Array.from({ length: 40 }, (_, i) => ({

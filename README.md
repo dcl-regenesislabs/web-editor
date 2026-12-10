@@ -223,7 +223,8 @@ photo-scanned materials (stone, brick, wood, metal, grass, snow and white oak; C
 Color, normal and packed roughness/metalness maps are stored once in `models/materials/`
 as `T_<Name>_D.jpg`, `T_<Name>_N.jpg` and `T_<Name>_RM.png`. Each surface uses three shared textures;
 `finish:false` omits the finish map, and `relief:false` omits the normal map.
-Scene texture recommendations produce warnings so close-up models can retain necessary detail.
+The assistant reports the scene’s placed textures after generating or replacing a model. A previous
+model counts while another entity still uses it. Exceeding the scene recommendation is a warning.
 Material warnings recommend reusing model files; identical colors in separate exports still count separately.
 Budget counts do not establish runtime performance. Custom models default to believable proportions and natural detail,
 while following an explicitly requested art style. Reusable helpers build branched trees, shaped foliage,

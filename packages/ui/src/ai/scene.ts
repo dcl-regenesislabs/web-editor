@@ -34,14 +34,14 @@ import { log } from '../log'
 import { MATERIAL_MAPS, materialFile } from '../three/materials'
 import { materialBytes, soundBytes } from './library-bytes'
 import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
-import { modelImagePath, sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
+import { sceneBudget, sceneTextures } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
 import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, searchIcons } from './icon-library'
 import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText } from './requests'
 import { batchAnswer, type BatchAnswer, type BatchOutcome } from './batch-answer'
-import { createInOnePass, createsInOnePass, engineJson, modelSlug, ownRun, reserved, reserveTextures, type CreateRequest } from './batch-runs'
+import { createInOnePass, createsInOnePass, engineJson, modelSlug, ownRun, type CreateRequest } from './batch-runs'
 import { playChangeSettled } from './play-change'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
@@ -326,11 +326,11 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       log.warn('catalog model inspection failed', rel, error)
       return null
     })
-    const cost = await catalogTextureCost(rel, info)
     const previous = request.into === undefined ? undefined : state.snapshot[entity(request.into)]?.Transform
     const pose = request.height === undefined ? {} : fitModelHeight(info?.bounds ?? null, request.height,
       request.position ?? (object(previous) ? previous.position : undefined), request.rotation ?? (object(previous) ? previous.rotation : undefined))
     const placed = await placeGltf({ ...request, ...pose }, rel, asset.name, signal, settings)
+    const cost = await catalogTextureCost(info)
     return { ...placed, size: info?.bounds?.size ?? sizeOf(asset), bounds: info?.bounds ?? null, ...cost }
   }
   if (request.type === 'buildModel') {
@@ -362,18 +362,6 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const over = overBudget(stats, info.textureProblems)
     if (over.length > 0) throw new Error(`The model exceeds the authoring limits (${over.join(', ')}); simplify it and build again.`)
     warnings.push(...modelBudgetWarnings(stats))
-    // shared materials cost the scene's texture limit, once each however many models use them
-    const textures = await sceneTextures()
-    const newShared = info.sharedImages.filter((uri) => !textures.shared.has(`models/${uri}`) && !reserved.shared.has(uri))
-    const adds = stats.textures + newShared.length
-    const used = textures.used + reserved.textures
-    if (used + adds > textures.limit) {
-      warnings.push(`This build takes the scene to ${used + adds} textures (recommended ${textures.limit}). ` +
-        'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
-    }
-    const save = async (): Promise<unknown> => {
-    // Report material growth above the recommendation.
-    const before = await sceneBudget()
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
     // a rebuild gets a new path, so the engine loads it instead of a cached copy
     const rel = `models/${slug}-${[...digest.slice(0, 4)].map((b) => b.toString(16).padStart(2, '0')).join('')}.glb`
@@ -389,6 +377,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     await dataLayerSaveFileBytes(rel, bytes)
     await ensureContentMapped(rel)
     // the old build stays: undo can still point the entity back at it, and Assets can delete it
+    const before = await sceneBudget()
     const placed = await placeGltf({ ...request, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
     announceBuiltModel({ name, path: rel, triangles: stats.triangles })
     let preview
@@ -400,16 +389,13 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       warnings.push('The model was saved, but its studio preview failed; do not rebuild just to get a preview.')
     }
     const scene = await sceneBudget()
+    if (scene.used.textures > scene.limits.textures && scene.used.textures > before.used.textures) {
+      warnings.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
+        'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
+    }
     const overMaterials = materialsGrowthWarning(before, scene)
-    const told = overMaterials === null ? warnings : [...warnings, overMaterials]
-    return { ...placed, script: scriptPath, stats, clips: info.animations, materials: library, modelBuildMs, preview, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
-    }
-    const release = reserveTextures(adds, info.sharedImages)
-    try {
-      return await save()
-    } finally {
-      release()
-    }
+    if (overMaterials !== null) warnings.push(overMaterials)
+    return { ...placed, script: scriptPath, stats, clips: info.animations, materials: library, modelBuildMs, preview, ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
   }
   if (request.type === 'createEntity') {
     if (typeof request.name !== 'string' || !request.name.trim() || request.name.length > 100) throw new Error('Choose an entity name of 1–100 characters.')
@@ -534,18 +520,15 @@ async function deleteEntity(ref: unknown): Promise<unknown> {
   return { id, name, deleted }
 }
 
-// A catalog model is placed whatever its textures cost: the answer says what it spends of the scene's limit.
-async function catalogTextureCost(rel: string, info: ReturnType<typeof inspectModel> | null): Promise<Record<string, unknown>> {
+async function catalogTextureCost(info: ReturnType<typeof inspectModel> | null): Promise<Record<string, unknown>> {
   if (info === null) {
     return { warning: 'Its textures could not be counted; run check to see the scene budget.' }
   }
   const scene = await sceneTextures()
-  const placedAlready = Object.values(state.snapshot).some((c) => object(c.GltfContainer) && c.GltfContainer.src === rel)
-  const adds = placedAlready ? 0 : info.textures - info.sharedImages.length + info.sharedImages.filter((uri) => !scene.shared.has(modelImagePath(rel, uri))).length
-  const left = scene.limit - scene.used - adds
+  const left = scene.limit - scene.used
   return {
     textures: info.textures, materials: info.materials.length, triangles: info.triangles, kb: Math.round(info.bytes / 1024), sceneTexturesLeft: left,
-    ...(left < 0 ? { warning: `The scene now uses ${scene.used + adds} of its ${scene.limit} textures; explorers warn above that. Swap it for a model with fewer textures, or grow the parcels.` } : {})
+    ...(left < 0 ? { warning: `The scene now uses ${scene.used} of its ${scene.limit} textures. Check performance on the target devices.` } : {})
   }
 }
 
