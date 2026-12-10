@@ -252,7 +252,7 @@ export function editorToolContent(name: EditorToolName, text: string): EditorToo
         stripped = true
         if (acceptPreview(preview)) {
           const caption = Array.isArray(result.models) ? 'Catalog thumbnails. Compare the labelled models before choosing.'
-            : `Exported model ${String(result.path ?? result.script ?? '')}: three studio views. Check shape and materials; scene lighting is separate.`
+            : `Exported model ${String(result.path ?? result.script ?? '')}: three studio views. A labelled pose row, when present, samples one exported clip.`
           images.push({ type: 'text', text: caption },
             { type: 'image', mimeType: 'image/jpeg', data: preview.image })
         } else result.previewNote = MODEL_PREVIEW_OMITTED

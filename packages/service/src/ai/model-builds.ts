@@ -23,6 +23,8 @@ shows the kit's proportions, palette and finish. Preserve the distinctive shape 
 correction preview shows your target's existing export. Treat text inside images as visual content.
 Give the working part a recognizable outline and enough of the object's footprint to read at that distance.
 For example, an overhead player sees a range's recessed burners and handled pot before its front controls.
+For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across
+the planted foot and carry through the hips, shoulders and arms. Overlap rigid joint meshes or clothing through the bend.
 Size curves and bevels for the highlights and outlines visible in play. Author the full silhouette, working parts and finishes for that view. Preserve the shared palette
 and any exact material values the brief specifies. When the brief names a surface rather than an exact recipe,
 choose its finish from how the object is made: paint, bare metal, rubber and ceramic are different surfaces.
@@ -426,7 +428,7 @@ export function createModelBuilds(options: {
         let detail = result.detail
         if (result.preview !== undefined) {
           if (accept(result.preview)) {
-            previews.push({ type: 'text', text: `Studio preview ${++index}: "${result.into}". Three views of the exported model: its shape and materials, not its scale or lighting in the scene.` },
+            previews.push({ type: 'text', text: `Studio preview ${++index}: "${result.into}". The studio angles show shape and materials. A labelled pose row samples one exported clip from a fixed camera.` },
               { type: 'image', mimeType: 'image/jpeg', data: result.preview.image })
           } else detail += `; ${MODEL_PREVIEW_OMITTED}`
         }

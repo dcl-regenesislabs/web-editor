@@ -62,6 +62,11 @@ broader radii. A single rounded-box radius across every part produces a toy fini
 Use seeded variation with a physical reason, such as worn exposed edges or tapered
 branches. Uniform noise and bolts scattered on every face do not add realism.
 
+For an organic character, compare the volume of its rib cage and pelvis, the taper and bend of limbs,
+and how clothing spans moving joints. Inspect the labelled poses under the studio angles when available.
+On a walk or run, look for a planted foot, weight shifting over it, and motion through the shoulders.
+Ask for a specific silhouette or pose correction if the actor still reads like a mannequin at encounter distance.
+
 For wood, run grain along the member. The shared library's box projection is useful
 for masonry but can turn grain across a curved part. Use `tube`/`lathe` mapping or
 authored UVs with `keepUVs`. A small object needs a proportionate repeat scale;

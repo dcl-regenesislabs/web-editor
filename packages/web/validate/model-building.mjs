@@ -1,4 +1,4 @@
-// node packages/web/validate/model-building.mjs [--optimize] [--cdp http://localhost:9222] [--out /tmp/model-building]
+// node packages/web/validate/model-building.mjs [--optimize | --script model.js] [--cdp http://localhost:9222] [--out /tmp/model-building]
 // Exercises the actual sandbox, exporter and preview worker; writes inspectable GLBs and contact sheets.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -10,11 +10,12 @@ import { parseArgs } from 'node:util'
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 
-const { values } = parseArgs({ options: { cdp: { type: 'string' }, out: { type: 'string', default: '/tmp/model-building' }, optimize: { type: 'boolean' } } })
+const { values } = parseArgs({ options: { cdp: { type: 'string' }, out: { type: 'string', default: '/tmp/model-building' }, optimize: { type: 'boolean' }, script: { type: 'string' } } })
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const out = path.resolve(values.out)
 await fs.mkdir(values.optimize ? out : path.join(out, 'models/materials'), { recursive: true })
-const scripts = {
+if (values.script && (values.optimize || path.extname(values.script) !== '.js')) throw new Error('--script expects one model .js file and runs separately from --optimize.')
+const scripts = values.script ? { [path.basename(values.script, '.js')]: await fs.readFile(values.script, 'utf8') } : {
   tree: 'root.add(addons.tree({height:5,width:3.4,seed:7}));',
   rock: "root.add(new THREE.Mesh(addons.rock({size:[1.8,1.1,1.4],seed:12}),addons.material('rock')));",
   planter: "root.add(new THREE.Mesh(addons.lathe([[0,0],[0.23,0],[0.25,0.025],[0.27,0.08],[0.36,0.49],[0.38,0.51],[0.38,0.55],[0.36,0.57],[0.32,0.57],[0.30,0.53],[0.22,0.09],[0,0.09]]),new THREE.MeshStandardMaterial({color:'#ad694b',roughness:0.72,metalness:0})));",
@@ -84,7 +85,7 @@ const bundled = await build({
       image.alt=name;
       document.body.append(image);
       let glb=''; for (const byte of built.bytes) glb+=String.fromCharCode(byte);
-      return {name,stats,modelBuildMs,previewMs:performance.now()-previewStart,kb:built.bytes.length/1024,scriptCharacters:code.length,sharedImages:info.sharedImages,warnings:built.warnings,preview:reply.preview,glb:btoa(glb)};
+      return {name,stats,clipDetails:info.clipDetails,modelBuildMs,previewMs:performance.now()-previewStart,kb:built.bytes.length/1024,scriptCharacters:code.length,sharedImages:info.sharedImages,warnings:built.warnings,preview:reply.preview,glb:btoa(glb)};
     };`, resolveDir: repo, loader: 'ts' },
   bundle: true, write: false, format: 'iife', target: 'es2022', define: { __EDITOR_FILE_INTEGRITY__: JSON.stringify(integrity) }
 })
@@ -108,7 +109,7 @@ const server = http.createServer(async (req, res) => {
   } catch (error) { res.writeHead(500).end(String(error)) }
 })
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-const browser = values.cdp ? await chromium.connectOverCDP(values.cdp) : await chromium.launch()
+const browser = values.cdp ? await chromium.connectOverCDP(values.cdp) : await chromium.launch({ executablePath: process.env.HARNESS_BROWSER })
 const page = await browser.newPage({ viewport: { width: 1200, height: 900 } })
 page.on('pageerror', (error) => console.error(error.message))
 const results = []
@@ -146,6 +147,8 @@ try {
       const { glb, preview, ...result } = await page.evaluate(([name, code]) => window.run(name, code), [name, code])
       assert.equal(preview.mimeType, 'image/jpeg')
       assert.equal(preview.width, 1152)
+      if (result.clipDetails.some(clip => clip.durationSeconds > 0 && clip.tracks > 0)) assert.ok(preview.height > 384)
+      else assert.equal(preview.height, 384)
       assert.ok(preview.image.length > 1000)
       if (name === 'finish') {
         assert.ok(result.stats.triangles > 8000)
