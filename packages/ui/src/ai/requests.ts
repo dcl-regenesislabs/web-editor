@@ -22,6 +22,8 @@ import { uiSyncSpawnSpotFromSnapshot } from '../actions/spawn-spot'
 import { prefabStore, refreshLibrary, refreshPrefabs } from '../panels/prefab-store'
 import { revealInTree } from '../panels/reveal'
 import { setScriptParams } from '../script/params'
+import { dataLayerReadFile } from '../engine/datalayer'
+import { ambiguousAttachedExports } from '../prefabs/codegen'
 import { attachScript } from '../script/attach'
 import { baseName } from '../script/project-files'
 import { log } from '../log'
@@ -139,10 +141,22 @@ async function runAttach(
     )
     return
   }
-  out.attached.push(request.script)
-  if (await attachScript(target, request.script)) {
+  let source: string
+  try {
+    source = await dataLayerReadFile(request.script)
+  } catch (error) {
+    out.problems.push(`${request.script}: could not read the script. ${error instanceof Error ? error.message : String(error)}`)
+    return
+  }
+  const problem = ambiguousAttachedExports(request.script, source)
+  if (problem !== undefined) {
+    out.problems.push(problem)
+    return
+  }
+  if (await attachScript(target, request.script, source)) {
     out.outcomes.push({ tool: 'Attached', detail: `${baseName(request.script)} to ${labelOf(target)}` })
   }
+  out.attached.push(request.script)
 }
 
 async function runSetParams(request: SetParamsRequest, out: RequestRun): Promise<void> {

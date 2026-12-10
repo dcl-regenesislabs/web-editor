@@ -7,6 +7,9 @@ import { entityName, nameKey, NAME_COMPONENT } from '@scene/custom-components'
 import { isAllowedComponent } from '@scene/allowed-components'
 import { uiAddEntity, uiDeleteEntityRecursive } from '../actions/entities'
 import { uiDeleteComponent, uiSetComponentValue } from '../actions/components'
+import { SPAWNABLES_PATH } from '../prefabs/codegen'
+import { registeredPrefabIds } from '../prefabs/registry-ids'
+import { regenerateSpawnables } from '../prefabs/generate'
 import { createPrefabFrom } from '../actions/prefabs'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { asAssistant, flushPendingSave } from '../core/autosave'
@@ -56,6 +59,19 @@ function merged(current: unknown, patch: unknown): unknown {
   const out: Record<string, unknown> = { ...current }
   for (const [key, value] of Object.entries(patch)) out[key] = merged(current[key], value)
   return out
+}
+
+async function confirmPrefabRegistered(id: string, folder: string): Promise<void> {
+  const registered = async () => {
+    const source = await dataLayerReadFile(SPAWNABLES_PATH).catch(() => undefined)
+    return registeredPrefabIds(source)?.has(id) === true
+  }
+  if (await registered()) return
+  const result = await regenerateSpawnables()
+  if (result.blocked || !await registered()) {
+    const reason = result.problems.join(' ') || 'The generated registry has no entry for this prefab.'
+    throw new Error(`${folder} was saved but cannot spawn yet. ${reason} Reuse this prefab when retrying.`)
+  }
 }
 
 async function setComponent(id: string, name: unknown, value: unknown, expected: unknown, patch = false): Promise<void> {
@@ -452,12 +468,14 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     // the assistant's prefabs serve this scene; the creator's library is theirs to fill
     const made = existing !== undefined
       ? { id: existing.data.id, folder: existing.folder, name: existing.data.name, warnings: [] }
-      : await createPrefabFrom([id], name, { spawnedOnly, library: false })
+      : await createPrefabFrom([id], name, { spawnedOnly, library: false, validateScripts: true })
     // also walks a folder's members, and undoes an earlier mark when asked to stay in the game
     await uiSetSpawnedOnly(id, spawnedOnly)
     // the spawn registry is regenerated on save; a build later this turn must see it
     const saved = await flushPendingSave()
-    const warnings = saved.ok ? made.warnings : [...made.warnings, 'The scene could not be saved, so a build may not see this prefab yet; retry before building.']
+    if (!saved.ok) throw new Error(`${made.folder} exists, but saving the scene failed. Retry with the same source entity.`)
+    await confirmPrefabRegistered(made.id, made.folder)
+    const warnings = made.warnings
     return { entity: id, prefab: made.id, folder: made.folder, name: made.name, ...(existing !== undefined ? { reused: true } : {}), ...(warnings.length > 0 ? { warnings } : {}) }
   }
   if (!['attachScript', 'setParams', 'placePrefab'].includes(String(request.type))) throw new Error('Unsupported scene request.')

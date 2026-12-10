@@ -94,6 +94,10 @@ function normalize(path: string): string {
   return out.join('/')
 }
 
+export function resolveModulePath(directory: string, spec: string): string {
+  return normalize(`${directory}/${spec}`)
+}
+
 function withTs(rel: string): string {
   return /\.tsx?$/.test(rel) ? rel : `${rel}.ts`
 }
@@ -168,13 +172,13 @@ export function transitiveModules(entryText: string, read: (rel: string) => stri
 // folder — a build failure in a file the creator never wrote. A specifier that
 // walks up to the same project path from both directories still resolves and is
 // not reported.
-export function strandedImports(text: string, fromDir: string, toDir: string): string[] {
+export function strandedImports(text: string, fromDir: string, toDir: string, specs = importSpecifiers(text)): string[] {
   const from = normalize(fromDir)
   const to = normalize(toDir)
   const stranded: string[] = []
-  for (const spec of importSpecifiers(text)) {
+  for (const spec of specs) {
     if (!spec.startsWith('.') || runtimeModuleOf(spec) !== null) continue
-    if (normalize(`${from}/${spec}`) === normalize(`${to}/${spec}`)) continue
+    if (resolveModulePath(from, spec) === resolveModulePath(to, spec)) continue
     if (!stranded.includes(spec)) stranded.push(spec)
   }
   return stranded

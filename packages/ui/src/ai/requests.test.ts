@@ -1,4 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { attachScript } from '../script/attach'
+import { dataLayerReadFile } from '../engine/datalayer'
 import { runRequestText } from './requests'
 import { uiPlaceLibraryPrefab, uiPlacePrefab } from '../actions/prefabs'
 
@@ -18,6 +20,7 @@ vi.mock('../panels/prefab-store', () => ({ prefabStore: store, refreshLibrary: v
 vi.mock('../panels/reveal', () => ({ revealInTree: vi.fn() }))
 vi.mock('../script/params', () => ({ setScriptParams: vi.fn() }))
 vi.mock('../script/attach', () => ({ attachScript: vi.fn() }))
+vi.mock('../engine/datalayer', () => ({ dataLayerReadFile: vi.fn() }))
 vi.mock('../log', () => ({ log: { error: vi.fn() } }))
 
 beforeEach(() => {
@@ -45,4 +48,26 @@ it('rejects unknown, reserved and UI parents before placement, while allowing th
   const result = await runRequestText(JSON.stringify([{ type: 'placePrefab', slug: 'trigger-zone', parent: '0' }]), null)
   expect(result.problems).toEqual([])
   expect(uiPlacePrefab).toHaveBeenCalledWith('custom/trigger_zone', 'assistant', expect.objectContaining({ parent: undefined }))
+})
+
+it('returns an actionable attachment failure and leaves the next valid entry in the batch usable', async () => {
+  const path = 'src/scripts/Director.ts'
+  const alias = 'src/scripts/Hud.ts'
+  vi.mocked(dataLayerReadFile).mockResolvedValueOnce('export const score = () => 0; export class Director {}')
+    .mockResolvedValueOnce("export { Hud as default } from './ui'")
+  vi.mocked(attachScript).mockResolvedValue(true)
+  const attach = (script: string) => ({ type: 'attachScript', script, to: 'Sensor' })
+  const result = await runRequestText(JSON.stringify([attach(path), attach(alias)]), null)
+  expect(result.problems).toEqual([expect.stringContaining(path + ': an attached script must export exactly one class (found score, Director)')])
+  expect(result.attached).toEqual([alias])
+  expect(result.outcomes).toEqual([{ tool: 'Attached', detail: 'Hud.ts to Sensor' }])
+  expect(attachScript).toHaveBeenCalledTimes(1)
+})
+
+it('leaves an unreadable entry unattached and reports the requested path', async () => {
+  const path = 'src/scripts/Missing.ts'
+  vi.mocked(dataLayerReadFile).mockRejectedValueOnce(new Error('File not found'))
+  const result = await runRequestText(JSON.stringify([{ type: 'attachScript', script: path, to: 'Sensor' }]), null)
+  expect(result).toEqual({ attached: [], outcomes: [], problems: [path + ': could not read the script. File not found'] })
+  expect(attachScript).not.toHaveBeenCalled()
 })

@@ -15,7 +15,7 @@ import { baseName } from '../../script/project-files'
 import { GAME_CHECK_IDS, GAME_SCENE_CHECKS } from './scene-check-game'
 import { SIDES_CHECK_IDS, SIDES_SCENE_CHECKS } from './scene-check-sides'
 import { REQUEST_CHECK_IDS, REQUEST_SCENE_CHECKS } from './scene-check-requests'
-import { SPAWNER_CHECK_IDS, SPAWNER_SCENE_CHECKS } from './scene-check-spawner'
+import { claimsByPrefab, SPAWNER_CHECK_IDS, SPAWNER_SCENE_CHECKS } from './scene-check-spawner'
 import {
   aliasOf,
   allScriptRows,
@@ -38,7 +38,7 @@ import { sceneBoundsCheck } from './scene-check-bounds'
 import { sceneThumbnailCheck, THUMBNAIL_CHECK_ID } from './scene-check-thumbnail'
 import { sceneTitleCheck, TITLE_CHECK_ID } from './scene-check-title'
 import { BUDGET_CHECK_ID, sceneBudgetCheck } from './scene-check-budget'
-import { SCRIPT_USE_CHECK_ID, scriptRunsNowhere } from './scene-check-script-use'
+import { SCRIPT_EXPORT_CHECK_ID, SCRIPT_USE_CHECK_ID, attachedScriptExports, scriptRunsNowhere } from './scene-check-script-use'
 import { CARRY_SCENE_CHECKS } from './scene-check-carry'
 import { PICKS_CHECK_ID, pickSourcesTooClose } from './scene-check-picks'
 import { FALL_SCENE_CHECKS } from './scene-check-falls'
@@ -49,6 +49,7 @@ export const CHECK_IDS = {
   bespokeScript: 'bespoke-script-on-kit-instance',
   emptyRef: 'empty-prefab-ref',
   unspawnableRef: 'unspawnable-prefab-ref',
+  unregisteredPrefab: 'prefab-missing-from-registry',
   spawnedOnlyServer: 'spawned-only-server-half',
   triggerArea: 'spawnable-trigger-area',
   prefabRuntimeImport: 'prefab-runtime-import',
@@ -139,6 +140,21 @@ function spawnedPrefabIds(ctx: SceneCheckContext): Set<string> {
     if (effectiveSpawnable(prefab.data).instancing === 'perPlayer') ids.add(prefab.data.id)
   }
   return ids
+}
+
+const missingFromRegistry: SceneCheck = ctx => {
+  const registered = ctx.registeredSpawnables
+  if (!registered) return []
+  const missing = ctx.prefabs.filter(p => !registered.has(p.data.id))
+  if (missing.length === 0) return []
+  const used = spawnedPrefabIds(ctx)
+  const claims = claimsByPrefab(ctx)
+  return missing.filter(p => used.has(p.data.id) || claims.has(p.folder)).map(prefab => ({
+    id: CHECK_IDS.unregisteredPrefab, level: 'blocker', folder: prefab.folder,
+    title: `${prefab.data.name} is missing from the spawn registry`,
+    detail: `The scene references ${prefab.data.name}, but its saved spawn registry has no snapshot of that prefab. Fix any prefab script errors, then save and rebuild so the game can create its copies.`,
+    fix: { label: 'Show prefab', action: 'reveal-prefab' }
+  }))
 }
 
 // There is deliberately no rule about a placed copy differing from its prefab:
@@ -383,6 +399,7 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   [CHECK_IDS.bespokeScript, bespokeScriptOnInstance],
   [CHECK_IDS.emptyRef, emptyPrefabRef],
   [CHECK_IDS.unspawnableRef, unspawnablePrefabRef],
+  [CHECK_IDS.unregisteredPrefab, missingFromRegistry],
   [CHECK_IDS.triggerArea, spawnableTriggerArea],
   [CHECK_IDS.prefabRuntimeImport, prefabRuntimeImport],
   ...SPAWNER_SCENE_CHECKS,
@@ -390,6 +407,7 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   ...SIDES_SCENE_CHECKS,
   [BUDGET_CHECK_ID, sceneBudgetCheck],
   ...REQUEST_SCENE_CHECKS,
+  [SCRIPT_EXPORT_CHECK_ID, attachedScriptExports],
   [SCRIPT_USE_CHECK_ID, scriptRunsNowhere],
   ...CARRY_SCENE_CHECKS,
   [PICKS_CHECK_ID, pickSourcesTooClose],

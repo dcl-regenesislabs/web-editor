@@ -26,14 +26,16 @@ import {
   isRecord,
   parsePrefabComposite,
   parsePrefabData,
+  prefabScriptPaths,
   uniquePrefabFolder,
   type PrefabComposite,
   type PrefabData,
   type PrefabOrigin,
   type PrefabResource
 } from './format'
+import { exportShape, scriptExportProblem } from './codegen'
 import { SCRIPTS_DIR } from '../script/template'
-import { runtimeModuleOf, strandedImports } from './vendoring'
+import { resolveModulePath, runtimeModuleOf, strandedImports } from './vendoring'
 
 export interface PrefabFolder {
   folder: string
@@ -42,6 +44,7 @@ export interface PrefabFolder {
 }
 
 export interface WritePrefabInput {
+  validateScripts?: boolean
   name: string
   composite: PrefabComposite
   resources: PrefabResource[]
@@ -206,9 +209,34 @@ async function copyResource(
   }
 }
 
+async function prepareCapturedScripts(folder: string, input: WritePrefabInput, files: string[]): Promise<Map<string, string>> {
+  const scripts = new Map<string, string>()
+  const destinations = [...files, ...input.resources.map(resource => `${folder}/${resource.rel}`)]
+  for (const path of prefabScriptPaths(folder, input.composite)) {
+    const resource = input.resources.find(file => `${folder}/${file.rel}` === path)
+    const source = resource?.source ?? path
+    const text = await dataLayerReadFile(source)
+    const shape = exportShape(text)
+    const problem = scriptExportProblem(source, shape)
+    if (problem !== undefined) throw new Error(problem)
+    for (const spec of strandedImports(text, dirOf(source), dirOf(path), shape.imports)) {
+      const target = resolveModulePath(dirOf(path), spec)
+      // The compiler resolves directory entries and maps JavaScript extensions to TypeScript sources.
+      const stem = target.replace(/\.(?:jsx?|mjs|cjs)$/, '')
+      if (destinations.some(file => file === target || file.startsWith(target + '/') ||
+        file.replace(/\.(?:[cm]?[jt]sx?|css|json)$/, '') === stem)) continue
+      throw new Error(`${source} imports '${spec}', which would be missing from the prefab. Move that behavior into the captured script or use a shared runtime module, then retry.`)
+    }
+    scripts.set(path, pointAtProjectRuntime(text, dirOf(path)))
+  }
+  return scripts
+}
+
 export async function writePrefabFolder(input: WritePrefabInput): Promise<WritePrefabResult> {
   requireDataLayer()
-  const folder = uniquePrefabFolder(input.name, await listPrefabFolders())
+  const files = await dataLayerListFiles()
+  const folder = uniquePrefabFolder(input.name, prefabFoldersIn(files))
+  const scripts = input.validateScripts ? await prepareCapturedScripts(folder, input, files) : undefined
   const data: PrefabData = {
     id: newPrefabId(),
     name: input.name,
@@ -226,7 +254,12 @@ export async function writePrefabFolder(input: WritePrefabInput): Promise<WriteP
   if (input.thumbnail !== undefined) {
     await dataLayerSaveFileBytes(`${folder}/thumbnail.png`, input.thumbnail)
   }
-  for (const resource of input.resources) await copyResource(folder, resource, warnings)
+  for (const resource of input.resources) {
+    const target = `${folder}/${resource.rel}`
+    const prepared = scripts?.get(target)
+    if (prepared !== undefined) await dataLayerSaveFile(target, prepared)
+    else await copyResource(folder, resource, warnings)
+  }
 
   return { folder, data, warnings }
 }
@@ -255,6 +288,7 @@ export async function deletePrefabFolder(folder: string): Promise<void> {
 }
 
 export interface CreatePrefabOptions {
+  validateScripts?: boolean
   origin?: PrefabOrigin
   tags?: string[]
   requiredPermissions?: string[]
@@ -301,6 +335,7 @@ export async function createPrefabFromSelection(
   const written = await writePrefabFolder({
     name,
     composite: captured.composite,
+    validateScripts: options.validateScripts,
     resources: captured.resources,
     origin: options.origin ?? { source: 'user', project: await sceneDisplayName() },
     tags: options.tags,
