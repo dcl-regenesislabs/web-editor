@@ -23,6 +23,11 @@ to the playable surfaces and then to small detail. Repeat construction details
 where they reveal how the place fits together. Give a destination or important
 choice a distinct silhouette, movement or contrast at the distance it is seen.
 
+For a natural landscape, compose the playable ground, nearby cover and distant skyline from the same view.
+Give a path a surface and edges that belong to the setting. Break repeated tree silhouettes with clustered
+growth, gaps and changes of height. At the moment of action, check how much of the target the tool,
+flash or foreground furniture covers. A large effect near the camera can fill the screen for a single frame.
+
 For an interior, look from the entrance toward the first interaction. A roof cut away for an overhead
 camera can reveal an unrelated skyline at eye level. Frame what players see through windows and above
 the walls with surroundings that belong to the room. Keep important controls clear of foreground trim.

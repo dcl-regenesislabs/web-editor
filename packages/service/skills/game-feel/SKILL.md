@@ -74,6 +74,7 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
   stove, a serving window) is the built-in "work-station" prefab: its recipes go in its turns param and a
   delivery is scored from its station events; read custom/work_station/ai.md. Never write your own progress
   timer for it.
+- Select spawned targets through the system that owns them. With the Enemies prefab, use `enemyTargets()` from `./runtime/enemies` for assisted targeting, or pass the entity under the pointer to `hitEnemy`. A module-local static list maintained by a captured script can stay empty even while the kit displays opponents. Check that the real input changes the selected target or the authoritative score.
 - Tap targets on the world (IA_POINTER on an object) work on both platforms; prefer them for anything rare.
 - Size the target for the player's camera before detailing its mesh. A thin lever or knob needs a usable
   pointer collider; visual geometry alone may be hard to click or tap. Read the SDK's player-distance and
@@ -151,6 +152,8 @@ measures them; this is the look:
 - Trace the opening action in code from the starting camera to the target and its response. For a
   spawned target, follow the first spawn trigger and delay, the registered prefab, the visible client
   instance, and the input that changes game state. Frame its arrival or give a cue that leads to it.
+- For a spawnable actor, the root Transform belongs to each placement. Give the model and its Animator a
+  visual child with the desired local scale and facing. Keep the root at unit scale when capturing it.
 - Advance a guided task from the result of its action. After placing an item, its station and work state
   tell the player what to do next.
 - For a newly joined player, explain whether the round is already live. A solo tutorial should not silently
