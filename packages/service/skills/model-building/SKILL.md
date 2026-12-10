@@ -29,7 +29,16 @@ and geometry helpers. Select a design image from the current message with `refer
 wants its features. For a same-turn correction of a saved script, `usePreview:true` shows its latest export.
 Describe where the piece sits and what it touches in the assembled scene. Omit `triangles` on the first pass for focal and
 playable assets. Give a numeric allocation when the creator sets one or a measured cost or distant
-repeated prop justifies it. Preserve that allocation on refinements.
+repeated prop justifies it. Set that delivery target on the tool. Use the writer brief to describe
+the visible construction, viewing distance and movement. Preserve the delivery target on refinements.
+
+For an accepted model over its delivery target, `build_models` runs the browser mesh optimizer and keeps the
+original GLB and script. To reduce an existing generated placement, call `scene_request` with
+`{type:"optimizeModel", into:"entity id", source:"models/<original-build>.glb", triangles:3000}`.
+Use its actual triangle count to update the scene budget. Fine outlines, seams and collider meshes can keep
+the result above target. Inspect the studio views and compare the closest gameplay view before reusing the
+derived GLB elsewhere. To restore the master, patch that entity's `GltfContainer.src` to `sourceModel`.
+The mesh pass preserves rigid node animation. Skinning and morph targets require a different workflow.
 
 When a kit needs a common look, examine a focal asset's automatic studio preview at the angle closest to
 the gameplay camera. If its proportions and finishes fit, use its name or entity ID as the batch's

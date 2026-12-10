@@ -255,15 +255,16 @@ scene_request accepts one request:
 - {type:"buildModel",name:"Stone Tower",code:"<script>",position:{x:8,y:0,z:8}} builds a model from a three.js
   script, saving the GLB to models/ and unpublished source to models/src/<name>.js. into:"Tower" updates that
   entity instead of creating one, with the same transform and collisions rules as placeModel. ${MODEL_SCRIPT_RULES}
-  When the creator asks for one specific thing and has not said whether it should come from the catalog or be
-  built, findModels first, then end the turn with one short question and a fenced block tagged models holding up
-  to 4 of its ids, one per line: the chat shows them as cards beside a "Build it in code" card, and the creator's
-  pick arrives as the next message. Skip the question when the creator already chose, asked you to just build,
-  or nothing in the catalog is close (then build it). For many pieces at once, such as a whole game, choose
-  yourself and say which you used. buildModel returns front, elevated and rear studio views: inspect silhouette, proportions,
+  For one specific asset with no sourcing preference, findModels first. Offer up to 4 matching ids in a fenced
+  block tagged models, one per line, with one short question. Chat adds a "Build it in code" card. Build directly
+  if nothing matches or the creator asks. Honor any sourcing choice. For a whole kit or game, choose the source
+  for each piece and say which you used. buildModel returns front, elevated and rear studio views: inspect silhouette, proportions,
   texture direction and disconnected/intersecting parts. Fix defects by rebuilding into the same entity;
   skip unchanged builds. Scene scale and lighting are not in them.
   Say whether the model was generated from code or imported from the catalog.
+- {type:"optimizeModel",into:"entity id",source:"models/<original-build>.glb",triangles:3000} reduces a copy
+  of a placed generated model for a measured triangle limit. Compare its preview and clips. Reuse the returned
+  model for matching instances. Restore the master with setComponent GltfContainer patch:{src:sourceModel}.
 - {type:"findSounds",query:"splash",kind:"effect"} searches library sounds; kind (effect, voice, ambience or music,
   the last two loops) narrows it, alone lists it.
 - {type:"addSound",name:"coin"} copies a library sound into assets/audio/library/<name>.mp3 (once) and answers {path,

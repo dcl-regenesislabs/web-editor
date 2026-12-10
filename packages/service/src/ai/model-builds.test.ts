@@ -35,7 +35,7 @@ it('answers at once, writes a few at a time, and turns each stand-in into its mo
   await vi.waitFor(() => expect(release).toHaveLength(2))
   release[0]()
   await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
-  expect(call.mock.calls[0].slice(0, 2)).toEqual(['scene_request', { request: { type: 'buildModel', into: 'Stove', code: '// Stove. A Stove, 1 m wide.\nAllocation: at most 1500 triangles. 6 materials recommended; up to 16 allowed when the construction needs them.' }, label: 'Building Stove' }])
+  expect(call.mock.calls[0].slice(0, 2)).toEqual(['scene_request', { request: { type: 'buildModel', into: 'Stove', code: '// Stove. A Stove, 1 m wide.' }, label: 'Building Stove' }])
   expect(builds.takeReport()?.text).toBe('[Model builds finished]\n- "Stove": built (1200 triangles, 3 materials, 22 kb)\n2 still building.')
 
   await vi.waitFor(() => expect(release).toHaveLength(3))
@@ -108,18 +108,45 @@ it('tells a build whether any model was ordered and which stand-ins still wait f
   await builds.settled()
 })
 
-it('sends a build that is far over its share back once, and keeps the second with a note when it is still heavy', async () => {
+const master = { id: '512', model: 'models/stove-abcdea12.glb', script: 'models/src/stove.js', clips: ['Bake'],
+  stats: { triangles: 5200, materials: 7 }, kb: 80, modelBuildMs: 43, previewMs: 80,
+  preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 } }
+
+it('reduces a finished export in the browser, retains the master and describes both views with one writer call', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
-  const heavy = JSON.stringify({ stats: { triangles: 5200, materials: 7 }, kb: 80, preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 } })
-  const call = vi.fn(async () => heavy)
+  const candidate = { id: master.id, model: 'models/stove-abcdea12-optimized-123.glb', sourceModel: master.model,
+    stats: { triangles: 1580, materials: 7 }, kb: 28, clips: ['Bake'], clipDetails: [{ name: 'Bake', tracks: 2, durationSeconds: 3, keyframes: 9 }],
+    optimizeMs: 21, previewMs: 57, preview: { ...master.preview, image: 'BBBB' } }
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ ...master, warnings: ['Scene uses 70 textures.'] })).mockResolvedValueOnce(JSON.stringify(candidate))
   const builds = createModelBuilds({ write, call })
   await start(builds, ['Stove'])
   await builds.settled()
 
-  expect(write.mock.calls[1][0][2]).toMatchObject({ images: [{ type: 'image', mimeType: 'image/jpeg', data: 'AAAA' }] })
-  expect(write.mock.calls[1][0][2].text).toContain('5200 triangles (this piece may use 1500)')
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(write.mock.calls[0][0][0].text).not.toMatch(/1,?500|6 materials recommended/)
+  expect(call.mock.calls[1][1].request).toEqual({ type: 'optimizeModel', into: master.id, source: master.model, triangles: 1500 })
+  const report = builds.takeReport()
+  expect(report?.text).toContain('built (1580 triangles, 7 materials, 28 kb)')
+  expect(report?.text).toContain('Scene uses 70 textures.')
+  for (const field of [master.script, master.model, candidate.model, 'clips: Bake (3 s, 2 tracks, 9 keys)', '5200 triangles, 80 kb', 'OVER its share', 'mesh optimization 21 ms', 'model export 43 ms', 'studio previews 137 ms']) expect(report?.text).toContain(field)
+  expect(report?.content.filter(part => part.type === 'image').map(part => part.data)).toEqual(['BBBB', 'AAAA'])
+  await builds.tool.execute('related', { styleFrom: 'Stove', style: 'Copper', models: [{ into: 'Bellows', brief: 'Pleated leather.' }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write.mock.calls[1][0][0]).toMatchObject({ images: [{ data: 'BBBB' }] })
+})
+
+it('reports an unsupported master without paying for another script or claiming a successful reduction', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify(master)).mockRejectedValueOnce(new Error('Unsupported skinning'))
+  const builds = createModelBuilds({ write, call })
+  await start(builds, ['Stove'])
+  await builds.settled()
+  const report = builds.takeReport()
+  expect(write).toHaveBeenCalledTimes(1)
   expect(call).toHaveBeenCalledTimes(2)
-  expect(builds.takeReport()?.text).toContain('- "Stove": built (5200 triangles, 7 materials, 80 kb); OVER its share: 5200 triangles (this piece may use 1500)')
+  expect(report?.text).toContain('optimization unconfirmed (Unsupported skinning)')
+  expect(report?.text).toContain(master.model)
+  expect(report?.text).toContain('OVER its share')
 })
 
 it('keeps an accepted model above the material recommendation without commissioning a simplification', async () => {
@@ -152,7 +179,7 @@ it('builds a focal asset without an allocation, keeps the first accepted export 
   expect(call).toHaveBeenCalledTimes(1)
   const request = write.mock.calls[0][0][0].text
   expect(request).toContain(brief)
-  expect(request).not.toContain('Allocation:')
+  expect(request).not.toContain('Delivery target:')
   expect(`${MODEL_WRITER_PROMPT}\n${request}`).not.toMatch(/8,?000 triangles|6 materials recommended|2[–-]4 compatible materials/i)
   const report = builds.takeReport()?.text
   expect(report).toContain('built (12400 triangles, 7 materials, 210 kb)')
@@ -320,6 +347,17 @@ it('requires a completed focal build when a visible export still lacks a request
   await expect(builds.tool.execute('kit', { styleFrom: 'Crane', style: 'Steel.', models: [{ into: 'Winch', brief: 'A spool.' }] },
     undefined, undefined, {} as never)).rejects.toThrow('styleFrom')
   expect(write).toHaveBeenCalledTimes(2)
+})
+
+it('repairs a named animation with no exported tracks, before considering triangle reduction', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ clips: ['Lift'], clipDetails: [{ name: 'Lift', tracks: 0, keyframes: 0 }] }))
+    .mockResolvedValueOnce(JSON.stringify({ clips: ['Lift'], clipDetails: [{ name: 'Lift', tracks: 1, keyframes: 3, durationSeconds: 2 }] }))
+  const builds = createModelBuilds({ write, call })
+  await builds.tool.execute('crane', { style: 'Steel', models: [{ into: 'Crane', brief: 'Lift the loading hook.', requiredClips: ['Lift'] }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write.mock.calls[1][0][2].text).toContain('missing required animation clips: Lift')
+  expect(builds.takeReport()?.text).toContain('clips: Lift (2 s, 1 track, 3 keys)')
 })
 
 it('keeps what the editor answered a build short in the report, however long it was', async () => {

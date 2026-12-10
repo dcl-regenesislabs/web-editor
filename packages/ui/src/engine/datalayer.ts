@@ -80,10 +80,11 @@ function touched(paths: string[]): void {
   for (const listener of writeListeners) listener(paths)
 }
 
-export async function dataLayerSaveFileBytes(path: string, content: Uint8Array): Promise<void> {
+export async function dataLayerSaveFileBytes(path: string, content: Uint8Array, beforeWrite?: () => void): Promise<void> {
   const client = await getClient()
   // a rejected write (bad path, locked file) does not mark the store unavailable:
   // that latched false for the session, silently disabling autosave and the script UI
+  beforeWrite?.()
   await client.saveFile({ path, content })
   touched([path])
   availableFlag = true

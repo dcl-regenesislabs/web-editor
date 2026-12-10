@@ -26,11 +26,10 @@ export function sceneCompilerFiles(editorBase: string): SceneCompilerFiles {
   }
 }
 
-// The three.js worker's source (model builds, the 3D preview), verified once.
-export function threeWorkerSource(editorBase: string): () => Promise<string> {
+export function threeWorkerSource(editorBase: string, file = 'three/worker.js'): () => Promise<string> {
   let text: Promise<string> | null = null
   return async () => {
-    text ??= fetchVerified(new URL('three/worker.js', editorBase).href, fileIntegrity('three/worker.js'), 'three/worker.js').then((response) => response.text())
+    text ??= fetchVerified(new URL(file, editorBase).href, fileIntegrity(file), file).then((response) => response.text())
     text.catch(() => { text = null })
     return await text
   }

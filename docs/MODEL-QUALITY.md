@@ -39,7 +39,7 @@ asset conversion. Those are distinct from the editor's chosen per-model limits.
 |---|---|
 | 8,000 triangles / six materials / four custom maps per model | Warn; a close-up asset can justify more |
 | Scene texture recommendation | Warn and measure the assembled scene |
-| Parallel worker's triangle allocation | Optional when there is a measured scene constraint; an explicit share is enforced by the worker |
+| Per-model delivery target | Optional for a measured constraint or creator limit. The browser reduces a copy after export and reports the actual count |
 | Custom texture resolution | Increase 512 → 1024; use UV density and tiling before oversized maps |
 | Browser safeguards | Keep 100,000 triangles, 16 materials, 16 custom maps and 20 MB per GLB; these are authoring bounds, not a performance guarantee |
 | Runaway scripts and resource access | Keep the worker timeout, vertex guard, sandbox and checked external-resource list |
@@ -165,6 +165,44 @@ camera and lighting. The regression test exports and reloads a model with the sa
   from 143,776 to 78,632 bytes and retained all nine materials. The pot rim and
   enamel highlights changed in matched renders. Keep the original for inspection
   and select a lower-detail copy where runtime cost warrants it. [Meshoptimizer](https://github.com/zeux/meshoptimizer/tree/master/js)
+
+## Reducing a finished model in the browser
+
+The assistant keeps the generated GLB and script. When a placement needs fewer triangles, a worker
+reduces a copy using position, vertex normals, UVs and other vertex attributes. The result can stay over
+target where borders, surface detail or protected geometry constrain it. Rigid node animations survive.
+Nonindexed geometry and collider meshes keep their original triangles. The current path declines skinned
+and morph-target assets. Both GLBs count toward project storage.
+
+The following measurements used four actual workshop exports, a 50% triangle target and headless
+Chromium on an M4 Pro. Each cached time is the median of five calls with new workers and cached worker
+source. Input GLBs were already in memory. These timings include worker startup, reduction and transfers.
+Saving the result, rendering a preview and generating the original script have separate costs.
+
+| Generated model | Placed triangles before → after | Cached time | Animation |
+| --- | ---: | ---: | --- |
+| Gear wall | 41,442 → 27,438 | 29.5 ms | Static |
+| Crank wheel, used three times | 6,268 → 3,134 each | 8.6 ms | Static |
+| Animated wall gear | 11,060 → 10,148 | 12.3 ms | Spin, 24 s, 9 keys |
+| Pendulum clock | 9,662 → 4,968 | 11.7 ms | Swing, 2 s, 33 keys |
+
+The first wall call took 34.6 ms including the local worker fetch. Comparing every key and eight sampled
+transforms per clip found the same animated poses. Windowless Bevy renders compared each asset at rest
+and during its motion. The earlier AI redraw of the gear omitted its Spin clip. That game also rotates
+gears through gameplay code.
+
+Replacing the wall and three cranks lowered the 20-placement scene from 89,530 to 66,124 triangles. At
+the spawn camera the half-target crank retained 98.4% silhouette overlap with the master. A 24% target
+retained 92.6%. Highlights changed on the wall even with the same material definitions. Choose reduction
+from the nearest gameplay view. This comparison measured neither frame rate nor total game generation time.
+
+To repeat the browser check with a generated animated pendulum, run
+`node packages/web/validate/model-building.mjs --optimize --out /tmp/model-optimization` with Playwright
+Chromium installed, or add `--cdp` with a disposable headless Chromium endpoint. Read `optimizer.json`
+for the first and cached timings, delivered size, material references and clip metadata. The regular
+assistant reports per-model writer time, browser export time, studio capture time, mesh reduction time
+when used, and total elapsed time. Model writers can overlap, so adding their elapsed times would
+overstate the time a creator waited.
 
 ## Observed results
 

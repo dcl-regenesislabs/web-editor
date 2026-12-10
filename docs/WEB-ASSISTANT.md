@@ -155,8 +155,8 @@ components; see the [service README](../packages/service/README.md).
   The script runs in a worker inside a sandboxed frame with an origin of its own and a
   policy that allows no network; the page checks the reply (size caps, known material
   names) and measures the exported GLB. The editor reports advisory thresholds (8,000 triangles,
-  6 materials, 4 custom textures). A writer can build from the visual brief alone; an explicit triangle
-  allocation is enforced when the coordinator supplies one. Browser safeguards reject more than
+  6 materials, 4 custom textures). Writers receive the visual brief. The browser applies the
+  coordinator’s optional triangle target after the master exports. Browser safeguards reject more than
   100,000 triangles, 16 materials, 16 custom textures or a 20 MB GLB; custom maps must
   be power-of-two images through 1024 px. It writes `models/<name>-<hash>.glb`, the script
   to `models/src/` (kept out of the published scene) and the shared materials it
@@ -196,6 +196,9 @@ components; see the [service README](../packages/service/README.md).
   warnings about stations and stand-ins wait for those models, and the files written in the turn or
   since the last clean build: a script among them that runs on no entity is a blocker, where the card only warns.
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
+  A triangle target applies to the delivered mesh. When a valid export exceeds it, the browser runs
+  `scene_request optimizeModel` on a copy and returns both file paths, measured costs and elapsed time.
+  The saved source script can refine the master again. A remaining overage is reported to the coordinator.
   Finished reports include labelled studio previews as images, delivered through the next
   browser-tool response or a follow-up after the assistant stops. They share that response's
   image-count and payload limits; omitted previews remain named.
@@ -203,7 +206,7 @@ components; see the [service README](../packages/service/README.md).
   `referenceImage`, the 1-based attachment number from the current creator message. A revision
   with the existing target and saved `script` can also request `usePreview: true` to show
   the writer the target's latest studio export from this turn. If an export already needs a
-  repair for missing clips or an explicit triangle allocation, the repair receives its studio
+  repair for missing clips, the repair receives its studio
   preview when available. These images travel in the existing writer request. Studio images
   show construction and materials. Gameplay views show actual scale and lighting.
   A coordinator can inspect a representative prop's studio preview before commissioning related assets in parallel.

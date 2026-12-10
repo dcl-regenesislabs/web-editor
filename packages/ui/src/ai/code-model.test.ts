@@ -11,9 +11,19 @@ vi.mock('../three/client', () => ({
     return worker
   }
 }))
-import { buildCodeModel, modelBudgetWarnings, overBudget } from './code-model'
+import { buildCodeModel, modelBudgetWarnings, optimizeCodeModel, overBudget } from './code-model'
 
 const built = (extra: Record<string, unknown>) => ({ kind: 'built', glb: new ArrayBuffer(8), clips: [], library: [], ...extra })
+
+it('requires optimizer replies and leaves the master available after a refusal', async () => {
+  const master = Uint8Array.of(10, 20)
+  const signal = new AbortController().signal
+  replies.push(built({}), { kind: 'failed', error: 'Unsupported geometry' }, { kind: 'optimized', glb: Uint8Array.of(11).buffer })
+  await expect(optimizeCodeModel(master, 0.5, signal)).rejects.toThrow('No optimized model')
+  await expect(optimizeCodeModel(master, 0.5, signal)).rejects.toThrow('Unsupported geometry')
+  await expect(optimizeCodeModel(master, 0.5, signal)).resolves.toEqual(Uint8Array.of(11))
+  expect(master).toEqual(Uint8Array.of(10, 20))
+})
 
 describe('a build reply the model script may have forged', () => {
   it('is refused when it names a shared material that is not in the library, or carries an oversized model', async () => {

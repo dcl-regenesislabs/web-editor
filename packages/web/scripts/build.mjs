@@ -37,13 +37,15 @@ for (const file of ['worker.js', 'esbuild.wasm', 'sdk-snapshot.json']) {
   integrity[`scene-compiler/${file}`] = sri(fs.readFileSync(path.join(sceneCompilerDist, file)))
 }
 
-// three.js lives only in this worker, fetched the first time a model is built or previewed
-await bundle({
-  entryPoints: [path.join(repo, 'packages/ui/src/three/worker.ts')],
-  outfile: path.join(dist, 'three/worker.js'),
-  bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none', logLevel: 'warning'
-})
-integrity['three/worker.js'] = sri(fs.readFileSync(path.join(dist, 'three/worker.js')))
+for (const name of ['worker', 'optimizer']) {
+  const file = `three/${name}.js`
+  await bundle({
+    entryPoints: [path.join(repo, `packages/ui/src/three/${name}.ts`)],
+    outfile: path.join(dist, file),
+    bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none', logLevel: 'warning'
+  })
+  integrity[file] = sri(fs.readFileSync(path.join(dist, file)))
+}
 
 const catalog = writePrefabCatalog(path.join(repo, 'packages/kit/prefabs'), dist)
 integrity[catalog.file] = catalog.integrity

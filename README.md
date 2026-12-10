@@ -284,7 +284,10 @@ For self-hosting, use the [service Docker deployment](./packages/service/README.
 The web assistant includes [Decentraland SDK skills](./packages/service/skills/README.md)
 for scene scripting, interactions, UI, animation and other SDK features, loaded on demand.
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
-an individual asset a triangle budget when the scene needs one. A browser modeling helper can bake
+an individual asset a triangle target when the scene needs one. If the export exceeds that target, the
+browser can simplify a copy while keeping the editable script and original GLB. The assistant can also
+reduce an existing generated placement on request. Both GLBs occupy project storage. The result reports
+actual triangle counts, file sizes, exported clips and optimization time. A browser modeling helper can bake
 flat colors sharing a surface finish into a single material while preserving geometry. Browser authoring limits still apply.
 For games, the prompt asks the assistant to build the whole requested game and then validate it once,
 without playing it: a clean build after the last change, which runs the scene check, the phone layout check, and two
@@ -342,16 +345,9 @@ two contacts together. It can return two staggered images during a hold and one 
 feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
 touches follow the mobile input path but do not establish physical-device performance.
 
-For animated generated props, `build_models.models[].requiredClips` names the clips that must export; the result
-includes clip names and the saved source for gameplay wiring.
-The browser compiler reports calls to missing methods on imported SDK components, with the source line and
-matching method names from its pinned SDK. This catches startup failures such as calling `GltfContainer.deleteOrIgnore`.
-For generated games, the assistant can refresh a previously captured prefab after adding scripts or child models.
-When a spawn prefab’s visible GLB and its dedicated box collider differ in height by at least 10×, capture and Scene Checks report both measured heights.
-Scene Checks flags a used spawn source whose behavior script is missing from the saved prefab. For Enemies,
-client scripts can use `enemyTargets()` to aim at the actual spawned actors.
-
-Refining an existing placed model keeps
+For animated generated props, `build_models.models[].requiredClips` names the clips that must export.
+A missing clip or one with no tracks or keys gets a repair attempt. The report includes clip duration,
+track and key counts when available, and the saved source for gameplay wiring. Refining an existing placed model keeps
 its scale, collision settings and separate collider; empty visual targets also preserve their authored
 transforms on first placement. Game guidance separates visuals from the gameplay root and proxy colliders.
 The assistant can explicitly disable model mesh collision, and an implicit scale reset of a primitive

@@ -558,7 +558,9 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     services?.services.projects == null
       ? null
       : createUserPrefabs(createPrefabsApi(services.services.projects, (url, init) => services.signedFetch(url, init)), contentCid)
-  setThreeWorker(threeWorkerSource(host.editorBase))
+  const threeSource = threeWorkerSource(host.editorBase)
+  const optimizerSource = threeWorkerSource(host.editorBase, 'three/optimizer.js')
+  setThreeWorker(use => use === 'optimize' ? optimizerSource() : threeSource())
   setLibraryBase(host.editorBase)
   setLibraryBytes({ material: materialBytes, sound: soundBytes, iconIndex: iconIndexBytes, iconBlock: iconBlockBytes })
   setPublishedSize(async () => publishedSize(await projects.files(project().id)))

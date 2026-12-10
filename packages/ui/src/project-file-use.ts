@@ -5,10 +5,9 @@ import { entityName } from '@scene/custom-components'
 import { dataLayerListFiles, dataLayerReadFile, dataLayerRemoveFiles } from './engine/datalayer'
 import { IGNORED_DIRS } from './script/project-files'
 import { materialTextureFiles, modelImageFiles } from './scene-budget'
+import { generatedModelPath } from './ai/generated-model-path'
 
 const SCRIPT = /^src\/.*\.(ts|tsx|js)$/
-// a model the assistant built in code: models/<name>-<hash>.glb, its script models/src/<name>.js
-const BUILT = /^models\/([a-z0-9-]+)-[0-9a-f]{8}\.glb$/
 
 const fileFields: [component: string, field: string][] = [['GltfContainer', 'src'], ['AudioSource', 'audioClipUrl'], ['AudioStream', 'url']]
 
@@ -58,22 +57,33 @@ async function notInScripts(files: string[], candidates: string[]): Promise<stri
   return candidates.filter((f) => !scripts.some((text) => text.includes(f)))
 }
 
-// Model files and shared material images nothing uses: no entity places them and no script names them.
-// An older build of a model still in the scene is kept for undo, so it is not one of them.
+function unplacedBuilds(files: string[]) {
+  const placed = placedModels()
+  const families = new Set([...placed].map((path) => generatedModelPath(path)?.slug).filter((slug) => slug !== undefined))
+  // Keep the exact source of every optimized file, including copies used only from a script.
+  const sources = new Set(files.flatMap((file) => {
+    const model = generatedModelPath(file)
+    return model?.optimized ? [model.source] : []
+  }))
+  const older: string[] = [], unused: string[] = []
+  for (const file of files) {
+    if (!MODEL.test(file) || placed.has(file) || sources.has(file)) continue
+    const family = generatedModelPath(file)?.slug
+    if (family !== undefined && families.has(family)) older.push(file)
+    else unused.push(file)
+  }
+  return { older, unused }
+}
+
 export async function unusedModelFiles(): Promise<string[]> {
   const files = await dataLayerListFiles(IGNORED_DIRS)
-  const placed = placedModels()
-  const building = new Set([...placed].flatMap((path) => BUILT.exec(path)?.[1] ?? []))
-  const models = files.filter((f) => MODEL.test(f) && !placed.has(f) && !building.has(BUILT.exec(f)?.[1] ?? ''))
-  return notInScripts(files, [...models, ...(await unreferencedImages(files))])
+  return notInScripts(files, [...unplacedBuilds(files).unused, ...(await unreferencedImages(files))])
 }
 
 // Earlier builds of a model the scene still places: kept for undo, safe to delete once the build is right.
 export async function olderBuilds(): Promise<string[]> {
   const files = await dataLayerListFiles(IGNORED_DIRS)
-  const placed = placedModels()
-  const building = new Set([...placed].flatMap((path) => BUILT.exec(path)?.[1] ?? []))
-  return files.filter((f) => !placed.has(f) && building.has(BUILT.exec(f)?.[1] ?? ''))
+  return notInScripts(files, unplacedBuilds(files).older)
 }
 
 // only writes the scan reads count, so an autosave of the scene does not rescan every model
@@ -93,10 +103,10 @@ export async function filesDeletedWith(path: string): Promise<string[]> {
   const files = await dataLayerListFiles(IGNORED_DIRS)
   const own = new Set(await modelImageFiles(path) ?? [])
   const images = own.size === 0 ? [] : await notInScripts(files, (await unreferencedImages(files, path)).filter((f) => own.has(f)))
-  const built = BUILT.exec(path)
+  const built = generatedModelPath(path)
   if (built === null) return images
-  const others = files.filter((f) => f !== path && BUILT.exec(f)?.[1] === built[1])
-  const script = `models/src/${built[1]}.js`
+  const others = files.filter((f) => f !== path && generatedModelPath(f)?.slug === built.slug)
+  const script = `models/src/${built.slug}.js`
   return [...(others.length === 0 && files.includes(script) ? [script] : []), ...images]
 }
 
