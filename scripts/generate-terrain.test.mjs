@@ -40,13 +40,18 @@ describe.each(BIOMES)('$slug', (biome) => {
     expect(model.triangles + model.colliderTriangles).toBeLessThanOrEqual(TRIANGLE_BUDGET)
   })
 
-  it('is walked on through an invisible collider, and coloured without textures', () => {
+  // the mobile explorer turns vertex colours off on every glTF, so a colour carried only there draws white
+  it('is walked on through an invisible collider, and coloured by textures rather than vertex colours', () => {
     const names = gltf.nodes.map((node) => node.name)
     expect(names[0]).toBe('ground')
     expect(names.at(-1)).toBe('ground_collider')
     expect(gltf.meshes.at(-1).primitives[0].material).toBeUndefined()
-    expect(gltf.meshes[0].primitives[0].attributes.COLOR_0).toBeDefined()
-    expect(gltf.images).toBeUndefined()
+    for (const mesh of gltf.meshes) expect(mesh.primitives[0].attributes.COLOR_0, mesh.name).toBeUndefined()
+    expect(gltf.images).toHaveLength(2)
+    for (const mesh of gltf.meshes.slice(0, -1)) {
+      expect(mesh.primitives[0].attributes.TEXCOORD_0, mesh.name).toBeDefined()
+      expect(gltf.materials[mesh.primitives[0].material].pbrMetallicRoughness.baseColorTexture, mesh.name).toBeDefined()
+    }
     const container = prefabComposite(biome).components.find((c) => c.name === 'core::GltfContainer').data[0].json
     expect(container).toMatchObject({ visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 3 })
   })

@@ -4,9 +4,15 @@
 // setting, so a game opens in a place instead of on a bare parcel with an empty horizon.
 //
 // A scene script cannot build a mesh, so each landscape is made here once and shipped as a
-// .glb: the ground from seeded noise, coloured with vertex colours (no textures), low-poly
-// pieces placed along the edge, water or glowing parts where the biome has them, and a
-// coarse invisible "_collider" mesh to walk on.
+// .glb: the ground from seeded noise, low-poly pieces placed along the edge, water or
+// glowing parts where the biome has them, and a coarse invisible "_collider" mesh to walk on.
+//
+// The colours are textures, not vertex colours: the Godot explorer (mobile) turns vertex
+// colours off on every glTF, as the Unity one did, and the landscapes drew white there.
+// The ground is a regular grid, so its colours are a texture seen from above with one texel
+// per vertex: linear filtering draws the same gradient vertex colours did. Everything else
+// takes one colour per triangle from a small palette; all three corners of a triangle sample
+// the same texel, so no mip level blends in a neighbour's colour.
 //
 //   node scripts/generate-terrain.mjs          writes packages/kit/prefabs/landscape-*/
 //
@@ -169,6 +175,55 @@ const lerp = (a, b, t) => a + (b - a) * t
 const mix3 = (a, b, t) => a.map((v, i) => lerp(v, b[i], t))
 const toLinear = (c) => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
 const byte = (c) => [...toLinear(c).map((v) => Math.round(v * 255)), 255]
+// a base colour texture is stored in sRGB
+const toSrgbByte = (linear) => Math.round(255 * (linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055))
+const pow2 = (n) => 2 ** Math.ceil(Math.log2(Math.max(4, n)))
+
+// The ground's texture, seen from above: texel (i, j) is grid vertex (i, j), edges repeated
+// into the power-of-two padding. Returns the PNG and each vertex's uv.
+function groundTexture(ground, colors) {
+  const { n } = ground
+  const size = pow2(n)
+  const png = new PNG({ width: size, height: size })
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const v = Math.min(n - 1, y) * n + Math.min(n - 1, x)
+      png.data.set([0, 1, 2].map((k) => toSrgbByte(colors[v * 4 + k] / 255)).concat(255), (y * size + x) * 4)
+    }
+  }
+  const uvs = new Float32Array(n * n * 2)
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) uvs.set([(i + 0.5) / size, (j + 0.5) / size], (j * n + i) * 2)
+  return { png: PNG.sync.write(png), uvs }
+}
+
+// One colour per triangle (the average of its corners) for every mesh but the ground, from a
+// shared palette texture. Returns the PNG and each mesh's uvs.
+function paletteTexture(meshes) {
+  const keys = new Map()
+  const perMesh = meshes.map((mesh) => {
+    const uvKeys = []
+    for (let t = 0; t < mesh.indices.length; t += 3) {
+      const corners = [mesh.indices[t], mesh.indices[t + 1], mesh.indices[t + 2]]
+      const rgb = [0, 1, 2].map((k) => toSrgbByte(corners.reduce((sum, v) => sum + mesh.colors[v * 4 + k], 0) / 3 / 255))
+      const key = rgb.join(',')
+      if (!keys.has(key)) keys.set(key, keys.size)
+      uvKeys.push([corners, keys.get(key)])
+    }
+    return uvKeys
+  })
+  const size = pow2(Math.ceil(Math.sqrt(keys.size)))
+  const png = new PNG({ width: size, height: size })
+  for (const [key, index] of keys) png.data.set([...key.split(',').map(Number), 255], index * 4)
+  const uvs = meshes.map((mesh, m) => {
+    const out = new Float32Array((mesh.positions.length / 3) * 2)
+    for (const [corners, index] of perMesh[m]) {
+      const uv = [((index % size) + 0.5) / size, (Math.floor(index / size) + 0.5) / size]
+      for (const v of corners) out.set(uv, v * 2)
+    }
+    return out
+  })
+  return { png: PNG.sync.write(png), uvs, colours: keys.size }
+}
 
 /** Metres from (x, z) to the scene's nearest edge. */
 const edgeDistance = (x, z) => Math.min(HALF - Math.abs(x), HALF - Math.abs(z))
@@ -545,20 +600,30 @@ export function landscapeModel(biome) {
     positions: Float32Array.from(mesh.positions), normals: Float32Array.from(mesh.normals),
     colors: Uint8Array.from(mesh.colors), indices: Uint16Array.from(mesh.indices)
   })
+  const groundMap = groundTexture(ground, colors)
   const meshes = [
-    { name: 'ground', positions: ground.positions, normals, colors, indices: Uint16Array.from(ground.indices), material: 0 },
+    { name: 'ground', positions: ground.positions, normals, colors, uvs: groundMap.uvs, indices: Uint16Array.from(ground.indices), material: GROUND_MATERIAL },
     built('surroundings', pieces, 0)
   ]
   if (biome.water !== undefined) meshes.push(built('water', waterFrame(biome.water, [0.18, 0.62, 0.72]), 1))
   if (glow.triangles > 0) meshes.push(built('glow', glow, 2))
+  const palette = paletteTexture(meshes.slice(1))
+  meshes.slice(1).forEach((mesh, i) => { mesh.uvs = palette.uvs[i] })
   const collider = colliderMesh(field, boxes)
   meshes.push({ name: 'ground_collider', positions: collider.positions, indices: collider.indices })
   const visible = meshes.filter((m) => m.material !== undefined).reduce((sum, m) => sum + m.indices.length / 3, 0)
-  return { glb: writeGlb(meshes, biome), meshes, triangles: visible, colliderTriangles: collider.indices.length / 3, field }
+  const images = [palette.png, groundMap.png]
+  return { glb: writeGlb(meshes, biome, images), meshes, triangles: visible, colliderTriangles: collider.indices.length / 3, field, paletteColours: palette.colours }
 }
 
 // ── glTF binary ──
-function writeGlb(meshes, biome) {
+// materials 0–2 take the palette (image 0), the ground its own map (image 1)
+const GROUND_MATERIAL = 3
+const LINEAR = 9729
+const NEAREST = 9728
+const CLAMP = 33071
+
+function writeGlb(meshes, biome, images) {
   const chunks = []
   let offset = 0
   const bufferViews = []
@@ -585,12 +650,21 @@ function writeGlb(meshes, biome) {
     }
     const attributes = { POSITION: add(mesh.positions, 34962, 'VEC3', 5126, count, { min, max }) }
     if (mesh.normals) attributes.NORMAL = add(mesh.normals, 34962, 'VEC3', 5126, count)
-    if (mesh.colors) attributes.COLOR_0 = add(mesh.colors, 34962, 'VEC4', 5121, count, { normalized: true })
+    if (mesh.uvs) attributes.TEXCOORD_0 = add(mesh.uvs, 34962, 'VEC2', 5126, count)
     const indices = add(mesh.indices, 34963, 'SCALAR', 5123, mesh.indices.length)
     gltfMeshes.push({ name: mesh.name, primitives: [{ attributes, indices, mode: 4, ...(mesh.material === undefined ? {} : { material: mesh.material }) }] })
     nodes.push({ name: mesh.name, mesh: gltfMeshes.length - 1 })
   }
+  const imageViews = images.map((png) => {
+    const padded = new Uint8Array(Math.ceil(png.length / 4) * 4)
+    padded.set(png)
+    chunks.push(padded)
+    bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: png.length })
+    offset += padded.length
+    return bufferViews.length - 1
+  })
   const glow = biome.glow ?? [0, 0, 0]
+  const coloured = (texture) => ({ baseColorFactor: [1, 1, 1, 1], baseColorTexture: { index: texture }, metallicFactor: 0 })
   const json = {
     asset: { version: '2.0', generator: 'dcl-editor scripts/generate-terrain.mjs' },
     scene: 0,
@@ -598,10 +672,17 @@ function writeGlb(meshes, biome) {
     nodes,
     meshes: gltfMeshes,
     materials: [
-      { name: 'landscape', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 1 } },
-      { name: 'water', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.15 } },
-      { name: 'glow', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.6 }, emissiveFactor: toLinear(glow) }
+      { name: 'landscape', pbrMetallicRoughness: { ...coloured(0), roughnessFactor: 1 } },
+      { name: 'water', pbrMetallicRoughness: { ...coloured(0), roughnessFactor: 0.15 } },
+      { name: 'glow', pbrMetallicRoughness: { ...coloured(0), roughnessFactor: 0.6 }, emissiveFactor: toLinear(glow) },
+      { name: 'ground', pbrMetallicRoughness: { ...coloured(1), roughnessFactor: 1 } }
     ],
+    samplers: [
+      { magFilter: NEAREST, minFilter: NEAREST, wrapS: CLAMP, wrapT: CLAMP },
+      { magFilter: LINEAR, minFilter: LINEAR, wrapS: CLAMP, wrapT: CLAMP }
+    ],
+    images: imageViews.map((bufferView) => ({ bufferView, mimeType: 'image/png' })),
+    textures: [{ sampler: 0, source: 0 }, { sampler: 1, source: 1 }],
     accessors,
     bufferViews,
     buffers: [{ byteLength: offset }]
@@ -693,8 +774,11 @@ export function prefabData(biome) {
     category: 'custom',
     group: 'Landscape',
     tags: biome.tags,
-    version: '1.0.0',
-    changelog: [{ version: '1.0.0', notes: 'Initial release: surroundings along the edge of a 2×2 scene, a flat 20 m middle, and a walkable collider.' }],
+    version: '1.1.0',
+    changelog: [
+      { version: '1.1.0', notes: 'Coloured on phones too: the colours are textures now, since the mobile explorer ignores vertex colours and drew the landscape white.' },
+      { version: '1.0.0', notes: 'Initial release: surroundings along the edge of a 2×2 scene, a flat 20 m middle, and a walkable collider.' }
+    ],
     origin: { source: 'builtin' }
   }
 }
