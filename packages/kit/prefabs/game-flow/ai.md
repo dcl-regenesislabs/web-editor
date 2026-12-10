@@ -27,7 +27,7 @@ every script already has:
 
 - `game.state.flow` — `{ phase, endsAtMs, round, present }`. `phase` is
   `'lobby' | 'round' | 'intermission'`; `endsAtMs` is a `game.now()` instant
-  (0 while the lobby is parked); `round` counts rounds PLAYED, from 1; `present`
+  (0 while the lobby is parked or an untimed objective is active); `round` counts rounds PLAYED, from 1; `present`
   is the head count. Read it, never write it.
 - `game.round` / `game.onRoundStart` — the engine's round tuple, as always. Game
   Flow starts rounds with `game.newRound()`, so `game.round.number` and
@@ -46,13 +46,15 @@ and call `game.newRound()` only from inside an `if (isServer())` branch.
 Params of the prefab's script — set them in the placePrefab request:
 
 - `roundSeconds`: how long a round lasts (default 300). With `endsWhen: 'script'`
-  it is only a ceiling.
+  it is only a ceiling. Objective mode ignores this setting.
 - `countdownSeconds`: how long the lobby counts down once enough players are in
   (default 10).
 - `intermissionSeconds`: how long the winners stay up between rounds (default 10).
 - `minPlayers`: players needed before a round starts (default 1).
-- `endsWhen`: `'timer'` (the clock ends the round) or `'script'` (your code ends
-  it with `game.newRound()`, and the sign hides a clock it does not own).
+- `endsWhen`: `'timer'` expires at the round deadline. In `'script'` mode the game
+  can finish early and the same deadline acts as a ceiling. In `'objective'` mode
+  the active round has no deadline or countdown and lasts until the server calls
+  `game.newRound()`. All three modes use the configured lobby countdown.
 - `boardKey`: the `game.state` key the winners line is read from (default
   `'leaderboard'`). Point a Leaderboard at the same key.
 - `display`: `3D text` or `2D UI`. The screen timer uses UI Theme and includes
@@ -79,6 +81,12 @@ that just ended and starts the new one. Never call `game.newRound()` on a client
 and never both end the round and run your own intermission — the ceiling is the
 only other thing that can end it, and it exists so a forgotten call cannot wedge
 the round.
+
+For an untimed shared goal, set `endsWhen: 'objective'`. Record each lit lantern
+or solved switch in shared state so late joiners see progress and repeats cannot
+complete it twice. When the celebration ends, call `game.newRound()` once from
+the server. Continuous exploration can keep discoveries in `game.state` or
+player data and omit Game Flow and its round resets.
 
 ## Do / Don't
 

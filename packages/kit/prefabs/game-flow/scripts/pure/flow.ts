@@ -8,6 +8,7 @@
 //
 // The lobby parks (endsAtMs 0) while the scene is short of players, so a round
 // never burns down in an empty world and the next arrival gets a full lobby.
+// An objective round also has endsAtMs 0 and advances on the game's own signal.
 
 export type FlowPhase = 'lobby' | 'round' | 'intermission'
 
@@ -109,11 +110,8 @@ export function advanceFlow(
   return { state, action: 'none' }
 }
 
-// A round always carries a deadline, even where a script owns the end: it is the
-// ceiling that keeps a forgotten game.newRound() from wedging the loop forever.
-// Only the panel differs — in script mode it hides a clock it does not own.
-export function roundState(state: FlowState, config: FlowConfig, nowMs: number): FlowState {
-  return { phase: 'round', endsAtMs: nowMs + config.roundMs, round: state.round + 1 }
+export function roundState(state: FlowState, config: FlowConfig, nowMs: number, hasDeadline = true): FlowState {
+  return { phase: 'round', endsAtMs: hasDeadline ? nowMs + config.roundMs : 0, round: state.round + 1 }
 }
 
 export function intermissionState(state: FlowState, config: FlowConfig, nowMs: number): FlowState {
