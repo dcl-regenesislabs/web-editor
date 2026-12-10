@@ -1,0 +1,38 @@
+---
+name: game-systems
+description: "Write a game's own rounds and phases, enemies and waves, and health, damage and respawn, starting from the editor's tested multiplayer implementations. Use for any game with a lobby, rounds, levels that end, a timer that ends play, enemies, waves, combat, health, lives or respawn."
+---
+
+# Game systems: start from working code, make it this game's
+
+Rounds, enemies and health are not placed as fixed prefabs. They are part of the game you design. Each
+reference below is complete, server-authoritative code: shared state written only on the server, timing
+from `game.now()`, late joiners reading the same state, client visuals derived from that state. Copy what
+solves those problems and change everything that should feel specific to this game.
+
+## How to use a reference
+
+1. From the plan, write down what the system must do in this game. For example: enemies that patrol a
+   crypt until the player lights a brazier, a brute that only appears in the last area, lives instead of
+   respawns, or a level-to-level progression instead of repeated rounds.
+2. Read the reference with read_skill. Copy it into `src/scripts/<name>.ts` (pure helpers can go in
+   `src/scripts/pure/`). Rename it for the game.
+3. Fix imports for the new location. `~runtime/x` and a runtime module's sibling `./x` become
+   `./runtime/x` from `src/scripts`; `./pure/x` inside a runtime module becomes `./runtime/pure/x`.
+4. Delete the parts the design does not use, then add what it needs: distinct enemy types with their own
+   movement and attacks, per-area waves, gates that open on progress, a boss phase. Keep one owner for each
+   piece of `game.state`.
+5. Expose constructor params on the Script class for the numbers a designer tunes, or read them from Game
+   Config.
+6. Spawned actors are still project prefabs captured with createPrefab and cloned through
+   `./runtime/spawner`, as the enemies reference does.
+7. Build, then run the checks.
+
+Importing `./runtime/enemies` unchanged is acceptable only when the design needs exactly its behaviour.
+A copy you own is easier to extend later.
+
+## References
+
+- `references/rounds.md`: lobby, countdown, timed or script-ended rounds, intermission and podium.
+- `references/enemies.md`: server-decided enemy movement, client copies, hits, defeats and live targets.
+- `references/health.md`: per-player health, damage, death, respawn delay and the HUD bar.

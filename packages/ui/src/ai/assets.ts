@@ -21,6 +21,9 @@ export interface AssetProject {
   write(path: string, bytes: Uint8Array, expected: Uint8Array | null, signal: AbortSignal): Promise<void>
 }
 
+// Gameplay systems the assistant writes from the game-systems skill's references instead of placing.
+const REFERENCE_ONLY = /(?:^|[:/])(?:enemies|game-flow|health-respawn)$/
+
 export function createAssetRequests(project: AssetProject) {
   return async (request: Record<string, unknown>, signal: AbortSignal): Promise<unknown> => {
     signal.throwIfAborted()
@@ -29,7 +32,7 @@ export function createAssetRequests(project: AssetProject) {
         request, entry => [entry.name, entry.description, entry.category, ...entry.tags].join(' '))
     }
     if (request.action === 'search_prefabs') {
-      const library = (await listLibrary()).map((p) => ({ ref: p.ref, scope: p.scope, ...p.data }))
+      const library = (await listLibrary()).filter((p) => !REFERENCE_ONLY.test(p.ref)).map((p) => ({ ref: p.ref, scope: p.scope, ...p.data }))
       const local = [...project.files()].flatMap(([path, bytes]) => {
         if (!/^custom\/[^/]+\/data\.json$/.test(path)) return []
         const data = readPrefabData(new TextDecoder().decode(bytes), path)
@@ -69,6 +72,7 @@ export function createAssetRequests(project: AssetProject) {
       if (request.ref.startsWith('custom/') && project.files().has(`${request.ref}/data.json`)) {
         return { folder: request.ref, reused: true, guide: project.files().has(`${request.ref}/ai.md`) ? `${request.ref}/ai.md` : null }
       }
+      if (REFERENCE_ONLY.test(request.ref)) throw new Error('Write this system yourself from the game-systems skill references.')
       const entry = (await listLibrary()).find((p) => p.ref === request.ref)
       if (entry === undefined) throw new Error('Choose an exact prefab ref from search_prefabs.')
       signal.throwIfAborted()

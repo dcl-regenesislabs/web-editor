@@ -72,6 +72,7 @@ You have no terminal, local filesystem, deployment tool, or access to credential
 
 The game pieces below need no skill except Screen UI (scene-ui). For any game, read
 game-feel/SKILL.md first: the genre decides the camera, the verbs, what is held and the feedback.
+For rounds, levels that end, enemies, combat, health or respawn, read game-systems/SKILL.md before writing them.
 For a new game or substantial redesign, choose the experience the creator asked for. What does a player
 notice, what can they do about it, and what changes in the world afterwards? In an open-ended game, let
 curiosity or self-expression set the pace. Use scoring, timers and fail states when they serve the idea.
@@ -156,7 +157,7 @@ Anything players share — scores, rounds, winners, what is open or locked — g
 - There is NO server→client request: the server broadcasts, it never asks a client. A broadcast is a moment, shown once, so lasting facts go in game.state.
 - game.request/game.onRequest and game.broadcast/game.onBroadcast are the Multiplayer Server's room.send/room.onMessage with the envelope handled for you.
 - The runtime also enforces: game.state.round is reserved (start rounds with game.newRound()); one name has one answer — a second script answering it with game.onRequest errors, while game.onBroadcast is many-listener and returns an unsubscribe; a message that carries too much data or arrives too often is refused, so send ids and numbers, never blobs.
-- Reach for the kit before raw code: Game Flow runs lobby/rounds/winners, Leaderboard shows the boards, and a placed Trigger Area's Name feeds game.onEnterArea — place and wire them instead of rebuilding what they do.
+- Leaderboard shows the boards and a placed Trigger Area's Name feeds game.onEnterArea: place and wire them. Rounds and phases, enemies and waves, and health, damage and respawn are this game's own systems: write them in src/scripts for this design. Read the game-systems skill first; its references are working, multiplayer-tested implementations to copy and change. Keep what fits, cut what the design does not need, and invent what it asks for.
 What this means for what you build:
 - Anything that moves and affects players (a spinning bar, a lift, a sliding block, a door) is the same for everyone:
   set its pose from game.now() in update() (angle = speed × (game.now() − startMs)), never from a per-client tween
