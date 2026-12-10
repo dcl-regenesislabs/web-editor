@@ -13,6 +13,7 @@ import { previewCatalogModels } from './catalog-preview'
 import { soundBytes } from './library-bytes'
 import { regenerateSpawnables } from '../prefabs/generate'
 import { createPrefabFrom } from '../actions/prefabs'
+import { uiSaveOverPrefab } from '../actions/drift'
 import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
@@ -46,6 +47,7 @@ vi.mock('./code-model', () => ({ buildCodeModel: vi.fn(async () => { throw new E
 vi.mock('./requests', () => ({ runRequestText: vi.fn() }))
 vi.mock('../prefabs/generate', () => ({ regenerateSpawnables: vi.fn() }))
 vi.mock('../actions/prefabs', () => ({ createPrefabFrom: vi.fn(async (_: string[], name: string) => ({ id: 'p-bot', folder: 'custom/bot', name, warnings: [] })) }))
+vi.mock('../actions/drift', () => ({ uiSaveOverPrefab: vi.fn() }))
 vi.mock('../actions/spawned-only', () => ({ uiSetSpawnedOnly: vi.fn() }))
 vi.mock('../core/autosave', () => ({ asAssistant: <T>(work: () => Promise<T>) => work(), flushPendingSave: vi.fn(async () => ({ pending: true, ok: true })) }))
 vi.mock('../panels/prefab-store', () => ({ prefabStore: { items: [] }, refreshPrefabs: vi.fn(async () => [{ folder: 'custom/zombie', data: { id: 'p-zombie', name: 'Zombie' } }]) }))
@@ -375,6 +377,29 @@ describe('assistant scene requests', () => {
     })
     await expect(browserSceneRequest({ type: 'createPrefab', from: '512' }, new AbortController().signal))
       .rejects.toThrow(/custom\/bot was saved but cannot spawn yet.*Enemy.ts exports two callables/)
+  })
+
+  it('warns when a spawned prefab relies on scene placement for its size', async () => {
+    state.snapshot['760'] = { Transform: { scale: { x: 1, y: 0.62, z: 1 } } }
+    onTestFinished(() => { delete state.snapshot['760'] })
+    const request = { type: 'createPrefab', from: '760' }
+    const signal = new AbortController().signal
+    await expect(browserSceneRequest(request, signal)).resolves.toMatchObject({
+      warnings: [expect.stringMatching(/root scale.*visual child/i)]
+    })
+    state.snapshot['760'].Transform = { scale: { x: 1, y: 1, z: 1 } }
+    await expect(browserSceneRequest(request, signal)).resolves.not.toHaveProperty('warnings')
+  })
+
+  it('refreshes an edited source in the same prefab and propagates a blocked refresh', async () => {
+    state.snapshot['513'] = { 'inspector::CustomAsset': { assetId: 'p-zombie' } }
+    onTestFinished(() => { delete state.snapshot['513'] })
+    const refresh = () => browserSceneRequest({ type: 'createPrefab', from: '513', refresh: true }, new AbortController().signal)
+    vi.mocked(uiSaveOverPrefab).mockResolvedValueOnce({ ok: true, warnings: [] })
+    expect(await refresh()).toMatchObject({ prefab: 'p-zombie', refreshed: true })
+    expect(uiSaveOverPrefab).toHaveBeenCalledWith('custom/zombie', '513', { validate: true })
+    vi.mocked(uiSaveOverPrefab).mockResolvedValueOnce({ ok: false, warnings: [], error: 'missing behavior.ts' })
+    await expect(refresh()).rejects.toThrow('missing behavior.ts')
   })
 
   it('answers the prefab an entity already is instead of making a second one', async () => {

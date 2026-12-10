@@ -280,8 +280,8 @@ scene_request accepts one request:
   Optional parent:"entity id or name" attaches the prefab root to that entity. Position and scale are then local
   to the parent; omitted position means its origin. Omit parent (or use "0") for world placement. An invalid
   parent places nothing. Parent moving hit areas and visuals to their gameplay object so they travel together.
-- {type:"createPrefab",from:"Bot",name?} makes an entity a prefab and answers its prefab id; the entity stays for
-  editing, and only spawned copies are in the game unless spawnedOnly:false.
+- {type:"createPrefab",from:"Bot",name?} captures the subtree and returns its id. Only clones appear in play unless
+  spawnedOnly:false. After source edits, pass refresh:true to update future clones.
 - {type:"sceneSettings",permissions:["ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"],spawnPoints:[{name:"Start",position:{x,y,z},
   cameraTarget:{x,y,z}}]} adds scene.json permissions (movePlayerTo needs ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE) and
   replaces its spawn points, in scene metres. parcels:["0,0","1,0"] (and optionally base, one of them) replaces

@@ -11,6 +11,7 @@ import { SPAWNABLES_PATH } from '../prefabs/codegen'
 import { registeredPrefabIds } from '../prefabs/registry-ids'
 import { regenerateSpawnables } from '../prefabs/generate'
 import { createPrefabFrom } from '../actions/prefabs'
+import { uiSaveOverPrefab } from '../actions/drift'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { asAssistant, flushPendingSave } from '../core/autosave'
 import { prefabStore, refreshPrefabs } from '../panels/prefab-store'
@@ -466,8 +467,12 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const name = typeof request.name === 'string' && request.name.trim() ? request.name.trim() : entityName(state.snapshot, id) ?? 'Prefab'
     if (name.length > 100) throw new Error('Choose a prefab name of 1–100 characters.')
     // the assistant's prefabs serve this scene; the creator's library is theirs to fill
+    const refresh = request.refresh === true
+    if (refresh && existing === undefined) throw new Error('Refresh needs an existing project prefab. Use createPrefab without refresh for a new source.')
+    const updated = refresh && existing ? await uiSaveOverPrefab(existing.folder, id, { validate: true }) : undefined
+    if (updated && !updated.ok) throw new Error(updated.error ?? 'The prefab could not be refreshed.')
     const made = existing !== undefined
-      ? { id: existing.data.id, folder: existing.folder, name: existing.data.name, warnings: [] }
+      ? { id: existing.data.id, folder: existing.folder, name: existing.data.name, warnings: updated?.warnings ?? [] }
       : await createPrefabFrom([id], name, { spawnedOnly, library: false, validateScripts: true })
     // also walks a folder's members, and undoes an earlier mark when asked to stay in the game
     await uiSetSpawnedOnly(id, spawnedOnly)
@@ -475,8 +480,11 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const saved = await flushPendingSave()
     if (!saved.ok) throw new Error(`${made.folder} exists, but saving the scene failed. Retry with the same source entity.`)
     await confirmPrefabRegistered(made.id, made.folder)
-    const warnings = made.warnings
-    return { entity: id, prefab: made.id, folder: made.folder, name: made.name, ...(existing !== undefined ? { reused: true } : {}), ...(warnings.length > 0 ? { warnings } : {}) }
+    const warnings = [...made.warnings]
+    if (hasPlacementScale(state.snapshot[id]?.Transform)) {
+      warnings.push('The root scale applies to this scene instance. To size spawned copies, use a unit-scale root and put the model, its Animator and the intended scale on a visual child, then capture the root again.')
+    }
+    return { entity: id, prefab: made.id, folder: made.folder, name: made.name, ...(updated ? { refreshed: true } : existing ? { reused: true } : {}), ...(warnings.length > 0 ? { warnings } : {}) }
   }
   if (!['attachScript', 'setParams', 'placePrefab'].includes(String(request.type))) throw new Error('Unsupported scene request.')
   if (request.type !== 'placePrefab') entity(request.to)
@@ -534,15 +542,18 @@ function modelCollisions(value: unknown): Record<string, number> {
   return { visibleMeshesCollisionMask: value === 'none' ? 0 : 3, invisibleMeshesCollisionMask: value === 'none' ? 0 : 3 }
 }
 
+function hasPlacementScale(transform: unknown): boolean {
+  const scale = object(transform) && object(transform.scale) ? transform.scale : {}
+  return ['x', 'y', 'z'].some((axis) => scale[axis] !== undefined && scale[axis] !== 1)
+}
+
 function checkModelTarget(request: Record<string, unknown>): void {
   modelCollisions(request.collisions)
   if (request.into === undefined || object(request.scale) || request.height !== undefined) return
   const id = entity(request.into)
   const components = state.snapshot[id]
   if (!object(components?.MeshRenderer) || object(components.GltfContainer) && components.GltfContainer.src) return
-  const transform = components.Transform
-  const scale = object(transform) && object(transform.scale) ? transform.scale : {}
-  if (['x', 'y', 'z'].every((axis) => scale[axis] === undefined || scale[axis] === 1)) return
+  if (!hasPlacementScale(components.Transform)) return
   if (Object.values(state.snapshot).some((child) => object(child.Transform) && String(child.Transform.parent) === id)) {
     throw new Error(`${MODEL_TARGET_HAS_ATTACHMENTS} Put the model on a separate empty visual entity so its scale reset cannot move gameplay attachments, or supply an explicit scale after checking those attachments.`)
   }

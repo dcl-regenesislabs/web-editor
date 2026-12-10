@@ -42,6 +42,7 @@ import { SCRIPT_EXPORT_CHECK_ID, SCRIPT_USE_CHECK_ID, attachedScriptExports, scr
 import { CARRY_SCENE_CHECKS } from './scene-check-carry'
 import { PICKS_CHECK_ID, pickSourcesTooClose } from './scene-check-picks'
 import { FALL_SCENE_CHECKS } from './scene-check-falls'
+import { UNCAPTURED_SCRIPT_ID, uncapturedSpawnScripts } from './scene-check-spawn-scripts'
 
 export const CHECK_IDS = {
   shadowing: 'config-shadowing',
@@ -400,6 +401,7 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   [CHECK_IDS.emptyRef, emptyPrefabRef],
   [CHECK_IDS.unspawnableRef, unspawnablePrefabRef],
   [CHECK_IDS.unregisteredPrefab, missingFromRegistry],
+  [UNCAPTURED_SCRIPT_ID, uncapturedSpawnScripts],
   [CHECK_IDS.triggerArea, spawnableTriggerArea],
   [CHECK_IDS.prefabRuntimeImport, prefabRuntimeImport],
   ...SPAWNER_SCENE_CHECKS,

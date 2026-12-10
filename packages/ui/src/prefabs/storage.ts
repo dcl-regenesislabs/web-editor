@@ -209,7 +209,7 @@ async function copyResource(
   }
 }
 
-async function prepareCapturedScripts(folder: string, input: WritePrefabInput, files: string[]): Promise<Map<string, string>> {
+export async function prepareCapturedScripts(folder: string, input: Pick<WritePrefabInput, 'composite' | 'resources'>, files: string[]): Promise<Map<string, string>> {
   const scripts = new Map<string, string>()
   const destinations = [...files, ...input.resources.map(resource => `${folder}/${resource.rel}`)]
   for (const path of prefabScriptPaths(folder, input.composite)) {

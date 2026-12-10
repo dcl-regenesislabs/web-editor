@@ -85,9 +85,6 @@ describe('config-shadowing', () => {
   })
 })
 
-// There is deliberately no stale-anchor rule: a copy differing from its prefab
-// is never surfaced automatically. The right-click drift verbs are the surface.
-
 // --- 2. server pool over a multi-entity prefab ---
 
 describe('server-pool-multi-entity', () => {

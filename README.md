@@ -331,7 +331,10 @@ feedback and animation. Cancellation, minimize, close and scene reload request r
 touches follow the mobile input path but do not establish physical-device performance.
 
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export; the result
-includes clip names and the saved source for gameplay wiring. Refining an existing placed model keeps
+includes clip names and the saved source for gameplay wiring.
+For generated games, the assistant can refresh a previously captured prefab after adding scripts or child models.
+Scene Checks flags a used spawn source whose behavior script is missing from the saved prefab. For Enemies,
+client scripts can use `enemyTargets()` to aim at the actual spawned actors. Refining an existing placed model keeps
 its scale, collision settings and separate collider; empty visual targets also preserve their authored
 transforms on first placement. Game guidance separates visuals from the gameplay root and proxy colliders.
 The assistant can explicitly disable model mesh collision, and an implicit scale reset of a primitive
