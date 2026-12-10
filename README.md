@@ -337,7 +337,7 @@ includes clip names and the saved source for gameplay wiring.
 The browser compiler reports calls to missing methods on imported SDK components, with the source line and
 matching method names from its pinned SDK. This catches startup failures such as calling `GltfContainer.deleteOrIgnore`.
 For generated games, the assistant can refresh a previously captured prefab after adding scripts or child models.
-When one visible GLB and its dedicated box collider differ in height by at least 10×, capture reports both measured heights.
+When a spawn prefab’s visible GLB and its dedicated box collider differ in height by at least 10×, capture and Scene Checks report both measured heights.
 Scene Checks flags a used spawn source whose behavior script is missing from the saved prefab. For Enemies,
 client scripts can use `enemyTargets()` to aim at the actual spawned actors.
 

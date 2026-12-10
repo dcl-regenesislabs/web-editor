@@ -28,6 +28,7 @@ export interface SceneCheckPrefab {
   folder: string
   data: PrefabData
   composite: PrefabComposite
+  bodyHeightWarning?: string
 }
 
 export type SceneCheckBudget = Pick<SceneBudget, 'parcels' | 'used' | 'limits' | 'over'>

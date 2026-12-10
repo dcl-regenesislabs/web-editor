@@ -1,9 +1,8 @@
-import { inspectModel } from '../model-info'
-import { ASSET_PATH_TOKEN, isRecord, prefabLayout, substituteAssetPath, type PrefabComposite } from '../prefabs/format'
+import { ASSET_PATH_TOKEN, isRecord, prefabLayout, substituteAssetPath, type PrefabComposite } from './format'
 import { meshKind } from '../features/editor/scene-check-space'
 
 export async function prefabBodyHeightWarning(
-  folder: string, composite: PrefabComposite, read: (path: string) => Promise<Uint8Array>
+  folder: string, composite: PrefabComposite, measure: (path: string) => Promise<number | null>
 ): Promise<string | undefined> {
   const entries = (name: string) => Object.entries(composite.components.find(c => c.name === name)?.data ?? {})
   const models = entries('core::GltfContainer'), colliders = entries('core::MeshCollider')
@@ -29,9 +28,9 @@ export async function prefabBodyHeightWarning(
   }
   const bodyScale = heights.get(modelId), hitHeight = heights.get(boxId)
   if (!bodyScale || !hitHeight) return
-  const info = inspectModel(await read(path.src))
-  if (info.bounds === null || info.warnings.some(w => w.includes('Morph target'))) return
-  const bodyHeight = bodyScale * info.bounds.size.y
+  const nativeHeight = await measure(path.src)
+  if (nativeHeight === null) return
+  const bodyHeight = bodyScale * nativeHeight
   const ratio = Math.max(bodyHeight / hitHeight, hitHeight / bodyHeight)
   if (!Number.isFinite(ratio) || ratio < 10) return
   const metres = (n: number) => Number(n.toPrecision(3))

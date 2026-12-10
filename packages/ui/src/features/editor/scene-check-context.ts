@@ -14,13 +14,15 @@ import { isRuntimeEntity, provenanceBaseline, state } from '@scene/state'
 import { isReservedEntity } from '@dcl-editor/contract'
 import { dataLayerAvailable, dataLayerListFiles, dataLayerReadFile, dataLayerWriteTick } from '../../engine/datalayer'
 import { authoredOnly } from '../../prefabs/capture'
-import { isRecord } from '../../prefabs/format'
+import { INERT_COMPONENT, isRecord } from '../../prefabs/format'
+import { prefabBodyHeightWarning } from '../../prefabs/body-height'
+import { instancesOf, spawnedPrefabIds } from './scene-check-model'
 import { prefabFoldersIn, readPrefabFolder } from '../../prefabs/storage'
 import { findGameConfig } from '../../gameconfig/generate'
 import { log } from '../../log'
 import { SPAWNABLES_PATH } from '../../prefabs/codegen'
 import { registeredPrefabIds } from '../../prefabs/registry-ids'
-import { sceneBudget, type SceneBudget } from '../../scene-budget'
+import { sceneBudget, storedModelHeight, type SceneBudget } from '../../scene-budget'
 import {
   runSceneChecks,
   sceneFindings,
@@ -136,7 +138,7 @@ export async function collectSceneCheckContext(): Promise<SceneCheckContext | nu
   const { prefabs, scripts, registeredSpawnables, thumbnailPath, title, spawnPoints } = await readProject()
   const budget = await readBudget()
   const baseline = provenanceBaseline()
-  return {
+  const ctx: SceneCheckContext = {
     snapshot: authoredOnly(state.snapshot, (id) => !isReservedEntity(id) && isRuntimeEntity(id, baseline)),
     prefabs,
     scripts,
@@ -148,6 +150,17 @@ export async function collectSceneCheckContext(): Promise<SceneCheckContext | nu
     spawnPoints,
     budget
   }
+  const spawned = spawnedPrefabIds(ctx)
+  for (const { entityId, prefab } of instancesOf(ctx)) {
+    if (ctx.snapshot[entityId][INERT_COMPONENT] !== undefined) spawned.add(prefab.data.id)
+  }
+  const checked = []
+  for (const prefab of prefabs) {
+    const detail = spawned.has(prefab.data.id)
+      ? await prefabBodyHeightWarning(prefab.folder, prefab.composite, storedModelHeight) : undefined
+    checked.push(detail ? { ...prefab, bodyHeightWarning: detail } : prefab)
+  }
+  return { ...ctx, prefabs: checked }
 }
 
 export async function refreshSceneChecks(): Promise<SceneFinding[]> {

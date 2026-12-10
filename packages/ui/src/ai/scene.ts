@@ -10,7 +10,7 @@ import { uiDeleteComponent, uiSetComponentValue } from '../actions/components'
 import { SPAWNABLES_PATH } from '../prefabs/codegen'
 import { registeredPrefabIds } from '../prefabs/registry-ids'
 import { parsePrefabComposite } from '../prefabs/format'
-import { prefabBodyHeightWarning } from './prefab-body-height'
+import { prefabBodyHeightWarning } from '../prefabs/body-height'
 import { regenerateSpawnables } from '../prefabs/generate'
 import { createPrefabFrom } from '../actions/prefabs'
 import { uiSaveOverPrefab } from '../actions/drift'
@@ -34,7 +34,7 @@ import { log } from '../log'
 import { MATERIAL_MAPS, materialFile } from '../three/materials'
 import { materialBytes, soundBytes } from './library-bytes'
 import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
-import { modelImagePath, sceneBudget, sceneTextures } from '../scene-budget'
+import { modelImagePath, sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
 import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, searchIcons } from './icon-library'
 import { ICON_SIZES, iconPng } from './icon-png'
@@ -487,7 +487,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       try {
         const file = made.folder + '/composite.json'
         const composite = parsePrefabComposite(await dataLayerReadFile(file), file)
-        const size = await prefabBodyHeightWarning(made.folder, composite, dataLayerReadFileBytes)
+        const size = await prefabBodyHeightWarning(made.folder, composite, storedModelHeight)
         if (size) warnings.push(size)
       } catch (error) {
         log.debug('Prefab body dimensions unavailable', made.folder, error)

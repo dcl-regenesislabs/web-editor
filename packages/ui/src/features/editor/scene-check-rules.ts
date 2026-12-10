@@ -9,7 +9,6 @@ import { INERT_COMPONENT, SCRIPT_COMPONENT } from '../../prefabs/format'
 import { gameConfigColumns, type ConfigColumn, type GameConfigValue } from '../../gameconfig/normalize'
 import { CREATE_SPAWNABLE_GESTURE } from '../../prefabs/copy'
 import { keepsServerHalf } from '../../prefabs/placement'
-import { effectiveSpawnable } from '../../prefabs/spawnable'
 import { importSpecifiers } from '../../prefabs/vendoring'
 import { baseName } from '../../script/project-files'
 import { GAME_CHECK_IDS, GAME_SCENE_CHECKS } from './scene-check-game'
@@ -27,7 +26,7 @@ import {
   prefabIdsIn,
   prefabsByAlias,
   prefabsById,
-  referencedPrefabs,
+  spawnedPrefabIds,
   resolveCallArg,
   rowsFrom,
   spawnerCalls,
@@ -124,23 +123,6 @@ const configShadowing: SceneCheck = (ctx) => {
     }
   }
   return out
-}
-
-// Which prefabs something actually spawns — a script names them, or a
-// per-player prefab spawns itself. The clone-hazard rules only fire on these:
-// a placed copy nothing spawns can never disagree with its spawned twins.
-function spawnedPrefabIds(ctx: SceneCheckContext): Set<string> {
-  const byId = prefabsById(ctx)
-  const ids = new Set<string>()
-  for (const row of allScriptRows(ctx)) {
-    for (const prefab of referencedPrefabs(row.params, byId)) ids.add(prefab.data.id)
-  }
-  // a per-player prefab is spawned without anything naming it: the generated
-  // registry opens that pool itself
-  for (const prefab of ctx.prefabs) {
-    if (effectiveSpawnable(prefab.data).instancing === 'perPlayer') ids.add(prefab.data.id)
-  }
-  return ids
 }
 
 const missingFromRegistry: SceneCheck = ctx => {
@@ -402,6 +384,10 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   [CHECK_IDS.unspawnableRef, unspawnablePrefabRef],
   [CHECK_IDS.unregisteredPrefab, missingFromRegistry],
   [UNCAPTURED_SCRIPT_ID, uncapturedSpawnScripts],
+  ['spawn-prefab-body-height', ctx => ctx.prefabs.flatMap(prefab => prefab.bodyHeightWarning ? [{
+    id: 'spawn-prefab-body-height', level: 'warning', folder: prefab.folder, title: `${prefab.data.name} and its collider differ in height`,
+    detail: prefab.bodyHeightWarning, fix: { label: 'Show prefab', action: 'reveal-prefab' }
+  }] : [])],
   [CHECK_IDS.triggerArea, spawnableTriggerArea],
   [CHECK_IDS.prefabRuntimeImport, prefabRuntimeImport],
   ...SPAWNER_SCENE_CHECKS,
