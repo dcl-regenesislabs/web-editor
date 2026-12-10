@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { state } from '@scene/state'
-import { uiPause } from '../../actions/playback'
+import { restartScene } from '../../boot/boot'
 import { uiSetPlayInspect } from '../../actions/viewport'
 import { useStore } from '../../core/store'
 import { labelTip } from '../../ds'
@@ -32,7 +32,7 @@ export function PlayStop(props: { onLogs: () => void; overLogs?: boolean; childr
       <button
         className="eui-play-btn"
         {...labelTip('Playing — changes won’t be saved. Stop to go back to editing (F5)')}
-        onClick={() => void uiPause()}
+        onClick={() => void restartScene()}
       >
         <IconStopPlay />
         Stop

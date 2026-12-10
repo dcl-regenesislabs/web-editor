@@ -17,7 +17,8 @@ import { state, topLevelSelected } from '@scene/state'
 import { uiSetTool, uiFrameSelectionOrScene, uiSetCamera, uiClearSelection } from './actions/selection'
 import { uiDeleteSelected } from './actions/entities'
 import { uiGroupIntoFolder, uiUngroupSelection } from './actions/folders'
-import { uiTogglePlay } from './actions/playback'
+import { uiPlay, uiTogglePlay } from './actions/playback'
+import { restartScene } from './boot/boot'
 import { deleteConfirmSkipped } from './panels/delete-confirm'
 import { aiStore, runStudioChord } from './panels/ai-store'
 import { fromEditorUi } from './engine/hosted'
@@ -154,7 +155,8 @@ const buildGroups = (): ShortcutGroup[] => [
         label: 'Play / stop',
         // a held key repeats, and each repeat would flip the scene again
         match: (e) => e.key === 'F5' && !e.shiftKey && !isMod(e) && !e.altKey && !e.repeat,
-        run: () => void uiTogglePlay()
+        // Stop, as the toolbar's: the game starts over, server included. Pause is ⌘P.
+        run: () => void (state.frozen ? uiPlay() : restartScene())
       },
       // In the Studio ⌘P is quick-open (AiPanel owns it), so play/pause yields.
       {
