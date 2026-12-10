@@ -1161,13 +1161,8 @@ scene store, CPU texture painting and native Bevy model previews. It could compi
 The in-game desktop and mobile views, HUD layout and a live runtime check were unavailable. Production
 end-to-end time and player enjoyment still need measurement.
 
-| From the saved spawn toward its camera target | Whole-parcel overview |
-| --- | --- |
-| ![Three clock faces and their brass handwheels viewed from the workshop entrance](model-quality/clockmaker-spawn.jpg) | ![The open-roof workshop surrounded by block buildings](model-quality/clockmaker-parcels.jpg) |
-
 The final project places 20 instances from 11 distinct GLBs. The dials share a readable silhouette and
-finish with their controls. A block skyline shows through the rafters. These static Bevy views use
-review lighting and omit runtime labels, moving hands, avatars and HUD.
+finish with their controls. A block skyline shows through the rafters. [Whole-parcel view](model-quality/clockmaker-parcels.jpg)
 
 An isolated execution of the saved puzzle rules checked all 1,728 dial positions in each of three gearings.
 Every position was reachable. In 500 seeded final-stage starts, 25 had a one-move solution despite an
@@ -1179,3 +1174,34 @@ The saved rules tell players to aim for a red mark. Rays through the center of t
 hit the brass backing from the player’s side and the red enamel from behind. Both materials were
 present. The model instructions now tell writers to put the cue on the face players approach and
 to check it against the prompt the player sees.
+
+### Same request on the previous generator
+
+The previous generator at `0b79ad4` received the same workshop prompt, blank starter, prefab inventory,
+Opus 5.5 reasoning setting and headless tools as the draft at `02d2cad`. Each generated a different game.
+Both projects imported from ZIP and rebuilt to match their saved SDK and entity outputs.
+
+| Previous generator · saved desktop camera | Draft · saved spawn looking toward its target |
+| --- | --- |
+| ![Four clocks along a wall with three gear couplings and a checkerboard floor](model-quality/clockmaker-baseline-rig.jpg) | ![Three dials and their matching handwheels framed by the timber workshop](model-quality/clockmaker-spawn.jpg) |
+
+The elevated camera shows how the four clocks connect. In the draft, the three wheels and their dials
+face the player together at eye level. Both frames use static Bevy review lighting and omit the runtime
+HUD, avatars and moving hands.
+
+The earlier game gave players four minutes and a limited number of turns. Across its 652 eligible
+starting boards, the minimum solution rose from three moves in the first stage to five in the last.
+The draft allows turning the gears both ways, saves restoration progress and lets players work at their
+own pace. Its larger puzzle has a less reliable difficulty curve, including the one-move finales above.
+
+| Headless generation | Previous | Draft |
+| --- | ---: | ---: |
+| First compile with artwork and rules assembled | 6m15s | 11m04s |
+| End of turn | 6m43s | 11m43s |
+| Successful revisions after the first model designs | 3 | 9 |
+| Wall time inside local editor tools, counting overlap once | 40s | 71s |
+
+Almost all the extra time came before the assembled build. Each run spent about two seconds compiling
+the SDK across five calls. The draft also finished above the recommended triangle budget. One
+independent generation per version measures this pair only. Judging whether the extra time bought a
+better game still needs players.
