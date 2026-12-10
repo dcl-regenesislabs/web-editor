@@ -8,7 +8,7 @@
 //   mountCompactHud(() => ({ timer: secondsLeft, score: myScore, objective: 'Deliver the soup', status: holding }))
 // - timer: seconds, as m:ss at the top centre; under `warnBelow` seconds (default 10) it turns red;
 // - objective: one line under the timer, what to do now (short: about 30 characters fit on a phone);
-// - score: the player's score in the right column, `scoreLabel` beside it (default 'Score');
+// - score: the player's score in the right column, `scoreLabel` beside it (default 'Score') and optional `scoreIcon` image;
 // - status: one short line in the left column (what you hold, lives, round 2/3), tinted by `tone`.
 // The pieces, to place yourself with addHudItem:
 //   <HudChip label="Coins" value="12" icon={actionIcon('pick-up')} tone="good" id="hud-coins" />
@@ -21,6 +21,7 @@
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
+import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiText, uiSizes } from './uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from './hudLayout'
@@ -37,7 +38,7 @@ function toneColor(theme: UiTheme, tone: HudTone | undefined): UiColor {
 
 export function hudChipHeight(): number {
   const size = uiSizes('hud')
-  return Math.round(size.text * 1.4) + 2 * size.pad
+  return labelHeight(1, size.text, BODY_LINE) + 2 * size.pad
 }
 
 export function formatClock(seconds: number): string {
@@ -69,7 +70,7 @@ export function HudTimer(props: { seconds: number; warnBelow?: number; width?: n
 export function HudObjective(props: { text: string; width?: number; id?: string; theme?: UiTheme }) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
-  const height = Math.round(size.small * 1.5) + size.pad
+  const height = labelHeight(1, size.small, BODY_LINE) + size.pad
   return <ThemedEntity uiTransform={{ width: props.width ?? HUD_COLUMN_WIDTH, height, padding: { left: size.pad, right: size.pad }, borderRadius: theme.radius,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.tint }}>
     <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" uiTransform={{ elementId: props.id ?? 'hud-objective' }} />
@@ -79,7 +80,7 @@ export function HudObjective(props: { text: string; width?: number; id?: string;
 export function HudStatus(props: { text: string; tone?: HudTone; width?: number; id?: string; theme?: UiTheme }) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
-  const height = Math.round(size.small * 1.5) + size.pad
+  const height = labelHeight(1, size.small, BODY_LINE) + size.pad
   return <ThemedEntity uiTransform={{ width: props.width ?? 260, height, padding: { left: size.pad * 1.5, right: size.pad }, borderRadius: theme.radius,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
     <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} uiTransform={{ elementId: props.id ?? 'hud-status' }} />
@@ -95,7 +96,7 @@ export function HudIconButton(props: { icon: string; label: string; onClick(): v
     padding: phone ? 0 : { left: size.pad, right: size.pad * 1.5 }, borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'block',
     ...(props.id === undefined ? {} : { elementId: props.id }) }} uiBackground={{ color: theme.surface }} onMouseDown={() => props.onClick()}>
     <UiEntity uiTransform={{ width: mark, height: mark, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: theme.text }} />
-    {!phone && <UiText value={props.label} color={theme.text} size={size.small} height={mark} uiTransform={{ width: 'auto', margin: { left: size.gap } }} />}
+    {!phone && <UiText value={props.label} color={theme.text} size={size.small} height={size.button} uiTransform={{ width: 'auto', margin: { left: size.gap } }} />}
   </ThemedEntity>
 }
 
@@ -105,6 +106,7 @@ export interface CompactHudState {
   objective?: string | null
   score?: number | string | null
   scoreLabel?: string
+  scoreIcon?: string
   status?: string | null
   tone?: HudTone
 }
@@ -118,7 +120,7 @@ export function mountCompactHud(read: () => CompactHudState): () => void {
   const removals = [
     addHudItem('top', () => shown(hud.timer) ? <HudTimer seconds={hud.timer} warnBelow={hud.warnBelow} /> : null, { order: -50 }),
     addHudItem('top', () => shown(hud.objective) ? <HudObjective text={hud.objective} /> : null, { order: -40 }),
-    addHudItem('right', () => shown(hud.score) ? <HudChip label={hud.scoreLabel ?? 'Score'} value={String(hud.score)} id="hud-score" /> : null, { order: -50 }),
+    addHudItem('right', () => shown(hud.score) ? <HudChip label={hud.scoreLabel ?? 'Score'} icon={hud.scoreIcon} value={String(hud.score)} id="hud-score" /> : null, { order: -50 }),
     addHudItem('left', () => shown(hud.status) ? <HudStatus text={hud.status} tone={hud.tone} /> : null, { order: -50 })
   ]
   return () => {

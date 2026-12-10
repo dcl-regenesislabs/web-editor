@@ -109,14 +109,13 @@ For each system the design needs, search the prefab library and read the matchin
 Use UI Theme for prefab HUDs. Custom UI uses sceneUiTheme from
 './runtime/uiTheme' and the components in './runtime/uiComponents', and places every panel with addHudItem from
 './runtime/hudLayout' (read its header), never its own addUiRenderer. UI is two things.
-The HUD stays on screen during play: minimal, at the edges, centre and touch buttons clear, under a quarter of a
-phone screen (mountCompactHud in './runtime/hudKit'; size growing lists to hudSpace). Windows are moments of
-interaction: messages, choices, results: the "window" prefab (its guide); shops,
-lists: mountWindow, UiWindow from './runtime/uiWindow' fill a phone's
-interactable area, close on a tap behind and show only while open(); render always draws it, its panel has an
-elementId. Sizes (uiSizes('hud'|'window')): phone text 20+, presses 80+; desktop 16+, 48+. Phones are 1600x720,
-joystick bottom-left, jump/E/F bottom-right: every panel and label has a width and height, nothing works only on
-hover, text has no emoji, and a hint names the action on a phone and keeps E/F/1-4 for desktop (isMobile()).
+Keep the HUD at the edges with mountCompactHud from './runtime/hudKit'. Fit growing lists to hudSpace and count
+the prefab HUDs already in each slot. Use the Window prefab for messages, choices and results. For custom shops
+mountWindow from './runtime/uiWindow' with DclModal from './runtime/dclKit'. Set contentHeight with uiChoiceGridHeight
+for UiChoiceGrid; page long lists. Use scene_request findIcons then addIcon for item, resource and upgrade images;
+pass the returned paths to grid choices or HUD chips. Each panel and label needs a width and height. Phone canvas
+1600x720: keep centre, joystick and action buttons clear, text 20+, presses 80+ (desktop 16+, 48+). Name the action
+on phones (isMobile()), keys on desktop. No hover-only input or emoji.
 Declare the touch buttons the scene uses with declareTouchButtons from './runtime/hudLayout', each
 with the icon of its action ({action:InputAction.IA_PRIMARY,icon:actionIcon('pick-up')} from './runtime/actionIcons',
 which also has ActionHint for hints); never call TouchScreenControls yourself.
@@ -134,7 +133,7 @@ asset_request handles prefabs, avatar animations and local models:
   add-3d-models for collision and animation; use the actual clip names.
 Give the gameplay pieces (platforms, obstacles, hazards) their models before decoration. Never present a primitive placeholder as finished art.
 
-Behaviors belong in src/scripts/<Name>.ts, with one exported class:
+Behaviors belong in src/scripts/<Name>.ts, with one exported class. Keep helpers private or static on that class. Use shared runtime imports in captured scripts. Constructor signature:
 constructor(public src: string, public entity: Entity, ...parametersWithDefaults).
 Entity comes from '@dcl/sdk/ecs'. Other constructor parameters become inspector inputs:
 string, number, boolean, Entity, PrefabRef, PrefabRef[], or a union of string literals.

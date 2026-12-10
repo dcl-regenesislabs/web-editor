@@ -198,22 +198,30 @@ only in play (a score, a time) with `setWindowText`, and react to a press with `
 `./runtime/screenWindow`. Write a window only for what it cannot show, a shop or any list of items; build a
 dialog, settings panel or notice of your own from Decentraland's components in `./runtime/dclKit` (`DclModal`,
 `DclButton`, `DclTag`, `DclProgressBar`, `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs`, `DclDropdown`,
-`DclInput`; each sizes itself, its header is the API), and a grid like this shop: full interactable area on a phone, centred and at most 960 wide on desktop, closed by a tap
-on the dimmed screen or its close button:
+`DclInput`; each sizes itself, its header is the API), and use the following pattern for a shop or inventory. Search for each distinct item or resource
+with `scene_request findIcons`, import the selected images with `addIcon`, and use the returned paths as
+`item.icon`. Keep the price and name beside the picture. Count the HUD pieces each placed prefab already
+registers before adding your own score, objective or timer to the same slot.
 
 ```tsx
 import ReactEcs from '@dcl/sdk/react-ecs'
-import { mountWindow, UiWindow, UiChoiceGrid, UiWindowActions } from './runtime/uiWindow'
+import { DclModal } from './runtime/dclKit'
+import { mountWindow, UiChoiceGrid, uiChoiceGridHeight } from './runtime/uiWindow'
 
 let shopOpen = false
 const closeShop = () => { shopOpen = false }
-mountWindow({ open: () => shopOpen, close: closeShop, render: () =>
-  <UiWindow id="shop" title="Shop" onClose={closeShop} dense={items.length > 6}>
-    <UiChoiceGrid id="shop" choices={items.map((item) => ({ label: item.name, detail: `${item.price} coins`,
-      image: item.icon, disabled: coins() < item.price, onClick: () => buy(item) }))} />
-    <UiWindowActions id="shop" actions={[{ label: 'Done', primary: true, onClick: closeShop }]} />
-  </UiWindow> })
+mountWindow({ open: () => shopOpen, close: closeShop, render: () => {
+  const choices = itemsOnPage().map(item => ({ label: item.name, detail: `${item.price} coins`,
+    image: item.icon, disabled: coins() < item.price, onClick: () => buy(item) }))
+  const grid = { columns: 2, dense: true }
+  return <DclModal id="shop" title="Shop" size="large" onClose={closeShop} contentHeight={uiChoiceGridHeight(choices.length, grid)}>
+    <UiChoiceGrid id="shop" choices={choices} {...grid} />
+  </DclModal>
+} })
 ```
+
+Page inventories that outgrow the available height. Budget the title, buttons and padding alongside the grid,
+and use short labels that fit beside the icons at the narrowest tile width.
 
 Under them, place every panel with
 `addHudItem(slot, render)` from `./runtime/hudLayout` (read its header), never your own
