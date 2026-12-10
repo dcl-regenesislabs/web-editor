@@ -57,7 +57,7 @@ import { clearPendingCodeMove } from '../panels/ai-store'
 import { revealInTree } from '../panels/reveal'
 import { resetProjectPrefabs } from '../panels/prefab-store'
 import { resetSceneUi, autoHideSceneUi, cancelAutoHideSceneUi } from '../engine/scene-ui'
-import { awaitFreshBundle, noteSceneStale, noteSceneUpToDate } from '../features/editor/scene-health'
+import { awaitFreshBundle, noteSceneStale, noteSceneUpToDate, restartSceneServer } from '../features/editor/scene-health'
 import { sendSpawnPoints } from '../spawn-points'
 import { entityName } from '@scene/custom-components'
 import { SCRIPT_COMPONENT } from '@scene/allowed-components'
@@ -429,6 +429,7 @@ async function restartOnce(): Promise<void> {
     // scene comes back showing the state from before the edit we just saved.
     await awaitFreshBundle()
     await cmd.reload(hash)
+    restartSceneServer()
     // wait for the new instance to spawn, then re-pin it as the inspection target
     let pinned = false
     for (let i = 0; i < RESTART_PIN_ATTEMPTS && !pinned; i++) {

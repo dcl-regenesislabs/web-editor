@@ -187,6 +187,13 @@ export function flushServerRestart(): void {
   hostV1()?.previewChanged?.()
 }
 
+// Stop restarts the game, and a multiplayer game lives on the server too: without this the next
+// Play joined the server still in the last run's round, since the player never left it.
+export function restartSceneServer(): void {
+  cancelServerRestart()
+  hostV1()?.previewChanged?.()
+}
+
 // the build error or runtime crash on show now, for the assistant's build tool
 export function currentSceneHealth(): SceneHealth | null {
   return health

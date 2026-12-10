@@ -321,8 +321,8 @@ A turn that builds or changes a game runs mobile_check whatever it changed, and 
 walk, wait or touch. Play only when the creator's own message asks for a test or reports a problem, to
 reproduce it: walk for ground routes and playtest input for bounded combinations of W/A/S/D, Space, Shift,
 E/F and 1–4. Movement follows the gameplay camera; an alternate walk route says nothing about a jump, and
-keyboard events nothing about touch controls. Client reloads can keep server progress, so restart through the
-game's own control first. Never simplify the requested game to pass a check. Report unavailable capabilities
+keyboard events nothing about touch controls. Stop restarts the game server too, but a client
+reload alone keeps server progress. Never simplify the requested game to pass a check. Report unavailable capabilities
 explicitly.
 Every player action shows its result on the client the moment it is pressed (the item in the hand, the bar
 starting, the sound), then the server confirms it or the client rolls it back and shows why (Run Progress
