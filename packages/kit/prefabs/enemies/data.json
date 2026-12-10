@@ -16,8 +16,12 @@
     "server"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "changelog": [
+    {
+      "version": "1.1.0",
+      "notes": "Scene scripts can find the current client enemy models for aim assist and other targeted interactions."
+    },
     {
       "version": "1.0.0",
       "notes": "Initial release: copies of an enemy prefab appear at this spot on a timer and chase the nearest player, the same for everyone, with hit points the server keeps, touch damage through Health & Respawn, an optional wait for Game Flow's rounds, and a script API to hit enemies and react when one is defeated."
