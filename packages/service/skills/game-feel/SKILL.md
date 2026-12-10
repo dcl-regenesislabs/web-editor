@@ -23,7 +23,7 @@ Name the genre the request implies and what defines it. Answer each row before b
 |---|---|---|
 | **Camera** (F1) | What must be seen together, and what should a player discover as they move? | A board puzzle can frame the whole board. A driving camera looks through the next bend. A walker can discover a courtyard beyond an arch. |
 | **Verbs** (F2) | Which actions express the player's role? | Steer, inspect, arrange, dodge, tune, trade. Keep frequent actions within reach on phone and desktop. |
-| **Held things** (F3) | Does the player carry something? | An ingredient, a ball, a key, a box: it is in the hands and every player sees it. |
+| **Held things** (F3) | What can the player see in their hands from the gameplay camera? | A carried ingredient reads from overhead. A first-person tool stays in frame with room to see its target. |
 | **Decisions and pace** (F4) | Why would a player choose one action or route over another? | A fast inside line has less steering room. A visitor can follow a distant song or explore a doorway; each reveals a different part of the place. |
 | **Consequences** (F5) | What changes, and what can the player perceive in advance? | A platform flexes before it falls. In a quiet garden, opening a sluice carries water to the bed the player selected. |
 | **First minute** (F6) | What makes someone want to take the first action? | A rival leaves the line, an unlit mural catches a reflection, a character responds as the player approaches. |
@@ -81,11 +81,12 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 
 ## 4. Held things (F3)
 
-- What the player holds is **in the hand**: AvatarAttach to the right hand (AAPT_RIGHT_HAND) with an offset
-  that reads as held, not floating at the avatar's position. Every other player sees it too, so who holds
-  what is shared state. That is the built-in "pickup-item" prefab, one per item (supply "endless" for a crate
-  that hands out copies); read custom/pickup_item/ai.md. Never write AvatarAttach, a who-holds-what map, an
-  E-key handler or your own "[E] Pick up" label for it.
+- For things players pick up, carry and put down, use the built-in "pickup-item" prefab. It handles
+  the right-hand attachment (AAPT_RIGHT_HAND), input and shared holder state. A crate that keeps supplying copies uses
+  supply "endless". Read custom/pickup_item/ai.md.
+- For equipment the player starts with, show the default model as soon as the player can act. Apply
+  the saved selection when it arrives. In first person, frame the local tool and its working end while
+  keeping the target visible. In third person and for other players, show the equipped model on the avatar.
 - One held thing at a time unless the genre says otherwise. Putting it down on a station shows it there, on
   the station, at the station's size.
 - An item that changes (raw to chopped, clean to dirty) changes its model or its look at once, so the player
@@ -147,9 +148,11 @@ measures them; this is the look:
 - For a task-driven opening, teach the simplest useful action first. Derive any HUD prompt and world cue
   from the same active objective. For self-directed play, show an inviting affordance at arrival and let
   the player choose whether to follow it or explore.
-- Every tutorial target exists, is visibly modeled, and is usable. Advance the guide using the
-  item's actual station and work state as well as the player's hands; empty hands after placing an item
-  must not send the player back to the supply crate.
+- Trace the opening action in code from the starting camera to the target and its response. For a
+  spawned target, follow the first spawn trigger and delay, the registered prefab, the visible client
+  instance, and the input that changes game state. Frame its arrival or give a cue that leads to it.
+- Advance a guided task from the result of its action. After placing an item, its station and work state
+  tell the player what to do next.
 - For a newly joined player, explain whether the round is already live. A solo tutorial should not silently
   consume its first deadline behind a welcome screen. Preserve a shared multiplayer clock for late joiners.
 - Validate an attempted delivery before consuming the dish or awarding points. A rejected action should

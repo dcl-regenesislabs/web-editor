@@ -29,8 +29,9 @@ const SECTIONS = {
   feedback: ['FEEDBACK', 'Describe what visibly or audibly changes where the player acts. Match the response to the ' +
     'action and pace: the working tool touches its target, a landing communicates momentum, or the landscape reveals ' +
     'a previously hidden path. Give a readable warning and recovery when a mistake has a cost.'],
-  firstTenSeconds: ['THE FIRST TEN SECONDS', 'Describe the arrival view or sound, an action the player can try, and the ' +
-    'response. In a shared game derive arrival cues from the actual world state, including for someone joining partway through.']
+  firstTenSeconds: ['THE FIRST TEN SECONDS', 'From the starting camera, describe the first action or discovery and its visible response. ' +
+    'If it needs a tool or target, say when each becomes usable and how the player sees or finds it. ' +
+    'In a shared game cover both the first arrival and a player joining the current round or world state.']
 } as const
 
 // Mercado Rush's longest section is 458 characters: a field over the cap costs a resent design
