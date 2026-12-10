@@ -258,6 +258,8 @@ The file stays in the project and can be reused after reloading the preview.
 For catalog models, the assistant can request a height in metres. The editor fits
 the downloaded model and grounds it at the requested spot using its actual bounds,
 so an offset pivot or incorrect catalog dimensions do not require a second placement.
+For embedded skinned geometry it measures the skeleton in its rest pose. When the
+skin data cannot be measured, height fitting reports the missing bounds.
 Catalog searches include descriptions and labelled thumbnail sheets, so the assistant
 can compare shapes and styles before downloading models into the project.
 For sound it has a library of 25 CC0 sounds from Kenney (coin, jump, win, door,
@@ -332,9 +334,14 @@ touches follow the mobile input path but do not establish physical-device perfor
 
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export; the result
 includes clip names and the saved source for gameplay wiring.
+The browser compiler reports calls to missing methods on imported SDK components, with the source line and
+matching method names from its pinned SDK. This catches startup failures such as calling `GltfContainer.deleteOrIgnore`.
 For generated games, the assistant can refresh a previously captured prefab after adding scripts or child models.
+When one visible GLB and its dedicated box collider differ in height by at least 10×, capture reports both measured heights.
 Scene Checks flags a used spawn source whose behavior script is missing from the saved prefab. For Enemies,
-client scripts can use `enemyTargets()` to aim at the actual spawned actors. Refining an existing placed model keeps
+client scripts can use `enemyTargets()` to aim at the actual spawned actors.
+
+Refining an existing placed model keeps
 its scale, collision settings and separate collider; empty visual targets also preserve their authored
 transforms on first placement. Game guidance separates visuals from the gameplay root and proxy colliders.
 The assistant can explicitly disable model mesh collision, and an implicit scale reset of a primitive

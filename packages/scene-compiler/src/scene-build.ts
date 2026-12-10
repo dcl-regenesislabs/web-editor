@@ -8,6 +8,7 @@ import { isNodeBuiltin } from './packages/node-builtins'
 import { mountProject, readProjectJson } from './project-vfs'
 import { type Resolver, isPackagePath, packageNameOf } from './resolver'
 import type { SdkSnapshot } from './snapshot'
+import { sdkCallErrors } from './sdk-calls'
 import { emitOptions } from './tsconfig'
 import { PROJECT_ROOT, type Vfs, dirname, extname, isRecord, join } from './vfs'
 
@@ -248,6 +249,13 @@ export class SceneBuildSession {
           const loader = LOADERS[extname(args.path)]
           if (contents === undefined) return { errors: [{ text: `File not found: ${args.path}` }] }
           if (loader === undefined) return { errors: [{ text: `No loader is configured for "${extname(args.path)}" files: ${args.path}` }] }
+          const methods = this.snapshot.meta.componentMethods
+          const file = args.path.slice(PROJECT_ROOT.length + 1)
+          if (methods && (loader === 'ts' || loader === 'tsx') && /^(src|custom)\//.test(file)) {
+            const source = typeof contents === 'string' ? contents : new TextDecoder().decode(contents)
+            const errors = sdkCallErrors(source, file, methods)
+            if (errors.length) return { errors }
+          }
           return { contents, loader }
         })
       }

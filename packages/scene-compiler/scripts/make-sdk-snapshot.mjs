@@ -195,7 +195,12 @@ export async function buildSnapshot(repoRoot = REPO_ROOT) {
     if (dir === 'node_modules/' + name || version === sdk.version) provided[name] = { version, dir }
   }
 
+  const ecs = createRequire(import.meta.url)(path.join(sdk.ecsDir, 'dist-cjs/index.js'))
+  const componentMethods = Object.fromEntries(Object.entries(ecs)
+    .filter(([, component]) => typeof component?.componentName === 'string' && typeof component.deleteFrom === 'function')
+    .map(([name, component]) => [name, Object.keys(component).filter(key => typeof component[key] === 'function').sort()]))
   const meta = {
+    componentMethods,
     sdkVersion: sdk.version,
     sdkCommandsVersion: readJson(path.join(sdk.sdkCommandsDir, 'package.json')).version,
     inspectorVersion: sdk.inspectorVersion,
