@@ -14,12 +14,13 @@ const SECTIONS = {
     'Model writers share this view.'],
   screen: ['THE SCREEN', 'Decide what the world itself communicates and which remaining state belongs on screen. Keep the ' +
     'route and interaction visible. Localize the prompts and HUD in a multilingual game.'],
-  loop: ['THE LOOP', 'Describe what the player actually controls, the decision or skill they can improve, the alternatives ' +
-    'open to them, the cue that informs a choice, and the payoff in the world. An exploration game can reward a detour with ' +
-    'knowledge that changes where the player goes next. In co-op give each player a useful opening move and show how their roles interact.'],
-  content: ['CONTENT', 'Give a playable opening, a later situation that changes how the player uses the central mechanic, ' +
-    'and a payoff worth reaching. Show what the player can discover, make or do differently. For traversal, account for ' +
-    'speed, the occupied route length and what happens along it. Respect the requested scope and pace.'],
+  loop: ['THE LOOP', 'Describe what the player controls and the decision or skill they can improve. When there are alternatives, ' +
+    'name the cue the player can notice before choosing and the payoff of each option. In co-op give each player a useful opening move ' +
+    'and show how their roles interact.'],
+  content: ['CONTENT', 'Give a playable opening and a later situation that changes how the player uses the central mechanic. When discovery drives progression, ' +
+    'name a finding specific to one site and a later action that uses what the player learned or changed there. ' +
+    'For a scenic walk, the sights and sounds along each path can be their own reward. For traversal, account for speed, ' +
+    'the occupied route length and what happens along it. Respect the requested scope and pace.'],
   session: ['PLAY STRUCTURE', 'Choose the structure the request calls for. For an open-ended experience describe progress, what ' +
     'persists and what welcomes the player back. For cozy or self-paced discovery, make progress toward the main reward ' +
     'cumulative unless the creator asks for time pressure. Wildlife, lighting and weather can cycle while discoveries persist. ' +

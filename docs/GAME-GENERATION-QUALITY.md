@@ -1205,3 +1205,13 @@ Almost all the extra time came before the assembled build. Each run spent about 
 the SDK across five calls. The draft also finished above the recommended triangle budget. One
 independent generation per version measures this pair only. Judging whether the extra time bought a
 better game still needs players.
+
+### What the forest discoveries change
+
+Four saved designs for “Make a cozy exploration game set in a forest” had players visit six or seven
+sites to light lanterns and awaken an oak. In the latest, players can spot the root arch of a fox den
+or the crank of a wishing well. Waking either adds one lantern and one journal entry. Any three southern sites
+open the same bridge, and the plan describes the choice as “which glow to follow first.” The design
+guidance now asks how a particular discovery informs a later action when discovery drives progression.
+A scenic walk can reward the player with the place itself. These four runs measured plans and preceded
+that change.
