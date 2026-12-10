@@ -9,6 +9,8 @@ import { uiAddEntity, uiDeleteEntityRecursive } from '../actions/entities'
 import { uiDeleteComponent, uiSetComponentValue } from '../actions/components'
 import { SPAWNABLES_PATH } from '../prefabs/codegen'
 import { registeredPrefabIds } from '../prefabs/registry-ids'
+import { parsePrefabComposite } from '../prefabs/format'
+import { prefabBodyHeightWarning } from './prefab-body-height'
 import { regenerateSpawnables } from '../prefabs/generate'
 import { createPrefabFrom } from '../actions/prefabs'
 import { uiSaveOverPrefab } from '../actions/drift'
@@ -481,6 +483,16 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     if (!saved.ok) throw new Error(`${made.folder} exists, but saving the scene failed. Retry with the same source entity.`)
     await confirmPrefabRegistered(made.id, made.folder)
     const warnings = [...made.warnings]
+    if (existing === undefined || updated) {
+      try {
+        const file = made.folder + '/composite.json'
+        const composite = parsePrefabComposite(await dataLayerReadFile(file), file)
+        const size = await prefabBodyHeightWarning(made.folder, composite, dataLayerReadFileBytes)
+        if (size) warnings.push(size)
+      } catch (error) {
+        log.debug('Prefab body dimensions unavailable', made.folder, error)
+      }
+    }
     if (hasPlacementScale(state.snapshot[id]?.Transform)) {
       warnings.push('The root scale applies to this scene instance. To size spawned copies, use a unit-scale root and put the model, its Animator and the intended scale on a visual child, then capture the root again.')
     }
