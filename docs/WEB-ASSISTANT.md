@@ -186,7 +186,9 @@ components; see the [service README](../packages/service/README.md).
   its resources). Blocks, not one entry per icon: tiny SVGs compressed one by one take twice the space.
   `packages/ui/scripts/pack-icons.mjs` regenerates both; it leaves out brand icons and game-icons.net's
   `abstract-N` filler.
-  `check` also returns the scene's budget against the parcel limits and its deploy size.
+  `check` also returns the scene's deploy size and usage for the current parcels. Rendering warnings
+  give the recommended counts and suggest changes to consider if performance on target devices calls for them.
+  The file-count warning identifies the enforced Genesis City deployment limit.
 - `build`: compile the current browser project, run the bundle once and return compiler
   diagnostics plus scene/client/server errors. This does not simulate a full playthrough.
   It also runs the scene checks on what it built and answers them as `run.check`: blockers and
