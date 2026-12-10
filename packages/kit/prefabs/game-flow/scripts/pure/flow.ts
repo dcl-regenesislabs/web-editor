@@ -203,6 +203,8 @@ export interface FlowLabels {
   startButton: string
   round: string
   roundOver: string
+  /** Under the winners' countdown, so the break does not read as another round. */
+  nextRound: string
   winners: string
   noWinners: string
 }
@@ -217,6 +219,7 @@ export const DEFAULT_LABELS: FlowLabels = {
   startButton: 'Start',
   round: 'ROUND {round}',
   roundOver: 'ROUND {round} OVER',
+  nextRound: 'Next round in',
   winners: 'Round over — {winners}',
   noWinners: 'Round over — nobody scored.'
 }
@@ -267,7 +270,7 @@ export function panelText(
     return `${gathering}\n${formatCountdown(secondsLeft(fact, nowMs))}\n${labels.starting}`
   }
   if (fact.phase === 'intermission') {
-    return `${fillLabel(labels.roundOver, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}`
+    return `${fillLabel(labels.roundOver, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}\n${labels.nextRound}`
   }
   if (!showClock) return fillLabel(labels.round, round)
   return `${fillLabel(labels.round, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}`

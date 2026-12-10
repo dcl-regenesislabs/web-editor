@@ -70,7 +70,8 @@ Params of the prefab's script — set them in the placePrefab request:
   `lobbyLabel` (`LOBBY`), `waitingLabel` (`Waiting for players`), `playersLabel`
   (`{present}/{needed}`, after the waiting label), `startingLabel` (`Starting`),
   `pressStartLabel` (`Press Start to play`), `startButtonLabel` (`Start`),
-  `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`),
+  `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`), `nextRoundLabel` (`Next round in`,
+  under the countdown between rounds),
   `winnersLabel` (`Round over — {winners}`), `noWinnersLabel`. Keep the
   `{…}` placeholders; an empty label falls back to English. These words stay
   as set while the game runs, so a game that switches language keeps them in

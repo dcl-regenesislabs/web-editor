@@ -95,6 +95,8 @@ export class GameFlow {
     /** {round} is the round number. */
     public roundLabel: string = 'ROUND {round}',
     public roundOverLabel: string = 'ROUND {round} OVER',
+    /** Under the countdown between rounds. */
+    public nextRoundLabel: string = 'Next round in',
     /** The winners line; {winners} lists them. */
     public winnersLabel: string = 'Round over — {winners}',
     public noWinnersLabel: string = 'Round over — nobody scored.'
@@ -115,13 +117,14 @@ export class GameFlow {
       this.startButtonLabel,
       this.roundLabel,
       this.roundOverLabel,
+      this.nextRoundLabel,
       this.winnersLabel,
       this.noWinnersLabel
     ]
     if (this.labelsCache !== null && given.every((value, i) => value === this.labelsFor[i])) return this.labelsCache
-    const [gameTitle, lobby, waiting, players, starting, pressStart, startButton, round, roundOver, winners, noWinners] = given
+    const [gameTitle, lobby, waiting, players, starting, pressStart, startButton, round, roundOver, nextRound, winners, noWinners] = given
     this.labelsFor = given
-    this.labelsCache = flowLabels({ gameTitle, lobby, waiting, players, starting, pressStart, startButton, round, roundOver, winners, noWinners })
+    this.labelsCache = flowLabels({ gameTitle, lobby, waiting, players, starting, pressStart, startButton, round, roundOver, nextRound, winners, noWinners })
     return this.labelsCache
   }
 

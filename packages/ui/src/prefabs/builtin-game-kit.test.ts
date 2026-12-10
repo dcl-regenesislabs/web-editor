@@ -97,6 +97,7 @@ describe('the game flow', () => {
       'startButtonLabel',
       'roundLabel',
       'roundOverLabel',
+      'nextRoundLabel',
       'winnersLabel',
       'noWinnersLabel'
     ])
@@ -236,6 +237,7 @@ describe('the game flow', () => {
     expect(params.startButtonLabel.value).toBe(DEFAULT_LABELS.startButton)
     expect(params.roundLabel.value).toBe(DEFAULT_LABELS.round)
     expect(params.roundOverLabel.value).toBe(DEFAULT_LABELS.roundOver)
+    expect(params.nextRoundLabel.value).toBe(DEFAULT_LABELS.nextRound)
     expect(params.winnersLabel.value).toBe(DEFAULT_LABELS.winners)
     expect(params.noWinnersLabel.value).toBe(DEFAULT_LABELS.noWinners)
 
@@ -246,6 +248,7 @@ describe('the game flow', () => {
       starting: 'Empieza',
       round: 'RONDA {round}',
       roundOver: 'FIN DE LA RONDA {round}',
+      nextRound: 'Próxima ronda en',
       winners: 'Ganadores: {winners}',
       noWinners: 'Nadie sumó puntos.'
     })
@@ -255,7 +258,7 @@ describe('the game flow', () => {
     expect(panelText({ ...parked, endsAtMs: 9000 }, 0, true, 2, es)).toBe('Mi juego\n0:09\nEmpieza')
     const round = { phase: 'round' as const, endsAtMs: 95_000, round: 2, present: 2 }
     expect(panelText(round, 5000, true, 2, es)).toBe('RONDA 2\n1:30')
-    expect(panelText({ ...round, phase: 'intermission' }, 5000, true, 2, es)).toBe('FIN DE LA RONDA 2\n1:30')
+    expect(panelText({ ...round, phase: 'intermission' }, 5000, true, 2, es)).toBe('FIN DE LA RONDA 2\n1:30\nPróxima ronda en')
     expect(podiumLine([{ player: 'ana', score: 3 }], 3, es)).toBe('Ganadores: 1. ana')
     expect(podiumLine([], 3, es)).toBe('Nadie sumó puntos.')
   })
