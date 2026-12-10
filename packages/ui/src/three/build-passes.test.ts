@@ -7,6 +7,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 import { grainUVs, libraryGeometry } from './library-glb'
 import { metresPerTile } from './materials'
+import { keepUVs } from './model-geometry'
 
 describe('a model build', () => {
   it('takes only power-of-two canvas sides up to 1024', () => {
@@ -50,6 +51,34 @@ describe('a model build', () => {
     expect(stripVertexColors(root)).toEqual([expect.stringMatching(/^Removed vertex colours from 2 parts/)])
     expect(geometry.getAttribute('color')).toBeUndefined()
     expect(instanced.instanceColor).toBeNull()
+  })
+
+  it('preserves a point-sampled atlas swatch while reflecting physical grain on both sides', async () => {
+    const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })
+    const root = new THREE.Group()
+    const swatch = keepUVs(new THREE.PlaneGeometry())
+    const point = swatch.getAttribute('uv')
+    for (let i = 0; i < point.count; i++) point.setXY(i, 0.02, 0.02)
+    const grain = grainUVs(new THREE.PlaneGeometry(0.125, 0.5).translate(0.3125, 0.5, 0), 'y')
+    root.add(new THREE.Mesh(swatch, material), new THREE.Mesh(grain.translate(2, 0, 0), material))
+    toSceneAxes(root, [])
+    singleSided(root)
+    mergeStatic(root, [], 2)
+    const glb = await new GLTFExporter().parseAsync(root, { binary: true })
+    const { scene } = await new GLTFLoader().parseAsync(glb as ArrayBuffer, '')
+    const mesh = scene.getObjectByProperty('type', 'Mesh') as THREE.Mesh<THREE.BufferGeometry>
+    const { position, normal, uv } = mesh.geometry.attributes
+    expect(position.count).toBe(20)
+    for (let i = 0; i < position.count; i++) {
+      if (position.getX(i) > -1) {
+        expect(uv.getX(i)).toBeCloseTo(0.02)
+        expect(uv.getY(i)).toBeCloseTo(0.02)
+      } else {
+        const originalU = -position.getX(i) - 2
+        const expectedU = normal.getZ(i) > 0 ? 1 - originalU : 0.375 + originalU
+        expect(uv.getX(i)).toBeCloseTo(expectedU)
+      }
+    }
   })
 
   it('gives a double-sided part a one-sided back copy and turns a back-sided part around', () => {

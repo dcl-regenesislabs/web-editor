@@ -133,6 +133,21 @@ still had a reachable nearest-target position in a floor-plan check with a 35 cm
 avatar radius. This measures spacing and approximate clearance. Player travel time,
 choice under pressure and co-op congestion still need a human playthrough.
 
+## Preserve colors chosen from a texture atlas
+
+The generated longcase clock uses one texture for its cream dial and blued-steel hands. Its source
+calls `keepUVs` to sample a single blue point from every vertex of the hands and chains. Converting
+the model to scene coordinates used to move that point from U=0.02 to U=0.98, on the cream part of
+the same texture. The hands nearly disappeared against the dial.
+
+Re-exporting the unchanged source preserved the blue sample on all 168 affected vertices. Both GLBs
+have 3,522 triangles, four materials and identical images. The following Bevy captures use the same
+camera and lighting. The regression test exports and reloads a model with the same kind of swatch.
+
+| Previous export | Preserved swatch |
+| --- | --- |
+| ![Cream-colored hands blend into the cream dial](model-quality/clock-swatch-before.jpg) | ![Blue hands stand out against the same dial](model-quality/clock-swatch-after.jpg) |
+
 ## Browser tools tested on this pipeline
 
 - **Shared concept art.** A coordinator can select one attached design image for

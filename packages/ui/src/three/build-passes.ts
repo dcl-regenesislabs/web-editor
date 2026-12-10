@@ -75,6 +75,15 @@ export function flipped(geometry: THREE.BufferGeometry, turnNormals = true): THR
   return out
 }
 
+function samplesOneTexel(uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): boolean {
+  if (uv.count === 0) return false
+  const u = uv.getX(0), v = uv.getY(0)
+  for (let i = 1; i < uv.count; i++) {
+    if (uv.getX(i) !== u || uv.getY(i) !== v) return false
+  }
+  return true
+}
+
 // Decentraland reads glTF with x negated (left-handed), so x is mirrored here to make the script's +x the
 // scene's east; u turns too, so text and images still read forward from the front
 export function toSceneAxes(root: THREE.Object3D, clips: readonly THREE.AnimationClip[]): void {
@@ -99,6 +108,8 @@ export function toSceneAxes(root: THREE.Object3D, clips: readonly THREE.Animatio
     negate(copy.getAttribute('tangent'), 'Z')
     for (const [name, uv] of Object.entries(copy.attributes)) {
       if (!/^uv\d*$/.test(name)) continue
+      // A part painted from one atlas swatch has no image direction to reverse.
+      if (name === 'uv' && geometry.userData.keepUVs === true && samplesOneTexel(uv)) continue
       for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i))
     }
     // lines and points have no faces to turn, and their vertex order is their shape
