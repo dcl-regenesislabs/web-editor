@@ -44,9 +44,9 @@ also set `SkyboxTime` on `engine.RootEntity`; scene metadata alone did not apply
 
 For a functional prop, include its action contract in the model brief: moving parts,
 pivot locations, resting pose, required clips and the states that start and stop them.
-State the local front direction and rotation axis explicitly for clues, dials and doors, including which
-symbol or face is visible at the resting angle. Read that mapping in the build's preview before reusing
-the model. A valid export with backwards clues is still an unusable puzzle component.
+State the model-local approach direction and rotation axis for clues, dials and doors. From that side,
+check the resting symbol and its contrast against the surrounding surface in the exported preview.
+If a hint refers to a colored marker, give it a distinctive shape too and check that both are visible.
 When using build_models, include requiredClips with those exact names so a static
 export triggers a repair instead of being accepted as the animated asset.
 For a moving tool, read where the gameplay code places its target. Give the writer the target's

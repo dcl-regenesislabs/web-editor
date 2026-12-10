@@ -20,6 +20,8 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   Model how the object is manufactured. Establish the main proportions before adding detail. Thin metal shells
   need a thickness and rolled lip; a vessel needs an interior and rim; a spout needs an opening; handles need
   connected mounts. Use narrow seams between assembled panels, not stacked boxes or oversized decorative bolts.
+  Put a gameplay marking on the side the player approaches. Paint it onto the visible face, or place its
+  coloured surface in front of the backing along that face's outward normal, including the bevel thickness.
   Match bevel radius to the construction: small edge highlights on hard parts, broad curves only where the
   design calls for them. Spend radial segments on curves visible at the closest camera; visible faceting is
   a defect for a realistic finish. Do not make every hard part puffy with the same rounded-box radius.

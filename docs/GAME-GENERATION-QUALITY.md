@@ -1174,3 +1174,8 @@ Every position was reachable. In 500 seeded final-stage starts, 25 had a one-mov
 advertised par of seven. The game-feel guide now asks authors to select puzzle starts by solution difficulty.
 The art guide now calls for checking what is visible through windows and over cutaway walls at player
 height. This build predates both refinements.
+
+The saved rules tell players to aim for a red mark. Rays through the center of the exported target
+hit the brass backing from the player’s side and the red enamel from behind. Both materials were
+present. The model instructions now tell writers to put the cue on the face players approach and
+to check it against the prompt the player sees.
