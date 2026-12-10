@@ -1144,10 +1144,6 @@ station centers from 22.4 m to 7.5 m. The final frame keeps those positions and 
 commissioned against one concept image. The stove and serving pass stand out, but empty floor still
 dominates the foreground. The chopping-board animation received a manual correction.
 
-| Original placement | Regrouped stations | Same layout, new stove, boards and pass |
-| --- | --- | --- |
-| ![Original kitchen](model-quality/kitchen-bevy-original.jpg) | ![Two prep islands face the cooking line](model-quality/kitchen-bevy-layout.jpg) | ![A teal stove, paired butcher blocks and a copper serving lamp](model-quality/kitchen-bevy-kit.jpg) |
-
 These windowless renders show the model geometry and composition. Gameplay, HUD readability, player
 enjoyment and the 12–15 minute budget for a complete game still need separate evaluation.
 
@@ -1162,7 +1158,7 @@ The in-game desktop and mobile views, HUD layout and a live runtime check were u
 end-to-end time and player enjoyment still need measurement.
 
 The final project places 20 instances from 11 distinct GLBs. The dials share a readable silhouette and
-finish with their controls. A block skyline shows through the rafters. [Whole-parcel view](model-quality/clockmaker-parcels.jpg)
+finish with their controls. A block skyline shows through the rafters.
 
 An isolated execution of the saved puzzle rules checked all 1,728 dial positions in each of three gearings.
 Every position was reachable. In 500 seeded final-stage starts, 25 had a one-move solution despite an
@@ -1180,10 +1176,6 @@ to check it against the prompt the player sees.
 The previous generator at `0b79ad4` received the same workshop prompt, blank starter, prefab inventory,
 Opus 5.5 reasoning setting and headless tools as the draft at `02d2cad`. Each generated a different game.
 Both projects imported from ZIP and rebuilt to match their saved SDK and entity outputs.
-
-| Previous generator · saved desktop camera | Draft · saved spawn looking toward its target |
-| --- | --- |
-| ![Four clocks along a wall with three gear couplings and a checkerboard floor](model-quality/clockmaker-baseline-rig.jpg) | ![Three dials and their matching handwheels framed by the timber workshop](model-quality/clockmaker-spawn.jpg) |
 
 The elevated camera shows how the four clocks connect. In the draft, the three wheels and their dials
 face the player together at eye level. Both frames use static Bevy review lighting and omit the runtime

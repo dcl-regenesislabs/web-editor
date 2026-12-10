@@ -144,10 +144,6 @@ Re-exporting the unchanged source preserved the blue sample on all 168 affected 
 have 3,522 triangles, four materials and identical images. The following Bevy captures use the same
 camera and lighting. The regression test exports and reloads a model with the same kind of swatch.
 
-| Previous export | Preserved swatch |
-| --- | --- |
-| ![Cream-colored hands blend into the cream dial](model-quality/clock-swatch-before.jpg) | ![Blue hands stand out against the same dial](model-quality/clock-swatch-after.jpg) |
-
 ## Browser tools tested on this pipeline
 
 - **Shared concept art.** A coordinator can select one attached design image for
