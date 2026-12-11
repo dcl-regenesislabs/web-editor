@@ -102,7 +102,7 @@ closest view. The export reports the combined cost of the geometry.
 
 | Helper | Returns | Use |
 |---|---|---|
-| `addons.tree({height:5,width:3.4,seed:1})` | Group | Broadleaf tree with roots, tapered curved branches and leaves attached along twigs. Defaults to 9 branches and 1,200 leaves. Height and maximum crown width are fitted to the requested dimensions; base is y=0. Optional `branches` (3–16), `leaves`, `trunkMaterial` and `leafMaterial`. Leave `leaves` unset to fit foliage automatically within the triangle budget for the chosen branch count. |
+| `addons.tree({height:5,width:3.4,seed:1,kind})` | Group | `kind`: `broadleaf` (default), `palm`, `conifer`, `bare` or `cactus`. The broadleaf has roots, tapered curved branches and leaves attached along twigs. Defaults to 9 branches and 1,200 leaves. Height and maximum crown width are fitted to the requested dimensions; base is y=0. Optional `branches` (3–16), `leaves`, `trunkMaterial` and `leafMaterial`. Leave `leaves` unset to fit foliage automatically within the triangle budget for the chosen branch count. |
 | `addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18})` | BufferGeometry | Irregular coherent rock, grounded at y=0. `size` is its exact bounding size. Geometry roughness 0–0.45; detail 1–5. |
 | `addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true,metresPerTile:1})` | BufferGeometry | Curved branch, handle or pipe. Give one positive radius for a uniform cross-section or one per point for a taper. Use 2–128 points with distinct neighbors, 2–128 segments and 3–32 sides. Grain follows the length. |
 | `addons.lathe([[0,0],[0.3,0],[0.34,0.04],[0.28,0.1],[0.2,0.5],[0.18,0.55]],32)` | BufferGeometry | Revolve a radius/height profile: pottery, lamps, pedestals, bottles and turned furniture. Include interior profile points for an open vessel. |
@@ -114,8 +114,7 @@ closest view. The export reports the combined cost of the geometry.
 For a tree or rock, start with its defaults and change only size and seed unless the
 request needs a different shape. Explicit leaf counts must be at least 6 × branches;
 the maximum depends on branch count (1,281 at 9 branches, 840 at 16).
-For a different species, assemble tubes and foliage with its characteristic branching pattern;
-the broadleaf helper is not a pine, palm or cactus. For props, use lathed profiles,
+For a species the kinds do not cover, assemble tubes and foliage with its characteristic branching pattern. For props, use lathed profiles,
 curved supports, RoundedBoxGeometry and boolean openings instead of inventing those
 algorithms. Name only animated or externally referenced parts so static parts merge.
 

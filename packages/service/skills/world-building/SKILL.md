@@ -128,11 +128,12 @@ addons.terrain({ size: [96, 96], seed: 7, relief: 2.2, theme: 'desert', trees: 8
 ```
 
 Water that reads as water is the built-in "sea" prefab: stacked see-through layers that darken with depth
-and drifting ripples. Give the terrain `sea: { water: false }` (and no `lake: true` water you want replaced),
-then place one Sea over each body of water at its surface height, sized to cover it:
+and drifting ripples. Give the terrain `sea: { water: false }` and keep `lake: true` on lake areas (it digs the bed; its own flat
+disc stays under the Sea), then place one Sea over each body of water, sized to cover it. A scene from the
+Terrain card already has a "Terrain Sea": set its params or delete it instead of placing a second one:
 `{type:"placePrefab",slug:"sea",name:"Sea",position:{x:W/2,y:3,z:D/2},params:{width:W,length:D,depth:2.9,color:"#1f8a8f"}}`
-with `y` and `depth` copied from the noted `t.sea` (a lake: its centre, `y` = the lake's height − 0.25, width
-and length a little over its diameter, depth 1). Never set `depth` deeper than the water: the darkest layer then
+with `y` and `depth` copied from the noted `t.sea` (a lake: its centre, `y` = the lake's height − 0.2, just over the terrain's
+own disc, width and length a little over its diameter, depth 0.9). Never set `depth` deeper than the water: the darkest layer then
 sits under the seabed and the water reads as a pale film over sand. Keep the default 4 `layers`; fewer are
 lighter on phones and paler; `flow` sets the ripple speed.
 
@@ -140,7 +141,7 @@ Shores come alive with two more built-ins: "cattails" (reeds that sway on their 
 flight). Every world with a lake, a lagoon or a calm beach gets both: they are what make the water's edge feel
 alive, and a shore without them reads as bare. Place 3–6 cattails along a lake or calm shore at the water line, each with its own yaw and a scale of
 0.8–1.3. Fly 2–3 seagulls over a sea in wide circles 12–20 m up: set their position and yaw each frame from
-`game.now()` in `update()`; seagulls are decor, so no game state is involved.
+`game.now() − startMs` in `update()`, never the raw epoch; seagulls are decor, so no game state is involved.
 
 Players swim in a Sea that is 1.6 m deep or more: they float at the surface, swim with a full-body stroke,
 dive where the camera looks and float back up, so the water is somewhere to go, not a wall. Give it `depth`
@@ -164,9 +165,9 @@ these numbers and a rebuild, not a new model.
 - Nothing goes below y = 0. A river, a canyon or a pit is the land raised around it (areas at 3–4 m and a
   low area between them), never dug.
 - Match the surfaces to the setting: snow and rock for a mountain, sand and gravel for a desert, grass and
-  mossy rock for a forest. Set `trees: 0` for a desert and add the setting's own plants (palms, cacti, reeds)
-  as separate models; the terrain's own trees are broadleaf.
-- The ground is one large model (about 15–20k triangles plus trees), above the per-model guide. That is
+  mossy rock for a forest. The theme picks the tree kind; set `tree` to change it, and
+  add other plants (reeds, shrubs) as separate models.
+- The ground is one large model (about 15–20k triangles plus trees), above the 8,000-triangle per-model guide. That is
   expected for terrain; keep the rest of the scene's models within their own budgets.
 - Interiors (a crypt, a lab, a tower) are separate buildModel models placed on an area: walls, a floor at
   the area's height, a doorway that faces the path, a ceiling where the player should feel enclosed.
