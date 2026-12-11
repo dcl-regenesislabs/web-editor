@@ -76,7 +76,7 @@ it('names the text of the interaction hint and of an action hint', () => {
   expect(ids(ActionHint({ icon: 'chop', label: 'Hold to chop', id: 'how-chop', theme: createUiTheme() }))).toEqual(['how-chop'])
 })
 
-it.each([false, true])('fits a four-item illustrated shop and its HUD on both canvases (phone=%s)', phone => {
+it.each([false, true])('fits a four-item illustrated shop in its window on both canvases (phone=%s)', phone => {
   host.phone = phone
   const choices = ['Apple', 'Pear', 'Melon', 'Peach'].map(label => ({ label, detail: '10 coins', image: label + '.png', onClick() {} }))
   const grid = UiChoiceGrid({ id: 'shop', choices, dense: true })
@@ -101,8 +101,10 @@ it.each([false, true])('fits a four-item illustrated shop and its HUD on both ca
   if (phone) expect(panel.props.uiTransform.height).toBe('100%')
   else expect(panel.props.uiTransform.height).toBeGreaterThan(height)
   expect(UiWindowText({ text: 'Choose', muted: true, dense: true }).props.height).toBeGreaterThanOrEqual(detail)
-  expect(UiText({ value: 'Round', size: 20, color: createUiTheme().text }).props.uiTransform.height).toBeGreaterThanOrEqual(labelHeight(1, 20, BODY_LINE))
+})
 
+it('gives a default text and every line of the status HUD a whole line of height', () => {
+  expect(UiText({ value: 'Round', size: 20, color: createUiTheme().text }).props.uiTransform.height).toBeGreaterThanOrEqual(labelHeight(1, 20, BODY_LINE))
   mountStatusHud('top', () => ({ label: 'Objective', value: 'Collect 5', detail: '0 / 5' }))
   const card = checked(host.items[0]())
   expect(card.map(node => node.id)).toEqual(['status-hud-label', 'status-hud-value', 'status-hud-detail'])
