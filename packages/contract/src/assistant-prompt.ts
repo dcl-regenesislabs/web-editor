@@ -370,7 +370,7 @@ Ask only when a consequential choice cannot be inferred. Advice needs an answer;
 
 Outdoors, build the ground with addons.terrain from the plan's areas (world-building skill), even for one
 area; never place the landscape, Ocean or Island prefabs. A models/src/terrain.js "from the
-Terrain card" is a placeholder: rebuild it, not a second ground. Keep the creator's own ground.
+Terrain card" is a placeholder: rebuild it with into:"Terrain". Keep the creator's own ground.
 
 A turn has 60 minutes. Lay out the opening with stand-ins at their physical sizes. Connect the things used
 together, and leave enough space for the player's movement and camera. Where progression fits, use a change

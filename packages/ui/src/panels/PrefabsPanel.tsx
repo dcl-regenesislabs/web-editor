@@ -239,12 +239,13 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
         {shown.map((section) => {
           const sectionCards = visible.filter((c) => c.source === section)
           const leadTile = section === 'project'
-          if (sectionCards.length === 0 && !leadTile) return null
+          // a search for "snow" or "terrain" finds only the Terrain group: the landscapes it matched are retired
+          const terrainTile = section === 'builtin' && terrainMatches(f)
+          if (sectionCards.length === 0 && !leadTile && !terrainTile) return null
           const { groups, singles } = groupPrefabCards(sectionCards, f === '')
           const openName = openBySection[section]
           const openMembers = openName === undefined ? undefined : groups.get(openName)
           const terrainOpen = section === 'builtin' && openName === TERRAIN_GROUP
-          const terrainTile = section === 'builtin' && terrainMatches(f)
           const label = SCOPE_LABEL[section]
           const cleanup = section === 'project' && unused.length > 0 && f === '' && (!dismissed || doomed !== null)
           const grid = (

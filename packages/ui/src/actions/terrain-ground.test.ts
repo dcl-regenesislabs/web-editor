@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { cardTerrain, freeTerrainName, groundFor, starterPending, terrainScript, TERRAIN_SCRIPT } from './terrain-ground'
+import { cardTerrain, cardTerrainModel, freeTerrainName, groundFor, terrainScript, TERRAIN_SCRIPT } from './terrain-ground'
 
-const BLANK_SCRIPT = readFileSync(new URL('../../../kit/templates/blank/models/src/terrain.js', import.meta.url), 'utf8')
+const STARTER = readFileSync(new URL('../../../kit/templates/blank/models/src/starter-ground.js', import.meta.url), 'utf8')
 
 describe('the Terrain card', () => {
   it('covers the box around every parcel, from its lowest corner', () => {
@@ -20,18 +20,18 @@ describe('the Terrain card', () => {
     expect(cardTerrain(terrainScript('snow', [64, 64], 3), [TERRAIN_SCRIPT])).toBe(true)
     expect(cardTerrain('const t = addons.terrain({ size: [64, 64], areas: [] })', [TERRAIN_SCRIPT])).toBe(false)
   })
+
+  // an entity someone else named "Terrain" (a sign, a trigger) must never have its model replaced
+  it('rebuilds only an entity that shows a terrain it built', () => {
+    expect(cardTerrainModel({ src: 'models/terrain-f2bddd39.glb' })).toBe(true)
+    expect(cardTerrainModel({ src: 'models/terrain-2-0a1b2c3d.glb' })).toBe(true)
+    expect(cardTerrainModel({ src: 'models/house-f2bddd39.glb' })).toBe(false)
+    expect(cardTerrainModel(undefined)).toBe(false)
+  })
 })
 
-describe('a new scene\'s starter ground', () => {
-  // the Blank template ships this script; a theme click must replace that ground, not stack a second one on it
-  it('is the card\'s meadow for a 4×4 scene', () => {
-    expect(BLANK_SCRIPT).toBe(terrainScript('meadow', [64, 64], 11))
-    expect(cardTerrain(BLANK_SCRIPT, [TERRAIN_SCRIPT])).toBe(true)
-  })
-
-  it('is built once: a scene that already has a terrain model never builds it again', () => {
-    expect(starterPending([TERRAIN_SCRIPT, 'scene.json'])).toBe(true)
-    expect(starterPending([TERRAIN_SCRIPT, 'models/terrain-f2bddd39.glb'])).toBe(false)
-    expect(starterPending(['scene.json'])).toBe(false)
-  })
+// the Blank template ships this; once built into TERRAIN_SCRIPT, a theme click must rebuild that ground, not stack another
+it('a new scene\'s starter ground is the card\'s meadow for a 4×4 scene', () => {
+  expect(STARTER).toBe(terrainScript('meadow', [64, 64], 11))
+  expect(cardTerrain(STARTER, [TERRAIN_SCRIPT])).toBe(true)
 })

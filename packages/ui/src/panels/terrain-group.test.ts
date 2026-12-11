@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { prefabFolders } from '../prefabs/builtin-fixtures'
-import { RETIRED_BUILTINS, retiredBuiltin } from './terrain-group'
+import { RETIRED_BUILTINS, retiredBuiltin, terrainMatches } from './terrain-group'
 
 describe('the landscapes the Prefabs tab no longer offers', () => {
   // a renamed folder would quietly come back to the tab
@@ -13,5 +13,16 @@ describe('the landscapes the Prefabs tab no longer offers', () => {
     expect(retiredBuiltin('builtin:landscape-meadow')).toBe(true)
     expect(retiredBuiltin('user:landscape-meadow')).toBe(false)
     expect(retiredBuiltin('builtin:sea')).toBe(false)
+  })
+})
+
+describe('the Terrain group in a search', () => {
+  it('shows for the start of a ground word, not for words that merely contain one', () => {
+    expect(terrainMatches('')).toBe(true)
+    expect(terrainMatches('sno')).toBe(true)
+    expect(terrainMatches('landscape')).toBe(true)
+    expect(terrainMatches('seat')).toBe(false)
+    expect(terrainMatches('underground')).toBe(false)
+    expect(terrainMatches('s')).toBe(false)
   })
 })

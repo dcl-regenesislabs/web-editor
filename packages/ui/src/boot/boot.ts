@@ -551,6 +551,8 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
           await sendToScene({ type: 'resync' })
           await pageTraced('re-pull after freeze', reloadSnapshot)
         }
+        // after the freeze and the re-pull: the starter must land in edit mode, on the scene's full snapshot
+        if (wasBooting) void buildStarterTerrain()
       })()
       // Same reasoning for the viewport flags: this scene instance may have
       // started after the user set them (or be a fresh one from Stop), and it
@@ -581,7 +583,6 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
         ]).then(() => {
           pageTrace('attach complete')
           if (DEBUG) printBootTimeline()
-          void buildStarterTerrain()
         })
         void sendSpawnPoints()
         autoHideSceneUi() // the scene's HUD covers the viewport; start with it hidden

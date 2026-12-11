@@ -16,8 +16,8 @@ export function retiredBuiltin(ref: string): boolean {
 
 const WORDS = ['terrain', 'ground', 'landscape', 'island', 'ocean', 'sea', 'hills', ...TERRAIN_THEME_NAMES]
 
-/** Whether a search shows the Terrain group: empty, or a word a creator looking for ground types. */
+/** Whether a search shows the Terrain group: no search, or the start of a word a creator looking for ground types. */
 export function terrainMatches(filter: string): boolean {
   const f = filter.trim().toLowerCase()
-  return f === '' || WORDS.some((word) => word.includes(f) || f.includes(word))
+  return f === '' || (f.length >= 2 && WORDS.some((word) => word.startsWith(f)))
 }

@@ -13,9 +13,15 @@ export const TERRAIN_NAME = 'Terrain'
 
 export const TERRAIN_SCRIPT = 'models/src/terrain.js'
 
-/** A new scene's starter terrain script that was never built: no terrain model exists yet. */
-export function starterPending(files: string[]): boolean {
-  return files.includes(TERRAIN_SCRIPT) && !files.some((file) => /^models\/terrain-[0-9a-f]{8}\.glb$/.test(file))
+// The Blank template's ground, built into TERRAIN_SCRIPT the first time the scene opens; the file is then
+// removed, so deleting that ground later never brings it back.
+export const STARTER_SCRIPT = 'models/src/starter-ground.js'
+
+export const TERRAIN_SEA = 'Terrain Sea'
+
+/** Whether an entity shows a terrain the card built, so a click can rebuild it rather than take over another entity. */
+export function cardTerrainModel(gltf: unknown): boolean {
+  return typeof gltf === 'object' && gltf !== null && 'src' in gltf && typeof gltf.src === 'string' && /^models\/terrain(-\d+)?-[0-9a-f]{8}\.glb$/.test(gltf.src)
 }
 
 /** A script the card wrote and nobody edited since: a theme click may rebuild it in place. */
