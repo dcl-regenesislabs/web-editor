@@ -59,7 +59,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   const rim = edgeKind !== 'rim' || options.rim === false ? null : options.rim ?? { height: 12, width: Math.min(10, Math.min(W, D) / 6) }
   // the sea stands well above 0 so its water has depth over the seabed
   const seaLevel = bounded(options.sea?.level ?? 3, 'sea level', 0.2, 10)
-  const coast = bounded(options.sea?.width ?? Math.min(W, D) / 5, 'sea width', 2, Math.min(W, D) / 2)
+  const coast = bounded(options.sea?.width ?? Math.min(W, D) / 3, 'sea width', 2, Math.min(W, D) / 2)
   // land must stand clear of the sea, and a drop needs height to fall from
   const floor = edgeKind === 'sea' ? seaLevel + 0.8 : edgeKind === 'drop' ? 3 : 0
   // a dune's lee face is steep sand, not rock

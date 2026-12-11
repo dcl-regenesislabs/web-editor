@@ -72,7 +72,7 @@ Two games in the same setting should not share a skyline. Choose the land from t
 | Option | Values | Reads as |
 |---|---|---|
 | `edge` | `'rim'` (default) | hills close the skyline: a valley, a forest, a basin |
-| | `'sea'` | an island: the coast runs down through sand into open water. `sea: { level, width, water }`; the sea stands at 3 m by default so its water has depth, and every area stands above it |
+| | `'sea'` | an island: the coast runs down through sand into open water. `sea: { level, width, water }`; the sea stands at 3 m by default so its water has depth, and every area stands above it. `width` (a third of the scene by default) is how far in from the border the water reaches: an island reads as one when open water fills its surroundings, so keep it wide and plan the areas inland of it |
 | | `'drop'` | a plateau that falls away at the border: a floating island, a mesa top, a cliff-edge fortress. The land sits 3 m up |
 | | `'open'` | land that runs out flat: plains, tundra, a desert horizon |
 | `style` | `'hills'` (default), `'dunes'`, `'ridges'`, `'terraces'` | rolling ground; wind-shaped sand crests; sharp mountain spines; stepped ledges for rice fields, ruins or a quarry |
@@ -82,9 +82,9 @@ Two games in the same setting should not share a skyline. Choose the land from t
 
 ```js
 // a volcano island: beach start, a ridge, a lagoon, the volcano as the final climb
-addons.terrain({ size: [96, 96], seed: 4, edge: 'sea', sea: { width: 18 },
-  areas: [{ name: 'Beach', x: 30, z: 22, radius: 7, height: 3.8 }, { name: 'Ridge', x: 24, z: 64, radius: 6, height: 8 },
-    { name: 'Lagoon', x: 70, z: 22, radius: 9, height: 4.6, lake: true }],
+addons.terrain({ size: [96, 96], seed: 4, edge: 'sea', sea: { width: 32 },
+  areas: [{ name: 'Beach', x: 36, z: 34, radius: 7, height: 3.8 }, { name: 'Ridge', x: 34, z: 62, radius: 6, height: 8 },
+    { name: 'Lagoon', x: 62, z: 36, radius: 7, height: 4.6, lake: true }],
   paths: [{ from: 'Beach', to: 'Ridge', width: 6 }],
   features: [{ kind: 'volcano', x: 62, z: 60, radius: 24, height: 22 }],
   trees: 18, boulders: 10, colors: { water: '#1aa3b8' } })
