@@ -50,7 +50,7 @@ describe('addons.terrain', () => {
     const camp = { name: 'Camp', radius: 6, height: 0 } as TerrainArea
     expect(() => terrain(world({ areas: [camp], paths: [] }), materials)).toThrow(/Camp .*outside/)
     expect(() => terrain(world({ areas: [...world().areas!, { name: 'Camp', x: 50, z: 50, radius: 4, height: 1 }] }), materials)).toThrow(/Camp .*twice/)
-    expect(() => terrain(world({ tree: 'oak' as TreeKind }), materials)).toThrow(/tree is one of broadleaf/)
+    expect(() => terrain(world({ tree: 'oak' as TreeKind }), materials)).toThrow(/kind is one of broadleaf/)
   })
 
   it('refuses a rim, blend or path width that would leave heights undefined', () => {

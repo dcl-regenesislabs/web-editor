@@ -76,18 +76,43 @@ export interface TreeOptions {
   kind?: TreeKind
 }
 
-export const TREE_KINDS = ['broadleaf', 'palm', 'conifer', 'bare', 'cactus'] as const
-export type TreeKind = (typeof TREE_KINDS)[number]
+interface TreeKindSpec {
+  build: (options: TreeOptions) => THREE.Group
+  /** its width and height beside a broadleaf's, when a terrain scatters it */
+  scattered: readonly [number, number]
+  /** skinned with a plain material rather than leaf cards */
+  plain?: true
+}
+
+const KINDS = {
+  broadleaf: { build: (o) => broadleaf(o, false), scattered: [1, 1] },
+  palm: { build: (o) => palm(o), scattered: [0.9, 1.3] },
+  conifer: { build: (o) => conifer(o), scattered: [0.7, 1.4] },
+  bare: { build: (o) => broadleaf(o, true), scattered: [1, 1] },
+  cactus: { build: (o) => cactus(o), scattered: [0.45, 0.6], plain: true }
+} satisfies Record<string, TreeKindSpec>
+
+export type TreeKind = keyof typeof KINDS
+const TREE_KINDS = Object.keys(KINDS) as TreeKind[]
+
+export function treeKind(value: unknown = 'broadleaf'): TreeKind {
+  if (typeof value !== 'string' || !Object.prototype.hasOwnProperty.call(KINDS, value)) throw new Error(`A tree's kind is one of ${TREE_KINDS.join(', ')}, not ${String(value)}.`)
+  return value as TreeKind
+}
+
+export const scatteredTreeSize = (kind: TreeKind): readonly [number, number] => KINDS[kind].scattered
+
+/** The material a kind's leaves take when the script gives none. */
+export function leavesFor(kind: TreeKind, color?: THREE.ColorRepresentation): THREE.Material {
+  const spec: TreeKindSpec = KINDS[kind]
+  return spec.plain === true ? new THREE.MeshStandardMaterial({ color: color ?? '#5c8a3c', roughness: 0.75, metalness: 0 }) : leafMaterial(color)
+}
 
 export function tree(options: TreeOptions): THREE.Group {
-  const kind = options.kind ?? 'broadleaf'
-  if (!TREE_KINDS.includes(kind)) throw new Error(`A tree's kind is one of ${TREE_KINDS.join(', ')}, not ${String(kind)}.`)
-  bounded(options.height ?? 5, 'height', 0.2, 100)
-  bounded(options.width ?? 3.4, 'width', 0.1, 100)
-  if (kind === 'palm') return fitted(palm(options), options.width ?? 3.4, options.height ?? 5)
-  if (kind === 'conifer') return fitted(conifer(options), options.width ?? 3.4, options.height ?? 5)
-  if (kind === 'cactus') return fitted(cactus(options), options.width ?? 3.4, options.height ?? 5)
-  return broadleaf(options, kind === 'bare')
+  const kind = treeKind(options.kind)
+  const width = bounded(options.width ?? 3.4, 'width', 0.1, 100)
+  const height = bounded(options.height ?? 5, 'height', 0.2, 100)
+  return fitted(KINDS[kind].build(options), width, height)
 }
 
 function broadleaf({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, bare: boolean): THREE.Group {
@@ -146,7 +171,7 @@ function broadleaf({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, tr
     }
   }
   if (!bare) root.add(new THREE.Mesh(foliage({ path: [trunkAt(0.78), trunkAt(0.94)], leaves: 24, leafLength: height * 0.05, seed }), leafMaterial))
-  return fitted(root, width, height)
+  return root
 }
 
 // scales a built tree to its width and height, standing on its origin

@@ -1,13 +1,16 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
-import { TREE_KINDS, type TreeKind } from './model-nature'
+import { treeKind, type TreeKind } from './model-nature'
 
 export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; lake?: boolean }
 export interface TerrainPath { from: string; to: string; width?: number }
-export interface TerrainFeature { kind: 'volcano' | 'mesa' | 'spire' | 'crater'; x: number; z: number; radius: number; height: number }
-export type TerrainEdge = 'rim' | 'sea' | 'drop' | 'open'
-export type TerrainStyle = 'hills' | 'dunes' | 'ridges' | 'terraces'
+const TERRAIN_EDGES = ['rim', 'sea', 'drop', 'open'] as const
+const TERRAIN_STYLES = ['hills', 'dunes', 'ridges', 'terraces'] as const
+const FEATURE_KINDS = ['volcano', 'mesa', 'spire', 'crater'] as const
+export type TerrainEdge = (typeof TERRAIN_EDGES)[number]
+export type TerrainStyle = (typeof TERRAIN_STYLES)[number]
+export interface TerrainFeature { kind: (typeof FEATURE_KINDS)[number]; x: number; z: number; radius: number; height: number }
 export interface TerrainOptions {
   size: [number, number]
   seed?: number
@@ -51,16 +54,19 @@ export interface Terrain {
 const RAMP = 0.6
 const smooth = (t: number): number => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)
 
+function oneOf<T extends string>(choices: readonly T[], value: unknown, what: string): T {
+  if (!(choices as readonly unknown[]).includes(value)) throw new Error(`${what} is one of ${choices.join(', ')}, not ${String(value)}.`)
+  return value as T
+}
+
 // Ground for a whole scene, with x and z from the model's origin: place it at the scene's corner.
 export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {
   const [W, D] = options.size
   bounded(W, 'size', 8, 512); bounded(D, 'size', 8, 512)
   const rand = seededRandom(options.seed ?? 1)
   const relief = bounded(options.relief ?? 1.2, 'relief', 0, 20)
-  const edgeKind = options.edge ?? (options.rim === false ? 'open' : 'rim')
-  if (!['rim', 'sea', 'drop', 'open'].includes(edgeKind)) throw new Error(`edge is one of rim, sea, drop, open, not ${edgeKind}.`)
-  const style = options.style ?? 'hills'
-  if (!['hills', 'dunes', 'ridges', 'terraces'].includes(style)) throw new Error(`style is one of hills, dunes, ridges, terraces, not ${style}.`)
+  const edgeKind = oneOf(TERRAIN_EDGES, options.edge ?? (options.rim === false ? 'open' : 'rim'), 'edge')
+  const style = oneOf(TERRAIN_STYLES, options.style ?? 'hills', 'style')
   const rim = edgeKind !== 'rim' || options.rim === false ? null : options.rim ?? { height: 12, width: Math.min(10, Math.min(W, D) / 6) }
   if (rim !== null) { bounded(rim.height, 'rim height', 0, 40); bounded(rim.width, 'rim width', 1, Math.min(W, D) / 2) }
   // the sea stands well above 0 so its water has depth over the seabed
@@ -70,14 +76,14 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   const floor = edgeKind === 'sea' ? seaLevel + 0.8 : edgeKind === 'drop' ? 3 : 0
   // a dune's lee face is steep sand, not rock
   const cliff = bounded(options.cliff ?? (style === 'dunes' ? 1.4 : 0.75), 'cliff', 0.05, 20)
-  if (options.tree !== undefined && !TREE_KINDS.includes(options.tree)) throw new Error(`tree is one of ${TREE_KINDS.join(', ')}, not ${String(options.tree)}.`)
+  if (options.tree !== undefined) treeKind(options.tree)
   // written so a missing or NaN coordinate fails too
   const inside = (x: number, z: number): boolean => x >= 0 && x <= W && z >= 0 && z <= D
   const base = floor + bounded(options.base ?? 0, 'base', 0, 30)
   const features = options.features ?? []
   count(features.length, 'features', 0, 12)
   for (const f of features) {
-    if (!['volcano', 'mesa', 'spire', 'crater'].includes(f.kind)) throw new Error(`A feature's kind is one of volcano, mesa, spire, crater, not ${f.kind}.`)
+    oneOf(FEATURE_KINDS, f.kind, "A feature's kind")
     if (!inside(f.x, f.z)) throw new Error(`The ${f.kind} at ${f.x}, ${f.z} lies outside the terrain's ${W} x ${D} m.`)
     bounded(f.radius, 'feature radius', 2, 200); bounded(f.height, 'feature height', 1, 80)
   }
@@ -157,7 +163,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     const ramp = end > start ? smooth((t - start) / (end - start)) : t
     return { d: Math.hypot(x - (s.a.x + dx * t), z - (s.a.z + dz * t)), h: s.a.height + (s.b.height - s.a.height) * ramp }
   }
-  const sample = (x: number, z: number): { h: number; claim: 'area' | 'path' | 'open'; onPath: number } => {
+  const sample = (x: number, z: number): { h: number; onPath: number } => {
     const edge = Math.min(x, z, W - x, D - z)
     let lift = (relief01(x, z) - 0.5) * 2 * relief
     if (style === 'terraces') {
@@ -183,12 +189,11 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
       h += rim.height * swell * smooth(1 - edge / rim.width) * (0.7 + 0.6 * fbm(x * 1.7, z * 1.7))
       h += 1.5 * smooth(1 - edge / rim.width)
     }
-    let weight = 0, target = 0
-    let claim: 'area' | 'path' | 'open' = 'open'
+    let weight = 0, target = 0, inArea = false
     for (const a of areas) {
       const k = 1 - smooth((Math.hypot(x - a.x, z - a.z) - a.radius) / (a.blend ?? 5))
       if (k > weight) { weight = k; target = a.lake === true ? a.height - 1.2 : a.height }
-      if (k > 0.98) claim = 'area'
+      if (k > 0.98) inArea = true
     }
     // onPath: metres inside the nearest path's edge, negative outside, so a boundary can be placed between samples
     let onPath = -Infinity
@@ -198,15 +203,13 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
       if (k > weight) { weight = k; target = ph }
       onPath = Math.max(onPath, s.w / 2 + 0.75 - d)
     }
-    if (claim === 'area') onPath = -1
-    else if (onPath > 0) claim = 'path'
-    return { h: Math.max(0, h + (target - h) * weight), claim, onPath }
+    return { h: Math.max(0, h + (target - h) * weight), onPath: inArea ? -1 : onPath }
   }
 
   // 1 m cells up to 96 m a side, then coarser so the ground stays near 18k triangles
   const step = Math.max(1, Math.ceil(Math.max(W, D) / 96))
   const nx = Math.ceil(W / step), nz = Math.ceil(D / step)
-  const grid: { h: number; claim: string; onPath: number }[] = []
+  const grid: { h: number; onPath: number }[] = []
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) grid.push(sample(Math.min(W, i * step), Math.min(D, j * step)))
   type Kind = 'rock' | 'path' | 'shore' | 'ground'
   // how far each surface's own test passes at a corner (positive: it applies), in priority order

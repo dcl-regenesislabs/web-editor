@@ -10,15 +10,13 @@ import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
 import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
-import { foliage, leafMaterial, tree, type TreeKind, type TreeOptions } from './model-nature'
-import { terrainTheme } from './terrain-themes'
+import { foliage, leafMaterial, leavesFor, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
+import { terrainTheme, type TerrainColor } from './terrain-themes'
 import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
 import { renderModelPreview } from './model-preview'
 import { modelStudio } from './model-studio'
 import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
-
-type TerrainColors = Partial<Record<'ground' | 'rock' | 'path' | 'shore' | 'water' | 'lava' | 'horizon', string>>
 
 // white at the shore, broken into streaks and fading out to sea
 function foamMaterial(): THREE.MeshBasicMaterial {
@@ -150,17 +148,16 @@ const addons = {
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
   tree: (options: Partial<TreeOptions> = {}) => tree({
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
-    leafMaterial: options.leafMaterial ?? (options.kind === 'cactus' ? new THREE.MeshStandardMaterial({ color: '#5c8a3c', roughness: 0.75, metalness: 0 }) : leafMaterial())
+    leafMaterial: options.leafMaterial ?? leavesFor(treeKind(options.kind))
   }),
-  terrain: (options: TerrainOptions & { theme?: string; ground?: string; rock?: string; path?: string; shore?: string; colors?: TerrainColors; tree?: TreeKind }) => {
+  terrain: (options: TerrainOptions & { theme?: string; ground?: string; rock?: string; path?: string; shore?: string; colors?: Partial<Record<TerrainColor, string>> }) => {
     const theme = terrainTheme(options.theme)
     const colors = { ...theme?.colors, ...options.colors }
     const edge = options.edge ?? theme?.edge
-    const kind = options.tree ?? theme?.tree ?? 'broadleaf'
-    // trees come in at a leafy tree's size; other kinds keep their own proportions
-    const shape = { broadleaf: [1, 1], bare: [1, 1], palm: [0.9, 1.3], conifer: [0.7, 1.4], cactus: [0.45, 0.6] }[kind]
+    const kind = treeKind(options.tree ?? theme?.tree)
+    const [wide, tall] = scatteredTreeSize(kind)
     const trunk = libraryMaterial('bark', { color: theme?.bark })
-    const leaves = kind === 'cactus' ? new THREE.MeshStandardMaterial({ color: theme?.leaves ?? '#5c8a3c', roughness: 0.75, metalness: 0 }) : leafMaterial(theme?.leaves)
+    const leaves = leavesFor(kind, theme?.leaves)
     return terrain({ ...options, edge, style: options.style ?? theme?.style }, {
       ground: libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
       rock: libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
@@ -170,7 +167,7 @@ const addons = {
       lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: colors.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
       foam: foamMaterial(),
       haze: hazeMaterial(colors.horizon ?? (edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
-      tree: (o) => tree({ ...o, kind, width: o.width * shape[0], height: o.height * shape[1], trunkMaterial: trunk, leafMaterial: leaves })
+      tree: (o) => tree({ ...o, kind, width: o.width * wide, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves })
     })
   },
   RoundedBoxGeometry, mergeGeometries: mergeParts, mergeVertices,
