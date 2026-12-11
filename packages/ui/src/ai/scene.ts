@@ -1,5 +1,5 @@
 import { readOptionalProjectFile } from '../engine/read-project-file'
-import { isModelScriptPath, isReservedEntity, MODEL_TARGET_HAS_ATTACHMENTS, object } from '@dcl-editor/contract'
+import { isModelScriptPath, isReservedEntity, modelSlug, MODEL_TARGET_HAS_ATTACHMENTS, object } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -44,7 +44,7 @@ import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText } from './requests'
 import { batchAnswer, type BatchAnswer, type BatchOutcome } from './batch-answer'
-import { createInOnePass, createsInOnePass, engineJson, modelSlug, ownRun, type CreateRequest } from './batch-runs'
+import { createInOnePass, createsInOnePass, engineJson, ownRun, type CreateRequest } from './batch-runs'
 import { playChangeSettled } from './play-change'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
@@ -346,71 +346,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     return { ...placed, size: info?.bounds?.size ?? sizeOf(asset), bounds: info?.bounds ?? null, ...cost }
   }
   if (request.type === 'optimizeModel') return optimizePlacedModel(request, signal)
-  if (request.type === 'buildModel') {
-    checkModelTarget(request)
-    // building into a stand-in may leave out the name: the stand-in's own name is the model's
-    const name = typeof request.name === 'string' && request.name.trim() !== '' ? request.name
-      : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
-    const slug = modelSlug(name)
-    if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
-    let scriptPath = `models/src/${slug}.js`
-    let code = request.code
-    if (request.script !== undefined) {
-      if (code !== undefined) throw new Error('Give code or script, not both.')
-      if (!isModelScriptPath(request.script)) throw new Error('script must be a saved model script: models/src/<name>.js.')
-      scriptPath = request.script
-      code = new TextDecoder('utf-8', { fatal: true }).decode(await dataLayerReadFileBytes(scriptPath))
-    }
-    if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
-    const buildStarted = performance.now()
-    const { bytes, library, warnings, notes } = await buildCodeModel(code, name, signal)
-    const modelBuildMs = Math.round(performance.now() - buildStarted)
-    // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
-    const info = inspectModel(bytes)
-    // the only files a built model may point at are the shared materials written beside it
-    const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
-    const outside = info.sharedImages.filter((uri) => !allowed.has(uri))
-    if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
-    const stats = modelStats(info)
-    const over = overBudget(stats, info.textureProblems)
-    if (over.length > 0) throw new Error(`The model exceeds the authoring limits (${over.join(', ')}); simplify it and build again.`)
-    warnings.push(...modelBudgetWarnings(stats))
-    // a rebuild gets a new path, so the engine loads it instead of a cached copy
-    const rel = `models/${slug}-${(await sha256Hex(bytes)).slice(0, 8)}.glb`
-    await ignoreModelScripts()
-    if (request.script === undefined) await dataLayerSaveFileBytes(scriptPath, new TextEncoder().encode(code))
-    // the shared material files first, so the model never loads without them
-    for (const uri of info.sharedImages) {
-      const { name, map } = allowed.get(uri)!
-      const file = `models/${uri}`
-      if (!(await dataLayerReadFileBytes(file).then(() => true, () => false))) await dataLayerSaveFileBytes(file, await materialBytes(name, map))
-      await ensureContentMapped(file)
-    }
-    await dataLayerSaveFileBytes(rel, bytes)
-    await ensureContentMapped(rel)
-    // the old build stays: undo can still point the entity back at it, and Assets can delete it
-    const before = await sceneBudget()
-    const placed = await placeGltf({ ...request, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
-    announceBuiltModel({ name, path: rel, triangles: stats.triangles })
-    let preview
-    const previewStarted = performance.now()
-    try {
-      preview = await previewCodeModel(bytes, info.sharedImages, signal)
-    } catch (error) {
-      signal.throwIfAborted()
-      log.warn('built model preview failed', error)
-      warnings.push('The model was saved, but its studio preview failed; do not rebuild just to get a preview.')
-    }
-    const previewMs = Math.round(performance.now() - previewStarted)
-    const scene = await sceneBudget()
-    if (scene.used.textures > scene.limits.textures && scene.used.textures > before.used.textures) {
-      warnings.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
-        'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
-    }
-    const overMaterials = materialsGrowthWarning(before, scene)
-    if (overMaterials !== null) warnings.push(overMaterials)
-    return { ...placed, script: scriptPath, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
-  }
+  if (request.type === 'buildModel') return buildModel(request, signal, settings)
   if (request.type === 'createEntity') {
     if (typeof request.name !== 'string' || !request.name.trim() || request.name.length > 100) throw new Error('Choose an entity name of 1–100 characters.')
     const parent = request.parent === undefined || request.parent === '0' ? 0 : Number(entity(request.parent))
@@ -649,6 +585,74 @@ function checkModelTarget(request: Record<string, unknown>): void {
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.
+// Runs a model script in the worker, saves the model, its script and shared materials, and places it.
+export async function buildModel(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor, withPreview = true): Promise<Record<string, unknown>> {
+  checkModelTarget(request)
+  // building into a stand-in may leave out the name: the stand-in's own name is the model's
+  const name = typeof request.name === 'string' && request.name.trim() !== '' ? request.name
+    : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
+  const slug = modelSlug(name)
+  if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
+  let scriptPath = `models/src/${slug}.js`
+  let code = request.code
+  if (request.script !== undefined) {
+    if (code !== undefined) throw new Error('Give code or script, not both.')
+    if (!isModelScriptPath(request.script)) throw new Error('script must be a saved model script: models/src/<name>.js.')
+    scriptPath = request.script
+    code = new TextDecoder('utf-8', { fatal: true }).decode(await dataLayerReadFileBytes(scriptPath))
+  }
+  if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
+  const buildStarted = performance.now()
+  const { bytes, library, warnings, notes } = await buildCodeModel(code, name, signal)
+  const modelBuildMs = Math.round(performance.now() - buildStarted)
+  // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
+  const info = inspectModel(bytes)
+  // the only files a built model may point at are the shared materials written beside it
+  const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
+  const outside = info.sharedImages.filter((uri) => !allowed.has(uri))
+  if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
+  const stats = modelStats(info)
+  const over = overBudget(stats, info.textureProblems)
+  if (over.length > 0) throw new Error(`The model exceeds the authoring limits (${over.join(', ')}); simplify it and build again.`)
+  warnings.push(...modelBudgetWarnings(stats))
+  // a rebuild gets a new path, so the engine loads it instead of a cached copy
+  const rel = `models/${slug}-${(await sha256Hex(bytes)).slice(0, 8)}.glb`
+  await ignoreModelScripts()
+  if (request.script === undefined) await dataLayerSaveFileBytes(scriptPath, new TextEncoder().encode(code))
+  // the shared material files first, so the model never loads without them
+  for (const uri of info.sharedImages) {
+    const { name, map } = allowed.get(uri)!
+    const file = `models/${uri}`
+    if (!(await dataLayerReadFileBytes(file).then(() => true, () => false))) await dataLayerSaveFileBytes(file, await materialBytes(name, map))
+    await ensureContentMapped(file)
+  }
+  await dataLayerSaveFileBytes(rel, bytes)
+  await ensureContentMapped(rel)
+  // the old build stays: undo can still point the entity back at it, and Assets can delete it
+  const before = await sceneBudget()
+  const placed = await placeGltf({ ...request, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
+  announceBuiltModel({ name, path: rel, triangles: stats.triangles })
+  let preview
+  const previewStarted = performance.now()
+  try {
+    // the picture is for the assistant's review; a creator's click sees the model in the scene
+    if (withPreview) preview = await previewCodeModel(bytes, info.sharedImages, signal)
+  } catch (error) {
+    signal.throwIfAborted()
+    log.warn('built model preview failed', error)
+    warnings.push('The model was saved, but its studio preview failed; do not rebuild just to get a preview.')
+  }
+  const previewMs = Math.round(performance.now() - previewStarted)
+  const scene = await sceneBudget()
+  if (scene.used.textures > scene.limits.textures && scene.used.textures > before.used.textures) {
+    warnings.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
+      'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
+  }
+  const overMaterials = materialsGrowthWarning(before, scene)
+  if (overMaterials !== null) warnings.push(overMaterials)
+  return { ...placed, script: scriptPath, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
+}
+
 async function placeGltf(request: Record<string, unknown>, rel: string, fallbackName: string, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<Record<string, unknown>> {
   checkModelTarget(request)
   const collision = modelCollisions(request.collisions)

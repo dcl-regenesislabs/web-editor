@@ -36,6 +36,11 @@ import {
 } from './prefab-store'
 import css from './prefabs.css?inline'
 import { registerCss } from '../ds/styles/registry'
+import { uiPlaceTerrain } from '../actions/terrain'
+import { TERRAIN_THEME_NAMES } from '../actions/terrain-ground'
+import type { TerrainThemeName } from '../three/terrain-themes'
+import { retiredBuiltin, terrainMatches } from './terrain-group'
+import { TERRAIN_THUMBNAILS } from './terrain-thumbnails'
 
 registerCss('panels/prefabs', 'features', css)
 
@@ -65,6 +70,9 @@ const SCOPE_LABEL: Record<Scope, string> = {
 // placed yet, and the fastest way to a scene that does something is a prefab
 // that already works.
 const EMPTY_SCENE_SECTIONS: PrefabSource[] = ['builtin', 'project', 'user']
+
+// not a prefab group name: data.json groups are words a creator wrote
+const TERRAIN_GROUP = '\u0000terrain'
 
 type CardMenu = { x: number; y: number; card: PrefabCardModel }
 
@@ -171,7 +179,7 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
       data: p.data,
       thumbnail: p.thumbnail
     })),
-    ...library.map((p) => ({ source: p.scope, id: p.ref, data: p.data, thumbnail: p.thumbnail }))
+    ...library.filter((p) => !retiredBuiltin(p.ref)).map((p) => ({ source: p.scope, id: p.ref, data: p.data, thumbnail: p.thumbnail }))
   ]
   const visible = cards.filter((c) => prefabMatches(c.data, c.id, f))
   const sections: PrefabSource[] = !hasLibrary
@@ -241,12 +249,15 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
           const { groups, singles } = groupPrefabCards(sectionCards, f === '')
           const openName = openBySection[section]
           const openMembers = openName === undefined ? undefined : groups.get(openName)
+          const terrainOpen = section === 'builtin' && openName === TERRAIN_GROUP
+          const terrainTile = section === 'builtin' && openMembers === undefined && !terrainOpen && terrainMatches(f)
           const label = SCOPE_LABEL[section]
           const cleanup = section === 'project' && unused.length > 0 && f === '' && (!dismissed || doomed !== null)
           const grid = (
             <div className="eui-asset-grid">
-              {openMembers === undefined ? (
+              {openMembers === undefined && !terrainOpen ? (
                 <>
+                  {terrainTile && <TerrainGroupTile onOpen={() => openGroup(section, TERRAIN_GROUP)} />}
                   {leadTile && (
                     <button
                       className="eui-asset eui-asset-upload eui-prefab-new"
@@ -283,7 +294,8 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
                   <span className="pack">{label}</span>
                 </button>
               )}
-              {(openMembers ?? singles).map((card) => (
+              {terrainOpen && TERRAIN_THEME_NAMES.map((theme) => <TerrainThemeTile key={theme} theme={theme} busy={busy} />)}
+              {(terrainOpen ? [] : openMembers ?? singles).map((card) => (
                 <PrefabCard
                   key={`${card.source}:${card.id}`}
                   card={card}
@@ -432,6 +444,36 @@ function CardArt(props: { thumbnail: string | undefined }): JSX.Element {
     )
   }
   return <img src={props.thumbnail} loading="lazy" draggable={false} />
+}
+
+function TerrainGroupTile(props: { onOpen: () => void }): JSX.Element {
+  return (
+    <button
+      className="eui-asset eui-prefab-group"
+      data-tip="Ground for the whole scene: hills, a coast, dunes or snow — click to pick a theme"
+      onClick={props.onOpen}
+    >
+      <CardArt thumbnail={TERRAIN_THUMBNAILS.meadow} />
+      <span className="name">Terrain</span>
+      <span className="pack">{TERRAIN_THEME_NAMES.length} themes ▸</span>
+    </button>
+  )
+}
+
+function TerrainThemeTile(props: { theme: TerrainThemeName; busy: boolean }): JSX.Element {
+  const label = props.theme[0].toUpperCase() + props.theme.slice(1)
+  return (
+    <button
+      className="eui-asset"
+      disabled={props.busy}
+      data-tip={`${label} terrain over every parcel of the scene, with its own trees and rocks. It is a model script in models/src you can edit and build again`}
+      onClick={() => void uiPlaceTerrain(props.theme)}
+    >
+      <CardArt thumbnail={TERRAIN_THUMBNAILS[props.theme]} />
+      <span className="name">{label}</span>
+      <span className="pack">Terrain</span>
+    </button>
+  )
 }
 
 function PrefabGroupTile(props: {

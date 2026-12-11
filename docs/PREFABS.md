@@ -975,8 +975,10 @@ project copy filed to the library cannot vanish with it.
   City Skyline) — a scene's surroundings: hills, dunes, cliffs or a skyline along
   every edge of a 2×2 scene, with low-poly trees, rocks, crystals or buildings, and
   a flat 20 m middle at height 0 for the game. No guide: the assistant never places
-  them and builds terrain with `addons.terrain` instead; they are for creators placing
-  ground by hand. Generated, not modelled: `node scripts/generate-terrain.mjs` makes
+  them and builds terrain with `addons.terrain` instead, and the Prefabs tab no longer
+  offers them (`RETIRED_BUILTINS` in `packages/ui/src/panels/terrain-group.ts`): the
+  Terrain card replaces them. They stay in the kit so scenes that placed them keep
+  them and still get updates. Generated, not modelled: `node scripts/generate-terrain.mjs` makes
   each from seeded noise, coloured by two small textures baked from its colours (the
   mobile explorer ignores vertex colours), plus an invisible `ground_collider`; the test regenerates
   them and checks the committed files are byte-identical. About 3,000 to 8,400
@@ -1000,8 +1002,9 @@ project copy filed to the library cannot vanish with it.
   reef piece (`reef/reef_<n>.glb`, two generated variants, 16 m of sandstone
   boulders 10–12 m high with palms, under 500 triangles, an invisible box collider)
   on every outer side of every parcel, its back 0.2 m inside the edge
-  (`reefPieces` in `scripts/pure/sea.ts`). It is made for a 6×6 scene. Creators
-  place it by hand; the assistant builds water games with terrain and the Sea.
+  (`reefPieces` in `scripts/pure/sea.ts`). It is made for a 6×6 scene. Retired
+  with the landscapes: neither the Prefabs tab nor the assistant offers it for new
+  ground, which terrain and the Sea build instead.
 
 - **pickup-item** ("Pickup Item") and **work-station** ("Work Station") — things
   a player carries, built on `runtime/carry.ts` over the `game` module, so both
