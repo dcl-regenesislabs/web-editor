@@ -228,6 +228,178 @@ function paletteTexture(meshes) {
 /** Metres from (x, z) to the scene's nearest edge. */
 const edgeDistance = (x, z) => Math.min(HALF - Math.abs(x), HALF - Math.abs(z))
 
+// ── the sea: the Ocean prefab (packages/kit/prefabs/landscape-ocean) and its Islands ──
+// The explorer draws its own ground at height 0 in every parcel and hides whatever is under it, so
+// the sea sits on top of that ground: its floor is the explorer's, its surface SEA_LEVEL up. An
+// Island stands in it with its flat top ISLAND_TOP up, above the water, for what a game builds on land.
+export const SEA_LEVEL = 1.2
+export const ISLAND_TOP = 1.5
+// the island's model is ISLAND_SIZE across; its shore wobbles around ISLAND_FLAT_R of flat top
+const ISLAND_SIZE = 16
+const ISLAND_FLAT_R = 4.5
+const ISLAND_SHORE_R = 7.2
+export const ISLAND = {
+  slug: 'island', id: 'ff7fa875-bc22-4ca4-808d-b73272550c14', name: 'Island', seed: 137,
+  ground: { low: [0.93, 0.85, 0.64], high: [0.97, 0.91, 0.74], shade: [0.88, 0.79, 0.58], wet: [0.76, 0.66, 0.47], under: [0.62, 0.72, 0.6] },
+  palms: 5, rocks: 4
+}
+const islandRadius = (x, z) => (x ** 4 + z ** 4) ** 0.25
+
+function islandField() {
+  const noise = perlin(ISLAND.seed)
+  return (x, z) => {
+    const r = islandRadius(x, z) + noise(x / 4, z / 4) * 0.9
+    // just under the explorer's ground past the beach, so the two never fight over one surface
+    return ISLAND_TOP * (1 - smoothstep(ISLAND_FLAT_R, ISLAND_SHORE_R, r)) - 0.15 * smoothstep(ISLAND_SHORE_R, ISLAND_SHORE_R + 0.6, r)
+  }
+}
+
+function islandColour(h, n) {
+  const { low, high, shade, wet, under } = ISLAND.ground
+  const sand = mix3(mix3(low, high, n), shade, n * 0.3)
+  const shore = mix3(wet, sand, smoothstep(SEA_LEVEL - 0.05, SEA_LEVEL + 0.25, h))
+  return toLinear(mix3(under, shore, smoothstep(SEA_LEVEL - 0.6, SEA_LEVEL - 0.05, h)))
+}
+
+/** The Island prefab's model: sand rising out of the sea to a flat top, palms on its shore, rocks in the shallows. */
+export function islandModel() {
+  const field = islandField()
+  const ground = grid(field, 40, ISLAND_SIZE)
+  const normals = gridNormals(ground)
+  const variation = perlin(ISLAND.seed + 1)
+  const colors = new Uint8Array((ground.positions.length / 3) * 4)
+  for (let v = 0; v < ground.positions.length / 3; v++) {
+    const x = ground.positions[v * 3], h = ground.positions[v * 3 + 1], z = ground.positions[v * 3 + 2]
+    colors.set([...islandColour(h, (variation(x / 3, z / 3) + 1) / 2).map((value) => Math.round(value * 255)), 255], v * 4)
+  }
+  const rand = mulberry32(ISLAND.seed * 7 + 3)
+  const pieces = new MeshBuilder()
+  const ring = (count, from, to, keep) => {
+    const out = []
+    for (let tries = 0; tries < 2000 && out.length < count; tries++) {
+      const a = rand() * Math.PI * 2, r = from + rand() * (to - from)
+      const x = Math.cos(a) * r, z = Math.sin(a) * r
+      if (!keep(field(x, z)) || out.some((p) => Math.hypot(p.x - x, p.z - z) < 2.6)) continue
+      out.push({ x, z })
+    }
+    return out
+  }
+  for (const { x, z } of ring(ISLAND.palms, ISLAND_FLAT_R + 0.4, ISLAND_SHORE_R, (h) => h > SEA_LEVEL + 0.15)) {
+    palm(pieces, x, field(x, z), z, 0.85 + rand() * 0.3, rand() * Math.PI * 2)
+  }
+  for (const { x, z } of ring(ISLAND.rocks, ISLAND_SHORE_R - 1.2, ISLAND_SHORE_R + 0.3, (h) => h < SEA_LEVEL)) {
+    const colour = [[0.55, 0.52, 0.48], [0.45, 0.47, 0.44]][Math.floor(rand() * 2)]
+    pieces.blob(x, field(x, z), z, 0.6, 0.5, 0.5, colour, rand, mix3(colour, [1, 1, 1], 0.12))
+  }
+  const groundMap = groundTexture(ground, colors)
+  const meshes = [
+    { name: 'ground', positions: ground.positions, normals, colors, uvs: groundMap.uvs, indices: Uint16Array.from(ground.indices), material: GROUND_MATERIAL },
+    { name: 'surroundings', material: 0, positions: Float32Array.from(pieces.positions), normals: Float32Array.from(pieces.normals), colors: Uint8Array.from(pieces.colors), indices: Uint16Array.from(pieces.indices) }
+  ]
+  const palette = paletteTexture(meshes.slice(1))
+  meshes[1].uvs = palette.uvs[0]
+  const collider = colliderMesh(field, [], ISLAND_SIZE)
+  meshes.push({ name: 'ground_collider', positions: collider.positions, indices: collider.indices })
+  const triangles = meshes.filter((m) => m.material !== undefined).reduce((sum, m) => sum + m.indices.length / 3, 0)
+  const sea = new MeshBuilder()
+  sea.quad([-ISLAND_SIZE, SEA_LEVEL, -ISLAND_SIZE], [-ISLAND_SIZE, SEA_LEVEL, ISLAND_SIZE], [ISLAND_SIZE, SEA_LEVEL, ISLAND_SIZE], [ISLAND_SIZE, SEA_LEVEL, -ISLAND_SIZE], [0.2, 0.6, 0.68])
+  const seaMesh = { name: 'sea', material: 1, positions: Float32Array.from(sea.positions), normals: Float32Array.from(sea.normals), colors: Uint8Array.from(sea.colors), indices: Uint16Array.from(sea.indices) }
+  return {
+    glb: writeGlb(meshes, { glow: [0, 0, 0] }, [palette.png, groundMap.png]),
+    wave: shoreRing(field, SEA_LEVEL, ISLAND_SIZE / 2),
+    meshes, field, triangles, colliderTriangles: collider.indices.length / 3,
+    // the thumbnails draw the sea the scripts make, which no model carries
+    thumbnailMeshes: [...meshes, seaMesh]
+  }
+}
+
+// ── the reef: the Ocean's wall around the scene ──
+// Past the scene's edge the explorer draws its own ground and the horizon, which no sea survives. The Ocean
+// lines every outer edge of the scene with a reef: one piece per parcel side, REEF_LENGTH long, its back on
+// the edge and its front (-z) to the water. A piece stays inside x ±REEF_LENGTH/2 and z -REEF_FOOT..REEF_DEPTH,
+// so a corner is covered by its two pieces and nothing reaches into the next parcel.
+export const REEF_LENGTH = 16
+export const REEF_DEPTH = 3.2
+const REEF_FOOT = 2.2
+// how far the low rocks at the cliff's foot reach in front of it; the collider's front is there too
+const REEF_ROCKS_FRONT = 0.75
+export const REEF_VARIANTS = 2
+const SANDSTONE = [0.79, 0.65, 0.46]
+const SANDSTONE_DARK = [0.64, 0.5, 0.35]
+const REEF_GRASS = [0.42, 0.62, 0.3]
+
+/** A faceted rock: a jittered dome of `rings` × `sides` faces, green where a face looks up. */
+function boulder(mesh, x, y, z, rx, ry, rz, rand, rings = 3, sides = 7) {
+  const at = (ring, side) => {
+    const t = (ring / rings) * (Math.PI / 2), a = (side / sides) * Math.PI * 2 + ring * 0.4
+    const j = ring === rings ? 1 : 0.85 + rand() * 0.3
+    return [x + Math.cos(a) * Math.cos(t) * rx * j, y + Math.sin(t) * ry * (ring === 0 ? 0 : 0.9 + rand() * 0.2), z + Math.sin(a) * Math.cos(t) * rz * j]
+  }
+  const points = []
+  for (let ring = 0; ring < rings; ring++) points.push(Array.from({ length: sides }, (_, side) => at(ring, side)))
+  const top = [x, y + ry, z]
+  const shade = (a, b, c) => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    const up = n[1] / (Math.hypot(...n) || 1)
+    if (up > 0.75) return REEF_GRASS
+    return rand() < 0.35 ? SANDSTONE_DARK : SANDSTONE
+  }
+  const face = (a, b, c) => mesh.triangle(a, b, c, shade(a, b, c))
+  for (let ring = 0; ring < rings; ring++) {
+    for (let side = 0; side < sides; side++) {
+      const a = points[ring][side], b = points[ring][(side + 1) % sides]
+      if (ring === rings - 1) {
+        face(a, top, b)
+        continue
+      }
+      const c = points[ring + 1][side], d = points[ring + 1][(side + 1) % sides]
+      face(a, c, d)
+      face(a, d, b)
+    }
+  }
+}
+
+/** One reef piece: a craggy wall of sandstone boulders on a sandy foot, a palm or two on top. */
+export function reefModel(variant) {
+  const rand = mulberry32(911 + variant * 131)
+  const half = REEF_LENGTH / 2
+  const mesh = new MeshBuilder()
+  // the sand the water laps at, sloping from the wall's foot down under the surface
+  mesh.quad([-half, SEA_LEVEL + 0.35, 0], [half, SEA_LEVEL + 0.35, 0], [half, SEA_LEVEL - 0.5, -REEF_FOOT], [-half, SEA_LEVEL - 0.5, -REEF_FOOT], ISLAND.ground.low)
+  const tops = []
+  const count = 7
+  for (let k = 0; k < count; k++) {
+    const rx = 1.9 + rand() * 0.9, rz = 1.2 + rand() * 0.2
+    const x = Math.max(-half + rx * 1.15, Math.min(half - rx * 1.15, -half + ((k + 0.5) / count) * REEF_LENGTH + (rand() - 0.5) * 1.2))
+    const ry = 6.5 + rand() * 3.5 + (k === 2 + variant * 2 ? 3 : 0)
+    boulder(mesh, x, 0, REEF_DEPTH / 2 - 0.1, rx, ry, rz, rand)
+    tops.push({ x, y: ry })
+  }
+  // a lower row of rocks in front, where the cliff meets the sand
+  for (let k = 0; k < 5; k++) {
+    const rx = 1 + rand() * 0.8
+    const x = Math.max(-half + rx * 1.15, Math.min(half - rx * 1.15, -half + ((k + 0.5) / 5) * REEF_LENGTH + (rand() - 0.5) * 2))
+    boulder(mesh, x, 0, 0.3, rx, SEA_LEVEL + 1 + rand() * 1.8, 0.9, rand, 2, 6)
+  }
+  for (const k of variant === 0 ? [1, 5] : [3]) {
+    const { x, y } = tops[k]
+    // nearer the front and leaning over the water, so the fronds stay off the back
+    palm(mesh, x, y - 0.4, 0.9, 0.9 + rand() * 0.2, -Math.PI / 2 + (rand() - 0.5) * 1.2)
+  }
+  const height = Math.max(...tops.map((t) => t.y))
+  const collider = new MeshBuilder()
+  collider.box(0, (REEF_DEPTH - REEF_ROCKS_FRONT) / 2, REEF_LENGTH, REEF_DEPTH + REEF_ROCKS_FRONT, 0, height, [1, 1, 1])
+  const meshes = [
+    { name: 'reef', material: 0, positions: Float32Array.from(mesh.positions), normals: Float32Array.from(mesh.normals), colors: Uint8Array.from(mesh.colors), indices: Uint16Array.from(mesh.indices) },
+    { name: 'reef_collider', positions: Float32Array.from(collider.positions), indices: Uint16Array.from(collider.indices) }
+  ]
+  const palette = paletteTexture(meshes.slice(0, 1))
+  meshes[0].uvs = palette.uvs[0]
+  // writeGlb's materials name two images; the reef has no ground, so its slot takes the palette again
+  return { glb: writeGlb(meshes, {}, [palette.png, palette.png]), meshes, triangles: mesh.triangles, height }
+}
+
 /** Height in metres at (x, z), metres from the centre: 0 in the middle, the biome's shape along the edges. */
 export function heightField(biome) {
   const noise = perlin(biome.seed)
@@ -271,13 +443,13 @@ function groundColour(biome, x, z, h, slope, n) {
 }
 
 // ── meshes ──
-function grid(field, cells) {
+function grid(field, cells, size = SIZE) {
   const n = cells + 1
-  const step = SIZE / cells
+  const step = size / cells
   const positions = new Float32Array(n * n * 3)
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
-      const x = -HALF + i * step, z = -HALF + j * step
+      const x = -size / 2 + i * step, z = -size / 2 + j * step
       positions.set([x, Math.round(field(x, z) * 1000) / 1000, z], (j * n + i) * 3)
     }
   }
@@ -289,13 +461,13 @@ function grid(field, cells) {
       indices.push(a, c, b, b, c, d)
     }
   }
-  return { positions, indices, n }
+  return { positions, indices, n, size }
 }
 
-function gridNormals({ positions, n }) {
+function gridNormals({ positions, n, size }) {
   const normals = new Float32Array(positions.length)
   const y = (i, j) => positions[(Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))) * 3 + 1]
-  const step = SIZE / (n - 1)
+  const step = size / (n - 1)
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const dx = (y(i + 1, j) - y(i - 1, j)) / (2 * step)
@@ -365,6 +537,15 @@ class MeshBuilder {
     }
   }
 
+  /** A round piece from centre a to centre b, which may lean: radius r0 at a, r1 at b. */
+  frustum(a, b, r0, r1, sides, colour) {
+    for (let i = 0; i < sides; i++) {
+      const a0 = (i / sides) * Math.PI * 2, a1 = ((i + 1) / sides) * Math.PI * 2
+      const at = (c, r, t) => [c[0] + Math.cos(t) * r, c[1], c[2] + Math.sin(t) * r]
+      this.quad(at(a, r0, a0), at(b, r1, a0), at(b, r1, a1), at(a, r0, a1), colour)
+    }
+  }
+
   /** A rough blob: an octahedron with each corner pulled in or out. */
   blob(x, y, z, rx, ry, rz, colour, rand, top = colour) {
     const j = () => 0.75 + rand() * 0.5
@@ -387,6 +568,8 @@ const NEEDLES_LIGHT = [0.2, 0.45, 0.25]
 const SNOW = [0.95, 0.97, 1]
 const PALM_TRUNK = [0.55, 0.42, 0.28]
 const PALM_LEAF = [0.22, 0.55, 0.22]
+const PALM_LEAF_LIGHT = [0.32, 0.64, 0.26]
+const PALM_TRUNK_DARK = [0.47, 0.35, 0.23]
 const CACTUS = [0.3, 0.52, 0.28]
 const CACTUS_LIGHT = [0.42, 0.64, 0.34]
 
@@ -419,26 +602,30 @@ function deadTree(mesh, x, y, z, s, turn, rand) {
 }
 
 function palm(mesh, x, y, z, s, turn) {
-  // a trunk that leans and curves, then a crown of drooping leaves
+  // a trunk that leans and curves, each piece starting where the last one ended, then a crown of drooping
+  // fronds (seen from below as much as from above: the material is double-sided)
   const lean = [Math.cos(turn) * 0.25, Math.sin(turn) * 0.25]
-  let px = x, pz = z, py = y - 0.2
+  let px = x, pz = z, py = y - 0.2, r = 0.21 * s
   for (let k = 0; k < 4; k++) {
     const nx = px + lean[0] * s * (k + 1) * 0.35, nz = pz + lean[1] * s * (k + 1) * 0.35, ny = py + 1.1 * s
-    mesh.cone(px, pz, py, ny, 0.2 * s, 0.17 * s, 5, PALM_TRUNK, turn)
+    mesh.frustum([px, py, pz], [nx, ny, nz], r, r * 0.9, 6, k % 2 === 0 ? PALM_TRUNK : PALM_TRUNK_DARK)
     px = nx
     pz = nz
     py = ny
+    r *= 0.9
   }
+  mesh.blob(px, py - 0.05 * s, pz, 0.3 * s, 0.25 * s, 0.3 * s, PALM_TRUNK_DARK, mulberry32(Math.round(x * 97 + z * 31)))
   for (let l = 0; l < 6; l++) {
-    const a = turn + (l / 6) * Math.PI * 2, len = 2 * s
-    const mid = [px + Math.cos(a) * len * 0.55, py + 0.35 * s, pz + Math.sin(a) * len * 0.55]
-    const tip = [px + Math.cos(a) * len, py - 0.55 * s, pz + Math.sin(a) * len]
-    const side = [Math.cos(a + Math.PI / 2) * 0.35 * s, Math.sin(a + Math.PI / 2) * 0.35 * s]
-    const crown = [px, py, pz]
-    mesh.triangle(crown, [mid[0] + side[0], mid[1], mid[2] + side[1]], mid, PALM_LEAF)
-    mesh.triangle(crown, mid, [mid[0] - side[0], mid[1], mid[2] - side[1]], PALM_LEAF)
-    mesh.triangle([mid[0] + side[0], mid[1], mid[2] + side[1]], tip, mid, PALM_LEAF)
-    mesh.triangle(mid, tip, [mid[0] - side[0], mid[1], mid[2] - side[1]], PALM_LEAF)
+    const a = turn + (l / 6) * Math.PI * 2 + (l % 2) * 0.2, len = (1.9 + (l % 3) * 0.2) * s
+    const along = (f, up) => [px + Math.cos(a) * len * f, py + up * s, pz + Math.sin(a) * len * f]
+    const ox = Math.cos(a + Math.PI / 2) * 0.4 * s, oz = Math.sin(a + Math.PI / 2) * 0.4 * s
+    // the spine rises a little, then droops to the tip; the frond is widest under the rise, folded along it
+    const crown = [px, py + 0.05 * s, pz], mid = along(0.45, 0.3), tip = along(1, -0.55)
+    const left = [mid[0] + ox, mid[1] - 0.06 * s, mid[2] + oz], right = [mid[0] - ox, mid[1] - 0.06 * s, mid[2] - oz]
+    mesh.triangle(crown, left, mid, PALM_LEAF)
+    mesh.triangle(crown, mid, right, PALM_LEAF)
+    mesh.triangle(mid, left, tip, PALM_LEAF_LIGHT)
+    mesh.triangle(mid, tip, right, PALM_LEAF_LIGHT)
   }
 }
 
@@ -472,13 +659,12 @@ function lavaPool(mesh, x, y, z, s, rand, glow) {
   for (let i = 0; i < sides; i++) mesh.triangle(centre, ring[(i + 1) % sides], ring[i], [mix3(glow, [1, 0.9, 0.4], 0.6), glow, glow])
 }
 
-/** Where pieces stand: inside their band from the edge, apart from each other, never in the flat middle. */
-function spots(rand, count, from, to, spacing, taken) {
+/** Where pieces stand: inside their band, apart from each other, never in the flat middle. */
+function spots(rand, count, inBand, spacing, taken) {
   const out = []
   for (let tries = 0; tries < 5000 && out.length < count; tries++) {
     const x = (rand() * 2 - 1) * HALF, z = (rand() * 2 - 1) * HALF
-    const edge = edgeDistance(x, z)
-    if (edge < from || edge > to) continue
+    if (!inBand(x, z)) continue
     if (taken.some((s) => Math.hypot(s.x - x, s.z - z) < spacing)) continue
     const spot = { x, z }
     out.push(spot)
@@ -530,8 +716,9 @@ function placePieces(biome, field, mesh, glowMesh, colliderBoxes) {
     }
     const from = piece.from ?? 2.05
     const to = piece.to ?? PLAY_EDGE - 1.2
+    const inBand = (x, z) => { const edge = edgeDistance(x, z); return edge >= from && edge <= to }
     const spacing = piece.kind === 'rock' || piece.kind === 'lava' ? 1.6 : 2.3
-    for (const { x, z } of spots(rand, piece.count, from, to, spacing, taken)) {
+    for (const { x, z } of spots(rand, piece.count, inBand, spacing, taken)) {
       // a piece near the edge is made smaller rather than let its branches leave the scene
       const fits = (edgeDistance(x, z) - 0.05) / REACH[piece.kind]
       const y = field(x, z), s = Math.min((0.8 + rand() * 0.7) * (piece.size ?? 1), fits), turn = rand() * Math.PI * 2
@@ -548,10 +735,10 @@ function placePieces(biome, field, mesh, glowMesh, colliderBoxes) {
   }
 }
 
-function waterFrame(level, colour) {
+function waterFrame(level, colour, inner = HALF - 3.2) {
   // a sea along every edge: four strips from the scene's edge to where the beach rises
   const mesh = new MeshBuilder()
-  const inner = HALF - 3.2, y = level
+  const y = level
   const o = [[-HALF, -HALF], [HALF, -HALF], [HALF, HALF], [-HALF, HALF]]
   const i = [[-inner, -inner], [inner, -inner], [inner, inner], [-inner, inner]]
   for (let k = 0; k < 4; k++) {
@@ -561,8 +748,8 @@ function waterFrame(level, colour) {
   return mesh
 }
 
-function colliderMesh(field, boxes) {
-  const ground = grid(field, COLLIDER_CELLS)
+function colliderMesh(field, boxes, size = SIZE) {
+  const ground = grid(field, COLLIDER_CELLS, size)
   const positions = Array.from(ground.positions)
   const indices = [...ground.indices]
   for (const b of boxes) {
@@ -672,7 +859,8 @@ function writeGlb(meshes, biome, images) {
     nodes,
     meshes: gltfMeshes,
     materials: [
-      { name: 'landscape', pbrMetallicRoughness: { ...coloured(0), roughnessFactor: 1 } },
+      // double-sided: a frond or a branch is one thin sheet of triangles, seen from either side
+      { name: 'landscape', doubleSided: true, pbrMetallicRoughness: { ...coloured(0), roughnessFactor: 1 } },
       { name: 'water', pbrMetallicRoughness: { ...coloured(0), roughnessFactor: 0.15 } },
       { name: 'glow', pbrMetallicRoughness: { ...coloured(0), roughnessFactor: 0.6 }, emissiveFactor: toLinear(glow) },
       { name: 'ground', pbrMetallicRoughness: { ...coloured(1), roughnessFactor: 1 } }
@@ -687,6 +875,10 @@ function writeGlb(meshes, biome, images) {
     bufferViews,
     buffers: [{ byteLength: offset }]
   }
+  return packGlb(json, chunks, offset)
+}
+
+function packGlb(json, chunks, offset) {
   const jsonBytes = new TextEncoder().encode(JSON.stringify(json))
   const jsonPadded = Math.ceil(jsonBytes.length / 4) * 4
   const total = 12 + 8 + jsonPadded + 8 + offset
@@ -710,8 +902,131 @@ function writeGlb(meshes, biome, images) {
   return out
 }
 
+// ── an island's shore wave: a band around the shoreline the script rolls out and fades ──
+// Built at the shore in the island's own frame; the script scales it about the centre from inside the
+// island (hidden under the sand) out past the shore. u runs along the shore in metres / 3 so the foam
+// texture repeats evenly, v across the band, as the Cozy Fishing rings are mapped.
+const RING_SIDES = 96
+const RING_INSIDE = 0.5
+const RING_OUTSIDE = 1.6
+// the script's largest scale, so the band never leaves the scene
+export const RING_MAX_SCALE = 1.01
+
+function shoreRing(field, sea, half = HALF) {
+  const coast = []
+  for (let k = 0; k <= RING_SIDES; k++) {
+    const a = ((k % RING_SIDES) / RING_SIDES) * Math.PI * 2
+    const dir = [Math.cos(a), Math.sin(a)]
+    let r = 8
+    while (r < half * 1.42 && field(dir[0] * r, dir[1] * r) > sea) r += 0.05
+    coast.push({ dir, r })
+  }
+  const limit = (half - 0.2) / RING_MAX_SCALE
+  const at = (c, r) => {
+    const reach = Math.min(r, limit / Math.max(Math.abs(c.dir[0]), Math.abs(c.dir[1])))
+    return [c.dir[0] * reach, 0, c.dir[1] * reach]
+  }
+  const positions = [], normals = [], uvs = [], indices = []
+  let along = 0
+  coast.forEach((c, k) => {
+    if (k > 0) {
+      const p = at(coast[k - 1], coast[k - 1].r), q = at(c, c.r)
+      along += Math.hypot(q[0] - p[0], q[2] - p[2])
+    }
+    positions.push(...at(c, c.r - RING_INSIDE), ...at(c, c.r + RING_OUTSIDE))
+    normals.push(0, 1, 0, 0, 1, 0)
+    uvs.push(along / 3, 0, along / 3, 1)
+    if (k > 0) {
+      const b = k * 2
+      // counter-clockwise seen from above
+      indices.push(b - 2, b, b - 1, b - 1, b, b + 1)
+    }
+  })
+  const chunks = []
+  let offset = 0
+  const bufferViews = [], accessors = []
+  const add = (array, target, type, componentType, count, extra = {}) => {
+    const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength)
+    const padded = new Uint8Array(Math.ceil(bytes.length / 4) * 4)
+    padded.set(bytes)
+    chunks.push(padded)
+    bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, target })
+    offset += padded.length
+    accessors.push({ bufferView: bufferViews.length - 1, componentType, count, type, ...extra })
+    return accessors.length - 1
+  }
+  const pos = Float32Array.from(positions)
+  const count = pos.length / 3
+  const min = [0, 1, 2].map((k) => Math.min(...positions.filter((_, i) => i % 3 === k)))
+  const max = [0, 1, 2].map((k) => Math.max(...positions.filter((_, i) => i % 3 === k)))
+  const attributes = {
+    POSITION: add(pos, 34962, 'VEC3', 5126, count, { min, max }),
+    NORMAL: add(Float32Array.from(normals), 34962, 'VEC3', 5126, count),
+    TEXCOORD_0: add(Float32Array.from(uvs), 34962, 'VEC2', 5126, count)
+  }
+  const index = add(Uint16Array.from(indices), 34963, 'SCALAR', 5123, indices.length)
+  const json = {
+    asset: { version: '2.0', generator: 'dcl-editor scripts/generate-terrain.mjs' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: 'wave', mesh: 0 }],
+    meshes: [{ name: 'wave', primitives: [{ attributes, indices: index, mode: 4, material: 0 }] }],
+    // drawn by the script's own material; this one only keeps it see-through until then
+    materials: [{ name: 'wave', alphaMode: 'BLEND', doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 0], metallicFactor: 0 } }],
+    accessors,
+    bufferViews,
+    buffers: [{ byteLength: offset }]
+  }
+  return packGlb(json, chunks, offset)
+}
+
+// ── the Ocean's sea plane: one parcel of water, 1 m square scaled to 16 m by the script ──
+// The Cozy Fishing water repeats its normal map every 25.6 m on a 1 km sea; a scene is seen from closer,
+// so here it repeats every 12.8 m, 1.25 times a parcel. The script gives it its material.
+export const SEA_TILE_M = 12.8
+const PARCEL_M = 16
+
+export function seaPlane() {
+  const tiles = PARCEL_M / SEA_TILE_M
+  const positions = Float32Array.from([-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5])
+  const normals = Float32Array.from([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0])
+  const uvs = Float32Array.from([0, 0, tiles, 0, tiles, tiles, 0, tiles])
+  const indices = Uint16Array.from([0, 2, 1, 0, 3, 2])
+  const chunks = []
+  let offset = 0
+  const bufferViews = [], accessors = []
+  const add = (array, target, type, componentType, count, extra = {}) => {
+    const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength)
+    const padded = new Uint8Array(Math.ceil(bytes.length / 4) * 4)
+    padded.set(bytes)
+    chunks.push(padded)
+    bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, target })
+    offset += padded.length
+    accessors.push({ bufferView: bufferViews.length - 1, componentType, count, type, ...extra })
+    return accessors.length - 1
+  }
+  const attributes = {
+    POSITION: add(positions, 34962, 'VEC3', 5126, 4, { min: [-0.5, 0, -0.5], max: [0.5, 0, 0.5] }),
+    NORMAL: add(normals, 34962, 'VEC3', 5126, 4),
+    TEXCOORD_0: add(uvs, 34962, 'VEC2', 5126, 4)
+  }
+  const index = add(indices, 34963, 'SCALAR', 5123, 6)
+  const json = {
+    asset: { version: '2.0', generator: 'dcl-editor scripts/generate-terrain.mjs' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: 'sea', mesh: 0 }],
+    meshes: [{ name: 'sea', primitives: [{ attributes, indices: index, mode: 4, material: 0 }] }],
+    materials: [{ name: 'sea', alphaMode: 'BLEND', doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [0.18, 0.47, 0.44, 0.5], metallicFactor: 0.8, roughnessFactor: 0.0001 } }],
+    accessors,
+    bufferViews,
+    buffers: [{ byteLength: offset }]
+  }
+  return packGlb(json, chunks, offset)
+}
+
 // ── thumbnail: the model itself, seen from the south and above, lit from the north-west ──
-export function thumbnail(model) {
+export function thumbnail(model, view = SIZE) {
   const size = 300
   const png = new PNG({ width: size, height: size })
   const depth = new Float32Array(size * size).fill(Infinity)
@@ -720,14 +1035,14 @@ export function thumbnail(model) {
     for (let px = 0; px < size; px++) png.data.set([...sky.map((v) => Math.round(v * 255)), 255], (py * size + px) * 4)
   }
   const tilt = (52 * Math.PI) / 180
-  const scale = size / (SIZE * 1.25)
+  const scale = size / (view * 1.25)
   const light = [-0.45, 0.8, 0.4].map((v, _, l) => v / Math.hypot(...l))
   const project = (p) => [
     size / 2 + p[0] * scale,
     size * 0.5 - (p[1] * Math.cos(tilt) - p[2] * Math.sin(tilt)) * scale,
     -p[1] * Math.sin(tilt) - p[2] * Math.cos(tilt)
   ]
-  for (const mesh of model.meshes) {
+  for (const mesh of model.thumbnailMeshes ?? model.meshes) {
     if (mesh.material === undefined) continue
     const pos = (i) => [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]]
     const col = (i) => [0, 1, 2].map((k) => (mesh.colors[i * 4 + k] / 255) ** (1 / 2.2))
@@ -810,6 +1125,33 @@ function main() {
     fs.writeFileSync(path.join(dir, 'composite.json'), json(prefabComposite(biome)))
     console.log(`${biome.slug}: ${(model.glb.length / 1024).toFixed(0)} KB, ${model.triangles} triangles + ${model.colliderTriangles} collider`)
   }
+  // the Ocean's own files are written by hand; its sea plane and thumbnail are made here
+  const ocean = path.join(PREFABS, OCEAN_SLUG)
+  fs.writeFileSync(path.join(ocean, 'water/sea_plane.glb'), seaPlane())
+  const island = islandModel()
+  fs.writeFileSync(path.join(ocean, 'thumbnail.png'), oceanThumbnail(island))
+  const dir = path.join(PREFABS, ISLAND.slug)
+  fs.mkdirSync(path.join(dir, 'water'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'island.glb'), island.glb)
+  fs.writeFileSync(path.join(dir, 'water/wave.glb'), island.wave)
+  fs.writeFileSync(path.join(dir, 'thumbnail.png'), thumbnail(island, ISLAND_SIZE))
+  console.log(`${ISLAND.slug}: ${(island.glb.length / 1024).toFixed(0)} KB, ${island.triangles} triangles + ${island.colliderTriangles} collider`)
+  fs.mkdirSync(path.join(ocean, 'reef'), { recursive: true })
+  for (let v = 0; v < REEF_VARIANTS; v++) {
+    const reef = reefModel(v)
+    fs.writeFileSync(path.join(ocean, `reef/reef_${v + 1}.glb`), reef.glb)
+    console.log(`reef ${v + 1}: ${(reef.glb.length / 1024).toFixed(0)} KB, ${reef.triangles} triangles, ${reef.height.toFixed(1)} m high`)
+  }
+}
+
+export const OCEAN_SLUG = 'landscape-ocean'
+
+// The Ocean's card: open sea across a 2×2 scene with one Island in it.
+export function oceanThumbnail(island) {
+  const sea = new MeshBuilder()
+  sea.quad([-HALF, SEA_LEVEL, -HALF], [-HALF, SEA_LEVEL, HALF], [HALF, SEA_LEVEL, HALF], [HALF, SEA_LEVEL, -HALF], [0.2, 0.6, 0.68])
+  const seaMesh = { name: 'sea', material: 1, positions: Float32Array.from(sea.positions), normals: Float32Array.from(sea.normals), colors: Uint8Array.from(sea.colors), indices: Uint16Array.from(sea.indices) }
+  return thumbnail({ meshes: [...island.meshes, seaMesh] })
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main()
