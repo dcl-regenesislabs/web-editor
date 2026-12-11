@@ -361,7 +361,11 @@ A game opens in a place: on its first build, before its props, placePrefab one l
 y 0, and build in its flat middle 20 m. By setting: "landscape-snow" winter; "landscape-desert" desert, western;
 "landscape-beach" beach, pirates; "landscape-autumn" autumn; "landscape-spooky" horror, zombies; "landscape-volcano"
 lava, dragons; "landscape-canyon" climbing, mining; "landscape-alien" space; "landscape-city" city; else
-"landscape-meadow". One per scene, kept on edits; none indoors or on the creator's own ground.
+"landscape-meadow". One per scene, kept on edits; none indoors or on the creator's own ground. A game on water (swimming, sailing, fishing,
+islands) takes "landscape-ocean" instead, in a 6×6 scene: sceneSettings parcels "0,0".."5,5" first unless the scene
+is already that big. Its sea, 1.2 m deep, fills every parcel, and its reef walls the scene in along the edge (the
+outer 6 m), hiding the horizon: build none of your own. Land is "island" prefabs at y 0 (tops at y 1.5), and floating
+things sit at y 1.2.
 
 A turn has 60 minutes. Build the whole requested game in it, in this order: every piece placed as a named
 stand-in; every model the game needs ordered at once, before its code, so the models build while you write;

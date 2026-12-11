@@ -1,0 +1,29 @@
+{
+  "id": "ff7fa875-bc22-4ca4-808d-b73272550c14",
+  "name": "Island",
+  "description": "A small sandy island with palm trees, about 14 m across, for an Ocean: its flat top, 9 m wide, is 1.5 m up, above the water, with foam rolling off its shore. Place it at y 0 on the scene's ground, as many as the game needs (a start, a finish, a base); scale x and z for a bigger one. Build what stands on land on its top, at y 1.5.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "island",
+    "sand",
+    "beach",
+    "palm",
+    "tropical",
+    "ocean",
+    "sea",
+    "land",
+    "castaway",
+    "pirates"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: a sandy island with palm trees and a flat top above the Ocean's water, with Cozy Fishing's foam rolling off its shore."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}
