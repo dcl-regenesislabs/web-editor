@@ -72,11 +72,11 @@ export class Sea {
   private kickWait = 0
 
   start(): void {
+    this.settle()
     if (isServer()) return
     const base = folder(this.src)
     this.base = base
-    const count = Math.max(2, Math.min(5, Math.round(this.layers)))
-    const picked = ORDER.slice(0, count).sort((a, b) => a - b).map((k) => STACK[k])
+    const picked = ORDER.slice(0, this.layers).sort((a, b) => a - b).map((k) => STACK[k])
     const tiling = Vector2.create(Math.max(1, this.width / TILE), Math.max(1, this.length / TILE))
     picked.forEach((layer, i) => {
       const plane = engine.addEntity()
@@ -101,6 +101,18 @@ export class Sea {
         Tween.setTextureMoveContinuous(plane, Vector2.create(Math.cos(angle), Math.sin(angle)), 0.015 * this.flow * (1 + i * 0.35))
       }
     })
+  }
+
+  // A typed-in value can be empty, zero or out of range: water that is NaN or 0 wide draws nothing and
+  // puts the swim box nowhere, so each value falls back to its default or its nearest bound.
+  private settle(): void {
+    const within = (value: number, min: number, max: number, fallback: number): number =>
+      Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback
+    this.width = within(this.width, 1, 1024, 64)
+    this.length = within(this.length, 1, 1024, 64)
+    this.depth = within(this.depth, 0.2, 100, 3)
+    this.layers = Math.round(within(this.layers, 2, 5, 4))
+    this.flow = within(this.flow, 0, 10, 1)
   }
 
   private swims(): boolean {
