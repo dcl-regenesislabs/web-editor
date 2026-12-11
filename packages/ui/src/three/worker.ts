@@ -10,7 +10,8 @@ import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
 import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
-import { foliage, leafMaterial, tree, type TreeOptions } from './model-nature'
+import { foliage, leafMaterial, tree, type TreeKind, type TreeOptions } from './model-nature'
+import { terrainTheme } from './terrain-themes'
 import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
 import { renderModelPreview } from './model-preview'
@@ -149,19 +150,29 @@ const addons = {
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
   tree: (options: Partial<TreeOptions> = {}) => tree({
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
-    leafMaterial: options.leafMaterial ?? leafMaterial()
+    leafMaterial: options.leafMaterial ?? (options.kind === 'cactus' ? new THREE.MeshStandardMaterial({ color: '#5c8a3c', roughness: 0.75, metalness: 0 }) : leafMaterial())
   }),
-  terrain: (options: TerrainOptions & { ground?: string; rock?: string; path?: string; shore?: string; colors?: TerrainColors }) => terrain(options, {
-    ground: libraryMaterial(options.ground ?? 'grass', { color: options.colors?.ground }),
-    rock: libraryMaterial(options.rock ?? 'rock', { color: options.colors?.rock }),
-    path: libraryMaterial(options.path ?? 'gravel', { color: options.colors?.path }),
-    shore: libraryMaterial(options.shore ?? 'sand', { color: options.colors?.shore }),
-    water: new THREE.MeshStandardMaterial({ color: options.colors?.water ?? (options.edge === 'sea' ? '#1f8fa6' : '#2f5f6b'), roughness: 0.08, metalness: 0, transparent: true, opacity: 0.8 }),
-    lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: options.colors?.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
-    foam: foamMaterial(),
-    haze: hazeMaterial(options.colors?.horizon ?? (options.edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
-    tree: (o) => tree({ ...o, trunkMaterial: libraryMaterial('bark'), leafMaterial: leafMaterial() })
-  }),
+  terrain: (options: TerrainOptions & { theme?: string; ground?: string; rock?: string; path?: string; shore?: string; colors?: TerrainColors; tree?: TreeKind }) => {
+    const theme = terrainTheme(options.theme)
+    const colors = { ...theme?.colors, ...options.colors }
+    const edge = options.edge ?? theme?.edge
+    const kind = options.tree ?? theme?.tree ?? 'broadleaf'
+    // trees come in at a leafy tree's size; other kinds keep their own proportions
+    const shape = { broadleaf: [1, 1], bare: [1, 1], palm: [0.9, 1.3], conifer: [0.7, 1.4], cactus: [0.45, 0.6] }[kind]
+    const trunk = libraryMaterial('bark', { color: theme?.bark })
+    const leaves = kind === 'cactus' ? new THREE.MeshStandardMaterial({ color: theme?.leaves ?? '#5c8a3c', roughness: 0.75, metalness: 0 }) : leafMaterial(theme?.leaves)
+    return terrain({ ...options, edge, style: options.style ?? theme?.style }, {
+      ground: libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
+      rock: libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
+      path: libraryMaterial(options.path ?? theme?.path ?? 'gravel', { color: colors.path }),
+      shore: libraryMaterial(options.shore ?? theme?.shore ?? 'sand', { color: colors.shore }),
+      water: new THREE.MeshStandardMaterial({ color: colors.water ?? (edge === 'sea' ? '#1f8fa6' : '#2f5f6b'), roughness: 0.08, metalness: 0, transparent: true, opacity: 0.8 }),
+      lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: colors.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
+      foam: foamMaterial(),
+      haze: hazeMaterial(colors.horizon ?? (edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
+      tree: (o) => tree({ ...o, kind, width: o.width * shape[0], height: o.height * shape[1], trunkMaterial: trunk, leafMaterial: leaves })
+    })
+  },
   RoundedBoxGeometry, mergeGeometries: mergeParts, mergeVertices,
   Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION,
   canvas: (width: number, height: number) => {
