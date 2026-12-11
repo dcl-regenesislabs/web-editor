@@ -70,8 +70,6 @@ export class Sea {
   private last: Vector3 | null = null
   private kicks = 0
   private kickWait = 0
-  // what the player had before the water took over, so a game's own speed or input settings survive a swim
-  private before: Array<() => void> = []
 
   start(): void {
     if (isServer()) return
@@ -187,15 +185,14 @@ export class Sea {
     const moving = Math.hypot(p.x - last.x, p.z - last.z) / dt > 0.5
     if (!this.swimming) {
       if (this.afloat) {
-        for (const restore of this.before) restore()
-        this.before = []
+        release()
         this.afloat = false
       }
       this.dive = FLOAT_BELOW
       return
     }
     if (!this.afloat) {
-      this.before = [saved(PhysicsCombinedForce), saved(InputModifier), saved(AvatarLocomotionSettings)]
+      hold()
       InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableJump: true, disableDoubleJump: true, disableGliding: true }) })
       AvatarLocomotionSettings.createOrReplace(engine.PlayerEntity, { walkSpeed: SWIM_SPEED, jogSpeed: SWIM_SPEED, runSpeed: SWIM_SPEED })
       this.afloat = true
@@ -218,6 +215,29 @@ export class Sea {
       PhysicsCombinedImpulse.createOrReplace(engine.PlayerEntity, { vector: Vector3.create(0, 3, 0), eventId: ++this.kicks })
     }
   }
+}
+
+// Every placed sea (each its own module) shares one count of who holds the swimmer, so the player's own settings
+// are saved by the first sea to take them and given back by the last to let go, however the seas overlap.
+const SWIM_KEY = '__dclSeaSwim_v1'
+interface SwimHold { holders: number; restore: Array<() => void> }
+
+function swimHold(): SwimHold {
+  const globals = globalThis as unknown as Record<string, SwimHold | undefined>
+  return (globals[SWIM_KEY] ??= { holders: 0, restore: [] })
+}
+
+function hold(): void {
+  const shared = swimHold()
+  if (shared.holders++ === 0) shared.restore = [saved(PhysicsCombinedForce), saved(InputModifier), saved(AvatarLocomotionSettings)]
+}
+
+function release(): void {
+  const shared = swimHold()
+  shared.holders = Math.max(0, shared.holders - 1)
+  if (shared.holders > 0) return
+  for (const restore of shared.restore) restore()
+  shared.restore = []
 }
 
 function saved<T>(component: LastWriteWinElementSetComponentDefinition<T>): () => void {

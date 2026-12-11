@@ -62,3 +62,26 @@ it('gives a phone swimmer back the game\'s own movement settings when they leave
   expect(host.input.getOrNull(1)).toBeNull()
   expect(host.force.getOrNull(1)).toBeNull()
 })
+
+it('hands the game\'s settings back only once the last of two overlapping seas lets a phone swimmer go', () => {
+  host.transforms.set(SEA, { position: { x: 8, y: 5, z: 8 }, rotation: LEVEL, scale: { x: 1, y: 1, z: 1 } })
+  host.transforms.set(SEA + 1, { position: { x: 12, y: 5, z: 8 }, rotation: LEVEL, scale: { x: 1, y: 1, z: 1 } })
+  const gameSpeed = { walkSpeed: 6, jogSpeed: 9, runSpeed: 14 }
+  host.locomotion.createOrReplace(1, gameSpeed)
+  const lake = new Sea('', SEA, 16, 16)
+  const bay = new Sea('', (SEA + 1) as Entity, 16, 16)
+  for (const sea of [lake, bay]) sea.start()
+  const frame = (y: number) => {
+    stand(y)
+    for (const sea of [lake, bay]) sea.update(1 / 30)
+  }
+
+  frame(3.5)
+  frame(3.49)
+  expect(host.locomotion.getOrNull(1)).toEqual({ walkSpeed: 3, jogSpeed: 3, runSpeed: 3 })
+
+  frame(4.6)
+  expect(host.locomotion.getOrNull(1)).toEqual(gameSpeed)
+  expect(host.input.getOrNull(1)).toBeNull()
+  expect(host.force.getOrNull(1)).toBeNull()
+})
