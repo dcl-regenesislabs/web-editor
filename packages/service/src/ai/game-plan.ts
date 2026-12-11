@@ -66,7 +66,8 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     minItems: 2, maxItems: 8,
     description: 'For a game that moves through a place: the areas in the order the player meets them, in scene metres from the ' +
       'base parcel\'s south-west corner (x east, z north), each flat at its height. Put them on at least three height bands and ' +
-      'leave 10-25 m between neighbours for their paths. The ground is built from this list with addons.terrain and the game code ' +
+      'leave 10-25 m between neighbours\' edges for their paths; a path climbs at most 0.4 m per metre of that gap. On an island ' +
+      'every area stands at least 0.3 m above the sea (3.3 m at its default 3 m level), and a lake area at least 1.2 m. The ground is built from this list with addons.terrain and the game code ' +
       'keeps the same table, so the world, the models and the rules agree.'
   })),
   reach: Type.Optional(Type.Union([

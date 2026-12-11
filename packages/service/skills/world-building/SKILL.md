@@ -57,7 +57,13 @@ const t = addons.terrain({
   trees: 30, boulders: 30      // trees cost about 1,500 triangles each; at most 40
 })
 root.add(t.group)
+addons.note(t.heightAt(56, 29), t.heightAt(61, 25)) // comes back in the build result's notes
 ```
+
+`addons.note(...)` is how to read the ground's heights for chests, spawns and props on slopes: copy the
+numbers it returns into `src/scripts/world.ts`. Never throw an error to see a value. The terrain refuses a
+path that climbs more than 0.4 m per metre of gap between two areas' edges, an island area less than 0.3 m
+above the sea, and a lake lower than 1.2 m: plan the heights so the first build passes.
 
 ### Give the land its own shape
 
