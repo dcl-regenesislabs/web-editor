@@ -65,6 +65,31 @@ numbers it returns into `src/scripts/world.ts`. Never throw an error to see a va
 path that climbs more than 0.4 m per metre of gap between two areas' edges, an island area less than 0.3 m
 above the sea, and a lake lower than 1.2 m: plan the heights so the first build passes.
 
+### Start from a theme
+
+`theme` sets the place's look in one word: its scanned surfaces and tints, the kind of tree `trees` scatters,
+and a default `style` and `edge`. Anything else you set wins over it, so start from the theme nearest the
+plan and change what makes this game's place its own (a frozen desert is `theme: 'desert'` with `ground: 'snow'`).
+
+| `theme` | Surfaces | Trees | Shape |
+|---|---|---|---|
+| `'meadow'` | grass, mossy rock, gravel paths | leafy | hills, rim |
+| `'tropical'` | bright grass, pale sand shore and paths | palms | hills, sea |
+| `'autumn'` | golden grass | orange leafy | hills, rim |
+| `'desert'` | pale sand, orange rock | cactus | dunes, open |
+| `'canyon'` | red sand, red rock | cactus | terraces, rim |
+| `'snow'` | snow, grey rock, ice shore | conifers | ridges, rim |
+| `'volcanic'` | dark gravel and rock | bare | ridges, sea |
+| `'spooky'` | dull grass, mossy rock, dark water | bare | terraces, rim |
+| `'alien'` | violet ground, teal crystal rock, pink leaves | leafy | hills, drop |
+
+`tree` picks the tree kind on its own (`'broadleaf'`, `'palm'`, `'conifer'`, `'bare'`, `'cactus'`), and
+`addons.tree({ kind })` builds one tree of a kind for a landmark. Match the sky to the theme too: a spooky
+place wants a dark sky and fog, a snow one a pale cold light (the lighting review in game-feel).
+
+A scene that already holds a placed landscape prefab (a `custom/landscape_*` folder) gets the terrain instead
+of it, not on top of it: remove the landscape entity before placing the terrain.
+
 ### Give the land its own shape
 
 Two games in the same setting should not share a skyline. Choose the land from the design, and vary the seed:
@@ -82,18 +107,17 @@ Two games in the same setting should not share a skyline. Choose the land from t
 
 ```js
 // a volcano island: beach start, a ridge, a lagoon, the volcano as the final climb
-addons.terrain({ size: [96, 96], seed: 4, edge: 'sea', sea: { width: 32 },
+addons.terrain({ size: [96, 96], seed: 4, theme: 'tropical', sea: { width: 32 },
   areas: [{ name: 'Beach', x: 36, z: 34, radius: 7, height: 3.8 }, { name: 'Ridge', x: 34, z: 62, radius: 6, height: 8 },
     { name: 'Lagoon', x: 62, z: 36, radius: 7, height: 4.6, lake: true }],
   paths: [{ from: 'Beach', to: 'Ridge', width: 6 }],
   features: [{ kind: 'volcano', x: 62, z: 60, radius: 24, height: 22 }],
   trees: 18, boulders: 10, colors: { water: '#1aa3b8' } })
 // a desert: dunes, an oasis, mesas and a spire on the horizon
-addons.terrain({ size: [96, 96], seed: 7, relief: 2.2, edge: 'open', style: 'dunes', ground: 'sand',
+addons.terrain({ size: [96, 96], seed: 7, relief: 2.2, theme: 'desert', trees: 8,
   areas: [{ name: 'Camp', x: 24, z: 20, radius: 7, height: 2 }, { name: 'Oasis', x: 50, z: 50, radius: 8, height: 2.4, lake: true }],
   paths: [{ from: 'Camp', to: 'Oasis' }],
-  features: [{ kind: 'mesa', x: 76, z: 74, radius: 14, height: 14 }, { kind: 'spire', x: 78, z: 26, radius: 6, height: 16 }],
-  colors: { rock: '#c8794a', ground: '#f2d3a0' } })
+  features: [{ kind: 'mesa', x: 76, z: 74, radius: 14, height: 14 }, { kind: 'spire', x: 78, z: 26, radius: 6, height: 16 }] })
 ```
 
 Water that reads as water is the built-in "sea" prefab: stacked see-through layers that darken with depth
