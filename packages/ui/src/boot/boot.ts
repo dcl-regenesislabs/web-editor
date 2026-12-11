@@ -68,6 +68,7 @@ import { setSceneBaseCorner } from '@scene/world-origin'
 import { startThemePreview } from '../engine/theme-preview'
 import '../engine/gizmo-debug'
 import { installCameraGestures } from '../engine/camera-gestures'
+import { buildStarterTerrain } from '../actions/terrain'
 
 export type BootPhase = 'waiting-engine' | 'waiting-scene' | 'ready'
 
@@ -550,6 +551,8 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
           await sendToScene({ type: 'resync' })
           await pageTraced('re-pull after freeze', reloadSnapshot)
         }
+        // after the freeze and the re-pull: the starter must land in edit mode, on the scene's full snapshot
+        if (wasBooting) void buildStarterTerrain()
       })()
       // Same reasoning for the viewport flags: this scene instance may have
       // started after the user set them (or be a fresh one from Stop), and it

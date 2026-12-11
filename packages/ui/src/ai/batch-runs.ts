@@ -1,6 +1,6 @@
 // Runs of batch requests that need not wait on each other: placed entities created in one engine pass, and
 // requests that touch only their own files and entity.
-import { object } from '@dcl-editor/contract'
+import { modelSlug, object } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { entityName, nameKey } from '@scene/custom-components'
 import { resolveEntityRef } from './request-format'
@@ -37,10 +37,6 @@ export function createsInOnePass(item: unknown): item is CreateRequest {
   return object(item) && item.type === 'createEntity' && typeof item.name === 'string' && item.name.trim() !== '' && item.name.length <= 100 &&
     (item.parent === undefined || item.parent === '0') && object(item.components) && object(item.components.Transform) &&
     object(item.components.Transform.position)
-}
-
-export function modelSlug(name: string): string {
-  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
 function batchResources(item: unknown): { kind: string; keys: string[] } | null {

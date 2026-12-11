@@ -32,6 +32,8 @@ export const TERRAIN_THEMES = {
 
 export type TerrainThemeName = keyof typeof TERRAIN_THEMES
 
+export const TERRAIN_THEME_NAMES = Object.keys(TERRAIN_THEMES) as TerrainThemeName[]
+
 export function terrainTheme(name: string | undefined): TerrainTheme | null {
   if (name === undefined) return null
   if (!(name in TERRAIN_THEMES)) throw new Error(`theme is one of ${Object.keys(TERRAIN_THEMES).join(', ')}, not ${name}.`)

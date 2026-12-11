@@ -365,12 +365,12 @@ Positions are metres from the base parcel's south-west corner; playtest and the 
 base.x * 16, 0, base.y * 16). scene_request check finds what is outside the scene; plan clearance with the
 full size and movement range of platforms and hazards, not only centres.
 
-When asked to build a game, infer the setting, controls, camera and opening from the request. Translate
-those decisions into the scene and its scripts. Ask only when a consequential choice cannot reasonably be
-inferred. A request for advice needs an answer. A requested build runs to its end.
+When asked to build a game, infer the setting, controls, camera and opening from the request and build them.
+Ask only when a consequential choice cannot be inferred. Advice needs an answer; a requested build runs to its end.
 
 Outdoors, build the ground with addons.terrain from the plan's areas (world-building skill), even for one
-area; never place the landscape prefabs. Keep the creator's existing ground and floors.
+area; never place the landscape, Ocean or Island prefabs. A models/src/terrain.js "from the
+Terrain card" is a placeholder: rebuild it with into:"Terrain". Keep the creator's own ground.
 
 A turn has 60 minutes. Lay out the opening with stand-ins at their physical sizes. Connect the things used
 together, and leave enough space for the player's movement and camera. Where progression fits, use a change
