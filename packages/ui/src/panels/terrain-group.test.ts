@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { prefabFolders } from '../prefabs/builtin-fixtures'
-import { RETIRED_BUILTINS, retiredBuiltin, terrainMatches } from './terrain-group'
+import { RETIRED_BUILTINS, TERRAIN_GROUP, retiredBuiltin, terrainMatches, terrainOpen } from './terrain-group'
 
 describe('the landscapes the Prefabs tab no longer offers', () => {
   // a renamed folder would quietly come back to the tab
@@ -24,5 +24,15 @@ describe('the Terrain group in a search', () => {
     expect(terrainMatches('seat')).toBe(false)
     expect(terrainMatches('underground')).toBe(false)
     expect(terrainMatches('s')).toBe(false)
+  })
+})
+
+describe('the open Terrain group', () => {
+  // like any group, it gives way to a search it does not match, so the search still shows its prefabs
+  it('stays open for a ground search and closes for any other', () => {
+    expect(terrainOpen(TERRAIN_GROUP, '')).toBe(true)
+    expect(terrainOpen(TERRAIN_GROUP, 'snow')).toBe(true)
+    expect(terrainOpen(TERRAIN_GROUP, 'chair')).toBe(false)
+    expect(terrainOpen('Doors', '')).toBe(false)
   })
 })

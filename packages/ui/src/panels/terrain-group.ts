@@ -21,3 +21,8 @@ export function terrainMatches(filter: string): boolean {
   const f = filter.trim().toLowerCase()
   return f === '' || (f.length >= 2 && WORDS.some((word) => word.startsWith(f)))
 }
+
+/** Whether the Terrain group shows its themes: it is open and the search, if any, still finds it. */
+export function terrainOpen(openName: string | undefined, filter: string): boolean {
+  return openName === TERRAIN_GROUP && terrainMatches(filter)
+}

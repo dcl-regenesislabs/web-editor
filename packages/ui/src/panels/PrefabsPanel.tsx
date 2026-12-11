@@ -36,7 +36,7 @@ import {
 } from './prefab-store'
 import css from './prefabs.css?inline'
 import { registerCss } from '../ds/styles/registry'
-import { TERRAIN_GROUP, retiredBuiltin, terrainMatches } from './terrain-group'
+import { TERRAIN_GROUP, retiredBuiltin, terrainMatches, terrainOpen as terrainGroupOpen } from './terrain-group'
 import { TerrainGroupTile, TerrainThemeTiles } from './terrain-tiles'
 
 registerCss('panels/prefabs', 'features', css)
@@ -245,7 +245,7 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
           const { groups, singles } = groupPrefabCards(sectionCards, f === '')
           const openName = openBySection[section]
           const openMembers = openName === undefined ? undefined : groups.get(openName)
-          const terrainOpen = section === 'builtin' && openName === TERRAIN_GROUP
+          const terrainOpen = section === 'builtin' && terrainGroupOpen(openName, f)
           const label = SCOPE_LABEL[section]
           const cleanup = section === 'project' && unused.length > 0 && f === '' && (!dismissed || doomed !== null)
           const grid = (
