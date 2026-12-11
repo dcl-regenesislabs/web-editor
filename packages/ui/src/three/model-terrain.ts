@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
+import { TREE_KINDS, type TreeKind } from './model-nature'
 
 export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; lake?: boolean }
 export interface TerrainPath { from: string; to: string; width?: number }
@@ -22,6 +23,8 @@ export interface TerrainOptions {
   paths?: TerrainPath[]
   cliff?: number
   trees?: number
+  /** the kind of tree the scatter grows: the materials' tree builds it */
+  tree?: TreeKind
   boulders?: number
 }
 export interface TerrainMaterials {
@@ -66,26 +69,31 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   // land must stand clear of the sea, and a drop needs height to fall from
   const floor = edgeKind === 'sea' ? seaLevel + 0.8 : edgeKind === 'drop' ? 3 : 0
   // a dune's lee face is steep sand, not rock
-  const cliff = options.cliff ?? (style === 'dunes' ? 1.4 : 0.75)
+  const cliff = bounded(options.cliff ?? (style === 'dunes' ? 1.4 : 0.75), 'cliff', 0.05, 20)
+  if (options.tree !== undefined && !TREE_KINDS.includes(options.tree)) throw new Error(`tree is one of ${TREE_KINDS.join(', ')}, not ${String(options.tree)}.`)
+  // written so a missing or NaN coordinate fails too
+  const inside = (x: number, z: number): boolean => x >= 0 && x <= W && z >= 0 && z <= D
   const base = floor + bounded(options.base ?? 0, 'base', 0, 30)
   const features = options.features ?? []
   count(features.length, 'features', 0, 12)
   for (const f of features) {
     if (!['volcano', 'mesa', 'spire', 'crater'].includes(f.kind)) throw new Error(`A feature's kind is one of volcano, mesa, spire, crater, not ${f.kind}.`)
-    if (f.x < 0 || f.x > W || f.z < 0 || f.z > D) throw new Error(`The ${f.kind} at ${f.x}, ${f.z} lies outside the terrain's ${W} x ${D} m.`)
+    if (!inside(f.x, f.z)) throw new Error(`The ${f.kind} at ${f.x}, ${f.z} lies outside the terrain's ${W} x ${D} m.`)
     bounded(f.radius, 'feature radius', 2, 200); bounded(f.height, 'feature height', 1, 80)
   }
   const areas = options.areas ?? []
   count(areas.length, 'areas', 0, 24)
   for (const a of areas) {
-    if (a.x < 0 || a.x > W || a.z < 0 || a.z > D) throw new Error(`Area ${a.name} lies outside the terrain's ${W} x ${D} m.`)
+    if (!inside(a.x, a.z)) throw new Error(`Area ${a.name} at ${a.x}, ${a.z} lies outside the terrain's ${W} x ${D} m.`)
     bounded(a.radius, 'radius', 1, 200); bounded(a.height, 'height', -2, 60)
     if (a.blend !== undefined) bounded(a.blend, 'blend', 0.5, 50)
+    if (a.lake === true && a.height < 1.2) throw new Error(`Lake ${a.name} needs a height of at least 1.2 m: its bed sits 1.2 m below the water.`)
   }
+  const byName = new Map(areas.map((a) => [a.name, a]))
+  if (byName.size !== areas.length) throw new Error(`Each area needs its own name: ${areas.find((a, k) => areas.findIndex((b) => b.name === a.name) !== k)?.name} is used twice.`)
   if (edgeKind === 'sea') {
     for (const a of areas) if (a.height < seaLevel + 0.3) throw new Error(`Area ${a.name} at ${a.height} m is under the sea, whose level is ${seaLevel} m: raise it above ${seaLevel + 0.3} m.`)
   }
-  const byName = new Map(areas.map((a) => [a.name, a]))
   const segments = (options.paths ?? []).map((p) => {
     const a = byName.get(p.from), b = byName.get(p.to)
     if (a === undefined || b === undefined) throw new Error(`Path ${p.from} to ${p.to} names an area that is not in areas.`)
@@ -277,7 +285,6 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   }
 
   for (const a of areas.filter((area) => area.lake === true)) {
-    if (a.height < 1.2) throw new Error(`Lake ${a.name} needs a height of at least 1.2 m: its bed sits 1.2 m below the water.`)
     const water = new THREE.Mesh(new THREE.CircleGeometry(a.radius + (a.blend ?? 5) * 0.5, 48).rotateX(-Math.PI / 2), materials.water)
     water.position.set(a.x, a.height - 0.25, a.z)
     water.name = `Water ${a.name}`

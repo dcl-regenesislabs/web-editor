@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { terrain, type TerrainOptions } from './model-terrain'
+import { terrain, type TerrainArea, type TerrainFeature, type TerrainOptions } from './model-terrain'
+import type { TreeKind } from './model-nature'
 
 const materials = {
   ground: new THREE.MeshStandardMaterial(), rock: new THREE.MeshStandardMaterial(), path: new THREE.MeshStandardMaterial(),
@@ -40,6 +41,16 @@ describe('addons.terrain', () => {
   it('refuses areas outside the land and paths to unknown areas', () => {
     expect(() => terrain(world({ areas: [{ name: 'Far', x: 200, z: 10, radius: 5, height: 0 }], paths: [] }), materials)).toThrow(/outside/)
     expect(() => terrain(world({ paths: [{ from: 'Camp', to: 'Nowhere' }] }), materials)).toThrow(/not in areas/)
+  })
+
+  // a script's typo must come back as a message it can act on, not NaN ground or a TypeError from deep inside
+  it('refuses a feature or area with no position, a repeated area name and an unknown tree kind', () => {
+    const volcano = { kind: 'volcano', radius: 10, height: 10 } as TerrainFeature
+    expect(() => terrain(world({ features: [volcano] }), materials)).toThrow(/volcano .*outside/)
+    const camp = { name: 'Camp', radius: 6, height: 0 } as TerrainArea
+    expect(() => terrain(world({ areas: [camp], paths: [] }), materials)).toThrow(/Camp .*outside/)
+    expect(() => terrain(world({ areas: [...world().areas!, { name: 'Camp', x: 50, z: 50, radius: 4, height: 1 }] }), materials)).toThrow(/Camp .*twice/)
+    expect(() => terrain(world({ tree: 'oak' as TreeKind }), materials)).toThrow(/tree is one of broadleaf/)
   })
 
   it('refuses a rim, blend or path width that would leave heights undefined', () => {
