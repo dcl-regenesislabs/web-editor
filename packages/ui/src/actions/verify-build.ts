@@ -5,7 +5,7 @@ import { entityName } from '@scene/custom-components'
 import { object } from '@dcl-editor/contract'
 import { cmd } from '../engine/cmd'
 import { previewServerLogReader } from '../engine/hosted'
-import { pauseScene, reloadSnapshot, syncFrozenState } from '@scene/inspector'
+import { pauseScene, reloadSnapshot, resetGameView, syncFrozenState } from '@scene/inspector'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { flushServerRestart, noteSceneUpToDate, sceneNeedsReload } from '../features/editor/scene-health'
 import { collectSceneCheckContext, invalidateSceneCheckCache } from '../features/editor/scene-check-context'
@@ -142,6 +142,7 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
     try {
       await cmd.reload(hash)
       noteSceneUpToDate()
+      resetGameView()
       await sleep(RUN_SETTLE_MS)
       await reattach(hash)
       // a main() that threw never reached the editor's auto-freeze: back to edit mode either way

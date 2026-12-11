@@ -7,7 +7,7 @@ import { uiPause, uiPlay } from './playback'
 const host = vi.hoisted(() => ({ reload: vi.fn(), hide: vi.fn(), play: vi.fn() }))
 vi.mock('@scene/inspector', () => ({
   pauseScene: async () => { state.frozen = true; return true },
-  reloadSnapshot: () => host.reload(), playScene: () => host.play(), stepScene: vi.fn(), saveCompositeDirect: vi.fn()
+  reloadSnapshot: () => host.reload(), playScene: () => host.play(), stepScene: vi.fn(), saveCompositeDirect: vi.fn(), resetGameView: vi.fn()
 }))
 vi.mock('../engine/scene-ui', () => ({ autoHideSceneUi: () => host.hide(), releaseAutoHiddenSceneUi: vi.fn() }))
 vi.mock('../engine/cmd', () => ({ cmd: {} }))
