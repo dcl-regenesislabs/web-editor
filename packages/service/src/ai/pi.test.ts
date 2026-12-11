@@ -326,6 +326,43 @@ it('moves a turn to the next Claude account when one reaches its limit, and says
   } finally { agent.dispose() }
 }, 30_000)
 
+it('waits out a short rate-limit burst on the only account instead of ending the turn', async () => {
+  const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', contextWindow: 40_000, maxTokens: 1024 }] })
+  let bursts = 1
+  const originalCreate = ModelRuntime.create.bind(ModelRuntime)
+  vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
+    const runtime = await originalCreate(options)
+    const auth = runtime.getProvider('anthropic')?.auth
+    if (auth === undefined) throw new Error('Missing synthetic OAuth provider')
+    const streamSimple: Provider['streamSimple'] = (model, context, opts) => {
+      const stream = createAssistantMessageEventStream()
+      void (async () => {
+        if (bursts > 0) {
+          bursts--
+          await opts?.onResponse?.({ status: 429, headers: { 'retry-after': '1' } }, model)
+          stream.push({ type: 'error', reason: 'error', error: fauxAssistantMessage('', { stopReason: 'error', errorMessage: '429 {"type":"error","error":{"type":"rate_limit_error"}}' }) })
+          return
+        }
+        await opts?.onResponse?.({ status: 200, headers: {} }, model)
+        for await (const event of faux.provider.streamSimple(model, context, opts)) stream.push(event)
+      })()
+      return stream
+    }
+    runtime.registerNativeProvider({ ...faux.provider, auth, streamSimple })
+    return runtime
+  })
+  faux.setResponses([fauxAssistantMessage('Done.')])
+  const file = await authPath()
+  const accounts = await createAccountPool({ primaryPath: file, dir: join(dirname(file), 'claude-accounts') })
+  const factory = await createPiFactory(file, 'test', 'sk-ant-oat-only', undefined, undefined, accounts)
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a game' }
+  const agent = await factory.create(params, async () => 'unused', () => {})
+  try {
+    await expect(agent.prompt(params)).resolves.toBeUndefined()
+    expect(bursts).toBe(0)
+  } finally { agent.dispose() }
+}, 30_000)
+
 function registerTestModel() {
   const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', input: ['text', 'image'], contextWindow: 40_000, maxTokens: 1024 }] })
   const originalCreate = ModelRuntime.create.bind(ModelRuntime)
