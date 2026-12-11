@@ -52,17 +52,14 @@ Params of the prefab's script — set them in the placePrefab request:
   (default 10).
 - `intermissionSeconds`: how long the winners stay up between rounds (default 10).
 - `minPlayers`: players needed before a round starts (default 1).
-- `startsWhen`: `'Start button'` (default: with enough players in, every
-  player sees a Start button and the countdown begins when one presses it, so
-  entering the scene never starts a game) or `'enough players'` (the countdown
-  starts by itself). Start counts rounds from 1. When the scene empties (last
-  player leaves or drops, published games too) it is back to the lobby at round
-  0. Never build your own Start button or trigger; set this param. To playtest a
-  round: Play, take a view picture, click the Start button at the top first.
-- `endsWhen`: `'timer'` expires at the round deadline. In `'script'` mode the game
-  can finish early and the same deadline acts as a ceiling. In `'objective'` mode
-  the active round has no deadline or countdown and lasts until the server calls
-  `game.newRound()`. All three use the lobby set by `startsWhen`.
+- `startsWhen`: `'Start button'` (default: with enough players in, a Start
+  button starts the countdown, so entering the scene never starts a game) or
+  `'enough players'` (it starts by itself). An empty scene goes back to the lobby
+  at round 0. Never build your own Start button; set this param. To playtest a
+  round: Play, then click the Start button at the top.
+- `endsWhen`: `'timer'` ends at the deadline; `'script'` lets the game end it
+  early, the deadline a ceiling; `'objective'` has no deadline and lasts until
+  the server calls `game.newRound()`.
 - `boardKey`: the `game.state` key the winners line is read from (default
   `'leaderboard'`). Point a Leaderboard at the same key.
 - `display`: `3D text` or `2D UI`. The screen timer uses UI Theme and includes
@@ -76,12 +73,10 @@ Params of the prefab's script — set them in the placePrefab request:
   `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`), `nextRoundLabel` (`Next round in`,
   under the countdown between rounds; empty hides that line),
   `winnersLabel` (`Round over — {winners}`), `noWinnersLabel`. Keep the
-  `{…}` placeholders; any other empty label falls back to English. These words stay
-  as set while the game runs, so a game that switches language keeps them in
-  its first language or draws its own round lines from `game.state.flow`.
+  `{…}` placeholders; any other empty label falls back to English. They stay as
+  set while the game runs: a game that switches language draws its own lines.
 
-For an individual obstacle-course timer use Run Progress. Game Flow owns shared
-rounds and restarts everyone on a new round; do not add it merely to show a stopwatch.
+For a personal course timer use Run Progress; Game Flow is for shared rounds.
 
 ## Ending a round from a script
 
@@ -92,11 +87,10 @@ and never both end the round and run your own intermission — the ceiling is th
 only other thing that can end it, and it exists so a forgotten call cannot wedge
 the round.
 
-For an untimed shared goal, set `endsWhen: 'objective'`. Record each lit lantern
-or solved switch in shared state so late joiners see progress and repeats cannot
-complete it twice. When the celebration ends, call `game.newRound()` once from
-the server. Continuous exploration can keep discoveries in `game.state` or
-player data and omit Game Flow and its round resets.
+For an untimed shared goal, set `endsWhen: 'objective'`. Record progress in
+shared state so late joiners see it and repeats cannot complete it twice, then
+call `game.newRound()` once from the server. Continuous exploration needs no
+Game Flow.
 
 ## Do / Don't
 
