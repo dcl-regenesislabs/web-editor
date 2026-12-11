@@ -28,8 +28,10 @@ solves those problems and change everything that should feel specific to this ga
    `./runtime/spawner`, as the enemies reference does.
 7. Build, then run the checks.
 
-Importing `./runtime/enemies` unchanged is acceptable only when the design needs exactly its behaviour.
-A copy you own is easier to extend later.
+The enemies reference walks in a straight line on flat ground. On terrain, give each enemy the ground's
+height where it stands (the same heights the world was built from), keep its spawns and targets inside one
+area or on a path between areas, and give each enemy type its own movement: patrol, charge after a
+telegraph, keep distance and shoot, guard a spot.
 
 ## References
 

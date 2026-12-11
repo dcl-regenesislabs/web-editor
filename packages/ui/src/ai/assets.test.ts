@@ -3,11 +3,14 @@ import { createAssetRequests } from './assets'
 import { state } from '@scene/state'
 
 const { copy } = vi.hoisted(() => ({
-  copy: vi.fn(async () => ({ folder: 'custom/game_flow', reused: false }))
+  copy: vi.fn(async () => ({ folder: 'custom/leaderboard', reused: false }))
 }))
 vi.mock('@scene/state', () => ({ state: { frozen: true } }))
 vi.mock('../prefabs/library', () => ({
-  listLibrary: async () => [{ ref: 'builtin:game-flow', scope: 'builtin', data: { id: 'flow', name: 'Game Flow', tags: ['round'], requiresSdk: 'auth-server' } }],
+  listLibrary: async () => [
+    { ref: 'builtin:leaderboard', scope: 'builtin', data: { id: 'board', name: 'Leaderboard', tags: ['round'], requiresSdk: 'auth-server' } },
+    { ref: 'builtin:game-flow', scope: 'builtin', data: { id: 'flow', name: 'Game Flow', tags: ['round'], requiresSdk: 'auth-server' } }
+  ],
   copyLibraryPrefabIntoProject: copy
 }))
 
@@ -27,10 +30,11 @@ afterEach(() => { vi.clearAllMocks(); state.frozen = true })
 describe('assistant asset workflow', () => {
   it('discovers library behavior before copying it without placing an entity', async () => {
     const { run, files } = setup()
-    expect(await run({ action: 'search_prefabs', query: 'round' })).toMatchObject({ total: 1, results: [{ ref: 'builtin:game-flow', requiresSdk: 'auth-server' }] })
-    files.set('custom/game_flow/ai.md', new TextEncoder().encode('Guide'))
-    expect(await run({ action: 'import_prefab', ref: 'builtin:game-flow' })).toMatchObject({ folder: 'custom/game_flow', guide: 'custom/game_flow/ai.md' })
-    expect(copy).toHaveBeenCalledWith('builtin:game-flow')
+    expect(await run({ action: 'search_prefabs', query: 'round' })).toMatchObject({ total: 1, results: [{ ref: 'builtin:leaderboard', requiresSdk: 'auth-server' }] })
+    files.set('custom/leaderboard/ai.md', new TextEncoder().encode('Guide'))
+    expect(await run({ action: 'import_prefab', ref: 'builtin:leaderboard' })).toMatchObject({ folder: 'custom/leaderboard', guide: 'custom/leaderboard/ai.md' })
+    expect(copy).toHaveBeenCalledWith('builtin:leaderboard')
+    await expect(run({ action: 'import_prefab', ref: 'builtin:game-flow' })).rejects.toThrow('game-systems')
     await expect(run({ action: 'import_prefab', ref: 'invented' })).rejects.toThrow('exact prefab ref')
   })
 
@@ -38,7 +42,7 @@ describe('assistant asset workflow', () => {
     const { run } = setup()
     state.frozen = false
     await expect(run({ action: 'search_prefabs', query: 'round' })).resolves.toMatchObject({ total: 1 })
-    await expect(run({ action: 'import_prefab', ref: 'builtin:game-flow' })).rejects.toThrow('Stop Play')
+    await expect(run({ action: 'import_prefab', ref: 'builtin:leaderboard' })).rejects.toThrow('Stop Play')
     for (const path of ['../model.glb', 'models/.hidden.glb', 'src/index.ts']) {
       await expect(run({ action: 'inspect_model', path })).rejects.toThrow('model path')
     }

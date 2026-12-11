@@ -54,6 +54,21 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     '2x2 parcels are not a target: a single 32 m square suits only a one-room party game. A game with levels, exploration or a journey ' +
     'usually needs 64 to 128 m per side so each area has room to look and play differently. Respect any land or size the creator ' +
     'specifies. A winding route can be longer than either dimension.' }),
+  areas: Type.Optional(Type.Array(Type.Object({
+    name: Type.String({ minLength: 1, maxLength: 40 }),
+    x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 60 }),
+    height: Type.Number({ minimum: 0, maximum: 60 }),
+    landmark: Type.String({ minLength: 3, maxLength: 200, description: 'The tall, lit, distinct object that marks it from afar.' }),
+    introduces: Type.String({ minLength: 3, maxLength: 200, description: 'The new threat, tool, puzzle or route met here.' }),
+    gate: Type.String({ maxLength: 200, description: 'What keeps it closed until earned and what the player sees when it opens; empty for the arrival.' }),
+    mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
+  }), {
+    minItems: 2, maxItems: 8,
+    description: 'For a game that moves through a place: the areas in the order the player meets them, in scene metres from the ' +
+      'base parcel\'s south-west corner (x east, z north), each flat at its height. Put them on at least three height bands and ' +
+      'leave 10-25 m between neighbours for their paths. The ground is built from this list with addons.terrain and the game code ' +
+      'keeps the same table, so the world, the models and the rules agree.'
+  })),
   reach: Type.Optional(Type.Union([
     Type.Object(scoreBounds),
     Type.Array(Type.Object({ players: Type.Integer({ minimum: 1 }), ...scoreBounds }), { minItems: 1 })
@@ -88,7 +103,16 @@ whole game, then follow VALIDATE, DON'T PLAY once.`
 
 export interface RecordedDesign { look: string; place: string; text: string; footprint?: { width: number; depth: number } }
 
+const AREAS_HEADING = 'AREAS, in route order:'
+const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrain model at the scene origin, using the same names, ' +
+  'positions, radii and heights, and keep that table in src/scripts/world.ts for the game code (world-building skill).'
+
 export function gamePlanReceipt(design: RecordedDesign | undefined): string {
+  const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
+  return receipt(design) + areas
+}
+
+function receipt(design: RecordedDesign | undefined): string {
   if (!design?.footprint) return GAME_PLAN_RECORDED
   const { width, depth } = design.footprint
   return `${GAME_PLAN_RECORDED}\nPlanned ground: ${width} × ${depth} m. Compare it with the actual parcels in scene.json before placing anything. ` +
@@ -108,6 +132,12 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     if (typeof value !== 'string') return undefined
     const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key][0]
     sections.push(`${heading}. ${value}`)
+  }
+  if (Array.isArray(plan.areas) && plan.areas.length > 0) {
+    const rows = plan.areas.filter(object).map((a) =>
+      `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
+      `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
+    sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`)
   }
   const size = plan.footprint
   if (object(size) && typeof size.width === 'number' && typeof size.depth === 'number' &&

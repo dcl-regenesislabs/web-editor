@@ -11,10 +11,52 @@ import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, ty
 import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
 import { foliage, leafMaterial, tree, type TreeOptions } from './model-nature'
+import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
 import { renderModelPreview } from './model-preview'
 import { modelStudio } from './model-studio'
 import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
+
+type TerrainColors = Partial<Record<'ground' | 'rock' | 'path' | 'shore' | 'water' | 'lava' | 'horizon', string>>
+
+// white at the shore, broken into streaks and fading out to sea
+function foamMaterial(): THREE.MeshBasicMaterial {
+  const canvas = new OffscreenCanvas(64, 32)
+  const ctx = canvas.getContext('2d')
+  if (ctx === null) throw new Error('No 2D canvas for the surf.')
+  const image = ctx.createImageData(64, 32)
+  const random = seededRandom(5)
+  const streak = Array.from({ length: 64 }, () => 0.55 + random() * 0.45)
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) {
+    const out = y / 31
+    const lace = 0.5 + 0.5 * Math.sin(x * 0.6 + Math.sin(y * 0.7) * 2)
+    const alpha = Math.max(0, (1 - out) ** 1.6 * streak[x] * (0.65 + 0.35 * lace))
+    image.data.set([255, 255, 255, Math.round(alpha * 235)], (y * 64 + x) * 4)
+  }
+  ctx.putImageData(image, 0, 0)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.wrapS = THREE.RepeatWrapping
+  texture.colorSpace = THREE.SRGBColorSpace
+  return new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+}
+
+// opaque at the bottom and clear at the top, so the ring fades into the sky
+function hazeMaterial(color: string): THREE.MeshBasicMaterial {
+  const canvas = new OffscreenCanvas(4, 64)
+  const ctx = canvas.getContext('2d')
+  if (ctx === null) throw new Error('No 2D canvas for the horizon haze.')
+  const c = new THREE.Color(color)
+  const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`
+  const fade = ctx.createLinearGradient(0, 0, 0, 64)
+  fade.addColorStop(0, `rgba(${rgb},0)`)
+  fade.addColorStop(0.55, `rgba(${rgb},0.55)`)
+  fade.addColorStop(1, `rgba(${rgb},0.97)`)
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, 4, 64)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+}
 
 type Axis = 'x' | 'y' | 'z'
 const STEPS = 24
@@ -90,6 +132,17 @@ const addons = {
   tree: (options: Partial<TreeOptions> = {}) => tree({
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
     leafMaterial: options.leafMaterial ?? leafMaterial()
+  }),
+  terrain: (options: TerrainOptions & { ground?: string; rock?: string; path?: string; shore?: string; colors?: TerrainColors }) => terrain(options, {
+    ground: libraryMaterial(options.ground ?? 'grass', { color: options.colors?.ground }),
+    rock: libraryMaterial(options.rock ?? 'rock', { color: options.colors?.rock }),
+    path: libraryMaterial(options.path ?? 'gravel', { color: options.colors?.path }),
+    shore: libraryMaterial(options.shore ?? 'sand', { color: options.colors?.shore }),
+    water: new THREE.MeshStandardMaterial({ color: options.colors?.water ?? (options.edge === 'sea' ? '#1f8fa6' : '#2f5f6b'), roughness: 0.08, metalness: 0, transparent: true, opacity: 0.8 }),
+    lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: options.colors?.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
+    foam: foamMaterial(),
+    haze: hazeMaterial(options.colors?.horizon ?? (options.edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
+    tree: (o) => tree({ ...o, trunkMaterial: libraryMaterial('bark'), leafMaterial: leafMaterial() })
   }),
   RoundedBoxGeometry, mergeGeometries: mergeParts, mergeVertices,
   Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION,

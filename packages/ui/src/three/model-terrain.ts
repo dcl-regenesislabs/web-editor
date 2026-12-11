@@ -1,0 +1,347 @@
+import * as THREE from 'three'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
+
+export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; lake?: boolean }
+export interface TerrainPath { from: string; to: string; width?: number }
+export interface TerrainFeature { kind: 'volcano' | 'mesa' | 'spire' | 'crater'; x: number; z: number; radius: number; height: number }
+export type TerrainEdge = 'rim' | 'sea' | 'drop' | 'open'
+export type TerrainStyle = 'hills' | 'dunes' | 'ridges' | 'terraces'
+export interface TerrainOptions {
+  size: [number, number]
+  seed?: number
+  relief?: number
+  edge?: TerrainEdge
+  style?: TerrainStyle
+  rim?: { height: number; width: number } | false
+  sea?: { level?: number; width?: number; water?: boolean }
+  horizon?: { height?: number } | false
+  features?: TerrainFeature[]
+  base?: number
+  areas?: TerrainArea[]
+  paths?: TerrainPath[]
+  cliff?: number
+  trees?: number
+  boulders?: number
+}
+export interface TerrainMaterials {
+  ground: THREE.Material
+  rock: THREE.Material
+  path: THREE.Material
+  water: THREE.Material
+  shore: THREE.Material
+  lava: THREE.Material
+  haze: THREE.Material
+  foam: THREE.Material
+  tree: (options: { height: number; width: number; branches: number; leaves: number; seed: number }) => THREE.Object3D
+}
+export interface Terrain {
+  group: THREE.Group
+  heightAt: (x: number, z: number) => number
+  areas: { name: string; x: number; z: number; height: number }[]
+  steepestPath: number
+}
+
+// a walkable ramp rises at most this much per metre
+const RAMP = 0.6
+const smooth = (t: number): number => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)
+
+// Ground for a whole scene, with x and z from the model's origin: place it at the scene's corner.
+export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {
+  const [W, D] = options.size
+  bounded(W, 'size', 8, 512); bounded(D, 'size', 8, 512)
+  const rand = seededRandom(options.seed ?? 1)
+  const relief = bounded(options.relief ?? 1.2, 'relief', 0, 20)
+  const edgeKind = options.edge ?? (options.rim === false ? 'open' : 'rim')
+  if (!['rim', 'sea', 'drop', 'open'].includes(edgeKind)) throw new Error(`edge is one of rim, sea, drop, open, not ${edgeKind}.`)
+  const style = options.style ?? 'hills'
+  if (!['hills', 'dunes', 'ridges', 'terraces'].includes(style)) throw new Error(`style is one of hills, dunes, ridges, terraces, not ${style}.`)
+  const rim = edgeKind !== 'rim' || options.rim === false ? null : options.rim ?? { height: 12, width: Math.min(10, Math.min(W, D) / 6) }
+  // the sea stands well above 0 so its water has depth over the seabed
+  const seaLevel = bounded(options.sea?.level ?? 3, 'sea level', 0.2, 10)
+  const coast = bounded(options.sea?.width ?? Math.min(W, D) / 5, 'sea width', 2, Math.min(W, D) / 2)
+  // land must stand clear of the sea, and a drop needs height to fall from
+  const floor = edgeKind === 'sea' ? seaLevel + 0.8 : edgeKind === 'drop' ? 3 : 0
+  // a dune's lee face is steep sand, not rock
+  const cliff = options.cliff ?? (style === 'dunes' ? 1.4 : 0.75)
+  const base = floor + bounded(options.base ?? 0, 'base', 0, 30)
+  const features = options.features ?? []
+  count(features.length, 'features', 0, 12)
+  for (const f of features) {
+    if (!['volcano', 'mesa', 'spire', 'crater'].includes(f.kind)) throw new Error(`A feature's kind is one of volcano, mesa, spire, crater, not ${f.kind}.`)
+    if (f.x < 0 || f.x > W || f.z < 0 || f.z > D) throw new Error(`The ${f.kind} at ${f.x}, ${f.z} lies outside the terrain's ${W} x ${D} m.`)
+    bounded(f.radius, 'feature radius', 2, 200); bounded(f.height, 'feature height', 1, 80)
+  }
+  const areas = options.areas ?? []
+  count(areas.length, 'areas', 0, 24)
+  for (const a of areas) {
+    if (a.x < 0 || a.x > W || a.z < 0 || a.z > D) throw new Error(`Area ${a.name} lies outside the terrain's ${W} x ${D} m.`)
+    bounded(a.radius, 'radius', 1, 200); bounded(a.height, 'height', -2, 60)
+  }
+  if (edgeKind === 'sea') {
+    for (const a of areas) if (a.height < seaLevel + 0.3) throw new Error(`Area ${a.name} at ${a.height} m is under the sea, whose level is ${seaLevel} m: raise it above ${seaLevel + 0.3} m.`)
+  }
+  const byName = new Map(areas.map((a) => [a.name, a]))
+  const segments = (options.paths ?? []).map((p) => {
+    const a = byName.get(p.from), b = byName.get(p.to)
+    if (a === undefined || b === undefined) throw new Error(`Path ${p.from} to ${p.to} names an area that is not in areas.`)
+    return { a, b, w: p.width ?? 4 }
+  })
+  // the ramp runs between the two areas' edges, and smoothstep is steepest at 1.5x its mean
+  const runOf = ({ a, b }: (typeof segments)[number]): number => Math.max(0.1, Math.hypot(b.x - a.x, b.z - a.z) - a.radius - b.radius)
+  const slopeOf = (s: (typeof segments)[number]): number => Math.abs(s.b.height - s.a.height) / runOf(s) * 1.5
+  const steepestPath = Math.max(0, ...segments.map(slopeOf))
+  for (const s of segments) {
+    const { a, b } = s
+    const run = runOf(s)
+    if (slopeOf(s) > RAMP) {
+      throw new Error(`The path from ${a.name} to ${b.name} is too steep to walk: it climbs ${Math.abs(b.height - a.height)} m in ${run.toFixed(1)} m. Move the areas apart or bring their heights closer (at most ${(RAMP / 1.5).toFixed(2)} m per metre on average).`)
+    }
+  }
+
+  const lattice = Array.from({ length: 64 * 64 }, () => rand())
+  const noise = (x: number, z: number): number => {
+    const xi = Math.floor(x), zi = Math.floor(z), fx = smooth(x - xi), fz = smooth(z - zi)
+    const v = (i: number, j: number): number => lattice[(i & 63) * 64 + (j & 63)]
+    const a = v(xi, zi) + (v(xi + 1, zi) - v(xi, zi)) * fx
+    const b = v(xi, zi + 1) + (v(xi + 1, zi + 1) - v(xi, zi + 1)) * fx
+    return a + (b - a) * fz
+  }
+  const fbm = (x: number, z: number): number => noise(x / 9, z / 9) * 0.6 + noise(x / 4, z / 4) * 0.3 + noise(x / 2, z / 2) * 0.1
+  const dune = rand() * Math.PI
+  const relief01 = (x: number, z: number): number => {
+    const n = fbm(x, z)
+    if (style === 'dunes') {
+      // long crests across the wind: a gentle windward rise and a short lee slope
+      const u = (x * Math.cos(dune) + z * Math.sin(dune) + noise(x / 15, z / 15) * 10) / 14
+      const f = u - Math.floor(u)
+      return 0.75 * (f < 0.65 ? smooth(f / 0.65) : smooth((1 - f) / 0.35)) + 0.25 * n
+    }
+    if (style === 'ridges') {
+      const r = 1 - Math.abs(2 * noise(x / 13 + 3, z / 13 + 5) - 1)
+      return r * r * 0.8 + n * 0.2
+    }
+    return n
+  }
+  const shape = (f: TerrainFeature, x: number, z: number): number => {
+    const d = Math.hypot(x - f.x, z - f.z) / f.radius
+    if (d >= 1) return 0
+    const rough = (noise(x / 3 + f.x, z / 3 + f.z) - 0.5) * f.height * 0.06
+    if (f.kind === 'volcano') {
+      const crater = 0.2
+      const cone = f.height * Math.pow(1 - Math.max(d, crater), 1.15) / Math.pow(1 - crater, 1.15) * smooth((1 - d) * 4)
+      return cone - (d < crater ? Math.min(f.height * 0.3, 6) * smooth(1 - d / crater) : 0) + rough
+    }
+    if (f.kind === 'mesa') return f.height * smooth((1 - d) / 0.2) + rough * smooth((1 - d) / 0.2)
+    if (f.kind === 'spire') return f.height * Math.pow(1 - d, 2.4) + rough * 2
+    return f.height * (0.35 * Math.exp(-(((d - 0.82) / 0.12) ** 2)) - smooth(1 - d / 0.72))
+  }
+  const along = (x: number, z: number, s: (typeof segments)[number]): { d: number; h: number } => {
+    const dx = s.b.x - s.a.x, dz = s.b.z - s.a.z
+    const len = Math.hypot(dx, dz) || 1
+    const t = Math.max(0, Math.min(1, ((x - s.a.x) * dx + (z - s.a.z) * dz) / (len * len)))
+    // the ramp spans the gap between the areas, so each area stays flat to its radius
+    const start = s.a.radius / len, end = 1 - s.b.radius / len
+    const ramp = end > start ? smooth((t - start) / (end - start)) : t
+    return { d: Math.hypot(x - (s.a.x + dx * t), z - (s.a.z + dz * t)), h: s.a.height + (s.b.height - s.a.height) * ramp }
+  }
+  const sample = (x: number, z: number): { h: number; claim: 'area' | 'path' | 'open' } => {
+    const edge = Math.min(x, z, W - x, D - z)
+    let lift = (relief01(x, z) - 0.5) * 2 * relief
+    if (style === 'terraces') {
+      // risers span several cells, so each step reads as a ledge rather than a jagged seam
+      const rise = Math.max(1.6, relief * 0.6)
+      const k = (lift + relief) / rise
+      const f = k - Math.floor(k)
+      lift = (Math.floor(k) + smooth((f - 0.55) / 0.45)) * rise - relief
+    }
+    let h = base + lift
+    for (const f of features) h += shape(f, x, z)
+    if (edgeKind === 'sea') {
+      // a ragged coast: the land runs down through the shallows to the seabed
+      const reach = coast * (0.55 + 0.9 * noise(x / 19 + 11, z / 19 + 4))
+      h += (0.05 - h) * smooth(1 - edge / reach)
+    } else if (edgeKind === 'drop') {
+      const reach = Math.min(W, D) / 10 * (0.6 + 0.8 * noise(x / 17 + 2, z / 17 + 9))
+      h += (0.05 - h) * smooth((1 - edge / reach) * 3)
+    }
+    if (rim !== null) {
+      // the rim rises and dips along the border, so it reads as hills rather than a wall
+      const swell = 0.45 + 0.9 * noise(x / 23 + 7, z / 23 + 3)
+      h += rim.height * swell * smooth(1 - edge / rim.width) * (0.7 + 0.6 * fbm(x * 1.7, z * 1.7))
+      h += 1.5 * smooth(1 - edge / rim.width)
+    }
+    let weight = 0, target = 0
+    let claim: 'area' | 'path' | 'open' = 'open'
+    for (const a of areas) {
+      const k = 1 - smooth((Math.hypot(x - a.x, z - a.z) - a.radius) / (a.blend ?? 5))
+      if (k > weight) { weight = k; target = a.lake === true ? a.height - 1.2 : a.height }
+      if (k > 0.98) claim = 'area'
+    }
+    for (const s of segments) {
+      const { d, h: ph } = along(x, z, s)
+      const k = 1 - smooth((d - s.w / 2) / 6)
+      if (k > weight) { weight = k; target = ph }
+      if (d < s.w / 2 + 0.75 && claim !== 'area') claim = 'path'
+    }
+    return { h: Math.max(0, h + (target - h) * weight), claim }
+  }
+
+  // 1 m cells up to 96 m a side, then coarser so the ground stays near 18k triangles
+  const step = Math.max(1, Math.ceil(Math.max(W, D) / 96))
+  const nx = Math.ceil(W / step), nz = Math.ceil(D / step)
+  const grid: { h: number; claim: string }[] = []
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) grid.push(sample(Math.min(W, i * step), Math.min(D, j * step)))
+  type Corner = { x: number; y: number; z: number; claim: string; steep: boolean }
+  const heightOf = (i: number, j: number): number => grid[Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))].h
+  const corner = (i: number, j: number): Corner => {
+    const s = grid[j * (nx + 1) + i]
+    // slope at the vertex, over two cells, so rock follows the land's shape rather than single triangles
+    const slope = Math.hypot(heightOf(i + 1, j) - heightOf(i - 1, j), heightOf(i, j + 1) - heightOf(i, j - 1)) / (2 * step)
+    return { x: Math.min(W, i * step), y: s.h, z: Math.min(D, j * step), claim: s.claim, steep: slope > cliff }
+  }
+  const surfaces = { ground: [] as number[], rock: [] as number[], path: [] as number[], shore: [] as number[] }
+  const tri = (p: Corner[]): void => {
+    const [a, b, c] = p
+    const e1 = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z), e2 = new THREE.Vector3(c.x - a.x, c.y - a.y, c.z - a.z)
+    const n = e1.cross(e2)
+    const low = edgeKind === 'sea' && Math.min(a.y, b.y, c.y) < seaLevel + 0.7
+    const kind = p.filter((v) => v.steep).length >= 2 ? 'rock' : p.filter((v) => v.claim === 'path').length >= 2 ? 'path' : low ? 'shore' : 'ground'
+    // cliffs take their texture on the face, so it is not stretched down the drop
+    const across = Math.abs(n.x) > Math.abs(n.z) ? 'z' : 'x'
+    for (const v of p) surfaces[kind].push(v.x, v.y, v.z, kind === 'rock' ? v[across] : v.x, kind === 'rock' ? v.y : v.z)
+  }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const a = corner(i, j), b = corner(i + 1, j), c = corner(i, j + 1), d = corner(i + 1, j + 1)
+    tri([a, c, b]); tri([b, c, d])
+  }
+  const group = new THREE.Group()
+  const tiles = { ground: 4, rock: 5, path: 3, shore: 4 }
+  for (const kind of ['ground', 'rock', 'path', 'shore'] as const) {
+    const data = surfaces[kind]
+    if (data.length === 0) continue
+    const vertices = data.length / 5
+    const position = new Float32Array(vertices * 3), uv = new Float32Array(vertices * 2)
+    for (let k = 0; k < vertices; k++) {
+      position.set(data.slice(k * 5, k * 5 + 3), k * 3)
+      uv.set([data[k * 5 + 3] / tiles[kind], data[k * 5 + 4] / tiles[kind]], k * 2)
+    }
+    let geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    geometry = mergeVertices(geometry)
+    geometry.computeVertexNormals()
+    const mesh = new THREE.Mesh(keepUVs(geometry), materials[kind])
+    mesh.name = `Terrain ${kind}`
+    group.add(mesh)
+  }
+
+  for (const a of areas.filter((area) => area.lake === true)) {
+    if (a.height < 1.2) throw new Error(`Lake ${a.name} needs a height of at least 1.2 m: its bed sits 1.2 m below the water.`)
+    const water = new THREE.Mesh(new THREE.CircleGeometry(a.radius + (a.blend ?? 5) * 0.5, 48).rotateX(-Math.PI / 2), materials.water)
+    water.position.set(a.x, a.height - 0.25, a.z)
+    water.name = `Water ${a.name}`
+    group.add(water)
+  }
+  if (edgeKind === 'sea' && options.sea?.water !== false) {
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), materials.water)
+    sea.position.set(W / 2, seaLevel, D / 2)
+    sea.name = 'Water sea'
+    group.add(sea)
+  }
+  if (edgeKind === 'sea') {
+    // surf along the coast: where the ground crosses the sea's level, a strip that fades out to sea
+    const foam: number[] = [], uv: number[] = []
+    const y = seaLevel + 0.04, reach = 1.8
+    const cross = (a: Corner, b: Corner): { x: number; z: number } | null => {
+      if ((a.y - seaLevel) * (b.y - seaLevel) >= 0) return null
+      const t = (seaLevel - a.y) / (b.y - a.y)
+      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }
+    }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const a = corner(i, j), b = corner(i + 1, j), c = corner(i, j + 1), d = corner(i + 1, j + 1)
+      const hits = [cross(a, b), cross(b, d), cross(d, c), cross(c, a)].filter((p): p is { x: number; z: number } => p !== null)
+      if (hits.length < 2) continue
+      for (let k = 0; k + 1 < hits.length; k += 2) {
+        const p = hits[k], q = hits[k + 1]
+        // out to sea is down the slope
+        const gx = (b.y + d.y - a.y - c.y) / 2, gz = (c.y + d.y - a.y - b.y) / 2
+        const len = Math.hypot(gx, gz) || 1
+        const ox = -gx / len * reach, oz = -gz / len * reach
+        // a little past each end, so neighbouring pieces overlap with no gap
+        const ex = (q.x - p.x) * 0.2, ez = (q.z - p.z) * 0.2
+        const p0 = [p.x - ex, y, p.z - ez], q0 = [q.x + ex, y, q.z + ez]
+        const p1 = [p0[0] + ox, y, p0[2] + oz], q1 = [q0[0] + ox, y, q0[2] + oz]
+        const u0 = (p.x + p.z) / 3, u1 = (q.x + q.z) / 3
+        foam.push(...p0, ...p1, ...q0, ...q0, ...p1, ...q1)
+        uv.push(u0, 0, u0, 1, u1, 0, u1, 0, u0, 1, u1, 1)
+      }
+    }
+    if (foam.length > 0) {
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(foam, 3))
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+      geometry.computeVertexNormals()
+      const surf = new THREE.Mesh(geometry, materials.foam)
+      surf.name = 'Surf'
+      group.add(surf)
+    }
+  }
+  for (const f of features.filter((feature) => feature.kind === 'volcano')) {
+    // the pool's edge tucks just under the crater wall, so it fills the bowl
+    const pool = f.radius * 0.13
+    const wall = Math.min(...[0, 1, 2, 3, 4, 5].map((k) => sample(f.x + Math.cos(k) * pool, f.z + Math.sin(k) * pool).h))
+    const lava = new THREE.Mesh(new THREE.CircleGeometry(pool, 32).rotateX(-Math.PI / 2), materials.lava)
+    lava.position.set(f.x, wall - 0.3, f.z)
+    lava.name = 'Lava'
+    group.add(lava)
+  }
+  // close up the ring reads as a wall, so it is for scenes wide enough that the border stays far off
+  if (options.horizon !== undefined && options.horizon !== false) {
+    // a ring of haze just inside the border hides the land outside the scene, so the world reads as endless
+    const height = bounded(options.horizon?.height ?? Math.max(5, Math.min(W, D) / 14), 'horizon height', 1, 40)
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 72, 1, true), materials.haze)
+    ring.scale.set(W / 2 * 0.99, height, D / 2 * 0.99)
+    ring.position.set(W / 2, (edgeKind === 'sea' ? seaLevel : base) + height / 2 - 0.3, D / 2)
+    ring.name = 'Horizon'
+    group.add(ring)
+  }
+  const clear = (x: number, z: number, margin: number): boolean =>
+    sample(x, z).h > (edgeKind === 'sea' ? seaLevel + 0.6 : 0.3) &&
+    features.every((f) => f.kind === 'crater' || Math.hypot(x - f.x, z - f.z) > f.radius * 0.75) &&
+    areas.every((a) => Math.hypot(x - a.x, z - a.z) > a.radius + margin) && segments.every((s) => along(x, z, s).d > s.w / 2 + margin)
+  const scatter = (amount: number, margin: number, place: (x: number, y: number, z: number) => void): void => {
+    for (let n = 0, tries = 0; n < amount && tries < amount * 40; tries++) {
+      const x = 2 + rand() * (W - 4), z = 2 + rand() * (D - 4)
+      if (!clear(x, z, margin)) continue
+      place(x, sample(x, z).h, z); n++
+    }
+  }
+  const trees = count(options.trees ?? 0, 'trees', 0, 40)
+  if (trees > 0) {
+    // a tree is slow to build, so a few variants are cloned at varied scale
+    const variants = [0, 1, 2, 3].map((k) => materials.tree({ height: 5 + k, width: 3 + k * 0.4, branches: 5, leaves: 110, seed: 17 + k * 31 }))
+    scatter(trees, 3, (x, y, z) => {
+      const tree = variants[Math.floor(rand() * variants.length)].clone()
+      const s = 0.8 + rand() * 0.5
+      tree.scale.setScalar(s); tree.position.set(x, y - 0.1, z); tree.rotation.y = rand() * Math.PI * 2
+      group.add(tree)
+    })
+  }
+  const boulders = count(options.boulders ?? 0, 'boulders', 0, 80)
+  if (boulders > 0) {
+    const shapes = [0, 1, 2].map((k) => rock({ size: [1.3, 0.8, 1], seed: 5 + k * 13, detail: 2 }))
+    scatter(boulders, 1.5, (x, y, z) => {
+      const s = 0.6 + rand() * 1.6
+      const mesh = new THREE.Mesh(shapes[Math.floor(rand() * shapes.length)], materials.rock)
+      mesh.scale.setScalar(s); mesh.position.set(x, y - 0.15 * s, z); mesh.rotation.y = rand() * Math.PI * 2
+      group.add(mesh)
+    })
+  }
+  return {
+    group,
+    heightAt: (x, z) => sample(x, z).h,
+    areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z, height: a.height })),
+    steepestPath
+  }
+}

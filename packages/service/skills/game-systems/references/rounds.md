@@ -2,33 +2,10 @@
 
 Lobby, countdown, timed or script-ended rounds, intermission and a podium line. The pure state machine is in flow.ts; game-flow.ts wires it to `game` on the server and paints a sign on clients.
 
-## The placed prefab's guide
+## Contract the code keeps
 
-Written for the prefab: its params become constructor values or constants in your copy, and placePrefab steps do not apply.
+Written for the placed prefab, so read its params as constructor values or constants in your copy.
 
----
-prefab: game-flow
-claims-state: game.state.flow
----
-
-# Game Flow — AI guide
-
-Lobby, countdown, rounds, winners: the prefab that runs a game from start to end,
-on top of `game.round`.
-
-The project copy is normally custom/game_flow/ — check what is on disk, a second
-copy is custom/game_flow_2/.
-
-## When to use
-
-Whenever the game is played in rounds: a race, a wave survival, a timed climb, a
-scored match. Place ONE anywhere; it is a sign you can move or hide. A second
-copy paints its own sign and drives nothing.
-
-Do NOT write a phase machine, a lobby timer or a "round over" flag in a script —
-this prefab owns all three, and two clocks writing one game never agree.
-
-## API
 
 There is nothing to import. Game Flow talks through the synced state and messages
 every script already has:
@@ -80,49 +57,6 @@ Params of the prefab's script — set them in the placePrefab request:
 
 For an individual obstacle-course timer use Run Progress. Game Flow owns shared
 rounds and restarts everyone on a new round; do not add it merely to show a stopwatch.
-
-## Ending a round from a script
-
-Set `endsWhen: 'script'` and call `game.newRound()` inside a server handler when
-your condition hits. Game Flow follows: it announces the winners of the round
-that just ended and starts the new one. Never call `game.newRound()` on a client
-and never both end the round and run your own intermission — the ceiling is the
-only other thing that can end it, and it exists so a forgotten call cannot wedge
-the round.
-
-For an untimed shared goal, set `endsWhen: 'objective'`. Record each lit lantern
-or solved switch in shared state so late joiners see progress and repeats cannot
-complete it twice. When the celebration ends, call `game.newRound()` once from
-the server. Continuous exploration can keep discoveries in `game.state` or
-player data and omit Game Flow and its round resets.
-
-## Do / Don't
-
-- DON'T write `game.state.flow` from a script. Set the params instead.
-- DON'T count players yourself for a lobby — `game.state.flow.present` is the
-  server's own count, and a client has no roster to count.
-- DON'T reset scores on a timer. Reset them in `game.onRoundStart`, which runs on
-  the server for every round Game Flow or your script starts.
-- DO write the board rows before the round ends, not after: the winners line is
-  read from `boardKey` at that instant. Rows are `{ player, score }`-ish objects
-  — `player`/`p`/`address` and `score`/`points`/`time` are all understood.
-
-## Example
-
-"End the round as soon as three players finish, and show the winners": place Game
-Flow with `endsWhen: 'script'`, then in the server branch of your own script
-
-    start(): void {
-      if (isServer()) {
-        game.onRequest('finish', (_data, player) => {
-          const done = [...(game.state.finishers ?? []), player]
-          game.setState({ finishers: done, leaderboard: board(done) })
-          if (done.length >= 3) game.newRound()
-          return { ok: true }
-        })
-        return
-      }
-    }
 
 ## Source
 

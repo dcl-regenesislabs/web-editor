@@ -2,32 +2,10 @@
 
 Per-player health on the server, damage with cooldowns, death, a respawn delay and the HUD bar.
 
-## The placed prefab's guide
+## Contract the code keeps
 
-Written for the prefab: its params become constructor values or constants in your copy, and placePrefab steps do not apply.
+Written for the placed prefab, so read its params as constructor values or constants in your copy.
 
----
-prefab: health-respawn
-claims-state: game.state.health
-claims-messages: respawn
----
-
-# Health & Respawn — AI guide
-
-Hit points the server owns, and a respawn point players come back to.
-
-The project copy is normally custom/health_respawn/ — check what is on disk, a
-second copy is custom/health_respawn_2/.
-
-## When to use
-
-Any scene where players can die: a fall, a hazard, a fight. Place ONE anywhere;
-it is invisible. A second copy is a no-op (the first one's params win).
-
-Do NOT write your own health map, death check or teleport-home code — this prefab
-owns all three, and health a client can edit is health nobody can trust.
-
-## API
 
     import { damage, healthOf } from '../../custom/health_respawn/scripts/health'
 
@@ -75,40 +53,6 @@ markers inside the active parcels, above a collidable landing. Enable
 `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE` through sceneSettings.
 If the preview still has the old parcels, retry sceneSettings and wait for success;
 an outside respawn destination is a broken game, not a task to leave to the creator.
-
-## Hazards
-
-A hurting area is a Trigger Area plus one handler in the server branch — this
-prefab deliberately has no area list, because damage belongs to it and detection
-belongs to the area. `game.onEnterArea` is a server verb:
-
-    start(): void {
-      if (isServer()) {
-        game.onEnterArea('Moat', (player) => damage(player, 100))
-        return
-      }
-    }
-
-A moving hazard is checked where the server's own copy has it: move the area, or
-what it is parented to, from `game.now()` in code both sides run.
-
-## Do / Don't
-
-- DON'T call `damage` on the client. Only the server changes synced state, so the
-  call does nothing there.
-- DON'T teleport a dead player yourself. The server broadcasts `respawn` to that
-  one player and their own client moves them; a `movePlayerTo` in your code moves
-  the wrong avatar or none.
-- DON'T handle `respawn` yourself with `game.onBroadcast('respawn', …)`. This
-  prefab already listens on it, on the client side.
-- DO reset scores in `game.onRoundStart` if you also want a fresh scoreboard —
-  this prefab only refills health.
-
-## Example
-
-"Kill anyone who falls off the tower and send them back to the base": place Health
-& Respawn, pick the BaseSpawn pad as `respawnAt`, and set `dieBelowHeight` to the
-height just under the tower's first floor. No script at all.
 
 ## Source
 

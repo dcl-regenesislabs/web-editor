@@ -2,38 +2,10 @@
 
 Server-decided enemy legs in `game.state.enemies`, client copies interpolated on the shared clock, hits checked on the server, defeat events and live targets. enemies.ts is the runtime module; the prefab script only registers prefabs with it.
 
-## The placed prefab's guide
+## Contract the code keeps
 
-Written for the prefab: its params become constructor values or constants in your copy, and placePrefab steps do not apply.
+Written for the placed prefab, so read its params as constructor values or constants in your copy.
 
----
-prefab: enemies
-claims-globals: __dclEnemies_v1
-claims-state: game.state.enemies
-claims-rpc: enemies.hit
-claims-messages: enemies.defeated
----
-
-# Enemies — AI guide
-
-A spot where copies of an enemy prefab appear and chase the nearest player — the
-same enemies for every player. The Multiplayer Server moves them and keeps their
-hit points; each client draws copies where the server says they are.
-
-The project copy is normally custom/enemies/ — check what is on disk, a second
-copy is custom/enemies_2/.
-
-## When to use
-
-Zombies, monsters, snowmen, drones: anything that comes after the players in a
-survival, defence or shooter game. Never write a chase loop, a distance check
-against players or your own enemy list — this prefab owns all three. For enemies
-only one player sees (a single-player scene), the Spawner is enough.
-
-Enemies walk in a straight line at their target and do not path around walls:
-place the spot with open ground towards the players.
-
-## API
 
 Params — set them in the placePrefab request:
 - enemy: the prefab that appears. Give its NAME from the [Spawnable prefabs]
@@ -66,25 +38,6 @@ signatures):
 - `enemiesAlive(group)` — either side, a count.
 
 Enemies are cleared at every round start and when no player is left.
-
-## Do / Don't
-
-- DON'T move, hide or delete an enemy copy yourself: the next frame puts it back
-  where the server says. Defeat it with `hitEnemy`.
-- DON'T call `damage()` for an enemy's touch: touchDamage already does it.
-- DO give the enemy prefab a collider, or nothing can hit it.
-- DO award points on the SERVER in `onEnemyDefeated` — `by` is the wallet that
-  landed the last hit. A client-side score is a score anyone can fake.
-
-## Example
-
-"Zombies come out of the crypt and chase players; shoot them for points":
-createPrefab the Zombie model, placePrefab enemies named "Crypt Zombies" at the
-crypt door with enemy: "Zombie", everySeconds: 4, atMostAtOnce: 8, speed: 1.5,
-hitsToDefeat: 3, touchDamage: 20. Place Health & Respawn. In the gun script's
-client branch, on a hit: `hitEnemy(hit.entity, 1)`. For points, a script's
-server branch calls `onEnemyDefeated((event) => …)` and adds 10 to `event.by`'s
-row of the board Leaderboard reads (if placed, read custom/leaderboard/ai.md).
 
 ## Source
 
