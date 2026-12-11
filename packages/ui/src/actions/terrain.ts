@@ -1,11 +1,11 @@
 import { state } from '@scene/state'
 import { parcelRects } from '../features/editor/scene-check-space'
 import { buildModel } from '../ai/scene'
-import { dataLayerListFiles, dataLayerReadFile, dataLayerRemoveFile } from '../engine/datalayer'
+import { dataLayerListFiles, dataLayerReadFile } from '../engine/datalayer'
 import { resolveEntityRef } from '../ai/request-format'
 import { setScriptParams } from '../script/params'
 import type { TerrainThemeName } from '../three/terrain-themes'
-import { STARTER_SCRIPT, TERRAIN_NAME, TERRAIN_SCRIPT, TERRAIN_SEA, cardTerrain, cardTerrainModel, freeTerrainName, groundFor, terrainScript, type Ground } from './terrain-ground'
+import { TERRAIN_NAME, TERRAIN_SCRIPT, TERRAIN_SEA, cardTerrain, cardTerrainModel, groundFor, terrainScript, type Ground } from './terrain-ground'
 import { log } from '../log'
 import { uiPlaceLibraryPrefab } from './prefabs'
 import { uiDeleteEntityRecursive } from './entities'
@@ -25,36 +25,15 @@ export const uiPlaceTerrain = (theme: TerrainThemeName): Promise<void> => oneAtA
   const messages = { building: `Building the ${theme} terrain…`, failed: 'Could not build the terrain', logAs: 'terrain build failed' }
   await whileBuilding(messages, async () => {
     const files = await dataLayerListFiles()
-    // a new scene's starter ground, or an earlier click, is rebuilt rather than stacked under a second one
-    const existing = resolveEntityRef(state.snapshot, TERRAIN_NAME)
     const script = files.includes(TERRAIN_SCRIPT) ? await dataLayerReadFile(TERRAIN_SCRIPT) : ''
-    const into = existing !== null && cardTerrainModel(state.snapshot[existing]?.GltfContainer) && cardTerrain(script, files) ? existing : undefined
-    const name = into === undefined ? freeTerrainName(files) : TERRAIN_NAME
+    // an edited script is the creator's ground: a click neither overwrites it nor stacks a second ground on it
+    if (script !== '' && !cardTerrain(script)) return `${TERRAIN_SCRIPT} has your edits, so the card leaves it alone: build it yourself, or delete it to pick a theme`
+    const existing = resolveEntityRef(state.snapshot, TERRAIN_NAME)
+    const into = existing !== null && cardTerrainModel(state.snapshot[existing]?.GltfContainer) ? existing : undefined
     const code = terrainScript(theme, ground.size, 1 + Math.floor(Math.random() * 999))
-    const built = await buildGround({ name, code, ...(into === undefined ? {} : { into }) }, ground)
+    const built = await buildGround({ name: TERRAIN_NAME, code, ...(into === undefined ? {} : { into }) }, ground)
     await syncSea(seaOf(built.notes), ground)
-    return `${into === undefined ? 'Placed' : 'Rebuilt'} ${name}: edit ${String(built.script)} to change it`
-  })
-})
-
-// The Blank template ships the meadow's script but not its model (templates are text in the bundle), so a new
-// scene builds it once, the first time it opens in edit mode.
-export const buildStarterTerrain = (): Promise<void> => oneAtATime(async () => {
-  if (!state.frozen) return
-  const files = await dataLayerListFiles()
-  if (!files.includes(STARTER_SCRIPT)) return
-  const ground = sceneGround()
-  if (ground === null) return
-  const messages = { building: 'Building the ground…', failed: 'Could not build the starter ground', logAs: 'starter terrain build failed' }
-  await whileBuilding(messages, async () => {
-    try {
-      if (resolveEntityRef(state.snapshot, TERRAIN_NAME) !== null) return ''
-      await buildGround({ name: TERRAIN_NAME, code: await dataLayerReadFile(STARTER_SCRIPT) }, ground)
-      return `Built the ground: pick another theme under Prefabs → Terrain, or edit ${TERRAIN_SCRIPT}`
-    } finally {
-      // once only, built or not: a failure is not retried on every open
-      await dataLayerRemoveFile(STARTER_SCRIPT)
-    }
+    return `${into === undefined ? 'Placed' : 'Rebuilt'} the ${theme} terrain: edit ${TERRAIN_SCRIPT} to change it`
   })
 })
 

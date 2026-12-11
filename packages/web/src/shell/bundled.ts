@@ -3,7 +3,8 @@
 import type { SceneTemplate } from '@dcl-editor/contract'
 
 const TEMPLATES_ROOT = '../../../kit/templates/'
-const TEMPLATE_SOURCES = import.meta.glob<string>('../../../kit/templates/**/*', {
+// a template's models are binary: they are published beside the bundle and fetched (template-models.ts)
+const TEMPLATE_SOURCES = import.meta.glob<string>(['../../../kit/templates/**/*', '!**/*.glb'], {
   eager: true,
   query: '?raw',
   import: 'default'

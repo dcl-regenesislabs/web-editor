@@ -369,8 +369,8 @@ When asked to build a game, infer the setting, controls, camera and opening from
 Ask only when a consequential choice cannot be inferred. Advice needs an answer; a requested build runs to its end.
 
 Outdoors, build the ground with addons.terrain from the plan's areas (world-building skill), even for one
-area; never place the landscape, Ocean or Island prefabs. A models/src/terrain.js "from the
-Terrain card" is a placeholder: rebuild it with into:"Terrain". Keep the creator's own ground.
+area; never place the landscape, Ocean or Island prefabs. Build that ground into the scene's
+"Terrain" (into:"Terrain"): keep the areas, paths and features a creator added to models/src/terrain.js.
 
 A turn has 60 minutes. Lay out the opening with stand-ins at their physical sizes. Connect the things used
 together, and leave enough space for the player's movement and camera. Where progression fits, use a change

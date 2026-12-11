@@ -1,5 +1,4 @@
 import type { Rect } from '../features/editor/scene-check-space'
-import { modelSlug } from '@dcl-editor/contract'
 import { generatedModelPath } from '../ai/generated-model-path'
 import type { TerrainEdge } from '../three/model-terrain'
 import { TERRAIN_THEMES, type TerrainThemeName } from '../three/terrain-themes'
@@ -10,7 +9,7 @@ const MAX_BOULDERS = 30
 
 // The first line carries a fingerprint of the rest. Untouched means the rest still matches it, so a terrain an
 // older card wrote stays rebuildable after the card's output changes, and any edit below it keeps the script.
-const CARD_MARK = /^\/\/ Ground for the whole scene, from the Terrain card \(([0-9a-f]{8})\)\./
+const CARD_MARK = /^\/\/ Ground for the whole scene, from the Terrain card \(([0-9a-f]{8})\)\.$/
 
 function fingerprint(text: string): string {
   let hash = 0x811c9dc5
@@ -22,23 +21,21 @@ export const TERRAIN_NAME = 'Terrain'
 
 export const TERRAIN_SCRIPT = 'models/src/terrain.js'
 
-// The Blank template's ground, built into TERRAIN_SCRIPT the first time the scene opens; the file is then
-// removed, so deleting that ground later never brings it back.
-export const STARTER_SCRIPT = 'models/src/starter-ground.js'
-
 export const TERRAIN_SEA = 'Terrain Sea'
 
 /** Whether an entity shows a terrain the card built, so a click can rebuild it rather than take over another entity. */
 export function cardTerrainModel(gltf: unknown): boolean {
   const model = typeof gltf === 'object' && gltf !== null && 'src' in gltf && typeof gltf.src === 'string' ? generatedModelPath(gltf.src) : null
-  return model !== null && /^terrain(-\d+)?$/.test(model.slug)
+  return model?.slug === 'terrain'
 }
 
 /** A script the card wrote and nobody edited since: a theme click may rebuild it in place. */
-export function cardTerrain(script: string, files: string[]): boolean {
-  const newline = script.indexOf('\n')
-  const mark = CARD_MARK.exec(script.slice(0, newline))
-  return files.includes(TERRAIN_SCRIPT) && newline > 0 && mark !== null && mark[1] === fingerprint(script.slice(newline + 1))
+export function cardTerrain(script: string): boolean {
+  // line endings a zip or another editor changed are not an edit
+  const text = script.replace(/\r\n/g, '\n')
+  const newline = text.indexOf('\n')
+  const mark = newline > 0 ? CARD_MARK.exec(text.slice(0, newline)) : null
+  return mark !== null && mark[1] === fingerprint(text.slice(newline + 1))
 }
 
 // land stands clear of a sea, and a drop needs height to fall from (model-terrain's floor)
@@ -81,13 +78,4 @@ export function terrainScript(theme: TerrainThemeName, [width, depth]: [number, 
     ''
   ].join('\n')
   return `// Ground for the whole scene, from the Terrain card (${fingerprint(body)}).\n${body}`
-}
-
-/** The first of Terrain, Terrain 2, … whose model script is not on disk, so a click never overwrites a script. */
-export function freeTerrainName(files: string[]): string {
-  const taken = new Set(files)
-  for (let n = 1; ; n++) {
-    const name = n === 1 ? TERRAIN_NAME : `${TERRAIN_NAME} ${n}`
-    if (!taken.has(`models/src/${modelSlug(name)}.js`)) return name
-  }
 }

@@ -1132,6 +1132,23 @@ async function checkSignedEditor() {
   assert.deepEqual(await altered.evaluate(() => window.__smoke.openPreview), [], 'nothing built by the altered worker reaches the engine')
   await shot('10-tampered-worker', altered)
   ok('a build worker changed by one byte is refused: the editor says its hash does not match and builds nothing')
+
+  // a new Blank scene opens on its prebuilt meadow: the model and the material images it points at are copied in
+  const meadow = await openEditor(await browser.newContext(size))
+  await homeOf(meadow).getByRole('button', { name: '+ New scene' }).click()
+  await homeOf(meadow).getByText('Blank', { exact: true }).click()
+  await homeOf(meadow).locator('.eui-home-modal input').fill('Meadow scene')
+  await homeOf(meadow).getByRole('button', { name: 'Create scene' }).click()
+  await meadow.waitForFunction(() => window.__smoke.spawned === 1, null, { timeout: 120_000 })
+  const [meadowId] = await meadow.evaluate(() => window.__idsOf('Meadow scene'))
+  const meadowFiles = await meadow.evaluate((id) => window.__projectFiles(id), meadowId)
+  const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+  const blank = path.resolve(dist, '../../kit/templates/blank')
+  const model = Object.keys(meadowFiles).find((file) => /^models\/terrain-[0-9a-f]{8}\.glb$/.test(file))
+  assert.ok(model !== undefined && fs.readFileSync(path.join(blank, 'assets/scene/main.composite'), 'utf8').includes(`"${model}"`), 'the composite points at the model copied in')
+  assert.equal(meadowFiles[model], sha256(path.join(blank, model)), 'the meadow model, byte for byte')
+  assert.equal(meadowFiles['models/materials/T_Grass_D.jpg'], sha256(path.join(dist, 'materials/T_Grass_D.jpg')), 'the grass it points at')
+  ok(`a new Blank scene opens on its prebuilt meadow: ${model} and ${Object.keys(meadowFiles).filter((file) => file.startsWith('models/materials/')).length} material images`)
 }
 
 try {

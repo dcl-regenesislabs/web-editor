@@ -3,13 +3,20 @@ import { fetchVerified, type SceneBuilderOptions } from '@dcl-editor/scene-compi
 // sha384 of every file the package fetches next to editor.js, written into this
 // bundle at build time (scripts/build.mjs): editor.js's own integrity covers them
 declare const __EDITOR_FILE_INTEGRITY__: Readonly<Record<string, string>>
+// the build writes the hashes in at one place only
+const INTEGRITY = __EDITOR_FILE_INTEGRITY__
 
 export type SceneCompilerFiles = Pick<SceneBuilderOptions, 'workerUrl' | 'wasmUrl' | 'snapshotUrl' | 'integrity'>
 
 export function fileIntegrity(file: string): string {
-  const integrity = __EDITOR_FILE_INTEGRITY__[file]
+  const integrity = INTEGRITY[file]
   if (integrity === undefined) throw new Error(`${file} is not one of the editor's published files`)
   return integrity
+}
+
+/** The published files under a folder, such as a template's prebuilt models. */
+export function publishedFiles(folder: string): string[] {
+  return Object.keys(INTEGRITY).filter((file) => file.startsWith(folder))
 }
 
 export function sceneCompilerFiles(editorBase: string): SceneCompilerFiles {

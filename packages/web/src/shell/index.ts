@@ -51,7 +51,8 @@ import { createBuildTool } from './build-tool'
 import { createSharing } from './share'
 import { createAssistantOffer } from './assistant-offer'
 import { createBuiltinPrefabs } from './builtin-prefabs'
-import { runtimeTypes, sceneTemplates, templateFiles } from './bundled'
+import { runtimeTypes, sceneTemplates } from './bundled'
+import { newSceneFiles } from './template-models'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
 import { type Preview, browserSecret, createPreviews, previewMachineId } from './preview'
 import { createPhonePreview, mobilePreviewEntry, previewEnvironment } from './phone-preview'
@@ -691,7 +692,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     duplicateProject: (id) => duplicate(id, 'copy'),
     sceneTemplates: async () => sceneTemplates(),
     createScene: async (name, template) => {
-      const files = templateFiles(template)
+      const files = await newSceneFiles(template)
       const scene = parseSceneJson(files.get('scene.json'))
       if (scene === null) throw new Error(`template not found: ${template}`)
       files.set('scene.json', sceneJsonBytes({ ...scene, display: { ...(scene.display ?? {}), title: name.trim() } }))
