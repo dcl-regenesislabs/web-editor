@@ -15,6 +15,10 @@
     "version": "1.0.2",
     "digest": "a48b387c44744cbf703251df8674bc1a223098cddb93c414e4ec40e978adedf1"
   },
+  "cattails": {
+    "version": "1.0.0",
+    "digest": "0300892a9466c24a0f94dfa91f05dc549dee74a74a52650e4a67f435966eb210"
+  },
   "classic-bench": {
     "version": "1.2.0",
     "digest": "018f1cbc55c9ab25cedd178d5e0fe17323086f2eceb98305e6ac06f6e5144ec8"
@@ -130,6 +134,14 @@
   "rustic-square-stool": {
     "version": "1.2.0",
     "digest": "79bfa19a64bf143df2ebba9169c542b9a2210b2faf3dbf9310fdf620f72ae516"
+  },
+  "sea": {
+    "version": "1.0.0",
+    "digest": "a697bd2643ec263b9bd9b1c8b10fcb925edda5b13b28f624bb28b70b016493fb"
+  },
+  "seagull": {
+    "version": "1.0.0",
+    "digest": "334a1d95b81f764d01e69c3ec38eb99af547c14e41ac558202b2561f02d9c775"
   },
   "server-clock": {
     "version": "1.2.0",

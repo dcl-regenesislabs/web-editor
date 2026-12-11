@@ -1,0 +1,210 @@
+---
+name: world-building
+description: "Lay out the world a game moves through: distinct areas at their own heights, walkable paths between them, terrain built with addons.terrain, landmarks, gates and reveals, and gameplay placed on the ground it stands on. Use for any outdoor game, including one with a single play area."
+---
+
+# World building: a place worth crossing
+
+A game is remembered by its places. A flat square with props on it reads as a test level, however good its
+models are. Design the world as a sequence of areas the player crosses, each one recognisable at a glance,
+then build the ground for exactly that layout.
+
+## 1. Design the route before the ground
+
+Write the areas down from the plan, in the order the player meets them. For each area decide:
+
+- **Name and identity**: what makes it different from the last one. A different height, enclosure, surface,
+  light, sound and landmark, not only more enemies.
+- **Height**: put areas on at least three height bands. Climbing to a new area is progress the player sees.
+- **What it asks**: the new threat, tool, puzzle or route it introduces. With levels, each level is an area.
+- **Landmark**: one tall, lit, distinct object visible from the previous area that pulls the player on.
+- **Gate**: what keeps it closed until it is earned (a barrier, a door, a bridge that rises) and the reveal
+  when it opens.
+
+Lay the route as a line with one loop or branch, not a hub with spokes. Alternate tight places (a gully, a
+ruin, a forest path) with open ones (a plateau, a clearing). The arrival area is small and calm, and
+looks out at the first landmark.
+
+A game played in one place (a kitchen, an arena, a shop) is one area: flat at its play height, with the
+building or floor on it, and the terrain still gives it a coast, hills or a forest edge around it. Fit at least
+48 m per side so that edge has room to read (a sea needs 12 m or more of water). Don't place a landscape
+prefab instead.
+
+Size: give each area 8–16 m of radius for play, and 10–25 m of path between areas. Three to five areas need
+64–128 m per side. Fit the land first with sceneSettings fitArea, then build.
+
+## 2. Build the ground with addons.terrain
+
+One buildModel script makes the ground for the whole scene: noise relief, an edge (hills, sea, a drop or open land) that
+frames the skyline, shaped landmarks, each area flattened at its height, graded ramps between them, rock on steep faces, gravel on paths,
+trees and boulders outside the play space. Coordinates are scene metres, so **place the model at
+{x:0,y:0,z:0}**.
+
+```js
+const t = addons.terrain({
+  size: [128, 128],            // the fitted land, in metres
+  seed: 4, relief: 1.5,        // gentle noise outside areas and paths
+  rim: { height: 14, width: 16 }, // hills along the border that hide the world's edge
+  areas: [
+    { name: 'Gate', x: 64, z: 12, radius: 8, height: 0 },
+    { name: 'Village', x: 40, z: 44, radius: 14, height: 1.5 },
+    { name: 'Ridge', x: 96, z: 52, radius: 9, height: 7 },
+    { name: 'Ruins', x: 52, z: 92, radius: 12, height: 4 },
+    { name: 'Summit', x: 98, z: 104, radius: 8, height: 12 }
+  ],
+  paths: [
+    { from: 'Gate', to: 'Village' },
+    { from: 'Village', to: 'Ridge', width: 3 },
+    { from: 'Village', to: 'Ruins' },
+    { from: 'Ruins', to: 'Summit', width: 3 }
+  ],
+  ground: 'grass', rock: 'rock', path: 'gravel', // scanned library names: sand, snow, gravel, mossy-rock…
+  trees: 30, boulders: 30      // trees cost about 1,500 triangles each; at most 40
+})
+root.add(t.group)
+addons.note(t.heightAt(56, 29), t.heightAt(61, 25), t.sea) // comes back in the build result's notes
+```
+
+`addons.note(...)` is how to read the ground's heights for chests, spawns and props on slopes: copy the
+numbers it returns into `src/scripts/world.ts`. Note them from the terrain's own script, every spot you need
+in one call; a second model that rebuilds the terrain only to read heights costs a whole build. Never throw an
+error to see a value. The terrain refuses a
+path that climbs more than 0.4 m per metre of gap between two areas' edges, an island area less than 0.3 m
+above the sea, and a lake lower than 1.2 m: plan the heights so the first build passes.
+
+### Start from a theme
+
+`theme` sets the place's look in one word: its scanned surfaces and tints, the kind of tree `trees` scatters,
+and a default `style` and `edge`. Anything else you set wins over it, so start from the theme nearest the
+plan and change what makes this game's place its own (a frozen desert is `theme: 'desert'` with `ground: 'snow'`).
+
+| `theme` | Surfaces | Trees | Shape |
+|---|---|---|---|
+| `'meadow'` | grass, mossy rock, gravel paths | leafy | hills, rim |
+| `'tropical'` | bright grass, pale sand shore and paths | palms | hills, sea |
+| `'autumn'` | golden grass | orange leafy | hills, rim |
+| `'desert'` | pale sand, orange rock | cactus | dunes, open |
+| `'canyon'` | red sand, red rock | cactus | terraces, rim |
+| `'snow'` | snow, grey rock, ice shore | conifers | ridges, rim |
+| `'volcanic'` | dark gravel and rock | bare | ridges, sea |
+| `'spooky'` | dull grass, mossy rock, dark water | bare | terraces, rim |
+| `'alien'` | violet ground, teal crystal rock, pink leaves | leafy | hills, drop |
+
+`tree` picks the tree kind on its own (`'broadleaf'`, `'palm'`, `'conifer'`, `'bare'`, `'cactus'`), and
+`addons.tree({ kind })` builds one tree of a kind for a landmark. Match the sky to the theme too: a spooky
+place wants a dark sky and fog, a snow one a pale cold light (the lighting review in game-feel).
+
+A scene that already holds a placed landscape prefab (a `custom/landscape_*` folder) gets the terrain instead
+of it, not on top of it: remove the landscape entity before placing the terrain.
+
+### Give the land its own shape
+
+Two games in the same setting should not share a skyline. Choose the land from the design, and vary the seed:
+
+| Option | Values | Reads as |
+|---|---|---|
+| `edge` | `'rim'` (default) | hills close the skyline: a valley, a forest, a basin |
+| | `'sea'` | an island: the coast runs down through sand into open water. `sea: { level, width, water }`; the sea stands at 3 m by default so its water has depth, and every area stands above it. `width` (a third of the scene by default) is how far in from the border the water reaches: an island reads as one when open water fills its surroundings, so keep it wide and plan the areas inland of it |
+| | `'drop'` | a plateau that falls away at the border: a floating island, a mesa top, a cliff-edge fortress. The land sits 3 m up |
+| | `'open'` | land that runs out flat: plains, tundra, a desert horizon |
+| `style` | `'hills'` (default), `'dunes'`, `'ridges'`, `'terraces'` | rolling ground; wind-shaped sand crests; sharp mountain spines; stepped ledges for rice fields, ruins or a quarry |
+| `features` | `{ kind, x, z, radius, height }`, kind `'volcano'` (crater with lava), `'mesa'`, `'spire'`, `'crater'` | the landmark shaped into the land itself: climbable, seen from every area, with no seam to a prop |
+| `horizon` | `{ height }`, off by default | a ring of haze at the border that hides the land outside the scene. Only for scenes 192 m or wider: closer, it reads as a pale wall |
+| `colors` | `{ ground, rock, path, shore, water, lava, horizon }` hex tints | the plan's palette over the scanned surfaces: red desert rock, frosted grass, toxic water |
+
+```js
+// a volcano island: beach start, a ridge, a lagoon, the volcano as the final climb
+addons.terrain({ size: [96, 96], seed: 4, theme: 'tropical', sea: { width: 32 },
+  areas: [{ name: 'Beach', x: 36, z: 34, radius: 7, height: 3.8 }, { name: 'Ridge', x: 34, z: 62, radius: 6, height: 8 },
+    { name: 'Lagoon', x: 62, z: 36, radius: 7, height: 4.6, lake: true }],
+  paths: [{ from: 'Beach', to: 'Ridge', width: 6 }],
+  features: [{ kind: 'volcano', x: 62, z: 60, radius: 24, height: 22 }],
+  trees: 18, boulders: 10, colors: { water: '#1aa3b8' } })
+// a desert: dunes, an oasis, mesas and a spire on the horizon
+addons.terrain({ size: [96, 96], seed: 7, relief: 2.2, theme: 'desert', trees: 8,
+  areas: [{ name: 'Camp', x: 24, z: 20, radius: 7, height: 2 }, { name: 'Oasis', x: 50, z: 50, radius: 8, height: 2.4, lake: true }],
+  paths: [{ from: 'Camp', to: 'Oasis' }],
+  features: [{ kind: 'mesa', x: 76, z: 74, radius: 14, height: 14 }, { kind: 'spire', x: 78, z: 26, radius: 6, height: 16 }] })
+```
+
+Water that reads as water is the built-in "sea" prefab: stacked see-through layers that darken with depth
+and drifting ripples. Give the terrain `sea: { water: false }` (and no `lake: true` water you want replaced),
+then place one Sea over each body of water at its surface height, sized to cover it:
+`{type:"placePrefab",slug:"sea",name:"Sea",position:{x:W/2,y:3,z:D/2},params:{width:W,length:D,depth:2.9,color:"#1f8a8f"}}`
+with `y` and `depth` copied from the noted `t.sea` (a lake: its centre, `y` = the lake's height − 0.25, width
+and length a little over its diameter, depth 1). Never set `depth` deeper than the water: the darkest layer then
+sits under the seabed and the water reads as a pale film over sand. Keep the default 4 `layers`; fewer are
+lighter on phones and paler; `flow` sets the ripple speed.
+
+Shores come alive with two more built-ins: "cattails" (reeds that sway on their own) and "seagull" (flaps in
+flight). Every world with a lake, a lagoon or a calm beach gets both: they are what make the water's edge feel
+alive, and a shore without them reads as bare. Place 3–6 cattails along a lake or calm shore at the water line, each with its own yaw and a scale of
+0.8–1.3. Fly 2–3 seagulls over a sea in wide circles 12–20 m up: set their position and yaw each frame from
+`game.now()` in `update()`; seagulls are decor, so no game state is involved.
+
+Players swim in a Sea that is 1.6 m deep or more: they float at the surface, swim with a full-body stroke,
+dive where the camera looks and float back up, so the water is somewhere to go, not a wall. Give it `depth`
+≥ 1.6 and no deeper than the seabed under it (`t.sea.depth`), so divers reach the bottom; put things worth finding down there
+(`swim: false` turns swimming off, for water that should stay a hazard). The Sea drives the player while they
+swim, so do not move the player from game code in the water. Keep the spawn point on land. Shallower water
+stays wading.
+
+Area heights are absolute: on a `'sea'` or `'drop'` edge the open land already stands above 0, so set
+each area at or above it. A feature adds to the land under it and an area flattens it back: put an area on a
+mesa's top at the mesa's height to make it a stage, and keep areas off a volcano's or spire's slopes. Every
+option is a value in the script, so a later request ("a taller volcano", "make it an island") is an edit to
+these numbers and a rebuild, not a new model.
+
+- A path that climbs more than about 0.4 m per metre fails the build with the numbers: move the areas apart
+  or bring their heights closer. Players walk every path the build accepts.
+- Keep the rim's height at or below its width (16 m high over 16 m wide) so it reads as rolling hills, not a
+  wall around a box. Vary the skyline inside the world too: a ridge between two areas, a tall landmark.
+- An area's edge drops to the land around it; a raised area is a plateau with cliffs and its paths are the
+  way up. Use that: a plateau is a natural arena, a lookout or a goal.
+- Nothing goes below y = 0. A river, a canyon or a pit is the land raised around it (areas at 3–4 m and a
+  low area between them), never dug.
+- Match the surfaces to the setting: snow and rock for a mountain, sand and gravel for a desert, grass and
+  mossy rock for a forest. Set `trees: 0` for a desert and add the setting's own plants (palms, cacti, reeds)
+  as separate models; the terrain's own trees are broadleaf.
+- The ground is one large model (about 15–20k triangles plus trees), above the per-model guide. That is
+  expected for terrain; keep the rest of the scene's models within their own budgets.
+- Interiors (a crypt, a lab, a tower) are separate buildModel models placed on an area: walls, a floor at
+  the area's height, a doorway that faces the path, a ceiling where the player should feel enclosed.
+
+## 3. Put gameplay on the ground
+
+The terrain is exact on areas and paths: an area is flat at its `height`, a path ramps between its two
+areas. Keep the same table in the game code (`src/scripts/world.ts`) so scripts know where the ground is:
+
+```ts
+type Area = { x: number; z: number; radius: number; height: number }
+export const AREAS = { Gate: { x: 64, z: 12, radius: 8, height: 0 }, Ridge: { x: 96, z: 52, radius: 9, height: 7 } }
+// the ground height along a path from a to b, the same ramp the terrain built
+export function pathHeight(a: Area, b: Area, x: number, z: number): number {
+  const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz)
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (len * len)))
+  const s = Math.max(0, Math.min(1, (t - a.radius / len) / (1 - b.radius / len - a.radius / len)))
+  return a.height + (b.height - a.height) * s * s * (3 - 2 * s)
+}
+```
+
+- Every placed entity sits at its area's height: props, trigger areas, spawners, pickups, the goal.
+- The player's spawn point is in the arrival area at its height plus 0.1 m (sceneSettings spawnPoints).
+- Enemies and moving hazards keep their y on the ground: inside one area use the area's height; between
+  areas move along the path with `pathHeight`. Do not send movers across open land or cliffs.
+- Trigger areas for "reached the area" are the area's circle at its height, tall enough to catch a jump.
+- After building, look from eye height in each area (view with from/lookAt at the area's height + 1.7 m)
+  and once from above the whole world. Floating or buried objects are bugs.
+
+## 4. Make each area a place
+
+- **Light**: pick the scene's time of day for the mood (SkyboxTime, see game-feel's lighting review). Put a
+  point light on each landmark and at gates; a night or dusk world with lit landmarks reads best.
+- **Sound**: an ambience loop per area on an entity at its centre (wind on the summit, water in the gully,
+  crows in the ruins), so walking between areas changes what the player hears.
+- **Motion**: something moves in every area: a banner, a turning wheel, drifting particles, an idle
+  creature. A still area reads as unfinished.
+- **Set dressing**: cluster props around the area's purpose and its edge, keep the middle for play, and
+  frame the path out towards the next landmark.
+- **A reveal**: when a gate opens or a level is cleared, make the change visible from where the player
+  stands: the barrier falls, the next landmark lights up, the sky shifts.

@@ -48,7 +48,7 @@ vi.mock('../engine/bus', () => ({ sendToScene: vi.fn() }))
 vi.mock('./code-model', () => ({ buildCodeModel: vi.fn(async () => { throw new Error('built') }), optimizeCodeModel: vi.fn(), overBudget: () => [], modelBudgetWarnings: () => [], MAX_GLB_BYTES: 20 * 1024 * 1024, MODEL_BUDGET: {}, MODEL_LIMITS: {} }))
 vi.mock('./requests', () => ({ runRequestText: vi.fn() }))
 vi.mock('../prefabs/generate', () => ({ regenerateSpawnables: vi.fn() }))
-vi.mock('../actions/prefabs', () => ({ createPrefabFrom: vi.fn(async (_: string[], name: string) => ({ id: 'p-bot', folder: 'custom/bot', name, warnings: [] })) }))
+vi.mock('../actions/prefabs', () => ({ createPrefabFrom: vi.fn(async (_: string[], name: string) => ({ id: 'p-bot', folder: 'custom/bot', name, warnings: [], notes: [] })) }))
 vi.mock('../actions/drift', () => ({ uiSaveOverPrefab: vi.fn() }))
 vi.mock('../actions/spawned-only', () => ({ uiSetSpawnedOnly: vi.fn() }))
 vi.mock('../core/autosave', () => ({ asAssistant: <T>(work: () => Promise<T>) => work(), flushPendingSave: vi.fn(async () => ({ pending: true, ok: true })) }))
@@ -307,7 +307,7 @@ describe('assistant scene requests', () => {
 
   it('propagates Stop during a saved model preview without another budget inspection', async () => {
     const controller = new AbortController()
-    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [] } as unknown as ReturnType<typeof inspectModel>)
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
     vi.mocked(previewCodeModel).mockImplementationOnce(async () => { controller.abort(new Error('Stopped')); throw controller.signal.reason })
@@ -353,7 +353,7 @@ describe('assistant scene requests', () => {
     vi.mocked(dataLayerSaveFileBytes).mockImplementation(async (p, data) => { files.set(p, Uint8Array.from(data)) })
     const signal = new AbortController().signal
     if (type === 'buildModel') {
-      vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: bytes('new'), clips: [], library: ['stone-blocks'], warnings: [] })
+      vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: bytes('new'), clips: [], library: ['stone-blocks'], warnings: [], notes: [] })
       const result = await browserSceneRequest({ type, into: '512', name: 'Panel', code: 'root' }, signal)
       expect(result).toMatchObject({ scene: { used: { textures: sibling ? 11 : 6 } } })
       if (sibling) expect(result).toMatchObject({ warnings: [expect.stringContaining('11 textures (recommended 10)')] })
@@ -400,7 +400,7 @@ describe('assistant scene requests', () => {
       state.snapshot[id][component] = JSON.parse(json)
       status.set(key, '✓ set')
     })
-    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
       sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
@@ -433,7 +433,7 @@ describe('assistant scene requests', () => {
       state.snapshot[id][component] = JSON.parse(json)
       status.set(key, '✓ set')
     })
-    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
       sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
@@ -474,7 +474,7 @@ describe('assistant scene requests', () => {
   })
 
   it('keeps the source path and reports exported clips rather than worker claims when rebuilding', async () => {
-    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Phantom'], library: [], warnings: [] })
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Phantom'], library: [], warnings: [], notes: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: ['Rest'] } as unknown as ReturnType<typeof inspectModel>)
     onTestFinished(() => { vi.mocked(dataLayerSaveFileBytes).mockClear() })
     const script = 'models/src/oak-chair.js'

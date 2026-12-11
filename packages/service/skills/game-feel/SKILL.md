@@ -54,7 +54,7 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 
 ## 2. Camera (F1)
 
-- A game where the whole area matters gets a **fixed camera** that frames all of it, on a phone too (a phone
+- A game that travels through a world keeps the player's own camera. A single-screen game where the whole area matters gets a **fixed camera** that frames all of it, on a phone too (a phone
   is wider and shorter than a monitor, so frame for 1600x720). That is the built-in "camera-rig" prefab:
   placePrefab it at the play area's centre with its scale set to the area's size, then read
   custom/camera_rig/ai.md. Never write VirtualCamera or MainCamera code yourself.
@@ -74,7 +74,7 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
   stove, a serving window) is the built-in "work-station" prefab: its recipes go in its turns param and a
   delivery is scored from its station events; read custom/work_station/ai.md. Never write your own progress
   timer for it.
-- Select spawned targets through the system that owns them. With the Enemies prefab, use `enemyTargets()` from `./runtime/enemies` for assisted targeting, or pass the entity under the pointer to `hitEnemy`. A module-local static list maintained by a captured script can stay empty even while the kit displays opponents. Check that the real input changes the selected target or the authoritative score.
+- Select spawned targets through the system that owns them: the game's own enemy registry, or the entity under the pointer. A module-local list kept by a captured script can stay empty while opponents show. Check that the real input changes the selected target or the authoritative score.
 - Tap targets on the world (IA_POINTER on an object) work on both platforms; prefer them for anything rare.
 - Size the target for the player's camera before detailing its mesh. A thin lever or knob needs a usable
   pointer collider; visual geometry alone may be hard to click or tap. Read the SDK's player-distance and
@@ -101,30 +101,9 @@ turn to watch footsteps, then settle as the player steps back. Tie sound, motion
 states. Stop loops and emitters when the state ends. Pair an important audio cue with a visible change.
 If an action is refused, preserve the player's work when the rules allow and make the reason clear.
 
-For sustained manual work, coordinate the worker's body, tool and contact with the target: hands operate
-the knife at the board, or the hammer meets the workpiece. An idle worker beside a moving tool is an
-unfinished action. Automatic processes instead animate their mechanism or material, such as a cooker
-simmering without a nearby worker. Read animations-tweens for prop motion and the avatar-animation guide
-for a player pose. A progress bar or successful state change does not establish either kind of motion.
-Choose a compatible pose with the game's first build. If the available clips cannot perform the action,
-report the missing motion as a limitation; do not silently replace it with a floating tool.
-For avatar work, first search `asset_request` with `action: "search_animations"` and the action or pose,
-then `import_animation` with an exact returned ref. It supplies a local `_emote.glb` for
-`triggerSceneEmote`; declare the returned permission and build. These are existing Creator
-Hub clips, not generated rigs. A name does not say what a clip does: an emote called "hammer" can be a dance,
-and a working pose may put the hands above or below this game's countertop. Choose by the search result's
-description and match facing, distance, hand height and tool motion to the action. Report an unseen
-pose as unverified.
-For Work Station props, `stationActivity(name)` from './runtime/carry' reports whether work is active,
-its input/output kinds, worker and progress. It distinguishes paused hold work from timed work. Map this
-state to named model clips or supported effects; inspect the returned build clips before wiring Animator.
-Start and stop effects from the existing gameplay state; do not add a second authority or work timer.
-Cancellation, moving away, losing authority and restarting must stop the animation and looping audio.
-Avatar playback belongs to the local worker: compare the active station's worker with the local player,
-and change playback only when that state changes. Do not animate every player's avatar because one station
-is busy. Serialize asynchronous starts/stops so a delayed stop cannot cancel newly resumed work. Release,
-walking interruption and rapid resume are the cases to write for; upper-body masking matters while moving,
-not just in a stationary pose. Keep gameplay progress independent of emote completion.
+Every hit, pickup, landing, death and reveal gets the full response at once: read [juice](juice.md) for
+the checklist and the SDK calls. For a worker operating a tool (chopping, hammering, cooking), read
+[work animation](work-animation.md).
 
 ## 6. The HUD of a game
 

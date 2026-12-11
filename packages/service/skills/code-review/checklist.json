@@ -151,6 +151,22 @@
       "look": "An area that moves or turns, itself or through its parent in the scene: its motion must come from game.now() in code both sides run, not from a client-only tween, an accumulator or an update that returns on the server. A client reaction that moves the player at once on entering (a knock-back, a teleport) can carry them out before the server re-checks their position; the claim is then refused and the damage or the pickup never lands.",
       "needs": ["scene", "prefab guide"],
       "from": "proof-rooftop, code at 334 s: the sweeper hazards were Trigger Areas parented to spinning sweepers, and the server refused every claim as outside (432, 530, 637 s), so hits cost no health; the kit then checked an area with its own rotation (runtime-modules/game.ts 505-524) and has since been fixed to use its world transform (fe2f235, 78a02cc). The knock-back in HazardHit.ts also races the server's check: at 772 s a hit near Token 3 pushed the player out before the pickup was confirmed."
+    },
+    {
+      "id": "epoch_clock_in_angles",
+      "title": "an angle or phase is computed from the raw shared clock",
+      "ask": "Does every angle, phase or wave read game.now() minus a start time, and is every angle wrapped with % or atan2 rather than a while loop?",
+      "look": "game.now() is epoch milliseconds (about 1.7e12). speed × game.now() gives an angle of billions of radians; a while loop that subtracts 2π from it runs about a hundred million times each frame and the scene freezes, without any error.",
+      "needs": ["code"],
+      "from": "Round-3 heist: world.ts poseAt set a searchlight's yaw from game.now() / 1000 and sees() wrapped it with while (d > Math.PI) d -= 2π; the scene hung on its first check of a player on the roof."
+    },
+    {
+      "id": "tween_sequence_on_phones",
+      "title": "motion relies on TweenSequence",
+      "ask": "Does anything that should move or loop use TweenSequence, including the empty-sequence yoyo idiom?",
+      "look": "The phone client does not implement TweenSequence: a tween paired with one does not move at all there, so looping platforms, lifts, patrols and bobbing decor stand still on phones while they work on desktop. Loop with a track baked into the model, or start each next leg of a plain Tween on tweenSystem.tweenCompleted(entity).",
+      "needs": ["code"],
+      "from": "The fishing-islands scene re-issues plain tweens for its shore waves because phones skip TweenSequence; the assistant prompt itself taught the TweenSequence yoyo until 2026-12-10."
     }
   ],
   "leaveToMachines": [

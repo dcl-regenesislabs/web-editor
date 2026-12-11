@@ -8,7 +8,11 @@ const SECTIONS = {
     'working parts of the main objects from the gameplay camera, the size relative to the player, and the material and finish ' +
     'each function calls for. Give the focal object a recognizable construction from this setting, including a large contour or ' +
     'opening that survives at play distance. Say which accents or finishes tie the kit together. Every model writer gets this field verbatim.'],
-  place: ['THE PLACE', 'Lay out one trip a player makes. Name what they see first, which objects belong together, where they ' +
+  place: ['THE PLACE', 'Lay out a journey through distinct areas, not one arena with props on a flat floor. When the request ' +
+    'mentions levels, stages, a world or exploration, give each level its own area along the route with a name, a landmark, its own ' +
+    'light or weather, and what changes in play, joined by a gate, climb, descent or reveal that opens as the player progresses. ' +
+    'Use terrain, elevation and enclosure so the player arrives inside the world, with a closed skyline and somewhere worth reaching. ' +
+    'For each area, name what they see first, which objects belong together, where they ' +
     'approach them and which gap or junction creates a decision. For co-op, show where paths cross or players can hand work over. ' +
     'Give the camera angle, the landmarks visible together and the boundary or background that makes this a recognizable place. ' +
     'Model writers share this view.'],
@@ -17,7 +21,8 @@ const SECTIONS = {
   loop: ['THE LOOP', 'Describe what the player controls and the decision or skill they can improve. When there are alternatives, ' +
     'name the cue the player can notice before choosing and the payoff of each option. In co-op give each player a useful opening move ' +
     'and show how their roles interact.'],
-  content: ['CONTENT', 'Give a playable opening and a later situation that changes how the player uses the central mechanic. When discovery drives progression, ' +
+  content: ['CONTENT', 'Give a playable opening and a later situation that changes how the player uses the central mechanic. ' +
+    'With levels, each one introduces a new threat, hazard, tool or route, not only larger numbers. When discovery drives progression, ' +
     'name a finding specific to one site and a later action that uses what the player learned or changed there. ' +
     'For a scenic walk, the sights and sounds along each path can be their own reward. For traversal, account for speed, ' +
     'the occupied route length and what happens along it. Respect the requested scope and pace.'],
@@ -45,8 +50,26 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
   footprint: Type.Object({ width: positive, depth: positive }, { description: 'Ground footprint in metres along local X and Z, including ' +
-    'the playable route, approaches and scenery visible along it. Size it for travel, reveals and the player camera. Keep a compact game ' +
-    'compact and respect any land or size the creator specifies. A winding route can be longer than either dimension.' }),
+    'the playable route, approaches and scenery visible along it. Size it for travel, reveals and the player camera. The starter scene\'s ' +
+    '2x2 parcels are not a target: a single 32 m square suits only a one-room party game. A game with levels, exploration or a journey ' +
+    'usually needs 64 to 128 m per side so each area has room to look and play differently. Respect any land or size the creator ' +
+    'specifies. A winding route can be longer than either dimension.' }),
+  areas: Type.Optional(Type.Array(Type.Object({
+    name: Type.String({ minLength: 1, maxLength: 40 }),
+    x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 60 }),
+    height: Type.Number({ minimum: 0, maximum: 60 }),
+    landmark: Type.String({ minLength: 3, maxLength: 200, description: 'The tall, lit, distinct object that marks it from afar.' }),
+    introduces: Type.String({ minLength: 3, maxLength: 200, description: 'The new threat, tool, puzzle or route met here.' }),
+    gate: Type.String({ maxLength: 200, description: 'What keeps it closed until earned and what the player sees when it opens; empty for the arrival.' }),
+    mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
+  }), {
+    minItems: 2, maxItems: 8,
+    description: 'For a game that moves through a place: the areas in the order the player meets them, in scene metres from the ' +
+      'base parcel\'s south-west corner (x east, z north), each flat at its height. Put them on at least three height bands and ' +
+      'leave 10-25 m between neighbours\' edges for their paths; a path climbs at most 0.4 m per metre of that gap. On an island ' +
+      'every area stands at least 0.3 m above the sea (3.3 m at its default 3 m level), and a lake area at least 1.2 m. The ground is built from this list with addons.terrain and the game code ' +
+      'keeps the same table, so the world, the models and the rules agree.'
+  })),
   reach: Type.Optional(Type.Union([
     Type.Object(scoreBounds),
     Type.Array(Type.Object({ players: Type.Integer({ minimum: 1 }), ...scoreBounds }), { minItems: 1 })
@@ -64,6 +87,8 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
   'one-line request as in a written design. When the creator\'s message already carries a design, ' +
   'copy it word for word under the heading each part fits, keeping every name and number. Decide only what it leaves open. ' +
   'Choose one action or discovery made possible by this particular setting and build the game around it. ' +
+  'Make it immersive and specific to this request: arrival inside the world, sound and light that set the mood of each area, ' +
+  'height to climb or look down from, and something to find off the main path. Avoid a generic arena layout. ' +
   'For a timed or competitive game, name the clock trigger, scoring and recovery. For a persistent or quiet experience, ' +
   'say how changes endure and how another player discovers them. Clear progress only when there is a reason in the brief or design. ' +
   'Use plan_game for a substantial game redesign as well. When restyling a recorded game, update ONE LOOK and keep its other decisions.'
@@ -79,7 +104,16 @@ whole game, then follow VALIDATE, DON'T PLAY once.`
 
 export interface RecordedDesign { look: string; place: string; text: string; footprint?: { width: number; depth: number } }
 
+const AREAS_HEADING = 'AREAS, in route order:'
+const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrain model at the scene origin, using the same names, ' +
+  'positions, radii and heights, and keep that table in src/scripts/world.ts for the game code (world-building skill).'
+
 export function gamePlanReceipt(design: RecordedDesign | undefined): string {
+  const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
+  return receipt(design) + areas
+}
+
+function receipt(design: RecordedDesign | undefined): string {
   if (!design?.footprint) return GAME_PLAN_RECORDED
   const { width, depth } = design.footprint
   return `${GAME_PLAN_RECORDED}\nPlanned ground: ${width} × ${depth} m. Compare it with the actual parcels in scene.json before placing anything. ` +
@@ -99,6 +133,12 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     if (typeof value !== 'string') return undefined
     const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key][0]
     sections.push(`${heading}. ${value}`)
+  }
+  if (Array.isArray(plan.areas) && plan.areas.length > 0) {
+    const rows = plan.areas.filter(object).map((a) =>
+      `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
+      `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
+    sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`)
   }
   const size = plan.footprint
   if (object(size) && typeof size.width === 'number' && typeof size.depth === 'number' &&

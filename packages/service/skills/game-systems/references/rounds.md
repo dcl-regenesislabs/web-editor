@@ -1,0 +1,532 @@
+# Rounds reference (Game Flow)
+
+Lobby, countdown, timed or script-ended rounds, intermission and a podium line. The pure state machine is in flow.ts; game-flow.ts wires it to `game` on the server and paints a sign on clients.
+
+## Contract the code keeps
+
+Written for the placed prefab, so read its params as constructor values or constants in your copy.
+
+
+There is nothing to import. Game Flow talks through the synced state and messages
+every script already has:
+
+- `game.state.flow` — `{ phase, endsAtMs, round, present }`. `phase` is
+  `'lobby' | 'round' | 'intermission'`; `endsAtMs` is a `game.now()` instant
+  (0 while the lobby is parked or an untimed objective is active); `round` counts rounds PLAYED, from 1; `present`
+  is the head count. Read it, never write it.
+- `game.round` / `game.onRoundStart` — the engine's round tuple, as always. Game
+  Flow starts rounds with `game.newRound()`, so `game.round.number` and
+  `game.state.flow.round` differ by the boot round. Key per-round validity on
+  `game.round.id`, never on the number: the number counts rounds inside one wake
+  of the Multiplayer Server and starts again at 1 after it sleeps, so a token
+  written down in one wake would read as current in the next.
+- `game.broadcast('announce', { text })` — Game Flow tells every player who won at
+  the end of a round. If an Announcer is placed it shows the line; if not,
+  nothing happens. Read custom/announcer/ai.md if one is placed.
+
+WHICH SIDE: Game Flow decides everything on the SERVER and every client paints
+the sign from `game.state.flow`. Read the state on either side; write nothing,
+and call `game.newRound()` only from inside an `if (isServer())` branch.
+
+Params of the prefab's script — set them in the placePrefab request:
+
+- `roundSeconds`: how long a round lasts (default 300). With `endsWhen: 'script'`
+  it is only a ceiling. Objective mode ignores this setting.
+- `countdownSeconds`: how long the lobby counts down once enough players are in
+  (default 10).
+- `intermissionSeconds`: how long the winners stay up between rounds (default 10).
+- `minPlayers`: players needed before a round starts (default 1).
+- `endsWhen`: `'timer'` expires at the round deadline. In `'script'` mode the game
+  can finish early and the same deadline acts as a ceiling. In `'objective'` mode
+  the active round has no deadline or countdown and lasts until the server calls
+  `game.newRound()`. All three modes use the configured lobby countdown.
+- `boardKey`: the `game.state` key the winners line is read from (default
+  `'leaderboard'`). Point a Leaderboard at the same key.
+- `display`: `3D text` or `2D UI`. The screen timer uses UI Theme and includes
+  the lobby countdown, current round and intermission. No custom HUD is needed.
+- `position`: top, top left, top right or bottom, for the screen timer.
+- Words players read, English by default — set them in the game's language:
+  `gameTitle` (shown while players gather; empty shows `lobbyLabel`),
+  `lobbyLabel` (`LOBBY`), `waitingLabel` (`Waiting for players`), `playersLabel`
+  (`{present}/{needed}`, after the waiting label), `startingLabel` (`Starting`),
+  `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`),
+  `winnersLabel` (`Round over — {winners}`), `noWinnersLabel`. Keep the
+  `{…}` placeholders; an empty label falls back to English. These words stay
+  as set while the game runs, so a game that switches language keeps them in
+  its first language or draws its own round lines from `game.state.flow`.
+
+For an individual obstacle-course timer use Run Progress. Game Flow owns shared
+rounds and restarts everyone on a new round; do not add it merely to show a stopwatch.
+
+## Source
+
+### `prefabs/game-flow/scripts/pure/flow.ts`
+
+```ts
+// Game Flow's phase arithmetic, with no SDK and no I/O.
+//
+// The loop is lobby → round → intermission → round → …, and every phase is a
+// deadline rather than a timer: the server writes when a phase ENDS, and each
+// client derives its countdown from that one number against the shared clock.
+// A player who joins mid-round therefore lands on the same countdown as
+// everyone else without a single extra message.
+//
+// The lobby parks (endsAtMs 0) while the scene is short of players, so a round
+// never burns down in an empty world and the next arrival gets a full lobby.
+// An objective round also has endsAtMs 0 and advances on the game's own signal.
+
+export type FlowPhase = 'lobby' | 'round' | 'intermission'
+
+/** What the flow wants the caller to do at this tick. */
+export type FlowAction = 'none' | 'startRound' | 'endRound'
+
+export interface FlowConfig {
+  roundMs: number
+  countdownMs: number
+  intermissionMs: number
+  minPlayers: number
+}
+
+/** The machine's own state. `round` counts rounds PLAYED, from 1. */
+export interface FlowState {
+  phase: FlowPhase
+  endsAtMs: number
+  round: number
+}
+
+/**
+ * What the server publishes. The head count only exists there — a client has no
+ * roster — so it rides the fact rather than being counted twice.
+ */
+export interface FlowFact extends FlowState {
+  present: number
+}
+
+export const MIN_SECONDS = 1
+export const MAX_SECONDS = 3600
+
+/** A creator can type anything into a number field; a 0-second round would spin. */
+export function clampSeconds(value: number): number {
+  if (!Number.isFinite(value)) return MIN_SECONDS
+  return Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, Math.round(value)))
+}
+
+export function configFromSeconds(
+  round: number,
+  countdown: number,
+  intermission: number,
+  minPlayers: number
+): FlowConfig {
+  return {
+    roundMs: clampSeconds(round) * 1000,
+    countdownMs: clampSeconds(countdown) * 1000,
+    intermissionMs: clampSeconds(intermission) * 1000,
+    minPlayers: Number.isFinite(minPlayers) ? Math.max(1, Math.round(minPlayers)) : 1
+  }
+}
+
+export function lobbyState(): FlowState {
+  return { phase: 'lobby', endsAtMs: 0, round: 0 }
+}
+
+/** Defensive read: the fact crossed the wire and a script can clobber the key. */
+export function asFlowFact(value: unknown): FlowFact | null {
+  if (typeof value !== 'object' || value === null) return null
+  const record = value as Record<string, unknown>
+  const phase = record.phase
+  if (phase !== 'lobby' && phase !== 'round' && phase !== 'intermission') return null
+  const num = (key: string): number => {
+    const raw = record[key]
+    return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0
+  }
+  return { phase, endsAtMs: num('endsAtMs'), round: num('round'), present: num('present') }
+}
+
+/**
+ * One tick of the machine. Pure: the caller owns the clock, the head count, and
+ * the two side effects (`startRound` calls game.newRound, `endRound` closes the
+ * round out). Rounds never end here in script mode by accident — the caller
+ * decides whether an expired round deadline is the end or only a ceiling.
+ */
+export function advanceFlow(
+  state: FlowState,
+  config: FlowConfig,
+  present: number,
+  nowMs: number
+): { state: FlowState; action: FlowAction } {
+  if (state.phase === 'round') {
+    if (state.endsAtMs > 0 && nowMs >= state.endsAtMs) return { state, action: 'endRound' }
+    return { state, action: 'none' }
+  }
+  const ready = present >= config.minPlayers
+  if (state.phase === 'intermission') {
+    if (nowMs < state.endsAtMs) return { state, action: 'none' }
+    if (!ready) return { state: { phase: 'lobby', endsAtMs: 0, round: state.round }, action: 'none' }
+    return { state, action: 'startRound' }
+  }
+  if (!ready) {
+    if (state.endsAtMs === 0) return { state, action: 'none' }
+    return { state: { ...state, endsAtMs: 0 }, action: 'none' }
+  }
+  if (state.endsAtMs === 0) {
+    return { state: { ...state, endsAtMs: nowMs + config.countdownMs }, action: 'none' }
+  }
+  if (nowMs >= state.endsAtMs) return { state, action: 'startRound' }
+  return { state, action: 'none' }
+}
+
+export function roundState(state: FlowState, config: FlowConfig, nowMs: number, hasDeadline = true): FlowState {
+  return { phase: 'round', endsAtMs: hasDeadline ? nowMs + config.roundMs : 0, round: state.round + 1 }
+}
+
+export function intermissionState(state: FlowState, config: FlowConfig, nowMs: number): FlowState {
+  return { phase: 'intermission', endsAtMs: nowMs + config.intermissionMs, round: state.round }
+}
+
+/** Whole seconds left, the way a countdown reads them. */
+export function secondsLeft(state: { endsAtMs: number }, nowMs: number): number {
+  if (state.endsAtMs === 0) return 0
+  return Math.max(0, Math.ceil((state.endsAtMs - nowMs) / 1000))
+}
+
+export function formatCountdown(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds))
+  const rest = total % 60
+  return `${Math.floor(total / 60)}:${rest < 10 ? '0' : ''}${rest}`
+}
+
+/** One row of whatever a board key holds — the shapes real games write vary. */
+export interface Standing {
+  player: string
+  score: number
+}
+
+const PLAYER_FIELDS = ['player', 'p', 'address', 'wallet', 'name']
+const SCORE_FIELDS = ['score', 'points', 'pts', 'value', 'seconds', 'time', 'best']
+
+/**
+ * Read a board out of a `game.state` key. Creators write these rows themselves,
+ * so the field names differ game to game — anything with a player-ish and a
+ * number-ish field is a standing, and anything else is skipped rather than
+ * rendered as `[object Object]`.
+ */
+export function standingsOf(value: unknown): Standing[] {
+  if (!Array.isArray(value)) return []
+  const out: Standing[] = []
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) continue
+    const record = item as Record<string, unknown>
+    const playerKey = PLAYER_FIELDS.find((key) => typeof record[key] === 'string' && record[key] !== '')
+    const scoreKey = SCORE_FIELDS.find((key) => typeof record[key] === 'number' && Number.isFinite(record[key]))
+    if (playerKey === undefined || scoreKey === undefined) continue
+    out.push({ player: String(record[playerKey]), score: Number(record[scoreKey]) })
+  }
+  return out
+}
+
+/** Wallets are long; a podium line reads better with the tail. */
+export function shortName(player: string): string {
+  return player.startsWith('0x') && player.length > 10 ? `${player.slice(0, 6)}…${player.slice(-4)}` : player
+}
+
+/**
+ * Every word a player reads, so a creator can write them in the game's language. `{round}`,
+ * `{present}`, `{needed}` and `{winners}` are filled in where a label names them.
+ */
+export interface FlowLabels {
+  /** The game's name while players gather; empty shows `lobby`. */
+  gameTitle: string
+  lobby: string
+  waiting: string
+  players: string
+  starting: string
+  round: string
+  roundOver: string
+  winners: string
+  noWinners: string
+}
+
+export const DEFAULT_LABELS: FlowLabels = {
+  gameTitle: '',
+  lobby: 'LOBBY',
+  waiting: 'Waiting for players',
+  players: '{present}/{needed}',
+  starting: 'Starting',
+  round: 'ROUND {round}',
+  roundOver: 'ROUND {round} OVER',
+  winners: 'Round over — {winners}',
+  noWinners: 'Round over — nobody scored.'
+}
+
+/** A cleared field falls back to English rather than a blank line; a line break would split the panel. */
+export function flowLabels(given: Partial<Record<keyof FlowLabels, unknown>>): FlowLabels {
+  const out = { ...DEFAULT_LABELS }
+  for (const key of Object.keys(DEFAULT_LABELS) as Array<keyof FlowLabels>) {
+    const value = given[key]
+    if (typeof value === 'string' && value.trim() !== '') out[key] = value.replace(/\s*\n\s*/g, ' ').trim()
+  }
+  return out
+}
+
+export function fillLabel(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? String(values[key]) : whole))
+}
+
+/** The winners line broadcast to every player at the end of a round. */
+export function podiumLine(value: unknown, places: number, labels: FlowLabels = DEFAULT_LABELS): string {
+  const top = standingsOf(value).slice(0, Math.max(1, places))
+  if (top.length === 0) return labels.noWinners
+  return fillLabel(labels.winners, { winners: top.map((row, i) => `${i + 1}. ${shortName(row.player)}`).join('  ') })
+}
+
+export function panelText(
+  fact: FlowFact | null,
+  nowMs: number,
+  showClock: boolean,
+  needed: number,
+  labels: FlowLabels = DEFAULT_LABELS
+): string {
+  const gathering = labels.gameTitle === '' ? labels.lobby : labels.gameTitle
+  // before the server's first answer nobody knows the head count yet
+  if (fact === null) return `${gathering}\n--:--\n${labels.waiting}`
+  const round = { round: fact.round }
+  if (fact.phase === 'lobby') {
+    if (fact.endsAtMs === 0) {
+      return `${gathering}\n--:--\n${labels.waiting} ${fillLabel(labels.players, { present: fact.present, needed })}`
+    }
+    return `${gathering}\n${formatCountdown(secondsLeft(fact, nowMs))}\n${labels.starting}`
+  }
+  if (fact.phase === 'intermission') {
+    return `${fillLabel(labels.roundOver, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}`
+  }
+  if (!showClock) return fillLabel(labels.round, round)
+  return `${fillLabel(labels.round, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}`
+}
+```
+
+### `prefabs/game-flow/scripts/game-flow.ts`
+
+```ts
+// Lobby, countdown, rounds, winners — the piece that runs a game from start to
+// end. Everything it decides is decided once, on the server; the sign on the
+// placed entity is what every player draws from those decisions.
+//
+// The flow rides one shared fact, `game.state.flow` — a phase, the instant that
+// phase ends, and the number of rounds played. Nothing here is a timer, so a
+// player who joins mid-round reads the same countdown as everybody else, and a
+// restart lands everyone on the phase the scene is actually in.
+//
+// Script and objective modes both advance via game.newRound(). Only script mode has a safety deadline.
+import { TextShape, VisibilityComponent, type Entity } from '@dcl/sdk/ecs'
+import { isServer } from '@dcl/sdk/network'
+import { game } from '~runtime/game'
+import { mountStatusHud } from '~runtime/statusHud'
+import {
+  advanceFlow,
+  asFlowFact,
+  configFromSeconds,
+  flowLabels,
+  intermissionState,
+  lobbyState,
+  panelText,
+  podiumLine,
+  roundState,
+  type FlowConfig,
+  type FlowLabels,
+  type FlowState
+} from './pure/flow'
+
+const FLOW_KEY = 'flow'
+const ANNOUNCE = 'announce'
+const TICK_S = 0.25
+const PAINT_S = 0.2
+const PODIUM_PLACES = 3
+
+// One Game Flow runs the rounds. A second placed copy still paints its own sign,
+// but never drives the phases: two writers on one fact is a fight with no
+// winner, and a creator would only see the countdown stutter.
+let claimed = false
+
+export class GameFlow {
+  private primary = false
+  private present = new Set<string>()
+  private flow: FlowState = lobbyState()
+  private accum = 0
+  private painted = ''
+  private published = ''
+  private warnedCeiling = false
+
+  constructor(
+    public src: string,
+    public entity: Entity,
+    /** Round duration for timer mode and safety ceiling for script mode. */
+    public roundSeconds: number = 300,
+    /** How long the lobby counts down once enough players are in. */
+    public countdownSeconds: number = 10,
+    /** How long the winners stay up between rounds. */
+    public intermissionSeconds: number = 10,
+    /** Players needed before a round starts. */
+    public minPlayers: number = 1,
+    /** End by timer, by script with a time ceiling, or by objective with no time limit. */
+    public endsWhen: 'timer' | 'script' | 'objective' = 'timer',
+    /** The game.state key the winners come from — the key a Leaderboard shows. */
+    public boardKey: string = 'leaderboard',
+    public display: '3D text' | '2D UI' = '3D text',
+    /** For "2D UI": where the round timer sits on screen. */
+    public position: 'top' | 'top left' | 'top right' | 'bottom' = 'top',
+    /** The game's name, shown while players gather. Empty shows the lobby label. */
+    public gameTitle: string = '',
+    public lobbyLabel: string = 'LOBBY',
+    /** Shown until a round can start. */
+    public waitingLabel: string = 'Waiting for players',
+    /** After the waiting label: {present} players in, {needed} to start. */
+    public playersLabel: string = '{present}/{needed}',
+    public startingLabel: string = 'Starting',
+    /** {round} is the round number. */
+    public roundLabel: string = 'ROUND {round}',
+    public roundOverLabel: string = 'ROUND {round} OVER',
+    /** The winners line; {winners} lists them. */
+    public winnersLabel: string = 'Round over — {winners}',
+    public noWinnersLabel: string = 'Round over — nobody scored.'
+  ) {}
+
+  private labelsFor: readonly string[] = []
+  private labelsCache: FlowLabels | null = null
+
+  // The 2D panel reads this every frame; rebuild only when an inspector edit changes a label.
+  private get labels(): FlowLabels {
+    const given = [
+      this.gameTitle,
+      this.lobbyLabel,
+      this.waitingLabel,
+      this.playersLabel,
+      this.startingLabel,
+      this.roundLabel,
+      this.roundOverLabel,
+      this.winnersLabel,
+      this.noWinnersLabel
+    ]
+    if (this.labelsCache !== null && given.every((value, i) => value === this.labelsFor[i])) return this.labelsCache
+    const [gameTitle, lobby, waiting, players, starting, round, roundOver, winners, noWinners] = given
+    this.labelsFor = given
+    this.labelsCache = flowLabels({ gameTitle, lobby, waiting, players, starting, round, roundOver, winners, noWinners })
+    return this.labelsCache
+  }
+
+  private get config(): FlowConfig {
+    return configFromSeconds(this.roundSeconds, this.countdownSeconds, this.intermissionSeconds, this.minPlayers)
+  }
+
+  start(): void {
+    if (isServer()) {
+      this.primary = !claimed
+      claimed = true
+      if (!this.primary) {
+        console.log('[gameFlow] a second Game Flow is placed — only the first runs the rounds')
+        return
+      }
+      game.onReady(() => {
+        this.flow = lobbyState()
+        this.publish()
+      })
+      game.onPlayerJoin((player) => {
+        this.present.add(player)
+      })
+      game.onPlayerLeave((player) => {
+        this.present.delete(player)
+      })
+      // Every round start comes through here — this piece's own and any a script
+      // starts — so the two can never both end one round. A round a script ended
+      // gets no podium from here: the script that closed it writes its own, and
+      // this one would be read from a board the script has not filled yet.
+      game.onRoundStart((round) => {
+        // Round 1 is the round every scene boots into; the lobby sits in it.
+        if (round.number <= 1) return
+        this.flow = roundState(this.flow, this.config, game.now(), this.endsWhen !== 'objective')
+        this.publish()
+      })
+      game.every(TICK_S, () => this.tick())
+      return
+    }
+    if (this.display === '2D UI') {
+      VisibilityComponent.createOrReplace(this.entity, { visible: false })
+      TextShape.deleteFrom(this.entity)
+      mountStatusHud(this.position, () => {
+        const [label, value = '', detail] = this.text().split('\n')
+        return { label, value, detail }
+      })
+    }
+  }
+
+  update(dt: number): void {
+    if (isServer() || this.display === '2D UI') { return }
+    this.accum += dt
+    if (this.accum < PAINT_S) return
+    this.accum = 0
+    this.paint()
+  }
+
+  private tick(): void {
+    const config = this.config
+    const { state, action } = advanceFlow(this.flow, config, this.present.size, game.now())
+    this.flow = state
+    if (action === 'startRound') {
+      game.newRound()
+      return
+    }
+    if (action === 'endRound') {
+      // In script mode the deadline is only a ceiling, and ending the round here
+      // would skip the script's own close — its payout, its podium, its teleport
+      // home — with nothing printed. Go out the same door a script goes out.
+      if (this.endsWhen === 'script') {
+        this.warnCeiling()
+        game.newRound()
+        return
+      }
+      this.announcePodium()
+      this.flow = intermissionState(this.flow, config, game.now())
+    }
+    this.publish()
+  }
+
+  private warnCeiling(): void {
+    if (this.warnedCeiling) return
+    this.warnedCeiling = true
+    console.log(
+      '[server] Game Flow: The round hit its time ceiling — call game.newRound() from your script, or raise the ceiling.'
+    )
+  }
+
+  private announcePodium(): void {
+    game.broadcast(ANNOUNCE, { text: podiumLine(game.state[this.boardKey], PODIUM_PLACES, this.labels) })
+  }
+
+  private publish(): void {
+    const fact = { ...this.flow, present: this.present.size }
+    const json = JSON.stringify(fact)
+    // 4 Hz of an unchanged fact is 4 Hz of wire traffic for nothing.
+    if (json === this.published) return
+    this.published = json
+    game.setState({ [FLOW_KEY]: fact })
+  }
+
+  private text(): string {
+    const fact = asFlowFact(game.state[FLOW_KEY])
+    return panelText(fact, game.now(), this.endsWhen === 'timer', this.config.minPlayers, this.labels)
+  }
+
+  private paint(): void {
+    const text = this.text()
+    if (text === this.painted) return
+    this.painted = text
+    TextShape.createOrReplace(this.entity, {
+      text,
+      fontSize: 3,
+      textColor: { r: 1, g: 1, b: 1, a: 1 },
+      outlineColor: { r: 0, g: 0, b: 0 },
+      outlineWidth: 0.1
+    })
+  }
+}
+```
+

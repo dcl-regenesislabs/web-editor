@@ -32,6 +32,13 @@ describe('a build reply the model script may have forged', () => {
     await expect(buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)).rejects.toThrow(/over 20 MB/)
   })
 
+  it('keeps only a bounded list of text notes', async () => {
+    replies.push(built({ notes: [7, 'a'.repeat(5000), ...Array.from({ length: 40 }, () => 'h 2.2')] }))
+    const { notes } = await buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)
+    expect(notes).toHaveLength(20)
+    expect(notes[0]).toHaveLength(600)
+  })
+
   it('passes a well-formed reply through', async () => {
     replies.push(built({ library: ['stone-blocks'], clips: ['Wag'] }))
     const result = await buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)

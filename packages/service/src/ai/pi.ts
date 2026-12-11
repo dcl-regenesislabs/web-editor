@@ -10,7 +10,7 @@ import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import { EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import type { AccountPool } from './accounts.ts'
-import { ProviderLimited, ToolRefused } from './types.ts'
+import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import type { AgentFactory, TurnClose } from './types.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, runReview, type Checklist } from './code-review.ts'
 import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from './code-review-turn.ts'
@@ -44,6 +44,8 @@ export const isCacheWarming = (value: string): value is CacheWarming => (CACHE_W
 const KEEP_RECENT_TOKENS = 50_000
 // pi's default reserve, for when compaction is left to pi
 const PI_RESERVE_TOKENS = 16_384
+// longer than the retries wait (about three minutes), so a block past it is the plan's limit, not a burst
+const SHORT_BLOCK_MS = 3 * 60_000
 
 type CompactionPreparation = SessionBeforeCompactEvent['preparation']
 
@@ -256,8 +258,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const model = runtime.getModel(PROVIDERS[info.id], chosen)
       if (model === undefined) throw new Error('Unknown model')
       const claude = info.id === 'claude'
-      const blocked = () => {
+      // a burst parks the account for a minute or two, which retries wait out; only a longer block is the plan's limit
+      const longBlock = (): number | null => {
         const until = claude ? accounts?.blockedUntil() ?? null : null
+        return until !== null && until - Date.now() > SHORT_BLOCK_MS ? until : null
+      }
+      const blocked = () => {
+        const until = longBlock()
         if (until !== null) throw new ProviderLimited(Number.isFinite(until) ? new Date(until).toISOString() : null)
       }
       const label = Type.Optional(Type.String({ description: 'What you are doing now, for the creator, at most six words' }))
@@ -427,7 +434,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const early = compactAtTokens > 0 && model.contextWindow - compactAtTokens > PI_RESERVE_TOKENS
       const settingsManager = SettingsManager.inMemory({
         // pi retries the failed request itself, reading the credential again: after a 429 that is the next account
-        retry: { enabled: true, maxRetries: 3, baseDelayMs: 2000, provider: { maxRetries: 0 } }, defaultThinkingLevel: ASSISTANT_EFFORT,
+        // a rate limit lifts within minutes: 2 s doubling to a 60 s cap waits about three minutes before giving up
+        retry: { enabled: true, maxRetries: 7, baseDelayMs: 2000, provider: { maxRetries: 0 } }, defaultThinkingLevel: ASSISTANT_EFFORT,
         cacheWarming,
         ...early ? {
           compaction: {
@@ -481,12 +489,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             summaryChars: result?.summary.length ?? 0
           })
         }
-        // a retry only helps when another account can take it; pi arms the retry's abort just after this event
-        if (event.type === 'auto_retry_start' && claude && accounts?.blockedUntil() != null) {
+        // a retry only helps when an account frees up soon; pi arms the retry's abort just after this event
+        if (event.type === 'auto_retry_start' && longBlock() !== null) {
           retryCancelled = true
           queueMicrotask(() => session.abortRetry())
         }
         if (event.type === 'message_end' && event.message.role === 'assistant') {
+          if (event.message.stopReason === 'error') logger?.info(`assistant provider error: ${event.message.errorMessage ?? 'unknown'}`)
           asking++
           calls++
           if (event.message.usage.totalTokens === 0) unreported++
@@ -587,6 +596,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const failed = last?.role === 'assistant' && (last.stopReason === 'error' || last.stopReason === 'aborted')
           if (retryCancelled || failed) {
             if (retryCancelled || last?.role === 'assistant' && last.stopReason === 'error') blocked()
+            if (last?.role === 'assistant' && /^429\b|"rate_limit_error"/.test(last.errorMessage ?? '')) throw new ProviderRateLimited()
             throw new Error('The model did not complete this turn.')
           }
         },
