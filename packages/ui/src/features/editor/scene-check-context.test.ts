@@ -62,7 +62,7 @@ it('hands the rules the parcel budget, so an over-budget scene is a finding like
   const context = await collectSceneCheckContext()
   expect(context?.budget).toMatchObject({ parcels: 1, over: ['materials'] })
   expect(runSceneChecks(context!).filter((f) => f.id === 'scene-over-budget').map((f) => f.title))
-    .toEqual([`Too many materials (21 of ${context!.budget!.limits.materials})`])
+    .toEqual([`21 materials (${context!.budget!.limits.materials} recommended)`])
 })
 
 it('hands the rules scene.json\'s title, and the spawn points it gives one position, where a hazard can be over them', async () => {

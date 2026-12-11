@@ -72,7 +72,7 @@ The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobi
    reach — the HUD, each dialog and panel open, the end screen. When the explorer gives you a layout dump,
    the check is mechanical: measure once after the turn's UI changes, fix every failure in the turn's one
    batch of fixes (after its two pictures, when the turn builds a game), and measure once more after that
-   batch only if a rule had failed. In the Decentraland editor the turn's one measurement is `mobile_check`,
+   batch if a rule failed or the fixes changed the measured UI or input. In the Decentraland editor use `mobile_check`
    on the phone canvas, where the rules bind: it opens every modal itself. The desktop canvas is not
    measured there; a turn that builds a game sees it in its desktop picture, and no other turn takes one for
    it. `ui_layout` is no part of this: it measures one screen the creator asks about. With another explorer,
@@ -198,22 +198,30 @@ only in play (a score, a time) with `setWindowText`, and react to a press with `
 `./runtime/screenWindow`. Write a window only for what it cannot show, a shop or any list of items; build a
 dialog, settings panel or notice of your own from Decentraland's components in `./runtime/dclKit` (`DclModal`,
 `DclButton`, `DclTag`, `DclProgressBar`, `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs`, `DclDropdown`,
-`DclInput`; each sizes itself, its header is the API), and a grid like this shop: full interactable area on a phone, centred and at most 960 wide on desktop, closed by a tap
-on the dimmed screen or its close button:
+`DclInput`; each sizes itself, its header is the API), and use the following pattern for a shop or inventory. Search for each distinct item or resource
+with `scene_request findIcons`, import the selected images with `addIcon`, and use the returned paths as
+`item.icon`. Keep the price and name beside the picture. Count the HUD pieces each placed prefab already
+registers before adding your own score, objective or timer to the same slot.
 
 ```tsx
 import ReactEcs from '@dcl/sdk/react-ecs'
-import { mountWindow, UiWindow, UiChoiceGrid, UiWindowActions } from './runtime/uiWindow'
+import { DclModal } from './runtime/dclKit'
+import { mountWindow, UiChoiceGrid, uiChoiceGridHeight } from './runtime/uiWindow'
 
 let shopOpen = false
 const closeShop = () => { shopOpen = false }
-mountWindow({ open: () => shopOpen, close: closeShop, render: () =>
-  <UiWindow id="shop" title="Shop" onClose={closeShop} dense={items.length > 6}>
-    <UiChoiceGrid id="shop" choices={items.map((item) => ({ label: item.name, detail: `${item.price} coins`,
-      image: item.icon, disabled: coins() < item.price, onClick: () => buy(item) }))} />
-    <UiWindowActions id="shop" actions={[{ label: 'Done', primary: true, onClick: closeShop }]} />
-  </UiWindow> })
+mountWindow({ open: () => shopOpen, close: closeShop, render: () => {
+  const choices = itemsOnPage().map(item => ({ label: item.name, detail: `${item.price} coins`,
+    image: item.icon, disabled: coins() < item.price, onClick: () => buy(item) }))
+  const grid = { columns: 2, dense: true }
+  return <DclModal id="shop" title="Shop" size="large" onClose={closeShop} contentHeight={uiChoiceGridHeight(choices.length, grid)}>
+    <UiChoiceGrid id="shop" choices={choices} {...grid} />
+  </DclModal>
+} })
 ```
+
+Page inventories that outgrow the available height. Budget the title, buttons and padding alongside the grid,
+and use short labels that fit beside the icons at the narrowest tile width.
 
 Under them, place every panel with
 `addHudItem(slot, render)` from `./runtime/hudLayout` (read its header), never your own
@@ -231,7 +239,7 @@ called, and its panel carries a `uiTransform` `elementId`. Style panels with
 `mobile_check` measures the HUD on a phone as it looks during play (every window closed, the declared touch
 buttons shown), then each modal open, and checks L1–L5, L8, H1–H4, W1, C1, C2 and C3 in code: run it once
 after the turn's UI and input changes, instead of judging a picture, fix its issues in the turn's one batch of
-fixes, and run it once more after that batch only if it had failed. It measures what is on screen when it
+fixes. Run it once more if the first check failed or the fixes changed the measured UI or input. It measures what is on screen when it
 runs: a list that grows during a round is measured at its starting length, so size it in code for its
 longest. `UiButton` is `uiSizes('window').button` tall (80 on a phone); give a window's main action
 `uiTransform={{ height: uiSizes('window').primary }}`.

@@ -77,6 +77,18 @@ describe('model inspection for assistant placement', () => {
     expect(inspectModel(model({ nodes: [{ mesh: 0, extensions: { EXT_mesh_gpu_instancing: {} } }] })).bounds).toBeNull()
   })
 
+  it('reports the last timestamp and authored keys per track, including shared time samplers', () => {
+    const sampler = { input: 1, output: 2 }
+    const channels = [{ sampler: 0 }, { sampler: 0 }]
+    const info = inspectModel(model({
+      accessors: [{ count: 3 }, { type: 'SCALAR', count: 4, min: [0.5], max: [3.25] }, {}, { type: 'SCALAR', count: 2 }],
+      animations: [{ name: 'Lift', channels, samplers: [sampler] }, { name: 'Open', channels, samplers: [{ ...sampler, input: 3 }] }]
+    }))
+    expect(info.clipDetails).toEqual([
+      { name: 'Lift', tracks: 2, keyframes: 8, durationSeconds: 3.25 }, { name: 'Open', tracks: 2, keyframes: 4, durationSeconds: null }
+    ])
+  })
+
   it('rejects cyclic hierarchies and malformed model data', () => {
     expect(() => inspectModel(model({ nodes: [{ children: [0] }] }))).toThrow('hierarchy')
     expect(() => inspectModel(model({ nodes: [{ mesh: 99 }] }))).toThrow('index')

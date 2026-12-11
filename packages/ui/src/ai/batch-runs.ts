@@ -100,20 +100,3 @@ export async function createInOnePass(requests: CreateRequest[], single: (reques
   }
   return outcomes
 }
-
-// What the builds still running will add to the scene's textures, so two at once cannot both take the last ones.
-export const reserved = { textures: 0, shared: new Map<string, number>() }
-
-/** Counts a build's textures and shared material files until the returned release runs. */
-export function reserveTextures(adds: number, sharedImages: string[]): () => void {
-  reserved.textures += adds
-  for (const uri of sharedImages) reserved.shared.set(uri, (reserved.shared.get(uri) ?? 0) + 1)
-  return () => {
-    reserved.textures -= adds
-    for (const uri of sharedImages) {
-      const left = (reserved.shared.get(uri) ?? 1) - 1
-      if (left > 0) reserved.shared.set(uri, left)
-      else reserved.shared.delete(uri)
-    }
-  }
-}

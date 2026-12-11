@@ -51,6 +51,8 @@ describe('packaged SDK skills', () => {
     expect(skills.catalog).toContain('game-feel/SKILL.md')
     const skill = JSON.parse(skills.read('game-feel/SKILL.md'))
     expect(skill.content).toContain('AAPT_RIGHT_HAND')
+    expect(skill.content).toContain('In first person, frame the local tool')
+    expect(skill.content).toMatch(/registered prefab, the visible client\s+instance/)
     expect(skill.content).toContain('game.state')
   })
 

@@ -1,0 +1,26 @@
+{
+  "id": "f26d2bea-5821-4a26-b272-f14312ef867f",
+  "name": "Cattails",
+  "description": "A clump of cattail reeds swaying in the wind: pond, lake and river banks. Scatter several at the water edge, varied in yaw and scale.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "reeds",
+    "plants",
+    "pond",
+    "lake",
+    "river",
+    "swamp",
+    "nature"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

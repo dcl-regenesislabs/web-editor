@@ -39,13 +39,14 @@ export interface TubeOptions {
 }
 
 // Texture distance follows the curve, so grain runs along a branch, handle or pipe.
-export function tube({ points, radii, segments = 16, sides = 10, capped = true, metresPerTile = 1 }: TubeOptions): THREE.BufferGeometry {
+export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, capped = true, metresPerTile = 1 }: TubeOptions): THREE.BufferGeometry {
   count(points.length, 'points.length', 2, 128)
   count(segments, 'segments', 2, 128)
   count(sides, 'sides', 3, 32)
   bounded(metresPerTile, 'metresPerTile', 0.001, 1000)
-  if (radii.length !== points.length) throw new Error('Give one radius per point.')
-  radii.forEach((radius) => bounded(radius, 'radius', 0.00001, 1000))
+  if (suppliedRadii.length !== 1 && suppliedRadii.length !== points.length) throw new Error('Give one radius for the whole tube or one radius per point.')
+  suppliedRadii.forEach((radius) => bounded(radius, 'radius', 0.00001, 1000))
+  const radii = suppliedRadii.length === 1 ? points.map(() => suppliedRadii[0]) : suppliedRadii
   const controls = points.map((p) => {
     if (p.length !== 3) throw new Error('Each point needs [x,y,z].')
     return new THREE.Vector3(...p.map((n) => bounded(n, 'point', -10000, 10000)) as [number, number, number])

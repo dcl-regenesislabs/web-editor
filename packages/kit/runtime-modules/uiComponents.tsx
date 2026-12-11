@@ -17,6 +17,7 @@
 // a UiNotice's text is `<id>-text` (`notice-text` when the notice has no id).
 import type { Entity } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
+import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
 import { bindUiTheme } from './uiTheme'
 import ReactEcs, { Label, UiEntity, type UiTransformProps } from '@dcl/sdk/react-ecs'
 import { themeColorBinding, type UiColor, type UiTheme, type UiColorBinding } from './pure/uiTheme'
@@ -65,7 +66,7 @@ export function UiText(props: {
 }) {
   return themedElement(Label({ value: props.value, fontSize: props.size ?? 20, color: props.color,
     textAlign: props.align ?? 'middle-left', font: props.mono ? 'monospace' : 'sans-serif',
-    uiTransform: { width: '100%', height: props.height ?? 28, flexShrink: 0, pointerFilter: 'none', ...props.uiTransform }
+    uiTransform: { width: '100%', height: props.height ?? labelHeight(1, props.size ?? 20, BODY_LINE), flexShrink: 0, pointerFilter: 'none', ...props.uiTransform }
   }), { text: themeColorBinding(props.color) })
 }
 

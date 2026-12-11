@@ -21,27 +21,30 @@ import { isCodeEntity } from '../panels/hierarchy-model'
 import { authoredFromComposite } from '../panels/authored-ids'
 import { prefabAssetId } from '../prefabs/provenance'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
-import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
+import { dataLayerListFiles, dataLayerPathTick, dataLayerReadFile, dataLayerReadFileBytes, dataLayerRealm, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
 import { inspectModel } from '../model-info'
 import { announceBuiltModel } from '../features/ai/built-models'
 import { announceThumbnail, announceThumbnailUsed } from '../features/ai/built-thumbnails'
-import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LIMITS } from './code-model'
+import { buildCodeModel, optimizeCodeModel, overBudget, modelBudgetWarnings, MAX_GLB_BYTES, MODEL_BUDGET, MODEL_LIMITS } from './code-model'
+import { generatedModelPath } from './generated-model-path'
+import { sameBytes } from './file-tools'
+import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { fitModelHeight } from './model-placement'
 import { modelScriptExclusion } from './model-scripts'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
-import { MATERIAL_MAPS, materialFile } from '../three/materials'
+import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
 import { materialBytes, soundBytes } from './library-bytes'
 import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
-import { modelImagePath, sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
+import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
 import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, searchIcons } from './icon-library'
 import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText } from './requests'
 import { batchAnswer, type BatchAnswer, type BatchOutcome } from './batch-answer'
-import { createInOnePass, createsInOnePass, engineJson, modelSlug, ownRun, reserved, reserveTextures, type CreateRequest } from './batch-runs'
+import { createInOnePass, createsInOnePass, engineJson, modelSlug, ownRun, type CreateRequest } from './batch-runs'
 import { playChangeSettled } from './play-change'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
@@ -77,7 +80,7 @@ async function confirmPrefabRegistered(id: string, folder: string): Promise<void
   }
 }
 
-async function setComponent(id: string, name: unknown, value: unknown, expected: unknown, patch = false): Promise<void> {
+async function setComponent(id: string, name: unknown, value: unknown, expected: unknown, patch = false, beforeWrite?: () => void): Promise<void> {
   if (typeof name !== 'string' || !isAllowedComponent(name) || !object(value)) throw new Error('Invalid component update.')
   const previous = state.snapshot[id]?.[name] ?? null
   // a patch needs no inspect first: it is applied to whatever the component holds now
@@ -86,7 +89,13 @@ async function setComponent(id: string, name: unknown, value: unknown, expected:
   let engineValue = toEngineValue(patch ? merged(previous, value) : value)
   // Transform has no engine schema to fill from; every entity already has a whole one
   if (name === 'Transform' && object(engineValue) && object(previous)) engineValue = { ...previous, ...engineValue }
-  await uiSetComponentValue(key, id, name, await engineJson(key, name, engineValue))
+  const before = beforeWrite && JSON.stringify(previous)
+  const json = await engineJson(key, name, engineValue)
+  if (beforeWrite) {
+    beforeWrite()
+    if (JSON.stringify(state.snapshot[id]?.[name]) !== before) throw new Error('The component changed before placement.')
+  }
+  await uiSetComponentValue(key, id, name, json)
   if (state.editStatus.get(key) !== '✓ set') throw new Error('The editor could not apply that component.')
 }
 
@@ -94,6 +103,9 @@ const MAX_MODEL_MATCHES = 20
 const MAX_ICON_MATCHES = 40
 // the whole effect list fits one answer
 const MAX_SOUND_MATCHES = 100
+const modelStats = (info: ReturnType<typeof inspectModel>) => ({
+  triangles: info.triangles, materials: info.materials.length, textures: info.textures - info.sharedImages.length, largestTexture: info.largestImage
+})
 const metre = (n: number | undefined) => Math.round((n ?? 0) * 10) / 10
 const sizeOf = (a: ModelAsset) => ({ x: metre(a.width), y: metre(a.height), z: metre(a.depth) })
 const describe = (a: ModelAsset) => ({
@@ -110,6 +122,7 @@ export interface AssistantSceneSettings {
   spawnPoints?: unknown
   parcels?: unknown
   base?: unknown
+  fitArea?: unknown
   thumbnailPath?: unknown
 }
 
@@ -173,7 +186,7 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
   }
   if (request.type === 'sceneSettings') {
     if (settings === undefined) throw new Error('Scene settings cannot be changed here.')
-    return settings({ permissions: request.permissions, spawnPoints: request.spawnPoints, parcels: request.parcels, base: request.base })
+    return settings({ permissions: request.permissions, spawnPoints: request.spawnPoints, parcels: request.parcels, base: request.base, fitArea: request.fitArea })
   }
   if (request.type === 'saveThumbnail') {
     if (settings === undefined) throw new Error('The thumbnail cannot be saved here.')
@@ -325,13 +338,14 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       log.warn('catalog model inspection failed', rel, error)
       return null
     })
-    const cost = await catalogTextureCost(rel, info)
     const previous = request.into === undefined ? undefined : state.snapshot[entity(request.into)]?.Transform
     const pose = request.height === undefined ? {} : fitModelHeight(info?.bounds ?? null, request.height,
       request.position ?? (object(previous) ? previous.position : undefined), request.rotation ?? (object(previous) ? previous.rotation : undefined))
     const placed = await placeGltf({ ...request, ...pose }, rel, asset.name, signal, settings)
+    const cost = await catalogTextureCost(info)
     return { ...placed, size: info?.bounds?.size ?? sizeOf(asset), bounds: info?.bounds ?? null, ...cost }
   }
+  if (request.type === 'optimizeModel') return optimizePlacedModel(request, signal)
   if (request.type === 'buildModel') {
     checkModelTarget(request)
     // building into a stand-in may leave out the name: the stand-in's own name is the model's
@@ -349,7 +363,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     }
     if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
     const buildStarted = performance.now()
-    const { bytes, library, warnings } = await buildCodeModel(code, name, signal)
+    const { bytes, library, warnings, notes } = await buildCodeModel(code, name, signal)
     const modelBuildMs = Math.round(performance.now() - buildStarted)
     // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
     const info = inspectModel(bytes)
@@ -357,25 +371,12 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
     const outside = info.sharedImages.filter((uri) => !allowed.has(uri))
     if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
-    const stats = { triangles: info.triangles, materials: info.materials.length, textures: info.textures - info.sharedImages.length, largestTexture: info.largestImage }
+    const stats = modelStats(info)
     const over = overBudget(stats, info.textureProblems)
     if (over.length > 0) throw new Error(`The model exceeds the authoring limits (${over.join(', ')}); simplify it and build again.`)
     warnings.push(...modelBudgetWarnings(stats))
-    // shared materials cost the scene's texture limit, once each however many models use them
-    const textures = await sceneTextures()
-    const newShared = info.sharedImages.filter((uri) => !textures.shared.has(`models/${uri}`) && !reserved.shared.has(uri))
-    const adds = stats.textures + newShared.length
-    const used = textures.used + reserved.textures
-    if (used + adds > textures.limit) {
-      warnings.push(`This build takes the scene to ${used + adds} textures (recommended ${textures.limit}). ` +
-        'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
-    }
-    const save = async (): Promise<unknown> => {
-    // Report material growth above the recommendation.
-    const before = await sceneBudget()
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
     // a rebuild gets a new path, so the engine loads it instead of a cached copy
-    const rel = `models/${slug}-${[...digest.slice(0, 4)].map((b) => b.toString(16).padStart(2, '0')).join('')}.glb`
+    const rel = `models/${slug}-${(await sha256Hex(bytes)).slice(0, 8)}.glb`
     await ignoreModelScripts()
     if (request.script === undefined) await dataLayerSaveFileBytes(scriptPath, new TextEncoder().encode(code))
     // the shared material files first, so the model never loads without them
@@ -388,9 +389,11 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     await dataLayerSaveFileBytes(rel, bytes)
     await ensureContentMapped(rel)
     // the old build stays: undo can still point the entity back at it, and Assets can delete it
+    const before = await sceneBudget()
     const placed = await placeGltf({ ...request, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
     announceBuiltModel({ name, path: rel, triangles: stats.triangles })
     let preview
+    const previewStarted = performance.now()
     try {
       preview = await previewCodeModel(bytes, info.sharedImages, signal)
     } catch (error) {
@@ -398,17 +401,15 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       log.warn('built model preview failed', error)
       warnings.push('The model was saved, but its studio preview failed; do not rebuild just to get a preview.')
     }
+    const previewMs = Math.round(performance.now() - previewStarted)
     const scene = await sceneBudget()
+    if (scene.used.textures > scene.limits.textures && scene.used.textures > before.used.textures) {
+      warnings.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
+        'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
+    }
     const overMaterials = materialsGrowthWarning(before, scene)
-    const told = overMaterials === null ? warnings : [...warnings, overMaterials]
-    return { ...placed, script: scriptPath, stats, clips: info.animations, materials: library, modelBuildMs, preview, ...(told.length > 0 ? { warnings: told } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
-    }
-    const release = reserveTextures(adds, info.sharedImages)
-    try {
-      return await save()
-    } finally {
-      release()
-    }
+    if (overMaterials !== null) warnings.push(overMaterials)
+    return { ...placed, script: scriptPath, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
   }
   if (request.type === 'createEntity') {
     if (typeof request.name !== 'string' || !request.name.trim() || request.name.length > 100) throw new Error('Choose an entity name of 1–100 characters.')
@@ -533,18 +534,15 @@ async function deleteEntity(ref: unknown): Promise<unknown> {
   return { id, name, deleted }
 }
 
-// A catalog model is placed whatever its textures cost: the answer says what it spends of the scene's limit.
-async function catalogTextureCost(rel: string, info: ReturnType<typeof inspectModel> | null): Promise<Record<string, unknown>> {
+async function catalogTextureCost(info: ReturnType<typeof inspectModel> | null): Promise<Record<string, unknown>> {
   if (info === null) {
     return { warning: 'Its textures could not be counted; run check to see the scene budget.' }
   }
   const scene = await sceneTextures()
-  const placedAlready = Object.values(state.snapshot).some((c) => object(c.GltfContainer) && c.GltfContainer.src === rel)
-  const adds = placedAlready ? 0 : info.textures - info.sharedImages.length + info.sharedImages.filter((uri) => !scene.shared.has(modelImagePath(rel, uri))).length
-  const left = scene.limit - scene.used - adds
+  const left = scene.limit - scene.used
   return {
     textures: info.textures, materials: info.materials.length, triangles: info.triangles, kb: Math.round(info.bytes / 1024), sceneTexturesLeft: left,
-    ...(left < 0 ? { warning: `The scene now uses ${scene.used + adds} of its ${scene.limit} textures; explorers warn above that. Swap it for a model with fewer textures, or grow the parcels.` } : {})
+    ...(left < 0 ? { warning: `The scene now uses ${scene.used} of its ${scene.limit} textures. Check performance on the target devices.` } : {})
   }
 }
 
@@ -552,6 +550,85 @@ function modelCollisions(value: unknown): Record<string, number> {
   if (value === undefined) return {}
   if (value !== 'none' && value !== 'model') throw new Error('collisions is none (visual only) or model (the model meshes).')
   return { visibleMeshesCollisionMask: value === 'none' ? 0 : 3, invisibleMeshesCollisionMask: value === 'none' ? 0 : 3 }
+}
+
+async function optimizePlacedModel(request: Record<string, unknown>, signal: AbortSignal) {
+  const { source, triangles } = request
+  const master = typeof source === 'string' ? generatedModelPath(source) : null
+  if (!master || master.optimized) throw new Error('optimizeModel needs the original generated master GLB path returned by buildModel.')
+  if (typeof triangles !== 'number' || !Number.isSafeInteger(triangles) || triangles < 1) throw new Error('triangles must be a positive integer.')
+  const sourcePath = master.source
+  const id = entity(request.into)
+  const realm = dataLayerRealm()
+  const tick = dataLayerPathTick(sourcePath)
+  function assertCurrent(): void {
+    signal.throwIfAborted()
+    if (realm !== dataLayerRealm() || !state.frozen) throw new Error('The project or edit mode changed during optimization.')
+    const gltf = state.snapshot[id]?.GltfContainer
+    if (!object(gltf) || gltf.src !== sourcePath || dataLayerPathTick(sourcePath) !== tick) {
+      throw new Error('The target or source model changed. Inspect the entity before retrying.')
+    }
+  }
+  assertCurrent()
+  const bytes = await dataLayerReadFileBytes(sourcePath)
+  if (bytes.length > MAX_GLB_BYTES || bytes.length < 20 || new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true) !== 0x46546c67) {
+    throw new Error('The source must be a generated GLB under 20 MB.')
+  }
+  if (!(await sha256Hex(bytes)).startsWith(master.hash)) throw new Error('The saved source contents changed after buildModel.')
+  const original = inspectModel(bytes)
+  const allowed = new Set(LIBRARY.flatMap((material) => MATERIAL_MAPS.map((map) => materialFile(material, map))))
+  if (original.externalResources.some((uri) => !allowed.has(uri) || !original.sharedImages.includes(uri))) {
+    throw new Error('The model refers to files outside the shared materials.')
+  }
+  const sourceStats = modelStats(original)
+  const sourceKb = Math.round(bytes.length / 1024)
+  const result = { id, sourceModel: sourcePath, sourceStats, sourceKb }
+  const unchanged = (reason: string, optimizeMs: number) => ({
+    ...result, model: sourcePath, stats: sourceStats, kb: sourceKb, clips: original.animations, clipDetails: original.clipDetails, unchanged: true, reason, optimizeMs, previewMs: 0
+  })
+  assertCurrent()
+  if (sourceStats.triangles <= triangles) return unchanged('The source already meets the triangle target.', 0)
+  const start = performance.now()
+  const reduced = await optimizeCodeModel(bytes, triangles / sourceStats.triangles, signal)
+  const optimizeMs = Math.round(performance.now() - start)
+  assertCurrent()
+  const info = inspectModel(reduced)
+  const stats = modelStats(info)
+  if (stats.triangles >= sourceStats.triangles) return unchanged('The optimizer could not remove triangles within its fidelity limits.', optimizeMs)
+  if (stats.triangles === 0 || info.externalResources.some((uri) => !original.externalResources.includes(uri))) throw new Error('Invalid optimized model.')
+  const model = sourcePath.replace(/\.glb$/, `-optimized-${await sha256Hex(reduced)}.glb`)
+  const warnings: string[] = []
+  if (stats.triangles > triangles) warnings.push(`Retained ${stats.triangles} triangles to preserve detail (target ${triangles}).`)
+  let preview
+  assertCurrent()
+  const previewStarted = performance.now()
+  try {
+    preview = await previewCodeModel(reduced, info.sharedImages, signal)
+  } catch (error) {
+    assertCurrent()
+    log.warn('optimized model preview failed', error)
+    warnings.push('The studio preview failed.')
+  }
+  const previewMs = Math.round(performance.now() - previewStarted)
+  assertCurrent()
+  const existing = await readOptionalProjectFile(model)
+  assertCurrent()
+  if (!existing) await dataLayerSaveFileBytes(model, reduced, assertCurrent)
+  else if (!sameBytes(existing, reduced)) throw new Error('The saved optimized file has different contents.')
+  assertCurrent()
+  const saved = dataLayerPathTick(model)
+  if (!await ensureContentMapped(model)) warnings.push('The saved file will appear after the next scene build.')
+  await needEditMode(signal)
+  assertCurrent()
+  await setComponent(id, 'GltfContainer', { src: model }, null, true, () => {
+    assertCurrent()
+    if (dataLayerPathTick(model) !== saved) throw new Error('The optimized file changed before placement.')
+  })
+  if (dataLayerRealm() === realm) {
+    void uiResyncScene()
+    announceBuiltModel({ name: `${entityName(state.snapshot, id) ?? master.slug} (optimized)`, path: model, triangles: stats.triangles })
+  }
+  return { ...result, model, stats, kb: Math.round(reduced.length / 1024), clips: info.animations, clipDetails: info.clipDetails, optimizeMs, previewMs, preview, ...(warnings.length ? { warnings } : {}) }
 }
 
 function hasPlacementScale(transform: unknown): boolean {

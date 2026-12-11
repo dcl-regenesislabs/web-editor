@@ -11,9 +11,10 @@ export interface ThreeWorker {
   terminate: () => void
 }
 
-let source: (() => Promise<string>) | null = null
+type WorkerUse = 'build' | 'view' | 'optimize'
+let source: ((use: WorkerUse) => Promise<string>) | null = null
 
-export function setThreeWorker(load: (() => Promise<string>) | null): void {
+export function setThreeWorker(load: ((use: WorkerUse) => Promise<string>) | null): void {
   source = load
 }
 
@@ -30,7 +31,7 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   })
 }
 
-export async function startThreeWorker(use: 'build' | 'view', signal?: AbortSignal): Promise<ThreeWorker> {
+export async function startThreeWorker(use: WorkerUse, signal?: AbortSignal): Promise<ThreeWorker> {
   if (source === null) throw new Error('3D tools are not available in this editor.')
   signal?.throwIfAborted()
   const timeout = new AbortController()
@@ -39,7 +40,7 @@ export async function startThreeWorker(use: 'build' | 'view', signal?: AbortSign
   let stop = () => {}
   let channel: MessageChannel | undefined
   try {
-    const code = await abortable(source(), startup)
+    const code = await abortable(source(use), startup)
     const ports = new MessageChannel()
     channel = ports
     let hand: (port: MessagePort) => void
@@ -58,7 +59,7 @@ export async function startThreeWorker(use: 'build' | 'view', signal?: AbortSign
       stop = () => URL.revokeObjectURL(url)
       const worker = new Worker(url)
       stop = () => { worker.terminate(); URL.revokeObjectURL(url) }
-      hand = (port) => worker.postMessage('view', [port])
+      hand = (port) => worker.postMessage(use, [port])
     }
     const ready = new Promise<void>((resolve) => {
       ports.port1.onmessage = (event: MessageEvent<ThreeReply>) => { if (event.data.kind === 'ready') resolve() }

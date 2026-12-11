@@ -283,7 +283,7 @@ interface GameFlowModule {
     countdownSeconds?: number,
     intermissionSeconds?: number,
     minPlayers?: number,
-    endsWhen?: 'timer' | 'script',
+    endsWhen?: 'timer' | 'script' | 'objective',
     boardKey?: string
   ) => Script
 }
@@ -437,7 +437,7 @@ async function seed(patch: Record<string, unknown>): Promise<void> {
 
 describe('Game Flow', () => {
   async function place(
-    ...args: [number?, number?, number?, number?, ('timer' | 'script')?, string?]
+    ...args: [number?, number?, number?, number?, ('timer' | 'script' | 'objective')?, string?]
   ): Promise<{ flow: Script; game: GameHandle }> {
     host.setServer(true)
     const game = await sharedGame()
@@ -564,6 +564,25 @@ describe('Game Flow', () => {
     expect(said).toHaveLength(1)
     expect(said[0]).toContain('[server] Game Flow:')
     expect(said[0]).toContain('game.newRound()')
+  })
+
+  it('holds an untimed objective open for late joiners until the game completes it', async () => {
+    const { flow, game } = await place(2, 1, 1, 1, 'objective')
+    game.onRequest('completeObjective', () => game.newRound())
+    flow.start()
+    await boot()
+    join(700, '0xAda')
+    await pump(12)
+    join(701, '0xBea')
+    await pump(40)
+    expect(flowFact(game)).toEqual({ phase: 'round', round: 1, endsAtMs: 0, present: 2 })
+    asClient(() => flow.update(1))
+    expect(host.textShape.get(4).text).toBe('ROUND 1')
+
+    host.deliver('game.rpc.req', { id: 'objective-1', method: 'completeObjective', body: JSON.stringify(JSON.stringify({})) }, { from: '0xAda' })
+    await settle()
+    await pump(12)
+    expect(flowFact(game)).toEqual({ phase: 'round', round: 2, endsAtMs: 0, present: 2 })
   })
 
   it('paints the phase on its own sign, and a second copy paints without driving', async () => {

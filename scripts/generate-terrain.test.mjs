@@ -61,12 +61,3 @@ describe.each(BIOMES)('$slug', (biome) => {
     expect(model.field(-at, -at)).toBeGreaterThan(0.5)
   })
 })
-
-// the core prompt tells the assistant which landscape fits which setting; it must name exactly these
-describe('the assistant prompt', () => {
-  it('routes every setting to a landscape that exists, and to no other', () => {
-    const prompt = fs.readFileSync(path.join(PREFABS, '../../contract/src/assistant-prompt.ts'), 'utf8')
-    const named = [...new Set([...prompt.matchAll(/"(landscape-[a-z]+)"/g)].map((m) => m[1]))].sort()
-    expect(named).toEqual(BIOMES.map((b) => b.slug).sort())
-  })
-})

@@ -1,10 +1,14 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { dclModalSize } from '../../runtime-modules/dclKit'
+import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
+import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
+import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { mountInteractHint } from '../../runtime-modules/interactHint'
 import { createUiTheme } from '../../runtime-modules/pure/uiTheme'
-import { UiChoiceGrid, UiWindow, UiWindowActions, UiWindowText } from '../../runtime-modules/uiWindow'
+import { UiChoiceGrid, UiWindow, UiWindowActions, UiWindowText, uiChoiceGridHeight } from '../../runtime-modules/uiWindow'
 
-const host = vi.hoisted(() => ({ items: [] as Array<() => unknown> }))
+const host = vi.hoisted(() => ({ items: [] as Array<() => unknown>, phone: true }))
 vi.mock('@dcl/sdk/react-ecs', () => ({
   default: {
     createElement: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }),
@@ -14,11 +18,16 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
   Label: (props: unknown) => ({ type: 'label', props })
 }))
 vi.mock('@dcl/sdk/ecs', () => ({}))
-vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => true }))
+vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.phone }))
 vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
 
-interface Drawn { id?: string; text?: string; pressable: boolean }
+afterEach(() => {
+  host.phone = true
+  host.items.length = 0
+})
+
+interface Drawn { id?: string; text?: string; image?: string; height?: number; pressable: boolean }
 
 // every node the tree draws that shows text or takes presses, function components rendered in place
 function checked(node: unknown, out: Drawn[] = []): Drawn[] {
@@ -33,16 +42,17 @@ function checked(node: unknown, out: Drawn[] = []): Drawn[] {
     return checked((element.type as (props: unknown) => unknown)({ ...element.props, ...children }), out)
   }
   const props = element.props ?? {}
-  const id = (props.uiTransform as { elementId?: unknown } | undefined)?.elementId
+  const transform = props.uiTransform as { elementId?: string; height?: number } | undefined
+  const image = (props.uiBackground as { texture?: { src?: string } } | undefined)?.texture?.src
   const text = typeof props.value === 'string' && props.value !== '' ? props.value : undefined
   const pressable = typeof props.onMouseDown === 'function'
-  if (text !== undefined || pressable) out.push({ ...(typeof id === 'string' ? { id } : {}), ...(text === undefined ? {} : { text }), pressable })
+  if (text !== undefined || image !== undefined || pressable) out.push({ id: transform?.elementId, text, image, height: transform?.height, pressable })
   checked(props.children, out)
   checked(element.children, out)
   return out
 }
-const unnamed = (node: unknown) => checked(node).filter((drawn) => drawn.id === undefined)
-const ids = (node: unknown) => checked(node).map((drawn) => drawn.id)
+const unnamed = (node: unknown) => checked(node).filter((drawn) => drawn.id === undefined && drawn.image === undefined)
+const ids = (node: unknown) => checked(node).filter((drawn) => drawn.image === undefined).map((drawn) => drawn.id)
 
 // the engine measures only nodes with an elementId, and the phone check reports the rest as unchecked (U1)
 it('names every text and button of a window, so the phone check measures them', () => {
@@ -64,4 +74,40 @@ it('names the text of the interaction hint and of an action hint', () => {
   expect(ids(host.items[0]())).toEqual(['interact-hint-text'])
   expect(ids(ActionHint({ icon: 'chop', label: 'Hold to chop', theme: createUiTheme() }))).toEqual(['hint-chop'])
   expect(ids(ActionHint({ icon: 'chop', label: 'Hold to chop', id: 'how-chop', theme: createUiTheme() }))).toEqual(['how-chop'])
+})
+
+it.each([false, true])('fits a four-item illustrated shop and its HUD on both canvases (phone=%s)', phone => {
+  host.phone = phone
+  const choices = ['Apple', 'Pear', 'Melon', 'Peach'].map(label => ({ label, detail: '10 coins', image: label + '.png', onClick() {} }))
+  const grid = UiChoiceGrid({ id: 'shop', choices, dense: true })
+  const size = uiSizes('window', { dense: true })
+  const label = labelHeight(1, size.text, BODY_LINE)
+  const detail = labelHeight(1, size.small, BODY_LINE)
+  const rows = Math.ceil(choices.length / (phone ? 2 : 3))
+  const height = grid.props.uiTransform.height
+  expect(height).toBeGreaterThanOrEqual(rows * (label + detail + 2 * size.pad + size.gap))
+  expect(uiChoiceGridHeight(choices.length, { dense: true })).toBe(height)
+  const drawn = checked(grid)
+  for (const [i, choice] of choices.entries()) {
+    const id = `shop-choice-${i}`
+    expect(drawn.find(node => node.id === id + '-icon')?.image).toBe(choice.image)
+    expect(drawn.find(node => node.id === id + '-label')?.height).toBeGreaterThanOrEqual(label)
+    expect(drawn.find(node => node.id === id + '-detail')?.height).toBeGreaterThanOrEqual(detail)
+  }
+  const modal = dclModalSize({ id: 'shop', title: 'Shop', size: 'large', contentHeight: height, onClose() {} })
+  expect(modal.content).toBe(height)
+  expect(modal.height).toBeLessThanOrEqual(modal.sizes.maxHeight)
+  const panel = UiWindow({ id: 'shop', title: 'Shop', contentHeight: height, children: grid })
+  if (phone) expect(panel.props.uiTransform.height).toBe('100%')
+  else expect(panel.props.uiTransform.height).toBeGreaterThan(height)
+  expect(UiWindowText({ text: 'Choose', muted: true, dense: true }).props.height).toBeGreaterThanOrEqual(detail)
+  expect(UiText({ value: 'Round', size: 20, color: createUiTheme().text }).props.uiTransform.height).toBeGreaterThanOrEqual(labelHeight(1, 20, BODY_LINE))
+
+  mountStatusHud('top', () => ({ label: 'Objective', value: 'Collect 5', detail: '0 / 5' }))
+  const card = checked(host.items[0]())
+  expect(card.map(node => node.id)).toEqual(['status-hud-label', 'status-hud-value', 'status-hud-detail'])
+  for (const node of card) {
+    const font = node.id === 'status-hud-value' ? uiSizes('hud').text : uiSizes('hud').small
+    expect(node.height).toBeGreaterThanOrEqual(labelHeight(1, font, BODY_LINE))
+  }
 })

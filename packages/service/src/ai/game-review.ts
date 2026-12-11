@@ -36,18 +36,25 @@ function picture(value: unknown): value is { image: string; mimeType: string; fr
 export function heldByPlay(result: unknown): boolean {
   return object(result) && object(result.run) && object(result.run.check) && result.run.check.playing === true
 }
-function touchesUi(args: Record<string, unknown>): boolean {
+function changedUi(args: Record<string, unknown>, result: unknown): boolean {
+  if (!object(result) || result.error || result.ok === false || (result.ok !== true && typeof result.revision !== 'string')) return false
+  if (typeof args.old === 'string' && args.old === args.new) return false
   const path = typeof args.path === 'string' ? args.path : ''
-  if (!path.startsWith('src/') || /(^|\/)runtime\//.test(path)) return false
-  const text = [args.content, args.new].filter((value): value is string => typeof value === 'string').join('\n')
+  if (!/^(src|custom)\//.test(path) || /(^|\/)runtime\//.test(path)) return false
+  const text = [args.content, args.old, args.new].filter((value): value is string => typeof value === 'string').join('\n')
   return path.endsWith('.tsx') || /addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/.test(text)
 }
 
+const PHONE_LAYOUT = 'the phone layout check' as const
+const UPDATED_LAYOUT = 'a phone check of the updated layout' as const
+const PASS_LAYOUT = 'a passing phone layout check' as const
 const PHONE_PICTURE = 'a phone picture of the running game' as const
 // what a turn can still owe its changes, as the creator reads it, and the calls that give it
 const HOW = {
   'a clean build after the last change': 'build, and fix what it reports',
-  'the phone layout check': 'mobile_check',
+  [PHONE_LAYOUT]: 'mobile_check',
+  [UPDATED_LAYOUT]: 'run mobile_check once on the updated UI',
+  [PASS_LAYOUT]: 'stop the preview before editing, repair the reported issues, then run mobile_check once more',
   'a desktop picture of the running game': 'playtest start, then view with target "editor"',
   [PHONE_PICTURE]: 'view with target "mobile" and openIfClosed true'
 }
@@ -71,14 +78,22 @@ export function gameReview() {
   // among them to running on an entity, since one built clean can still lose its entity later in the turn
   const turnWrites = new Set<string>()
   const unbuiltWrites = new Set<string>()
-  let layout = false
+  let layoutNeeded: typeof PHONE_LAYOUT | typeof UPDATED_LAYOUT | typeof PASS_LAYOUT | undefined = PHONE_LAYOUT
+  let layoutChecks = 0
   let desktop = false
   let mobile = false
   let playing = false
   let platform = ''
   let noPhonePicture: string | undefined
   return {
-    begin(): void { changed = ui = layout = desktop = mobile = playing = false; platform = ''; noPhonePicture = undefined; turnWrites.clear() },
+    begin(): void {
+      changed = ui = desktop = mobile = playing = false
+      layoutNeeded = PHONE_LAYOUT
+      layoutChecks = 0
+      platform = ''
+      noPhonePicture = undefined
+      turnWrites.clear()
+    },
     skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
     plan(): void { game = true },
     /** `failure` is what a call that failed answered. */
@@ -92,15 +107,24 @@ export function gameReview() {
       const effect: Effect = edit ? (isModelScriptPath(args.path) ? 'none' : 'behaviour') : tool === 'scene_request' ? sceneEffect(args.request) : 'none'
       if (effect !== 'none') changed = true
       if (effect === 'behaviour' || tool === 'asset_request' && (args.action === 'import_prefab' || args.action === 'import_animation')) unbuilt = true
-      if (edit && touchesUi(args)) ui = true
+      if (edit && failure === undefined && changedUi(args, result)) {
+        ui = true
+        if (layoutChecks > 0) layoutNeeded = UPDATED_LAYOUT
+      }
       if (tool === 'build') unbuilt = !cleanBuild(text)
       if (tool === 'view' && failure !== undefined) noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? noPhonePicture
+      if (tool === 'mobile_check') {
+        layoutChecks++
+        const verdict = failure === undefined && object(result) && !result.error && result.ok !== false ? result.passed : undefined
+        layoutNeeded = verdict === true ? undefined : PASS_LAYOUT
+        playing = typeof verdict === 'boolean'
+        platform = playing ? 'mobile' : ''
+      }
       // a call the editor never answered is no check and no picture
       if (!object(result)) return
       if (tool === 'build') playing = false
       if (stillUnbuilt) unbuilt = true
       if (tool === 'build' && !unbuilt) unbuiltWrites.clear()
-      if (tool === 'mobile_check') { layout = true; playing = true; platform = 'mobile' }
       if (tool === 'playtest') {
         playing = result.playing === true
         platform = typeof result.platform === 'string' ? result.platform : ''
@@ -111,18 +135,21 @@ export function gameReview() {
         else if (playing && platform === 'desktop' && args.entity === undefined && args.from === undefined && args.lookAt === undefined) desktop = true
       }
     },
-    // the phone check and the pictures stand for the turn once taken: only the build answers to later edits
     missing(): Unvalidated[] {
       const gameChanged = game && changed
       return [
         ...gameChanged && unbuilt ? ['a clean build after the last change' as const] : [],
-        ...(gameChanged || ui) && !layout ? ['the phone layout check' as const] : [],
+        ...(gameChanged || ui) && layoutNeeded !== undefined ? [layoutNeeded] : [],
         ...gameChanged && !desktop ? ['a desktop picture of the running game' as const] : [],
         ...gameChanged && !mobile ? [PHONE_PICTURE] : []
       ]
     },
     /** Why something missing cannot be had this turn; undefined while another try can still give it. */
-    cannot(name: Unvalidated): string | undefined { return name === PHONE_PICTURE ? noPhonePicture : undefined },
+    cannot(name: Unvalidated): string | undefined {
+      if (name === UPDATED_LAYOUT && layoutChecks >= 2) return 'the UI changed after the final phone measurement'
+      if (name === PASS_LAYOUT && layoutChecks >= 2) return 'the phone check still has no passing result after the recheck'
+      return name === PHONE_PICTURE ? noPhonePicture : undefined
+    },
     /** The files this turn wrote and those written since the last clean build, which the next build's scene check is given. */
     written(): string[] { return [...new Set([...turnWrites, ...unbuiltWrites])] }
   }
@@ -132,5 +159,6 @@ export function validationPrompt(missing: Unvalidated[]): string {
   return `Still missing for this turn's changes: ${missing.map(name => `${name} (${HOW[name]})`).join('; ')}. ` +
     'Do only that now, once each, and send the game no input: this is not play. Then stop the game (playtest stop) in a message of its own, ' +
     'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
+    (missing.includes(PHONE_LAYOUT) ? 'recheck the phone layout once if it failed, ' : '') +
     'and reply. Nothing asks again: what is still missing is named to the creator as not done.'
 }

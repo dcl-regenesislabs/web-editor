@@ -2,49 +2,82 @@ import { Type } from '@earendil-works/pi-ai'
 import { object } from '../../../contract/src/assistant.ts'
 
 const SECTIONS = {
-  game: ['THE GAME', 'A name, one specific place at one hour that a person could draw, and what everything in it is made of. ' +
-    'Bar: every object is a named real thing from that place, never "a counter", "a box", "a platform" or "a wall".'],
-  look: ['ONE LOOK', 'Three named colours with their hex values and nothing else; one material that shows each colour as named; ' +
-    'the rule that makes every piece of a kind one family (same base, same top, same trim); a painted sign with an icon of what ' +
-    'it does on the front of anything a player works at. Bar: anything a player works at is at least 2.4 m wide and 1.1 m tall, ' +
-    'anything carried or collected at least 0.5 m, both reading from the game camera. No text lying on the floor. Every model ' +
-    'writer gets this field word for word.'],
-  place: ['THE PLACE', 'What surrounds the play area, and where the game camera stands. Bar: a floor with a pattern in the three ' +
-    'colours, an edge on every side (walls, a fence, stalls, a kerb) and something overhead or tall (awnings, a roof edge, ' +
-    'banners, lamps). The player must feel inside somewhere, not on a slab.'],
-  screen: ['THE SCREEN', 'Bar: panels in the three colours, not the default dark ones; an icon for every thing the player handles ' +
-    'and for lives; names and numbers from this design. A game in more than one language starts in the player\'s own and has ' +
-    'a button that switches every line, the prompts at things included.'],
-  loop: ['THE LOOP', 'What the player does from the first action to the payoff, with the key or button of each verb. Bar: one ' +
-    'thing comes back and has to be dealt with again; in a co-op game players can pass things to each other.'],
-  content: ['CONTENT', 'Bar: three things to make or beat (dishes, foes, obstacles); one at the start, the others joining later, ' +
-    'each at a stated second or stage.'],
-  round: ['A ROUND', 'Bar: it waits for the player\'s first action; it has a reward with a bonus for speed, stars at three scores ' +
-    '(scaled with the number of players when several play) and a "play again" button. A game against the clock (a shift, a match, ' +
-    'waves) also has a length, a pace and three lives shown as a thing from the place; a course (a run, a climb) has checkpoints ' +
-    'to retry from. State its arithmetic: the most a round can pay reaches the top star for one player, and for every number of ' +
-    'players the stars scale to.'],
-  feedback: ['FEEDBACK', 'Bar: every action answers at the thing itself with a sound and something that moves: for work held ' +
-    'at a thing, the worker\'s motion and the tool\'s contact; for an automatic process, the mechanism or material that moves. ' +
-    'The prompt at each thing names the action and the thing. Whatever costs the player (a hit, a fall, a burnt dish, a missed ' +
-    'order) also says on screen what was lost.'],
-  firstTenSeconds: ['THE FIRST TEN SECONDS', 'Bar: the player arrives facing the place, the first goal slides in, and one line ' +
-    'says what to do. No rules window.']
+  game: ['THE GAME', 'Name the game, its setting, the player\'s role and what they are trying to achieve. Give concrete ' +
+    'references for the main objects in that setting.'],
+  look: ['ONE LOOK', 'Set a shared art direction with a few identifiable cues from the place. Describe the silhouette and ' +
+    'working parts of the main objects from the gameplay camera, the size relative to the player, and the material and finish ' +
+    'each function calls for. Give the focal object a recognizable construction from this setting, including a large contour or ' +
+    'opening that survives at play distance. Say which accents or finishes tie the kit together. Every model writer gets this field verbatim.'],
+  place: ['THE PLACE', 'Lay out a journey through distinct areas, not one arena with props on a flat floor. When the request ' +
+    'mentions levels, stages, a world or exploration, give each level its own area along the route with a name, a landmark, its own ' +
+    'light or weather, and what changes in play, joined by a gate, climb, descent or reveal that opens as the player progresses. ' +
+    'Use terrain, elevation and enclosure so the player arrives inside the world, with a closed skyline and somewhere worth reaching. ' +
+    'For each area, name what they see first, which objects belong together, where they ' +
+    'approach them and which gap or junction creates a decision. For co-op, show where paths cross or players can hand work over. ' +
+    'Give the camera angle, the landmarks visible together and the boundary or background that makes this a recognizable place. ' +
+    'Model writers share this view.'],
+  screen: ['THE SCREEN', 'Decide what the world itself communicates and which remaining state belongs on screen. Keep the ' +
+    'route and interaction visible. Localize the prompts and HUD in a multilingual game.'],
+  loop: ['THE LOOP', 'Describe what the player controls and the decision or skill they can improve. When there are alternatives, ' +
+    'name the cue the player can notice before choosing and the payoff of each option. In co-op give each player a useful opening move ' +
+    'and show how their roles interact.'],
+  content: ['CONTENT', 'Give a playable opening and a later situation that changes how the player uses the central mechanic. ' +
+    'With levels, each one introduces a new threat, hazard, tool or route, not only larger numbers. When discovery drives progression, ' +
+    'name a finding specific to one site and a later action that uses what the player learned or changed there. ' +
+    'For a scenic walk, the sights and sounds along each path can be their own reward. For traversal, account for speed, ' +
+    'the occupied route length and what happens along it. Respect the requested scope and pace.'],
+  session: ['PLAY STRUCTURE', 'Choose the structure the request calls for. For an open-ended experience describe progress, what ' +
+    'persists and what welcomes the player back. For cozy or self-paced discovery, make progress toward the main reward ' +
+    'cumulative unless the creator asks for time pressure. Wildlife, lighting and weather can cycle while discoveries persist. ' +
+    'Use a clock, score or failure condition when it serves the requested game. ' +
+    'For scored rounds, check thresholds against actual opportunities and payouts in each phase at each supported player count.'],
+  feedback: ['FEEDBACK', 'Describe what visibly or audibly changes where the player acts. Match the response to the ' +
+    'action and pace: the working tool touches its target, a landing communicates momentum, or the landscape reveals ' +
+    'a previously hidden path. Give a readable warning and recovery when a mistake has a cost.'],
+  firstTenSeconds: ['THE FIRST TEN SECONDS', 'From the starting camera, describe the first action or discovery and its visible response. ' +
+    'If it needs a tool or target, say when each becomes usable and how the player sees or finds it. ' +
+    'In a shared game cover both the first arrival and a player joining the current round or world state.']
 } as const
 
 // Mercado Rush's longest section is 458 characters: a field over the cap costs a resent design
 const section = ([heading, bar]: readonly [string, string]) =>
   Type.String({ minLength: 40, maxLength: 1000, description: `${heading}. ${bar}` })
 const positive = Type.Number({ exclusiveMinimum: 0 })
+const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
   game: section(SECTIONS.game), look: section(SECTIONS.look), place: section(SECTIONS.place), screen: section(SECTIONS.screen),
-  loop: section(SECTIONS.loop), content: section(SECTIONS.content), round: section(SECTIONS.round), feedback: section(SECTIONS.feedback),
+  loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
-  reach: Type.Optional(Type.Object({ seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }, {
-    description: 'A ROUND\'s numbers for one player, when its targets (orders, ships, waves) come at a pace: seconds the round ' +
-      'lasts, every the shortest time between two, pays the most one pays with its bonus, top the top star or score. A top that ' +
-      'ceil(seconds ÷ every) × pays cannot reach is refused with the shortfall.'
+  footprint: Type.Object({ width: positive, depth: positive }, { description: 'Ground footprint in metres along local X and Z, including ' +
+    'the playable route, approaches and scenery visible along it. Size it for travel, reveals and the player camera. The starter scene\'s ' +
+    '2x2 parcels are not a target: a single 32 m square suits only a one-room party game. A game with levels, exploration or a journey ' +
+    'usually needs 64 to 128 m per side so each area has room to look and play differently. Respect any land or size the creator ' +
+    'specifies. A winding route can be longer than either dimension.' }),
+  areas: Type.Optional(Type.Array(Type.Object({
+    name: Type.String({ minLength: 1, maxLength: 40 }),
+    x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 60 }),
+    height: Type.Number({ minimum: 0, maximum: 60 }),
+    landmark: Type.String({ minLength: 3, maxLength: 200, description: 'The tall, lit, distinct object that marks it from afar.' }),
+    introduces: Type.String({ minLength: 3, maxLength: 200, description: 'The new threat, tool, puzzle or route met here.' }),
+    gate: Type.String({ maxLength: 200, description: 'What keeps it closed until earned and what the player sees when it opens; empty for the arrival.' }),
+    mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
+  }), {
+    minItems: 2, maxItems: 8,
+    description: 'For a game that moves through a place: the areas in the order the player meets them, in scene metres from the ' +
+      'base parcel\'s south-west corner (x east, z north), each flat at its height. Put them on at least three height bands and ' +
+      'leave 10-25 m between neighbours\' edges for their paths; a path climbs at most 0.4 m per metre of that gap. On an island ' +
+      'every area stands at least 0.3 m above the sea (3.3 m at its default 3 m level), and a lake area at least 1.2 m. The ground is built from this list with addons.terrain and the game code ' +
+      'keeps the same table, so the world, the models and the rules agree.'
+  })),
+  reach: Type.Optional(Type.Union([
+    Type.Object(scoreBounds),
+    Type.Array(Type.Object({ players: Type.Integer({ minimum: 1 }), ...scoreBounds }), { minItems: 1 })
+  ], {
+    description: 'For paced scoring, give the round length (seconds), shortest interval between scoring opportunities for the whole team (every), ' +
+      'maximum payout per opportunity including bonuses (pays), and top target (top). Use one object for solo play. For multiplayer, ' +
+      'give a row with players for each supported team size with these rules. Account for extra opportunities from teammates. ' +
+      'If refills or separate rewards make this bound inapplicable, describe their scoring in PLAY STRUCTURE and omit those rows.'
   }))
 })
 
@@ -52,61 +85,69 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
   'each meeting the bar its field states, every name and number decided. A bar about something the game does not have ' +
   '(stations, teammates, lives, a second language) does not apply, and what the creator asked for stands over a bar, in a ' +
   'one-line request as in a written design. When the creator\'s message already carries a design, ' +
-  'copy it word for word under the heading each part fits (a list of dishes or levels is CONTENT, a shift or a match is A ROUND), ' +
-  'keeping every name and number, and decide only what it leaves out, to the same bars. ' +
-  'Not for a static scene or an isolated visual edit. When the creator changes the colours or material of a recorded game, ' +
-  'record it again, the new ONE LOOK with every other heading as it was: model writers keep to the last look recorded.\n' +
-  'A design at the level wanted, for a game not to reuse (its place, colours and objects are taken):\n' +
-  'THE GAME. "Faro Rojo": a lighthouse rock at night in a storm, kept by 1 to 4 keepers. Everything is ship salvage: the pumps ' +
-  'are diving helmets on iron barrels, the repair bench is a hatch cover on two anchors, the signal fire is an iron brazier in a ' +
-  'ship\'s wheel.\n' +
-  'ONE LOOK. Signal red #c0392b, brass yellow #d4a017, deep navy #1f2a44, nothing else. One material: riveted painted iron with ' +
-  'a brass band along every top edge. Every station is one family: the same barrel base, hatch-cover top and brass band, and a ' +
-  'painted plate on its front with an icon. Stations are 2.4 m wide and 1.1 m tall; the planks, coal sacks and lamps the keepers ' +
-  'carry are 0.6 m. No text on the floor.\n' +
-  'THE PLACE. A ring of navy rocks with a red rope fence, a chequered red and navy stone floor, the lighthouse tower rising ' +
-  'behind with its yellow lamp turning. The camera looks down from the sea side and frames every station.\n' +
-  'THE SCREEN. Navy panels with a brass edge: ship cards with the icon of what each needs, the watch clock, the score and three ' +
-  'flare icons.\n' +
-  'THE LOOP. Keepers carry coal to the brazier (E), pump out the cellar (hold E) and nail planks over leaks (hold E); a leak ' +
-  'left alone reopens after 10 s; anything held can be thrown to another keeper (F).\n' +
-  'CONTENT. Three storms: rain at the start, waves at 45 s, lightning at 90 s.\n' +
-  'A ROUND. A watch lasts 3 minutes and starts when someone first lifts a coal sack. A ship passes every 20 s divided by the ' +
-  'number of keepers and needs the fire lit within 60 s; a saved ship pays 20 plus up to 10 for speed; a wreck costs one of ' +
-  'three signal flares. Stars at 60, 140 and 220 per keeper, then "play again". The most a watch pays, 9 ships × 30 = 270 per ' +
-  'keeper, reaches 220.\n' +
-  'FEEDBACK. The keeper rocks the pump handle and hammers each plank home while held, the brazier flares when fed, a saved ' +
-  'ship sounds its horn and the keepers cheer, ' +
-  'a wreck shakes its card and puts out a flare with "Wrecked: 2 flares left". Each prompt names the action and the thing ' +
-  '("Feed the fire").\n' +
-  'THE FIRST TEN SECONDS. The keeper arrives facing the brazier, the first ship\'s card slides in, one line says "Feed the fire".\n' +
-  'reach: seconds 180, every 20, pays 30, top 220.'
+  'copy it word for word under the heading each part fits, keeping every name and number. Decide only what it leaves open. ' +
+  'Choose one action or discovery made possible by this particular setting and build the game around it. ' +
+  'Make it immersive and specific to this request: arrival inside the world, sound and light that set the mood of each area, ' +
+  'height to climb or look down from, and something to find off the main path. Avoid a generic arena layout. ' +
+  'For a timed or competitive game, name the clock trigger, scoring and recovery. For a persistent or quiet experience, ' +
+  'say how changes endure and how another player discovers them. Clear progress only when there is a reason in the brief or design. ' +
+  'Use plan_game for a substantial game redesign as well. When restyling a recorded game, update ONE LOOK and keep its other decisions.'
 
-export const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK goes to every model writer word for word: give style only what ' +
-  'it lacks, the exact material code and the hex of any colour it only names. Build exactly this design: place the stand-ins, ' +
-  'the place\'s pieces too, order every model the game needs in one build_models call, and write the whole game while they build. ' +
-  'Over a game already built, change only what the design changed: a new look rebuilds the models and panels it recolours.'
+const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK and THE PLACE go to every model writer verbatim. Lay out the route and ' +
+  'approach space with the actual footprints of the stand-ins. For each model give its neighbors, camera-visible shape, functional ' +
+  'parts and finishes. Order the models the game needs with build_models. ' +
+  'Implement the game while the models build. For a revision, apply the changes in the recorded design.'
 
-export const GAME_PLAN_RULE = `For a new game or a substantial redesign, call plan_game before implementation. Here the design brief this
-prompt asks for is that design, not a short one: even a one-line request gets every heading decided to its bar, at the level of
-the tool's worked example. Write it once, as plan_game's arguments, not in chat first. It declares no checks and no model waits
-for it. Then build exactly that design, all of it, and validate it once, as VALIDATE, DON'T PLAY says.`
+export const GAME_PLAN_RULE = `For a new game or a substantial redesign, call plan_game before implementation. Record the nine headings
+in the tool once, including for a one-line request. Preserve the creator's design and decide what it leaves open. Build the
+whole game, then follow VALIDATE, DON'T PLAY once.`
 
-/** What a design hands on: the look every model writer gets, and the design as written. */
-export interface RecordedDesign { look: string; text: string }
+export interface RecordedDesign { look: string; place: string; text: string; footprint?: { width: number; depth: number } }
+
+const AREAS_HEADING = 'AREAS, in route order:'
+const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrain model at the scene origin, using the same names, ' +
+  'positions, radii and heights, and keep that table in src/scripts/world.ts for the game code (world-building skill).'
+
+export function gamePlanReceipt(design: RecordedDesign | undefined): string {
+  const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
+  return receipt(design) + areas
+}
+
+function receipt(design: RecordedDesign | undefined): string {
+  if (!design?.footprint) return GAME_PLAN_RECORDED
+  const { width, depth } = design.footprint
+  return `${GAME_PLAN_RECORDED}\nPlanned ground: ${width} × ${depth} m. Compare it with the actual parcels in scene.json before placing anything. ` +
+    `If it needs additional land, scene_request {type:"sceneSettings",fitArea:{width:${width},depth:${depth}}} grows from the base without removing existing parcels. ` +
+    'Set x and z in local metres for an offset layout. Verify the returned parcels cover the route. An older editor can take the ' +
+    'full merged parcels list instead. Keep fixed land the creator specified and adapt the design within it.'
+}
 
 const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 
 /** A brief an earlier service took is no design: its style sentence was that conversation's first style, not a look to keep. */
 export function designOf(plan: unknown): RecordedDesign | undefined {
-  if (!object(plan) || typeof plan.look !== 'string') return undefined
+  if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
   const sections: string[] = []
   for (const key of HEADINGS) {
-    const value = plan[key]
+    const value = key === 'session' ? plan.session ?? plan.round : plan[key]
     if (typeof value !== 'string') return undefined
-    sections.push(`${SECTIONS[key][0]}. ${value}`)
+    const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key][0]
+    sections.push(`${heading}. ${value}`)
   }
-  return { look: plan.look, text: sections.join('\n') }
+  if (Array.isArray(plan.areas) && plan.areas.length > 0) {
+    const rows = plan.areas.filter(object).map((a) =>
+      `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
+      `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
+    sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`)
+  }
+  const size = plan.footprint
+  if (object(size) && typeof size.width === 'number' && typeof size.depth === 'number' &&
+      Number.isFinite(size.width) && Number.isFinite(size.depth) && size.width > 0 && size.depth > 0) {
+    const footprint = { width: size.width, depth: size.depth }
+    sections.push(`GROUND FOOTPRINT. ${footprint.width} × ${footprint.depth} m (width × depth).`)
+    return { look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
+  }
+  return { look: plan.look, place: plan.place, text: sections.join('\n') }
 }
 
 /** The latest plan in a conversation's entries that plan_game answered without an error; its arguments are on the assistant's call. */
@@ -131,17 +172,23 @@ const figure = (value: number): string => String(Math.round(value * 100) / 100)
 // in floating point 3 × 0.7 is 2.0999999999999996 and 21 ÷ 0.7 is 30.000000000000004
 const SLACK = 1e-9
 
-/** Why one player cannot reach a round's top star by the numbers given in reach; undefined when they can, or none were given. */
 export function outOfReach(plan: unknown): string | undefined {
-  if (!object(plan) || !object(plan.reach)) return undefined
-  const { seconds, every, pays, top } = plan.reach
-  if (typeof seconds !== 'number' || typeof every !== 'number' || typeof pays !== 'number' || typeof top !== 'number' || every <= 0) return undefined
-  const targets = Math.ceil(seconds / every - SLACK)
-  const most = targets * pays
-  if (most >= top - SLACK * Math.max(1, top)) return undefined
-  return `Not recorded: one player cannot reach A ROUND's top star. ${figure(seconds)} s with one every ${figure(every)} s brings at ` +
-    `most ${targets}: ${targets} × ${figure(pays)} = ${figure(most)}, ${figure(top - most)} short of the top ${figure(top)}. Change the ` +
-    'fewest numbers that reach it (a faster pace, a longer round, a higher pay or a lower top) in A ROUND and in reach, also in a ' +
-    'design the creator wrote, say which in your reply, and call plan_game again. pays is what one target pays (a whole wave, ' +
-    'not one foe); where the round pays what reach cannot hold (a bonus at the finish), leave reach out instead.'
+  if (!object(plan) || plan.reach === undefined) return undefined
+  const bounds: unknown[] = Array.isArray(plan.reach) ? plan.reach : [plan.reach]
+  const shortfalls: string[] = []
+  for (const bound of bounds) {
+    if (!object(bound)) continue
+    const { seconds, every, pays, top, players = 1 } = bound
+    if (typeof seconds !== 'number' || typeof every !== 'number' || typeof pays !== 'number' || typeof top !== 'number' || every <= 0) continue
+    const targets = Math.ceil(seconds / every - SLACK)
+    const most = targets * pays
+    if (most < top - SLACK * Math.max(1, top)) {
+      const party = players === 1 ? '1 player' : `${players} players`
+      shortfalls.push(`${party} in ${figure(seconds)} s at one opportunity every ${figure(every)} s: ${targets} × ${figure(pays)} = ${figure(most)}, ` +
+        `${figure(top - most)} short of the top ${figure(top)}.`)
+    }
+  }
+  if (shortfalls.length === 0) return undefined
+  return `Design not recorded. ${shortfalls.join(' ')} Adjust the figures you chose in PLAY STRUCTURE and reach, then call plan_game again. ` +
+    'If the creator specified conflicting rules, explain the conflict and preserve their choice of which rule to change.'
 }

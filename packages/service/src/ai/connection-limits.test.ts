@@ -6,7 +6,7 @@ import type { AssistantServerMessage, BrowserToolName } from '../../../contract/
 import type { UsageBalance } from './usage.ts'
 import { createConnection, parsePrompt, TURN_PICTURE_CHARS } from './connection.ts'
 import type { TurnRecord } from './session-log.ts'
-import { ProviderLimited, ToolRefused } from './types.ts'
+import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import type { BrowserCall, BrowserCallOptions } from './types.ts'
 import { createUsageMeter } from './usage.ts'
 
@@ -183,6 +183,27 @@ it('tells the creator when every Claude account is at its limit, and keeps the c
     message: "The assistant's Claude accounts have all reached their usage limit. Try again after Thu, 29 Oct 2026 03:00:00 GMT."
   } }))
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'limited', ok: false } }))
+  connection.receive({ kind: 'prompt', turnId: 'later', projectId: 'scene', params })
+  await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'later', ok: true } }))
+  expect([create.mock.calls.length, dispose.mock.calls.length]).toEqual([1, 0])
+})
+
+it('says a rate limit is temporary instead of blaming the sign-in, and keeps the conversation', async () => {
+  const events: AssistantServerMessage[] = []
+  const prompt = vi.fn(async () => {})
+  const dispose = vi.fn()
+  const create = vi.fn(async () => ({ prompt, abort: async () => {}, dispose, snapshot: () => [], takeUsage: () => ({ cost: 0 }) }))
+  const connection = createConnection({
+    factory: { providers: async () => [], create }, logger: { error: vi.fn(), info: vi.fn() },
+    allowTurn: () => true, send: (event) => events.push(event)
+  })
+  cleanup.push(() => connection.close())
+  prompt.mockRejectedValueOnce(new ProviderRateLimited())
+  connection.receive({ kind: 'prompt', turnId: 'busy', projectId: 'scene', params })
+  await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: {
+    kind: 'error', turnId: 'busy', resumable: true,
+    message: 'Claude is rate-limiting this account right now. Your work is kept: try again in a few minutes.'
+  } }))
   connection.receive({ kind: 'prompt', turnId: 'later', projectId: 'scene', params })
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'later', ok: true } }))
   expect([create.mock.calls.length, dispose.mock.calls.length]).toEqual([1, 0])

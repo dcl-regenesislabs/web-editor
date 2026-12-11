@@ -185,7 +185,22 @@ export function inspectModel(bytes: Uint8Array) {
   const bounds = complete && Number.isFinite(min.x) ? { min, max, size: Vector3.subtract(max, min) } : null
   const resources = [...rows(gltf.images), ...rows(gltf.buffers)]
     .flatMap((item) => typeof item.uri === 'string' && !item.uri.startsWith('data:') ? [item.uri] : [])
-  const animations = rows(gltf.animations).map((a, i) => typeof a.name === 'string' ? a.name : `animation ${i}`)
+  const clipDetails = rows(gltf.animations).map((clip, i) => {
+    const name = typeof clip.name === 'string' ? clip.name : `animation ${i}`
+    const channels = rows(clip.channels), samplers = rows(clip.samplers)
+    let durationSeconds: number | null = channels.length ? 0 : null
+    let keyframes: number | null = 0
+    for (const channel of channels) {
+      const sampler = typeof channel.sampler === 'number' ? samplers[channel.sampler] : undefined
+      const times = typeof sampler?.input === 'number' ? accessors[sampler.input] : undefined
+      const last = Array.isArray(times?.max) ? times.max[0] : undefined
+      durationSeconds = durationSeconds !== null && typeof last === 'number' && Number.isFinite(last) && last >= 0 ? Math.max(durationSeconds, last) : null
+      const count = times?.count
+      keyframes = keyframes !== null && typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? keyframes + count : null
+    }
+    return { name, tracks: channels.length, keyframes, durationSeconds }
+  })
+  const animations = clipDetails.map((clip) => clip.name)
   // a caveat about the bounds, not a problem with the model: it must not reach the creator as a warning
   const images = embeddedImageSizes(gltf, bin)
   // DCL's converter wants power-of-two sides and scales anything past 1024 down
@@ -201,6 +216,6 @@ export function inspectModel(bytes: Uint8Array) {
     largestImage: images.reduce((largest, size) => Math.max(largest, size.width, size.height), 0),
     textureProblems,
     sharedImages: rows(gltf.images).flatMap((image) => typeof image.uri === 'string' && !image.uri.startsWith('data:') ? [image.uri] : []),
-    animations, colliderNodes, externalResources: resources, warnings: [...warnings]
+    animations, clipDetails, colliderNodes, externalResources: resources, warnings: [...warnings]
   }
 }

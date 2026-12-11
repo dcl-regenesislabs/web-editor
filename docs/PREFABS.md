@@ -779,6 +779,23 @@ folder there with a `data.json`). To add one, follow the
   camera-relative under a scene camera, and whether the explorer's free camera
   in Play mode wins over the rig. Ships `ai.md`.
 
+- **sea** ("Sea", group Landscape) — water as stacked see-through planes, more
+  opaque the deeper they sit, each with the ripple maps drifting its own way
+  (`Tween.setTextureMoveContinuous`; no turning layer, whose edges would show).
+  The item is the centre of the surface. Params: `width`, `length`, `depth`,
+  `color`, `layers` (2–5), `flow` and `swim`. Water at least 1.6 m deep is
+  swimmable: the script drives the player with `AvatarMovement` while they are
+  in it — a full-body swim clip while moving (robtfm's `swim.glb`), a treading
+  clip made on the official rig while still, swimming where the camera looks so
+  players dive to the bottom, Jump swimming up, a float back to the surface.
+  Swimming starts chest-deep and stops once the seabed lifts the player, so the
+  shore stays walkable. Pair it with `terrain.sea.water: false`, which keeps the
+  terrain's shore surf and drops its own flat water. Desktop only: phones have
+  no `AvatarMovement`. No permissions.
+- **cattails**, **seagull** (group Landscape) — animated decor from the
+  fishing-islands scene: reeds swaying in their own clip, and a gull flapping
+  its `fly` clip; a game circles the gulls itself.
+
 ### The Multiplayer Server kit
 
 Six prefabs. All but the Spawner are
@@ -955,8 +972,8 @@ project copy filed to the library cannot vanish with it.
   City Skyline) — a scene's surroundings: hills, dunes, cliffs or a skyline along
   every edge of a 2×2 scene, with low-poly trees, rocks, crystals or buildings, and
   a flat 20 m middle at height 0 for the game. One GLB each and no script, so no
-  guide: `game-feel/SKILL.md` tells the assistant to place the one that fits a
-  game's setting on its first build. Generated, not modelled:
+  guide. For creators placing ground by hand: the assistant never places them and
+  builds terrain with `addons.terrain` instead. Generated, not modelled:
   `node scripts/generate-terrain.mjs` makes each from seeded noise with vertex
   colours (no textures), plus an invisible `ground_collider`; the test regenerates
   them and checks the committed files are byte-identical. About 3,000 to 8,400

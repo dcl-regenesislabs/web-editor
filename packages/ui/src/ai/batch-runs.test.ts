@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { state } from '@scene/state'
 import { NAME_COMPONENT } from '@scene/custom-components'
-import { ownRun, reserved, reserveTextures } from './batch-runs'
+import { ownRun } from './batch-runs'
 
 vi.mock('@scene/state', () => ({ state: { snapshot: {} } }))
 vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true }))
@@ -39,18 +39,5 @@ describe('ownRun', () => {
     expect(ownRun([{ type: 'placeModel', id: 'tree' }, model('Bin')], 0)).toBe(0)
     expect(ownRun([{ ...model('Lid'), parent: 'Bin' }], 0)).toBe(0)
     expect(ownRun([model('Chair'), { type: 'buildModel', into: 'Seat', script: 'models/src/chair.js' }], 0)).toBe(1)
-  })
-})
-
-describe('reserveTextures', () => {
-  it('counts what running builds will add until each releases, a shared file once per build that uses it', () => {
-    const first = reserveTextures(3, ['materials/T_Wood_D.jpg'])
-    const second = reserveTextures(1, ['materials/T_Wood_D.jpg'])
-    expect(reserved.textures).toBe(4)
-    first()
-    expect(reserved.textures).toBe(1)
-    expect(reserved.shared.has('materials/T_Wood_D.jpg')).toBe(true)
-    second()
-    expect(reserved).toEqual({ textures: 0, shared: new Map() })
   })
 })
