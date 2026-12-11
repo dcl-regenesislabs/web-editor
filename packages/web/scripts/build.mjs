@@ -59,10 +59,10 @@ for (const [folder, source, extensions] of [['materials', 'packages/ui/src/three
     integrity[rel] = sri(fs.readFileSync(path.join(dist, rel)))
   }
 }
-// models a template ships prebuilt (glob in bundled.ts skips them): fetched when a scene is created from it
-const templates = path.join(repo, 'packages/kit/templates')
-for (const file of list(templates).filter((f) => f.endsWith('.glb'))) {
-  const rel = `templates/${path.relative(templates, file).split(path.sep).join('/')}`
+// the models the Blank starter ships prebuilt (glob in bundled.ts skips them): fetched when a scene is created
+const blank = path.join(repo, 'packages/kit/templates/blank')
+for (const file of list(blank).filter((f) => f.endsWith('.glb'))) {
+  const rel = `templates/blank/${path.relative(blank, file).split(path.sep).join('/')}`
   fs.mkdirSync(path.dirname(path.join(dist, rel)), { recursive: true })
   fs.copyFileSync(file, path.join(dist, rel))
   integrity[rel] = sri(fs.readFileSync(file))

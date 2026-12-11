@@ -21,8 +21,8 @@ uses WebGPU).
 
 ## Your first scene
 
-1. On the **Create** page pick **New scene** — start from a **blank** plot of land or
-   the bundled **starter** (a small example scene to poke at).
+1. On the **Create** page pick **+ New scene**: it creates "My Scene", a 4×4 plot on a
+   meadow, and opens it. Rename it from its card.
 2. The scene opens paused in the editor: drag in models, move them with the
    gizmos, tweak them in the inspector. The **Assets** panel has a catalog of
    ready-made models, plus a tile to add your own `.glb` / `.gltf` files from

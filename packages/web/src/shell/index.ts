@@ -51,7 +51,7 @@ import { createBuildTool } from './build-tool'
 import { createSharing } from './share'
 import { createAssistantOffer } from './assistant-offer'
 import { createBuiltinPrefabs } from './builtin-prefabs'
-import { runtimeTypes, sceneTemplates } from './bundled'
+import { runtimeTypes } from './bundled'
 import { newSceneFiles } from './template-models'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
 import { type Preview, browserSecret, createPreviews, previewMachineId } from './preview'
@@ -690,11 +690,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     ...(sharing?.shell ?? {}),
     renameProject: (id, title) => editSceneJson(id, (raw) => ({ ...raw, display: { ...(raw.display ?? {}), title: title.trim() } })),
     duplicateProject: (id) => duplicate(id, 'copy'),
-    sceneTemplates: async () => sceneTemplates(),
-    createScene: async (name, template) => {
-      const files = await newSceneFiles(template)
+    createScene: async (name) => {
+      const files = await newSceneFiles()
       const scene = parseSceneJson(files.get('scene.json'))
-      if (scene === null) throw new Error(`template not found: ${template}`)
+      if (scene === null) throw new Error('the Blank starter is missing from this build')
       files.set('scene.json', sceneJsonBytes({ ...scene, display: { ...(scene.display ?? {}), title: name.trim() } }))
       for (const [path, bytes] of await compositeFixes(files.get('scene.json'), (path) => files.get(path))) files.set(path, bytes)
       const record = await store.create(name, files, { taken: sync.remoteIds() })
