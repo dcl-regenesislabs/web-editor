@@ -8,7 +8,7 @@ import { Type } from '@earendil-works/pi-ai'
 import { ASSET_KINDS, ASSISTANT_EFFORT, ASSISTANT_MODEL, object } from '../../../contract/src/assistant.ts'
 import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
-import { EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
+import { ASSET_ACTIONS, EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import type { AccountPool } from './accounts.ts'
 import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import type { AgentFactory, TurnClose } from './types.ts'
@@ -294,7 +294,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }),
         edit_file: Type.Object({ path: Type.String(), old: Type.String(), new: Type.String(), all: Type.Optional(Type.Boolean()), label }),
         asset_request: Type.Object({
-          action: Type.Union(['inspect_model', 'search_prefabs', 'import_prefab', 'search_animations', 'import_animation'].map((value) => Type.Literal(value))),
+          action: Type.Union(ASSET_ACTIONS.map((value) => Type.Literal(value))),
           query: Type.Optional(Type.String()), offset: Type.Optional(Type.Integer({ minimum: 0 })),
           path: Type.Optional(Type.String()), ref: Type.Optional(Type.String()), label
         }),

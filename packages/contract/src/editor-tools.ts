@@ -8,6 +8,7 @@ function object(value: unknown): value is Record<string, unknown> {
 
 export const EDITOR_TOOLS = ['list_files', 'search_files', 'read_file', 'edit_file', 'write_file', 'scene_request', 'asset_request', 'build', 'view', 'playtest', 'ui_layout', 'mobile_check'] as const
 export type EditorToolName = (typeof EDITOR_TOOLS)[number]
+export const ASSET_ACTIONS = ['inspect_model', 'search_prefabs', 'import_prefab', 'search_animations', 'import_animation'] as const
 export const PLAYTEST_KEYS = ['W', 'A', 'S', 'D', 'Space', 'Shift', 'E', 'F', '1', '2', '3', '4'] as const
 
 export function isEditorTool(name: string): name is EditorToolName {
@@ -68,7 +69,7 @@ export const EDITOR_TOOL_SCHEMAS: Record<EditorToolName, Record<string, unknown>
   asset_request: {
     type: 'object',
     properties: {
-      action: { type: 'string', enum: ['inspect_model', 'search_prefabs', 'import_prefab', 'search_animations', 'import_animation'] },
+      action: { type: 'string', enum: [...ASSET_ACTIONS] },
       query: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, path: { type: 'string' }, ref: { type: 'string' }
     },
     required: ['action']
