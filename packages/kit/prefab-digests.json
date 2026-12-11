@@ -145,11 +145,11 @@
   },
   "sea": {
     "version": "1.0.0",
-    "digest": "8d4d26cdc8799493cc97dae1d50486a5743dbecc51aff79079a927115b082929"
+    "digest": "262f2f49e294e7cf7a56acd48b0d249d93d874b4df220c6c4f39bf9ffc7c12ec"
   },
   "seagull": {
     "version": "1.0.0",
-    "digest": "334a1d95b81f764d01e69c3ec38eb99af547c14e41ac558202b2561f02d9c775"
+    "digest": "57579da2807ab0ebe5b6fc542cc4abc0097e9ceabf5bdd78981a0600822e7d18"
   },
   "server-clock": {
     "version": "1.2.0",

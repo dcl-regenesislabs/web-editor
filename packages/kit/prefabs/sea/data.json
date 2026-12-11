@@ -1,7 +1,7 @@
 {
   "id": "8aefab3d-cac5-4887-a32a-141194f546ef",
   "name": "Sea",
-  "description": "Water with depth for a sea, a lake, a lagoon, a moat or a pool: see-through layers that darken with depth and ripples that drift. Place it at the water's centre at the surface height and set its width and length to cover the water; the ground under it is the seabed.",
+  "description": "Water with depth for a sea, a lake, a lagoon, a moat or a pool: see-through layers that darken with depth and ripples that drift. Place it at the water's centre at the surface height and set its width and length to cover the water; the ground under it is the seabed. Players swim in water at least 1.6 m deep, on phones too.",
   "category": "custom",
   "group": "Landscape",
   "tags": [
@@ -23,7 +23,7 @@
   "changelog": [
     {
       "version": "1.0.0",
-      "notes": "Initial release: layered water with drifting ripples, sized to the water it covers."
+      "notes": "Initial release: layered water with drifting ripples, sized to the water it covers, that players swim in."
     }
   ],
   "origin": {

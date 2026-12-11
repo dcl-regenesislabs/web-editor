@@ -1,7 +1,7 @@
 {
   "id": "8e1fe727-5746-40c2-ac58-a493a362f138",
   "name": "Seagull",
-  "description": "A seagull flapping in flight: ambient life over a sea or harbour. Fly it in a wide loop with a sequence of Tween moves.",
+  "description": "A seagull flapping in flight: ambient life over a sea or harbour. Fly it in a wide loop with chained Tween.setMove legs, never TweenSequence, which phones skip.",
   "category": "custom",
   "group": "Landscape",
   "tags": [
