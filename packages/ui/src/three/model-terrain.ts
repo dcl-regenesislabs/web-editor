@@ -57,6 +57,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   const style = options.style ?? 'hills'
   if (!['hills', 'dunes', 'ridges', 'terraces'].includes(style)) throw new Error(`style is one of hills, dunes, ridges, terraces, not ${style}.`)
   const rim = edgeKind !== 'rim' || options.rim === false ? null : options.rim ?? { height: 12, width: Math.min(10, Math.min(W, D) / 6) }
+  if (rim !== null) { bounded(rim.height, 'rim height', 0, 40); bounded(rim.width, 'rim width', 1, Math.min(W, D) / 2) }
   // the sea stands well above 0 so its water has depth over the seabed
   const seaLevel = bounded(options.sea?.level ?? 3, 'sea level', 0.2, 10)
   const coast = bounded(options.sea?.width ?? Math.min(W, D) / 3, 'sea width', 2, Math.min(W, D) / 2)
@@ -77,6 +78,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   for (const a of areas) {
     if (a.x < 0 || a.x > W || a.z < 0 || a.z > D) throw new Error(`Area ${a.name} lies outside the terrain's ${W} x ${D} m.`)
     bounded(a.radius, 'radius', 1, 200); bounded(a.height, 'height', -2, 60)
+    if (a.blend !== undefined) bounded(a.blend, 'blend', 0.5, 50)
   }
   if (edgeKind === 'sea') {
     for (const a of areas) if (a.height < seaLevel + 0.3) throw new Error(`Area ${a.name} at ${a.height} m is under the sea, whose level is ${seaLevel} m: raise it above ${seaLevel + 0.3} m.`)
@@ -85,7 +87,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   const segments = (options.paths ?? []).map((p) => {
     const a = byName.get(p.from), b = byName.get(p.to)
     if (a === undefined || b === undefined) throw new Error(`Path ${p.from} to ${p.to} names an area that is not in areas.`)
-    return { a, b, w: p.width ?? 4 }
+    return { a, b, w: bounded(p.width ?? 4, 'path width', 1, 20) }
   })
   // the ramp runs between the two areas' edges, and smoothstep is steepest at 1.5x its mean
   const runOf = ({ a, b }: (typeof segments)[number]): number => Math.max(0.1, Math.hypot(b.x - a.x, b.z - a.z) - a.radius - b.radius)
@@ -130,7 +132,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     if (f.kind === 'volcano') {
       const crater = 0.2
       const cone = f.height * Math.pow(1 - Math.max(d, crater), 1.15) / Math.pow(1 - crater, 1.15) * smooth((1 - d) * 4)
-      return cone - (d < crater ? Math.min(f.height * 0.3, 6) * smooth(1 - d / crater) : 0) + rough
+      return cone - (d < crater ? Math.min(f.height * 0.3, 6) * (1 - (d / crater) ** 2) : 0) + rough
     }
     if (f.kind === 'mesa') return f.height * smooth((1 - d) / 0.2) + rough * smooth((1 - d) / 0.2)
     if (f.kind === 'spire') return f.height * Math.pow(1 - d, 2.4) + rough * 2
