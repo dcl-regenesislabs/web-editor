@@ -3,10 +3,9 @@ import { toggleInsights, useInsightsOpen } from '../features/editor/SceneInsight
 import { state } from '@scene/state'
 import { isLocalScene } from '@scene/inspector'
 import { type EditorTool } from '@scene/bridge-protocol'
-import { uiPause, uiPlay, uiSave, uiStep } from '../actions/playback'
+import { uiPause, uiPlay, uiSave, uiStep, uiStop } from '../actions/playback'
 import { uiFrameSelectionOrScene, uiSetCamera, uiSetTool } from '../actions/selection'
 import { uiToggleSnap, uiToggleSpawnAreas } from '../actions/viewport'
-import { restartScene } from '../boot/boot'
 import { undo, redo, canUndo, canRedo } from '../core/history'
 import { autoSaveEnabled } from '../core/autosave'
 import { sceneUi, toggleSceneUi } from '../engine/scene-ui'
@@ -193,7 +192,7 @@ export function Toolbar(props: {
           className="eui-btn icon"
           {...labelTip('Restart the scene from tick 0')}
           disabled={restarting}
-          onClick={() => void restartScene()}
+          onClick={() => void uiStop()}
         >
           <IconStop />
         </button>

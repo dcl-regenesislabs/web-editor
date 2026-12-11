@@ -95,7 +95,7 @@ export class GameFlow {
     /** {round} is the round number. */
     public roundLabel: string = 'ROUND {round}',
     public roundOverLabel: string = 'ROUND {round} OVER',
-    /** Under the countdown between rounds. */
+    /** Under the countdown between rounds; empty hides the line. */
     public nextRoundLabel: string = 'Next round in',
     /** The winners line; {winners} lists them. */
     public winnersLabel: string = 'Round over — {winners}',

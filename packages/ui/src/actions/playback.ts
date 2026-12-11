@@ -13,6 +13,7 @@ import { trackCreator } from '../analytics'
 import { log } from '../log'
 import { run } from './run'
 import { uiSetCamera } from './selection'
+import { restartScene } from '../boot/boot'
 
 // The editor camera active when Play was pressed, restored on Pause. Play hands
 // control to the player camera: the pointer ray is cast from the ACTIVE camera
@@ -51,6 +52,31 @@ async function pause(): Promise<void> {
     trackCreator('play_stopped')
     await reloadSnapshot()
   }
+  backToEditing()
+}
+
+// Stop: the game starts over, its Multiplayer Server included, and the editor is
+// left as Pause leaves it. The toolbar's Stop, the play bar's and F5 all come here.
+// A Stop takes over a hung Play as Pause does; a second press while one is under way waits for it.
+let stopping: Promise<void> | null = null
+export const uiStop = (): Promise<void> => {
+  if (stopping !== null) return stopping
+  transition = null
+  const done = exclusive(stop).finally(() => {
+    if (stopping === done) stopping = null
+  })
+  stopping = done
+  return done
+}
+
+async function stop(): Promise<void> {
+  const wasPlaying = !state.frozen
+  await restartScene({ server: true })
+  if (wasPlaying && state.frozen) trackCreator('play_stopped')
+  backToEditing()
+}
+
+function backToEditing(): void {
   autoHideSceneUi() // back to editing: the HUD stops being the game again
   if (prePlayCam !== null) {
     uiSetCamera(prePlayCam)

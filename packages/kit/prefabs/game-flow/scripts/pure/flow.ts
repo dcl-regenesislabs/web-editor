@@ -224,12 +224,17 @@ export const DEFAULT_LABELS: FlowLabels = {
   noWinners: 'Round over — nobody scored.'
 }
 
-/** A cleared field falls back to English rather than a blank line; a line break would split the panel. */
+/**
+ * A cleared field falls back to English rather than a blank line; a line break would split the panel.
+ * nextRound is a line of its own, so clearing it drops the line instead.
+ */
 export function flowLabels(given: Partial<Record<keyof FlowLabels, unknown>>): FlowLabels {
   const out = { ...DEFAULT_LABELS }
   for (const key of Object.keys(DEFAULT_LABELS) as Array<keyof FlowLabels>) {
     const value = given[key]
-    if (typeof value === 'string' && value.trim() !== '') out[key] = value.replace(/\s*\n\s*/g, ' ').trim()
+    if (typeof value !== 'string') continue
+    if (value.trim() !== '') out[key] = value.replace(/\s*\n\s*/g, ' ').trim()
+    else if (key === 'nextRound') out[key] = ''
   }
   return out
 }
@@ -270,7 +275,8 @@ export function panelText(
     return `${gathering}\n${formatCountdown(secondsLeft(fact, nowMs))}\n${labels.starting}`
   }
   if (fact.phase === 'intermission') {
-    return `${fillLabel(labels.roundOver, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}\n${labels.nextRound}`
+    const next = labels.nextRound === '' ? '' : `\n${labels.nextRound}`
+    return `${fillLabel(labels.roundOver, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}${next}`
   }
   if (!showClock) return fillLabel(labels.round, round)
   return `${fillLabel(labels.round, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}`

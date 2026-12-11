@@ -291,7 +291,7 @@ components; see the [service README](../packages/service/README.md).
   a viewport position. Input holds and simple waits last at most five seconds. Steps can
   chain up to 20 actions within three minutes, including state/HUD assertions.
   Stop restores the authored scene; actions do not grant progress or teleport the player.
-  Stop restarts the Multiplayer Server too; a client reload alone can retain its progress: restart through the game's own
+  A playtest's Stop reloads the client only, which can retain multiplayer server progress: restart through the game's own
   control before a fresh attempt. A turn that builds or changes a game only starts and stops Play for
   its two pictures; the assistant plays when the creator asks for a test or reports a bug. The tool
   takes no check name. A playtest image always captures its editor

@@ -382,6 +382,8 @@ async function moveToSpawn(): Promise<void> {
 
 let restart: Promise<void> | null = null
 let restartAfter: Promise<void> | null = null
+// a queued restart owes the Multiplayer Server one too if any caller asked for it
+let serverOwed = false
 
 export function isRestarting(): boolean {
   return restart !== null
@@ -389,9 +391,16 @@ export function isRestarting(): boolean {
 
 // A call that lands while a restart is under way may be for a newer save than the
 // reload already sent: one more restart follows it, however many callers ask.
-export function restartScene(): Promise<void> {
+//
+// `server` restarts the Multiplayer Server as well, so the game starts over and not
+// only the client: the creator's Stop asks for it. Other callers (the assistant's
+// playtest, a code save) leave it, since a server boot keeps players waiting.
+export function restartScene(opts: { server?: boolean } = {}): Promise<void> {
+  if (opts.server === true) serverOwed = true
   if (restart === null) {
-    restart = restartOnce().finally(() => {
+    const server = serverOwed
+    serverOwed = false
+    restart = restartOnce(server).finally(() => {
       restart = null
       notify()
     })
@@ -413,7 +422,7 @@ export function restartScene(): Promise<void> {
 // before Stop is still sitting in autosave's debounce window, and the reload
 // below would drop it. Flush first — Stop restarts the scene, it doesn't undo
 // your work. If that write fails, abort rather than reload over it.
-async function restartOnce(): Promise<void> {
+async function restartOnce(server: boolean): Promise<void> {
   const hash = state.scene?.hash
   if (hash === undefined) return
   cancelAutoHideSceneUi()
@@ -429,7 +438,7 @@ async function restartOnce(): Promise<void> {
     // scene comes back showing the state from before the edit we just saved.
     await awaitFreshBundle()
     await cmd.reload(hash)
-    restartSceneServer()
+    if (server) restartSceneServer()
     // wait for the new instance to spawn, then re-pin it as the inspection target
     let pinned = false
     for (let i = 0; i < RESTART_PIN_ATTEMPTS && !pinned; i++) {

@@ -269,6 +269,14 @@ describe('the game flow', () => {
     expect(labels.round).toBe('RONDA {round}')
     expect(labels.starting).toBe(DEFAULT_LABELS.starting)
   })
+
+  it('drops the line under the intermission countdown when its label is cleared', () => {
+    const labels = flowLabels({ nextRound: '' })
+    expect(labels.nextRound).toBe('')
+    expect(flowLabels({}).nextRound).toBe(DEFAULT_LABELS.nextRound)
+    const intermission = { phase: 'intermission' as const, endsAtMs: 95_000, round: 2, present: 2 }
+    expect(panelText(intermission, 5000, true, 2, labels)).toBe('ROUND 2 OVER\n1:30')
+  })
 })
 
 describe('the health & respawn', () => {
