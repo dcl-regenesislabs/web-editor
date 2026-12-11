@@ -81,16 +81,15 @@ For a personal course timer use Run Progress; Game Flow is for shared rounds.
 ## Ending a round from a script
 
 Set `endsWhen: 'script'` and call `game.newRound()` inside a server handler when
-your condition hits. Game Flow follows: it announces the winners of the round
-that just ended and starts the new one. Never call `game.newRound()` on a client
-and never both end the round and run your own intermission — the ceiling is the
-only other thing that can end it, and it exists so a forgotten call cannot wedge
-the round.
+your condition hits. Game Flow starts the next round at once, with no podium
+and no intermission: write the board and broadcast your own winners line first.
+Never call `game.newRound()` on a client. The ceiling is the only other thing
+that can end the round, so a forgotten call cannot wedge it.
 
 For an untimed shared goal, set `endsWhen: 'objective'`. Record progress in
 shared state so late joiners see it and repeats cannot complete it twice, then
-call `game.newRound()` once from the server. Continuous exploration needs no
-Game Flow.
+call `game.newRound()` once from the server, as in script mode. Continuous
+exploration needs no Game Flow.
 
 ## Do / Don't
 
