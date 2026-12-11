@@ -104,8 +104,8 @@ exploration needs no Game Flow.
 
 ## Example
 
-"End the round as soon as three players finish, and show the winners": place Game
-Flow with `endsWhen: 'script'`, then in the server branch of your own script
+"End the round as soon as three players finish" (a Leaderboard on `leaderboard`
+shows them): place Game Flow with `endsWhen: 'script'`, then in your server branch
 
     start(): void {
       if (isServer()) {
