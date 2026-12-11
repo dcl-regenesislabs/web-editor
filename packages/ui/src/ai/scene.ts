@@ -584,7 +584,6 @@ function checkModelTarget(request: Record<string, unknown>): void {
   }
 }
 
-// Puts a model file on a new entity, or turns the `into` stand-in into it in place.
 // Runs a model script in the worker, saves the model, its script and shared materials, and places it.
 export async function buildModel(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor, withPreview = true): Promise<Record<string, unknown>> {
   checkModelTarget(request)
@@ -653,6 +652,7 @@ export async function buildModel(request: Record<string, unknown>, signal: Abort
   return { ...placed, script: scriptPath, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
 }
 
+// Puts a model file on a new entity, or turns the `into` stand-in into it in place.
 async function placeGltf(request: Record<string, unknown>, rel: string, fallbackName: string, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<Record<string, unknown>> {
   checkModelTarget(request)
   const collision = modelCollisions(request.collisions)

@@ -5,11 +5,77 @@ import { dataLayerListFiles, dataLayerReadFile } from '../engine/datalayer'
 import { resolveEntityRef } from '../ai/request-format'
 import { setScriptParams } from '../script/params'
 import type { TerrainThemeName } from '../three/terrain-themes'
-import { CARD_HEADER, TERRAIN_SCRIPT, cardTerrain, freeTerrainName, groundFor, starterPending, terrainScript, type Ground } from './terrain-ground'
+import { TERRAIN_NAME, TERRAIN_SCRIPT, cardTerrain, freeTerrainName, groundFor, starterPending, terrainScript, type Ground } from './terrain-ground'
 import { log } from '../log'
 import { uiPlaceLibraryPrefab } from './prefabs'
 
 const SEA_REF = 'builtin:sea'
+
+export const uiPlaceTerrain = async (theme: TerrainThemeName): Promise<void> => {
+  if (!state.frozen) {
+    state.saveStatus = 'Stop the game before adding terrain'
+    return
+  }
+  const ground = sceneGround()
+  if (ground === null) {
+    state.saveStatus = 'The scene is still loading; add the terrain once it shows'
+    return
+  }
+  const files = await dataLayerListFiles()
+  // a new scene's starter ground, or an earlier click, is replaced rather than stacked under a second one
+  const existing = resolveEntityRef(state.snapshot, TERRAIN_NAME)
+  const script = files.includes(TERRAIN_SCRIPT) ? await dataLayerReadFile(TERRAIN_SCRIPT) : ''
+  const into = existing !== null && cardTerrain(script, files) ? existing : undefined
+  const name = into === undefined ? freeTerrainName(files) : TERRAIN_NAME
+  const messages = { building: `Building the ${theme} terrain…`, failed: 'Could not build the terrain', logAs: 'terrain build failed' }
+  await whileBuilding(messages, async () => {
+    const code = terrainScript(theme, ground.size, 1 + Math.floor(Math.random() * 999))
+    const built = await buildGround({ name, code, ...(into === undefined ? {} : { into }) }, ground)
+    const sea = seaOf(built.notes)
+    if (sea !== null && resolveEntityRef(state.snapshot, 'Sea') === null) await placeSea(sea, ground)
+    return `${into === undefined ? 'Placed' : 'Rebuilt'} ${name}: edit ${String(built.script)} to change it`
+  })
+}
+
+// The Blank template ships the meadow's script but not its model (templates are text in the bundle), so a new
+// scene builds it once, the first time it opens.
+export async function buildStarterTerrain(): Promise<void> {
+  if (!state.frozen || state.assetBusy) return
+  const files = await dataLayerListFiles()
+  if (!starterPending(files) || resolveEntityRef(state.snapshot, TERRAIN_NAME) !== null) return
+  if (!cardTerrain(await dataLayerReadFile(TERRAIN_SCRIPT), files)) return
+  const ground = sceneGround()
+  if (ground === null) return
+  const messages = { building: 'Building the ground…', failed: 'Could not build the starter ground', logAs: 'starter terrain build failed' }
+  await whileBuilding(messages, async () => {
+    await buildGround({ name: TERRAIN_NAME, script: TERRAIN_SCRIPT }, ground)
+    return `Built the ground: pick another theme under Prefabs → Terrain, or edit ${TERRAIN_SCRIPT}`
+  })
+}
+
+function sceneGround(): Ground | null {
+  const rects = parcelRects(state.snapshot, state.scene?.parcels)
+  return rects === null ? null : groundFor(rects)
+}
+
+/** Holds the asset lock and the status line while a build runs; the build returns its success status. */
+async function whileBuilding(messages: { building: string; failed: string; logAs: string }, build: () => Promise<string>): Promise<void> {
+  state.saveStatus = messages.building
+  state.assetBusy = true
+  try {
+    state.saveStatus = await build()
+  } catch (error) {
+    log.warn(messages.logAs, error)
+    state.saveStatus = `${messages.failed}: ${error instanceof Error ? error.message : String(error)}`
+  } finally {
+    state.assetBusy = false
+  }
+}
+
+function buildGround(request: Record<string, unknown>, ground: Ground): Promise<Record<string, unknown>> {
+  const position = { x: ground.corner.x, y: 0, z: ground.corner.z }
+  return buildModel({ ...request, position }, new AbortController().signal, undefined, false)
+}
 
 function seaOf(notes: unknown): { level: number; depth: number } | null {
   if (!Array.isArray(notes)) return null
@@ -24,63 +90,6 @@ function seaOf(notes: unknown): { level: number; depth: number } | null {
     }
   }
   return null
-}
-
-export const uiPlaceTerrain = async (theme: TerrainThemeName): Promise<void> => {
-  if (!state.frozen) {
-    state.saveStatus = 'Stop the game before adding terrain'
-    return
-  }
-  const rects = parcelRects(state.snapshot, state.scene?.parcels)
-  if (rects === null) {
-    state.saveStatus = 'The scene is still loading; add the terrain once it shows'
-    return
-  }
-  const ground = groundFor(rects)
-  const files = await dataLayerListFiles()
-  // a new scene's starter ground, or an earlier click, is replaced rather than stacked under a second one
-  const existing = resolveEntityRef(state.snapshot, 'Terrain')
-  const script = files.includes(TERRAIN_SCRIPT) ? await dataLayerReadFile(TERRAIN_SCRIPT) : ''
-  const into = existing !== null && cardTerrain(script, files) ? existing : undefined
-  const name = into === undefined ? freeTerrainName(files) : 'Terrain'
-  state.saveStatus = `Building the ${theme} terrain…`
-  state.assetBusy = true
-  try {
-    const code = terrainScript(theme, ground.size, 1 + Math.floor(Math.random() * 999))
-    const position = { x: ground.corner.x, y: 0, z: ground.corner.z }
-    const built = await buildModel({ name, code, position, ...(into === undefined ? {} : { into }) }, new AbortController().signal, undefined, false)
-    const sea = seaOf(built.notes)
-    if (sea !== null && resolveEntityRef(state.snapshot, 'Sea') === null) await placeSea(sea, ground)
-    state.saveStatus = `${into === undefined ? 'Placed' : 'Rebuilt'} ${name}: edit ${String(built.script)} to change it`
-  } catch (error) {
-    log.warn('terrain build failed', error)
-    state.saveStatus = `Could not build the terrain: ${error instanceof Error ? error.message : String(error)}`
-  } finally {
-    state.assetBusy = false
-  }
-}
-
-// The Blank template ships the meadow's script but not its model (templates are text in the bundle), so a new
-// scene builds it once, the first time it opens.
-export async function buildStarterTerrain(): Promise<void> {
-  if (!state.frozen || state.assetBusy) return
-  const files = await dataLayerListFiles()
-  if (!starterPending(files) || resolveEntityRef(state.snapshot, 'Terrain') !== null) return
-  if (!(await dataLayerReadFile(TERRAIN_SCRIPT)).startsWith(CARD_HEADER)) return
-  const rects = parcelRects(state.snapshot, state.scene?.parcels)
-  if (rects === null) return
-  const { corner } = groundFor(rects)
-  state.saveStatus = 'Building the ground…'
-  state.assetBusy = true
-  try {
-    await buildModel({ name: 'Terrain', script: TERRAIN_SCRIPT, position: { x: corner.x, y: 0, z: corner.z } }, new AbortController().signal, undefined, false)
-    state.saveStatus = `Built the ground: pick another theme under Prefabs → Terrain, or edit ${TERRAIN_SCRIPT}`
-  } catch (error) {
-    log.warn('starter terrain build failed', error)
-    state.saveStatus = `Could not build the starter ground: ${error instanceof Error ? error.message : String(error)}`
-  } finally {
-    state.assetBusy = false
-  }
 }
 
 async function placeSea(sea: { level: number; depth: number }, ground: Ground): Promise<void> {

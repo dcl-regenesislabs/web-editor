@@ -1,14 +1,15 @@
 import type { Rect } from '../features/editor/scene-check-space'
 import { modelSlug } from '@dcl-editor/contract'
+import type { TerrainEdge } from '../three/model-terrain'
 import { TERRAIN_THEMES, type TerrainThemeName } from '../three/terrain-themes'
-
-export const TERRAIN_THEME_NAMES = Object.keys(TERRAIN_THEMES) as TerrainThemeName[]
 
 // a broadleaf tree is about 2,800 triangles; more than this puts a big scene's ground over the model limit
 const MAX_TREES = 24
 const MAX_BOULDERS = 30
 
-export const CARD_HEADER = '// Ground for the whole scene, from the Terrain card. Edit it and build it again: areas, paths,'
+const CARD_HEADER = '// Ground for the whole scene, from the Terrain card. Edit it and build it again: areas, paths,'
+
+export const TERRAIN_NAME = 'Terrain'
 
 export const TERRAIN_SCRIPT = 'models/src/terrain.js'
 
@@ -23,10 +24,10 @@ export function cardTerrain(script: string, files: string[]): boolean {
 }
 
 // land stands clear of a sea, and a drop needs height to fall from (model-terrain's floor)
-const MIDDLE_HEIGHT = { sea: 4, drop: 3, rim: 0, open: 0 } as const
+const MIDDLE_HEIGHT = { sea: 4, drop: 3, rim: 0, open: 0 } satisfies Record<TerrainEdge, number>
 
 /** The flat middle every card terrain keeps for the game, at a height a spawn point can stand on. */
-export function middleOf(theme: TerrainThemeName, [width, depth]: [number, number]): { x: number; z: number; radius: number; height: number } {
+function middleOf(theme: TerrainThemeName, [width, depth]: [number, number]): { x: number; z: number; radius: number; height: number } {
   return { x: width / 2, z: depth / 2, radius: Math.round(Math.min(width, depth) / 5), height: MIDDLE_HEIGHT[TERRAIN_THEMES[theme].edge] }
 }
 
@@ -68,7 +69,7 @@ export function terrainScript(theme: TerrainThemeName, [width, depth]: [number, 
 export function freeTerrainName(files: string[]): string {
   const taken = new Set(files)
   for (let n = 1; ; n++) {
-    const name = n === 1 ? 'Terrain' : `Terrain ${n}`
+    const name = n === 1 ? TERRAIN_NAME : `${TERRAIN_NAME} ${n}`
     if (!taken.has(`models/src/${modelSlug(name)}.js`)) return name
   }
 }

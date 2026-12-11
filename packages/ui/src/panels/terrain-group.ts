@@ -1,4 +1,7 @@
-import { TERRAIN_THEME_NAMES } from '../actions/terrain-ground'
+import { TERRAIN_THEME_NAMES } from '../three/terrain-themes'
+
+// not a prefab group name: data.json groups are words a creator wrote
+export const TERRAIN_GROUP = '\u0000terrain'
 
 // Ground comes from the Terrain card now. These stay in the kit so scenes that placed them keep working
 // and can update them; the Prefabs tab just stops offering them for new ground.
