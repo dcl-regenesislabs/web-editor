@@ -201,9 +201,10 @@ function groundTexture(ground, colors) {
 //
 // Every colour fills a whole 4×4 block: on iOS and Android the explorer re-compresses every image in a
 // glTF to ETC2, whose 4×4 blocks keep only a couple of base colours, so a palette sharing blocks would come
-// back with wrong colours; a block of one colour comes back exact. A triangle's three corners take the same
-// uv, the middle of its block: MeshBuilder gives every triangle its own three vertices, so no corner is
-// shared with a neighbour, and a uv that does not change across a triangle reads mip 0 with no blending.
+// back with wrong colours; a block of one colour comes back flat, that colour give or take a few units.
+// A triangle's three corners take the same uv, the middle of its block: MeshBuilder gives every triangle
+// its own three vertices, so no corner is shared with a neighbour, and a uv that does not change across a
+// triangle reads mip 0 with no blending.
 const PALETTE_BLOCK = 4
 
 function paletteTexture(meshes) {
@@ -833,7 +834,7 @@ export function landscapeModel(biome) {
 
 // ── glTF binary ──
 // materials 0–2 take the palette (image 0), the ground its own map (image 1)
-const GROUND_MATERIAL = 3
+export const GROUND_MATERIAL = 3
 const LINEAR = 9729
 const NEAREST = 9728
 const CLAMP = 33071
