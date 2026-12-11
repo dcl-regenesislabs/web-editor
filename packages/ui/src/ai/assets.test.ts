@@ -43,7 +43,7 @@ describe('assistant asset workflow', () => {
     // a module the editor does not ship leaves the scripts readable instead of failing the import
     files.set('custom/leaderboard/scripts/board.ts', new TextEncoder().encode("import { x } from '../../../src/scripts/runtime/not-shipped'"))
     files.set('custom/leaderboard/data.json', new TextEncoder().encode('{}'))
-    expect(await run({ action: 'import_prefab', ref: 'custom/leaderboard' })).toMatchObject({ scripts: ['custom/leaderboard/scripts/board.ts'] })
+    expect(await run({ action: 'import_prefab', ref: 'custom/leaderboard' })).toMatchObject({ scripts: ['custom/leaderboard/scripts/board.ts'], modules: [] })
     expect(copy).toHaveBeenCalledWith('builtin:leaderboard')
     await expect(run({ action: 'import_prefab', ref: 'invented' })).rejects.toThrow('exact prefab ref')
   })

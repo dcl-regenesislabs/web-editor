@@ -23,6 +23,8 @@ export interface AssetProject {
   write(path: string, bytes: Uint8Array, expected: Uint8Array | null, signal: AbortSignal): Promise<void>
 }
 
+const RUNTIME_FOLDER = 'src/scripts/runtime'
+
 // What the assistant reads before it places a prefab or copies its code: the guide, the scripts and the
 // runtime modules they import, where most of a gameplay prefab's behavior lives. Those modules are written
 // into the project now, as placing would, so they can be read before anything is placed.
@@ -41,11 +43,10 @@ async function reading(project: AssetProject, folder: string, signal: AbortSigna
   return {
     guide: files.has(`${folder}/ai.md`) ? `${folder}/ai.md` : null,
     scripts,
-    modules: [...direct].sort().map((rel) => `${RUNTIME_FOLDER}/${rel}`)
+    // a module this editor does not ship is not in the project: listing it would send the assistant to a missing file
+    modules: [...direct].sort().map((rel) => `${RUNTIME_FOLDER}/${rel}`).filter((path) => project.files().has(path))
   }
 }
-
-const RUNTIME_FOLDER = 'src/scripts/runtime'
 
 export function createAssetRequests(project: AssetProject) {
   return async (request: Record<string, unknown>, signal: AbortSignal): Promise<unknown> => {
