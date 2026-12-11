@@ -36,6 +36,6 @@ export const TERRAIN_THEME_NAMES = Object.keys(TERRAIN_THEMES) as TerrainThemeNa
 
 export function terrainTheme(name: string | undefined): TerrainTheme | null {
   if (name === undefined) return null
-  if (!(name in TERRAIN_THEMES)) throw new Error(`theme is one of ${Object.keys(TERRAIN_THEMES).join(', ')}, not ${name}.`)
+  if (!Object.prototype.hasOwnProperty.call(TERRAIN_THEMES, name)) throw new Error(`theme is one of ${Object.keys(TERRAIN_THEMES).join(', ')}, not ${name}.`)
   return TERRAIN_THEMES[name as TerrainThemeName]
 }
