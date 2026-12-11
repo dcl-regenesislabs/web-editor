@@ -449,3 +449,14 @@ it('gives another request of the model a writer\'s place after the builds runnin
   expect(builds.takeReport()?.text).toContain('All model builds are done')
   held.release()
 })
+
+it('forgets a focal export deleted through a request sent as JSON text', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const builds = createModelBuilds({ write, call: async () => built })
+  const preview = { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 }
+  builds.observeExport({ type: 'buildModel', into: 'Beacon' }, JSON.stringify({ id: '520', script: 'models/src/beacon.js', preview }))
+  builds.observeExport(JSON.stringify({ type: 'deleteEntity', id: '520' }), JSON.stringify({ deleted: [{ id: '520' }] }))
+  await expect(builds.tool.execute('kit', { styleFrom: 'Beacon', style: 'Copper.', models: [{ into: 'Winch', brief: 'A spool.' }] },
+    undefined, undefined, {} as never)).rejects.toThrow('styleFrom')
+  expect(write).not.toHaveBeenCalled()
+})

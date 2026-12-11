@@ -412,9 +412,13 @@ export function createModelBuilds(options: {
       creatorImages = images.slice(0, 4)
       previews.clear()
     },
-    observeExport(request, result) {
-      if (!object(request) || typeof request.type !== 'string' || !EXPORT_EDITS.has(request.type)) return
-      try { recordScene(request, JSON.parse(result)) } catch { /* Non-JSON answers contain no exported preview. */ }
+    observeExport(sent, result) {
+      try {
+        // the editor also takes the request as JSON text
+        const request: unknown = typeof sent === 'string' ? JSON.parse(sent) : sent
+        if (!object(request) || typeof request.type !== 'string' || !EXPORT_EDITS.has(request.type)) return
+        recordScene(request, JSON.parse(result))
+      } catch { /* Non-JSON requests and answers carry no exported preview. */ }
     },
     settled: () => running === 0 && waiting.length === 0 ? Promise.resolve() : new Promise((resolve) => { idle.push(resolve) }),
     takeReport(existing = []) {
