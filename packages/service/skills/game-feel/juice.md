@@ -56,18 +56,18 @@ import { Vector3 } from '@dcl/sdk/math'
 // a hit: scale up fast, then settle back
 export function punch(target: Entity, size = 1.15): void {
   const up = Vector3.create(size, size, size)
-  Tween.setScale(target, Vector3.One(), up, 0.06, EasingFunction.EF_EASEOUTQUAD)
+  Tween.setScale(target, Vector3.One(), up, 60, EasingFunction.EF_EASEOUTQUAD)
   let wait = 0.06
   engine.addSystem(function settle(dt) {
     wait -= dt
     if (wait > 0) return
     engine.removeSystem(settle)
-    Tween.setScale(target, up, Vector3.One(), 0.1, EasingFunction.EF_EASEINQUAD)
+    Tween.setScale(target, up, Vector3.One(), 100, EasingFunction.EF_EASEINQUAD)
   })
 }
 ```
 
-For a kill, rotate the body 90° about its side with `Tween.setRotate` over 0.35 s with
+For a kill, rotate the body 90° about its side with `Tween.setRotate` over 0.35 s (350 ms: tween durations are milliseconds) with
 EF_EASEINQUAD, then remove it. For a pickup, `Tween.setMove` up 0.6 m and `Tween.setScale` to zero
 together over 0.15 s.
 
