@@ -18,4 +18,15 @@ describe.each(readdirSync(references).filter((name) => name.endsWith('.md')))('%
       expect(code.trim(), `${file} changed: copy it into ${name} again`).toBe(readFileSync(path.join(root, 'packages/kit', file), 'utf8').trim())
     }
   })
+
+  it('states the contract as the prefab guide does', () => {
+    const prefab = /### `prefabs\/([^/]+)\//.exec(text)?.[1]
+    const contract = /## Contract the code keeps\n([\s\S]*?)\n## Source/.exec(text)?.[1]
+    expect(prefab && contract, `${name} needs a contract section and a quoted prefab`).toBeTruthy()
+    const guide = readFileSync(path.join(root, 'packages/kit/prefabs', prefab!, 'ai.md'), 'utf8').replace(/\r\n/g, '\n')
+    // the opening line is the reference's own note on reading a guide as code to copy
+    for (const line of contract!.split('\n').filter((l) => l.trim() !== '' && !l.startsWith('Written for the placed prefab'))) {
+      expect(guide, `${name}: this contract line is not in prefabs/${prefab}/ai.md`).toContain(line)
+    }
+  })
 })

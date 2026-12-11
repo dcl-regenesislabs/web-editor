@@ -36,10 +36,14 @@ Params of the prefab's script — set them in the placePrefab request:
   (default 10).
 - `intermissionSeconds`: how long the winners stay up between rounds (default 10).
 - `minPlayers`: players needed before a round starts (default 1).
-- `endsWhen`: `'timer'` expires at the round deadline. In `'script'` mode the game
-  can finish early and the same deadline acts as a ceiling. In `'objective'` mode
-  the active round has no deadline or countdown and lasts until the server calls
-  `game.newRound()`. All three modes use the configured lobby countdown.
+- `startsWhen`: `'Start button'` (default: with enough players in, a Start
+  button starts the countdown, so entering the scene never starts a game) or
+  `'enough players'` (it starts by itself). An empty scene goes back to the lobby
+  at round 0. Never build your own Start button; set this param. To playtest a
+  round: Play, then click the Start button at the top.
+- `endsWhen`: `'timer'` ends at the deadline; `'script'` lets the game end it
+  early, the deadline a ceiling; `'objective'` has no deadline and lasts until
+  the server calls `game.newRound()`.
 - `boardKey`: the `game.state` key the winners line is read from (default
   `'leaderboard'`). Point a Leaderboard at the same key.
 - `display`: `3D text` or `2D UI`. The screen timer uses UI Theme and includes
@@ -49,14 +53,14 @@ Params of the prefab's script — set them in the placePrefab request:
   `gameTitle` (shown while players gather; empty shows `lobbyLabel`),
   `lobbyLabel` (`LOBBY`), `waitingLabel` (`Waiting for players`), `playersLabel`
   (`{present}/{needed}`, after the waiting label), `startingLabel` (`Starting`),
-  `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`),
+  `pressStartLabel` (`Press Start to play`), `startButtonLabel` (`Start`),
+  `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`), `nextRoundLabel` (`Next round in`,
+  under the countdown between rounds; empty hides that line),
   `winnersLabel` (`Round over — {winners}`), `noWinnersLabel`. Keep the
-  `{…}` placeholders; an empty label falls back to English. These words stay
-  as set while the game runs, so a game that switches language keeps them in
-  its first language or draws its own round lines from `game.state.flow`.
+  `{…}` placeholders; any other empty label falls back to English. They stay as
+  set while the game runs: a game that switches language draws its own lines.
 
-For an individual obstacle-course timer use Run Progress. Game Flow owns shared
-rounds and restarts everyone on a new round; do not add it merely to show a stopwatch.
+For a personal course timer use Run Progress; Game Flow is for shared rounds.
 
 ## Source
 
