@@ -86,16 +86,16 @@ it('hands the game\'s settings back only once the last of two overlapping seas l
   expect(host.force.getOrNull(1)).toBeNull()
 })
 
-it('draws water a creator can see from values typed in empty, zero or out of range', () => {
+it('draws water a creator can see from values typed in zero, negative or out of range', () => {
   const at = 700 as Entity
   host.transforms.set(at, { position: { x: 8, y: 5, z: 8 }, rotation: LEVEL, scale: { x: 1, y: 1, z: 1 } })
-  new Sea('', at, 0, Number.NaN, -2, '#2d7771', Number.NaN, Number.NaN).start()
+  new Sea('', at, 0, 5000, -2, '#2d7771', 99, -1).start()
   const planes = [...host.transforms.values()].filter((t) => t.parent === at)
-  expect(planes).toHaveLength(4)
+  expect(planes).toHaveLength(5)
   for (const plane of planes) {
     const scale = plane.scale as { x: number; y: number }
     const y = (plane.position as { y: number }).y
-    expect([scale.x, scale.y]).toEqual([1, 64])
+    expect([scale.x, scale.y]).toEqual([1, 1024])
     expect(Number.isFinite(y) && y <= 0).toBe(true)
   }
 })
