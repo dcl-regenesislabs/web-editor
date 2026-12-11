@@ -40,8 +40,8 @@
     "digest": "d38056ea6b920754c15cfd8d75fcf038d6da1d2d904f3f2ecc17afe10510a8ca"
   },
   "game-flow": {
-    "version": "1.3.2",
-    "digest": "87486865ae43bf007e81a78bc9a793a9c62cebea63183a1fb75da7e8844b95aa"
+    "version": "1.4.0",
+    "digest": "05724f52c6cb089fd140a7a486bbcbc362aff71c3bd0ecdd911a1ca6d5ffcfd7"
   },
   "health-respawn": {
     "version": "1.4.0",

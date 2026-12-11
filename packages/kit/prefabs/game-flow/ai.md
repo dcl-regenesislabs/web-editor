@@ -1,6 +1,7 @@
 ---
 prefab: game-flow
 claims-state: game.state.flow
+claims-rpc: gameFlow.start
 ---
 
 # Game Flow — AI guide
@@ -51,6 +52,13 @@ Params of the prefab's script — set them in the placePrefab request:
   (default 10).
 - `intermissionSeconds`: how long the winners stay up between rounds (default 10).
 - `minPlayers`: players needed before a round starts (default 1).
+- `startsWhen`: `'Start button'` (default: with enough players in, every
+  player sees a Start button and the countdown begins when one presses it, so
+  entering the scene never starts a game) or `'enough players'` (the countdown
+  starts by itself). Start counts rounds from 1. When the scene empties (last
+  player leaves or drops, published games too) it is back to the lobby at round
+  0. Never build your own Start button or trigger; set this param. To playtest a
+  round: Play, take a view picture, click the Start button at the top first.
 - `endsWhen`: `'timer'` (the clock ends the round) or `'script'` (your code ends
   it with `game.newRound()`, and the sign hides a clock it does not own).
 - `boardKey`: the `game.state` key the winners line is read from (default
@@ -62,9 +70,11 @@ Params of the prefab's script — set them in the placePrefab request:
   `gameTitle` (shown while players gather; empty shows `lobbyLabel`),
   `lobbyLabel` (`LOBBY`), `waitingLabel` (`Waiting for players`), `playersLabel`
   (`{present}/{needed}`, after the waiting label), `startingLabel` (`Starting`),
-  `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`),
+  `pressStartLabel` (`Press Start to play`), `startButtonLabel` (`Start`),
+  `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`), `nextRoundLabel` (`Next round in`,
+  under the countdown between rounds; empty hides that line),
   `winnersLabel` (`Round over — {winners}`), `noWinnersLabel`. Keep the
-  `{…}` placeholders; an empty label falls back to English. These words stay
+  `{…}` placeholders; any other empty label falls back to English. These words stay
   as set while the game runs, so a game that switches language keeps them in
   its first language or draws its own round lines from `game.state.flow`.
 

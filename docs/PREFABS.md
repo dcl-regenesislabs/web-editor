@@ -814,7 +814,10 @@ project copy filed to the library cannot vanish with it.
   machine published as `game.state.flow` (`{phase, endsAtMs, round, present}`);
   nothing here is a timer, so a player joining mid-round derives the same
   countdown from the one deadline. The lobby parks while the scene is short of
-  `minPlayers`, and rounds are started with `game.newRound()` — which means
+  `minPlayers` and, with `startsWhen: 'Start button'` (the default), until a
+  player presses the Start button (`gameFlow.start`), so the editor's Play never
+  starts a game by itself; Start counts rounds from 1, and the last player
+  leaving (the editor's Stop) puts the flow back in the lobby at round 0. Rounds are started with `game.newRound()` — which means
   `game.state.flow.round` (rounds PLAYED) trails `game.round.number` (the
   engine's seed counter) by the boot round. Every round start routes through one
   `game.onRoundStart`, this piece's own and any a script fires, which is the

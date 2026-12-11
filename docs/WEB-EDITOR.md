@@ -258,6 +258,8 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
 - **The scene server restarts after builds:** the editor calls `previewChanged()` once the bundles
   stop coming for 3 s (an assistant batch saves every second or two), and at once on Play or a
   build's run (`features/editor/scene-health.ts`). It boots on the client's backends (`__bevyBootConfig`).
+  The creator's Stop (toolbar, play bar, F5: `uiStop`) restarts it too, with no build, so the game
+  starts over; the assistant's playtest and a code save reload the client only.
 - **Services follow the session's base domain,** not the page's host; `?worldsServer=` is ignored
   for deployments so a link can't redirect them (bevy-explorer #1441).
 - **A published link needs `&position=<base>`:** a World holds several scenes and otherwise

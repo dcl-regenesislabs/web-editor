@@ -11,19 +11,27 @@
 // rather than fighting it, and in that mode the round length is only a ceiling —
 // when the ceiling fires it goes out through game.newRound() too, so a round
 // never ends down two different paths. See ai.md in this folder.
+//
+// By default the lobby waits for a player to press Start, so entering the scene
+// (the editor's Play) never starts a game by itself. When the last player
+// leaves (the editor's Stop) the flow goes back to the lobby at round 0, so the
+// next Play starts from the lobby too even if the server stayed awake.
 import { TextShape, VisibilityComponent, type Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { game } from '~runtime/game'
 import { mountStatusHud } from '~runtime/statusHud'
+import { mountStartButton } from './start-button'
 import {
   advanceFlow,
   asFlowFact,
+  canPressStart,
   configFromSeconds,
   flowLabels,
   intermissionState,
   lobbyState,
   panelText,
   podiumLine,
+  pressStart,
   roundState,
   type FlowConfig,
   type FlowLabels,
@@ -31,6 +39,7 @@ import {
 } from './pure/flow'
 
 const FLOW_KEY = 'flow'
+const START_REQUEST = 'gameFlow.start'
 const ANNOUNCE = 'announce'
 const TICK_S = 0.25
 const PAINT_S = 0.2
@@ -40,6 +49,7 @@ const PODIUM_PLACES = 3
 // but never drives the phases: two writers on one fact is a fight with no
 // winner, and a creator would only see the countdown stutter.
 let claimed = false
+let clientButton = false
 
 export class GameFlow {
   private primary = false
@@ -49,6 +59,7 @@ export class GameFlow {
   private painted = ''
   private published = ''
   private warnedCeiling = false
+  private starting = false
 
   constructor(
     public src: string,
@@ -61,6 +72,8 @@ export class GameFlow {
     public intermissionSeconds: number = 10,
     /** Players needed before a round starts. */
     public minPlayers: number = 1,
+    /** "Start button": the lobby waits until a player presses Start. "enough players": the countdown starts by itself. */
+    public startsWhen: 'Start button' | 'enough players' = 'Start button',
     /** Who ends a round: this clock, or your own script calling game.newRound(). */
     public endsWhen: 'timer' | 'script' = 'timer',
     /** The game.state key the winners come from — the key a Leaderboard shows. */
@@ -76,9 +89,14 @@ export class GameFlow {
     /** After the waiting label: {present} players in, {needed} to start. */
     public playersLabel: string = '{present}/{needed}',
     public startingLabel: string = 'Starting',
+    /** The lobby's line once enough players are in, with a Start button. */
+    public pressStartLabel: string = 'Press Start to play',
+    public startButtonLabel: string = 'Start',
     /** {round} is the round number. */
     public roundLabel: string = 'ROUND {round}',
     public roundOverLabel: string = 'ROUND {round} OVER',
+    /** Under the countdown between rounds; empty hides the line. */
+    public nextRoundLabel: string = 'Next round in',
     /** The winners line; {winners} lists them. */
     public winnersLabel: string = 'Round over — {winners}',
     public noWinnersLabel: string = 'Round over — nobody scored.'
@@ -95,16 +113,23 @@ export class GameFlow {
       this.waitingLabel,
       this.playersLabel,
       this.startingLabel,
+      this.pressStartLabel,
+      this.startButtonLabel,
       this.roundLabel,
       this.roundOverLabel,
+      this.nextRoundLabel,
       this.winnersLabel,
       this.noWinnersLabel
     ]
     if (this.labelsCache !== null && given.every((value, i) => value === this.labelsFor[i])) return this.labelsCache
-    const [gameTitle, lobby, waiting, players, starting, round, roundOver, winners, noWinners] = given
+    const [gameTitle, lobby, waiting, players, starting, pressStart, startButton, round, roundOver, nextRound, winners, noWinners] = given
     this.labelsFor = given
-    this.labelsCache = flowLabels({ gameTitle, lobby, waiting, players, starting, round, roundOver, winners, noWinners })
+    this.labelsCache = flowLabels({ gameTitle, lobby, waiting, players, starting, pressStart, startButton, round, roundOver, nextRound, winners, noWinners })
     return this.labelsCache
+  }
+
+  private get manualStart(): boolean {
+    return this.startsWhen !== 'enough players'
   }
 
   private get config(): FlowConfig {
@@ -128,6 +153,18 @@ export class GameFlow {
       })
       game.onPlayerLeave((player) => {
         this.present.delete(player)
+        if (this.present.size > 0) return
+        this.flow = lobbyState()
+        this.publish()
+      })
+      game.onRequest(START_REQUEST, () => {
+        if (!this.manualStart) return { ok: false, reason: 'This game starts by itself' }
+        const { state, refused } = pressStart(this.flow, this.config, this.present.size, game.now())
+        if (refused === 'running') return { ok: false, reason: 'A game is already running' }
+        if (refused === 'players') return { ok: false, reason: 'Waiting for players' }
+        this.flow = state
+        this.publish()
+        return { ok: true }
       })
       // Every round start comes through here — this piece's own and any a script
       // starts — so the two can never both end one round. A round a script ended
@@ -141,6 +178,12 @@ export class GameFlow {
       })
       game.every(TICK_S, () => this.tick())
       return
+    }
+    if (this.manualStart && this.primaryOnClient()) {
+      mountStartButton(
+        () => ({ show: canPressStart(asFlowFact(game.state[FLOW_KEY]), this.config.minPlayers), label: this.labels.startButton, pending: this.starting }),
+        () => this.askStart()
+      )
     }
     if (this.display === '2D UI') {
       VisibilityComponent.createOrReplace(this.entity, { visible: false })
@@ -160,9 +203,28 @@ export class GameFlow {
     this.paint()
   }
 
+  // Two placed copies paint two signs, but one Start button is enough.
+  private primaryOnClient(): boolean {
+    const first = !clientButton
+    clientButton = true
+    return first
+  }
+
+  private askStart(): void {
+    if (this.starting) return
+    this.starting = true
+    game.request<{ ok: boolean; reason?: string }>(START_REQUEST).then((reply) => {
+      if (reply?.ok !== true) console.log(`[gameFlow] Start was refused: ${reply?.reason ?? 'no answer'}`)
+    }).catch((error: unknown) => {
+      console.log(`[gameFlow] could not reach the server to start: ${String(error)}`)
+    }).finally(() => {
+      this.starting = false
+    })
+  }
+
   private tick(): void {
     const config = this.config
-    const { state, action } = advanceFlow(this.flow, config, this.present.size, game.now())
+    const { state, action } = advanceFlow(this.flow, config, this.present.size, game.now(), this.manualStart)
     this.flow = state
     if (action === 'startRound') {
       game.newRound()
@@ -206,7 +268,7 @@ export class GameFlow {
 
   private text(): string {
     const fact = asFlowFact(game.state[FLOW_KEY])
-    return panelText(fact, game.now(), this.endsWhen === 'timer', this.config.minPlayers, this.labels)
+    return panelText(fact, game.now(), this.endsWhen === 'timer', this.config.minPlayers, this.labels, this.manualStart)
   }
 
   private paint(): void {
