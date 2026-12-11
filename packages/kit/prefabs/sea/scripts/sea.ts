@@ -1,4 +1,4 @@
-import { AvatarLocomotionSettings, AvatarMovement, engine, Entity, InputAction, InputModifier, inputSystem, Material, MaterialTransparencyMode, MeshRenderer, PhysicsCombinedForce, PhysicsCombinedImpulse, TextureWrapMode, Transform, Tween } from '@dcl/sdk/ecs'
+import { AvatarLocomotionSettings, AvatarMovement, engine, Entity, InputAction, InputModifier, inputSystem, LastWriteWinElementSetComponentDefinition, Material, MaterialTransparencyMode, MeshRenderer, PhysicsCombinedForce, PhysicsCombinedImpulse, TextureWrapMode, Transform, Tween } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector2, Vector3 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
 import { isMobile } from '@dcl/sdk/platform'
@@ -70,6 +70,8 @@ export class Sea {
   private last: Vector3 | null = null
   private kicks = 0
   private kickWait = 0
+  // what the player had before the water took over, so a game's own speed or input settings survive a swim
+  private before: Array<() => void> = []
 
   start(): void {
     if (isServer()) return
@@ -185,15 +187,15 @@ export class Sea {
     const moving = Math.hypot(p.x - last.x, p.z - last.z) / dt > 0.5
     if (!this.swimming) {
       if (this.afloat) {
-        PhysicsCombinedForce.deleteFrom(engine.PlayerEntity)
-        InputModifier.deleteFrom(engine.PlayerEntity)
-        AvatarLocomotionSettings.deleteFrom(engine.PlayerEntity)
+        for (const restore of this.before) restore()
+        this.before = []
         this.afloat = false
       }
       this.dive = FLOAT_BELOW
       return
     }
     if (!this.afloat) {
+      this.before = [saved(PhysicsCombinedForce), saved(InputModifier), saved(AvatarLocomotionSettings)]
       InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableJump: true, disableDoubleJump: true, disableGliding: true }) })
       AvatarLocomotionSettings.createOrReplace(engine.PlayerEntity, { walkSpeed: SWIM_SPEED, jogSpeed: SWIM_SPEED, runSpeed: SWIM_SPEED })
       this.afloat = true
@@ -215,6 +217,14 @@ export class Sea {
       this.kickWait = PHONE_KICK_SECONDS
       PhysicsCombinedImpulse.createOrReplace(engine.PlayerEntity, { vector: Vector3.create(0, 3, 0), eventId: ++this.kicks })
     }
+  }
+}
+
+function saved<T>(component: LastWriteWinElementSetComponentDefinition<T>): () => void {
+  const value = component.getOrNull(engine.PlayerEntity)
+  return () => {
+    if (value === null) component.deleteFrom(engine.PlayerEntity)
+    else component.createOrReplace(engine.PlayerEntity, value as T)
   }
 }
 
