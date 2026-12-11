@@ -53,7 +53,7 @@
   },
   "island": {
     "version": "1.0.0",
-    "digest": "b5d153730e253e8c790b4955d16df6debd4ab9cef23223859be467697f6b8fad"
+    "digest": "2f6e7a4518e535f15ee35a90a4150cbd0479a037bc9b15f35ef85a873b990e06"
   },
   "landscape-alien": {
     "version": "1.1.0",
@@ -85,7 +85,7 @@
   },
   "landscape-ocean": {
     "version": "1.0.0",
-    "digest": "e35d0b00976a5f0c271e77fc49444e37d8bdbcfe34534813164a75b51c6064dd"
+    "digest": "1bbf90cad4cf3fda65eea60593f08188f183edb2bf7d5bcf8461f76c0e6a8536"
   },
   "landscape-snow": {
     "version": "1.1.0",

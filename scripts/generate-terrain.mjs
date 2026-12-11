@@ -321,6 +321,8 @@ export function islandModel() {
 export const REEF_LENGTH = 16
 export const REEF_DEPTH = 3.2
 const REEF_FOOT = 2.2
+// how far the low rocks at the cliff's foot reach in front of it; the collider's front is there too
+const REEF_ROCKS_FRONT = 0.75
 export const REEF_VARIANTS = 2
 const SANDSTONE = [0.79, 0.65, 0.46]
 const SANDSTONE_DARK = [0.64, 0.5, 0.35]
@@ -387,7 +389,7 @@ export function reefModel(variant) {
   }
   const height = Math.max(...tops.map((t) => t.y))
   const collider = new MeshBuilder()
-  collider.box(0, REEF_DEPTH / 2, REEF_LENGTH, REEF_DEPTH, 0, height, [1, 1, 1])
+  collider.box(0, (REEF_DEPTH - REEF_ROCKS_FRONT) / 2, REEF_LENGTH, REEF_DEPTH + REEF_ROCKS_FRONT, 0, height, [1, 1, 1])
   const meshes = [
     { name: 'reef', material: 0, positions: Float32Array.from(mesh.positions), normals: Float32Array.from(mesh.normals), colors: Uint8Array.from(mesh.colors), indices: Uint16Array.from(mesh.indices) },
     { name: 'reef_collider', positions: Float32Array.from(collider.positions), indices: Uint16Array.from(collider.indices) }

@@ -22,8 +22,8 @@ import { isServer } from '@dcl/sdk/network'
 
 // SEA_LEVEL in scripts/generate-terrain.mjs, the Ocean's surface
 const SEA_LEVEL = 1.2
-// a little above the water, so the foam never flickers into the surface
-const FOAM_LIFT_M = 0.03
+// above the water's highest bob (the Ocean's BOB_M, 0.1 m), so the foam never flickers into the surface
+const FOAM_LIFT_M = 0.13
 const WAVE_PERIOD_S = 4.5
 // at the end of each wave the ring is drawn back inside the island before the next one starts to show
 const WAVE_RETURN_S = 0.3
@@ -31,10 +31,13 @@ const WAVE_OUT_S = WAVE_PERIOD_S - WAVE_RETURN_S
 const WAVE_HIDDEN_SCALE = 0.83
 // RING_MAX_SCALE in scripts/generate-terrain.mjs
 const WAVE_SHORE_SCALE = 1.01
+// the explorer keeps one material per set of values: a fade in steps reuses them instead of making one a frame
+const FADE_STEPS = 24
 
 interface Wave {
   entity: Entity
   elapsed: number
+  fade: number
 }
 
 export class Island {
@@ -64,7 +67,7 @@ export class Island {
         visibleMeshesCollisionMask: ColliderLayer.CL_NONE,
         invisibleMeshesCollisionMask: ColliderLayer.CL_NONE
       })
-      this.waves.push({ entity: ring, elapsed: WAVE_PERIOD_S - delay })
+      this.waves.push({ entity: ring, elapsed: WAVE_PERIOD_S - delay, fade: -1 })
     }
     engine.addSystem((dt) => {
       for (const wave of this.waves) this.roll(wave, dt)
@@ -80,6 +83,9 @@ export class Island {
     const transform = Transform.getMutable(wave.entity)
     transform.scale.x = scale
     transform.scale.z = scale
+    const fade = Math.min(FADE_STEPS, Math.floor((wave.elapsed / WAVE_PERIOD_S) * FADE_STEPS))
+    if (fade === wave.fade) return
+    wave.fade = fade
     const rim = Material.Texture.Common({ src: this.rim, wrapMode: TextureWrapMode.TWM_REPEAT })
     GltfNodeModifiers.createOrReplace(wave.entity, {
       modifiers: [{
@@ -92,7 +98,7 @@ export class Island {
               albedoColor: Color4.White(),
               transparencyMode: MaterialTransparencyMode.MTM_ALPHA_TEST,
               texture: rim,
-              alphaTest: Math.min(1, wave.elapsed / WAVE_PERIOD_S),
+              alphaTest: fade / FADE_STEPS,
               emissiveColor: Color3.White(),
               emissiveTexture: rim,
               emissiveIntensity: 0

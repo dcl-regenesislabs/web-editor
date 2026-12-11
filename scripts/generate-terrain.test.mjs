@@ -115,6 +115,9 @@ describe('the Ocean and its Islands', () => {
     expect(ocean).toContain(`const SEA_LEVEL = ${SEA_LEVEL}`)
     expect(foam).toContain(`const SEA_LEVEL = ${SEA_LEVEL}`)
     expect(foam).toContain('const WAVE_SHORE_SCALE = 1.01')
+    // the foam stays above the surface at the top of its bob
+    const bob = Number(/const BOB_M = ([\d.]+)/.exec(ocean)[1]), lift = Number(/const FOAM_LIFT_M = ([\d.]+)/.exec(foam)[1])
+    expect(lift).toBeGreaterThan(bob)
   })
 
   it('ship every file their scripts load', () => {

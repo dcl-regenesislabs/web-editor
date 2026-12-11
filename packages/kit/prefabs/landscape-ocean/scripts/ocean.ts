@@ -51,6 +51,9 @@ const DRIFT_S = 180
 // mobile reports its platform a moment after the scene starts
 const PLATFORM_SETTLE_S = 5
 
+// one sea per scene: a second Ocean placed by mistake would stack another
+let claimed = false
+
 interface Layer {
   root: Entity
   tiles: Entity[]
@@ -71,6 +74,11 @@ export class Ocean {
   start(): void {
     // the sea is something to look at; a Multiplayer Server has no screen
     if (isServer()) return
+    if (claimed) {
+      console.log('[ocean] the scene already has an Ocean; this one adds nothing')
+      return
+    }
+    claimed = true
     this.base = prefabBase(this.src)
     getSceneInformation({})
       .then((info) => this.build(info.metadataJson))
