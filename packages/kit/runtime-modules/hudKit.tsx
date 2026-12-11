@@ -50,11 +50,16 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
   const size = uiSizes('hud')
   const height = hudChipHeight()
   const iconSize = height - 2 * size.pad
-  return <ThemedEntity uiTransform={{ width: props.width ?? 200, height, flexDirection: 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
+  // the engine wraps an auto-width label at its narrowest, so the label gets its own width (about 0.6 em a
+  // character) and the chip grows to hold it and the value on one line
+  const labelWidth = props.label === undefined ? 0 : Math.ceil(props.label.length * size.small * 0.6)
+  const fits = 3 * size.pad + (props.icon === undefined ? 0 : iconSize + size.gap) +
+    (props.label === undefined ? 0 : labelWidth + size.gap) + props.value.length * size.text * 0.6
+  return <ThemedEntity uiTransform={{ width: props.width ?? Math.max(200, Math.ceil(fits)), height, flexDirection: 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
     borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
-    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} uiTransform={{ width: 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
+    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} uiTransform={{ width: labelWidth, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
     <UiText value={props.value} color={toneColor(theme, props.tone)} size={size.text} height={iconSize} mono
       align={props.label === undefined && props.icon === undefined ? 'middle-center' : 'middle-right'}
       uiTransform={{ width: 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: props.id }) }} />
