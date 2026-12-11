@@ -801,8 +801,10 @@ folder there with a `data.json`). To add one, follow the
   players dive to the bottom, Jump swimming up, a float back to the surface.
   Swimming starts chest-deep and stops once the seabed lifts the player, so the
   shore stays walkable. Pair it with `terrain.sea.water: false`, which keeps the
-  terrain's shore surf and drops its own flat water. Desktop only: phones have
-  no `AvatarMovement`. No permissions.
+  terrain's shore surf and drops its own flat water. Phones have no
+  `AvatarMovement`, so there the sea floats the swimmer with a push against
+  gravity and puts the game's own movement settings back when they leave; every
+  sea in a scene shares that one hold on the player. No permissions.
 - **cattails**, **seagull** (group Landscape) — animated decor from the
   fishing-islands scene: reeds swaying in their own clip, and a gull flapping
   its `fly` clip; a game circles the gulls itself.
