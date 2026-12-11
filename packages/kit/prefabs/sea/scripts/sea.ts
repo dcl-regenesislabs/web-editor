@@ -1,6 +1,7 @@
-import { AvatarMovement, engine, Entity, InputAction, inputSystem, Material, MaterialTransparencyMode, MeshRenderer, TextureWrapMode, Transform, Tween } from '@dcl/sdk/ecs'
+import { AvatarLocomotionSettings, AvatarMovement, engine, Entity, InputAction, InputModifier, inputSystem, Material, MaterialTransparencyMode, MeshRenderer, PhysicsCombinedForce, PhysicsCombinedImpulse, TextureWrapMode, Transform, Tween } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector2, Vector3 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
+import { isMobile } from '@dcl/sdk/platform'
 
 // Stacked see-through layers, more opaque the deeper they sit, read as water with depth; their ripples drift
 // in different directions so the surface moves without any layer turning, which would show its edges.
@@ -11,6 +12,8 @@ const STACK = [
   { at: 0.65, alpha: 0.72 },
   { at: 0.95, alpha: 0.94 }
 ]
+// fewer layers drop the deep ones first: the shallow tint is what reads as water where the seabed is near
+const ORDER = [0, 2, 4, 1, 3]
 const TILE = 8
 // Swimming: in deep water the script drives the player (AvatarMovement) with a full-body stroke, and treads
 // water when they stop. They swim where the camera looks, so they can dive to the bottom; jump swims back up
@@ -24,6 +27,15 @@ const STOP_BELOW = 1.0
 const SWIM_SPEED = 3
 const ACCEL_SECONDS = 0.5
 const TURN_DEGREES_PER_SECOND = 300
+// Phones have no AvatarMovement, so there the water holds the player up with a push against gravity instead:
+// it eases off when they swim looking down, so they dive, and a kick lifts them off the seabed, where the
+// engine ignores the push. The phone explorer's gravity is 10 while falling and 40 while rising, so a push
+// between the two brakes either way and holds the player at a depth without reading their speed.
+const PHONE_HOLD = 15
+const PHONE_GRAVITY = 10
+const PHONE_RISING_GRAVITY = 40
+const PHONE_SWIM_UP_DOWN = 1.5
+const PHONE_KICK_SECONDS = 0.5
 
 function folder(src: string): string {
   const dir = /\.tsx?$/.test(src) ? src.slice(0, src.lastIndexOf('/')) : src.replace(/\/+$/, '')
@@ -53,13 +65,18 @@ export class Sea {
   private swimming = false
   private velocity = Vector3.Zero()
   private yaw = 0
+  private afloat = false
+  private dive = FLOAT_BELOW
+  private last: Vector3 | null = null
+  private kicks = 0
+  private kickWait = 0
 
   start(): void {
     if (isServer()) return
     const base = folder(this.src)
     this.base = base
     const count = Math.max(2, Math.min(5, Math.round(this.layers)))
-    const picked = Array.from({ length: count }, (_, k) => STACK[Math.round((k * (STACK.length - 1)) / (count - 1))])
+    const picked = ORDER.slice(0, count).sort((a, b) => a - b).map((k) => STACK[k])
     const tiling = Vector2.create(Math.max(1, this.width / TILE), Math.max(1, this.length / TILE))
     picked.forEach((layer, i) => {
       const plane = engine.addEntity()
@@ -101,6 +118,11 @@ export class Sea {
     const inside = Math.abs(local.x) < this.width * frame.scale.x / 2 && Math.abs(local.z) < this.length * frame.scale.z / 2
     const below = frame.position.y - p.y
     const swimming = inside && below > (this.swimming ? STOP_BELOW : START_BELOW)
+    if (isMobile()) {
+      this.swimming = swimming
+      this.float(dt, p, frame.position.y, below)
+      return
+    }
     if (swimming && !this.swimming) this.yaw = Quaternion.toEulerAngles(player.rotation).y
     this.swimming = swimming
     if (!swimming) {
@@ -152,6 +174,47 @@ export class Sea {
         sounds: []
       }
     })
+  }
+
+  private float(dt: number, p: Vector3, surface: number, below: number): void {
+    const last = this.last
+    this.last = Vector3.clone(p)
+    // the player's first frames read the origin before the engine places them, and need a second to give a speed
+    if (last === null || (p.x === 0 && p.y === 0 && p.z === 0)) return
+    const vy = (p.y - last.y) / dt
+    const moving = Math.hypot(p.x - last.x, p.z - last.z) / dt > 0.5
+    if (!this.swimming) {
+      if (this.afloat) {
+        PhysicsCombinedForce.deleteFrom(engine.PlayerEntity)
+        InputModifier.deleteFrom(engine.PlayerEntity)
+        AvatarLocomotionSettings.deleteFrom(engine.PlayerEntity)
+        this.afloat = false
+      }
+      this.dive = FLOAT_BELOW
+      return
+    }
+    if (!this.afloat) {
+      InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableJump: true, disableDoubleJump: true, disableGliding: true }) })
+      AvatarLocomotionSettings.createOrReplace(engine.PlayerEntity, { walkSpeed: SWIM_SPEED, jogSpeed: SWIM_SPEED, runSpeed: SWIM_SPEED })
+      this.afloat = true
+      this.dive = Math.max(FLOAT_BELOW, Math.min(below, this.depth - 0.1))
+    }
+    const camera = Transform.getOrNull(engine.CameraEntity)
+    const look = Vector3.rotate(Vector3.Forward(), camera?.rotation ?? Quaternion.Identity()).y
+    // as on desktop, only a steep enough look takes a swimmer at the surface under
+    if (moving && (this.dive > FLOAT_BELOW + 0.15 || look < -0.45)) this.dive -= look * SWIM_SPEED * dt
+    else if (!moving) this.dive -= RISE_SPEED * dt
+    this.dive = Math.max(FLOAT_BELOW, Math.min(this.depth - 0.1, this.dive))
+    const error = surface - this.dive - p.y
+    let push = PHONE_HOLD
+    if (error > 0.1 && vy < PHONE_SWIM_UP_DOWN) push = PHONE_RISING_GRAVITY + 4 * Math.min(1, error)
+    else if (error < -0.1 && vy > -PHONE_SWIM_UP_DOWN) push = PHONE_GRAVITY - 4 * Math.min(1, -error)
+    PhysicsCombinedForce.createOrReplace(engine.PlayerEntity, { vector: Vector3.create(0, push, 0) })
+    this.kickWait -= dt
+    if (error > 0.4 && Math.abs(vy) < 0.05 && this.kickWait <= 0) {
+      this.kickWait = PHONE_KICK_SECONDS
+      PhysicsCombinedImpulse.createOrReplace(engine.PlayerEntity, { vector: Vector3.create(0, 3, 0), eventId: ++this.kicks })
+    }
   }
 }
 

@@ -57,13 +57,38 @@ const t = addons.terrain({
   trees: 30, boulders: 30      // trees cost about 1,500 triangles each; at most 40
 })
 root.add(t.group)
-addons.note(t.heightAt(56, 29), t.heightAt(61, 25)) // comes back in the build result's notes
+addons.note(t.heightAt(56, 29), t.heightAt(61, 25), t.sea) // comes back in the build result's notes
 ```
 
 `addons.note(...)` is how to read the ground's heights for chests, spawns and props on slopes: copy the
 numbers it returns into `src/scripts/world.ts`. Never throw an error to see a value. The terrain refuses a
 path that climbs more than 0.4 m per metre of gap between two areas' edges, an island area less than 0.3 m
 above the sea, and a lake lower than 1.2 m: plan the heights so the first build passes.
+
+### Start from a theme
+
+`theme` sets the place's look in one word: its scanned surfaces and tints, the kind of tree `trees` scatters,
+and a default `style` and `edge`. Anything else you set wins over it, so start from the theme nearest the
+plan and change what makes this game's place its own (a frozen desert is `theme: 'desert'` with `ground: 'snow'`).
+
+| `theme` | Surfaces | Trees | Shape |
+|---|---|---|---|
+| `'meadow'` | grass, mossy rock, gravel paths | leafy | hills, rim |
+| `'tropical'` | bright grass, pale sand shore and paths | palms | hills, sea |
+| `'autumn'` | golden grass | orange leafy | hills, rim |
+| `'desert'` | pale sand, orange rock | cactus | dunes, open |
+| `'canyon'` | red sand, red rock | cactus | terraces, rim |
+| `'snow'` | snow, grey rock, ice shore | conifers | ridges, rim |
+| `'volcanic'` | dark gravel and rock | bare | ridges, sea |
+| `'spooky'` | dull grass, mossy rock, dark water | bare | terraces, rim |
+| `'alien'` | violet ground, teal crystal rock, pink leaves | leafy | hills, drop |
+
+`tree` picks the tree kind on its own (`'broadleaf'`, `'palm'`, `'conifer'`, `'bare'`, `'cactus'`), and
+`addons.tree({ kind })` builds one tree of a kind for a landmark. Match the sky to the theme too: a spooky
+place wants a dark sky and fog, a snow one a pale cold light (the lighting review in game-feel).
+
+A scene that already holds a placed landscape prefab (a `custom/landscape_*` folder) gets the terrain instead
+of it, not on top of it: remove the landscape entity before placing the terrain.
 
 ### Give the land its own shape
 
@@ -82,26 +107,27 @@ Two games in the same setting should not share a skyline. Choose the land from t
 
 ```js
 // a volcano island: beach start, a ridge, a lagoon, the volcano as the final climb
-addons.terrain({ size: [96, 96], seed: 4, edge: 'sea', sea: { width: 32 },
+addons.terrain({ size: [96, 96], seed: 4, theme: 'tropical', sea: { width: 32 },
   areas: [{ name: 'Beach', x: 36, z: 34, radius: 7, height: 3.8 }, { name: 'Ridge', x: 34, z: 62, radius: 6, height: 8 },
     { name: 'Lagoon', x: 62, z: 36, radius: 7, height: 4.6, lake: true }],
   paths: [{ from: 'Beach', to: 'Ridge', width: 6 }],
   features: [{ kind: 'volcano', x: 62, z: 60, radius: 24, height: 22 }],
   trees: 18, boulders: 10, colors: { water: '#1aa3b8' } })
 // a desert: dunes, an oasis, mesas and a spire on the horizon
-addons.terrain({ size: [96, 96], seed: 7, relief: 2.2, edge: 'open', style: 'dunes', ground: 'sand',
+addons.terrain({ size: [96, 96], seed: 7, relief: 2.2, theme: 'desert', trees: 8,
   areas: [{ name: 'Camp', x: 24, z: 20, radius: 7, height: 2 }, { name: 'Oasis', x: 50, z: 50, radius: 8, height: 2.4, lake: true }],
   paths: [{ from: 'Camp', to: 'Oasis' }],
-  features: [{ kind: 'mesa', x: 76, z: 74, radius: 14, height: 14 }, { kind: 'spire', x: 78, z: 26, radius: 6, height: 16 }],
-  colors: { rock: '#c8794a', ground: '#f2d3a0' } })
+  features: [{ kind: 'mesa', x: 76, z: 74, radius: 14, height: 14 }, { kind: 'spire', x: 78, z: 26, radius: 6, height: 16 }] })
 ```
 
 Water that reads as water is the built-in "sea" prefab: stacked see-through layers that darken with depth
 and drifting ripples. Give the terrain `sea: { water: false }` (and no `lake: true` water you want replaced),
 then place one Sea over each body of water at its surface height, sized to cover it:
-`{type:"placePrefab",slug:"sea",name:"Sea",position:{x:W/2,y:3,z:D/2},params:{width:W,length:D,depth:3,color:"#1f8a8f"}}`
-(a lake: its centre, `y` = the lake's height − 0.25, width and length a little over its diameter, depth 1).
-`layers` 2–5 trades depth for phone cost; `flow` sets the ripple speed.
+`{type:"placePrefab",slug:"sea",name:"Sea",position:{x:W/2,y:3,z:D/2},params:{width:W,length:D,depth:2.9,color:"#1f8a8f"}}`
+with `y` and `depth` copied from the noted `t.sea` (a lake: its centre, `y` = the lake's height − 0.25, width
+and length a little over its diameter, depth 1). Never set `depth` deeper than the water: the darkest layer then
+sits under the seabed and the water reads as a pale film over sand. Keep the default 4 `layers`; fewer are
+lighter on phones and paler; `flow` sets the ripple speed.
 
 Shores come alive with two more built-ins: "cattails" (reeds that sway on their own) and "seagull" (flaps in
 flight). Place 3–6 cattails along a lake or calm shore at the water line, each with its own yaw and a scale of
@@ -110,7 +136,7 @@ flight). Place 3–6 cattails along a lake or calm shore at the water line, each
 
 Players swim in a Sea that is 1.6 m deep or more: they float at the surface, swim with a full-body stroke,
 dive where the camera looks and float back up, so the water is somewhere to go, not a wall. Give it `depth`
-≥ 1.6, and as deep as the seabed under it, so divers reach the bottom; put things worth finding down there
+≥ 1.6 and no deeper than the seabed under it (`t.sea.depth`), so divers reach the bottom; put things worth finding down there
 (`swim: false` turns swimming off, for water that should stay a hazard). The Sea drives the player while they
 swim, so do not move the player from game code in the water. Keep the spawn point on land. Shallower water
 stays wading.

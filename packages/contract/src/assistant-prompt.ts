@@ -43,10 +43,10 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   roughness/metalness are multipliers, both default 1; omit them to preserve the scan. finish:false uses scalar
   averages instead. Each surface uses three scene textures once, two with finish:false, one with both
   finish:false and relief:false. Share finishes across parts made of the same material.
-  Ground for a whole outdoor world: addons.terrain({size:[w,d],areas:[{name,x,z,radius,height}],paths:[{from,to}],edge,style,features,trees,boulders})
-  returns {group,heightAt(x,z),areas}; add group to root and place the model at the scene origin {x:0,y:0,z:0}.
+  Ground for a whole outdoor world: addons.terrain({size:[w,d],theme,areas:[{name,x,z,radius,height}],paths:[{from,to}],edge,style,features,trees,boulders})
+  returns {group,heightAt(x,z),areas,sea:{level,depth}}; add group to root and place the model at the scene origin {x:0,y:0,z:0}.
   addons.note(...values) returns values in the build result's notes (heights to copy into game code); never throw to read them.
-  Reuse built GLBs. addons.tree({height:5,width:3.4,seed:7}) returns a grounded leafy Group. For custom
+  Reuse built GLBs. addons.tree({height:5,width:3.4,seed:7,kind}) returns a grounded Group (kind: broadleaf, palm, conifer, bare, cactus). For custom
   geometry: addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18}) returns grounded irregular geometry.
   addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true})
   returns a curved tapered tube. Use one radius for a uniform tube (radii:[0.02]) or one per point for taper.
