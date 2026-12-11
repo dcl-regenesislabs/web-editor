@@ -50,6 +50,8 @@ describe('addons.terrain', () => {
     }, materials)
     const sea = t.group.getObjectByName('Water sea')!
     for (const [x, z] of [[1, 48], [48, 1], [95, 60]]) expect(t.heightAt(x, z)).toBeLessThan(sea.position.y)
+    // a Sea given this depth puts its darkest layer on the seabed off the coast, not under it
+    expect(t.sea!.level - t.sea!.depth).toBeCloseTo(t.heightAt(0, 48), 1)
     expect(t.heightAt(30, 48)).toBeCloseTo(3.8, 5)
     expect(t.group.getObjectByName('Horizon')).toBeDefined()
     expect(t.group.getObjectByName('Surf')).toBeDefined()

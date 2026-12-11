@@ -11,6 +11,8 @@ const STACK = [
   { at: 0.65, alpha: 0.72 },
   { at: 0.95, alpha: 0.94 }
 ]
+// fewer layers drop the deep ones first: the shallow tint is what reads as water where the seabed is near
+const ORDER = [0, 2, 4, 1, 3]
 const TILE = 8
 // Swimming: in deep water the script drives the player (AvatarMovement) with a full-body stroke, and treads
 // water when they stop. They swim where the camera looks, so they can dive to the bottom; jump swims back up
@@ -59,7 +61,7 @@ export class Sea {
     const base = folder(this.src)
     this.base = base
     const count = Math.max(2, Math.min(5, Math.round(this.layers)))
-    const picked = Array.from({ length: count }, (_, k) => STACK[Math.round((k * (STACK.length - 1)) / (count - 1))])
+    const picked = ORDER.slice(0, count).sort((a, b) => a - b).map((k) => STACK[k])
     const tiling = Vector2.create(Math.max(1, this.width / TILE), Math.max(1, this.length / TILE))
     picked.forEach((layer, i) => {
       const plane = engine.addEntity()

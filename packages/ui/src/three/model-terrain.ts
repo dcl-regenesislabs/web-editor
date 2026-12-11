@@ -40,6 +40,8 @@ export interface Terrain {
   heightAt: (x: number, z: number) => number
   areas: { name: string; x: number; z: number; height: number }[]
   steepestPath: number
+  /** the sea's surface height and how deep the open water off the coast is, for the Sea that covers it */
+  sea: { level: number; depth: number } | null
 }
 
 // a walkable ramp rises at most this much per metre
@@ -342,6 +344,9 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     group,
     heightAt: (x, z) => sample(x, z).h,
     areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z, height: a.height })),
-    steepestPath
+    steepestPath,
+    sea: edgeKind === 'sea'
+      ? { level: seaLevel, depth: Math.round(10 * Math.max(...[[0, D / 2], [W, D / 2], [W / 2, 0], [W / 2, D]].map(([x, z]) => seaLevel - sample(x, z).h))) / 10 }
+      : null
   }
 }
