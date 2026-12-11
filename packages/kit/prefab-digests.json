@@ -53,51 +53,51 @@
   },
   "island": {
     "version": "1.0.0",
-    "digest": "2f6e7a4518e535f15ee35a90a4150cbd0479a037bc9b15f35ef85a873b990e06"
+    "digest": "9c4919f3d032e3bc5a07d8257887e79ed4a626525e78b36c1149e70230ed1832"
   },
   "landscape-alien": {
     "version": "1.1.0",
-    "digest": "87696c5a9abbce01b2a40b4dab71b6ff2bf4a598f9af05292c85a1b2f23ec1e3"
+    "digest": "6452156d0873fad6790377132e610ba59ecfa13d5ad8a98592e3d551600f8359"
   },
   "landscape-autumn": {
     "version": "1.1.0",
-    "digest": "39f9990b5ce75e18d5203e39ef045f5afea711abef5d52c8568a11475655c00f"
+    "digest": "d0b627f927807019d8278cbc06d0af58a7ec01dad402ce4adf91d567ef2c185d"
   },
   "landscape-beach": {
     "version": "1.1.0",
-    "digest": "1b311036e05b3e54f916b8e6815b4b95e1af1270f5eba0c02e05710a6f46291e"
+    "digest": "a5157fb9fda21af47b4f6c8e99a56d99b163b628e884949825182cb76485ad34"
   },
   "landscape-canyon": {
     "version": "1.1.0",
-    "digest": "4c32b5901d2dda92d2e39f62abe07a24faca999890e659771871b3748ebc4e87"
+    "digest": "eec3c311f8fdf6430975d6e2ed23e79a9a69c40c709f128de3b23a182a4c4cf5"
   },
   "landscape-city": {
     "version": "1.1.0",
-    "digest": "404f4a0f68fb8822a914e405ed747f1671eb9c4b4c6babb5652c41e4b3c3e069"
+    "digest": "1fce16fb764c080671d256e5aa294d6d56674a35983158c14e335a2e449afd34"
   },
   "landscape-desert": {
     "version": "1.1.0",
-    "digest": "818b33457d277edb644a5bad1011f306d52590625d91ff3ad18a02401865072d"
+    "digest": "a1a6e0d616ee064da4807c467ba5bbdd3694ed660cdcf75265ac537f5f408405"
   },
   "landscape-meadow": {
     "version": "1.1.0",
-    "digest": "35482f6d778bd4d1b69c5c03637eb6966569834c30193da0180e0113b16e0f92"
+    "digest": "5ca07341a0d16d72895a6ef2d15b3eee99444504cf1b42cea09006079a348c8f"
   },
   "landscape-ocean": {
     "version": "1.0.0",
-    "digest": "1bbf90cad4cf3fda65eea60593f08188f183edb2bf7d5bcf8461f76c0e6a8536"
+    "digest": "07b308399f053cfdd8e3b6f9d2d8af8b3e6ac07b335d1181e55dc200c9307dda"
   },
   "landscape-snow": {
     "version": "1.1.0",
-    "digest": "bae299563513b0ae6ce11ea8a2b2cc10178355136b099cea50998a4a486728f9"
+    "digest": "ea356ab654d1d2c501ba9885c9d05eff65c6799410e95add3e0e0e309204895a"
   },
   "landscape-spooky": {
     "version": "1.1.0",
-    "digest": "e286e800a6be01ebbbe57ab56b5ab3648efd61cc57a0c353809ba8d3033b298f"
+    "digest": "e16a4eaa51942d05aa42751916fb61877e88d0392628b38ee770703a4d37d628"
   },
   "landscape-volcano": {
     "version": "1.1.0",
-    "digest": "91acaaf0f490c6428415d37a6c37d8ef7b9ce94d4a9b7c29f8e00b7ca3f27adf"
+    "digest": "b96f9aeb36ee88d7df6bae84e4b731eae791560a4cb6c92a6b0737755d9fc0dc"
   },
   "large-couch": {
     "version": "1.2.0",

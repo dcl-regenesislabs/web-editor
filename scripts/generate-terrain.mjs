@@ -198,6 +198,14 @@ function groundTexture(ground, colors) {
 
 // One colour per triangle (the average of its corners) for every mesh but the ground, from a
 // shared palette texture. Returns the PNG and each mesh's uvs.
+//
+// Every colour fills a whole 4×4 block: on iOS and Android the explorer re-compresses every image in a
+// glTF to ETC2, whose 4×4 blocks keep only a couple of base colours, so a palette sharing blocks would come
+// back with wrong colours; a block of one colour comes back exact. A triangle's three corners take the same
+// uv, the middle of its block: MeshBuilder gives every triangle its own three vertices, so no corner is
+// shared with a neighbour, and a uv that does not change across a triangle reads mip 0 with no blending.
+const PALETTE_BLOCK = 4
+
 function paletteTexture(meshes) {
   const keys = new Map()
   const perMesh = meshes.map((mesh) => {
@@ -211,13 +219,21 @@ function paletteTexture(meshes) {
     }
     return uvKeys
   })
-  const size = pow2(Math.ceil(Math.sqrt(keys.size)))
+  const perRow = Math.ceil(Math.sqrt(keys.size))
+  const size = pow2(perRow * PALETTE_BLOCK)
   const png = new PNG({ width: size, height: size })
-  for (const [key, index] of keys) png.data.set([...key.split(',').map(Number), 255], index * 4)
+  const colours = [...keys.keys()].map((key) => [...key.split(',').map(Number), 255])
+  // blocks past the last colour repeat it, so the image stays opaque and is compressed without alpha
+  for (let block = 0; block < (size / PALETTE_BLOCK) ** 2; block++) {
+    const colour = colours[Math.min(block, colours.length - 1)]
+    const bx = (block % (size / PALETTE_BLOCK)) * PALETTE_BLOCK, by = Math.floor(block / (size / PALETTE_BLOCK)) * PALETTE_BLOCK
+    for (let y = 0; y < PALETTE_BLOCK; y++) for (let x = 0; x < PALETTE_BLOCK; x++) png.data.set(colour, ((by + y) * size + bx + x) * 4)
+  }
   const uvs = meshes.map((mesh, m) => {
     const out = new Float32Array((mesh.positions.length / 3) * 2)
     for (const [corners, index] of perMesh[m]) {
-      const uv = [((index % size) + 0.5) / size, (Math.floor(index / size) + 0.5) / size]
+      const blocks = size / PALETTE_BLOCK
+      const uv = [((index % blocks) + 0.5) * PALETTE_BLOCK / size, (Math.floor(index / blocks) + 0.5) * PALETTE_BLOCK / size]
       for (const v of corners) out.set(uv, v * 2)
     }
     return out
@@ -575,9 +591,21 @@ const CACTUS_LIGHT = [0.42, 0.64, 0.34]
 
 function pine(mesh, x, y, z, s, turn, snowy) {
   mesh.box(x, z, 0.36 * s, 0.36 * s, y - 0.3, y + 0.7 * s, TRUNK, turn)
-  for (const [radius, base, height] of [[1.3, 0.55, 1.6], [0.98, 1.35, 1.35], [0.66, 2.05, 1.2]]) {
-    mesh.cone(x, z, y + base * s, y + (base + height) * s, radius * s, 0, 7, [NEEDLES, snowy ? SNOW : NEEDLES_LIGHT], turn)
-  }
+  const tiers = [[1.3, 0.55, 1.6], [0.98, 1.35, 1.35], [0.66, 2.05, 1.2]]
+  tiers.forEach(([radius, base, height], i) => {
+    if (!snowy) {
+      mesh.cone(x, z, y + base * s, y + (base + height) * s, radius * s, 0, 7, [NEEDLES, NEEDLES_LIGHT], turn)
+      return
+    }
+    // a triangle takes one colour (paletteTexture), so a snowy pine is green with a cap of snow of its own
+    if (i < tiers.length - 1) {
+      mesh.cone(x, z, y + base * s, y + (base + height) * s, radius * s, 0, 7, NEEDLES, turn)
+      return
+    }
+    const cut = 0.45
+    mesh.cone(x, z, y + base * s, y + (base + height * cut) * s, radius * s, radius * (1 - cut) * s, 7, NEEDLES, turn)
+    mesh.cone(x, z, y + (base + height * cut) * s, y + (base + height) * s, radius * (1 - cut) * s, 0, 7, SNOW, turn)
+  })
 }
 
 function roundTree(mesh, x, y, z, s, turn, colour, rand) {
@@ -1091,7 +1119,7 @@ export function prefabData(biome) {
     tags: biome.tags,
     version: '1.1.0',
     changelog: [
-      { version: '1.1.0', notes: 'Coloured on phones too: the colours are textures now, since the mobile explorer ignores vertex colours and drew the landscape white.' },
+      { version: '1.1.0', notes: 'Coloured on phones too: the colours are textures now, since the mobile explorer ignores vertex colours and drew the landscape white. Each piece of a tree or rock is one flat colour per face now, without the soft shading from bottom to top it had; snowy pines have a white cap of their own.' },
       { version: '1.0.0', notes: 'Initial release: surroundings along the edge of a 2×2 scene, a flat 20 m middle, and a walkable collider.' }
     ],
     origin: { source: 'builtin' }

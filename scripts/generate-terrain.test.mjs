@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
+import { PNG } from 'pngjs'
 import {
   BIOMES, ISLAND, ISLAND_TOP, OCEAN_SLUG, PREFABS, REEF_DEPTH, REEF_LENGTH, REEF_VARIANTS, SEA_LEVEL,
   islandModel, landscapeModel, oceanThumbnail, prefabComposite, prefabData, reefModel, seaPlane, thumbnail
@@ -17,6 +18,14 @@ function readGlb(bytes) {
   expect(dv.getUint32(0, true)).toBe(0x46546c67)
   const jsonLength = dv.getUint32(12, true)
   return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + jsonLength)).trim())
+}
+
+// the binary chunk's bytes for a buffer view
+function viewBytes(bytes, gltf, index) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const bin = 20 + dv.getUint32(12, true) + 8
+  const view = gltf.bufferViews[index]
+  return bytes.subarray(bin + view.byteOffset, bin + view.byteOffset + view.byteLength)
 }
 
 // a 2×2 scene allows 40,000 triangles; the landscape may take a quarter of them
@@ -60,6 +69,28 @@ describe.each(BIOMES)('$slug', (biome) => {
     }
     const container = prefabComposite(biome).components.find((c) => c.name === 'core::GltfContainer').data[0].json
     expect(container).toMatchObject({ visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 3 })
+  })
+
+  // the mobile explorer re-compresses every glTF image to ETC2, which keeps exact only a 4×4 block of one colour
+  it('reads each piece\'s colour from the middle of a 4×4 palette block of that one opaque colour', () => {
+    const palette = PNG.sync.read(Buffer.from(viewBytes(model.glb, gltf, gltf.images[0].bufferView)))
+    const texel = (x, y) => Array.from(palette.data.subarray((y * palette.width + x) * 4, (y * palette.width + x) * 4 + 4))
+    for (let by = 0; by < palette.height; by += 4) {
+      for (let bx = 0; bx < palette.width; bx += 4) {
+        const first = texel(bx, by)
+        expect(first[3]).toBe(255)
+        for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) expect(texel(bx + x, by + y)).toEqual(first)
+      }
+    }
+    for (const mesh of model.meshes.slice(1).filter((m) => m.material !== undefined)) {
+      for (let t = 0; t < mesh.indices.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => [mesh.uvs[mesh.indices[t + k] * 2], mesh.uvs[mesh.indices[t + k] * 2 + 1]])
+        // one uv per triangle: no blending with a neighbour's texel, and mip 0
+        expect(b).toEqual(a)
+        expect(c).toEqual(a)
+        for (const [value, side] of [[a[0], palette.width], [a[1], palette.height]]) expect((value * side - 2) % 4).toBeCloseTo(0, 4)
+      }
+    }
   })
 
   // the game is built on the middle: a 20 m square at height 0

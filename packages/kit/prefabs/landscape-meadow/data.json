@@ -23,7 +23,7 @@
   "changelog": [
     {
       "version": "1.1.0",
-      "notes": "Coloured on phones too: the colours are textures now, since the mobile explorer ignores vertex colours and drew the landscape white."
+      "notes": "Coloured on phones too: the colours are textures now, since the mobile explorer ignores vertex colours and drew the landscape white. Each piece of a tree or rock is one flat colour per face now, without the soft shading from bottom to top it had; snowy pines have a white cap of their own."
     },
     {
       "version": "1.0.0",
