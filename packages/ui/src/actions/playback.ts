@@ -1,7 +1,7 @@
 // Transport: play / pause / step, and the composite save that has to happen
 // before the scene starts running.
 import { state } from '@scene/state'
-import { pauseScene, playScene, stepScene, saveCompositeDirect, reloadSnapshot } from '@scene/inspector'
+import { pauseScene, playScene, resetGameView, stepScene, saveCompositeDirect, reloadSnapshot } from '@scene/inspector'
 import { type CameraMode } from '@scene/bridge-protocol'
 import { cmd } from '../engine/cmd'
 import { flushPendingSave } from '../core/autosave'
@@ -84,7 +84,13 @@ async function waitForFreshBuild(): Promise<void> {
   await awaitFreshBundle()
   // by id: a bare /reload respawns every scene, the editor's and a host page's included
   const hash = state.scene?.hash
-  if (hash !== undefined) await cmd.reload(hash).then(noteSceneUpToDate).catch((e) => log.warn('reload before play failed', e))
+  // a new instance: the camera the old one held is not this game's to get back on Play
+  if (hash !== undefined) {
+    await cmd.reload(hash).then(() => {
+      noteSceneUpToDate()
+      resetGameView()
+    }).catch((e) => log.warn('reload before play failed', e))
+  }
   // give the fresh instance a beat to spawn; playScene re-pins if the old one died
   await sleep(RELOAD_SETTLE_MS)
   state.saveStatus = ''
