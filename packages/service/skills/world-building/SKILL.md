@@ -59,7 +59,7 @@ const t = addons.terrain({
     { from: 'Ruins', to: 'Summit', width: 3 }
   ],
   ground: 'grass', rock: 'rock', path: 'gravel', // scanned library names: sand, snow, gravel, mossy-rock…
-  trees: 30, boulders: 30      // trees cost about 1,500 triangles each; at most 40
+  trees: 20, boulders: 30      // a leafy tree is about 2,800 triangles: past 24 a big ground nears the 100,000 safeguard
 })
 root.add(t.group)
 addons.note(t.heightAt(56, 29), t.heightAt(61, 25), t.sea) // comes back in the build result's notes
@@ -128,12 +128,12 @@ addons.terrain({ size: [96, 96], seed: 7, relief: 2.2, theme: 'desert', trees: 8
 ```
 
 Water that reads as water is the built-in "sea" prefab: stacked see-through layers that darken with depth
-and drifting ripples. Give the terrain `sea: { water: false }` and keep `lake: true` on lake areas (it digs the bed; its own flat
-disc stays under the Sea), then place one Sea over each body of water, sized to cover it. A scene from the
-Terrain card already has a "Terrain Sea": set its params or delete it instead of placing a second one:
+and drifting ripples. Give the terrain `sea: { water: false }`, then place one Sea over the open sea, sized to
+cover it. A scene from the Terrain card already has a "Terrain Sea": set its params or delete it instead of
+placing a second one:
 `{type:"placePrefab",slug:"sea",name:"Sea",position:{x:W/2,y:3,z:D/2},params:{width:W,length:D,depth:2.9,color:"#1f8a8f"}}`
-with `y` and `depth` copied from the noted `t.sea` (a lake: its centre, `y` = the lake's height − 0.2, just over the terrain's
-own disc, width and length a little over its diameter, depth 0.9). Never set `depth` deeper than the water: the darkest layer then
+with `y` and `depth` copied from the noted `t.sea`. A `lake: true` area keeps the terrain's own water: it
+always draws a disc over the lake bed, so a Sea there would sit on top of it. Never set `depth` deeper than the water: the darkest layer then
 sits under the seabed and the water reads as a pale film over sand. Keep the default 4 `layers`; fewer are
 lighter on phones and paler; `flow` sets the ripple speed.
 
@@ -167,7 +167,7 @@ these numbers and a rebuild, not a new model.
 - Match the surfaces to the setting: snow and rock for a mountain, sand and gravel for a desert, grass and
   mossy rock for a forest. The theme picks the tree kind; set `tree` to change it, and
   add other plants (reeds, shrubs) as separate models.
-- The ground is one large model (about 15–20k triangles plus trees), above the 8,000-triangle per-model guide. That is
+- The ground is one large model (about 15–20k triangles plus trees), above the per-model recommendation, so its build warns. That is
   expected for terrain; keep the rest of the scene's models within their own budgets.
 - Interiors (a crypt, a lab, a tower) are separate buildModel models placed on an area: walls, a floor at
   the area's height, a doorway that faces the path, a ceiling where the player should feel enclosed.
