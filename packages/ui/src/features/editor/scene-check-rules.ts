@@ -50,6 +50,7 @@ export const CHECK_IDS = {
   emptyRef: 'empty-prefab-ref',
   unspawnableRef: 'unspawnable-prefab-ref',
   unregisteredPrefab: 'prefab-missing-from-registry',
+  bodyHeight: 'spawn-prefab-body-height',
   spawnedOnlyServer: 'spawned-only-server-half',
   triggerArea: 'spawnable-trigger-area',
   prefabRuntimeImport: 'prefab-runtime-import',
@@ -139,6 +140,12 @@ const missingFromRegistry: SceneCheck = ctx => {
     fix: { label: 'Show prefab', action: 'reveal-prefab' }
   }))
 }
+
+// measured by collectSceneCheckContext, which reads the GLB
+const bodyHeightMismatch: SceneCheck = ctx => ctx.prefabs.flatMap(prefab => !prefab.bodyHeightWarning ? [] : [{
+  id: CHECK_IDS.bodyHeight, level: 'warning', folder: prefab.folder, title: `${prefab.data.name} and its collider differ in height`,
+  detail: prefab.bodyHeightWarning, fix: { label: 'Show prefab', action: 'reveal-prefab' }
+}])
 
 // There is deliberately no rule about a placed copy differing from its prefab:
 // that is normal authoring, never surfaced automatically. The right-click verbs
@@ -384,10 +391,7 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   [CHECK_IDS.unspawnableRef, unspawnablePrefabRef],
   [CHECK_IDS.unregisteredPrefab, missingFromRegistry],
   [UNCAPTURED_SCRIPT_ID, uncapturedSpawnScripts],
-  ['spawn-prefab-body-height', ctx => ctx.prefabs.flatMap(prefab => prefab.bodyHeightWarning ? [{
-    id: 'spawn-prefab-body-height', level: 'warning', folder: prefab.folder, title: `${prefab.data.name} and its collider differ in height`,
-    detail: prefab.bodyHeightWarning, fix: { label: 'Show prefab', action: 'reveal-prefab' }
-  }] : [])],
+  [CHECK_IDS.bodyHeight, bodyHeightMismatch],
   [CHECK_IDS.triggerArea, spawnableTriggerArea],
   [CHECK_IDS.prefabRuntimeImport, prefabRuntimeImport],
   ...SPAWNER_SCENE_CHECKS,

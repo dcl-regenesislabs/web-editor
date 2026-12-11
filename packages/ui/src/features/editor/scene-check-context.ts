@@ -150,17 +150,23 @@ export async function collectSceneCheckContext(): Promise<SceneCheckContext | nu
     spawnPoints,
     budget
   }
+  return { ...ctx, prefabs: await withBodyHeights(ctx) }
+}
+
+// The rules are synchronous, so the GLB measurement happens here, only for prefabs something spawns or
+// whose source sits inert in the scene.
+async function withBodyHeights(ctx: SceneCheckContext): Promise<SceneCheckPrefab[]> {
   const spawned = spawnedPrefabIds(ctx)
   for (const { entityId, prefab } of instancesOf(ctx)) {
     if (ctx.snapshot[entityId][INERT_COMPONENT] !== undefined) spawned.add(prefab.data.id)
   }
-  const checked = []
-  for (const prefab of prefabs) {
+  const checked: SceneCheckPrefab[] = []
+  for (const prefab of ctx.prefabs) {
     const detail = spawned.has(prefab.data.id)
       ? await prefabBodyHeightWarning(prefab.folder, prefab.composite, storedModelHeight) : undefined
     checked.push(detail ? { ...prefab, bodyHeightWarning: detail } : prefab)
   }
-  return { ...ctx, prefabs: checked }
+  return checked
 }
 
 export async function refreshSceneChecks(): Promise<SceneFinding[]> {
