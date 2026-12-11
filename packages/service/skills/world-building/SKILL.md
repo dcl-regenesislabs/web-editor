@@ -61,7 +61,9 @@ addons.note(t.heightAt(56, 29), t.heightAt(61, 25)) // comes back in the build r
 ```
 
 `addons.note(...)` is how to read the ground's heights for chests, spawns and props on slopes: copy the
-numbers it returns into `src/scripts/world.ts`. Never throw an error to see a value. The terrain refuses a
+numbers it returns into `src/scripts/world.ts`. Note them from the terrain's own script, every spot you need
+in one call; a second model that rebuilds the terrain only to read heights costs a whole build. Never throw an
+error to see a value. The terrain refuses a
 path that climbs more than 0.4 m per metre of gap between two areas' edges, an island area less than 0.3 m
 above the sea, and a lake lower than 1.2 m: plan the heights so the first build passes.
 
@@ -104,7 +106,8 @@ then place one Sea over each body of water at its surface height, sized to cover
 `layers` 2–5 trades depth for phone cost; `flow` sets the ripple speed.
 
 Shores come alive with two more built-ins: "cattails" (reeds that sway on their own) and "seagull" (flaps in
-flight). Place 3–6 cattails along a lake or calm shore at the water line, each with its own yaw and a scale of
+flight). Every world with a lake, a lagoon or a calm beach gets both: they are what make the water's edge feel
+alive, and a shore without them reads as bare. Place 3–6 cattails along a lake or calm shore at the water line, each with its own yaw and a scale of
 0.8–1.3. Fly 2–3 seagulls over a sea in wide circles 12–20 m up: set their position and yaw each frame from
 `game.now()` in `update()`; seagulls are decor, so no game state is involved.
 
