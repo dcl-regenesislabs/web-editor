@@ -26,10 +26,13 @@ export function terrainScript(theme: TerrainThemeName, [width, depth]: [number, 
   const area = width * depth
   const trees = Math.min(MAX_TREES, Math.round(area / 250))
   const boulders = Math.min(MAX_BOULDERS, Math.round(area / 400))
+  // the default 12 m rim walls a small scene in like a pit; only a big one has room for it
+  const short = Math.min(width, depth)
+  const rim = `rim: { height: ${Math.min(12, Math.max(5, Math.round(short / 4.5)))}, width: ${Math.min(10, Math.round(short / 6))} }`
   return [
     `// Ground for the whole scene, from the Terrain card. Edit it and build it again: areas, paths,`,
     `// features and every other option are in the world-building guide.`,
-    `const t = addons.terrain({ size: [${width}, ${depth}], seed: ${seed}, theme: '${theme}', trees: ${trees}, boulders: ${boulders}, sea: { water: false } })`,
+    `const t = addons.terrain({ size: [${width}, ${depth}], seed: ${seed}, theme: '${theme}', trees: ${trees}, boulders: ${boulders}, ${rim}, sea: { water: false } })`,
     `root.add(t.group)`,
     `// the Sea prefab placed beside the terrain covers this water`,
     `if (t.sea) addons.note(JSON.stringify(t.sea))`,
