@@ -957,13 +957,34 @@ project copy filed to the library cannot vanish with it.
   Tropical Beach, Autumn Forest, Spooky Woods, Volcano, Rocky Canyon, Alien Planet,
   City Skyline) — a scene's surroundings: hills, dunes, cliffs or a skyline along
   every edge of a 2×2 scene, with low-poly trees, rocks, crystals or buildings, and
-  a flat 20 m middle at height 0 for the game. One GLB each and no script, so no
-  guide: `game-feel/SKILL.md` tells the assistant to place the one that fits a
-  game's setting on its first build. Generated, not modelled:
-  `node scripts/generate-terrain.mjs` makes each from seeded noise with vertex
-  colours (no textures), plus an invisible `ground_collider`; the test regenerates
+  a flat 20 m middle at height 0 for the game. No guide: the core prompt tells the
+  assistant to place the one that fits a game's setting on its first build.
+  Generated, not modelled: `node scripts/generate-terrain.mjs` makes each from
+  seeded noise, coloured by two small textures baked from its colours (the mobile
+  explorer ignores vertex colours), plus an invisible `ground_collider`; the test regenerates
   them and checks the committed files are byte-identical. About 3,000 to 8,400
-  triangles plus 1,200 for the collider, 170 to 330 KB.
+  triangles plus 1,200 for the collider, 170 to 380 KB.
+
+- **landscape-ocean** ("Ocean") and **island** ("Island") — water games. The
+  Ocean is a script and no model: `scripts/ocean.ts` lays the sea of Cozy Fishing
+  (`fishing-islands`, `waterPond.ts`) over every parcel in scene.json, wherever the
+  Ocean is placed, five see-through layers that bob and drift, the lowest nearly
+  opaque as the floor, with a painted texture on phones. The explorer draws its own
+  ground at height 0 in every parcel and hides what is under it, so the sea stands
+  on it, surface at 1.2 m; players wade. An Island (14 m, palms, a flat top 9 m wide
+  at 1.5 m) is the land, as many as a game needs; `scripts/island.ts` rolls Cozy
+  Fishing's foam rings (`islands.ts`) off its shore. Every motion is set per frame
+  (the mobile client skips TweenSequence) and the layers drift by shrinking, never
+  past the scene's edge, which the phone explorer draws. The generator makes the
+  sea plane, the island, its foam band (`water/wave.glb`, around its real shore) and
+  both thumbnails; `PoolBake_normal.png`, `water.png`, `wave_island_rim.png` and
+  `waterNormalHint.gltf` are Cozy Fishing's. Past the scene's edge the explorer
+  draws its own ground and the horizon, so the Ocean also walls the scene in: one
+  reef piece (`reef/reef_<n>.glb`, two generated variants, 16 m of sandstone
+  boulders 10–12 m high with palms, under 500 triangles, an invisible box collider)
+  on every outer side of every parcel, its back 0.2 m inside the edge
+  (`reefPieces` in `scripts/pure/sea.ts`). It is made for a 6×6 scene, which the
+  prompt asks for.
 
 - **pickup-item** ("Pickup Item") and **work-station** ("Work Station") — things
   a player carries, built on `runtime/carry.ts` over the `game` module, so both

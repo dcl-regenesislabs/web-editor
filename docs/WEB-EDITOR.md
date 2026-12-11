@@ -242,6 +242,16 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
 - **Pause must reach everything that moves.** It freezes the scene; tweens kept running until the
   engine checked the freeze (bevy-explorer #1445). GLTF animations are still held editor-side
   (`scene/src/viewport/animation-hold.ts`). The scene server is not paused, by design.
+- **A frozen scene keeps the camera its code set.** The editor freezes a scene a moment after it
+  starts (on open and after Stop's reload), so a game camera (`MainCamera`) or a frozen avatar
+  (`InputModifier`) written in those frames held for the whole edit session. Pause takes both off in
+  the engine and Play writes back exactly what the game had (`scene/src/inspector/game-view.ts`).
+  What it held is kept until the scene reloads (Stop, a Play or a build check after a code change),
+  not read again on each pause: a Step ticks the delete into the scene's own CRDT, after which a
+  fresh read finds nothing. So a camera the game takes off itself during a Step still comes back on
+  Play; the next write of the game's own code settles it. Only the camera entity's
+  `MainCamera` and the player's `InputModifier` are released; a `CameraModeArea` or
+  `AvatarModifierArea` the creator placed still applies while editing.
 - **The app runs in a frame without `localStorage`** (the explorer's web shell): reading it
   throws. The identity comes from the shell (`getLogin()`), which also signs. The editor keeps its
   preferences in IndexedDB `dcl-editor-prefs`; `dcl-editor` belongs to the engine's `web_save.js`.
