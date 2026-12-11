@@ -1,5 +1,6 @@
 import { cmd } from '../cmd'
 import { log } from '../log'
+import { CMD_ATTEMPT_TIMEOUT_MS, withTimeout } from './writes'
 import type { Snapshot } from '../state'
 
 // The editor freezes a scene a moment after it starts (on open, and again after
@@ -30,19 +31,28 @@ export function gameViewIn(snapshot: Snapshot): HeldView[] {
   return held
 }
 
-let held: HeldView[] = []
+// What the game last wrote, by component. Kept across pauses rather than read
+// again each time: a frozen scene's own CRDT is refreshed only on a tick, and a
+// Step (or a Play into a scene already running) ticks our delete into it, after
+// which a fresh read would find nothing and lose the game's camera for good.
+let held = new Map<string, HeldView>()
 
+/**
+ * Take the game's camera and avatar lock off in the engine, remembering them for
+ * Play. Safe to call again on a frozen scene: what the game rewrote since (in a
+ * Step) replaces what was held, and what it no longer shows is kept.
+ */
 export async function releaseGameView(): Promise<void> {
   let found: HeldView[]
   try {
-    found = gameViewIn(await cmd.crdtSnapshot())
+    found = gameViewIn(await withTimeout(cmd.crdtSnapshot(), CMD_ATTEMPT_TIMEOUT_MS, 'crdt_snapshot'))
   } catch (e) {
     log.warn('could not read the game camera to release it for editing', e)
     return
   }
-  // A frozen scene never ticks our deletes into its own CRDT, so a second pause
-  // reads the same values again; after Stop's reload it reads the new instance's.
-  held = found
+  const next = new Map(held)
+  for (const view of found) next.set(`${view.entity} ${view.name}`, view)
+  held = next
   for (const view of found) {
     try {
       await cmd.deleteComponent(view.entity, view.name)
@@ -52,9 +62,14 @@ export async function releaseGameView(): Promise<void> {
   }
 }
 
+/** A reloaded scene is a new instance: what the old one held is not the game's any more. */
+export function resetGameView(): void {
+  held = new Map()
+}
+
 export async function restoreGameView(): Promise<void> {
-  const views = held
-  held = []
+  const views = [...held.values()]
+  held = new Map()
   for (const view of views) {
     try {
       await cmd.setComponent(view.entity, view.name, view.json)

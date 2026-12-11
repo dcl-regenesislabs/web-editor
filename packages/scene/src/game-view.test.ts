@@ -21,7 +21,7 @@ vi.mock('./cmd', () => ({
   }
 }))
 
-import { gameViewIn, releaseGameView, restoreGameView } from './inspector/game-view'
+import { gameViewIn, releaseGameView, resetGameView, restoreGameView } from './inspector/game-view'
 
 const CAMERA = { virtualCameraEntity: 520 }
 const FROZEN = { mode: { $case: 'standard', standard: { disableAll: true } } }
@@ -30,8 +30,7 @@ describe('the game view while editing', () => {
   beforeEach(async () => {
     calls.length = 0
     crdt = {}
-    await restoreGameView()
-    calls.length = 0
+    resetGameView()
   })
 
   it('finds the game camera and the frozen avatar, and nothing else', () => {
@@ -63,11 +62,37 @@ describe('the game view while editing', () => {
     expect(calls).toEqual([])
   })
 
-  // Stop reloads the scene: the camera the old instance had must not come back
-  // into a game that no longer sets one.
-  it('forgets what an earlier instance held', async () => {
+  // A Step, or a Play into a scene that was already running, ticks our delete
+  // into the scene's own CRDT: a later pause reads no camera, and must keep it.
+  it('keeps what it holds when a tick has emptied the scene\'s copy', async () => {
     crdt = { '2': { MainCamera: CAMERA } }
     await releaseGameView()
+    crdt = {}
+    await releaseGameView()
+    calls.length = 0
+    await restoreGameView()
+    expect(calls).toEqual([`set 2 MainCamera ${JSON.stringify(CAMERA)}`])
+  })
+
+  it('takes the newer camera a stepped game wrote, and releases it too', async () => {
+    crdt = { '2': { MainCamera: CAMERA } }
+    await releaseGameView()
+    const other = { virtualCameraEntity: 530 }
+    crdt = { '2': { MainCamera: other } }
+    calls.length = 0
+    await releaseGameView()
+    expect(calls).toEqual(['delete 2 MainCamera'])
+    calls.length = 0
+    await restoreGameView()
+    expect(calls).toEqual([`set 2 MainCamera ${JSON.stringify(other)}`])
+  })
+
+  // Stop reloads the scene: the camera the old instance had must not come back
+  // into a game that no longer sets one.
+  it('forgets what an earlier instance held once the scene reloads', async () => {
+    crdt = { '2': { MainCamera: CAMERA } }
+    await releaseGameView()
+    resetGameView()
     crdt = {}
     await releaseGameView()
     calls.length = 0

@@ -20,6 +20,8 @@ import {
   loadInitialBaseline,
   loadComponentNames,
   pauseScene,
+  releaseGameView,
+  resetGameView,
   setFrozen,
   setFrozenObserver,
   announceFrozen,
@@ -314,8 +316,11 @@ async function autoPause(): Promise<void> {
       // an external freeze (or our own, on a re-entry) counts — nothing to do.
       // Only a SUCCESSFUL status read answers this; state.frozen alone is the
       // optimistic boot value and would pass a failed freeze off as a good one.
-      if ((await syncFrozenFromStats()) && state.frozen) frozen = true
-      else frozen = await pauseScene()
+      if ((await syncFrozenFromStats()) && state.frozen) {
+        // frozen without our pause, so the game's camera is still on: take it off as a pause would
+        await releaseGameView()
+        frozen = true
+      } else frozen = await pauseScene()
       if (!frozen) await new Promise((r) => setTimeout(r, AUTOPAUSE_INTERVAL_MS))
     }
     if (frozen) {
@@ -352,6 +357,7 @@ export async function reattachScene(): Promise<void> {
   try {
     await refresh() // re-resolve + re-pin + re-pull; sets status back to 'ready'
     autoPausedHash = null // the scene instance is new and running — freeze it again
+    resetGameView()
     await autoPause()
     announceFrozen()
     await sendToScene({ type: 'resync' })
@@ -429,6 +435,7 @@ async function restartOnce(): Promise<void> {
     // scene comes back showing the state from before the edit we just saved.
     await awaitFreshBundle()
     await cmd.reload(hash)
+    resetGameView()
     // wait for the new instance to spawn, then re-pin it as the inspection target
     let pinned = false
     for (let i = 0; i < RESTART_PIN_ATTEMPTS && !pinned; i++) {

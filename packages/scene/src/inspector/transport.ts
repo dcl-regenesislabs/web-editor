@@ -90,6 +90,7 @@ export async function playScene(): Promise<void> {
     const msg = String(e)
     if (msg.includes('not frozen')) {
       setFrozen(false)
+      await restoreGameView()
       return
     }
     // Stale pin: the inspected scene entity changed (e.g. after a Stop/reload),
@@ -120,6 +121,8 @@ export async function stepScene(count = 1): Promise<void> {
   try {
     await cmd.tickScene(count)
     setFrozen(true)
+    // the ticks ran the game, which may have written its camera again
+    await releaseGameView()
     await sleep(150)
     await reloadSnapshot()
   } catch (e) {
