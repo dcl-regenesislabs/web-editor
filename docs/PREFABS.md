@@ -176,15 +176,16 @@ deliberately no "when the game starts" trigger: that job is the folder's.
 
 `features/editor/scene-checks.ts` is a registry of pure lints over the project
 (prefab folders, script texts, the scene snapshot, the Game Config, scene.json).
-`BUILTIN_SCENE_CHECKS` in `scene-check-rules.ts` registers thirty:
+`BUILTIN_SCENE_CHECKS` in `scene-check-rules.ts` registers thirty-four:
 `outside-scene-bounds`, `config-shadowing`, `server-pool-multi-entity`,
 `bespoke-script-on-kit-instance`, `empty-prefab-ref`, `unspawnable-prefab-ref`,
+`prefab-missing-from-registry`, `uncaptured-spawn-script`, `spawn-prefab-body-height`,
 `spawnable-trigger-area`, `prefab-runtime-import`, `mixed-pool-authority`,
 `spawner-nested-spawn`, `spawner-click-no-collider`, `spawner-nothing-picked`,
 `spawner-pool-overrun`, `zone-name-unmatched`, `message-unanswered`,
 `round-never-ends`, `broadcast-unsent`, `server-read-at-module-scope`,
 `client-only-call-on-server`, `scene-over-budget`, `swallowed-request-error`,
-`script-runs-nowhere`, `carry-draws-nothing`, `carry-still-a-box`,
+`ambiguous-attached-script`, `script-runs-nowhere`, `carry-draws-nothing`, `carry-still-a-box`,
 `look-children-on-phones`, `pick-sources-too-close`, `raised-edge-open`,
 `hazard-reaches-target`, `no-thumbnail` and `scene-title-unset`.
 `server-read-at-module-scope` and `client-only-call-on-server` are
@@ -218,7 +219,17 @@ sits.
 `prefab`/`prefabList` param pointed at a prefab the project no longer has (a
 state `prefab-options.ts` deliberately preserves rather than silently emptying),
 which made `openPool` throw out of `start()` and, in sdk-commands' runner, abort
-every later script and `main()` with it. A `blocker` or
+every later script and `main()` with it. Three more guard spawned copies.
+`prefab-missing-from-registry` is a `blocker` for a prefab something spawns that
+the saved `src/scripts/spawnables.ts` has no snapshot of (a missing registry
+counts as empty; one the editor did not generate is not read).
+`uncaptured-spawn-script` is a `blocker` for a script attached to an inert source
+that a live spawner uses but that its saved prefab lacks, since copies come from
+the folder (`scene-check-spawn-scripts.ts`). `spawn-prefab-body-height` warns when
+a spawned prefab's GLB and its box collider differ in height by 10× or more
+(`prefabs/body-height.ts`, measured in `scene-check-context.ts`).
+`ambiguous-attached-script` blocks a build when an attached script the assistant
+wrote exports more than one entry point. A `blocker` or
 `play-blocker` finding stops Play with the card's "Play anyway" as the one-press
 override. There is deliberately **no rule about a copy differing from its
 prefab**: an ordinary placed prefab whose params a creator tuned is "drifted" by
