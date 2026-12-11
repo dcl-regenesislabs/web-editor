@@ -42,6 +42,12 @@ describe('addons.terrain', () => {
     expect(() => terrain(world({ paths: [{ from: 'Camp', to: 'Nowhere' }] }), materials)).toThrow(/not in areas/)
   })
 
+  it('refuses a rim, blend or path width that would leave heights undefined', () => {
+    expect(() => terrain(world({ rim: { height: 8, width: 0 } }), materials)).toThrow(/rim width/)
+    expect(() => terrain(world({ areas: [{ name: 'Camp', x: 20, z: 20, radius: 6, height: 2, blend: 0 }], paths: [] }), materials)).toThrow(/blend/)
+    expect(() => terrain(world({ paths: [{ from: 'Camp', to: 'Peak', width: 0 }] }), materials)).toThrow(/path width/)
+  })
+
   it('makes an island: the coast runs under the sea, the areas stay dry and a volcano rises with lava in its crater', () => {
     const t = terrain({
       size: [96, 96], seed: 3, edge: 'sea', horizon: {},
