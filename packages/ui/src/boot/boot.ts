@@ -68,6 +68,7 @@ import { setSceneBaseCorner } from '@scene/world-origin'
 import { startThemePreview } from '../engine/theme-preview'
 import '../engine/gizmo-debug'
 import { installCameraGestures } from '../engine/camera-gestures'
+import { buildStarterTerrain } from '../actions/terrain'
 
 export type BootPhase = 'waiting-engine' | 'waiting-scene' | 'ready'
 
@@ -580,6 +581,7 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
         ]).then(() => {
           pageTrace('attach complete')
           if (DEBUG) printBootTimeline()
+          void buildStarterTerrain()
         })
         void sendSpawnPoints()
         autoHideSceneUi() // the scene's HUD covers the viewport; start with it hidden

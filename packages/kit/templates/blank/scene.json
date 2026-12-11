@@ -10,10 +10,37 @@
       "0,0",
       "1,0",
       "0,1",
-      "1,1"
+      "1,1",
+      "2,0",
+      "3,0",
+      "2,1",
+      "3,1",
+      "0,2",
+      "1,2",
+      "2,2",
+      "3,2",
+      "0,3",
+      "1,3",
+      "2,3",
+      "3,3"
     ],
     "base": "0,0"
   },
-  "spawnPoints": [],
+  "spawnPoints": [
+    {
+      "name": "Start",
+      "default": true,
+      "position": {
+        "x": 32,
+        "y": 0,
+        "z": 26
+      },
+      "cameraTarget": {
+        "x": 32,
+        "y": 1,
+        "z": 40
+      }
+    }
+  ],
   "authoritativeMultiplayer": true
 }
