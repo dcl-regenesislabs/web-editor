@@ -16,11 +16,15 @@
     "winners"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "changelog": [
     {
-      "version": "1.4.0",
+      "version": "1.5.0",
       "notes": "Objective mode keeps a shared round open until its goal is complete. Late joiners enter the same round and the active HUD has no countdown."
+    },
+    {
+      "version": "1.4.0",
+      "notes": "The lobby waits for a player to press Start, so pressing Play no longer starts the game by itself; set \"Starts When\" to \"enough players\" for the old behaviour. Start counts the rounds from 1 again, and when the last player leaves the game goes back to the lobby at round 0, so every Play starts fresh. Between rounds the panel says \"Next round in\" under the countdown, so the break no longer reads as another round (clear that label to hide the line). The game also returns to the lobby whenever the scene empties, in a published game too."
     },
     {
       "version": "1.3.2",

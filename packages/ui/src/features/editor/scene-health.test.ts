@@ -7,6 +7,7 @@ import {
   compositeAwaitingBuild,
   errorLocation,
   flushServerRestart,
+  restartSceneServer,
   healthForTest,
   noteCompositeWritten,
   noteSceneStale,
@@ -443,6 +444,16 @@ describe('restarting the scene server', () => {
     expect(previewChanged).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(previewChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('restarts on Stop even with no new bundle, taking any restart still owed', async () => {
+    restartSceneServer()
+    expect(previewChanged).toHaveBeenCalledTimes(1)
+    saveAndBuild()
+    restartSceneServer()
+    expect(previewChanged).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(previewChanged).toHaveBeenCalledTimes(2)
   })
 
   it("drops a restart owed to the previous project's server", async () => {

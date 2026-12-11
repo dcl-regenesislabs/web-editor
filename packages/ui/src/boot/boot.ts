@@ -20,6 +20,8 @@ import {
   loadInitialBaseline,
   loadComponentNames,
   pauseScene,
+  releaseGameView,
+  resetGameView,
   setFrozen,
   setFrozenObserver,
   announceFrozen,
@@ -57,7 +59,7 @@ import { clearPendingCodeMove } from '../panels/ai-store'
 import { revealInTree } from '../panels/reveal'
 import { resetProjectPrefabs } from '../panels/prefab-store'
 import { resetSceneUi, autoHideSceneUi, cancelAutoHideSceneUi } from '../engine/scene-ui'
-import { awaitFreshBundle, noteSceneStale, noteSceneUpToDate } from '../features/editor/scene-health'
+import { awaitFreshBundle, noteSceneStale, noteSceneUpToDate, restartSceneServer } from '../features/editor/scene-health'
 import { sendSpawnPoints } from '../spawn-points'
 import { entityName } from '@scene/custom-components'
 import { SCRIPT_COMPONENT } from '@scene/allowed-components'
@@ -314,8 +316,11 @@ async function autoPause(): Promise<void> {
       // an external freeze (or our own, on a re-entry) counts — nothing to do.
       // Only a SUCCESSFUL status read answers this; state.frozen alone is the
       // optimistic boot value and would pass a failed freeze off as a good one.
-      if ((await syncFrozenFromStats()) && state.frozen) frozen = true
-      else frozen = await pauseScene()
+      if ((await syncFrozenFromStats()) && state.frozen) {
+        // frozen without our pause, so the game's camera is still on: take it off as a pause would
+        await releaseGameView()
+        frozen = true
+      } else frozen = await pauseScene()
       if (!frozen) await new Promise((r) => setTimeout(r, AUTOPAUSE_INTERVAL_MS))
     }
     if (frozen) {
@@ -352,6 +357,7 @@ export async function reattachScene(): Promise<void> {
   try {
     await refresh() // re-resolve + re-pin + re-pull; sets status back to 'ready'
     autoPausedHash = null // the scene instance is new and running — freeze it again
+    resetGameView()
     await autoPause()
     announceFrozen()
     await sendToScene({ type: 'resync' })
@@ -382,6 +388,8 @@ async function moveToSpawn(): Promise<void> {
 
 let restart: Promise<void> | null = null
 let restartAfter: Promise<void> | null = null
+// a queued restart owes the Multiplayer Server one too if any caller asked for it
+let serverOwed = false
 
 export function isRestarting(): boolean {
   return restart !== null
@@ -389,9 +397,16 @@ export function isRestarting(): boolean {
 
 // A call that lands while a restart is under way may be for a newer save than the
 // reload already sent: one more restart follows it, however many callers ask.
-export function restartScene(): Promise<void> {
+//
+// `server` restarts the Multiplayer Server as well, so the game starts over and not
+// only the client: the creator's Stop asks for it. Other callers (the assistant's
+// playtest, a code save) leave it, since a server boot keeps players waiting.
+export function restartScene(opts: { server?: boolean } = {}): Promise<void> {
+  if (opts.server === true) serverOwed = true
   if (restart === null) {
-    restart = restartOnce().finally(() => {
+    const server = serverOwed
+    serverOwed = false
+    restart = restartOnce(server).finally(() => {
       restart = null
       notify()
     })
@@ -413,7 +428,7 @@ export function restartScene(): Promise<void> {
 // before Stop is still sitting in autosave's debounce window, and the reload
 // below would drop it. Flush first — Stop restarts the scene, it doesn't undo
 // your work. If that write fails, abort rather than reload over it.
-async function restartOnce(): Promise<void> {
+async function restartOnce(server: boolean): Promise<void> {
   const hash = state.scene?.hash
   if (hash === undefined) return
   cancelAutoHideSceneUi()
@@ -429,6 +444,8 @@ async function restartOnce(): Promise<void> {
     // scene comes back showing the state from before the edit we just saved.
     await awaitFreshBundle()
     await cmd.reload(hash)
+    resetGameView()
+    if (server) restartSceneServer()
     // wait for the new instance to spawn, then re-pin it as the inspection target
     let pinned = false
     for (let i = 0; i < RESTART_PIN_ATTEMPTS && !pinned; i++) {

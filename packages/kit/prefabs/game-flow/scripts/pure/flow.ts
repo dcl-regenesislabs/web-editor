@@ -8,6 +8,9 @@
 //
 // The lobby parks (endsAtMs 0) while the scene is short of players, so a round
 // never burns down in an empty world and the next arrival gets a full lobby.
+// With a Start button (`manualStart`) it also stays parked once enough players
+// are in, until one of them presses Start: entering the scene, which is what the
+// editor's Play does, is not the start of a game.
 // An objective round also has endsAtMs 0 and advances on the game's own signal.
 
 export type FlowPhase = 'lobby' | 'round' | 'intermission'
@@ -87,7 +90,8 @@ export function advanceFlow(
   state: FlowState,
   config: FlowConfig,
   present: number,
-  nowMs: number
+  nowMs: number,
+  manualStart = false
 ): { state: FlowState; action: FlowAction } {
   if (state.phase === 'round') {
     if (state.endsAtMs > 0 && nowMs >= state.endsAtMs) return { state, action: 'endRound' }
@@ -104,12 +108,31 @@ export function advanceFlow(
     return { state: { ...state, endsAtMs: 0 }, action: 'none' }
   }
   if (state.endsAtMs === 0) {
+    if (manualStart) return { state, action: 'none' }
     return { state: { ...state, endsAtMs: nowMs + config.countdownMs }, action: 'none' }
   }
   if (nowMs >= state.endsAtMs) return { state, action: 'startRound' }
   return { state, action: 'none' }
 }
 
+/**
+ * A player pressed Start. A new game counts its rounds from 1 again, so the
+ * round number a finished game reached does not carry into the next one.
+ */
+export function pressStart(
+  state: FlowState,
+  config: FlowConfig,
+  present: number,
+  nowMs: number
+): { state: FlowState; refused?: 'running' | 'players' } {
+  if (state.phase !== 'lobby' || state.endsAtMs > 0) return { state, refused: 'running' }
+  if (present < config.minPlayers) return { state, refused: 'players' }
+  return { state: { phase: 'lobby', endsAtMs: nowMs + config.countdownMs, round: 0 } }
+}
+
+// A round carries a deadline, even where a script owns the end: it is the ceiling that
+// keeps a forgotten game.newRound() from wedging the loop forever. Only an objective round
+// has none (endsAtMs 0), since it is meant to last until its goal is complete.
 export function roundState(state: FlowState, config: FlowConfig, nowMs: number, hasDeadline = true): FlowState {
   return { phase: 'round', endsAtMs: hasDeadline ? nowMs + config.roundMs : 0, round: state.round + 1 }
 }
@@ -175,8 +198,14 @@ export interface FlowLabels {
   waiting: string
   players: string
   starting: string
+  /** The lobby's line once enough players are in, with a Start button. */
+  pressStart: string
+  /** The Start button's own label. */
+  startButton: string
   round: string
   roundOver: string
+  /** Under the winners' countdown, so the break does not read as another round. */
+  nextRound: string
   winners: string
   noWinners: string
 }
@@ -187,24 +216,37 @@ export const DEFAULT_LABELS: FlowLabels = {
   waiting: 'Waiting for players',
   players: '{present}/{needed}',
   starting: 'Starting',
+  pressStart: 'Press Start to play',
+  startButton: 'Start',
   round: 'ROUND {round}',
   roundOver: 'ROUND {round} OVER',
+  nextRound: 'Next round in',
   winners: 'Round over — {winners}',
   noWinners: 'Round over — nobody scored.'
 }
 
-/** A cleared field falls back to English rather than a blank line; a line break would split the panel. */
+/**
+ * A cleared field falls back to English rather than a blank line; a line break would split the panel.
+ * nextRound is a line of its own, so clearing it drops the line instead.
+ */
 export function flowLabels(given: Partial<Record<keyof FlowLabels, unknown>>): FlowLabels {
   const out = { ...DEFAULT_LABELS }
   for (const key of Object.keys(DEFAULT_LABELS) as Array<keyof FlowLabels>) {
     const value = given[key]
-    if (typeof value === 'string' && value.trim() !== '') out[key] = value.replace(/\s*\n\s*/g, ' ').trim()
+    if (typeof value !== 'string') continue
+    if (value.trim() !== '') out[key] = value.replace(/\s*\n\s*/g, ' ').trim()
+    else if (key === 'nextRound') out[key] = ''
   }
   return out
 }
 
 export function fillLabel(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? String(values[key]) : whole))
+}
+
+/** Whether the Start button shows: a parked lobby, with enough players in. */
+export function canPressStart(fact: FlowFact | null, needed: number): boolean {
+  return fact !== null && fact.phase === 'lobby' && fact.endsAtMs === 0 && fact.present >= needed
 }
 
 /** The winners line broadcast to every player at the end of a round. */
@@ -219,7 +261,8 @@ export function panelText(
   nowMs: number,
   showClock: boolean,
   needed: number,
-  labels: FlowLabels = DEFAULT_LABELS
+  labels: FlowLabels = DEFAULT_LABELS,
+  manualStart = false
 ): string {
   const gathering = labels.gameTitle === '' ? labels.lobby : labels.gameTitle
   // before the server's first answer nobody knows the head count yet
@@ -227,12 +270,14 @@ export function panelText(
   const round = { round: fact.round }
   if (fact.phase === 'lobby') {
     if (fact.endsAtMs === 0) {
+      if (manualStart && fact.present >= needed) return `${gathering}\n--:--\n${labels.pressStart}`
       return `${gathering}\n--:--\n${labels.waiting} ${fillLabel(labels.players, { present: fact.present, needed })}`
     }
     return `${gathering}\n${formatCountdown(secondsLeft(fact, nowMs))}\n${labels.starting}`
   }
   if (fact.phase === 'intermission') {
-    return `${fillLabel(labels.roundOver, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}`
+    const next = labels.nextRound === '' ? '' : `\n${labels.nextRound}`
+    return `${fillLabel(labels.roundOver, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}${next}`
   }
   if (!showClock) return fillLabel(labels.round, round)
   return `${fillLabel(labels.round, round)}\n${formatCountdown(secondsLeft(fact, nowMs))}`

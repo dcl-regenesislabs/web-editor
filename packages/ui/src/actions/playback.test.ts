@@ -2,12 +2,12 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { state } from '@scene/state'
 import { flushPendingSave } from '../core/autosave'
 import { playBlockingFindings } from '../features/editor/scene-checks'
-import { uiPause, uiPlay } from './playback'
+import { uiPause, uiPlay, uiStop } from './playback'
 
-const host = vi.hoisted(() => ({ reload: vi.fn(), hide: vi.fn(), play: vi.fn() }))
+const host = vi.hoisted(() => ({ reload: vi.fn(), hide: vi.fn(), play: vi.fn(), restart: vi.fn(), track: vi.fn() }))
 vi.mock('@scene/inspector', () => ({
   pauseScene: async () => { state.frozen = true; return true },
-  reloadSnapshot: () => host.reload(), playScene: () => host.play(), stepScene: vi.fn(), saveCompositeDirect: vi.fn()
+  reloadSnapshot: () => host.reload(), playScene: () => host.play(), stepScene: vi.fn(), saveCompositeDirect: vi.fn(), resetGameView: vi.fn()
 }))
 vi.mock('../engine/scene-ui', () => ({ autoHideSceneUi: () => host.hide(), releaseAutoHiddenSceneUi: vi.fn() }))
 vi.mock('../engine/cmd', () => ({ cmd: {} }))
@@ -17,8 +17,10 @@ vi.mock('../features/editor/scene-health', () => ({ awaitFreshBundle: vi.fn(), f
 vi.mock('../features/editor/scene-checks', () => ({ consumePlayOverride: vi.fn(), playBlockingFindings: vi.fn(), revealSceneChecks: vi.fn() }))
 vi.mock('../panels/authored-ids', () => ({ refreshAuthoredIds: vi.fn() }))
 vi.mock('./selection', () => ({ uiSetCamera: vi.fn() }))
+vi.mock('../boot/boot', () => ({ restartScene: (opts: unknown) => { host.restart(opts); state.frozen = true; return Promise.resolve() } }))
+vi.mock('../analytics', () => ({ trackCreator: (event: string) => host.track(event) }))
 
-beforeEach(() => { host.reload.mockReset(); host.hide.mockReset(); state.snapshot = {} })
+beforeEach(() => { host.reload.mockReset(); host.hide.mockReset(); host.restart.mockReset(); host.track.mockReset(); state.snapshot = {} })
 
 it('captures runtime HUD entities on Pause before applying edit-mode UI', async () => {
   state.frozen = false
@@ -48,4 +50,18 @@ it('starts Play on a later press when an earlier start hung', async () => {
   await vi.advanceTimersByTimeAsync(0)
   expect(host.play).toHaveBeenCalledTimes(1)
   vi.useRealTimers()
+})
+
+it('stops a game by restarting it, server included, and ends the session as Pause does', async () => {
+  state.frozen = false
+  await uiStop()
+  expect(host.restart).toHaveBeenCalledWith({ server: true })
+  expect(host.track).toHaveBeenCalledWith('play_stopped')
+  expect(host.hide).toHaveBeenCalled()
+})
+
+it('collapses a second Stop pressed during the first into one restart', async () => {
+  state.frozen = false
+  await Promise.all([uiStop(), uiStop()])
+  expect(host.restart).toHaveBeenCalledTimes(1)
 })

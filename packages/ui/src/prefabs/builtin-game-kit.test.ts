@@ -21,6 +21,7 @@ import {
 import { boardPalette, boardRows, clampRows, renderPanel, rankTone, rowSlots } from '../../../kit/prefabs/leaderboard/scripts/pure/board'
 import {
   advanceFlow,
+  canPressStart,
   asFlowFact,
   configFromSeconds,
   DEFAULT_LABELS,
@@ -28,6 +29,7 @@ import {
   intermissionState,
   lobbyState,
   panelText,
+  pressStart,
   podiumLine,
   roundState
 } from '../../../kit/prefabs/game-flow/scripts/pure/flow'
@@ -81,6 +83,7 @@ describe('the game flow', () => {
       'countdownSeconds',
       'intermissionSeconds',
       'minPlayers',
+      'startsWhen',
       'endsWhen',
       'boardKey',
       'display',
@@ -90,13 +93,18 @@ describe('the game flow', () => {
       'waitingLabel',
       'playersLabel',
       'startingLabel',
+      'pressStartLabel',
+      'startButtonLabel',
       'roundLabel',
       'roundOverLabel',
+      'nextRoundLabel',
       'winnersLabel',
       'noWinnersLabel'
     ])
     expect(params.endsWhen.options).toEqual(['timer', 'script', 'objective'])
     expect(params.endsWhen.value).toBe('timer')
+    expect(params.startsWhen.options).toEqual(['Start button', 'enough players'])
+    expect(params.startsWhen.value).toBe('Start button')
     expect(params.boardKey.value).toBe('leaderboard')
   })
 
@@ -122,6 +130,29 @@ describe('the game flow', () => {
     expect(arming.state.endsAtMs).toBe(11_000)
     expect(advanceFlow(arming.state, config, 2, 10_999).action).toBe('none')
     expect(advanceFlow(arming.state, config, 2, 11_000).action).toBe('startRound')
+  })
+
+  it('with a Start button, stays parked with the players in until Start, which counts from round 1', () => {
+    const config = configFromSeconds(300, 10, 10, 2)
+    const waiting = advanceFlow({ phase: 'lobby', endsAtMs: 0, round: 4 }, config, 2, 1000, true)
+    expect(waiting).toEqual({ state: { phase: 'lobby', endsAtMs: 0, round: 4 }, action: 'none' })
+    expect(pressStart(waiting.state, config, 1, 1000).refused).toBe('players')
+    const pressed = pressStart(waiting.state, config, 2, 1000)
+    expect(pressed).toEqual({ state: { phase: 'lobby', endsAtMs: 11_000, round: 0 } })
+    expect(pressStart(pressed.state, config, 2, 2000).refused).toBe('running')
+    expect(advanceFlow(pressed.state, config, 2, 11_000, true).action).toBe('startRound')
+    expect(pressStart(roundState(pressed.state, config, 11_000), config, 2, 12_000).refused).toBe('running')
+  })
+
+  it('shows Start only on a parked lobby with enough players', () => {
+    const parked = { phase: 'lobby' as const, endsAtMs: 0, round: 0, present: 2 }
+    expect(canPressStart(parked, 2)).toBe(true)
+    expect(canPressStart({ ...parked, present: 1 }, 2)).toBe(false)
+    expect(canPressStart({ ...parked, endsAtMs: 5000 }, 2)).toBe(false)
+    expect(canPressStart({ ...parked, phase: 'round' }, 2)).toBe(false)
+    expect(canPressStart(null, 1)).toBe(false)
+    expect(panelText(parked, 0, true, 2, DEFAULT_LABELS, true)).toBe('LOBBY\n--:--\nPress Start to play')
+    expect(panelText({ ...parked, present: 1 }, 0, true, 2, DEFAULT_LABELS, true)).toBe('LOBBY\n--:--\nWaiting for players 1/2')
   })
 
   it('drops a half-counted lobby back to parked when the players leave again', () => {
@@ -203,8 +234,11 @@ describe('the game flow', () => {
     expect(params.waitingLabel.value).toBe(DEFAULT_LABELS.waiting)
     expect(params.playersLabel.value).toBe(DEFAULT_LABELS.players)
     expect(params.startingLabel.value).toBe(DEFAULT_LABELS.starting)
+    expect(params.pressStartLabel.value).toBe(DEFAULT_LABELS.pressStart)
+    expect(params.startButtonLabel.value).toBe(DEFAULT_LABELS.startButton)
     expect(params.roundLabel.value).toBe(DEFAULT_LABELS.round)
     expect(params.roundOverLabel.value).toBe(DEFAULT_LABELS.roundOver)
+    expect(params.nextRoundLabel.value).toBe(DEFAULT_LABELS.nextRound)
     expect(params.winnersLabel.value).toBe(DEFAULT_LABELS.winners)
     expect(params.noWinnersLabel.value).toBe(DEFAULT_LABELS.noWinners)
 
@@ -215,6 +249,7 @@ describe('the game flow', () => {
       starting: 'Empieza',
       round: 'RONDA {round}',
       roundOver: 'FIN DE LA RONDA {round}',
+      nextRound: 'Próxima ronda en',
       winners: 'Ganadores: {winners}',
       noWinners: 'Nadie sumó puntos.'
     })
@@ -224,7 +259,7 @@ describe('the game flow', () => {
     expect(panelText({ ...parked, endsAtMs: 9000 }, 0, true, 2, es)).toBe('Mi juego\n0:09\nEmpieza')
     const round = { phase: 'round' as const, endsAtMs: 95_000, round: 2, present: 2 }
     expect(panelText(round, 5000, true, 2, es)).toBe('RONDA 2\n1:30')
-    expect(panelText({ ...round, phase: 'intermission' }, 5000, true, 2, es)).toBe('FIN DE LA RONDA 2\n1:30')
+    expect(panelText({ ...round, phase: 'intermission' }, 5000, true, 2, es)).toBe('FIN DE LA RONDA 2\n1:30\nPróxima ronda en')
     expect(podiumLine([{ player: 'ana', score: 3 }], 3, es)).toBe('Ganadores: 1. ana')
     expect(podiumLine([], 3, es)).toBe('Nadie sumó puntos.')
   })
@@ -234,6 +269,14 @@ describe('the game flow', () => {
     expect(labels.lobby).toBe(DEFAULT_LABELS.lobby)
     expect(labels.round).toBe('RONDA {round}')
     expect(labels.starting).toBe(DEFAULT_LABELS.starting)
+  })
+
+  it('drops the line under the intermission countdown when its label is cleared', () => {
+    const labels = flowLabels({ nextRound: '' })
+    expect(labels.nextRound).toBe('')
+    expect(flowLabels({}).nextRound).toBe(DEFAULT_LABELS.nextRound)
+    const intermission = { phase: 'intermission' as const, endsAtMs: 95_000, round: 2, present: 2 }
+    expect(panelText(intermission, 5000, true, 2, labels)).toBe('ROUND 2 OVER\n1:30')
   })
 })
 

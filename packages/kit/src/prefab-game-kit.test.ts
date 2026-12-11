@@ -283,6 +283,7 @@ interface GameFlowModule {
     countdownSeconds?: number,
     intermissionSeconds?: number,
     minPlayers?: number,
+    startsWhen?: 'Start button' | 'enough players',
     endsWhen?: 'timer' | 'script' | 'objective',
     boardKey?: string
   ) => Script
@@ -436,14 +437,66 @@ async function seed(patch: Record<string, unknown>): Promise<void> {
 }
 
 describe('Game Flow', () => {
+  // These tests start rounds as soon as enough players are in; the Start button has its own below.
   async function place(
-    ...args: [number?, number?, number?, number?, ('timer' | 'script' | 'objective')?, string?]
+    roundSeconds?: number,
+    countdownSeconds?: number,
+    intermissionSeconds?: number,
+    minPlayers?: number,
+    endsWhen?: 'timer' | 'script' | 'objective',
+    startsWhen: 'Start button' | 'enough players' = 'enough players'
   ): Promise<{ flow: Script; game: GameHandle }> {
     host.setServer(true)
     const game = await sharedGame()
     const module = await vi.importActual<GameFlowModule>('../prefabs/game-flow/scripts/game-flow')
-    return { flow: new module.GameFlow('custom/game_flow/scripts', 4, ...args), game }
+    return { flow: new module.GameFlow('custom/game_flow/scripts', 4, roundSeconds, countdownSeconds, intermissionSeconds, minPlayers, startsWhen, endsWhen), game }
   }
+
+  function press(from: string): void {
+    host.deliver(
+      'game.rpc.req',
+      { id: `start-${++asks}`, method: 'gameFlow.start', body: JSON.stringify(JSON.stringify({})) },
+      { from }
+    )
+  }
+
+  // The editor's Play is a player entering the scene; it must not start the game.
+  it('waits for Start with the players in, and Start counts the rounds from 1', async () => {
+    const { flow, game } = await place(300, 1, 10, 1, 'timer', 'Start button')
+    flow.start()
+    await boot()
+    join(700, '0xAda')
+    await pump(12)
+    expect(flowFact(game)).toMatchObject({ phase: 'lobby', endsAtMs: 0, round: 0, present: 1 })
+
+    press('0xAda')
+    await settle()
+    expect(flowFact(game).endsAtMs).toBeGreaterThan(0)
+    await pump(12)
+    expect(flowFact(game)).toMatchObject({ phase: 'round', round: 1 })
+  })
+
+  // The editor's Stop is the last player leaving; the next Play must find a fresh lobby,
+  // not the round the server was in, even when the server stayed awake in between.
+  it('goes back to the lobby at round 0 when the last player leaves', async () => {
+    const { flow, game } = await place(300, 1, 10, 1, 'timer', 'Start button')
+    flow.start()
+    await boot()
+    join(700, '0xAda')
+    await pump(2)
+    press('0xAda')
+    await settle()
+    await pump(12)
+    expect(flowFact(game)).toMatchObject({ phase: 'round', round: 1 })
+
+    host.identity.values.delete(700)
+    await pump(2)
+    expect(flowFact(game)).toMatchObject({ phase: 'lobby', endsAtMs: 0, round: 0, present: 0 })
+
+    join(701, '0xAda')
+    await pump(12)
+    expect(flowFact(game)).toMatchObject({ phase: 'lobby', endsAtMs: 0, round: 0 })
+  })
 
   function flowFact(game: GameHandle): { phase: string; endsAtMs: number; round: number; present: number } {
     return game.state.flow as { phase: string; endsAtMs: number; round: number; present: number }
@@ -589,7 +642,7 @@ describe('Game Flow', () => {
     const { flow, game } = await place(300, 1, 10, 1)
     flow.start()
     const module = await vi.importActual<GameFlowModule>('../prefabs/game-flow/scripts/game-flow')
-    const second = new module.GameFlow('custom/game_flow/scripts', 5, 300, 1, 10, 1)
+    const second = new module.GameFlow('custom/game_flow/scripts', 5, 300, 1, 10, 1, 'enough players')
     second.start()
     await boot()
     join(700, '0xAda')
