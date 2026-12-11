@@ -1,9 +1,10 @@
 import type { Rect } from '../features/editor/scene-check-space'
 import { modelSlug } from '@dcl-editor/contract'
+import { generatedModelPath } from '../ai/generated-model-path'
 import type { TerrainEdge } from '../three/model-terrain'
 import { TERRAIN_THEMES, type TerrainThemeName } from '../three/terrain-themes'
 
-// a broadleaf tree is about 2,800 triangles; more than this puts a big scene's ground over the model limit
+// a broadleaf tree is about 2,300 triangles; more than this puts a big scene's ground over the model limit
 const MAX_TREES = 24
 const MAX_BOULDERS = 30
 
@@ -21,12 +22,17 @@ export const TERRAIN_SEA = 'Terrain Sea'
 
 /** Whether an entity shows a terrain the card built, so a click can rebuild it rather than take over another entity. */
 export function cardTerrainModel(gltf: unknown): boolean {
-  return typeof gltf === 'object' && gltf !== null && 'src' in gltf && typeof gltf.src === 'string' && /^models\/terrain(-\d+)?-[0-9a-f]{8}\.glb$/.test(gltf.src)
+  const model = typeof gltf === 'object' && gltf !== null && 'src' in gltf && typeof gltf.src === 'string' ? generatedModelPath(gltf.src) : null
+  return model !== null && /^terrain(-\d+)?$/.test(model.slug)
 }
+
+const CARD_CALL = /size: \[(\d+), (\d+)\], seed: (\d+), theme: '([a-z]+)'/
 
 /** A script the card wrote and nobody edited since: a theme click may rebuild it in place. */
 export function cardTerrain(script: string, files: string[]): boolean {
-  return files.includes(TERRAIN_SCRIPT) && script.startsWith(CARD_HEADER)
+  const card = CARD_CALL.exec(script)
+  if (!files.includes(TERRAIN_SCRIPT) || card === null || !Object.prototype.hasOwnProperty.call(TERRAIN_THEMES, card[4])) return false
+  return script === terrainScript(card[4] as TerrainThemeName, [Number(card[1]), Number(card[2])], Number(card[3]))
 }
 
 // land stands clear of a sea, and a drop needs height to fall from (model-terrain's floor)

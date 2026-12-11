@@ -19,12 +19,17 @@ describe('the Terrain card', () => {
   it('rebuilds its own script in place, but not one someone rewrote', () => {
     expect(cardTerrain(terrainScript('snow', [64, 64], 3), [TERRAIN_SCRIPT])).toBe(true)
     expect(cardTerrain('const t = addons.terrain({ size: [64, 64], areas: [] })', [TERRAIN_SCRIPT])).toBe(false)
+    // the header invites edits, so an edit below it must keep the script from being overwritten
+    const card = terrainScript('snow', [64, 64], 3)
+    expect(cardTerrain(card.replace('boulders: 10', 'boulders: 40'), [TERRAIN_SCRIPT])).toBe(false)
+    expect(cardTerrain(`${card}root.add(new THREE.Mesh())\n`, [TERRAIN_SCRIPT])).toBe(false)
   })
 
   // an entity someone else named "Terrain" (a sign, a trigger) must never have its model replaced
   it('rebuilds only an entity that shows a terrain it built', () => {
     expect(cardTerrainModel({ src: 'models/terrain-f2bddd39.glb' })).toBe(true)
     expect(cardTerrainModel({ src: 'models/terrain-2-0a1b2c3d.glb' })).toBe(true)
+    expect(cardTerrainModel({ src: `models/terrain-f2bddd39-optimized-${'a'.repeat(64)}.glb` })).toBe(true)
     expect(cardTerrainModel({ src: 'models/house-f2bddd39.glb' })).toBe(false)
     expect(cardTerrainModel(undefined)).toBe(false)
   })
