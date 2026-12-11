@@ -25,6 +25,13 @@ describe('the Terrain card', () => {
     expect(cardTerrain(`${card}root.add(new THREE.Mesh())\n`, [TERRAIN_SCRIPT])).toBe(false)
   })
 
+  // written once and frozen: a card terrain must stay rebuildable whatever the card writes later
+  it('rebuilds a script a card of another format wrote, as long as nobody edited it', () => {
+    const older = "// Ground for the whole scene, from the Terrain card (ea455fbd).\nconst t = addons.terrain({ size: [32, 32], seed: 4, theme: 'desert' })\nroot.add(t.group)\n"
+    expect(cardTerrain(older, [TERRAIN_SCRIPT])).toBe(true)
+    expect(cardTerrain(older.replace('seed: 4', 'seed: 5'), [TERRAIN_SCRIPT])).toBe(false)
+  })
+
   // an entity someone else named "Terrain" (a sign, a trigger) must never have its model replaced
   it('rebuilds only an entity that shows a terrain it built', () => {
     expect(cardTerrainModel({ src: 'models/terrain-f2bddd39.glb' })).toBe(true)

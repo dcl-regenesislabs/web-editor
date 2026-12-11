@@ -8,7 +8,15 @@ import { TERRAIN_THEMES, type TerrainThemeName } from '../three/terrain-themes'
 const MAX_TREES = 24
 const MAX_BOULDERS = 30
 
-const CARD_HEADER = '// Ground for the whole scene, from the Terrain card. Edit it and build it again: areas, paths,'
+// The first line carries a fingerprint of the rest. Untouched means the rest still matches it, so a terrain an
+// older card wrote stays rebuildable after the card's output changes, and any edit below it keeps the script.
+const CARD_MARK = /^\/\/ Ground for the whole scene, from the Terrain card \(([0-9a-f]{8})\)\./
+
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
 
 export const TERRAIN_NAME = 'Terrain'
 
@@ -26,13 +34,11 @@ export function cardTerrainModel(gltf: unknown): boolean {
   return model !== null && /^terrain(-\d+)?$/.test(model.slug)
 }
 
-const CARD_CALL = /size: \[(\d+), (\d+)\], seed: (\d+), theme: '([a-z]+)'/
-
 /** A script the card wrote and nobody edited since: a theme click may rebuild it in place. */
 export function cardTerrain(script: string, files: string[]): boolean {
-  const card = CARD_CALL.exec(script)
-  if (!files.includes(TERRAIN_SCRIPT) || card === null || !Object.prototype.hasOwnProperty.call(TERRAIN_THEMES, card[4])) return false
-  return script === terrainScript(card[4] as TerrainThemeName, [Number(card[1]), Number(card[2])], Number(card[3]))
+  const newline = script.indexOf('\n')
+  const mark = CARD_MARK.exec(script.slice(0, newline))
+  return files.includes(TERRAIN_SCRIPT) && newline > 0 && mark !== null && mark[1] === fingerprint(script.slice(newline + 1))
 }
 
 // land stands clear of a sea, and a drop needs height to fall from (model-terrain's floor)
@@ -65,9 +71,8 @@ export function terrainScript(theme: TerrainThemeName, [width, depth]: [number, 
   const short = Math.min(width, depth)
   const rim = `rim: { height: ${Math.min(12, Math.max(5, Math.round(short / 4.5)))}, width: ${Math.min(10, Math.round(short / 6))} }`
   const middle = middleOf(theme, [width, depth])
-  return [
-    CARD_HEADER,
-    `// features and every other option are in the world-building guide.`,
+  const body = [
+    `// Edit it and build it again: areas, paths, features and every other option are in the world-building guide.`,
     `const t = addons.terrain({ size: [${width}, ${depth}], seed: ${seed}, theme: '${theme}', trees: ${trees}, boulders: ${boulders}, ${rim}, sea: { water: false },`,
     `  areas: [{ name: 'Middle', x: ${middle.x}, z: ${middle.z}, radius: ${middle.radius}, height: ${middle.height} }] })`,
     `root.add(t.group)`,
@@ -75,6 +80,7 @@ export function terrainScript(theme: TerrainThemeName, [width, depth]: [number, 
     `if (t.sea) addons.note(JSON.stringify(t.sea))`,
     ''
   ].join('\n')
+  return `// Ground for the whole scene, from the Terrain card (${fingerprint(body)}).\n${body}`
 }
 
 /** The first of Terrain, Terrain 2, … whose model script is not on disk, so a click never overwrites a script. */
