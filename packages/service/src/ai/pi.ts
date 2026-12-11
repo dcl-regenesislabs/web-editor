@@ -10,7 +10,7 @@ import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import { EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import type { AccountPool } from './accounts.ts'
-import { ProviderLimited, ToolRefused } from './types.ts'
+import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import type { AgentFactory, TurnClose } from './types.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, runReview, type Checklist } from './code-review.ts'
 import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from './code-review-turn.ts'
@@ -487,6 +487,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           queueMicrotask(() => session.abortRetry())
         }
         if (event.type === 'message_end' && event.message.role === 'assistant') {
+          if (event.message.stopReason === 'error') logger?.info(`assistant provider error: ${event.message.errorMessage ?? 'unknown'}`)
           asking++
           calls++
           if (event.message.usage.totalTokens === 0) unreported++
@@ -587,6 +588,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const failed = last?.role === 'assistant' && (last.stopReason === 'error' || last.stopReason === 'aborted')
           if (retryCancelled || failed) {
             if (retryCancelled || last?.role === 'assistant' && last.stopReason === 'error') blocked()
+            if (last?.role === 'assistant' && /\b429\b|rate_limit_error/.test(last.errorMessage ?? '')) throw new ProviderRateLimited()
             throw new Error('The model did not complete this turn.')
           }
         },
