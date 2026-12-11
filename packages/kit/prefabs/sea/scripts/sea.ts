@@ -95,9 +95,11 @@ export class Sea {
     const player = Transform.getOrNull(engine.PlayerEntity)
     const sea = Transform.getOrNull(this.entity)
     if (player === null || sea === null) return
-    const p = player.position, c = sea.position
-    const inside = Math.abs(p.x - c.x) < this.width / 2 && Math.abs(p.z - c.z) < this.length / 2
-    const below = c.y - p.y
+    const p = player.position, frame = sceneFrame(this.entity)
+    // the player in the water's own axes, so a turned, scaled or parented sea still knows where its water is
+    const local = Vector3.rotate(Vector3.subtract(p, frame.position), Quaternion.create(-frame.rotation.x, -frame.rotation.y, -frame.rotation.z, frame.rotation.w))
+    const inside = Math.abs(local.x) < this.width * frame.scale.x / 2 && Math.abs(local.z) < this.length * frame.scale.z / 2
+    const below = frame.position.y - p.y
     const swimming = inside && below > (this.swimming ? STOP_BELOW : START_BELOW)
     if (swimming && !this.swimming) this.yaw = Quaternion.toEulerAngles(player.rotation).y
     this.swimming = swimming
@@ -151,4 +153,19 @@ export class Sea {
       }
     })
   }
+}
+
+function sceneFrame(entity: Entity): { position: Vector3; rotation: Quaternion; scale: Vector3 } {
+  let position = Vector3.Zero(), rotation = Quaternion.Identity(), scale = Vector3.One()
+  const seen = new Set<Entity>()
+  for (let current: Entity | undefined = entity; current !== undefined && !seen.has(current) && seen.size < 32;) {
+    seen.add(current)
+    const t = Transform.getOrNull(current)
+    if (t === null) break
+    position = Vector3.add(t.position, Vector3.rotate(Vector3.multiply(position, t.scale), t.rotation))
+    rotation = Quaternion.multiply(t.rotation, rotation)
+    scale = Vector3.multiply(t.scale, scale)
+    current = t.parent
+  }
+  return { position, rotation, scale }
 }
