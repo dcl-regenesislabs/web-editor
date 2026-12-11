@@ -75,7 +75,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   // land must stand clear of the sea, and a drop needs height to fall from
   const floor = edgeKind === 'sea' ? seaLevel + 0.8 : edgeKind === 'drop' ? 3 : 0
   // a dune's lee face is steep sand, not rock
-  const cliff = bounded(options.cliff ?? (style === 'dunes' ? 1.4 : 0.75), 'cliff', 0.05, 20)
+  const cliff = bounded(options.cliff ?? (style === 'dunes' ? 1.4 : 0.75), 'cliff', 0, 100)
   if (options.tree !== undefined) treeKind(options.tree)
   // written so a missing or NaN coordinate fails too
   const inside = (x: number, z: number): boolean => x >= 0 && x <= W && z >= 0 && z <= D

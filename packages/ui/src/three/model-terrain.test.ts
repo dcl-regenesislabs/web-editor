@@ -44,13 +44,28 @@ describe('addons.terrain', () => {
   })
 
   // a script's typo must come back as a message it can act on, not NaN ground or a TypeError from deep inside
-  it('refuses a feature or area with no position, a repeated area name and an unknown tree kind', () => {
+  it('refuses a feature with no position', () => {
     const volcano = { kind: 'volcano', radius: 10, height: 10 } as TerrainFeature
     expect(() => terrain(world({ features: [volcano] }), materials)).toThrow(/volcano .*outside/)
+  })
+
+  it('refuses an area with no position', () => {
     const camp = { name: 'Camp', radius: 6, height: 0 } as TerrainArea
     expect(() => terrain(world({ areas: [camp], paths: [] }), materials)).toThrow(/Camp .*outside/)
+  })
+
+  it('refuses two areas of one name, which a path could not tell apart', () => {
     expect(() => terrain(world({ areas: [...world().areas!, { name: 'Camp', x: 50, z: 50, radius: 4, height: 1 }] }), materials)).toThrow(/Camp .*twice/)
+  })
+
+  it('refuses an unknown tree kind, even with no trees to grow', () => {
     expect(() => terrain(world({ tree: 'oak' as TreeKind }), materials)).toThrow(/kind is one of broadleaf/)
+  })
+
+  it('accepts any cliff steepness from all rock to none', () => {
+    expect(() => terrain(world({ cliff: 0 }), materials)).not.toThrow()
+    expect(() => terrain(world({ cliff: 50 }), materials)).not.toThrow()
+    expect(() => terrain(world({ cliff: Number.NaN }), materials)).toThrow(/cliff/)
   })
 
   it('refuses a rim, blend or path width that would leave heights undefined', () => {
