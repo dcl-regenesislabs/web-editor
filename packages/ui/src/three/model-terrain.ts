@@ -145,7 +145,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     const ramp = end > start ? smooth((t - start) / (end - start)) : t
     return { d: Math.hypot(x - (s.a.x + dx * t), z - (s.a.z + dz * t)), h: s.a.height + (s.b.height - s.a.height) * ramp }
   }
-  const sample = (x: number, z: number): { h: number; claim: 'area' | 'path' | 'open' } => {
+  const sample = (x: number, z: number): { h: number; claim: 'area' | 'path' | 'open'; onPath: number } => {
     const edge = Math.min(x, z, W - x, D - z)
     let lift = (relief01(x, z) - 0.5) * 2 * relief
     if (style === 'terraces') {
@@ -178,38 +178,74 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
       if (k > weight) { weight = k; target = a.lake === true ? a.height - 1.2 : a.height }
       if (k > 0.98) claim = 'area'
     }
+    // onPath: metres inside the nearest path's edge, negative outside, so a boundary can be placed between samples
+    let onPath = -Infinity
     for (const s of segments) {
       const { d, h: ph } = along(x, z, s)
       const k = 1 - smooth((d - s.w / 2) / 6)
       if (k > weight) { weight = k; target = ph }
-      if (d < s.w / 2 + 0.75 && claim !== 'area') claim = 'path'
+      onPath = Math.max(onPath, s.w / 2 + 0.75 - d)
     }
-    return { h: Math.max(0, h + (target - h) * weight), claim }
+    if (claim === 'area') onPath = -1
+    else if (onPath > 0) claim = 'path'
+    return { h: Math.max(0, h + (target - h) * weight), claim, onPath }
   }
 
   // 1 m cells up to 96 m a side, then coarser so the ground stays near 18k triangles
   const step = Math.max(1, Math.ceil(Math.max(W, D) / 96))
   const nx = Math.ceil(W / step), nz = Math.ceil(D / step)
-  const grid: { h: number; claim: string }[] = []
+  const grid: { h: number; claim: string; onPath: number }[] = []
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) grid.push(sample(Math.min(W, i * step), Math.min(D, j * step)))
-  type Corner = { x: number; y: number; z: number; claim: string; steep: boolean }
+  type Kind = 'rock' | 'path' | 'shore' | 'ground'
+  // how far each surface's own test passes at a corner (positive: it applies), in priority order
+  type Corner = { x: number; y: number; z: number; kind: Kind; rock: number; path: number; shore: number }
+  const PRIORITY: Kind[] = ['rock', 'path', 'shore', 'ground']
   const heightOf = (i: number, j: number): number => grid[Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))].h
   const corner = (i: number, j: number): Corner => {
     const s = grid[j * (nx + 1) + i]
     // slope at the vertex, over two cells, so rock follows the land's shape rather than single triangles
     const slope = Math.hypot(heightOf(i + 1, j) - heightOf(i - 1, j), heightOf(i, j + 1) - heightOf(i, j - 1)) / (2 * step)
-    return { x: Math.min(W, i * step), y: s.h, z: Math.min(D, j * step), claim: s.claim, steep: slope > cliff }
+    const rock = slope - cliff, path = s.onPath, shore = edgeKind === 'sea' ? seaLevel + 0.7 - s.h : -1
+    const kind: Kind = rock > 0 ? 'rock' : path > 0 ? 'path' : shore > 0 ? 'shore' : 'ground'
+    return { x: Math.min(W, i * step), y: s.h, z: Math.min(D, j * step), kind, rock, path, shore }
+  }
+  // where between two corners of different surfaces the boundary falls: where the stronger surface's test reaches 0
+  const boundary = (u: Corner, v: Corner): Corner => {
+    const first = PRIORITY.indexOf(u.kind) < PRIORITY.indexOf(v.kind) ? u : v
+    const other = first === u ? v : u
+    const key = first.kind as Exclude<Kind, 'ground'>
+    const fu = first[key], fv = other[key]
+    const t = Number.isFinite(fv) && fu !== fv ? Math.min(0.95, Math.max(0.05, fu / (fu - fv))) : 0.5
+    const lerp = (a: number, b: number) => a + (b - a) * t
+    return { ...first, x: lerp(first.x, other.x), y: lerp(first.y, other.y), z: lerp(first.z, other.z) }
   }
   const surfaces = { ground: [] as number[], rock: [] as number[], path: [] as number[], shore: [] as number[] }
-  const tri = (p: Corner[]): void => {
+  const emit = (kind: Kind, p: Corner[]): void => {
     const [a, b, c] = p
     const e1 = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z), e2 = new THREE.Vector3(c.x - a.x, c.y - a.y, c.z - a.z)
     const n = e1.cross(e2)
-    const low = edgeKind === 'sea' && Math.min(a.y, b.y, c.y) < seaLevel + 0.7
-    const kind = p.filter((v) => v.steep).length >= 2 ? 'rock' : p.filter((v) => v.claim === 'path').length >= 2 ? 'path' : low ? 'shore' : 'ground'
     // cliffs take their texture on the face, so it is not stretched down the drop
     const across = Math.abs(n.x) > Math.abs(n.z) ? 'z' : 'x'
     for (const v of p) surfaces[kind].push(v.x, v.y, v.z, kind === 'rock' ? v[across] : v.x, kind === 'rock' ? v.y : v.z)
+  }
+  // a triangle whose corners differ is cut where the surfaces meet, so their borders run smooth instead of
+  // stepping along the grid's diagonals
+  const tri = (p: Corner[]): void => {
+    const [a, b, c] = p
+    if (a.kind === b.kind && b.kind === c.kind) return emit(a.kind, p)
+    if (a.kind !== b.kind && b.kind !== c.kind && a.kind !== c.kind) {
+      const g: Corner = { ...a, x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 }
+      const ab = boundary(a, b), bc = boundary(b, c), ca = boundary(c, a)
+      emit(a.kind, [a, ab, g]); emit(a.kind, [a, g, ca])
+      emit(b.kind, [b, bc, g]); emit(b.kind, [b, g, ab])
+      emit(c.kind, [c, ca, g]); emit(c.kind, [c, g, bc])
+      return
+    }
+    // rotate, keeping the winding, so the corner that differs comes first
+    const [s, n1, n2] = b.kind !== a.kind && b.kind !== c.kind ? [b, c, a] : c.kind !== a.kind && c.kind !== b.kind ? [c, a, b] : [a, b, c]
+    const x = boundary(s, n1), y = boundary(s, n2)
+    emit(s.kind, [s, x, y])
+    emit(n1.kind, [x, n1, n2]); emit(n1.kind, [x, n2, y])
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = corner(i, j), b = corner(i + 1, j), c = corner(i, j + 1), d = corner(i + 1, j + 1)
