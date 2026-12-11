@@ -15,7 +15,7 @@ vi.mock('../engine/hosted', () => ({ hostV1: () => null, previewServerLogReader:
 vi.mock('@scene/inspector', () => ({ pauseScene: async () => true, reloadSnapshot: async () => {}, syncFrozenState: async () => {} }))
 vi.mock('../features/editor/scene-health', () => ({ flushServerRestart: () => {}, noteSceneUpToDate: () => {}, sceneNeedsReload: () => false }))
 vi.mock('../features/editor/log-roles', () => ({ errorLines: () => [], isServerError: () => false }))
-vi.mock('../core/autosave', () => ({ flushPendingSave: async () => ({ pending: false, ok: true }) }))
+vi.mock('../core/autosave', () => ({ flushPendingSave: async () => ({ pending: false, ok: true }), refreshDerivedScripts: async () => {} }))
 
 import { runFreshBuild } from './verify-build'
 
