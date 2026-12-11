@@ -1,6 +1,6 @@
 ---
 name: world-building
-description: "Lay out the world a game moves through: distinct areas at their own heights, walkable paths between them, terrain built with addons.terrain, landmarks, gates and reveals, and gameplay placed on the ground it stands on. Use for any outdoor game with levels, exploration, a journey or more than one play area."
+description: "Lay out the world a game moves through: distinct areas at their own heights, walkable paths between them, terrain built with addons.terrain, landmarks, gates and reveals, and gameplay placed on the ground it stands on. Use for any outdoor game, including one with a single play area."
 ---
 
 # World building: a place worth crossing
@@ -24,6 +24,11 @@ Write the areas down from the plan, in the order the player meets them. For each
 Lay the route as a line with one loop or branch, not a hub with spokes. Alternate tight places (a gully, a
 ruin, a forest path) with open ones (a plateau, a clearing). The arrival area is small and calm, and
 looks out at the first landmark.
+
+A game played in one place (a kitchen, an arena, a shop) is one area: flat at its play height, with the
+building or floor on it, and the terrain still gives it a coast, hills or a forest edge around it. Fit at least
+48 m per side so that edge has room to read (a sea needs 12 m or more of water). Don't place a landscape
+prefab instead.
 
 Size: give each area 8–16 m of radius for play, and 10–25 m of path between areas. Three to five areas need
 64–128 m per side. Fit the land first with sceneSettings fitArea, then build.

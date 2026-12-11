@@ -5,12 +5,18 @@ description: "Write a game's own rounds and phases, enemies and waves, and healt
 
 # Game systems: start from working code, make it this game's
 
-Rounds, enemies and health are not placed as fixed prefabs. They are part of the game you design. Each
-reference below is complete, server-authoritative code: shared state written only on the server, timing
+Rounds, enemies and health are part of the game you design. The Game Flow, Enemies and Health & Respawn prefabs
+can be placed unchanged when the design is exactly what they do, which is rare: two games built from the same
+three prefabs play the same. Each reference below is complete, server-authoritative code: shared state written only on the server, timing
 from `game.now()`, late joiners reading the same state, client visuals derived from that state. Copy what
 solves those problems and change everything that should feel specific to this game.
 
 ## How to use a reference
+
+These steps work for any prefab too. import_prefab returns its `scripts` and the runtime `modules` they import.
+A gameplay prefab's script is often a thin wrapper and its behavior lives in a module (Enemies is
+`runtime/enemies.ts`), so copy the module out of runtime/ under this game's name, fix its sibling imports
+as in step 3, and import your copy. Keep using shared modules such as game, spawner and the UI ones as they are.
 
 1. From the plan, write down what the system must do in this game. For example: enemies that patrol a
    crypt until the player lights a brazier, a brute that only appears in the last area, lives instead of
