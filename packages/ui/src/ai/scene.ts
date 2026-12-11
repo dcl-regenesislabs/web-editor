@@ -363,7 +363,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     }
     if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
     const buildStarted = performance.now()
-    const { bytes, library, warnings } = await buildCodeModel(code, name, signal)
+    const { bytes, library, warnings, notes } = await buildCodeModel(code, name, signal)
     const modelBuildMs = Math.round(performance.now() - buildStarted)
     // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
     const info = inspectModel(bytes)
@@ -409,7 +409,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     }
     const overMaterials = materialsGrowthWarning(before, scene)
     if (overMaterials !== null) warnings.push(overMaterials)
-    return { ...placed, script: scriptPath, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, previewMs, preview, ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
+    return { ...placed, script: scriptPath, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
   }
   if (request.type === 'createEntity') {
     if (typeof request.name !== 'string' || !request.name.trim() || request.name.length > 100) throw new Error('Choose an entity name of 1–100 characters.')

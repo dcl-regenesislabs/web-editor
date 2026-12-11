@@ -125,7 +125,25 @@ function libraryMaterial(name: unknown, o: { color?: THREE.ColorRepresentation; 
 const libraryOf = (node: THREE.Mesh): LibraryName | undefined =>
   [node.material].flat().map((material) => material.userData.library).find(isLibraryName)
 
+// what a script reports back with addons.note, such as ground heights to copy into game code
+const notes: string[] = []
+const MAX_NOTES = 20
+
+function text(value: unknown): string {
+  if (typeof value === 'string') return value
+  try {
+    return JSON.stringify(value) ?? String(value)
+  } catch {
+    return String(value)
+  }
+}
+
+function note(...values: unknown[]): void {
+  if (notes.length < MAX_NOTES) notes.push(values.map(text).join(' ').slice(0, 600))
+}
+
 const addons = {
+  note,
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
@@ -216,7 +234,7 @@ async function build(code: string, model: string): Promise<void> {
   const exported = await new GLTFExporter().parseAsync(root, { binary: true, animations })
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb, used } = externalizeLibraryImages(exported)
-  reply({ kind: 'built', glb, clips: animations.map((clip) => clip.name), library: used, warnings }, [glb])
+  reply({ kind: 'built', glb, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
 }
 
 function externalUris(glb: ArrayBuffer, given: Record<string, ArrayBuffer>): boolean {
