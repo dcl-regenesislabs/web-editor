@@ -972,8 +972,8 @@ project copy filed to the library cannot vanish with it.
   City Skyline) — a scene's surroundings: hills, dunes, cliffs or a skyline along
   every edge of a 2×2 scene, with low-poly trees, rocks, crystals or buildings, and
   a flat 20 m middle at height 0 for the game. One GLB each and no script, so no
-  guide: `game-feel/SKILL.md` tells the assistant to place the one that fits a
-  game's setting on its first build. Generated, not modelled:
+  guide. For creators placing ground by hand: the assistant never places them and
+  builds terrain with `addons.terrain` instead. Generated, not modelled:
   `node scripts/generate-terrain.mjs` makes each from seeded noise with vertex
   colours (no textures), plus an invisible `ground_collider`; the test regenerates
   them and checks the committed files are byte-identical. About 3,000 to 8,400
