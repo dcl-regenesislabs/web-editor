@@ -51,6 +51,7 @@ const CALLS: Call[] = [
         { type: 'sceneSettings', spawnPoints: [{ name: 'Start', position: { x: 4, y: 0, z: 4 } }] },
         { type: 'createEntity', name: 'Sweeper', components: { Transform: { position: { x: 25, y: 9, z: 7 }, rotation: { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 } } } },
         { type: 'placePrefab', slug: 'trigger-zone', name: 'Sweeper Hazard', parent: 'Sweeper', position: { x: 2, y: 0.5, z: 0 }, scale: { x: 7.6, y: 0.7, z: 0.6 }, params: { exitDelay: 0.1 } },
+        { type: 'createEntity', name: 'Sweeper 2', components: { Transform: { position: { x: 25, y: 9, z: 11 } }, MeshRenderer: { mesh: { box: {} } } } },
         { type: 'setComponent', to: 'Sweeper', component: 'Transform', patch: { position: { y: 50 } } }
       ]
     }
@@ -58,9 +59,11 @@ const CALLS: Call[] = [
     { ok: true, result: { parcels: ['0,0', '1,0'], base: '0,0', spawnPoints: [{ name: 'Start', default: true, position: { x: 4, y: 0, z: 4 } }] } },
     { ok: true, result: { id: '512' } },
     { ok: true, result: { done: ['Placed Sweeper Hazard'] } },
+    { ok: true, result: { id: '514' } },
     { ok: false, error: 'not applied' }
   ] })],
-  [6.5, 'build_models', { style: 'Steel', models: [{ into: 'Sweeper', brief: 'A sweeper arm, 7 m long', triangles: 800 }] }, 'Building 1 model.'],
+  [6.5, 'build_models', { style: 'Steel', models: [{ into: 'Sweeper', brief: 'A sweeper arm, 7 m long', triangles: 800, also: [{ into: 'Sweeper 2', collisions: 'none' }] }] },
+    'Building 1 model.'],
   [6.7, 'build', {}, '{"ok":true,"run":{"errors":[],"check":{"notRun":"The scene is playing. Run playtest stop, then build again.","playing":true}}}'],
   [6.8, 'playtest', { action: 'stop' }, '{"playing":false}'],
   [7, 'build', {}, '{"ok":true,"run":{"errors":[]}}', false, 'Playable checkpoint: the game runs.'],
@@ -84,7 +87,8 @@ describe('a recording replayed to its review', () => {
       'Spawn point "Start" at 4 0 4.',
       '- "Sweeper" (id 512) — at 25 9 7 m — turned 0 90 0 degrees — has GltfContainer',
       '- "Sweeper Hazard" (id 513) — child of "Sweeper" — at 25 9.5 5 m — size 7.6 0.7 0.6 m — turned 0 90 0 degrees — has TriggerArea',
-      '    script custom/trigger_zone/scripts/trigger-zone.ts — fireWhen: "once", exitDelay: 0.1'
+      '    script custom/trigger_zone/scripts/trigger-zone.ts — fireWhen: "once", exitDelay: 0.1',
+      '- "Sweeper 2" (id 514) — at 25 9 11 m — has GltfContainer'
     ])
   })
 

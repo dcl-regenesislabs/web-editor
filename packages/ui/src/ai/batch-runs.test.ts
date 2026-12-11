@@ -15,8 +15,10 @@ describe('ownRun', () => {
     expect(ownRun([model('Stove'), model('Counter'), model('Bin'), { type: 'check' }, model('Late')], 0)).toBe(3)
   })
 
-  it('never runs two builds for the same entity at once, whatever the case of its name', () => {
+  it('never runs two builds for the same entity at once, whatever the case of its name, its also targets included', () => {
     expect(ownRun([model('Stove'), model('stove '), model('Bin')], 0)).toBe(1)
+    expect(ownRun([{ ...model('Counter 1'), also: ['Counter 2', { into: 'Plate Look', collisions: 'none' }] }, model('plate look')], 0)).toBe(1)
+    expect(ownRun([model('Counter 2'), { ...model('Counter 1'), also: ['counter 2'] }, model('Bin')], 0)).toBe(1)
   })
 
   it('keeps writes to the same model source in request order', () => {
@@ -39,6 +41,11 @@ describe('ownRun', () => {
     expect(ownRun([{ type: 'placeModel', id: 'tree' }, model('Bin')], 0)).toBe(0)
     expect(ownRun([{ ...model('Lid'), parent: 'Bin' }], 0)).toBe(0)
     expect(ownRun([model('Chair'), { type: 'buildModel', into: 'Seat', script: 'models/src/chair.js' }], 0)).toBe(1)
+  })
+
+  it('takes a run of icons with different ids, and stops at one it already holds', () => {
+    const icon = (id: string) => ({ type: 'addIcon', id, size: 128 })
+    expect(ownRun([icon('game-icons:tomato'), icon('game-icons:cabbage'), icon('tabler:star'), icon('game-icons:tomato'), icon('tabler:clock')], 0)).toBe(3)
   })
 })
 

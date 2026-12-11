@@ -2,7 +2,11 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { state } from '@scene/state'
+import { createAssetRequests } from '@ui/ai/assets'
+import { clearLaunchParams, setLaunchParams } from '@ui/boot/launch-params'
+import { probeDataLayer, setDataLayerClient } from '@ui/engine/datalayer'
 import { sri, writePrefabCatalog } from '../../scripts/prefab-catalog.mjs'
 import { memoryProfile } from '../store/memory-backend'
 import { ProjectStore } from '../store/project-store'
@@ -10,6 +14,7 @@ import { createBuiltinPrefabs } from './builtin-prefabs'
 import { type ProjectFiles, createPrefabLibrary } from './prefab-library'
 
 const BUILTINS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../kit/prefabs')
+const MASTERS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../kit/runtime-modules')
 const BASE = 'https://cdn.example/editor/'
 const dist = mkdtempSync(path.join(tmpdir(), 'dcl-editor-prefabs-'))
 afterAll(() => rmSync(dist, { recursive: true, force: true }))
@@ -84,5 +89,45 @@ describe('the built-in prefabs on the web', () => {
     const paths = await store.paths(id)
     expect(paths).toContain(`${folder}/notes.md`)
     expect(paths).not.toContain(`${folder}/scripts/retired.ts`)
+  })
+
+  describe('imported by the assistant', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      setDataLayerClient(null)
+      clearLaunchParams()
+      state.frozen = false
+    })
+
+    it('leaves the runtime its scripts use in src/scripts/runtime/ and lists it in the answer', async () => {
+      const { id, project } = await openProject()
+      const files = project.files()
+      vi.stubGlobal('window', {
+        location: { search: '' },
+        editorShell: { prefabLibraryList: () => library.list(), prefabLibraryCopyIn: (ref: string) => library.copyIn(ref, project) }
+      })
+      setLaunchParams(new URLSearchParams({ project: id }))
+      setDataLayerClient({
+        saveFile: ({ path: file, content }) => project.write(file, content),
+        getFile: async ({ path: file }) => {
+          const content = files.get(file)
+          if (content === undefined) throw new Error(`no such file: ${file}`)
+          return { content }
+        },
+        removeFiles: async () => ({ success: [], failed: [] }),
+        getFilesSizes: async () => ({ files: [...files.keys()].map((file) => ({ path: file })) })
+      })
+      await probeDataLayer()
+      state.frozen = true
+
+      const answer = await createAssetRequests({ files: project.files, write: async () => {} })({ action: 'import_prefab', ref: 'builtin:work-station' }, new AbortController().signal)
+
+      const runtime = [...files.keys()].filter((file) => file.startsWith('src/scripts/runtime/')).sort()
+      expect(answer).toMatchObject({ folder: 'custom/work_station', runtimeCopied: runtime })
+      // the prefab's script imports carry, not game: game.ts here means carry's own imports came along
+      for (const module of ['carry.ts', 'game.ts']) {
+        expect(new TextDecoder().decode(files.get(`src/scripts/runtime/${module}`))).toBe(readFileSync(path.join(MASTERS, module), 'utf8'))
+      }
+    })
   })
 })

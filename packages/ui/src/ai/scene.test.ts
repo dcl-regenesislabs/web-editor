@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { browserSceneRequest } from './scene'
 import { playChange } from './play-change'
@@ -7,15 +8,17 @@ import { inspectModel } from '../model-info'
 import { sceneBudget, sceneTextures } from '../scene-budget'
 import { buildCodeModel } from './code-model'
 import { materialFile } from '../three/materials'
-import { dataLayerListFiles, dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
+import { dataLayerListFiles, dataLayerReadFileBytes, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
 import { previewCodeModel } from './model-preview'
 import { previewCatalogModels } from './catalog-preview'
-import { soundBytes } from './library-bytes'
+import { iconBlockBytes, iconIndexBytes, soundBytes } from './library-bytes'
+import { iconFileName, iconPath, loadIconIndex } from './icon-library'
 import { createPrefabFrom } from '../actions/prefabs'
 import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
 import { worldTransformOf } from '@scene/world-pos'
+import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS } from '@dcl-editor/contract'
 
 const { setValue, deleteValue, status } = vi.hoisted(() => {
   const status = new Map<string, string>()
@@ -38,8 +41,9 @@ vi.mock('../actions/components', () => ({ uiSetComponentValue: setValue, uiDelet
 vi.mock('../assets', () => ({ importCatalogFile: vi.fn(), loadModelCatalog: vi.fn(async () => []), modelById: vi.fn(() => undefined), ensureContentMapped: vi.fn(async () => true) }))
 vi.mock('./catalog-preview', () => ({ previewCatalogModels: vi.fn(async () => undefined) }))
 vi.mock('./model-preview', () => ({ previewCodeModel: vi.fn() }))
-vi.mock('../engine/datalayer', async (real) => ({ ...(await real<object>()), dataLayerReadFile: vi.fn(), dataLayerListFiles: vi.fn(), dataLayerReadFileBytes: vi.fn(async () => new Uint8Array(0)), dataLayerSaveFileBytes: vi.fn() }))
-vi.mock('./library-bytes', () => ({ materialBytes: vi.fn(), soundBytes: vi.fn() }))
+vi.mock('../engine/datalayer', async (real) => ({ ...(await real<object>()), dataLayerReadFile: vi.fn(), dataLayerListFiles: vi.fn(), dataLayerReadFileBytes: vi.fn(async () => new Uint8Array(0)), dataLayerSaveFile: vi.fn(), dataLayerSaveFileBytes: vi.fn() }))
+vi.mock('./library-bytes', () => ({ materialBytes: vi.fn(), soundBytes: vi.fn(), iconIndexBytes: vi.fn(), iconBlockBytes: vi.fn() }))
+vi.mock('./icon-png', async (real) => ({ ...(await real<object>()), iconPng: vi.fn(async () => new Uint8Array(0)) }))
 vi.mock('../engine/bus', () => ({ sendToScene: vi.fn() }))
 vi.mock('./code-model', () => ({ buildCodeModel: vi.fn(async () => { throw new Error('built') }), overBudget: () => [], modelBudgetWarnings: () => [], MODEL_BUDGET: {}, MODEL_LIMITS: {} }))
 vi.mock('./requests', () => ({ runRequestText: vi.fn() }))
@@ -73,6 +77,38 @@ async function found(query: string): Promise<string[]> {
   vi.mocked(loadModelCatalog).mockResolvedValueOnce(catalog)
   const reply = await browserSceneRequest({ type: 'findModels', query }, new AbortController().signal) as { models: { name: string }[] }
   return reply.models.map((m) => m.name)
+}
+
+// a copy of the scene the edits write into and remove from, as the editor's own snapshot does, put back when the test
+// ends; the fixtures stay as given, so a test can compare against them
+function editing(snapshot: typeof state.snapshot): void {
+  const previous = state.snapshot
+  const set = setValue.getMockImplementation()
+  const remove = deleteValue.getMockImplementation()
+  state.snapshot = structuredClone(snapshot)
+  setValue.mockImplementation(async (key: string, ...args: unknown[]) => {
+    const [id, component, json] = args
+    if (typeof id !== 'string' || typeof component !== 'string' || typeof json !== 'string') throw new Error('Invalid component write')
+    state.snapshot[id][component] = JSON.parse(json)
+    status.set(key, '✓ set')
+  })
+  deleteValue.mockImplementation((id: string, name: string) => { delete state.snapshot[id][name] })
+  onTestFinished(() => {
+    state.snapshot = previous
+    setValue.mockImplementation(set!)
+    if (remove === undefined) deleteValue.mockReset()
+    else deleteValue.mockImplementation(remove)
+    vi.mocked(dataLayerSaveFileBytes).mockClear()
+  })
+}
+
+// one build's reads: an 8-byte model with no shared materials, and the scene's budget before and after
+function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>): void {
+  vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+  vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [] })
+  vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+    sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+  vi.mocked(sceneTextures).mockResolvedValueOnce({ used: 0, limit: 10, shared: new Set() })
 }
 
 describe('assistant scene requests', () => {
@@ -272,6 +308,83 @@ describe('assistant scene requests', () => {
     expect(importCatalogFile).not.toHaveBeenCalled()
   })
 
+  // the targets the recorded builds copied a built model onto by hand, as the kit places them, and one that cannot take it
+  it('places a built model on its also targets as on into, with the model\'s collisions or their own, and answers the one it refused', async () => {
+    const box = { mesh: { box: {} } }
+    const paint = { material: { pbr: { albedoColor: { r: 0.96, g: 0.55, b: 0.2, a: 1 } } } }
+    const lookRoot = { Transform: { position: { x: 3, y: 1, z: 2 }, scale: { x: 0.3, y: 0.3, z: 0.3 } }, MeshRenderer: box, Material: paint }
+    const stationTop = { Transform: { parent: 613, position: { x: 0, y: 0.45, z: 0 }, scale: { x: 1, y: 0.9, z: 0.8 } }, MeshRenderer: box, MeshCollider: box, Material: paint }
+    const attached = { Transform: { scale: { x: 2, y: 1, z: 1 } }, MeshRenderer: box }
+    const budget = await sceneBudget()
+    editing({
+      '600': { Transform: { parent: 610 } },
+      '601': { Transform: { parent: 611, position: { x: 0, y: 0.1, z: 0 } } },
+      '602': lookRoot,
+      '603': stationTop,
+      '604': attached,
+      '605': { Transform: { parent: 604 } }
+    })
+    buildOnce(budget)
+    const result = await browserSceneRequest({ type: 'buildModel', into: '600', code: 'root', collisions: 'model',
+      also: ['601', '604', { into: '602', collisions: 'none' }, '603'] }, new AbortController().signal) as { also: unknown }
+
+    const model = state.snapshot['600'].GltfContainer
+    expect(model).toEqual({ src: expect.stringMatching(/^models\/box-[0-9a-f]{8}\.glb$/), visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 })
+    expect(state.snapshot['601']).toEqual({ Transform: { parent: 611, position: { x: 0, y: 0.1, z: 0 } }, GltfContainer: model })
+    expect(state.snapshot['602']).toEqual({ Transform: { ...lookRoot.Transform, scale: { x: 1, y: 1, z: 1 } },
+      GltfContainer: { ...(model as object), visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 } })
+    expect(state.snapshot['603']).toEqual({ Transform: { ...stationTop.Transform, scale: { x: 1, y: 1, z: 1 } }, GltfContainer: model })
+    expect(state.snapshot['604']).toEqual(attached)
+    expect(result.also).toEqual([{ into: '601', id: '601' }, { into: '604', refused: expect.stringContaining(MODEL_TARGET_HAS_ATTACHMENTS) },
+      { into: '602', id: '602' }, { into: '603', id: '603' }])
+  })
+
+  it('moves the copies of a model\'s earlier build onto its rebuild, those with its collisions to its new ones, and no copies of another file', async () => {
+    const earlier = { src: 'models/box-0badc0de.glb', visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 }
+    const pine = { src: 'models/catalog/pine.glb', visibleMeshesCollisionMask: 3 }
+    const budget = await sceneBudget()
+    editing({
+      '600': { Transform: {}, GltfContainer: earlier },
+      '601': { Transform: {}, GltfContainer: { src: earlier.src } },
+      '602': { Transform: {}, GltfContainer: pine },
+      '603': { Transform: {}, GltfContainer: pine },
+      '604': { Transform: {}, GltfContainer: earlier }
+    })
+    buildOnce(budget)
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('root'))
+    const refined = await browserSceneRequest({ type: 'buildModel', into: '600', script: 'models/src/box.js', collisions: 'none' },
+      new AbortController().signal) as { also: unknown }
+    const { src } = state.snapshot['600'].GltfContainer as { src: string }
+    expect(src).not.toBe(earlier.src)
+    expect(state.snapshot['600'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    expect(state.snapshot['604'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    expect(state.snapshot['601'].GltfContainer).toEqual({ src })
+    expect(refined.also).toEqual([{ into: 'Box', id: '601' }, { into: 'Box', id: '604' }])
+
+    // an unchanged script builds the same file: a change of collisions still reaches the copies that share them
+    buildOnce(budget)
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('root'))
+    const same = await browserSceneRequest({ type: 'buildModel', into: '600', script: 'models/src/box.js', collisions: 'model' },
+      new AbortController().signal) as { also: unknown }
+    expect(same.also).toEqual([{ into: 'Box', id: '604' }])
+    expect(state.snapshot['600'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 })
+    expect(state.snapshot['604'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 })
+    expect(state.snapshot['601'].GltfContainer).toEqual({ src })
+
+    buildOnce(budget)
+    await browserSceneRequest({ type: 'buildModel', into: '602', code: 'root' }, new AbortController().signal)
+    expect(state.snapshot['602'].GltfContainer).toMatchObject({ src })
+    expect(state.snapshot['603'].GltfContainer).toEqual(pine)
+  })
+
+  it('refuses more also targets than one model takes, before building it', async () => {
+    editing({ '600': { Transform: {} } })
+    const builds = vi.mocked(buildCodeModel).mock.calls.length
+    await expect(browserSceneRequest({ type: 'buildModel', into: '600', code: 'root', also: Array.from({ length: MAX_MODEL_COPIES + 1 }, (_, i) => `Copy ${i}`) },
+      new AbortController().signal)).rejects.toThrow(`up to ${MAX_MODEL_COPIES}`)
+    expect(vi.mocked(buildCodeModel).mock.calls.length).toBe(builds)
+  })
+
   it('rebuilds the saved model script without resending its code', async () => {
     const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));'
     const signal = new AbortController().signal
@@ -465,6 +578,63 @@ describe('a batch that adds several sounds', () => {
     for (const release of waiting.reverse()) release()
 
     expect(JSON.stringify(await answer)).toMatch(/coin.*win.*jump/)
+  })
+})
+
+describe('a batch that adds several icons', () => {
+  // ten icons of one block, so they wait on one read and go on in step; the store saves the PNGs one by one and gives
+  // each listing's answer to the newest listing waiting
+  async function iconStore(saved: () => void = () => {}): Promise<{ ids: string[]; folder: Map<string, unknown> }> {
+    const pack = readFileSync(new URL('../icon-library/icons.pack', import.meta.url))
+    vi.mocked(iconIndexBytes).mockResolvedValue(new Uint8Array(readFileSync(new URL('../icon-library/icons.index.json', import.meta.url))))
+    vi.mocked(iconBlockBytes).mockImplementation(async (offset, length) => new Uint8Array(pack.subarray(offset, offset + length)))
+    const ids = (await loadIconIndex()).icons.filter(([, block]) => block === 0).slice(0, 10).map(([id]) => id)
+    // promise turns, not milliseconds: the steps interleave the same way on any machine
+    const turns = async (n: number): Promise<void> => {
+      for (let i = 0; i < n; i++) await Promise.resolve()
+    }
+    const folder = new Map<string, unknown>()
+    const waiting: Array<() => void> = []
+    vi.mocked(dataLayerListFiles).mockImplementation(async () => {
+      const files = [...folder.keys()]
+      const answered = new Promise<void>((resolve) => { waiting.push(resolve) })
+      void turns(400).then(() => waiting.pop()?.())
+      await answered
+      return files
+    })
+    let saves = 0
+    vi.mocked(dataLayerSaveFileBytes).mockImplementation(async (file, bytes) => {
+      await turns(30 * saves++)
+      folder.set(file, bytes)
+      saved()
+    })
+    vi.mocked(dataLayerSaveFile).mockImplementation(async (file, text) => { folder.set(file, text) })
+    onTestFinished(() => {
+      for (const mock of [iconIndexBytes, iconBlockBytes, dataLayerListFiles, dataLayerSaveFileBytes, dataLayerSaveFile]) vi.mocked(mock).mockReset()
+    })
+    return { ids, folder }
+  }
+  const credited = (folder: Map<string, unknown>, ids: string[]): string[] =>
+    ids.filter((id) => String(folder.get('assets/images/icons/CREDITS.md')).includes(`\`${iconFileName(id)}\``))
+
+  it('answers in the order asked and credits every one in CREDITS.md, though the store answers the newest listing first', async () => {
+    const { ids, folder } = await iconStore()
+    const answer = await browserSceneRequest({ type: 'batch', requests: ids.map((id) => ({ type: 'addIcon', id })) }, new AbortController().signal) as { results: Array<{ result: { path: string } }> }
+
+    expect(answer.results.map(({ result }) => result.path)).toEqual(ids.map(iconPath))
+    expect(credited(folder, ids)).toEqual(ids)
+  })
+
+  it('credits every icon it saved when the batch is stopped as the first one lands', async () => {
+    const stop = new AbortController()
+    const { ids, folder } = await iconStore(() => stop.abort())
+    await browserSceneRequest({ type: 'batch', requests: ids.map((id) => ({ type: 'addIcon', id })) }, stop.signal).catch(() => undefined)
+
+    await vi.waitFor(() => {
+      const saved = ids.filter((id) => folder.has(iconPath(id)))
+      expect(saved.length).toBeGreaterThan(0)
+      expect(credited(folder, ids)).toEqual(saved)
+    })
   })
 })
 

@@ -63,9 +63,14 @@ it('sends a refused script back to its writer once, with the editor\'s reason, t
   expect(builds.takeReport()?.text).toContain('- "Bin": NOT built, the editor refused its script: The model is over budget (9,400 triangles).. Inspect the target and repair it with buildModel.')
 })
 
-it('reports a writer that failed, and refuses two briefs for one stand-in', async () => {
+it('reports a writer that failed, and refuses a call that names one target twice, in into or also', async () => {
   const builds = createModelBuilds({ write: async () => { throw new Error('429 rate limited') }, call: vi.fn(async () => built) })
-  await expect(start(builds, ['Stove', 'stove'])).rejects.toThrow('same stand-in')
+  const order = (models: object[]) => builds.tool.execute('call', { style: 'Steel.', models }, undefined, undefined, {} as never)
+  const counter = { into: 'Counter 1', brief: 'A counter, 2 m wide.', triangles: 900 }
+  const plate = { into: 'Plate Look', brief: 'A plate, 0.3 m wide.', triangles: 300 }
+  await expect(start(builds, ['Stove', 'stove'])).rejects.toThrow('"stove" is named twice')
+  await expect(order([{ ...counter, also: ['Counter 2'] }, { ...plate, also: [{ into: 'counter 2 ', collisions: 'none' }] }])).rejects.toThrow('"counter 2 " is named twice')
+  await expect(order([{ ...counter, also: ['plate look'] }, plate])).rejects.toThrow('"Plate Look" is named twice')
   await start(builds, ['Stove'])
   await builds.settled()
   expect(builds.takeReport()?.text).toContain('- "Stove": NOT built, its script was not written (429 rate limited)')
@@ -87,7 +92,7 @@ it('drops the builds that have not started when the turn is stopped', async () =
   expect(call).not.toHaveBeenCalled()
 })
 
-it('tells a build whether any model was ordered and which stand-ins still wait for theirs, none once the turn is stopped', async () => {
+it('tells a build whether any model was ordered and which stand-ins still wait for theirs, its copies too, none once the turn is stopped', async () => {
   const release: Array<() => void> = []
   const write: ModelWriter = async () => {
     await new Promise<void>((resolve) => { release.push(resolve) })
@@ -95,8 +100,11 @@ it('tells a build whether any model was ordered and which stand-ins still wait f
   }
   const builds = createModelBuilds({ write, call: async () => built, atOnce: 1 })
   expect(builds.status()).toEqual({ started: false, building: [] })
-  await start(builds, ['Stove', 'Counter'])
-  expect(builds.status()).toEqual({ started: true, building: ['Stove', 'Counter'] })
+  await builds.tool.execute('call', { style: 'Steel.', models: [
+    { into: 'Stove', brief: 'A stove, 1 m wide.', triangles: 1500, also: ['Stove 2', { into: 'Stove 3', collisions: 'none' }] },
+    { into: 'Counter', brief: 'A counter, 2 m wide.', triangles: 1500 }
+  ] }, undefined, undefined, {} as never)
+  expect(builds.status()).toEqual({ started: true, building: ['Stove', 'Stove 2', 'Stove 3', 'Counter'] })
   await vi.waitFor(() => expect(release).toHaveLength(1))
   release[0]()
   await vi.waitFor(() => expect(builds.status().building).toEqual(['Counter']))
@@ -171,6 +179,41 @@ it('keeps a visual model non-colliding through animation repair, each build mark
     'scene_request', { request: { type: 'buildModel', into: 'Press Visual', code: 'root.add(mesh)', collisions: 'none' }, label: 'Building Press Visual' }, expect.any(AbortSignal),
     { writerOnly: true }
   ])
+})
+
+it('has the editor place a model on its other targets too, and reports how many show it and each reason any does not, once', async () => {
+  const attached = `${MODEL_TARGET_HAS_ATTACHMENTS} Put the model on a separate empty visual entity so its scale reset cannot move gameplay attachments, ` +
+    'or supply an explicit scale after checking those attachments.'
+  const unknown = 'No editable entity matches that reference.'
+  const answer = { stats: { triangles: 900, materials: 2 }, kb: 20, clips: [], warnings: ['The scene now has 31 of its 30 materials.'],
+    also: [{ into: 'Crate', refused: attached }, { into: 'Counter 2', id: '520' }, { into: 'Ghost', refused: unknown }, { into: 'Crate 2', refused: attached },
+      { into: 'Plate Look', id: '521' }] }
+  const call = vi.fn(async (..._args: unknown[]) => JSON.stringify(answer))
+  const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call })
+  const also = ['Crate', 'Counter 2', 'Ghost', 'Crate 2', { into: 'Plate Look', collisions: 'none' }]
+  await builds.tool.execute('call', { style: 'Steel.', models: [{ into: 'Counter 1', brief: 'A counter, 2 m wide.', triangles: 900, collisions: 'model', also }] },
+    undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call).toHaveBeenCalledTimes(1)
+  expect(call.mock.calls[0][1]).toEqual({ request: { type: 'buildModel', into: 'Counter 1', code: 'root.add(mesh)', collisions: 'model', also }, label: 'Building Counter 1' })
+  expect(builds.takeReport()?.text).toContain(`- "Counter 1": built (900 triangles, 2 materials, 20 kb); clips: none; also on 2 targets; ` +
+    `not on "Crate", "Crate 2": ${attached}; not on "Ghost": ${unknown}; The scene now has 31 of its 30 materials.\n`)
+})
+
+it('has the assistant copy a model onto its other targets itself when the editor answers none of them, as one from before also does', async () => {
+  // what such an editor answers: into alone was placed
+  const call = vi.fn(async (_tool: string, args: Record<string, unknown>) => JSON.stringify({ id: '512',
+    model: JSON.stringify(args).includes('Press') ? 'models/press-0badc0de.glb' : 'models/counter-0badc0de.glb', stats: { triangles: 900, materials: 2 }, kb: 20, clips: [] }))
+  const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call })
+  await builds.tool.execute('call', { style: 'Steel.', models: [
+    { into: 'Counter', brief: 'A counter, 2 m wide.', triangles: 900, also: ['Counter 2', { into: 'Counter 3', collisions: 'none' }] },
+    { into: 'Press', brief: 'A moving press.', triangles: 900, requiredClips: ['Work'], also: ['Press 2'] }
+  ] }, undefined, undefined, {} as never)
+  await builds.settled()
+  const report = builds.takeReport()?.text
+  const copy = (file: string) => `this editor does not place also targets: copy ${file} onto them yourself, and again after each rebuild`
+  expect(report).toContain(`- "Counter": built (900 triangles, 2 materials, 20 kb); clips: none; not on "Counter 2", "Counter 3": ${copy('models/counter-0badc0de.glb')}\n`)
+  expect(report).toContain(`- "Press": NOT ready, missing required animation clips: Work; not on "Press 2": ${copy('models/press-0badc0de.glb')}. A model was placed;`)
 })
 
 it('returns a hierarchy problem to the coordinator without asking the mesh writer to repair it', async () => {
