@@ -91,8 +91,24 @@ plan and change what makes this game's place its own (a frozen desert is `theme:
 | `'alien'` | violet ground, teal crystal rock, pink leaves | leafy | hills, drop |
 
 `tree` picks the tree kind on its own (`'broadleaf'`, `'palm'`, `'conifer'`, `'bare'`, `'cactus'`), and
-`addons.tree({ kind })` builds one tree of a kind for a landmark. Match the sky to the theme too: a spooky
-place wants a dark sky and fog, a snow one a pale cold light (the lighting review in game-feel).
+`addons.tree({ kind })` builds one tree of a kind for a landmark.
+
+Match the sky to the theme: place the built-in **Sky** prefab once and set its `mood`. It fixes the time of
+day and tints the light in the shadows for the whole scene; `hour`, `ambient`, `brightness` and `sunFrom`
+fine-tune one mood.
+
+| Theme | Sky mood |
+|---|---|
+| meadow, tropical | `golden` or `day` |
+| autumn | `golden` |
+| desert, canyon | `desert` |
+| snow | `snow` |
+| volcanic | `dusk` |
+| spooky | `spooky` |
+| alien | `alien` |
+
+Phones take the time of day but not the tint, so a mood must still read from the hour alone. Night and
+spooky are dark: light the landmarks, the path and every goal with point lights.
 
 A scene that already holds a placed landscape prefab (a `custom/landscape_*` folder) gets the terrain instead
 of it, not on top of it: remove the landscape entity before placing the terrain.
@@ -199,7 +215,7 @@ export function pathHeight(a: Area, b: Area, x: number, z: number): number {
 
 ## 4. Make each area a place
 
-- **Light**: pick the scene's time of day for the mood (SkyboxTime, see game-feel's lighting review). Put a
+- **Light**: the Sky prefab's mood sets the time of day (see the theme table above). Put a
   point light on each landmark and at gates; a night or dusk world with lit landmarks reads best.
 - **Sound**: an ambience loop per area on an entity at its centre (wind on the summit, water in the gully,
   crows in the ruins), so walking between areas changes what the player hears.

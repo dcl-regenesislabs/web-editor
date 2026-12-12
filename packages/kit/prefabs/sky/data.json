@@ -1,0 +1,33 @@
+{
+  "id": "befb1cee-c443-4cc1-a381-befff59f38ee",
+  "name": "Sky",
+  "description": "The scene's time of day and light in one item: pick a mood (day, morning, golden, dusk, night, snow, desert, spooky, alien) and the sky, the sun's angle and the colour of the shadows follow. Place one anywhere; it sets the whole scene. Phones take the time of day; the light's colour shows on desktop.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "sky",
+    "skybox",
+    "sun",
+    "light",
+    "lighting",
+    "time of day",
+    "day",
+    "night",
+    "sunset",
+    "dusk",
+    "dawn",
+    "mood",
+    "atmosphere",
+    "landscape"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: time of day, sun direction and ambient light from one mood."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}
