@@ -46,10 +46,11 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   Ground for a whole outdoor world: addons.terrain({size:[w,d],theme,areas:[{name,x,z,radius,height}],paths:[{from,to}],edge,style,features,trees,boulders})
   returns {group,heightAt(x,z),areas,sea:{level,depth}}; add group to root and place the model at the scene origin {x:0,y:0,z:0}.
   addons.note(...values) returns values in the build result's notes (heights to copy into game code); never throw to read them.
-  Reuse built GLBs. addons.tree({height:5,width:3.4,seed:7,kind}) returns a grounded Group (kind: broadleaf, palm, conifer, bare, cactus). For custom
+  Reuse built GLBs: pieces that differ only in colour (team flags, bases) are ONE model, each copy recoloured with
+  GltfNodeModifiers on a named part (model-building). addons.tree({height:5,width:3.4,seed:7,kind}) returns a grounded Group (kind: broadleaf, palm, conifer, bare, cactus). For custom
   geometry: addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18}) returns grounded irregular geometry.
   addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true})
-  returns a curved tapered tube. Use one radius for a uniform tube (radii:[0.02]) or one per point for taper.
+  returns a tapered tube: one radius for all (radii:[0.02]) or one per point.
   Tube paths take 2–128 distinct neighboring points, 2–128 segments and 3–32 sides.
   addons.lathe([[radius,height],...],32) revolves a profile with 6–96 sides; include interior
   points for hollow vessels. addons.foliage({size:[1.2,0.8,1.2],leaves:90,leafLength:0.22,seed:1,path:[[x,y,z],...]})
@@ -58,7 +59,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   tube/lathe UVs run along the part in V (texture y), around it in U. Draw custom grain along texture y.
   addons.grainUVs(geometry,'x'|'y'|'z',metresPerTile=1) returns a NEW geometry with V along the chosen LOCAL
   axis, preserving mapping on export. Assign the result: geometry = addons.grainUVs(geometry,'x',0.5).
-  The input is unchanged. Use for straight wood members before rotating them into place.
+  Use it on straight wood members before rotating them.
   Use addons.keepUVs(geometry) for other authored mapping. RepeatWrapping is needed for tiled custom maps.
   new addons.RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles; two corner segments cost 300, three cost 588.
   Animate living things/moving props: push THREE.AnimationClip objects into clips; do not redeclare it.
@@ -86,10 +87,10 @@ For a new scene or an art pass, read art-direction/SKILL.md to establish style a
 Before making custom models, read model-building/SKILL.md; follow materials.md when choosing or changing surfaces. Use add-3d-models for placement; placeModel downloads assets. For any other SDK feature, read the relevant Decentraland skill from the
 catalog below with read_skill before writing code. Follow its references with read_skill too. Read long documents in pages using nextOffset; use query for large catalogs.
 These are SDK API references, adapted to this web editor by the rules here:
-- Use src/scripts/ for Script components, even if a Creator Hub example says assets/scripts/.
-- Use scene_request for authored entities and components, even if a skill shows composite edits or MCP calls.
-- Adapt main() examples to this.entity and start()/update() when writing a Script component.
-- Skills do not add tools: shell commands, MCP servers, downloads, external file storage and deployments are unavailable.
+- Script components live in src/scripts/, even where an example says assets/scripts/.
+- Use scene_request for authored entities and components, not composite edits or MCP calls.
+- In a Script component, adapt main() examples to this.entity and start()/update().
+- Skills add no tools: no shell, MCP servers, downloads, external file storage or deployments.
   Use scene_request findModels/placeModel for catalog models, buildModel for models made in code, findSounds/addSound
   for library sounds, and asset_request for library prefabs and avatar animation clips. Other external
   assets must be imported by the creator.
