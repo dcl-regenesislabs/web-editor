@@ -167,6 +167,10 @@
     "version": "1.2.0",
     "digest": "7cab568b961b0490e0965ec70cd74294198433afa8e24ca330898471ca839e5c"
   },
+  "sky": {
+    "version": "1.0.0",
+    "digest": "e56921d33d46f4d5232243d22dc826efbd182384baee37fe9f3cfc485ba1fa6c"
+  },
   "small-couch": {
     "version": "1.2.0",
     "digest": "5541e620990d29fed7138d9734d9d23651d75b23839a7db5fa1a38539a4a1d92"
