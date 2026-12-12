@@ -79,6 +79,9 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 - Size the target for the player's camera before detailing its mesh. A thin lever or knob needs a usable
   pointer collider; visual geometry alone may be hard to click or tap. Read the SDK's player-distance and
   camera-distance options rather than assuming they mean the same thing.
+- Players run 10 m/s, double jump and glide: read [movement](movement.md) before placing goals, bases or
+  checkpoints, and for limiting jumps or speed (InputModifier, AvatarLocomotionSettings) or labelling
+  players by team or role (AvatarNametag).
 
 ## 4. Held things (F3)
 
