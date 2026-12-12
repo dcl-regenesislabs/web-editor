@@ -3,7 +3,7 @@ import { state } from '@scene/state'
 import { uiAddZoneMessage } from './zone-message'
 
 const calls = vi.hoisted(() => ({ place: vi.fn(async () => '600'), params: vi.fn(async () => []), history: vi.fn() }))
-vi.mock('../core/autosave', () => ({ flushPendingSave: async () => {} }))
+vi.mock('../core/autosave', () => ({ flushPendingSave: async () => {}, refreshDerivedScripts: async () => {} }))
 vi.mock('../core/history', () => ({
   withHistorySuppressed: async (fn: () => Promise<void>) => fn(),
   treeCreationEntries: (id: string) => [{ entityId: id }], pushHistory: calls.history

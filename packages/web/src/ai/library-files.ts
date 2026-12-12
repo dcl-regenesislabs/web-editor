@@ -10,7 +10,7 @@ export function setLibraryBase(editorBase: string): void {
   base = editorBase
 }
 
-async function libraryBytes(file: string): Promise<Uint8Array<ArrayBuffer>> {
+export async function libraryBytes(file: string): Promise<Uint8Array<ArrayBuffer>> {
   if (base === null) throw new Error('The shared library is not available here.')
   const response = await fetchVerified(new URL(file, base).href, fileIntegrity(file), file)
   return new Uint8Array(await response.arrayBuffer())

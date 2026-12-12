@@ -16,7 +16,7 @@ vi.mock('@scene/inspector', () => ({ pauseScene, reloadSnapshot, syncFrozenState
 vi.mock('../features/editor/log-roles', () => ({ errorLines: () => [], isServerError: () => false }))
 const dirty = vi.hoisted(() => ({ value: true }))
 vi.mock('../features/editor/scene-health', () => ({ flushServerRestart: () => {}, noteSceneUpToDate: () => {}, sceneNeedsReload: () => dirty.value }))
-vi.mock('../core/autosave', () => ({ flushPendingSave: async () => ({ pending: false, ok: true }) }))
+vi.mock('../core/autosave', () => ({ flushPendingSave: async () => ({ pending: false, ok: true }), refreshDerivedScripts: async () => {} }))
 vi.mock('../log', () => ({ log: { warn: () => {}, debug: () => {}, error: () => {} } }))
 const project = vi.hoisted(() => ({ context: null as SceneCheckContext | null }))
 vi.mock('../features/editor/scene-check-context', () => ({ invalidateSceneCheckCache: () => {}, collectSceneCheckContext: async () => project.context }))

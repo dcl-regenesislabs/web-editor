@@ -10,7 +10,8 @@
 // A script may end the round itself with game.newRound(); this piece follows it
 // rather than fighting it, and in that mode the round length is only a ceiling —
 // when the ceiling fires it goes out through game.newRound() too, so a round
-// never ends down two different paths. See ai.md in this folder.
+// never ends down two different paths. In objective mode there is no ceiling at all:
+// the round lasts until a script calls game.newRound(). See ai.md in this folder.
 //
 // By default the lobby waits for a player to press Start, so entering the scene
 // (the editor's Play) never starts a game by itself. When the last player
@@ -64,7 +65,7 @@ export class GameFlow {
   constructor(
     public src: string,
     public entity: Entity,
-    /** How long a round lasts. With "script" below this is only a ceiling. */
+    /** Round duration for timer mode and safety ceiling for script mode. */
     public roundSeconds: number = 300,
     /** How long the lobby counts down once enough players are in. */
     public countdownSeconds: number = 10,
@@ -74,8 +75,8 @@ export class GameFlow {
     public minPlayers: number = 1,
     /** "Start button": the lobby waits until a player presses Start. "enough players": the countdown starts by itself. */
     public startsWhen: 'Start button' | 'enough players' = 'Start button',
-    /** Who ends a round: this clock, or your own script calling game.newRound(). */
-    public endsWhen: 'timer' | 'script' = 'timer',
+    /** End by timer, by script with a time ceiling, or by objective with no time limit. */
+    public endsWhen: 'timer' | 'script' | 'objective' = 'timer',
     /** The game.state key the winners come from — the key a Leaderboard shows. */
     public boardKey: string = 'leaderboard',
     public display: '3D text' | '2D UI' = '3D text',
@@ -173,7 +174,7 @@ export class GameFlow {
       game.onRoundStart((round) => {
         // Round 1 is the round every scene boots into; the lobby sits in it.
         if (round.number <= 1) return
-        this.flow = roundState(this.flow, this.config, game.now())
+        this.flow = roundState(this.flow, this.config, game.now(), this.endsWhen !== 'objective')
         this.publish()
       })
       game.every(TICK_S, () => this.tick())

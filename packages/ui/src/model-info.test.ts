@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { inspectModel } from './model-info'
+import { fitModelHeight } from './ai/model-placement'
+import { encodeGlb } from './three/encode-glb'
 
 function model(extra: Record<string, unknown> = {}) {
   return new TextEncoder().encode(JSON.stringify({
@@ -10,6 +12,36 @@ function model(extra: Record<string, unknown> = {}) {
 }
 
 describe('model inspection for assistant placement', () => {
+  it('fits a centimetre-authored skin using its weighted joints and inverse bind matrices', () => {
+    const bin = new Uint8Array(36 + 12 + 12 + 128)
+    new Float32Array(bin.buffer, 0, 9).set([0, 0, 0, 0, 200, 0, 100, 0, 0])
+    bin.set([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0], 36)
+    bin.set([255, 0, 0, 0, 127, 128, 0, 0, 255, 0, 0, 0], 48)
+    const bind = [0.01, 0, 0, 0, 0, 0.01, 0, 0, 0, 0, 0.01, 0, 0, 0, 0, 1]
+    new Float32Array(bin.buffer, 60).set([...bind, ...bind])
+    const gltf = {
+      asset: { version: '2.0' }, scenes: [{ nodes: [0, 1] }],
+      nodes: [{ mesh: 0, skin: 0, scale: [0.0001, 0.0001, 0.0001] }, { children: [2], translation: [1, 0, 0] }, { translation: [0, 1, 0] }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }] }],
+      skins: [{ joints: [1, 2], inverseBindMatrices: 3 }], buffers: [{ byteLength: bin.length }],
+      bufferViews: [[0, 36], [36, 12], [48, 12], [60, 128]].map(([byteOffset, byteLength]) => ({ buffer: 0, byteOffset, byteLength })),
+      accessors: [
+        { bufferView: 0, count: 3, componentType: 5126, type: 'VEC3', min: [0, 0, 0], max: [100, 200, 0] },
+        { bufferView: 1, count: 3, componentType: 5121, type: 'VEC4' },
+        { bufferView: 2, count: 3, componentType: 5121, type: 'VEC4', normalized: true },
+        { bufferView: 3, count: 2, componentType: 5126, type: 'MAT4' }
+      ]
+    }
+    const { bounds } = inspectModel(encodeGlb(gltf, bin))
+    expect(bounds?.min.x).toBeCloseTo(-2)
+    expect(bounds?.size.y).toBeCloseTo(2 + 128 / 255)
+    expect(fitModelHeight(bounds, 5).scale.y).toBeCloseTo(5 / (2 + 128 / 255))
+    const external = { ...gltf, buffers: [{ byteLength: bin.length, uri: 'skeleton.bin' }] }
+    const unavailable = inspectModel(new TextEncoder().encode(JSON.stringify(external)))
+    expect(unavailable.bounds).toBeNull()
+    expect(() => fitModelHeight(unavailable.bounds, 5)).toThrow('no reliable bounds')
+  })
+
   it('uses the chosen scene, nested transforms and the Bevy SDK coordinate conversion', () => {
     const info = inspectModel(model({
       scenes: [{ nodes: [0] }, { nodes: [2] }],
@@ -29,7 +61,7 @@ describe('model inspection for assistant placement', () => {
 
   it('reads matrix transforms, collider names and their triangles outside the bounds, dependencies and exact animation names', () => {
     const info = inspectModel(model({
-      nodes: [{ mesh: 0, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1], children: [1], skin: 0 }, { name: 'wall_collider', mesh: 0, scale: [50, 50, 50] }],
+      nodes: [{ mesh: 0, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1], children: [1] }, { name: 'wall_collider', mesh: 0, scale: [50, 50, 50] }],
       images: [{ uri: 'textures/paint.png' }, { uri: 'data:image/png;base64,AA==' }],
       animations: [{ name: 'Armature|Walk' }], materials: [{ name: 'wood' }]
     }))
@@ -38,12 +70,23 @@ describe('model inspection for assistant placement', () => {
     expect([info.triangles, info.primitives]).toEqual([24, 2])
     expect(info.externalResources).toEqual(['textures/paint.png'])
     expect(info.animations).toEqual(['Armature|Walk'])
-    expect(info.warnings.join(' ')).toContain('rest pose')
   })
 
   it('returns unknown bounds instead of making up the size of an incomplete model', () => {
     expect(inspectModel(model({ accessors: [{ count: 3 }] })).bounds).toBeNull()
     expect(inspectModel(model({ nodes: [{ mesh: 0, extensions: { EXT_mesh_gpu_instancing: {} } }] })).bounds).toBeNull()
+  })
+
+  it('reports the last timestamp and authored keys per track, including shared time samplers', () => {
+    const sampler = { input: 1, output: 2 }
+    const channels = [{ sampler: 0 }, { sampler: 0 }]
+    const info = inspectModel(model({
+      accessors: [{ count: 3 }, { type: 'SCALAR', count: 4, min: [0.5], max: [3.25] }, {}, { type: 'SCALAR', count: 2 }],
+      animations: [{ name: 'Lift', channels, samplers: [sampler] }, { name: 'Open', channels, samplers: [{ ...sampler, input: 3 }] }]
+    }))
+    expect(info.clipDetails).toEqual([
+      { name: 'Lift', tracks: 2, keyframes: 8, durationSeconds: 3.25 }, { name: 'Open', tracks: 2, keyframes: 4, durationSeconds: null }
+    ])
   })
 
   it('rejects cyclic hierarchies and malformed model data', () => {

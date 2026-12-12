@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { align4 as pad, encodeGlb } from './encode-glb'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { isLibraryName, materialFile, type LibraryName, type MaterialMap } from './materials'
 
@@ -58,8 +59,6 @@ interface Gltf {
   buffers?: { byteLength: number }[]
 }
 
-const pad = (n: number): number => (n + 3) & ~3
-
 // Library images leave the GLB: each map points at its shared file beside it (materialFile), and the bytes go.
 export function externalizeLibraryImages(glb: ArrayBuffer): { glb: ArrayBuffer; used: LibraryName[] } {
   const bytes = new Uint8Array(glb)
@@ -111,19 +110,5 @@ export function externalizeLibraryImages(glb: ArrayBuffer): { glb: ArrayBuffer; 
     at = pad(at + part.length)
   }
   if (json.buffers?.[0] !== undefined) json.buffers[0].byteLength = newBin.length
-  const text = new TextEncoder().encode(JSON.stringify(json))
-  const jsonChunk = new Uint8Array(pad(text.length)).fill(0x20)
-  jsonChunk.set(text)
-  const out = new Uint8Array(12 + 8 + jsonChunk.length + 8 + newBin.length)
-  const w = new DataView(out.buffer)
-  w.setUint32(0, 0x46546c67, true)
-  w.setUint32(4, 2, true)
-  w.setUint32(8, out.length, true)
-  w.setUint32(12, jsonChunk.length, true)
-  w.setUint32(16, 0x4e4f534a, true)
-  out.set(jsonChunk, 20)
-  w.setUint32(20 + jsonChunk.length, newBin.length, true)
-  w.setUint32(24 + jsonChunk.length, 0x004e4942, true)
-  out.set(newBin, 28 + jsonChunk.length)
-  return { glb: out.buffer, used: [...new Set([...library.values()].map((l) => l.name))] }
+  return { glb: encodeGlb(json, newBin).buffer, used: [...new Set([...library.values()].map((l) => l.name))] }
 }

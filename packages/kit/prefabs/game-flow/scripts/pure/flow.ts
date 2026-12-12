@@ -11,6 +11,7 @@
 // With a Start button (`manualStart`) it also stays parked once enough players
 // are in, until one of them presses Start: entering the scene, which is what the
 // editor's Play does, is not the start of a game.
+// An objective round also has endsAtMs 0 and advances on the game's own signal.
 
 export type FlowPhase = 'lobby' | 'round' | 'intermission'
 
@@ -129,11 +130,11 @@ export function pressStart(
   return { state: { phase: 'lobby', endsAtMs: nowMs + config.countdownMs, round: 0 } }
 }
 
-// A round always carries a deadline, even where a script owns the end: it is the
-// ceiling that keeps a forgotten game.newRound() from wedging the loop forever.
-// Only the panel differs — in script mode it hides a clock it does not own.
-export function roundState(state: FlowState, config: FlowConfig, nowMs: number): FlowState {
-  return { phase: 'round', endsAtMs: nowMs + config.roundMs, round: state.round + 1 }
+// A round carries a deadline, even where a script owns the end: it is the ceiling that
+// keeps a forgotten game.newRound() from wedging the loop forever. Only an objective round
+// has none (endsAtMs 0), since it is meant to last until its goal is complete.
+export function roundState(state: FlowState, config: FlowConfig, nowMs: number, hasDeadline = true): FlowState {
+  return { phase: 'round', endsAtMs: hasDeadline ? nowMs + config.roundMs : 0, round: state.round + 1 }
 }
 
 export function intermissionState(state: FlowState, config: FlowConfig, nowMs: number): FlowState {

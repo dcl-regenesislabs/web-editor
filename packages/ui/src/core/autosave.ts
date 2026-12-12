@@ -185,6 +185,13 @@ async function regenerateDerivedScripts(): Promise<void> {
   if (wroteSource) noteSceneStale()
 }
 
+// Play and Build call this after the flush: a script fix is not a composite save, so without it a
+// registry blocked by that script stays blocked until some unrelated edit happens to save.
+export async function refreshDerivedScripts(): Promise<void> {
+  chain = chain.then(regenerateDerivedScripts)
+  await chain
+}
+
 function enqueueSave(): void {
   inFlight++
   setStatus('saving')

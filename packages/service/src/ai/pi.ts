@@ -8,9 +8,9 @@ import { Type } from '@earendil-works/pi-ai'
 import { ASSET_KINDS, ASSISTANT_EFFORT, ASSISTANT_MODEL, object } from '../../../contract/src/assistant.ts'
 import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
-import { EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
+import { ASSET_ACTIONS, EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import type { AccountPool } from './accounts.ts'
-import { ProviderLimited, ToolRefused } from './types.ts'
+import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import type { AgentFactory, TurnClose } from './types.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, runReview, type Checklist } from './code-review.ts'
 import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from './code-review-turn.ts'
@@ -19,7 +19,7 @@ import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
-import { designOf, GAME_PLAN_DESCRIPTION, GAME_PLAN_RECORDED, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign } from './game-plan.ts'
+import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -44,6 +44,8 @@ export const isCacheWarming = (value: string): value is CacheWarming => (CACHE_W
 const KEEP_RECENT_TOKENS = 50_000
 // pi's default reserve, for when compaction is left to pi
 const PI_RESERVE_TOKENS = 16_384
+// longer than the retries wait (about three minutes), so a block past it is the plan's limit, not a burst
+const SHORT_BLOCK_MS = 3 * 60_000
 
 type CompactionPreparation = SessionBeforeCompactEvent['preparation']
 
@@ -256,8 +258,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const model = runtime.getModel(PROVIDERS[info.id], chosen)
       if (model === undefined) throw new Error('Unknown model')
       const claude = info.id === 'claude'
-      const blocked = () => {
+      // a burst parks the account for a minute or two, which retries wait out; only a longer block is the plan's limit
+      const longBlock = (): number | null => {
         const until = claude ? accounts?.blockedUntil() ?? null : null
+        return until !== null && until - Date.now() > SHORT_BLOCK_MS ? until : null
+      }
+      const blocked = () => {
+        const until = longBlock()
         if (until !== null) throw new ProviderLimited(Number.isFinite(until) ? new Date(until).toISOString() : null)
       }
       const label = Type.Optional(Type.String({ description: 'What you are doing now, for the creator, at most six words' }))
@@ -287,7 +294,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }),
         edit_file: Type.Object({ path: Type.String(), old: Type.String(), new: Type.String(), all: Type.Optional(Type.Boolean()), label }),
         asset_request: Type.Object({
-          action: Type.Union(['inspect_model', 'search_prefabs', 'import_prefab', 'search_animations', 'import_animation'].map((value) => Type.Literal(value))),
+          action: Type.Union(ASSET_ACTIONS.map((value) => Type.Literal(value))),
           query: Type.Optional(Type.String()), offset: Type.Optional(Type.Integer({ minimum: 0 })),
           path: Type.Optional(Type.String()), ref: Type.Optional(Type.String()), label
         }),
@@ -353,7 +360,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       let current: AgentSession | undefined
       let acceptingBuilds = false
       const builds = createModelBuilds({
-        write: sessionWriter(runtime, model, () => current), call: observedCall, logger, canStart: () => acceptingBuilds, look: () => design?.look
+        write: sessionWriter(runtime, model, () => current), call: observedCall, logger, canStart: () => acceptingBuilds, design: () => design
       })
       const tools: ToolDefinition[] = (Object.keys(schema) as BrowserToolName[]).map((name) => ({
         name, label: name, description: descriptions[name], parameters: schema[name],
@@ -362,6 +369,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           // what looks at the scene sees the models, not the stand-ins their builds are still replacing
           if (LOOKS_AT_SCENE.has(name)) await builds.settled()
           const text = await observedCall(name, name === 'build' ? { ...args, modelBuilds: builds.status(), written: review.written() } : args, signal)
+          if (name === 'scene_request') builds.observeExport(args.request, text)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
           const report = builds.takeReport(content)
           const notes = codeReview.takeReport()
@@ -374,12 +382,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         name: 'plan_game', label: 'Record game design', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
         execute: async (_id, args) => {
           // a design copies the creator's own words: the operator's log keeps only its size
-          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && object(args.reach) ? ' reach' : ''}`)
+          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}`)
           const short = outOfReach(args)
           if (short !== undefined) throw new Error(short)
           review.plan()
           design = designOf(args) ?? design
-          return { content: [{ type: 'text', text: GAME_PLAN_RECORDED }], details: {} }
+          return { content: [{ type: 'text', text: gamePlanReceipt(design) }], details: {} }
         }
       })
       tools.push({
@@ -426,7 +434,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const early = compactAtTokens > 0 && model.contextWindow - compactAtTokens > PI_RESERVE_TOKENS
       const settingsManager = SettingsManager.inMemory({
         // pi retries the failed request itself, reading the credential again: after a 429 that is the next account
-        retry: { enabled: true, maxRetries: 3, baseDelayMs: 2000, provider: { maxRetries: 0 } }, defaultThinkingLevel: ASSISTANT_EFFORT,
+        // a rate limit lifts within minutes: 2 s doubling to a 60 s cap waits about three minutes before giving up
+        retry: { enabled: true, maxRetries: 7, baseDelayMs: 2000, provider: { maxRetries: 0 } }, defaultThinkingLevel: ASSISTANT_EFFORT,
         cacheWarming,
         ...early ? {
           compaction: {
@@ -480,12 +489,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             summaryChars: result?.summary.length ?? 0
           })
         }
-        // a retry only helps when another account can take it; pi arms the retry's abort just after this event
-        if (event.type === 'auto_retry_start' && claude && accounts?.blockedUntil() != null) {
+        // a retry only helps when an account frees up soon; pi arms the retry's abort just after this event
+        if (event.type === 'auto_retry_start' && longBlock() !== null) {
           retryCancelled = true
           queueMicrotask(() => session.abortRetry())
         }
         if (event.type === 'message_end' && event.message.role === 'assistant') {
+          if (event.message.stopReason === 'error') logger?.info(`assistant provider error: ${event.message.errorMessage ?? 'unknown'}`)
           asking++
           calls++
           if (event.message.usage.totalTokens === 0) unreported++
@@ -526,6 +536,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             if (unfixed !== null) emit({ text: `\n\n${unfixed}` })
           }
           const run = async () => {
+            builds.resetImages(images)
             acceptingBuilds = true
             close?.signal.addEventListener('abort', stopBuilds, { once: true })
             try {
@@ -576,6 +587,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               acceptingBuilds = false
               await builds.settled()
               builds.takeReport()
+              builds.resetImages()
             }
           }
           await (claude && accounts !== undefined ? accounts.scope(run) : run())
@@ -584,6 +596,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const failed = last?.role === 'assistant' && (last.stopReason === 'error' || last.stopReason === 'aborted')
           if (retryCancelled || failed) {
             if (retryCancelled || last?.role === 'assistant' && last.stopReason === 'error') blocked()
+            if (last?.role === 'assistant' && /^429\b|"rate_limit_error"/.test(last.errorMessage ?? '')) throw new ProviderRateLimited()
             throw new Error('The model did not complete this turn.')
           }
         },

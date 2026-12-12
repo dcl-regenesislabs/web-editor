@@ -2,6 +2,8 @@ import { assistantReadable } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { listLibrary, copyLibraryPrefabIntoProject } from '../prefabs/library'
 import { readPrefabData } from '../prefabs/storage'
+import { runtimeImportsOf, transitiveModules } from '../prefabs/vendoring'
+import { runtimeMaster, runtimeMasterPath } from '../prefabs/runtime-masters'
 import { inspectModel } from '../model-info'
 import { avatarAnimations, animationPath, downloadAnimation, matchesAnimation } from '../avatar-animations'
 
@@ -19,6 +21,31 @@ function page<T>(entries: T[], request: Record<string, unknown>, searchable: (en
 export interface AssetProject {
   files(): ReadonlyMap<string, Uint8Array>
   write(path: string, bytes: Uint8Array, expected: Uint8Array | null, signal: AbortSignal): Promise<void>
+}
+
+const RUNTIME_FOLDER = 'src/scripts/runtime'
+
+// What the assistant reads before it places a prefab or copies its code: the guide, the scripts and the
+// runtime modules they import, where most of a gameplay prefab's behavior lives. Those modules are written
+// into the project now, as placing would, so they can be read before anything is placed.
+async function reading(project: AssetProject, folder: string, signal: AbortSignal) {
+  const files = project.files()
+  const scripts = [...files.keys()].filter((path) => path.startsWith(`${folder}/scripts/`) && /\.tsx?$/.test(path)).sort()
+  const texts = scripts.map((path) => new TextDecoder().decode(files.get(path)))
+  const direct = new Set(texts.flatMap((text) => runtimeImportsOf(text).map(runtimeMasterPath)))
+  // a creator's own prefab may import a module this editor does not ship; its scripts are still worth reading
+  const needed = texts.flatMap((text) => { try { return transitiveModules(text, runtimeMaster) } catch { return [] } })
+  for (const rel of new Set(needed)) {
+    const path = `${RUNTIME_FOLDER}/${rel}`
+    const master = runtimeMaster(rel)
+    if (master !== null && !project.files().has(path)) await project.write(path, new TextEncoder().encode(master), null, signal)
+  }
+  return {
+    guide: files.has(`${folder}/ai.md`) ? `${folder}/ai.md` : null,
+    scripts,
+    // a module this editor does not ship is not in the project: listing it would send the assistant to a missing file
+    modules: [...direct].sort().map((rel) => `${RUNTIME_FOLDER}/${rel}`).filter((path) => project.files().has(path))
+  }
 }
 
 export function createAssetRequests(project: AssetProject) {
@@ -67,14 +94,14 @@ export function createAssetRequests(project: AssetProject) {
     if (request.action === 'import_prefab') {
       if (typeof request.ref !== 'string') throw new Error('Choose a prefab ref from search_prefabs.')
       if (request.ref.startsWith('custom/') && project.files().has(`${request.ref}/data.json`)) {
-        return { folder: request.ref, reused: true, guide: project.files().has(`${request.ref}/ai.md`) ? `${request.ref}/ai.md` : null }
+        return { folder: request.ref, reused: true, ...await reading(project, request.ref, signal) }
       }
       const entry = (await listLibrary()).find((p) => p.ref === request.ref)
       if (entry === undefined) throw new Error('Choose an exact prefab ref from search_prefabs.')
       signal.throwIfAborted()
       if (!state.frozen) throw new Error('Stop Play before importing assets.')
       const result = await copyLibraryPrefabIntoProject(entry.ref)
-      return { ...result, guide: project.files().has(`${result.folder}/ai.md`) ? `${result.folder}/ai.md` : null }
+      return { ...result, ...await reading(project, result.folder, signal) }
     }
     throw new Error('Unknown asset action.')
   }

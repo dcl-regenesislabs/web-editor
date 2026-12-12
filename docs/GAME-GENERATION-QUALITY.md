@@ -84,7 +84,7 @@ Use `packages/web/validate/model-agent-turn.ts` with `kind: "game"` to record a 
 Despite its historical filename, the runner no longer requires a model placement for game trials. It
 supports an already connected Google DevTools CLI (`devtools: {cli, pageId, canvasUid}`) or a dedicated
 browser's CDP endpoint (`cdp`, `frame`/`url`), without Playwright. Authentication uses the existing OAuth
-session through the normal assistant factory. Do not copy credentials into a report or benchmark fixture.
+session through the normal assistant factory. A bench configuration can supply `referenceJpeg` as a path relative to that configuration, sending one creator attachment through the same prompt. Do not copy credentials into a report or benchmark fixture.
 The test driver uses the same browser-tool queue and service factory, but does not prove the chat UI or
 WebSocket transport. Verify those separately for changes to that path.
 
@@ -1115,3 +1115,105 @@ and a rooftop course 8.3 against 13.4. Main stopped the first two at the turn's 
 so its times there are a minimum. Checklist fails, on the lines both audits tested: 1, 1 and 0 against
 main's 2, 2 and 1. One build and one audit per game, and the auditors judged the same symptom differently,
 so the fails read as about even with main, not fewer.
+
+## Genre, footprint and model comparisons
+
+Two ordinary text-only requests went through the default coordinator, starting from one parcel. Each run
+ended when the web shell applied its first scene settings change to an in-memory project.
+
+| Creator request | First change | Proposed play |
+| --- | --- | --- |
+| Make a rooftop parkour game. | 48 × 32 m, six parcels, after 99 s | Wait for the moving gondola or risk an early jump. |
+| Make a cozy exploration game set in a forest. | 48 × 48 m, nine parcels, after 94 s | Follow sounds to six mushroom rings to open a lookout. The swarms expired after eight minutes, putting time pressure on the main discovery. |
+
+After the cozy-game guidance changed, the same request produced a plan in 60 s. Four sites south of
+a stream can be discovered in any order. The third discovery opens a bridge to the north bank. The
+sixth makes the oak bloom, with no deadline for either milestone. The bridge stays when the lanterns
+dim 15 minutes after completion. This run ended at plan acceptance. In a separate 54 s run, the
+assistant expanded to four parcels before recording a design. The instructions now put the route
+and footprint ahead of resizing. The earlier rooftop and forest timings above each stop at a parcel edit.
+
+With that ordering, “Make a puzzle game in a clockmaker’s workshop” produced a 16 × 16 m design in
+100 s, before any parcel edit. Turning a gear counter-turns its neighbours. The next clock has a clamped
+gear that players can move only indirectly. Solving both clocks unlocks a regulator with a different
+gear ratio. The room fits the starting parcel. This was a plan-only run.
+
+The kitchen comparison holds the Bevy camera and lighting fixed across 19 placements from the exported
+scene. Grouping the prep and cooking stations reduced the ingredient-to-pass distance measured between
+station centers from 22.4 m to 7.5 m. The final frame keeps those positions and replaces three models
+commissioned against one concept image. The stove and serving pass stand out, but empty floor still
+dominates the foreground. The chopping-board animation received a manual correction.
+
+These windowless renders show the model geometry and composition. Gameplay, HUD readability, player
+enjoyment and the 12–15 minute budget for a complete game still need separate evaluation.
+
+### A fresh workshop build
+
+The default Opus coordinator received “Make a puzzle game in a clockmaker’s workshop” again from a
+blank project at commit `02d2cad`. It built three coupled dials in a timber workshop on four parcels.
+The first SDK build containing the assembled rules and art compiled at **11m04s**. The turn ended at
+**11m43s**. The harness used the editor’s authoring tools, model exporter and SDK compiler with a local
+scene store, CPU texture painting and native Bevy model previews. It could compile and check the project.
+The in-game desktop and mobile views, HUD layout and a live runtime check were unavailable. Production
+end-to-end time and player enjoyment still need measurement.
+
+The final project places 20 instances from 11 distinct GLBs. The dials share a readable silhouette and
+finish with their controls. A block skyline shows through the rafters.
+
+An isolated execution of the saved puzzle rules checked all 1,728 dial positions in each of three gearings.
+Every position was reachable. In 500 seeded final-stage starts, 25 had a one-move solution despite an
+advertised par of seven. The game-feel guide now asks authors to select puzzle starts by solution difficulty.
+The art guide now calls for checking what is visible through windows and over cutaway walls at player
+height. This build predates both refinements.
+
+The saved rules tell players to aim for a red mark. Rays through the center of the exported target
+hit the brass backing from the player’s side and the red enamel from behind. Both materials were
+present. The model instructions now tell writers to put the cue on the face players approach and
+to check it against the prompt the player sees.
+
+### Same request on the previous generator
+
+The previous generator at `0b79ad4` received the same workshop prompt, blank starter, prefab inventory,
+Opus 5.5 reasoning setting and headless tools as the draft at `02d2cad`. Each generated a different game.
+Both projects imported from ZIP and rebuilt to match their saved SDK and entity outputs.
+
+The elevated camera shows how the four clocks connect. In the draft, the three wheels and their dials
+face the player together at eye level. Both frames use static Bevy review lighting and omit the runtime
+HUD, avatars and moving hands.
+
+The earlier game gave players four minutes and a limited number of turns. Across its 652 eligible
+starting boards, the minimum solution rose from three moves in the first stage to five in the last.
+The draft allows turning the gears both ways, saves restoration progress and lets players work at their
+own pace. Its larger puzzle has a less reliable difficulty curve, including the one-move finales above.
+
+| Headless generation | Previous | Draft |
+| --- | ---: | ---: |
+| First compile with artwork and rules assembled | 6m15s | 11m04s |
+| End of turn | 6m43s | 11m43s |
+| Successful revisions after the first model designs | 3 | 9 |
+| Wall time inside local editor tools, counting overlap once | 40s | 71s |
+
+Almost all the extra time came before the assembled build. Each run spent about two seconds compiling
+the SDK across five calls. The draft also finished above the recommended triangle budget. One
+independent generation per version measures this pair only. Judging whether the extra time bought a
+better game still needs players.
+
+### What the forest discoveries change
+
+Four saved designs for “Make a cozy exploration game set in a forest” had players visit six or seven
+sites to light lanterns and awaken an oak. In the latest, players can spot the root arch of a fox den
+or the crank of a wishing well. Waking either adds one lantern and one journal entry. Any three southern sites
+open the same bridge, and the plan describes the choice as “which glow to follow first.” The design
+guidance now asks how a particular discovery informs a later action when discovery drives progression.
+A scenic walk can reward the player with the place itself. These four runs measured plans and preceded
+that change.
+
+### Scoring with more than one player
+
+An archived Mercado Rush game showed a top reward of 319 coins for two cooks. It offered one order at
+the start of a 180-second shift and another every 20 seconds. Nine perfect orders at 30 coins each
+could pay at most 270. Adding players raised the reward threshold while leaving that schedule intact.
+Other generated versions refilled orders on delivery, so their ceiling cannot be inferred from the same
+interval. The planner can now check each team's supplied schedule and report all impossible targets in
+one reply. The regression exercises the recorded shortfalls for two, three and four players and accepts
+a two-player game with more frequent opportunities.

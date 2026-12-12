@@ -284,7 +284,7 @@ interface GameFlowModule {
     intermissionSeconds?: number,
     minPlayers?: number,
     startsWhen?: 'Start button' | 'enough players',
-    endsWhen?: 'timer' | 'script',
+    endsWhen?: 'timer' | 'script' | 'objective',
     boardKey?: string
   ) => Script
 }
@@ -443,7 +443,7 @@ describe('Game Flow', () => {
     countdownSeconds?: number,
     intermissionSeconds?: number,
     minPlayers?: number,
-    endsWhen?: 'timer' | 'script',
+    endsWhen?: 'timer' | 'script' | 'objective',
     startsWhen: 'Start button' | 'enough players' = 'enough players'
   ): Promise<{ flow: Script; game: GameHandle }> {
     host.setServer(true)
@@ -617,6 +617,25 @@ describe('Game Flow', () => {
     expect(said).toHaveLength(1)
     expect(said[0]).toContain('[server] Game Flow:')
     expect(said[0]).toContain('game.newRound()')
+  })
+
+  it('holds an untimed objective open for late joiners until the game completes it', async () => {
+    const { flow, game } = await place(2, 1, 1, 1, 'objective')
+    game.onRequest('completeObjective', () => game.newRound())
+    flow.start()
+    await boot()
+    join(700, '0xAda')
+    await pump(12)
+    join(701, '0xBea')
+    await pump(40)
+    expect(flowFact(game)).toEqual({ phase: 'round', round: 1, endsAtMs: 0, present: 2 })
+    asClient(() => flow.update(1))
+    expect(host.textShape.get(4).text).toBe('ROUND 1')
+
+    host.deliver('game.rpc.req', { id: 'objective-1', method: 'completeObjective', body: JSON.stringify(JSON.stringify({})) }, { from: '0xAda' })
+    await settle()
+    await pump(12)
+    expect(flowFact(game)).toEqual({ phase: 'round', round: 2, endsAtMs: 0, present: 2 })
   })
 
   it('paints the phase on its own sign, and a second copy paints without driving', async () => {
@@ -1125,6 +1144,8 @@ interface EnemiesModule {
 }
 
 interface EnemiesRuntime {
+  enemyTargets(): number[]
+  enemyOf(entity: number): { group: string; id: number } | null
   enemiesAlive(group?: string): number
   onEnemyDefeated(fn: (event: { group: string; id: number; by: string }) => void): () => void
 }
@@ -1171,6 +1192,7 @@ describe('Enemies', () => {
     const { game, enemies } = await arena()
     await pump(8)
     expect(enemies.enemiesAlive('Crypt')).toBeGreaterThan(0)
+    expect([...enemies.enemyTargets()]).toEqual([])
     const first = rows(game, 'Crypt')[0]
     // [id, fromX, fromZ, toX, toZ, startMs, legMs, hp]: heading east, towards the player at x = 10
     expect(first[3]).toBeGreaterThan(first[1])
@@ -1187,6 +1209,37 @@ describe('Enemies', () => {
     host.identity.values.delete(700)
     await pump(4)
     expect(enemies.enemiesAlive()).toBe(0)
+  })
+
+  it('lists the current client clone roots used to identify hits', async () => {
+    await sharedGame()
+    const enemies = await vi.importActual<EnemiesRuntime>('../runtime-modules/enemies')
+    const { Enemies } = await vi.importActual<EnemiesModule>('../prefabs/enemies/scripts/enemies')
+    const { registerSpawnables } = await vi.importActual<{ registerSpawnables(snapshots: unknown[]): void }>('../runtime-modules/spawner')
+    const prefab = 'creature'
+    registerSpawnables([{ prefab, alias: 'Creature', max: 5, instancing: 'onDemand', entities: [
+      { localId: 0, parent: null, components: [] }, { localId: 1, parent: 0, components: [] }
+    ], scripts: [] }])
+    spot(830, 'Crypt', 0, 0)
+    new Enemies('', 830, prefab).start()
+    expect([...enemies.enemyTargets()]).toEqual([])
+
+    const facts = host.components.get('runtime::SharedFact')
+    const row = (id: number) => [id, 0, 0, 0, 0, 0, 500, 1]
+    const publish = async (ids: number[], rev: number) => {
+      facts?.createOrReplace(800, { key: 'enemies', json: JSON.stringify({ Crypt: { y: 0, rows: ids.map(row) } }), rev })
+      await pump(2)
+    }
+    await publish([1, 2], 1)
+    const roots = [...enemies.enemyTargets()]
+    expect(roots.map(entity => enemies.enemyOf(entity))).toEqual([{ group: 'Crypt', id: 1 }, { group: 'Crypt', id: 2 }])
+    const child = [...host.transform.values].find(([, transform]) => transform.parent === roots[0])
+    expect(child).toBeDefined()
+    if (!child) throw new Error('Missing child on the first enemy clone')
+    expect(enemies.enemyOf(child[0])).toEqual({ group: 'Crypt', id: 1 })
+    await publish([2], 2)
+    expect([...enemies.enemyTargets()]).toEqual([roots[1]])
+    expect(enemies.enemyOf(roots[0])).toBeNull()
   })
 
   it('takes hits the server believes, and tells everyone who defeated it', async () => {

@@ -15,6 +15,10 @@
     "version": "1.0.2",
     "digest": "a48b387c44744cbf703251df8674bc1a223098cddb93c414e4ec40e978adedf1"
   },
+  "cattails": {
+    "version": "1.0.0",
+    "digest": "0300892a9466c24a0f94dfa91f05dc549dee74a74a52650e4a67f435966eb210"
+  },
   "classic-bench": {
     "version": "1.2.0",
     "digest": "018f1cbc55c9ab25cedd178d5e0fe17323086f2eceb98305e6ac06f6e5144ec8"
@@ -36,12 +40,12 @@
     "digest": "1265e417084368ba262f74698d53654532faa9d803a64b1a2177d03a5298971d"
   },
   "enemies": {
-    "version": "1.0.0",
-    "digest": "d38056ea6b920754c15cfd8d75fcf038d6da1d2d904f3f2ecc17afe10510a8ca"
+    "version": "1.1.0",
+    "digest": "1db383fcc7bfb9a214db38f1fb6f22a892e0a43968418d383c5d8e99dcec07e2"
   },
   "game-flow": {
-    "version": "1.4.0",
-    "digest": "05724f52c6cb089fd140a7a486bbcbc362aff71c3bd0ecdd911a1ca6d5ffcfd7"
+    "version": "1.5.0",
+    "digest": "c4498dfab5954f4e32600815f4cf2d6a01f2df59ef1d6e25920e362bdf3a4ba2"
   },
   "health-respawn": {
     "version": "1.4.0",
@@ -139,6 +143,14 @@
     "version": "1.2.0",
     "digest": "79bfa19a64bf143df2ebba9169c542b9a2210b2faf3dbf9310fdf620f72ae516"
   },
+  "sea": {
+    "version": "1.0.0",
+    "digest": "5b5b92ea78d4dfabc8e11072ec0f6bac61abcabd56e086ee4d4345aca3ec65f6"
+  },
+  "seagull": {
+    "version": "1.0.0",
+    "digest": "57579da2807ab0ebe5b6fc542cc4abc0097e9ceabf5bdd78981a0600822e7d18"
+  },
   "server-clock": {
     "version": "1.2.0",
     "digest": "0d7c89fa1cb4ef8d6450852a24d06db8242034942ba2a02ac2ae2a5d6fce11a0"
@@ -154,6 +166,10 @@
   "sit-spot-edge": {
     "version": "1.2.0",
     "digest": "7cab568b961b0490e0965ec70cd74294198433afa8e24ca330898471ca839e5c"
+  },
+  "sky": {
+    "version": "1.0.0",
+    "digest": "e56921d33d46f4d5232243d22dc826efbd182384baee37fe9f3cfc485ba1fa6c"
   },
   "small-couch": {
     "version": "1.2.0",

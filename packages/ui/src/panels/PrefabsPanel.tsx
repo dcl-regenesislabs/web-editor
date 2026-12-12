@@ -36,6 +36,8 @@ import {
 } from './prefab-store'
 import css from './prefabs.css?inline'
 import { registerCss } from '../ds/styles/registry'
+import { TERRAIN_GROUP, retiredBuiltin, terrainMatches, terrainOpen as terrainGroupOpen } from './terrain-group'
+import { TerrainGroupTile, TerrainThemeTiles } from './terrain-tiles'
 
 registerCss('panels/prefabs', 'features', css)
 
@@ -171,7 +173,7 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
       data: p.data,
       thumbnail: p.thumbnail
     })),
-    ...library.map((p) => ({ source: p.scope, id: p.ref, data: p.data, thumbnail: p.thumbnail }))
+    ...library.filter((p) => !retiredBuiltin(p.ref)).map((p) => ({ source: p.scope, id: p.ref, data: p.data, thumbnail: p.thumbnail }))
   ]
   const visible = cards.filter((c) => prefabMatches(c.data, c.id, f))
   const sections: PrefabSource[] = !hasLibrary
@@ -237,16 +239,20 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
         {shown.map((section) => {
           const sectionCards = visible.filter((c) => c.source === section)
           const leadTile = section === 'project'
-          if (sectionCards.length === 0 && !leadTile) return null
+          // a search for "snow" or "terrain" finds only the Terrain group: the landscapes it matched are retired
+          const terrainTile = section === 'builtin' && terrainMatches(f)
+          if (sectionCards.length === 0 && !leadTile && !terrainTile) return null
           const { groups, singles } = groupPrefabCards(sectionCards, f === '')
           const openName = openBySection[section]
           const openMembers = openName === undefined ? undefined : groups.get(openName)
+          const terrainOpen = section === 'builtin' && terrainGroupOpen(openName, f)
           const label = SCOPE_LABEL[section]
           const cleanup = section === 'project' && unused.length > 0 && f === '' && (!dismissed || doomed !== null)
           const grid = (
             <div className="eui-asset-grid">
-              {openMembers === undefined ? (
+              {openMembers === undefined && !terrainOpen ? (
                 <>
+                  {terrainTile && <TerrainGroupTile onOpen={() => openGroup(section, TERRAIN_GROUP)} />}
                   {leadTile && (
                     <button
                       className="eui-asset eui-asset-upload eui-prefab-new"
@@ -283,7 +289,8 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
                   <span className="pack">{label}</span>
                 </button>
               )}
-              {(openMembers ?? singles).map((card) => (
+              {terrainOpen && <TerrainThemeTiles busy={busy} />}
+              {(terrainOpen ? [] : openMembers ?? singles).map((card) => (
                 <PrefabCard
                   key={`${card.source}:${card.id}`}
                   card={card}

@@ -109,7 +109,7 @@ vi.mock('../prefabs/instantiate', () => ({
   }
 }))
 vi.mock('../engine/bus', () => ({ sendToScene: async () => {} }))
-vi.mock('../core/autosave', () => ({ flushPendingSave: async () => {} }))
+vi.mock('../core/autosave', () => ({ flushPendingSave: async () => {}, refreshDerivedScripts: async () => {} }))
 vi.mock('../engine/datalayer', () => ({}))
 vi.mock('../panels/prefab-store', () => ({}))
 vi.mock('../prefabs/library', () => ({}))

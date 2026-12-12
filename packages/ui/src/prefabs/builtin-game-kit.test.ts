@@ -101,7 +101,8 @@ describe('the game flow', () => {
       'winnersLabel',
       'noWinnersLabel'
     ])
-    expect(params.endsWhen.options).toEqual(['timer', 'script'])
+    expect(params.endsWhen.options).toEqual(['timer', 'script', 'objective'])
+    expect(params.endsWhen.value).toBe('timer')
     expect(params.startsWhen.options).toEqual(['Start button', 'enough players'])
     expect(params.startsWhen.value).toBe('Start button')
     expect(params.boardKey.value).toBe('leaderboard')

@@ -3,11 +3,13 @@
 // controller entity was lost compiles, runs and passes every other check, and never starts.
 // Only a build is blocked, and only by a script the assistant wrote this turn or since its last clean build: a script the
 // creator removed from its entity in the inspector keeps its file, and neither their Play nor a later turn should wait on it.
+import { ambiguousAttachedExports } from '../../prefabs/codegen'
 import { baseName } from '../../script/project-files'
 import { allScriptRows } from './scene-check-model'
 import type { SceneCheck, SceneFinding } from './scene-checks'
 
 export const SCRIPT_USE_CHECK_ID = 'script-runs-nowhere'
+export const SCRIPT_EXPORT_CHECK_ID = 'ambiguous-attached-script'
 
 const START_FUNCTION = /export\s+function\s+start\s*\(/
 const MODIFIERS = '(?:(?:public|private|protected|readonly)\\s+)*'
@@ -132,4 +134,18 @@ export const scriptRunsNowhere: SceneCheck = (ctx) => {
     })
   }
   return out
+}
+
+export const attachedScriptExports: SceneCheck = ctx => {
+  if (!ctx.written?.length) return []
+  const attached = new Set(allScriptRows(ctx).map(row => normalized(row.path)))
+  const findings: SceneFinding[] = []
+  for (const path of new Set(ctx.written.map(normalized))) {
+    if (!path.startsWith('src/scripts/') || !attached.has(path) || ctx.scripts[path] === undefined) continue
+    const problem = ambiguousAttachedExports(path, ctx.scripts[path])
+    if (problem !== undefined) findings.push({
+      id: SCRIPT_EXPORT_CHECK_ID, level: 'blocker', title: `${baseName(path)} exports multiple entry points`, detail: problem
+    })
+  }
+  return findings
 }

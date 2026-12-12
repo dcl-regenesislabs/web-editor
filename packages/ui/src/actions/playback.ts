@@ -4,7 +4,7 @@ import { state } from '@scene/state'
 import { pauseScene, playScene, resetGameView, stepScene, saveCompositeDirect, reloadSnapshot } from '@scene/inspector'
 import { type CameraMode } from '@scene/bridge-protocol'
 import { cmd } from '../engine/cmd'
-import { flushPendingSave } from '../core/autosave'
+import { flushPendingSave, refreshDerivedScripts } from '../core/autosave'
 import { awaitFreshBundle, flushServerRestart, noteSceneUpToDate, sceneNeedsReload, wireSceneHealth } from '../features/editor/scene-health'
 import { consumePlayOverride, playBlockingFindings, revealSceneChecks } from '../features/editor/scene-checks'
 import { refreshAuthoredIds } from '../panels/authored-ids'
@@ -130,6 +130,7 @@ async function play(gen: number): Promise<void> {
   // persist edit-mode changes before the scene starts running — once playing,
   // edits become runtime-only (not saved), so this is the last authored save
   await flushPendingSave()
+  await refreshDerivedScripts()
   if (superseded(gen)) return
   // Authoring problems the scene cannot run through. The card's "Play anyway"
   // waves exactly one press past this, so a wrong rule never traps a creator.

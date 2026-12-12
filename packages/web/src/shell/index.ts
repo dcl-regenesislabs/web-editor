@@ -51,7 +51,8 @@ import { createBuildTool } from './build-tool'
 import { createSharing } from './share'
 import { createAssistantOffer } from './assistant-offer'
 import { createBuiltinPrefabs } from './builtin-prefabs'
-import { runtimeTypes, sceneTemplates, templateFiles } from './bundled'
+import { runtimeTypes } from './bundled'
+import { newSceneFiles } from './template-models'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
 import { type Preview, browserSecret, createPreviews, previewMachineId } from './preview'
 import { createPhonePreview, mobilePreviewEntry, previewEnvironment } from './phone-preview'
@@ -206,13 +207,14 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
           const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
           const moved = layout(raw) !== before
           const parcels = raw?.scene?.parcels ?? []
+          const previewParcels = parcels.map(p => p.split(',').map(Number).join(','))
           const live = state.scene?.parcels.map(p => `${p.x},${p.y}`).sort().join(';')
-          if (moved || live !== [...parcels].sort().join(';')) {
+          if (moved || live !== [...previewParcels].sort().join(';')) {
             if (!(await open.flush())) throw new Error(`The scene did not build${open.failure() === null ? '' : `: ${open.failure()}`}. Fix that and retry sceneSettings to load the new parcels.`)
             signal.throwIfAborted()
             const realmId = await previewIdOf(open.id)
             ready = previewReady(raw ?? {}, previews.realmUrl(realmId))
-            await waitForPreviewLayout(parcels, () => {
+            await waitForPreviewLayout(previewParcels, () => {
               for (const listener of readyListeners) listener(ready!)
             }, signal)
           } else if (ready !== null) {
@@ -377,10 +379,12 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   const importListeners = new Set<(report: ProjectImportReport) => void>()
 
   async function editSceneJson(id: string, edit: (raw: RawSceneJson) => RawSceneJson): Promise<void> {
-    const raw = parseSceneJson(await readFile(id, 'scene.json'))
+    const original = await readFile(id, 'scene.json')
+    const raw = parseSceneJson(original)
     if (raw === null) throw new Error('scene.json is missing or is not valid JSON')
-    const scene = sceneJsonBytes(edit(raw))
-    await writeFile(id, 'scene.json', scene)
+    const edited = edit(raw)
+    const scene = edited === raw && original !== undefined ? original : sceneJsonBytes(edited)
+    if (edited !== raw) await writeFile(id, 'scene.json', scene)
     // Rename and Scene settings change the composite's copy of the metadata too
     for (const [path, bytes] of await compositeFixes(scene, (path) => readFile(id, path).catch(() => undefined))) await writeFile(id, path, bytes)
   }
@@ -493,6 +497,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   }
 
   const dataLayer: DataLayerClient = {
+    get realm() { return currentRealm },
     saveFile: async ({ path, content }) => writeFile(project().id, path, content),
     getFile: async ({ path }) => {
       const content = project().files.get(path) ?? runtimeTypes(path)
@@ -554,7 +559,9 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     services?.services.projects == null
       ? null
       : createUserPrefabs(createPrefabsApi(services.services.projects, (url, init) => services.signedFetch(url, init)), contentCid)
-  setThreeWorker(threeWorkerSource(host.editorBase))
+  const threeSource = threeWorkerSource(host.editorBase)
+  const optimizerSource = threeWorkerSource(host.editorBase, 'three/optimizer.js')
+  setThreeWorker(use => use === 'optimize' ? optimizerSource() : threeSource())
   setLibraryBase(host.editorBase)
   setLibraryBytes({ material: materialBytes, sound: soundBytes, iconIndex: iconIndexBytes, iconBlock: iconBlockBytes })
   setPublishedSize(async () => publishedSize(await projects.files(project().id)))
@@ -683,11 +690,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     ...(sharing?.shell ?? {}),
     renameProject: (id, title) => editSceneJson(id, (raw) => ({ ...raw, display: { ...(raw.display ?? {}), title: title.trim() } })),
     duplicateProject: (id) => duplicate(id, 'copy'),
-    sceneTemplates: async () => sceneTemplates(),
-    createScene: async (name, template) => {
-      const files = templateFiles(template)
+    createScene: async (name) => {
+      const files = await newSceneFiles()
       const scene = parseSceneJson(files.get('scene.json'))
-      if (scene === null) throw new Error(`template not found: ${template}`)
+      if (scene === null) throw new Error('the Blank starter is missing from this build')
       files.set('scene.json', sceneJsonBytes({ ...scene, display: { ...(scene.display ?? {}), title: name.trim() } }))
       for (const [path, bytes] of await compositeFixes(files.get('scene.json'), (path) => files.get(path))) files.set(path, bytes)
       const record = await store.create(name, files, { taken: sync.remoteIds() })

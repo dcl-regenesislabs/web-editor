@@ -43,7 +43,7 @@ Server-only: `setState`, `onRequest`, `broadcast`, `onReady`, `onEnterArea`, `on
 
 ### 1. The scene
 
-**Add a scene → Create a new scene → Starter: Blank** (`packages/ui/src/features/home/NewSceneModal.tsx:52,54,94`; the two starters are Blank and Example, `packages/web/src/shell/bundled.ts:13-14`). The picker asks for a starter and a name, and nothing else, so the scene opens as Blank's 2×2 plot — grow it to 3×3 in **Scene settings → Parcels** (`packages/ui/src/features/scene-settings/SceneSettingsModal.tsx:67,121`).
+**Add a scene → + New scene** (`packages/ui/src/features/home/CreateHome.tsx`). It creates "My Scene" from the Blank starter and opens it at once, with no picker: a 4×4 plot on a meadow. Rename it from its card, and change its size in **Scene settings → Parcels** (`packages/ui/src/features/scene-settings/SceneSettingsModal.tsx:67,121`).
 
 There is no multiplayer starter and nothing to switch on. `src/scripts/runtime/game.ts` and its siblings appear the moment a script says `import { game } from './runtime/game'`.
 

@@ -320,7 +320,7 @@ describe('the line a placed item says it is driven by', () => {
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',
     'rustic-bench', 'rustic-round-stool', 'rustic-square-stool', 'simple-chair', 'sit-spot',
     'sit-spot-edge', 'small-couch', 'steampunk-bench', 'steampunk-chair', 'tall-stool',
-    'wooden-chair', 'wooden-chair-armrests', 'landscape-ocean', 'island'
+    'wooden-chair', 'wooden-chair-armrests', 'sea', 'landscape-ocean', 'island', 'sky'
   ]
 
   it('names the same verb the prefab’s guide teaches', () => {

@@ -176,15 +176,16 @@ deliberately no "when the game starts" trigger: that job is the folder's.
 
 `features/editor/scene-checks.ts` is a registry of pure lints over the project
 (prefab folders, script texts, the scene snapshot, the Game Config, scene.json).
-`BUILTIN_SCENE_CHECKS` in `scene-check-rules.ts` registers thirty:
+`BUILTIN_SCENE_CHECKS` in `scene-check-rules.ts` registers thirty-four:
 `outside-scene-bounds`, `config-shadowing`, `server-pool-multi-entity`,
 `bespoke-script-on-kit-instance`, `empty-prefab-ref`, `unspawnable-prefab-ref`,
+`prefab-missing-from-registry`, `uncaptured-spawn-script`, `spawn-prefab-body-height`,
 `spawnable-trigger-area`, `prefab-runtime-import`, `mixed-pool-authority`,
 `spawner-nested-spawn`, `spawner-click-no-collider`, `spawner-nothing-picked`,
 `spawner-pool-overrun`, `zone-name-unmatched`, `message-unanswered`,
 `round-never-ends`, `broadcast-unsent`, `server-read-at-module-scope`,
 `client-only-call-on-server`, `scene-over-budget`, `swallowed-request-error`,
-`script-runs-nowhere`, `carry-draws-nothing`, `carry-still-a-box`,
+`ambiguous-attached-script`, `script-runs-nowhere`, `carry-draws-nothing`, `carry-still-a-box`,
 `look-children-on-phones`, `pick-sources-too-close`, `raised-edge-open`,
 `hazard-reaches-target`, `no-thumbnail` and `scene-title-unset`.
 `server-read-at-module-scope` and `client-only-call-on-server` are
@@ -218,7 +219,17 @@ sits.
 `prefab`/`prefabList` param pointed at a prefab the project no longer has (a
 state `prefab-options.ts` deliberately preserves rather than silently emptying),
 which made `openPool` throw out of `start()` and, in sdk-commands' runner, abort
-every later script and `main()` with it. A `blocker` or
+every later script and `main()` with it. Three more guard spawned copies.
+`prefab-missing-from-registry` is a `blocker` for a prefab something spawns that
+the saved `src/scripts/spawnables.ts` has no snapshot of (a missing registry
+counts as empty; one the editor did not generate is not read).
+`uncaptured-spawn-script` is a `blocker` for a script attached to an inert source
+that a live spawner uses but that its saved prefab lacks, since copies come from
+the folder (`scene-check-spawn-scripts.ts`). `spawn-prefab-body-height` warns when
+a spawned prefab's GLB and its box collider differ in height by 10× or more
+(`prefabs/body-height.ts`, measured in `scene-check-context.ts`).
+`ambiguous-attached-script` blocks a build when an attached script the assistant
+wrote exports more than one entry point. A `blocker` or
 `play-blocker` finding stops Play with the card's "Play anyway" as the one-press
 override. There is deliberately **no rule about a copy differing from its
 prefab**: an ordinary placed prefab whose params a creator tuned is "drifted" by
@@ -779,6 +790,33 @@ folder there with a `data.json`). To add one, follow the
   camera-relative under a scene camera, and whether the explorer's free camera
   in Play mode wins over the rig. Ships `ai.md`.
 
+- **sea** ("Sea", group Landscape) — water as stacked see-through planes, more
+  opaque the deeper they sit, each with the ripple maps drifting its own way
+  (`Tween.setTextureMoveContinuous`; no turning layer, whose edges would show).
+  The item is the centre of the surface. Params: `width`, `length`, `depth`,
+  `color`, `layers` (2–5), `flow` and `swim`. Water at least 1.6 m deep is
+  swimmable: the script drives the player with `AvatarMovement` while they are
+  in it — a full-body swim clip while moving (robtfm's `swim.glb`), a treading
+  clip made on the official rig while still, swimming where the camera looks so
+  players dive to the bottom, Jump swimming up, a float back to the surface.
+  Swimming starts chest-deep and stops once the seabed lifts the player, so the
+  shore stays walkable. Pair it with `terrain.sea.water: false`, which keeps the
+  terrain's shore surf and drops its own flat water. Phones have no
+  `AvatarMovement`, so there the sea floats the swimmer with a push against
+  gravity and puts the game's own movement settings back when they leave; every
+  sea in a scene shares that one hold on the player. No permissions.
+- **sky** ("Sky", group Landscape) — the scene's time of day and light from one
+  `mood` (day, morning, golden, dusk, night, snow, desert, spooky, alien): it
+  writes `SkyboxTime` and `GlobalLight` (ambient colour and brightness, and the
+  sun's direction when `sunFrom` is set) on the scene root, on clients only.
+  `hour`, `ambient`, `brightness` and `sunFrom` override the mood. Phones
+  follow `SkyboxTime` only. The scene SDK build has no `Skybox`, `Sun` or
+  `EnvironmentFog`, so sky colours and fog wait for a build that has them. No
+  permissions.
+- **cattails**, **seagull** (group Landscape) — animated decor from the
+  fishing-islands scene: reeds swaying in their own clip, and a gull flapping
+  its `fly` clip; a game circles the gulls itself.
+
 ### The Multiplayer Server kit
 
 Six prefabs. All but the Spawner are
@@ -957,11 +995,13 @@ project copy filed to the library cannot vanish with it.
   Tropical Beach, Autumn Forest, Spooky Woods, Volcano, Rocky Canyon, Alien Planet,
   City Skyline) — a scene's surroundings: hills, dunes, cliffs or a skyline along
   every edge of a 2×2 scene, with low-poly trees, rocks, crystals or buildings, and
-  a flat 20 m middle at height 0 for the game. No guide: the core prompt tells the
-  assistant to place the one that fits a game's setting on its first build.
-  Generated, not modelled: `node scripts/generate-terrain.mjs` makes each from
-  seeded noise, coloured by two small textures baked from its colours (the mobile
-  explorer ignores vertex colours), plus an invisible `ground_collider`; the test regenerates
+  a flat 20 m middle at height 0 for the game. No guide: the assistant never places
+  them and builds terrain with `addons.terrain` instead, and the Prefabs tab no longer
+  offers them (`RETIRED_BUILTINS` in `packages/ui/src/panels/terrain-group.ts`): the
+  Terrain card replaces them. They stay in the kit so scenes that placed them keep
+  them and still get updates. Generated, not modelled: `node scripts/generate-terrain.mjs` makes
+  each from seeded noise, coloured by two small textures baked from its colours (the
+  mobile explorer ignores vertex colours), plus an invisible `ground_collider`; the test regenerates
   them and checks the committed files are byte-identical. About 3,000 to 8,400
   triangles plus 1,200 for the collider, 170 to 380 KB.
 
@@ -983,8 +1023,9 @@ project copy filed to the library cannot vanish with it.
   reef piece (`reef/reef_<n>.glb`, two generated variants, 16 m of sandstone
   boulders 10–12 m high with palms, under 500 triangles, an invisible box collider)
   on every outer side of every parcel, its back 0.2 m inside the edge
-  (`reefPieces` in `scripts/pure/sea.ts`). It is made for a 6×6 scene, which the
-  prompt asks for.
+  (`reefPieces` in `scripts/pure/sea.ts`). It is made for a 6×6 scene. Retired
+  with the landscapes: neither the Prefabs tab nor the assistant offers it for new
+  ground, which terrain and the Sea build instead.
 
 - **pickup-item** ("Pickup Item") and **work-station** ("Work Station") — things
   a player carries, built on `runtime/carry.ts` over the `game` module, so both

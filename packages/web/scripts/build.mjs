@@ -37,13 +37,15 @@ for (const file of ['worker.js', 'esbuild.wasm', 'sdk-snapshot.json']) {
   integrity[`scene-compiler/${file}`] = sri(fs.readFileSync(path.join(sceneCompilerDist, file)))
 }
 
-// three.js lives only in this worker, fetched the first time a model is built or previewed
-await bundle({
-  entryPoints: [path.join(repo, 'packages/ui/src/three/worker.ts')],
-  outfile: path.join(dist, 'three/worker.js'),
-  bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none', logLevel: 'warning'
-})
-integrity['three/worker.js'] = sri(fs.readFileSync(path.join(dist, 'three/worker.js')))
+for (const name of ['worker', 'optimizer']) {
+  const file = `three/${name}.js`
+  await bundle({
+    entryPoints: [path.join(repo, `packages/ui/src/three/${name}.ts`)],
+    outfile: path.join(dist, file),
+    bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none', logLevel: 'warning'
+  })
+  integrity[file] = sri(fs.readFileSync(path.join(dist, file)))
+}
 
 const catalog = writePrefabCatalog(path.join(repo, 'packages/kit/prefabs'), dist)
 integrity[catalog.file] = catalog.integrity
@@ -56,6 +58,14 @@ for (const [folder, source, extensions] of [['materials', 'packages/ui/src/three
     fs.copyFileSync(path.join(repo, source, file), path.join(dist, rel))
     integrity[rel] = sri(fs.readFileSync(path.join(dist, rel)))
   }
+}
+// the models the Blank starter ships prebuilt (glob in bundled.ts skips them): fetched when a scene is created
+const blank = path.join(repo, 'packages/kit/templates/blank')
+for (const file of list(blank).filter((f) => f.endsWith('.glb'))) {
+  const rel = `templates/blank/${path.relative(blank, file).split(path.sep).join('/')}`
+  fs.mkdirSync(path.dirname(path.join(dist, rel)), { recursive: true })
+  fs.copyFileSync(file, path.join(dist, rel))
+  integrity[rel] = sri(fs.readFileSync(file))
 }
 // the icon catalog findIcons searches and addIcon copies from: the index whole, the pack by byte range
 fs.mkdirSync(path.join(dist, 'icons'), { recursive: true })

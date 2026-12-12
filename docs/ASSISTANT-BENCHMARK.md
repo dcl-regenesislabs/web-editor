@@ -21,7 +21,7 @@ once it is in the table: a changed prompt or follow-up starts a new series.
 
 1. Use a development deployment with `ASSISTANT_SESSION_LOG=1` (`packages/service/README.md`, "Recorded
    sessions"), so every turn is recorded with its steps, tokens and cost.
-2. For each run: a new Blank 2x2 scene, the prompt as the first message, and when the assistant asks for a
+2. For each run: a new Blank scene (4x4 on a meadow; runs recorded before that used the 2x2 Blank), the prompt as the first message, and when the assistant asks for a
    plan, answer `go ahead, build it that way` (the same reply every time). When the build turn ends, send
    the prompt's follow-up. Do not help it further.
 3. When the last turn ends, save both of the run's files, `turns.jsonl` and `session.jsonl`, as

@@ -28,7 +28,7 @@ every script already has:
 
 - `game.state.flow` — `{ phase, endsAtMs, round, present }`. `phase` is
   `'lobby' | 'round' | 'intermission'`; `endsAtMs` is a `game.now()` instant
-  (0 while the lobby is parked); `round` counts rounds PLAYED, from 1; `present`
+  (0 while the lobby is parked or an untimed objective is active); `round` counts rounds PLAYED, from 1; `present`
   is the head count. Read it, never write it.
 - `game.round` / `game.onRoundStart` — the engine's round tuple, as always. Game
   Flow starts rounds with `game.newRound()`, so `game.round.number` and
@@ -47,20 +47,19 @@ and call `game.newRound()` only from inside an `if (isServer())` branch.
 Params of the prefab's script — set them in the placePrefab request:
 
 - `roundSeconds`: how long a round lasts (default 300). With `endsWhen: 'script'`
-  it is only a ceiling.
+  it is only a ceiling. Objective mode ignores this setting.
 - `countdownSeconds`: how long the lobby counts down once enough players are in
   (default 10).
 - `intermissionSeconds`: how long the winners stay up between rounds (default 10).
 - `minPlayers`: players needed before a round starts (default 1).
-- `startsWhen`: `'Start button'` (default: with enough players in, every
-  player sees a Start button and the countdown begins when one presses it, so
-  entering the scene never starts a game) or `'enough players'` (the countdown
-  starts by itself). Start counts rounds from 1. When the scene empties (last
-  player leaves or drops, published games too) it is back to the lobby at round
-  0. Never build your own Start button or trigger; set this param. To playtest a
-  round: Play, take a view picture, click the Start button at the top first.
-- `endsWhen`: `'timer'` (the clock ends the round) or `'script'` (your code ends
-  it with `game.newRound()`, and the sign hides a clock it does not own).
+- `startsWhen`: `'Start button'` (default: with enough players in, a Start
+  button starts the countdown, so entering the scene never starts a game) or
+  `'enough players'` (it starts by itself). An empty scene goes back to the lobby
+  at round 0. Never build your own Start button; set this param. To playtest a
+  round: Play, then click the Start button at the top.
+- `endsWhen`: `'timer'` ends at the deadline; `'script'` lets the game end it
+  early, the deadline a ceiling; `'objective'` has no deadline and lasts until
+  the server calls `game.newRound()`.
 - `boardKey`: the `game.state` key the winners line is read from (default
   `'leaderboard'`). Point a Leaderboard at the same key.
 - `display`: `3D text` or `2D UI`. The screen timer uses UI Theme and includes
@@ -74,21 +73,23 @@ Params of the prefab's script — set them in the placePrefab request:
   `roundLabel` (`ROUND {round}`), `roundOverLabel` (`ROUND {round} OVER`), `nextRoundLabel` (`Next round in`,
   under the countdown between rounds; empty hides that line),
   `winnersLabel` (`Round over — {winners}`), `noWinnersLabel`. Keep the
-  `{…}` placeholders; any other empty label falls back to English. These words stay
-  as set while the game runs, so a game that switches language keeps them in
-  its first language or draws its own round lines from `game.state.flow`.
+  `{…}` placeholders; any other empty label falls back to English. They stay as
+  set while the game runs: a game that switches language draws its own lines.
 
-For an individual obstacle-course timer use Run Progress. Game Flow owns shared
-rounds and restarts everyone on a new round; do not add it merely to show a stopwatch.
+For a personal course timer use Run Progress; Game Flow is for shared rounds.
 
 ## Ending a round from a script
 
 Set `endsWhen: 'script'` and call `game.newRound()` inside a server handler when
-your condition hits. Game Flow follows: it announces the winners of the round
-that just ended and starts the new one. Never call `game.newRound()` on a client
-and never both end the round and run your own intermission — the ceiling is the
-only other thing that can end it, and it exists so a forgotten call cannot wedge
-the round.
+your condition hits. Game Flow starts the next round at once, with no podium
+and no intermission: write the board and broadcast your own winners line first.
+Never call `game.newRound()` on a client. The ceiling is the only other thing
+that can end the round, so a forgotten call cannot wedge it.
+
+For an untimed shared goal, set `endsWhen: 'objective'`. Record progress in
+shared state so late joiners see it and repeats cannot complete it twice, then
+call `game.newRound()` once from the server, as in script mode. Continuous
+exploration needs no Game Flow.
 
 ## Do / Don't
 
@@ -103,8 +104,8 @@ the round.
 
 ## Example
 
-"End the round as soon as three players finish, and show the winners": place Game
-Flow with `endsWhen: 'script'`, then in the server branch of your own script
+"End the round as soon as three players finish" (a Leaderboard on `leaderboard`
+shows them): place Game Flow with `endsWhen: 'script'`, then in your server branch
 
     start(): void {
       if (isServer()) {

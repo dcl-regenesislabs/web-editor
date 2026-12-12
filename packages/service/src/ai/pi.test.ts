@@ -266,9 +266,14 @@ it('hands every model writer the recorded ONE LOOK word for word, before and aft
       entry.message.content.some(part => part.type === 'toolCall' && part.name === 'build_models' && JSON.stringify(part.arguments).includes('Basin')))
     expect(basin).toBeGreaterThan(compactions[0])
     expect(briefs).toHaveLength(2)
-    for (const brief of briefs) expect(brief).toContain(DESIGN.look)
+    for (const brief of briefs) {
+      expect(brief).toContain(DESIGN.look)
+      expect(brief).toContain(DESIGN.place)
+      expect(brief).not.toContain(DESIGN.session)
+    }
     expect(lastRequest).toContain(`ONE LOOK. ${DESIGN.look}`)
-    expect(lastRequest).toContain(`A ROUND. ${DESIGN.round}`)
+    expect(lastRequest).toContain(`PLAY STRUCTURE. ${DESIGN.session}`)
+    expect(lastRequest).toContain('GROUND FOOTPRINT. 28 × 20 m')
   } finally { agent.dispose() }
 })
 
@@ -318,6 +323,43 @@ it('moves a turn to the next Claude account when one reaches its limit, and says
     const failure = await agent.prompt(params).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(ProviderLimited)
     expect(Date.parse((failure as ProviderLimited).until ?? '')).toBeGreaterThan(Date.now())
+  } finally { agent.dispose() }
+}, 30_000)
+
+it('waits out a short rate-limit burst on the only account instead of ending the turn', async () => {
+  const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', contextWindow: 40_000, maxTokens: 1024 }] })
+  let bursts = 1
+  const originalCreate = ModelRuntime.create.bind(ModelRuntime)
+  vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
+    const runtime = await originalCreate(options)
+    const auth = runtime.getProvider('anthropic')?.auth
+    if (auth === undefined) throw new Error('Missing synthetic OAuth provider')
+    const streamSimple: Provider['streamSimple'] = (model, context, opts) => {
+      const stream = createAssistantMessageEventStream()
+      void (async () => {
+        if (bursts > 0) {
+          bursts--
+          await opts?.onResponse?.({ status: 429, headers: { 'retry-after': '1' } }, model)
+          stream.push({ type: 'error', reason: 'error', error: fauxAssistantMessage('', { stopReason: 'error', errorMessage: '429 {"type":"error","error":{"type":"rate_limit_error"}}' }) })
+          return
+        }
+        await opts?.onResponse?.({ status: 200, headers: {} }, model)
+        for await (const event of faux.provider.streamSimple(model, context, opts)) stream.push(event)
+      })()
+      return stream
+    }
+    runtime.registerNativeProvider({ ...faux.provider, auth, streamSimple })
+    return runtime
+  })
+  faux.setResponses([fauxAssistantMessage('Done.')])
+  const file = await authPath()
+  const accounts = await createAccountPool({ primaryPath: file, dir: join(dirname(file), 'claude-accounts') })
+  const factory = await createPiFactory(file, 'test', 'sk-ant-oat-only', undefined, undefined, accounts)
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a game' }
+  const agent = await factory.create(params, async () => 'unused', () => {})
+  try {
+    await expect(agent.prompt(params)).resolves.toBeUndefined()
+    expect(bursts).toBe(0)
   } finally { agent.dispose() }
 }, 30_000)
 
@@ -402,6 +444,73 @@ it.each(['tool response', 'continuation'] as const)('delivers parallel-model pre
   } finally { agent.dispose() }
 })
 
+it('puts the selected creator reference and the current target preview into the delegated provider requests', async () => {
+  const faux = registerTestModel()
+  const reference = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XavcAAAAASUVORK5CYII='
+  const other = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+  const preview = readFileSync(new URL('./avatar-lineup.jpg', import.meta.url)).toString('base64')
+  const script = 'models/src/press.js'
+  const spec = { into: 'Press', brief: 'A folding enamel press', referenceImage: 2 }
+  const order = (model: typeof spec & { script?: string; usePreview?: boolean }) =>
+    fauxAssistantMessage(fauxToolCall('build_models', { style: 'Enamel', models: [model] }), { stopReason: 'toolUse' })
+  const coordinator = [
+    order(spec), fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }),
+    order({ ...spec, script, usePreview: true }), fauxAssistantMessage('Done.'), fauxAssistantMessage('Done.')
+  ]
+  const received: string[][] = []
+  const response: FauxResponseFactory = context => {
+    if (context.messages[0]?.role === 'system' && textOf([context.messages[0]]).startsWith('You write one three.js model script')) {
+      received.push(context.messages.flatMap(message => message.role === 'user' && Array.isArray(message.content)
+        ? message.content.flatMap(part => part.type === 'image' ? [part.data] : []) : []))
+      return fauxAssistantMessage('root.clear()')
+    }
+    return coordinator.shift() ?? fauxAssistantMessage('Done.')
+  }
+  faux.setResponses(Array.from({ length: 12 }, () => response))
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Match the second picture only.', images: [
+    { name: 'bad.gif', dataUrl: `data:image/gif;base64,${other}` }, { name: 'desired.png', dataUrl: `data:image/png;base64,${reference}` }
+  ] }
+  const agent = await factory.create(params, async name => {
+    if (name === 'read_file') return JSON.stringify({ content: 'root.clear()', revision: 'r1' })
+    if (name === 'write_file') return JSON.stringify({ revision: 'r2' })
+    if (name === 'view') return JSON.stringify({ mimeType: 'image/jpeg', image: preview })
+    return JSON.stringify({ id: '512', script, preview: { mimeType: 'image/jpeg', image: preview, width: 1024, height: 655 } })
+  }, () => {})
+  try {
+    await agent.prompt(params)
+    expect(received).toEqual([[reference], [reference, preview]])
+  } finally { agent.dispose() }
+})
+
+it('passes the focal JPEG to each sibling writer through the provider on a text-only kit request', async () => {
+  const faux = registerTestModel()
+  const jpeg = readFileSync(new URL('./avatar-lineup.jpg', import.meta.url)).toString('base64')
+  const parts = ['Dock Crane', 'Winch', 'Bollard']
+  const order = (targets: string[], styleFrom?: string) => fauxAssistantMessage(fauxToolCall('build_models', {
+    style: 'Weathered copper', ...(styleFrom ? { styleFrom } : {}), models: targets.map(into => ({ into, brief: `Model the ${into}.` }))
+  }), { stopReason: 'toolUse' })
+  const coordinator = [order([parts[0]]), fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }),
+    order(parts.slice(1), parts[0]), fauxAssistantMessage('Done.')]
+  const received = new Map<string, string[]>()
+  const response: FauxResponseFactory = context => {
+    if (!textOf([context.messages[0]]).startsWith('You write one three.js model script')) return coordinator.shift() ?? fauxAssistantMessage('Done.')
+    const target = parts.find(into => textOf(context.messages).includes(`Build: ${into}.`))
+    if (target) received.set(target, context.messages.flatMap(message => message.role === 'user' && Array.isArray(message.content)
+      ? message.content.flatMap(part => part.type === 'image' ? [part.data] : []) : []))
+    return fauxAssistantMessage('root.clear()')
+  }
+  faux.setResponses(Array.from({ length: 12 }, () => response))
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Build a weathered harbor kit.' }
+  const agent = await factory.create(params, async name => name === 'scene_request' ?
+    JSON.stringify({ id: '512', script: 'models/src/dock-crane.js', preview: { mimeType: 'image/jpeg', image: jpeg, width: 1024, height: 655 } }) : '{}', () => {})
+  try {
+    await agent.prompt(params)
+    expect(received).toEqual(new Map([['Dock Crane', []], ['Winch', [jpeg]], ['Bollard', [jpeg]]]))
+  } finally { agent.dispose() }
+})
+
 it('asks once for mobile_check when a turn changed screen UI without one, and not when it ran', async () => {
   const faux = registerTestModel()
   const hud = { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }
@@ -417,7 +526,7 @@ it('asks once for mobile_check when a turn changed screen UI without one, and no
   const calls: string[] = []
   const call = async (tool: string) => {
     calls.push(tool)
-    return tool === 'mobile_check' ? JSON.stringify({ passed: true, issues: [], states: [] }) : '{}'
+    return tool === 'mobile_check' ? JSON.stringify({ passed: true, issues: [], states: [] }) : JSON.stringify({ revision: 'hud-v2' })
   }
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
   const params = { provider: 'claude' as const, model: 'test', text: 'Add a HUD' }
@@ -458,7 +567,7 @@ it('drains builds submitted during the mobile follow-up, sent as the writers\' o
   const agent = await factory.create(params, async (tool, args, _signal, options) => {
     if (tool === 'scene_request') props.push(args.label)
     if (options?.writerOnly === true) writerOnly.push(tool)
-    return '{}'
+    return tool === 'write_file' ? JSON.stringify({ revision: 'hud-v2' }) : '{}'
   }, () => {})
   try {
     await agent.prompt(params)
@@ -480,9 +589,10 @@ const DESIGN = {
   screen: 'Cream panels with a teal edge: order tickets top left with an icon for each part, the shift clock and the coins top right, three chili-pepper icons for lives.',
   loop: 'Grab from an ingredient crate, chop on a board (hold), cook on a drum stove (it burns if left), put the parts on a plate, serve at the awning. A served plate comes back dirty to the basin after 7 s and must be washed (hold) before it is used again. Anything can be thrown to a teammate.',
   content: 'Ensalada: chopped tomato and chopped lettuce. Taco: tortilla, cooked meat, chopped onion. Sopa: cooked tomato and cooked onion, in a bowl. Only ensalada at the start; taco joins at 40 s, sopa at 80 s.',
-  round: '3 minutes. Nothing starts until someone first grabs an ingredient. Orders arrive every 20 s, at most 2 plus the number of cooks waiting at once; each waits 75 s. A served order pays 20 coins plus up to 10 for speed. A missed order burns one of three chili-pepper lives; with none left the shift ends early. At the end: one to three stars at 60, 140 and 220 coins for one cook, 45% more per extra cook, and a "play again" button.',
+  session: '3 minutes. Nothing starts until someone first grabs an ingredient. Orders arrive every 20 s, at most 2 plus the number of cooks waiting at once; each waits 75 s. A served order pays 20 coins plus up to 10 for speed. A missed order burns one of three chili-pepper lives; with none left the shift ends early. At the end: one to three stars at 60, 140 and 220 coins for one cook, 45% more per extra cook, and a "play again" button.',
   feedback: 'Every action answers at the thing itself, with a sound and something that moves: a chop makes the board hop, a stove shows steam while it cooks and smoke when it burns, a serve rings the bell and makes the cook cheer, a missed order shakes its ticket. The prompt at each station names the action and the thing ("Chop tomato", "Picar tomate").',
   firstTenSeconds: 'The player arrives facing the stall, a ticket for the first ensalada slides in, and one line says what to do. No rules window.',
+  footprint: { width: 28, depth: 20 },
   reach: { seconds: 180, every: 20, pays: 30, top: 220 }
 }
 const BRIEF = { loop: 'Unlock the exit', controls: 'E to use a key, click Retry', camera: 'Third person', style: 'Brass keys on dark oak', feedback: 'The lock turns and the door swings' }
@@ -583,7 +693,7 @@ it('takes a design as the whole plan, starts every model it is asked for at once
   ], async (tool, args) => {
     if (tool === 'scene_request' && String(args.label).startsWith('Building ')) landed()
     if (tool === 'write_file') await landings
-    return answered(tool, args, false)
+    return answered(tool, args)
   })
   expect(turn).toMatchObject({ writers: 2, errors: [], followUps: [], unasked: 0, answer: 'Built and validated; not played.' })
 })
@@ -616,11 +726,28 @@ it('logs a recorded design by its size, never the creator\'s words it copies', a
   expect(info.mock.calls.map(([line]) => String(line)).join('\n')).not.toContain(DESIGN.loop)
 })
 
+it('reports every impossible team reward before recording a scored game', async () => {
+  const reach = [220, 319, 418, 517].map((top, index) => ({ ...DESIGN.reach, top, players: index + 1 }))
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach }]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toHaveLength(1)
+  expect(turn.errors[0]).toContain('2 players')
+  expect(turn.errors[0]).toContain('49 short of the top 319')
+  expect(turn.errors[0]).toContain('148 short of the top 418')
+  expect(turn.errors[0]).toContain('247 short of the top 517')
+})
+
+it('uses the team’s actual opportunity rate for a co-op-only scored game', async () => {
+  const reach = [{ ...DESIGN.reach, players: 2, every: 15, top: 319 }]
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, reach }]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toEqual([])
+})
+
 const flag = (path: string) => ({ action: `Reach ${path}`, before: { path, equals: false }, outcome: { path, equals: true } })
 const CHECKED = { ...BRIEF, coreModels: ['Key'], setting: ['Cell Floor'], checks: { success: flag('escaped'), rejection: flag('refused'), restart: flag('restarted'), completion: flag('finished') } }
 
 it.each([
   { saved: 'its design', plan: DESIGN, result: undefined, look: DESIGN.look },
+  { saved: 'a design recorded before footprints and open-ended sessions', plan: { ...DESIGN, session: undefined, footprint: undefined, round: DESIGN.session }, result: undefined, look: DESIGN.look },
   // an older plan has no look: its style sentence was only that conversation's first style, which later ones replaced
   { saved: 'the brief of five sentences an earlier service took', plan: BRIEF, result: undefined, look: undefined },
   // as that service answered it: the plan inside its checkpoint status
@@ -684,9 +811,23 @@ it.each([
   expect(turn.answer).toBe(`Built; the phone preview would not open.${asked.length === 0 ? '' : '\n\nSent back once more.'}\n\nNot done this turn: ${line}.`)
 })
 
-it('does not send a turn back whose phone check ran and failed: what it does about the issues is the assistant\'s', async () => {
-  const turn = await gameTurn([...asks([HUD, ['mobile_check', {}], HUD]), fauxAssistantMessage('Moved the score off the joystick.')], (tool, args) => answered(tool, args, false))
-  expect(turn).toMatchObject({ followUps: [], unasked: 0, answer: 'Moved the score off the joystick.' })
+it('asks once for a passing phone check after a HUD repair, then accepts the repaired layout', async () => {
+  let checks = 0
+  const turn = await gameTurn([
+    ...asks([HUD, ['mobile_check', {}], HUD]), fauxAssistantMessage('Moved the score off the joystick.'),
+    ...asks([['mobile_check', {}]]), fauxAssistantMessage('The repaired HUD fits.')
+  ], (tool, args) => answered(tool, args, tool !== 'mobile_check' || ++checks === 2))
+  expect(turn.followUps).toHaveLength(1)
+  expect(turn.followUps[0].text).toContain('a phone check of the updated layout')
+  expect(turn).toMatchObject({ unasked: 0, answer: 'Moved the score off the joystick.\n\nThe repaired HUD fits.' })
+})
+
+it('reports a phone layout that failed its recheck without requesting a third check', async () => {
+  const turn = await gameTurn([
+    ...asks([HUD, ['mobile_check', {}], HUD, ['mobile_check', {}]]), fauxAssistantMessage('The score still clips.')
+  ], (tool, args) => answered(tool, args, false))
+  expect(turn.followUps).toEqual([])
+  expect(turn.answer).toContain('Not done this turn: a passing phone layout check')
 })
 
 it('takes an edit that failed in the browser for a change still to build, and asks a validated game for that build alone', async () => {
@@ -736,7 +877,7 @@ it('asks a validated game for one more build when a model lands after its last o
   expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nBuilt with the door in.' })
 })
 
-it('offers playtest without a check to name, and plan_game as a design under nine headings, each field with its bar and its heading in the worked example', async () => {
+it('offers a measurable footprint and a play structure that accommodates open-ended games', async () => {
   const faux = registerTestModel()
   let offered: Record<string, unknown> = {}
   let described: Record<string, string> = {}
@@ -754,13 +895,12 @@ it('offers playtest without a check to name, and plan_game as a design under nin
     expect(offered.playtest).toMatchObject({ properties: { action: expect.anything(), steps: expect.anything() } })
     expect(offered.playtest).not.toHaveProperty('properties.check')
     const { properties, required } = offered.plan_game as { properties: Record<string, { description?: string }>; required: string[] }
-    expect(required).toHaveLength(9)
-    // each field opens with the heading a summary restates it under, the one the hand-written worked example uses
-    for (const field of required) {
-      const heading = properties[field].description?.split('. ')[0] ?? ''
-      expect(heading).toMatch(/^[A-Z][A-Z ]+$/)
-      expect(described.plan_game).toContain(`\n${heading}. `)
-    }
+    expect(required).toEqual(expect.arrayContaining(['footprint', 'session', 'place', 'loop', 'content']))
+    expect(properties.look.description).toMatch(/silhouette.*gameplay camera.*finish/)
+    expect(properties.loop.description).toMatch(/decision.*alternatives.*payoff.*co-op/i)
+    expect(described.plan_game).toContain('copy it word for word')
+    expect(properties.session.description).toContain('open-ended')
+    expect(properties.footprint.description).toContain('metres')
   } finally { agent.dispose() }
 })
 

@@ -16,7 +16,6 @@ import { SceneSettingsModal } from '../scene-settings/SceneSettingsModal'
 import { ShareSceneModal } from './ShareSceneModal'
 import { ImportResultModal } from '../sync/ImportResultModal'
 import { LOADING_LINE, syncLabel, syncLine, useSyncStatus } from '../sync/sync'
-import { NewSceneModal } from './NewSceneModal'
 import { SceneMenu } from './SceneMenu'
 import css from './create.css?inline'
 
@@ -59,6 +58,7 @@ export function CreateHome(): JSX.Element | null {
   const [trash, setTrash] = useState<ProjectInfo[]>([])
   const [tab, setTab] = useState<Tab>('scenes')
   const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
   const [importMenu, setImportMenu] = useState(false)
   const [imported, setImported] = useState<ProjectImportResult | null>(null)
   const [publish, setPublish] = useState<{ p: ProjectInfo; world: string | null } | null>(null)
@@ -89,6 +89,24 @@ export function CreateHome(): JSX.Element | null {
   if (shell === undefined) return null
 
   const open = (id: string): void => void shell.openProject(id)
+  // every new scene starts from Blank, named after the scenes already here; it is renamed from its card
+  const newScene = async (): Promise<void> => {
+    if (creating) return
+    setCreating(true)
+    setCreateError(null)
+    try {
+      const taken = new Set(scenes.map((p) => p.title))
+      let name = 'My Scene'
+      for (let n = 2; taken.has(name); n++) name = `My Scene ${n}`
+      const id = await shell.createScene?.(name)
+      if (id === null || id === undefined) throw new Error('could not create the scene')
+      open(id)
+    } catch (e) {
+      setCreateError(String(e))
+    } finally {
+      setCreating(false)
+    }
+  }
   const runImport = (kind: 'zip' | 'folder'): void => {
     setImportMenu(false)
     void shell.importProject?.(kind).then((result) => {
@@ -141,7 +159,7 @@ export function CreateHome(): JSX.Element | null {
           </div>
         )}
         {tab !== 'worlds' && (
-          <button className="eui-create-action primary" onClick={() => setCreating(true)}>+ New scene</button>
+          <button className="eui-create-action primary" disabled={creating} onClick={() => void newScene()}>{creating ? 'Creating…' : '+ New scene'}</button>
         )}
       </header>
 
@@ -149,6 +167,7 @@ export function CreateHome(): JSX.Element | null {
         <>
           <p className="eui-create-intro">{CREATE_INTRO}</p>
           {line !== null && <p className={`eui-create-sync ${line.tone}`} role="status">{line.text}</p>}
+          {createError !== null && <p className="eui-create-sync attention" role="alert">{createError}</p>}
           {sync?.usage !== undefined && <p className="eui-create-sync quiet">{usageLine(sync.usage)}</p>}
           <div className="eui-create-grid" aria-busy={loading}>
             {loading && scenes.length === 0 && [0, 1, 2].map((i) => (
@@ -169,7 +188,7 @@ export function CreateHome(): JSX.Element | null {
                 onTrashed={() => setTrashed(p)}
               />
             ))}
-            <button className="eui-create-tile" onClick={() => setCreating(true)}>
+            <button className="eui-create-tile" disabled={creating} onClick={() => void newScene()}>
               <span className="plus" aria-hidden="true">+</span>
               <span>New scene</span>
             </button>
@@ -210,16 +229,6 @@ export function CreateHome(): JSX.Element | null {
         </>
       )}
 
-      {creating && (
-        <NewSceneModal
-          shell={shell}
-          onClose={() => setCreating(false)}
-          onCreated={(dir) => {
-            setCreating(false)
-            open(dir)
-          }}
-        />
-      )}
       {imported !== null && (
         <ImportResultModal
           result={imported}

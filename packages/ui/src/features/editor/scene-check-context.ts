@@ -14,11 +14,15 @@ import { isRuntimeEntity, provenanceBaseline, state } from '@scene/state'
 import { isReservedEntity } from '@dcl-editor/contract'
 import { dataLayerAvailable, dataLayerListFiles, dataLayerReadFile, dataLayerWriteTick } from '../../engine/datalayer'
 import { authoredOnly } from '../../prefabs/capture'
-import { isRecord } from '../../prefabs/format'
+import { INERT_COMPONENT, isRecord } from '../../prefabs/format'
+import { prefabBodyHeightWarning } from '../../prefabs/body-height'
+import { instancesOf, spawnedPrefabIds } from './scene-check-model'
 import { prefabFoldersIn, readPrefabFolder } from '../../prefabs/storage'
 import { findGameConfig } from '../../gameconfig/generate'
 import { log } from '../../log'
-import { sceneBudget, type SceneBudget } from '../../scene-budget'
+import { SPAWNABLES_PATH } from '../../prefabs/codegen'
+import { registeredPrefabIds } from '../../prefabs/registry-ids'
+import { sceneBudget, storedModelHeight, type SceneBudget } from '../../scene-budget'
 import {
   runSceneChecks,
   sceneFindings,
@@ -50,6 +54,7 @@ interface ProjectRead extends SceneJsonRead {
   key: string
   prefabs: SceneCheckPrefab[]
   scripts: Record<string, string>
+  registeredSpawnables?: ReadonlySet<string>
 }
 
 // a spawn point can also name a range of positions, which no rule measures
@@ -84,6 +89,7 @@ let cachedAt = 0
 async function readProject(): Promise<ProjectRead> {
   const files = await dataLayerListFiles()
   const scriptPaths = files.filter(isCheckedScript).slice(0, MAX_SCRIPTS)
+  if (files.includes(SPAWNABLES_PATH) && !scriptPaths.includes(SPAWNABLES_PATH)) scriptPaths.push(SPAWNABLES_PATH)
   // The write tick is part of the key: a `data.json` rewritten in place leaves
   // the file list identical, so without it a raised Max alive stayed invisible
   // for the whole TTL and Play kept refusing with the reason already fixed.
@@ -106,7 +112,8 @@ async function readProject(): Promise<ProjectRead> {
       log.debug('scene checks: script unreadable', path, e)
     }
   }
-  cached = { key, prefabs, scripts, ...(await readSceneJson(files)) }
+  const registeredSpawnables = files.includes(SPAWNABLES_PATH) ? registeredPrefabIds(scripts[SPAWNABLES_PATH]) : new Set<string>()
+  cached = { key, prefabs, scripts, registeredSpawnables, ...(await readSceneJson(files)) }
   cachedAt = Date.now()
   return cached
 }
@@ -128,13 +135,14 @@ async function readBudget(): Promise<SceneBudget | undefined> {
 
 export async function collectSceneCheckContext(): Promise<SceneCheckContext | null> {
   if (dataLayerAvailable() !== true) return null
-  const { prefabs, scripts, thumbnailPath, title, spawnPoints } = await readProject()
+  const { prefabs, scripts, registeredSpawnables, thumbnailPath, title, spawnPoints } = await readProject()
   const budget = await readBudget()
   const baseline = provenanceBaseline()
-  return {
+  const ctx: SceneCheckContext = {
     snapshot: authoredOnly(state.snapshot, (id) => !isReservedEntity(id) && isRuntimeEntity(id, baseline)),
     prefabs,
     scripts,
+    registeredSpawnables,
     gameConfig: findGameConfig(state.snapshot)?.value ?? null,
     parcels: state.scene?.parcels,
     thumbnailPath,
@@ -142,6 +150,23 @@ export async function collectSceneCheckContext(): Promise<SceneCheckContext | nu
     spawnPoints,
     budget
   }
+  return { ...ctx, prefabs: await withBodyHeights(ctx) }
+}
+
+// The rules are synchronous, so the GLB measurement happens here, only for prefabs something spawns or
+// whose source sits inert in the scene.
+async function withBodyHeights(ctx: SceneCheckContext): Promise<SceneCheckPrefab[]> {
+  const spawned = spawnedPrefabIds(ctx)
+  for (const { entityId, prefab } of instancesOf(ctx)) {
+    if (ctx.snapshot[entityId][INERT_COMPONENT] !== undefined) spawned.add(prefab.data.id)
+  }
+  const checked: SceneCheckPrefab[] = []
+  for (const prefab of ctx.prefabs) {
+    const detail = spawned.has(prefab.data.id)
+      ? await prefabBodyHeightWarning(prefab.folder, prefab.composite, storedModelHeight) : undefined
+    checked.push(detail ? { ...prefab, bodyHeightWarning: detail } : prefab)
+  }
+  return checked
 }
 
 export async function refreshSceneChecks(): Promise<SceneFinding[]> {

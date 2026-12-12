@@ -11,7 +11,7 @@ import { flushServerRestart, noteSceneUpToDate, sceneNeedsReload } from '../feat
 import { collectSceneCheckContext, invalidateSceneCheckCache } from '../features/editor/scene-check-context'
 import { runSceneChecks, type SceneCheckContext, type SceneFinding } from '../features/editor/scene-checks'
 import { TITLE_CHECK_ID } from '../features/editor/scene-check-title'
-import { flushPendingSave } from '../core/autosave'
+import { flushPendingSave, refreshDerivedScripts } from '../core/autosave'
 import { log } from '../log'
 
 // a reloaded scene spawns, runs main() and is frozen by the editor within this; a heavy one takes longer
@@ -93,6 +93,7 @@ export async function saveBeforeBuild(): Promise<void> {
   if (!(await flushPendingSave()).ok) {
     throw new Error('The scene could not be saved, so a build now would leave out the latest edits. Retry the build.')
   }
+  await refreshDerivedScripts()
 }
 
 // The new instance is another scene to the inspector: pin it again, as Play does. It answers

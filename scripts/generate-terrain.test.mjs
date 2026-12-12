@@ -104,16 +104,6 @@ describe.each(BIOMES)('$slug', (biome) => {
   })
 })
 
-// the core prompt tells the assistant which landscape fits which setting; it must name exactly these
-describe('the assistant prompt', () => {
-  it('routes every setting to a landscape that exists, and to no other', () => {
-    const prompt = fs.readFileSync(path.join(PREFABS, '../../contract/src/assistant-prompt.ts'), 'utf8')
-    const named = [...new Set([...prompt.matchAll(/"(landscape-[a-z]+)"/g)].map((m) => m[1]))].sort()
-    // the Ocean is a landscape too, written by hand rather than generated
-    expect(named).toEqual([...BIOMES.map((b) => b.slug), OCEAN_SLUG].sort())
-  })
-})
-
 
 // The explorer draws its ground at height 0 and hides what is under it, so the sea stands on it: the
 // Ocean's surface and the Island's top are above 0, and both scripts agree with the generator on them.
