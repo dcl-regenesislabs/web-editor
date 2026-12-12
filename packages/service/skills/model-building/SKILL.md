@@ -94,6 +94,24 @@ interactive object. Implicitly rescaling a primitive with children is refused. A
 contact, the attachment positions and the moving parts its gameplay root owns: compare the new model's
 returned bounds with the stand-in's.
 
+## One model, many looks
+
+Pieces that differ only in colour (team flags, plinths and keeps, coats of a creature, enemy ranks,
+car paint) are ONE model built once. Name the parts that change (`banner.name = 'Banner'`): a named part
+is never merged away, and the name is its path. In game code, recolour each placed copy:
+
+```ts
+GltfNodeModifiers.createOrReplace(entity, {
+  modifiers: [{ path: 'Banner', material: { material: { $case: 'pbr', pbr: { albedoColor: Color4.fromHexString('#d33b2c') } } } }]
+})
+```
+
+The path is a node name or `Parent/Child`; it changes that node and everything under it, and `''`
+changes the whole model. The material replaces the part's own, texture included, so give recoloured
+parts a plain colour in the model. Write it on clients (not the server), once per copy or when the
+team changes; leave entities that carry it in place rather than removing them. Two near-identical
+builds (`red-flag`, `blue-flag`) are a build too many.
+
 ## Build with reusable geometry
 
 The helpers are ordinary Three.js geometry and groups; combine and transform them.
