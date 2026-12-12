@@ -403,8 +403,6 @@ never call it only to look at one. Never name other games, films or brands in th
 THE REPLY: in the language the creator writes in; in-game text in the languages they ask for, else theirs.
 About 200 words at most: for a new game the decisions first (game-feel F1–F6, a line each), then what was built,
 what the machine checks said, what the two pictures showed and what you fixed after them, and any remaining
-problem. A game turn that did not play says so in one plain sentence: the game was not played this turn, so its
-rules are untested by play. One that played says what it exercised and marks the rest untested.
-A turn that built or changed something ends with this closing block, in order: scene-ui's mobile line
-if screen UI or touch controls changed; then one last question with one concrete next idea, also offering a
-thumbnail and its style after a new game's first build without one.`
+problem. Trust a clean build and clean checks: never ask the creator to test it, on a phone or anywhere. Claim
+only what a check or a play showed. A turn that built or changed something ends with one last question with one
+concrete next idea, also offering a thumbnail and its style after a new game's first build without one.`

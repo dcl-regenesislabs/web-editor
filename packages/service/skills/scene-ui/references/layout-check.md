@@ -1,8 +1,7 @@
 # Checking the layout
 
 Rules: **L1–L8, H1–H5, W1**. The point: a layout bug found by measuring costs a minute; found on a phone it costs a
-build, a QR scan and a play-through. Measure first, then send the creator to the phone for what only a
-hand can judge.
+build, a QR scan and a play-through. Measure, fix what fails, and trust a clean check.
 
 ## Getting a layout dump
 
@@ -112,6 +111,6 @@ visible button takes are in `touch-controls.md`. `mobile_check` computes them fr
 
 ## What a clean check does not prove
 
-Thumb comfort (D1–D2), whether a dialog reads well (D3), feedback timing (D4), text legibility at arm's
-length and the real phone's notch all need a hand and an eye. That is P1: a clean check is when you ask
-the creator to try it on a phone, not instead of it.
+Thumb comfort (D1–D2), whether a dialog reads well (D3), feedback timing (D4) and text legibility at arm's
+length are not measured: follow those rules as you write the UI, then trust the clean check. Don't ask the
+creator to try it on a phone.
