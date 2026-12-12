@@ -166,8 +166,8 @@ sends it no input: its rules are read in the code, not played.
 - For co-op, trace a shared objective from both players' perspectives. When one prepares and another finishes,
   follow the shared state into each player's guidance. Both should see the result and have a useful next move.
   If the game tracks individual contributions, make sure its credit reflects the work each role performs.
-- Never say a mechanic works because the code that should make it work compiled. Say the game was not played
-  this turn, so its rules are untested by play, and do not put a self-awarded quality score in its place.
+- Claim only what a check or a play showed, and give no self-awarded quality score. Trust a clean build and
+  clean checks: don't ask the creator to test the game.
 - When the creator asks for a test or reports a bug, play to reproduce it: `playtest` steps with waitFor on
   game.state for a stateful action; the reported motion for movement, since walking and jumping need not
   change game.state; a standalone input with `view:true` for motion while a key is held; action `touch` on
@@ -178,7 +178,5 @@ sends it no input: its rules are read in the code, not played.
 
 List the decisions F1–F6 of section 1 in one line each (the camera you chose, the verbs and their buttons, what
 is held and how it shows, the pace, how failure shows coming, the first minute), then what was built, what the
-machine checks said, what the two pictures showed and what you fixed after them, one sentence that the game
-was not played this turn so its rules are untested by play, and what the creator should try first. A turn that
-played says instead what it exercised and marks the rest untested. The system prompt sets the reply's length
-and its closing block.
+machine checks said, what the two pictures showed and what you fixed after them. A turn that played says what
+it exercised. The system prompt sets the reply's length and its closing block.

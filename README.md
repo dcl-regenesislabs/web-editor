@@ -293,7 +293,7 @@ For games, the prompt asks the assistant to build the whole requested game and t
 without playing it: a clean build after the last change, which runs the scene check, the phone layout check, and two
 pictures of the running game, each taken once (the gameplay camera with its HUD on desktop, and the phone
 runtime). It fixes what those show in one batch and sends the game no input; it plays only when the creator
-asks for a test or reports a bug. Its reply says the game was not played, so its rules are untested by play.
+asks for a test or reports a bug. It trusts a clean build and clean checks, and never asks the creator to test the game.
 Play and visual testing of generated games are moving to an offline benchmark: see the 2026-12-02 section of
 [the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and

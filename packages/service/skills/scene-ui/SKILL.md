@@ -138,23 +138,6 @@ The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobi
 - **D5** Show the least that works; disclose the rest on demand.
 - **D6** One HUD fits both canvases; branch on `isMobile()` only where a rule needs it.
 
-**P — on a phone (the creator does it)**
-
-- **P1** The creator plays it on a phone before shipping (Preview → *Show QR Code for Mobile*, or
-  `npm run start -- --mobile`). You cannot do this step; you ask for it, every time.
-
-## Closing message (mandatory)
-
-Whenever you finish work that adds or changes screen UI or touch controls, the closing block of your reply
-(its order is in the system prompt) carries this line, in the creator's language:
-
-> Many Decentraland players come from mobile devices — try it there too! (Preview → Show QR Code for Mobile)
-
-Before it, list the rules you could not verify (any L or H you checked only by reading code, every D, P1),
-so the creator knows what to look at on the phone.
-
-In another language, translate the line in the creator's own register (formal or informal, as they write) and keep the menu path in English.
-
 ## Starting point
 
 ```tsx
