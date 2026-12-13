@@ -91,6 +91,11 @@ Rules for modules in this folder:
 | `pure/chase` | where an enemy is on its leg, the next step towards a target with crowd spacing, spawn spots, and the compact wire shape |
 | `interactPrompt`, `interactHint` | one floating "[E] Verb" label over the nearest usable thing (the bare verb on phones), E/F press and hold dispatch, and the bottom-slot hint and notice; `interactHint` is `.tsx` |
 | `pure/interactPick` | nearest candidate within range, prompt text per device, and where a kind goes in a verb |
+| `juice` | client-side game feel: one-shot particle bursts by name (`burst`, `burstOn`), a scale `punch`, and `celebrate(winners)` (confetti, the winner's emote, a toast naming them) |
+| `pure/juicePresets` | the bursts as data: hit, sparkle, confetti, explosion, dust, smoke, sized for the phone's and Unity's particle budgets |
+| `shove` | one player knocks another back: the server picks the victim in front from trusted positions, the victim's client applies the impulse and a short stun; `startShove`, `shove`, `onShoved`, `onShoveLanded` |
+| `pure/shoveRules` | who a shove hits (range, cone, height), the push direction, the cooldown |
+| `playerMarkers` | a coloured badge over any player's head (team, role, rank) that phones draw too, unlike AvatarNametag; client only |
 
 `spawner.ts` reproduces `@dcl/sdk-commands/dist/logic/runtime-script.js` (the
 templates' pin, installed in the repo under `@dcl/sdk-auth`) so a clone's scripts
@@ -150,6 +155,7 @@ keys) do not touch the engine's message table but must not collide either:
 |---|---|
 | request `carry.act`, broadcast `carry.event`, state `game.state.carry` | `carry.ts` (claimed by the Pickup Item guide) |
 | request `enemies.hit`, broadcast `enemies.defeated`, state `game.state.enemies` | `enemies.ts` (claimed by the Enemies guide) |
+| request `kit.shove`, broadcasts `kit.shoved`, `kit.shoveLanded` | `shove.ts` |
 
 Synced-entity ids are hand-allocated and must not collide (admin-tools holds
 8000; the editor allocates scene entities from 8001):
