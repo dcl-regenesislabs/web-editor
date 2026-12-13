@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "about": "What the code reviewer looks for in a generated game. It is sent to the reviewer only, never to the assistant that builds the game, and only each rule's id, title, ask and look and each leaveToMachines entry's what are sent. A rule is a class of fault that a reader of the code and the scene's data can find without running the game.",
   "extend": [
     "A retro adds a rule when a recorded build shipped a fault that a reader of the code could have found. Give it an id (lowercase words joined by _, at most 40 characters, never reused), a title that names the fault in plain words, the question to ask, where to look, what the reader needs besides the code (scene, prefab guide), and in 'from' the recording, the file and lines, and what it cost. Keep names, numbers and files of the recording out of title, ask and look: they go in 'from'.",
@@ -167,6 +167,38 @@
       "look": "The phone client does not implement TweenSequence: a tween paired with one does not move at all there, so looping platforms, lifts, patrols and bobbing decor stand still on phones while they work on desktop. Loop with a track baked into the model, or start each next leg of a plain Tween on tweenSystem.tweenCompleted(entity).",
       "needs": ["code"],
       "from": "The fishing-islands scene re-issues plain tweens for its shore waves because phones skip TweenSequence; the assistant prompt itself taught the TweenSequence yoyo until 2026-12-10."
+    },
+    {
+      "id": "rival_cannot_be_stopped",
+      "title": "in a competitive game nothing lets one player stop another",
+      "ask": "When players compete for a flag, a cart, a seat, a ball or a space, can one player stop, catch, knock back or take from another, and does the code act on it (a tackle that drops what the victim carries, a shove, a tag)?",
+      "look": "Every request handler and every per-player action: does any of them change another player's state or position? A capture, escort or king game where the only actions touch objects is a race, and defending does nothing. Cooperative and solo games have no rival: skip them.",
+      "needs": ["code"],
+      "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP03 capture the flag CtfRules.ts 125-145 had no tackle or tag, so a carrier could not be stopped and the game was a matter of time; MP16 escort PayloadGame.ts 200: a defender standing by the cart stopped it and attackers could not move them. Spawn's builds of the same prompts added a tackle and a shove."
+    },
+    {
+      "id": "standing_still_wins",
+      "title": "a player wins or stays safe by standing still",
+      "ask": "Is there a spot or a moment where a player who does nothing wins, cannot be reached or cannot lose (parked by a chair, on the last tile, out of reach of the holder)?",
+      "look": "How the game picks who is out or who scores: does it depend on the player moving? Start positions ranked by join order, a claim that counts whoever is already nearby, a pass or tag that needs the target to come close. Compare with what the request says the players must do.",
+      "needs": ["code", "scene"],
+      "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP04 musical chairs MusicalChairs.ts: a player parked at a chair's trigger edge and stepped in at the stop, so nobody needed to walk; MP20 floor is lava lavaRules.ts 125-128 ranked start tiles by join order and the first player stood on the last tile to fall."
+    },
+    {
+      "id": "contested_space_allows_glide",
+      "title": "double jump or glide skips the rules of a contested space",
+      "ask": "In an arena, tag, sumo, king of the hill, hot potato, capture or lava game, are the double jump and glide turned off for the players in the match (InputModifier on engine.PlayerEntity), and given back afterwards?",
+      "look": "Every height check (a pass or touch ignored above 2 m, a shove that skips a higher player), every gap, wall or moat the layout relies on, against 30-40 m of running jump, double jump and glide. The editor's own 3D view has no glide, so the fault only shows in the code and on other clients.",
+      "needs": ["code", "scene"],
+      "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP05 hot potato HotPotato.ts 179 blocked a pass 2 m above the holder, so gliding dodged the bomb; MP03 glide crossed the moat; MP02 and MP22 let a shoved player glide back onto the platform. None of the 29 builds turned glide off."
+    },
+    {
+      "id": "players_shown_as_counts",
+      "title": "the screen counts players instead of naming them",
+      "ask": "Does a player see who leads, who holds the flag or bomb, who is out, who won and who is on which team, and does the team or role show on the players on a phone too?",
+      "look": "The HUD texts and broadcasts: '3 players left', 'We have a winner!' or a score with no name. Teams or roles shown only with AvatarNametag, which phones do not draw.",
+      "needs": ["code"],
+      "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP04 MusicalChairs.ts 308 told everyone 'We have a winner!' with no name and the HUD only counted players; MP03 marked no team on the avatars, so a player could not tell rivals from teammates."
     }
   ],
   "leaveToMachines": [

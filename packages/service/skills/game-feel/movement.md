@@ -28,11 +28,31 @@ client a message (a role, carrying the flag) and that client sets them. Set them
 on drop, death, respawn and a new round. A wall or gap the plan relies on is at least 3 m high or 12 m
 wide, or the double jump and glide are off.
 
+## What each genre allows
+
+Decide it from the genre, not only when a distance does not fit. The double jump and glide carry a
+player over a push, out of a tag, across a moat or onto a roof, so a game where players contest a space
+loses its rules to them:
+
+| Genre | During the match |
+|---|---|
+| Arena, sumo, king of the hill, tag, hide and seek, hot potato, capture the flag, floor is lava, dodgeball | `disableDoubleJump` and `disableGliding`; keep the single jump |
+| A carrier (flag, ball, payload) | the same, plus a slower `runSpeed` while carrying |
+| Race, parkour, obstacle course | keep jumping; tune `runSpeed` / `jumpHeight` so the course is the challenge |
+| Social, cozy, exploration | the defaults |
+
+Turn it on when the round starts (or when the player joins a round in progress) and off in the lobby,
+after the round, on death and on respawn, so a player who walks away has the defaults back. Phones show
+the jump button whenever jumping is on (`declareTouchButtons` follows `disableJump`), so a game that
+needs no jump turns it off for everyone instead of hiding the button.
+
 ## Who is who
 
 `AvatarNametag.createOrReplace(player, { label: 'RED', backgroundColor: Color3.Red() })` adds a plate above
 a player's name: a team, a role ("It", "Carrier") or a rank. Write it on the player's entity (the local
 player, another player's entity found from their user id on each write, or an NPC with AvatarShape) and
 delete it when they leave or the role ends. Every client writes the plates it shows; nothing is relayed.
-Phones do not draw it yet: show the team on the player too (a coloured attachment, a held flag) or in the
-HUD, never only on the plate.
+Phones do not draw it yet: show the team on the player too or in the HUD, never only on the plate.
+`showPlayerMarker(player, { label, color })` from `./runtime/playerMarkers` puts a coloured badge above any
+player's head that every runtime draws (read its header); every client calls it for the players it shows,
+from the shared state.
