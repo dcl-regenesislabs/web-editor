@@ -12,21 +12,23 @@
 import { AvatarAnchorPointType, AvatarAttach, Billboard, BillboardMode, engine, Material, MeshRenderer, TextShape, Transform, type Entity } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 
-interface Marker { anchor: Entity; plate: Entity; label: Entity }
+interface Marker { anchor: Entity; badge: Entity; plate: Entity; label: Entity }
 const markers = new Map<string, Marker>()
 
 function create(player: string): Marker {
   const anchor = engine.addEntity()
   AvatarAttach.create(anchor, { avatarId: player, anchorPointId: AvatarAnchorPointType.AAPT_NAME_TAG })
-  // above the explorer's own name plate
+  // above the explorer's own name plate. The anchor turns with the avatar, so the plate and the text turn together
+  // under one billboard, whose -z faces the camera: the text sits on the camera's side from every angle.
+  const badge = engine.addEntity()
+  Transform.create(badge, { parent: anchor, position: Vector3.create(0, 0.45, 0) })
+  Billboard.create(badge, { billboardMode: BillboardMode.BM_Y })
   const plate = engine.addEntity()
-  Transform.create(plate, { parent: anchor, position: Vector3.create(0, 0.45, 0), scale: Vector3.create(0.9, 0.28, 1) })
-  Billboard.create(plate, { billboardMode: BillboardMode.BM_Y })
+  Transform.create(plate, { parent: badge, scale: Vector3.create(0.9, 0.28, 1) })
   MeshRenderer.setPlane(plate)
   const label = engine.addEntity()
-  Transform.create(label, { parent: anchor, position: Vector3.create(0, 0.45, -0.01) })
-  Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
-  return { anchor, plate, label }
+  Transform.create(label, { parent: badge, position: Vector3.create(0, 0, -0.01) })
+  return { anchor, badge, plate, label }
 }
 
 export function showPlayerMarker(player: string, options: { label: string; color: Color4 | Color3; textColor?: Color4 }): void {
@@ -50,6 +52,7 @@ export function hidePlayerMarker(player: string): void {
   if (marker === undefined) return
   engine.removeEntity(marker.label)
   engine.removeEntity(marker.plate)
+  engine.removeEntity(marker.badge)
   engine.removeEntity(marker.anchor)
   markers.delete(id)
 }
