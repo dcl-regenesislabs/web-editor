@@ -8,6 +8,8 @@ const host = vi.hoisted(() => ({
   touch: [] as Touch[],
   preview: null as { modal: number } | null,
   mobile: true,
+  // the player's InputModifier mode, as the engine holds it
+  inputModifier: null as { mode: { $case: 'standard'; standard: { disableJump?: boolean; disableAll?: boolean } } } | null,
   renderers: [] as Array<{ ui: () => unknown; options: { screenInset?: string; zIndex?: number } }>
 }))
 vi.mock('@dcl/sdk/react-ecs', () => ({
@@ -19,6 +21,7 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
 vi.mock('@dcl/sdk/ecs', () => ({
   engine: {
     RootEntity: 0,
+    PlayerEntity: 1,
     addEntity: () => 600,
     addSystem: (system: () => void) => host.systems.push(system),
     getComponentOrNull: () => null,
@@ -26,6 +29,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
   },
   Schemas: { Int: 'int' },
   InputAction: { IA_POINTER: 0, IA_PRIMARY: 1, IA_SECONDARY: 2, IA_JUMP: 8, IA_ACTION_3: 10, IA_ACTION_4: 11, IA_ACTION_5: 12, IA_ACTION_6: 13 },
+  InputModifier: { getOrNull: () => host.inputModifier },
   TouchScreenControls: { createOrReplace: (_entity: unknown, value: Touch) => host.touch.push(value) }
 }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.mobile }))
@@ -103,6 +107,7 @@ beforeEach(() => {
   host.touch = []
   host.preview = null
   host.mobile = true
+  host.inputModifier = null
   tick()
   host.touch = []
 })
@@ -113,7 +118,7 @@ it('hides the phone controls while a modal is open and restores the declared but
   const remove = addHudItem('modal', () => null, { open: () => open })
 
   tick()
-  expect(hidden(host.touch.at(-1))).toEqual([0, 8, 10, 11, 12, 13])
+  expect(hidden(host.touch.at(-1))).toEqual([0, 10, 11, 12, 13])
   expect(host.touch.at(-1)?.mainAction).toBe(1)
   expect(host.touch.at(-1)?.hideJoystick).toBe(false)
   open = true
@@ -123,14 +128,42 @@ it('hides the phone controls while a modal is open and restores the declared but
   expect(host.touch.at(-1)?.hideJoystick).toBe(true)
   open = false
   tick()
-  expect(hidden(host.touch.at(-1))).toEqual([0, 8, 10, 11, 12, 13])
+  expect(hidden(host.touch.at(-1))).toEqual([0, 10, 11, 12, 13])
 
   open = true
   tick()
   remove()
   tick()
-  expect(hidden(host.touch.at(-1))).toEqual([0, 8, 10, 11, 12, 13])
+  expect(hidden(host.touch.at(-1))).toEqual([0, 10, 11, 12, 13])
   expect(host.touch.at(-1)?.hideJoystick).toBe(false)
+})
+
+it('keeps jump on a phone while the player can jump, and hides it once jumping is turned off', () => {
+  removers.push(declareTouchButtons([1], { main: 1 }))
+  tick()
+  expect(hidden(host.touch.at(-1))).not.toContain(8)
+  host.inputModifier = { mode: { $case: 'standard', standard: { disableJump: true } } }
+  tick()
+  expect(hidden(host.touch.at(-1))).toContain(8)
+  host.inputModifier = { mode: { $case: 'standard', standard: { disableAll: true } } }
+  tick()
+  expect(hidden(host.touch.at(-1))).toContain(8)
+  host.inputModifier = null
+  tick()
+  expect(hidden(host.touch.at(-1))).not.toContain(8)
+})
+
+it('gives the large button to the scene verb, not to jump, when no main is declared', () => {
+  removers.push(declareTouchButtons([2, 1]))
+  tick()
+  expect(hidden(host.touch.at(-1))).not.toContain(8)
+  expect(host.touch.at(-1)?.mainAction).toBe(1)
+})
+
+it('hides jump with nothing declared when the scene turns jumping off', () => {
+  host.inputModifier = { mode: { $case: 'standard', standard: { disableJump: true } } }
+  tick()
+  expect(hidden(host.touch.at(-1))).toEqual([8])
 })
 
 it('leaves the explorer defaults alone until a script declares buttons or a modal opens', () => {
@@ -218,7 +251,7 @@ it('closes every window for the HUD measurement, keeping the declared touch butt
   host.preview = { modal: -2 }
   expect(render()).toEqual(['hud:modals:2', 'hud:modal:1'])
   tick()
-  expect(hidden(host.touch.at(-1))).toEqual([0, 2, 8, 10, 11, 12, 13])
+  expect(hidden(host.touch.at(-1))).toEqual([0, 2, 10, 11, 12, 13])
   expect(host.touch.at(-1)?.hideJoystick).toBe(false)
   host.preview = null
   expect(render()).toEqual(['hud:modals:2', 'hud:modal:0', 'hud:modal:1'])
@@ -246,8 +279,12 @@ it('ends the phone right column above the action buttons the scene declares', ()
   removers.push(addHudItem('right', () => ({ component: 'orders', props: {}, children: [] }) as never))
   expect(rightColumn()).toMatchObject({ position: { bottom: 293 }, overflow: 'hidden' })
   expect(hudSpace('right')).toBe(643 - 20 - 293)
+  // one declared button and jump beside it
   const one = declareTouchButtons([1])
+  expect(rightColumn()).toMatchObject({ position: { bottom: 248 } })
+  host.inputModifier = { mode: { $case: 'standard', standard: { disableJump: true } } }
   expect(rightColumn()).toMatchObject({ position: { bottom: 168 } })
+  host.inputModifier = null
   const two = declareTouchButtons([2, 8])
   expect(rightColumn()).toMatchObject({ position: { bottom: 248 } })
   expect(hudSpace('right')).toBe(643 - 20 - 248)

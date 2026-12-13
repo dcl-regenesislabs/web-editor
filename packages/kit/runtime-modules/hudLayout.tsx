@@ -27,7 +27,10 @@
 // render() returns an element and calls no hooks (it runs inside the layout); state lives in the component it returns.
 //
 // declareTouchButtons(buttons, { main }) says which native touch buttons the scene uses; on phones every other
-// one is hidden (an unused button tells the player there is an action that does nothing). Each entry is an
+// one is hidden (an unused button tells the player there is an action that does nothing). Jump is not one of them:
+// it stays while the player can jump and goes only when InputModifier turns jumping off for this player, so a phone
+// player always has the moves a desktop player has. Jump keeping its place does not keep the large button: that
+// goes to `main`, or to the first button declared when there is no main. Each entry is an
 // InputAction, or { action, icon } where icon is an image in the scene that replaces the button's generic
 // E/F/1-4 glyph: actionIcon('chop') from ./actionIcons (pick-up, drop, chop, cook, wash, throw, use, serve,
 // jump, interact, attack, talk), or your own white-on-transparent square PNG. `main` takes the large button.
@@ -37,10 +40,10 @@
 // action wins). Set the touch controls only through here: the layout writes TouchScreenControls itself, and
 // restores this setup when a modal closes.
 import ReactEcs, { InteractableArea, ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
-import { engine, InputAction, Schemas, TouchScreenControls, type LastWriteWinElementSetComponentDefinition } from '@dcl/sdk/ecs'
+import { engine, InputAction, InputModifier, Schemas, TouchScreenControls, type LastWriteWinElementSetComponentDefinition } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { UI_CANVAS } from './uiTheme'
-import { PHONE_LEFT_COLUMN, PHONE_SCREEN, phoneShare } from './pure/phoneControls'
+import { PHONE_LEFT_COLUMN, PHONE_SCREEN, mainTouchAction, phoneShare, touchButtonHidden, visibleTouchButtons } from './pure/phoneControls'
 
 export type HudSlot = 'left' | 'top' | 'right' | 'bottom' | 'modal'
 export const HUD_COLUMN_WIDTH = 340
@@ -143,14 +146,16 @@ function modalOpen(item: HudItem, index: number): boolean {
   return index === previewed || item.open === undefined
 }
 
-function declaredButtons(): number {
-  return new Set(layout().touch.flatMap((declaration) => declaration.buttons.map((button) => button.action))).size
+function declaredButtons(): InputAction[] {
+  return [...new Set(layout().touch.flatMap((declaration) => declaration.buttons.map((button) => button.action)))]
 }
 
 // How far above the interactable area's bottom a phone's action buttons reach: the large button alone, up to two
 // arc buttons beside it, or the full arc (the editor's mobile check places them the same way).
 function actionButtonsReach(): number {
-  const shown = declaredButtons() || TOUCH_BUTTONS.length
+  const declared = declaredButtons()
+  const shown = visibleTouchButtons({ declared: declared.length, declaresJump: declared.includes(InputAction.IA_JUMP),
+    jumpDisabled: jumpIsOff(), total: TOUCH_BUTTONS.length })
   return (shown === 1 ? 156 : shown <= 3 ? 236 : 281) + HUD_GAP
 }
 
@@ -163,6 +168,13 @@ export function hudSpace(slot: Exclude<HudSlot, 'modal'>): number {
   return PHONE_AREA.top + PHONE_AREA.height - HUD_MARGIN - PHONE_AREA.centreBottom
 }
 
+// the player's own InputModifier: a scene that turns jumping off for everyone hides the button too
+function jumpIsOff(): boolean {
+  const mode = InputModifier.getOrNull(engine.PlayerEntity)?.mode
+  if (mode?.$case !== 'standard') return false
+  return mode.standard.disableAll === true || mode.standard.disableJump === true
+}
+
 function syncTouchControls(): void {
   const state = layout()
   const hideAll = itemsIn('modal').some((item, index) => item.open !== undefined && modalOpen(item, index))
@@ -170,13 +182,18 @@ function syncTouchControls(): void {
   const used = new Set(buttons.map((button) => button.action))
   const icons = new Map<InputAction, string>()
   for (const button of buttons) if (button.icon !== undefined && !icons.has(button.action)) icons.set(button.action, button.icon)
-  const main = state.touch.find((declaration) => declaration.main !== undefined)?.main
+  // jump stays on screen, so without a main the client would give jump the large button over the scene's verb
+  const main = mainTouchAction(TOUCH_BUTTONS, used, state.touch.find((declaration) => declaration.main !== undefined)?.main, InputAction.IA_JUMP)
   // nothing declared and no dialog: the explorer's defaults stand
-  const next = hideAll || used.size > 0 ? JSON.stringify({ hideAll, used: [...used].sort(), main, icons: [...icons].sort() }) : ''
+  const jumpDisabled = jumpIsOff()
+  const next = hideAll || used.size > 0 || jumpDisabled
+    ? JSON.stringify({ hideAll, used: [...used].sort(), main, icons: [...icons].sort(), jumpDisabled }) : ''
   if (next === state.applied) return
   state.applied = next
+  const declared = used.size > 0
   TouchScreenControls.createOrReplace(engine.RootEntity, {
-    touchInputs: TOUCH_BUTTONS.map((inputAction) => ({ inputAction, hide: hideAll || (used.size > 0 && !used.has(inputAction)),
+    touchInputs: TOUCH_BUTTONS.map((inputAction) => ({ inputAction,
+      hide: touchButtonHidden(inputAction === InputAction.IA_JUMP ? 'jump' : 'action', { hideAll, declared, used: used.has(inputAction), jumpDisabled }),
       ...iconField(icons.get(inputAction)) })),
     mainAction: main,
     hideJoystick: hideAll,
