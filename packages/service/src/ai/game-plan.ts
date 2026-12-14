@@ -8,8 +8,8 @@ const SECTIONS = {
     'working parts of the main objects from the gameplay camera, the size relative to the player, and the material and finish ' +
     'each function calls for. Give the focal object a recognizable construction from this setting, including a large contour or ' +
     'opening that survives at play distance. Say which accents or finishes tie the kit together. Every model writer gets this field verbatim.'],
-  place: ['THE PLACE', 'Lay out a journey through distinct areas, not one arena with props on a flat floor. When the request ' +
-    'mentions levels, stages, a world or exploration, give each level its own area along the route with a name, a landmark, its own ' +
+  place: ['THE PLACE', 'Lay out a journey through at least three distinct areas, not one arena with props on a flat floor. ' +
+    'Give each area a name, a landmark, its own ' +
     'light or weather, and what changes in play, joined by a gate, climb, descent or reveal that opens as the player progresses. ' +
     'Use terrain, elevation and enclosure so the player arrives inside the world, with a closed skyline and somewhere worth reaching. ' +
     'For each area, name what they see first, which objects belong together, where they ' +
@@ -23,10 +23,11 @@ const SECTIONS = {
     'and show how their roles interact. When players want the same thing, name what one can do to another (or why nothing), ' +
     'what stops waiting or hiding from winning, and which moves a rule depends on being off.'],
   content: ['CONTENT', 'Give a playable opening and a later situation that changes how the player uses the central mechanic. ' +
-    'With levels, each one introduces a new threat, hazard, tool or route, not only larger numbers. When discovery drives progression, ' +
+    'Each area introduces a new threat, hazard, tool or route, not only larger numbers. When discovery drives progression, ' +
     'name a finding specific to one site and a later action that uses what the player learned or changed there. ' +
     'For a scenic walk, the sights and sounds along each path can be their own reward. For traversal, account for speed, ' +
-    'the occupied route length and what happens along it. Respect the requested scope and pace.'],
+    'the occupied route length and what happens along it. A short request leaves the scope open: fill it. Respect a scope ' +
+    'or pace the creator states.'],
   session: ['PLAY STRUCTURE', 'Choose the structure the request calls for. For an open-ended experience describe progress, what ' +
     'persists and what welcomes the player back. For cozy or self-paced discovery, make progress toward the main reward ' +
     'cumulative unless the creator asks for time pressure. Wildlife, lighting and weather can cycle while discoveries persist. ' +
@@ -44,6 +45,10 @@ const SECTIONS = {
 const section = ([heading, bar]: readonly [string, string]) =>
   Type.String({ minLength: 40, maxLength: 1000, description: `${heading}. ${bar}` })
 const positive = Type.Number({ exclusiveMinimum: 0 })
+const text = (description: string) => Type.String({ minLength: 20, maxLength: 400, description })
+const MIN_AREAS = 3
+const MIN_LONG_SIDE = 96
+const MIN_SHORT_SIDE = 64
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
@@ -52,12 +57,12 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
   footprint: Type.Object({ width: positive, depth: positive }, { description: 'Ground footprint in metres along local X and Z, including ' +
     'the playable route, approaches and scenery visible along it. Size it for travel, reveals and the player camera. The starter scene\'s ' +
-    '2x2 parcels are not a target: a single 32 m square suits only a one-room party game. A game with levels, exploration or a journey ' +
-    'usually needs 64 to 128 m per side so each area has room to look and play differently. Size a multiplayer game by how often ' +
-    'players should meet: at 10 m/s, players who must keep meeting need a space they cross in a few seconds, and a game of ' +
-    'searching, chasing or sneaking needs routes and cover that take longer than that. ' +
-    'Respect any land or size the creator ' +
-    'specifies. A winding route can be longer than either dimension.' }),
+    '2x2 parcels are not a target. Unless creatorScope applies, plan at least ' + MIN_LONG_SIDE + ' m on the longer side and ' +
+    MIN_SHORT_SIDE + ' m on the shorter, up to 128 m, so each area has room to look and play differently. Inside it, size the ' +
+    'space a multiplayer game is fought over by how often players should meet: at 10 m/s, players who must keep meeting need a ' +
+    'space they cross in a few seconds, and a game of searching, chasing or sneaking needs routes and cover that take longer than that. ' +
+    'Respect any land or size the creator specifies. ' +
+    'A winding route can be longer than either dimension.' }),
   areas: Type.Optional(Type.Array(Type.Object({
     name: Type.String({ minLength: 1, maxLength: 40 }),
     x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 60 }),
@@ -68,12 +73,22 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
   }), {
     minItems: 2, maxItems: 8,
-    description: 'For a game that moves through a place: the areas in the order the player meets them, in scene metres from the ' +
+    description: 'At least ' + MIN_AREAS + ' unless creatorScope applies: the areas in the order the player meets them, in scene metres from the ' +
       'base parcel\'s south-west corner (x east, z north), each flat at its height. Put them on at least three height bands and ' +
       'leave 10-25 m between neighbours\' edges for their paths; a path climbs at most 0.4 m per metre of that gap. On an island ' +
       'every area stands at least 0.3 m above the sea (3.3 m at its default 3 m level), and a lake area at least 1.2 m. The ground is built from this list with addons.terrain and the game code ' +
       'keeps the same table, so the world, the models and the rules agree.'
   })),
+  progression: Type.Optional(Type.Object({
+    earn: text('What play earns and what the player spends it on that lasts and changes how they play: a stronger or different ' +
+      'tool, a new ability, an opened route. Give the prices.'),
+    tool: text('Besides the main action, something the player places, builds or uses on the world to change the situation: ' +
+      'a barricade, a trap, a bridge, a lure.'),
+    mastery: text('What playing well gives beyond the base reward: a combo, streak or bonus, how it builds, how it breaks and where it shows.')
+  }, { description: 'Required unless creatorScope applies. For a quiet walk or a self-paced collection, say what each becomes there.' })),
+  creatorScope: Type.Optional(Type.String({ minLength: 3, maxLength: 300, description: 'Only when something fixes a smaller game: ' +
+    'the creator\'s own words naming a single room, a plot, a size or a complete set of rules (quote them), or land that cannot ' +
+    'grow (say so). A short request fixes nothing: leave this out.' })),
   reach: Type.Optional(Type.Union([
     Type.Object(scoreBounds),
     Type.Array(Type.Object({ players: Type.Integer({ minimum: 1 }), ...scoreBounds }), { minItems: 1 })
@@ -87,8 +102,9 @@ export const GAME_PLAN_SCHEMA = Type.Object({
 
 export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a substantial redesign before building it: nine headings, ' +
   'each meeting the bar its field states, every name and number decided. A bar about something the game does not have ' +
-  '(stations, teammates, lives, a second language) does not apply, and what the creator asked for stands over a bar, in a ' +
-  'one-line request as in a written design. When the creator\'s message already carries a design, ' +
+  '(stations, teammates, lives, a second language) does not apply, and what the creator asked for stands over a bar. ' +
+  'What a request leaves unsaid is yours to fill with a whole game, not to leave out: a one-line request gets at least ' +
+  MIN_AREAS + ' areas on ' + MIN_LONG_SIDE + ' m of ground and a progression. When the creator\'s message already carries a design, ' +
   'copy it word for word under the heading each part fits, keeping every name and number. Decide only what it leaves open. ' +
   'Choose one action or discovery made possible by this particular setting and build the game around it. ' +
   'Make it immersive and specific to this request: arrival inside the world, sound and light that set the mood of each area, ' +
@@ -144,6 +160,10 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
     sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`)
   }
+  const progression = plan.progression
+  if (object(progression) && typeof progression.earn === 'string' && typeof progression.tool === 'string' && typeof progression.mastery === 'string') {
+    sections.push(`PROGRESSION. Earn and spend: ${progression.earn} Tool: ${progression.tool} Mastery: ${progression.mastery}`)
+  }
   const size = plan.footprint
   if (object(size) && typeof size.width === 'number' && typeof size.depth === 'number' &&
       Number.isFinite(size.width) && Number.isFinite(size.depth) && size.width > 0 && size.depth > 0) {
@@ -170,6 +190,26 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
     }
   }
   return recorded
+}
+
+/** A first plan the creator did not size themselves must be a whole world: what it lacks, or undefined. */
+export function underScope(plan: unknown): string | undefined {
+  if (!object(plan) || (typeof plan.creatorScope === 'string' && plan.creatorScope.trim() !== '')) return undefined
+  const lacks: string[] = []
+  const areas = Array.isArray(plan.areas) ? plan.areas.length : 0
+  if (areas < MIN_AREAS) {
+    lacks.push(`areas lists ${areas}: give at least ${MIN_AREAS}, each with its landmark, what it introduces, its gate and its mood.`)
+  }
+  const size = plan.footprint
+  if (object(size) && typeof size.width === 'number' && typeof size.depth === 'number' &&
+      (Math.max(size.width, size.depth) < MIN_LONG_SIDE || Math.min(size.width, size.depth) < MIN_SHORT_SIDE)) {
+    lacks.push(`footprint is ${figure(size.width)} × ${figure(size.depth)} m: give at least ${MIN_LONG_SIDE} m on the longer side and ${MIN_SHORT_SIDE} m on the shorter.`)
+  }
+  if (!object(plan.progression)) lacks.push('progression is missing: give earn, tool and mastery.')
+  if (lacks.length === 0) return undefined
+  return `Design not recorded. The creator left the scope open, so plan a whole game: ${lacks.join(' ')} ` +
+    'Then call plan_game again. Only when the creator\'s own words fix a single room, a plot, a size or a complete set of rules, ' +
+    'or the land cannot grow, say which in creatorScope instead.'
 }
 
 const figure = (value: number): string => String(Math.round(value * 100) / 100)

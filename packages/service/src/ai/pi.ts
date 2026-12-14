@@ -19,7 +19,7 @@ import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
-import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign } from './game-plan.ts'
+import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, underScope } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -383,7 +383,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         execute: async (_id, args) => {
           // a design copies the creator's own words: the operator's log keeps only its size
           logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}`)
-          const short = outOfReach(args)
+          // a revision keeps the size of the game it revises
+          const short = (design === undefined ? underScope(args) : undefined) ?? outOfReach(args)
           if (short !== undefined) throw new Error(short)
           review.plan()
           design = designOf(args) ?? design
