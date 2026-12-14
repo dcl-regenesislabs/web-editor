@@ -34,6 +34,7 @@ import { buildContext, entityScriptFiles, selectedEntities } from '../ai/context
 import { ensurePrefabsLoaded } from './prefab-store'
 import { isPrimaryMod } from '../lib/keys'
 import { projectFiles } from '../assets'
+import { advancedOffered } from '../features/editor/entry-mode'
 
 export function AiPanel(props: { shown: boolean; fill: boolean; height: number; entry?: boolean }): JSX.Element | null {
   const shell = window.editorShell
@@ -429,7 +430,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       setBusy(true)
       void (async () => {
         const files = await projectFiles().catch((): string[] => [])
-        return await shell.aiSend?.({ provider, model, text: asked, context: buildContext(sel, aiStore.file, files), images: imgs.length > 0 ? imgs : undefined })
+        return await shell.aiSend?.({ provider, model, text: asked, context: buildContext(sel, aiStore.file, files, { simple: entry, canShowAll: advancedOffered() }), images: imgs.length > 0 ? imgs : undefined })
       })().catch((err: unknown) => {
         setMessages((prev) => {
           const next = [...prev]
