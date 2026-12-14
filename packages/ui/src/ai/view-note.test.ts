@@ -3,20 +3,38 @@ import { buildViewNote } from './view-note'
 
 describe('buildViewNote', () => {
   it('says nothing in the whole editor', () => {
-    expect(buildViewNote({ simple: false, canShowAll: true })).toBe('')
+    expect(buildViewNote({ screen: 'whole' })).toBe('')
   })
 
   it('keeps the assistant off the hidden panels in the simple view', () => {
-    const note = buildViewNote({ simple: true, canShowAll: true })
+    const note = buildViewNote({ screen: 'simple', advanced: true })
     expect(note.startsWith('[Editor view] Simple:')).toBe(true)
     expect(note).toContain('Never send them to a panel, the Inspector')
     expect(note).toContain('Never ask for an import or wait for one')
   })
 
+  it('keeps the ban on redrawing the creator\'s own image', () => {
+    expect(buildViewNote({ screen: 'simple', advanced: false })).toContain('never draw something meant to look like their logo')
+  })
+
   it('points to the Advanced button only where the page offers it', () => {
-    expect(buildViewNote({ simple: true, canShowAll: true })).toContain('Advanced button at the top right, then Import files')
-    const closed = buildViewNote({ simple: true, canShowAll: false })
+    expect(buildViewNote({ screen: 'simple', advanced: true })).toContain('Advanced button at the top right, then Import files')
+    const closed = buildViewNote({ screen: 'simple', advanced: false })
     expect(closed).not.toContain('Advanced')
     expect(closed).toContain('this page cannot import files')
+  })
+
+  it('claims neither way while the host is not known', () => {
+    const unknown = buildViewNote({ screen: 'simple', advanced: null })
+    expect(unknown).not.toContain('Advanced')
+    expect(unknown).not.toContain('cannot import')
+    expect(unknown).toContain('which this view does not show')
+  })
+
+  it('names the failed-build screen as the chat alone', () => {
+    const note = buildViewNote({ screen: 'failedBuild' })
+    expect(note.startsWith('[Editor view] Failed build:')).toBe(true)
+    expect(note).toContain('no scene, panels, Play, Phone or Publish')
+    expect(note).toContain('Never ask for an import')
   })
 })
