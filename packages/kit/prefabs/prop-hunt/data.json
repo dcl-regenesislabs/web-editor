@@ -1,0 +1,30 @@
+{
+  "id": "023defc3-7328-4883-a640-57b16ed1dd5d",
+  "name": "Prop Hunt",
+  "description": "Two teams: hiders turn into the scene's props, hunters find and shoot them. Needs: Game Flow. Works with: Leaderboard.",
+  "category": "custom",
+  "group": "Multiplayer Server",
+  "tags": [
+    "prop hunt",
+    "hide and seek",
+    "disguise",
+    "teams",
+    "shooter",
+    "multiplayer",
+    "server"
+  ],
+  "requiresSdk": "auth-server",
+  "requiredPermissions": [
+    "ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release, adapted from Venetian Hunt: teams split each Game Flow round, hiders pick a disguise from the scene's models during a blind head start, hunters shoot, and the server counts every hit and decides the winner."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

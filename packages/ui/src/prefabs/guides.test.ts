@@ -146,6 +146,7 @@ describe('per-prefab AI guides', () => {
       'health-respawn',
       'leaderboard',
       'pickup-item',
+      'prop-hunt',
       'run-progress',
       'server-clock',
       'spawner',

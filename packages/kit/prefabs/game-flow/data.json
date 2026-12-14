@@ -16,8 +16,12 @@
     "winners"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "changelog": [
+    {
+      "version": "1.6.0",
+      "notes": "A game that decides its own winner ends the round with endRound(text) and still gets the results line and the break before the next round."
+    },
     {
       "version": "1.5.0",
       "notes": "Objective mode keeps a shared round open until its goal is complete. Late joiners enter the same round and the active HUD has no countdown."
