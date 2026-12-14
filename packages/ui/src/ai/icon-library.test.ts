@@ -40,6 +40,7 @@ function serve(pack: Buffer): void {
     material: () => Promise.reject(new Error('unused')),
     sound: () => Promise.reject(new Error('unused')),
     iconIndex: () => Promise.reject(new Error('unused')),
+    animation: () => Promise.reject(new Error('unused')),
     iconBlock: async (offset, length) => new Uint8Array(pack.subarray(offset, offset + length))
   })
 }

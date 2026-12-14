@@ -30,7 +30,7 @@ import { sameBytes, type BrowserProject } from '../ai/tools'
 import { installAutomation } from './automation-hook'
 import { captureView } from '@ui/ai/view'
 import { createAssetRequests } from '@ui/ai/assets'
-import { iconBlockBytes, iconIndexBytes, materialBytes, setLibraryBase, soundBytes } from '../ai/library-files'
+import { animationBytes, iconBlockBytes, iconIndexBytes, materialBytes, setLibraryBase, soundBytes } from '../ai/library-files'
 import { setLibraryBytes } from '@ui/ai/library-bytes'
 import { runFreshBuild, saveBeforeBuild } from '@ui/actions/verify-build'
 import { flushPendingSave } from '@ui/core/autosave'
@@ -563,7 +563,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   const optimizerSource = threeWorkerSource(host.editorBase, 'three/optimizer.js')
   setThreeWorker(use => use === 'optimize' ? optimizerSource() : threeSource())
   setLibraryBase(host.editorBase)
-  setLibraryBytes({ material: materialBytes, sound: soundBytes, iconIndex: iconIndexBytes, iconBlock: iconBlockBytes })
+  setLibraryBytes({ material: materialBytes, sound: soundBytes, iconIndex: iconIndexBytes, iconBlock: iconBlockBytes, animation: animationBytes })
   setPublishedSize(async () => publishedSize(await projects.files(project().id)))
   const prefabs = createPrefabLibrary({
     builtin: createBuiltinPrefabs(host.editorBase, fileIntegrity('prefabs/catalog.json'), fetchVerified),

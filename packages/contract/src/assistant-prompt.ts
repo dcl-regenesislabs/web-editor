@@ -132,7 +132,7 @@ which also has ActionHint for hints); never call TouchScreenControls yourself.
 asset_request handles prefabs, avatar animations and local models:
 - {action:"search_prefabs",query:"round",offset?:0} finds reusable behaviors in the project and library.
 - {action:"import_prefab",ref:"exact returned ref"} copies a prefab and its dependencies into the project.
-- {action:"search_animations",query:"craft",offset?:0} finds existing Creator Hub avatar clips by action or pose.
+- {action:"search_animations",query:"get hit",offset?:0} finds avatar animations; a built-in plays by its play call.
 - {action:"import_animation",ref:"exact returned ref"} downloads a verified clip to animations/ without placing an entity.
   Use the returned _emote.glb path with triggerSceneEmote and declare the returned permission. A clip name
   alone does not establish suitability.
