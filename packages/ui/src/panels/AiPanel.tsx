@@ -34,8 +34,11 @@ import { buildContext, entityScriptFiles, selectedEntities } from '../ai/context
 import { ensurePrefabsLoaded } from './prefab-store'
 import { isPrimaryMod } from '../lib/keys'
 import { projectFiles } from '../assets'
+import { advancedOfferKnown } from '../features/editor/entry-mode'
+import { type EditorView } from '../ai/view-note'
 
-export function AiPanel(props: { shown: boolean; fill: boolean; height: number; entry?: boolean }): JSX.Element | null {
+// failedBuild: the loader's chat after the scene's first build failed, the only thing on screen there
+export function AiPanel(props: { shown: boolean; fill: boolean; height: number; entry?: boolean; failedBuild?: boolean }): JSX.Element | null {
   const shell = window.editorShell
   const entry = props.entry === true
   // in entry mode the chat is all there is on screen: it cannot shrink to a title bar
@@ -407,6 +410,9 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       .finally(() => setRechecking(false))
   }
 
+  // read at send time: the host, and so whether Advanced is offered, arrives while the engine starts
+  const viewNow = (): EditorView => props.failedBuild === true ? { screen: 'failedBuild' }
+    : entry ? { screen: 'simple', advanced: advancedOfferKnown() } : { screen: 'whole' }
   // resuming keeps the composer and the original ask, so a later Retry resends that, not "Continue"
   const send = (text: string, resuming = false): void => {
     const t = text.trim()
@@ -429,7 +435,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       setBusy(true)
       void (async () => {
         const files = await projectFiles().catch((): string[] => [])
-        return await shell.aiSend?.({ provider, model, text: asked, context: buildContext(sel, aiStore.file, files), images: imgs.length > 0 ? imgs : undefined })
+        return await shell.aiSend?.({ provider, model, text: asked, context: buildContext(sel, aiStore.file, files, viewNow()), images: imgs.length > 0 ? imgs : undefined })
       })().catch((err: unknown) => {
         setMessages((prev) => {
           const next = [...prev]
