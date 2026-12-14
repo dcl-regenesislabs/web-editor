@@ -83,6 +83,22 @@ describe('AiPanel turn end', () => {
   })
 })
 
+describe('AiPanel reply time', () => {
+  it('shows how long a reply has run, then how long it took', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    const view = mount(<AiPanel shown fill={false} height={300} />)
+    await view.settle()
+    run(() => emit({ kind: 'started', turnId: 't1' }))
+    expect(view.text()).toContain('· 0 s')
+    clock.mockReturnValue(1_700_000_372_000)
+    run(() => emit({ kind: 'done', turnId: 't1', ok: true }))
+    await view.settle()
+    expect(view.text()).toContain('took 6 min 12 s')
+    clock.mockRestore()
+    view.unmount()
+  })
+})
+
 describe('AiPanel new chat', () => {
   it.each([false, true])('clears the chat kept for this wallet and project (hosted: %s)', async (hosted) => {
     const save = vi.fn(async (_messages: unknown) => {})
