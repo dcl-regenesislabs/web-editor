@@ -1,0 +1,18 @@
+Put a sign at the scene entrance with my company's logo on it.
+3 other steps
+3 steps
+
+Your scene already has an Entrance Sign at the entrance (x 32, z 32). It has a 2.2 × 1.2 m logo panel on the front that reads "YOUR LOGO HERE" for now.
+
+I couldn't put your logo on it. The project doesn't have your logo file, and this page can't import files. I also won't draw something meant to look like your logo, because a redrawn version would get it wrong.
+
+I can put something on the panel now that stands in for the logo:
+
+Your company name as text, in the colours you choose (for example white letters on a dark navy panel), or
+A simple catalog icon that fits your business, with the name beside it.
+
+When the logo file is in the project, I can swap it onto the same panel and keep the sign where it is.
+
+What's your company's name, and which colours should I use for it?
+
+Whole scene

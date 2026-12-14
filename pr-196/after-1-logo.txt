@@ -1,0 +1,25 @@
+Put a sign at the scene entrance with my company's logo on it.
+Read 1 file · 7 other steps
+8 steps
+Entrance Sign
+228 triangles · built in code
+
+I put the sign at the entrance, about 6 m in front of where players spawn and facing them as they arrive. It's a model I built in code: two oak posts with steel caps and feet, and a dark frame around a 2.2 × 1.2 m light panel for the logo. I checked it from the spawn point and it's centred in view, facing the right way.
+
+Your logo isn't on it yet. The project has no logo file, and I won't draw something that tries to look like your logo. For now the panel says "YOUR LOGO HERE" as a placeholder.
+
+To add the real logo:
+
+1. Click the Advanced button at the top right, then Import files in the Assets panel.
+
+2. Import the logo as a PNG or JPG. Each side must be a power of two, such as 1024 × 512, which matches the board's shape best. A PNG with a transparent background looks cleanest on the light panel.
+
+3. Tell me once it's imported. I'll put it on the panel, remove the placeholder text, and recolour the board to match your brand if you like.
+
+I can also change the sign's height, its 2.5 × 1.5 m size, the panel colour, or move it somewhere else.
+
+Do you want me to add a soft spotlight so the logo stands out at night, or your company's name as text below the board while you get the file?
+
+Logo Placeholder Text
+#519 · 2 comps
+✕

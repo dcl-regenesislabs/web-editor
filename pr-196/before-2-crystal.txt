@@ -1,0 +1,29 @@
+Add a slowly spinning crystal near the spawn point, and tell me how I can change its spin speed myself later.
+Read 1 file
+Created src/scripts/Spinner.ts
+4 other steps
+4 steps
+Crystal
+336 triangles · built in code
+
+Looks good. Attaching the spinner and building.
+
+I've added a glowing violet-blue crystal near the spawn point. It's about 1.4 m tall and floats just above the grass, roughly 5 m ahead and a little to the left of where players arrive. I built it in code; it's a small, light model.
+
+How it spins: I attached a new script, src/scripts/Spinner.ts, to the crystal entity, which is named Crystal. It turns the crystal around its vertical axis at 20° per second, so one full turn takes about 18 seconds. The spin is decoration, so each player's game runs its own copy. Everyone sees it turning, just not at exactly the same angle.
+
+To change the speed yourself:
+
+1. Select Crystal in the scene.
+
+2. In the inspector, find the Spinner script and its degreesPerSecond setting.
+
+3. Type a new number. For example, 10 is slower, 45 is faster, and a negative value like -20 spins it the other way. 0 stops it.
+
+You can reuse the same script on any other object you want to spin. Attach Spinner to it and set its speed the same way.
+
+The scene builds without errors, and a view from the spawn point shows the crystal in place. I haven't played the scene, so I haven't seen it spin yet.
+
+Would you like a gentle up-and-down bob added to the crystal, so it hovers as well as spins? I can also make a thumbnail for the map, which the scene doesn't have yet. Tell me if you'd like it bright and fantasy-like or something else.
+
+Start a new chat? This clears the conversation for this scene.

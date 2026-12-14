@@ -1,0 +1,22 @@
+Add a slowly spinning crystal near the spawn point, and tell me how I can change its spin speed myself later.
+Read 3 files · 8 other steps
+11 steps
+
+There are existing spin scripts and crystal models already. Let me check them.
+
+I added a pink crystal called "Spawn Crystal". It floats about 0.4 m above the grass, a few steps ahead and to the left of where players arrive, so it's in view from the spawn camera. It uses a crystal model that was already in your project, and players can walk through it rather than bump into it.
+
+How it spins: it turns at 20 degrees per second, so one full turn takes about 18 seconds. The speed comes from the scene's shared clock, so every player sees the crystal at the same angle at the same moment.
+
+Changing the speed later:
+
+The easy way: just tell me, for example "make the crystal spin at 45" or "spin it the other way."
+Yourself: click Advanced at the top right, select "Spawn Crystal" and change the degreesPerSecond value. Higher numbers spin faster, 0 stops it, and a negative number (like -20) spins it the other way.
+
+The build finished with no errors. I took a picture from the spawn point and the crystal shows up clearly. A still picture can't show motion, though, and I didn't press Play, so I haven't watched it spin yet. Press Play to see it turn.
+
+Would you like a soft glow and a sparkle effect around the crystal so it catches the eye more?
+
+Spawn Crystal
+#520 · 3 comps
+✕

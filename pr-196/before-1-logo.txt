@@ -1,0 +1,17 @@
+Put a sign at the scene entrance with my company's logo on it.
+Read 1 file · 3 other steps
+4 steps
+
+I couldn't find your company logo in the project. The only images are the editor's action icons and the terrain textures, and I won't make up a logo for you.
+
+To add it:
+
+1. Open the Assets panel, click Import files and pick your logo. A PNG with a transparent background works best. Each side must be a power of two (256, 512 or 1024 px, for example 1024×512). Otherwise it won't load as a texture.
+
+2. Tell me when it's in, and say whether the logo is wide or square. That decides the panel's shape.
+
+Once I have it, here's the plan. I'll put a freestanding entrance sign just ahead of and slightly to the side of the spawn point at (32, 26). It will be about 3 m wide, on two posts, facing arriving players so they see it straight away without it blocking the view of the valley. Your logo goes on the front. The frame will be built in code: a timber frame on stone footings, to match the grassy, rocky terrain. Every player in the scene sees the same sign, since it's a fixed part of the scene.
+
+Would you like a short line of text under the logo too, like your company name or a "Welcome" line? If so, tell me the wording.
+
+Whole scene
