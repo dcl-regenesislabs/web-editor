@@ -136,7 +136,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
             }
           }
         if (i < 0) {
-          if (e.kind === 'started') next.push({ role: 'assistant', turnId: e.turnId, text: '', tools: [], done: false })
+          if (e.kind === 'started') next.push({ role: 'assistant', turnId: e.turnId, text: '', tools: [], done: false, startedAt: Date.now() })
           return next
         }
         const msg = next[i] as Extract<ChatMsg, { role: 'assistant' }>
@@ -144,7 +144,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
         else if (e.kind === 'text') next[i] = { ...msg, turnId: e.turnId, text: msg.text + e.text }
         else if (e.kind === 'tool') next[i] = { ...msg, turnId: e.turnId, tools: [...msg.tools, { tool: e.tool, detail: e.detail, ...(e.label === undefined ? {} : { label: e.label }) }] }
         else if (e.kind === 'error') next[i] = e.resumable === true ? { ...msg, paused: e.message } : { ...msg, error: e.message }
-        else if (e.kind === 'done') next[i] = { ...msg, done: true }
+        else if (e.kind === 'done') next[i] = { ...msg, done: true, endedAt: Date.now() }
         return next
       })
       if (e.kind === 'done') {
@@ -426,7 +426,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       setMessages((prev) => [
         ...prev,
         { role: 'user', text: asked, images: imgs.length > 0 ? imgs.map((i) => i.dataUrl) : undefined },
-        { role: 'assistant', text: '', tools: [], done: false }
+        { role: 'assistant', text: '', tools: [], done: false, startedAt: Date.now() }
       ])
       if (!resuming) {
         setInput('')
@@ -442,7 +442,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
           for (let i = next.length - 1; i >= 0; i--) {
             const m = next[i]
             if (m.role === 'assistant' && !m.done) {
-              next[i] = { ...m, done: true, error: String(err) }
+              next[i] = { ...m, done: true, error: String(err), endedAt: Date.now() }
               break
             }
           }
@@ -484,7 +484,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
     activeTurn.current = null
     setBusy(false)
     editorRef.current?.freeze(false)
-    setMessages((prev) => prev.map((m) => (m.role === 'assistant' && !m.done ? { ...m, done: true } : m)))
+    setMessages((prev) => prev.map((m) => (m.role === 'assistant' && !m.done ? { ...m, done: true, endedAt: Date.now() } : m)))
   }
   stopRef.current = stop
 
