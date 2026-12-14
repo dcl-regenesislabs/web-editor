@@ -9,13 +9,14 @@
 //     amount (0.25–3) scales the count. At most 6 bursts live at once: the oldest goes first.
 //   burstOn(entity, name, options?): the same at an entity's position, raised by options.up metres.
 //   punch(entity, size = 1.15): scales an entity up and back in 0.15 s, for a hit, a press or a score kick.
+//     It writes the entity's Transform each frame: punch a local entity, or a child of a synced one.
 //   celebrate(winners, { label?, sound? }): confetti over each winner (wallets), the winner's own avatar
 //     pumps a fist, and everyone gets a toast naming them ("Ana wins!"). label replaces the toast text;
 //     sound is an audio file in the scene played once.
 //
 // A phone on the Low graphics profile draws particles on the CPU and spreads a burst into a trickle; on
 // Very Low it draws none. Pair an important burst with punch() or a sound so it still reads there.
-import { AudioSource, engine, ParticleSystem, Transform, type Entity } from '@dcl/sdk/ecs'
+import { AudioSource, engine, ParticleSystem, PBParticleSystem_BlendMode, Transform, type Entity } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
 import { triggerEmote } from '~system/RestrictedActions'
 import { playerName, playerPosition, playerPositions } from './playerPositions'
@@ -73,7 +74,7 @@ export function burst(at: Vector3, name: BurstName, options: { color?: Color4; a
     sizeOverTime: preset.sizeOverTime,
     initialColor: preset.color,
     colorOverTime: preset.fade,
-    blendMode: preset.additive ? 1 : 0
+    blendMode: preset.additive ? PBParticleSystem_BlendMode.PSB_ADD : PBParticleSystem_BlendMode.PSB_ALPHA
   })
   live.push({ entity, left: burstSeconds(preset) })
   if (!ticking) {

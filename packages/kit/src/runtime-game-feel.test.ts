@@ -97,6 +97,7 @@ describe('touch buttons', () => {
     expect(visibleTouchButtons({ declared: 1, declaresJump: false, jumpDisabled: false, total: 8 })).toBe(2)
     expect(visibleTouchButtons({ declared: 1, declaresJump: false, jumpDisabled: true, total: 8 })).toBe(1)
     expect(visibleTouchButtons({ declared: 2, declaresJump: true, jumpDisabled: false, total: 8 })).toBe(2)
+    expect(visibleTouchButtons({ declared: 2, declaresJump: true, jumpDisabled: true, total: 8 })).toBe(1)
     expect(visibleTouchButtons({ declared: 0, declaresJump: false, jumpDisabled: false, total: 8 })).toBe(8)
   })
 })

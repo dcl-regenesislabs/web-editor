@@ -169,33 +169,33 @@
       "from": "The fishing-islands scene re-issues plain tweens for its shore waves because phones skip TweenSequence; the assistant prompt itself taught the TweenSequence yoyo until 2026-12-10."
     },
     {
-      "id": "rival_cannot_be_stopped",
-      "title": "in a competitive game nothing lets one player stop another",
-      "ask": "When players compete for a flag, a cart, a seat, a ball or a space, can one player stop, catch, knock back or take from another, and does the code act on it (a tackle that drops what the victim carries, a shove, a tag)?",
-      "look": "Every request handler and every per-player action: does any of them change another player's state or position? A capture, escort or king game where the only actions touch objects is a race, and defending does nothing. Cooperative and solo games have no rival: skip them.",
+      "id": "contest_without_counterplay",
+      "title": "players who contest the same thing cannot act on each other",
+      "ask": "When the request has players wanting the same space, object, role or lead, can one player do what the request implies to another (stop, catch, block, take from), and does the code carry it out?",
+      "look": "Every request handler and every per-player action: does any of them change another player's state or position? When the request implies players acting on each other and every action only touches objects, the contest is decided by who started first. Games where players never contest the same thing (a time trial, a quiz, co-op) have nothing to find: skip them.",
       "needs": ["code"],
       "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP03 capture the flag CtfRules.ts 125-145 had no tackle or tag, so a carrier could not be stopped and the game was a matter of time; MP16 escort PayloadGame.ts 200: a defender standing by the cart stopped it and attackers could not move them. Spawn's builds of the same prompts added a tackle and a shove."
     },
     {
-      "id": "standing_still_wins",
-      "title": "a player wins or stays safe by standing still",
-      "ask": "Is there a spot or a moment where a player who does nothing wins, cannot be reached or cannot lose (parked by a chair, on the last tile, out of reach of the holder)?",
-      "look": "How the game picks who is out or who scores: does it depend on the player moving? Start positions ranked by join order, a claim that counts whoever is already nearby, a pass or tag that needs the target to come close. Compare with what the request says the players must do.",
+      "id": "waiting_wins",
+      "title": "a player wins or stays safe by doing nothing",
+      "ask": "Is there a spot, an order or a moment where a player who waits, hides or stays put wins, cannot be reached or cannot lose, against what the request says players must do?",
+      "look": "How the game picks who scores, who is out and who goes first: start positions or turns ranked by join order, a claim that counts whoever is already nearby, an action that needs the other player to come close, a safe place the rules forgot.",
       "needs": ["code", "scene"],
       "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP04 musical chairs MusicalChairs.ts: a player parked at a chair's trigger edge and stepped in at the stop, so nobody needed to walk; MP20 floor is lava lavaRules.ts 125-128 ranked start tiles by join order and the first player stood on the last tile to fall."
     },
     {
-      "id": "contested_space_allows_glide",
-      "title": "double jump or glide skips the rules of a contested space",
-      "ask": "In an arena, tag, sumo, king of the hill, hot potato, capture or lava game, are the double jump and glide turned off for the players in the match (InputModifier on engine.PlayerEntity), and given back afterwards?",
-      "look": "Every height check (a pass or touch ignored above 2 m, a shove that skips a higher player), every gap, wall or moat the layout relies on, against 30-40 m of running jump, double jump and glide. The editor's own 3D view has no glide, so the fault only shows in the code and on other clients.",
+      "id": "movement_breaks_rule",
+      "title": "a player's moves get around a rule that depends on where they are",
+      "ask": "For each rule that depends on a player's position (a height limit on a touch or a hit, a gap or wall that separates, a spot to stay on, a place not to escape to), does a running jump, double jump or glide get around it, and is that move turned off while the rule applies (InputModifier on engine.PlayerEntity) and given back after?",
+      "look": "Height checks, distances and the gaps, walls and edges the layout relies on, against 30-40 m of running jump, double jump and glide and 3 m of height. The editor's own 3D view has no glide, so the fault only shows in the code and on other clients.",
       "needs": ["code", "scene"],
       "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP05 hot potato HotPotato.ts 179 blocked a pass 2 m above the holder, so gliding dodged the bomb; MP03 glide crossed the moat; MP02 and MP22 let a shoved player glide back onto the platform. None of the 29 builds turned glide off."
     },
     {
       "id": "players_shown_as_counts",
       "title": "the screen counts players instead of naming them",
-      "ask": "Does a player see who leads, who holds the flag or bomb, who is out, who won and who is on which team, and does the team or role show on the players on a phone too?",
+      "ask": "Does a player see by name who leads, who holds what matters, who is out, who won and who is on which team, and does a team or role show on the players on a phone too?",
       "look": "The HUD texts and broadcasts: '3 players left', 'We have a winner!' or a score with no name. Teams or roles shown only with AvatarNametag, which phones do not draw.",
       "needs": ["code"],
       "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP04 MusicalChairs.ts 308 told everyone 'We have a winner!' with no name and the HUD only counted players; MP03 marked no team on the avatars, so a player could not tell rivals from teammates."

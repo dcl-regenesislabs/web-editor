@@ -20,8 +20,8 @@ const SECTIONS = {
     'route and interaction visible. Localize the prompts and HUD in a multilingual game.'],
   loop: ['THE LOOP', 'Describe what the player controls and the decision or skill they can improve. When there are alternatives, ' +
     'name the cue the player can notice before choosing and the payoff of each option. In co-op give each player a useful opening move ' +
-    'and show how their roles interact. When players compete, name how one stops, catches or takes from another (a shove, a tackle, ' +
-    'a steal) and what makes standing still or camping lose, and which of jump, double jump and glide the match allows.'],
+    'and show how their roles interact. When players want the same thing, name what one can do to another (or why nothing), ' +
+    'what stops waiting or hiding from winning, and which moves a rule depends on being off.'],
   content: ['CONTENT', 'Give a playable opening and a later situation that changes how the player uses the central mechanic. ' +
     'With levels, each one introduces a new threat, hazard, tool or route, not only larger numbers. When discovery drives progression, ' +
     'name a finding specific to one site and a later action that uses what the player learned or changed there. ' +
@@ -53,9 +53,9 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   footprint: Type.Object({ width: positive, depth: positive }, { description: 'Ground footprint in metres along local X and Z, including ' +
     'the playable route, approaches and scenery visible along it. Size it for travel, reveals and the player camera. The starter scene\'s ' +
     '2x2 parcels are not a target: a single 32 m square suits only a one-room party game. A game with levels, exploration or a journey ' +
-    'usually needs 64 to 128 m per side so each area has room to look and play differently. Size a competitive game to its genre: ' +
-    'an arena where players contest one space (sumo, king of the hill, tag, hot potato) stays 24 to 40 m so they keep meeting; a hunt, ' +
-    'capture the flag or hide and seek needs 64 to 100 m with routes and cover; a race is sized by a lap of 20 to 40 s at 10 m/s. ' +
+    'usually needs 64 to 128 m per side so each area has room to look and play differently. Size a multiplayer game by how often ' +
+    'players should meet: at 10 m/s, players who must keep meeting need a space they cross in a few seconds, and a game of ' +
+    'searching, chasing or sneaking needs routes and cover that take longer than that. ' +
     'Respect any land or size the creator ' +
     'specifies. A winding route can be longer than either dimension.' }),
   areas: Type.Optional(Type.Array(Type.Object({

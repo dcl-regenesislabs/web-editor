@@ -5,15 +5,36 @@
 // state already there) after the isServer() branch returned.
 //
 //   showPlayerMarker(player, { label, color, textColor? }): adds or updates the badge over `player` (a wallet,
-//     any case). label is short text (at most about 10 characters), color its background.
-//   hidePlayerMarker(player): removes it. Call it when the role ends or the player leaves the round.
+//     any case). label is short text (cut at 12 characters), color its background.
+//   hidePlayerMarker(player): removes it. Call it when the role ends or the player leaves the round. A player who
+//     leaves the scene loses their badge by itself.
 //   hideAllPlayerMarkers(): removes every badge, for a new round.
 //   markedPlayers(): the wallets that have a badge now.
-import { AvatarAnchorPointType, AvatarAttach, Billboard, BillboardMode, engine, Material, MeshRenderer, TextShape, Transform, type Entity } from '@dcl/sdk/ecs'
+import { AvatarAnchorPointType, AvatarAttach, Billboard, BillboardMode, engine, Material, MeshRenderer, PlayerIdentityData, TextShape, Transform, type Entity } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 
-interface Marker { anchor: Entity; badge: Entity; plate: Entity; label: Entity }
+interface Marker { anchor: Entity; badge: Entity; plate: Entity; label: Entity; seen: boolean }
 const markers = new Map<string, Marker>()
+let sweepIn = 0
+let sweeping = false
+
+// A badge whose player was seen and is gone now follows nobody: remove it. One that was never seen waits, since a
+// marker can be set before the player's avatar arrives. Module-level: see juice.ts on systems made inside a frame.
+function sweep(dt: number): void {
+  sweepIn -= dt
+  if (sweepIn > 0) return
+  sweepIn = 1
+  const present = new Set<string>()
+  for (const [, identity] of engine.getEntitiesWith(PlayerIdentityData)) present.add((identity.address ?? '').toLowerCase())
+  for (const [id, marker] of [...markers]) {
+    if (present.has(id)) marker.seen = true
+    else if (marker.seen) hidePlayerMarker(id)
+  }
+  if (markers.size === 0) {
+    engine.removeSystem(sweep)
+    sweeping = false
+  }
+}
 
 function create(player: string): Marker {
   const anchor = engine.addEntity()
@@ -28,7 +49,11 @@ function create(player: string): Marker {
   MeshRenderer.setPlane(plate)
   const label = engine.addEntity()
   Transform.create(label, { parent: badge, position: Vector3.create(0, 0, -0.01) })
-  return { anchor, badge, plate, label }
+  if (!sweeping) {
+    sweeping = true
+    engine.addSystem(sweep)
+  }
+  return { anchor, badge, plate, label, seen: false }
 }
 
 export function showPlayerMarker(player: string, options: { label: string; color: Color4 | Color3; textColor?: Color4 }): void {

@@ -50,5 +50,6 @@ export function mainTouchAction<T>(order: T[], declared: Set<T>, explicit: T | u
  *  jump while it stays on screen. */
 export function visibleTouchButtons(state: { declared: number; declaresJump: boolean; jumpDisabled: boolean; total: number }): number {
   if (state.declared === 0) return state.jumpDisabled ? state.total - 1 : state.total
-  return state.declared + (!state.declaresJump && !state.jumpDisabled ? 1 : 0)
+  if (state.jumpDisabled) return state.declared - (state.declaresJump ? 1 : 0)
+  return state.declared + (state.declaresJump ? 0 : 1)
 }

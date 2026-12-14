@@ -28,21 +28,18 @@ client a message (a role, carrying the flag) and that client sets them. Set them
 on drop, death, respawn and a new round. A wall or gap the plan relies on is at least 3 m high or 12 m
 wide, or the double jump and glide are off.
 
-## What each genre allows
+## Decide the moves from the rules
 
-Decide it from the genre, not only when a distance does not fit. The double jump and glide carry a
-player over a push, out of a tag, across a moat or onto a roof, so a game where players contest a space
-loses its rules to them:
+List every rule that depends on where a player can be: a gap or wall that keeps two sides apart, a
+height limit on a touch or a hit, a distance a player must cover in time, a spot they must stay on, a
+place they must not escape to. For each, ask whether a running jump, the double jump or the glide breaks
+it (30-40 m of travel, 3 m of height, a fall that turns into a glide). When one does, turn that move off
+for as long as the rule applies, or change the layout so the rule holds. When the game is about moving
+(a course, a climb), keep the moves and tune them instead. With no such rule, the defaults stand.
 
-| Genre | During the match |
-|---|---|
-| Arena, sumo, king of the hill, tag, hide and seek, hot potato, capture the flag, floor is lava, dodgeball | `disableDoubleJump` and `disableGliding`; keep the single jump |
-| A carrier (flag, ball, payload) | the same, plus a slower `runSpeed` while carrying |
-| Race, parkour, obstacle course | keep jumping; tune `runSpeed` / `jumpHeight` so the course is the challenge |
-| Social, cozy, exploration | the defaults |
-
-Turn it on when the round starts (or when the player joins a round in progress) and off in the lobby,
-after the round, on death and on respawn, so a player who walks away has the defaults back. Phones show
+A limit lasts as long as its rule: set it when the rule starts to apply (a round starts, a player joins
+one in progress, picks something up) and remove it when it stops (the lobby, the round's end, a drop,
+death, respawn), so a player who walks away has the defaults back. Phones show
 the jump button whenever jumping is on (`declareTouchButtons` follows `disableJump`), so a game that
 needs no jump turns it off for everyone instead of hiding the button.
 
