@@ -27,6 +27,8 @@ Name the genre the request implies and what defines it. Answer each row before b
 | **Decisions and pace** (F4) | Why would a player choose one action or route over another? | A fast inside line has less steering room. A visitor can follow a distant song or explore a doorway; each reveals a different part of the place. |
 | **Consequences** (F5) | What changes, and what can the player perceive in advance? | A platform flexes before it falls. In a quiet garden, opening a sluice carries water to the bed the player selected. |
 | **First minute** (F6) | What makes someone want to take the first action? | A rival leaves the line, an unlit mural catches a reflection, a character responds as the player approaches. |
+| **Players on each other** (F7) | When players want the same space, object, role or lead, what can one do to another? What stops a player winning by waiting, hiding or staying out of reach? | Two players reach for one prize: one can block, steal or knock the other back, and the other sees it coming. The leader grows easier to catch the longer they lead. Players who never contest the same thing (a time trial, co-op) need no such move: say why. |
+| **Movement** (F8) | Which rules depend on where a player can be, and do run, double jump and glide break them? | A gap that separates two sides, a height limit on a touch, a place a player must not escape to: turn off the move that breaks it for as long as the rule applies, or change the layout. A course about jumping keeps every jump. |
 
 Search `asset_request search_prefabs` for pieces that serve those decisions and read each selected prefab's ai.md.
 
@@ -80,8 +82,11 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
   pointer collider; visual geometry alone may be hard to click or tap. Read the SDK's player-distance and
   camera-distance options rather than assuming they mean the same thing.
 - Players run 10 m/s, double jump and glide: read [movement](movement.md) before placing goals, bases or
-  checkpoints, and for limiting jumps or speed (InputModifier, AvatarLocomotionSettings) or labelling
-  players by team or role (AvatarNametag).
+  checkpoints, to decide the moves the rules allow (F8: InputModifier, AvatarLocomotionSettings), and for
+  showing each player's team or role. The editor's own 3D view has no glide or double jump, so a rule that
+  relies on them being off is checked in the code.
+- When F7 has one player knock another back, use `./runtime/shove` (read its header) rather than writing
+  one. Pick the move from the game: a steal, a block, a tag or a capture can be the answer, and so can none.
 
 ## 4. Held things (F3)
 
@@ -120,6 +125,11 @@ measures them; this is the look:
 - **Icons over words** wherever an icon is clear (ingredients, actions, stars); words for names and results.
 - **One look**: the UI Theme prefab's palette and the components in './runtime/uiComponents', with the same
   border, padding and font size everywhere.
+- **Name people, not counts.** In a competitive game the HUD says who leads, who holds the flag or the bomb,
+  who is out and who won, by name (`playerName` from './runtime/playerPositions'); "3 players left" alone
+  leaves a player guessing. Teams and roles also show on the players themselves with
+  `showPlayerMarker` from './runtime/playerMarkers', which phones draw, and the win is a moment:
+  `celebrate(winners)` from './runtime/juice' (see [juice](juice.md)).
 - Give the most relevant state priority. A timed match may emphasize its final seconds. An exploration
   scene may need only a contextual interaction or an optional journal.
 
@@ -176,8 +186,9 @@ sends it no input: its rules are read in the code, not played.
 
 ## Report
 
-List the decisions F1–F6 of section 1 in one line each (the camera you chose, the verbs and their buttons, what
-is held and how it shows, the pace, how failure shows coming, the first minute), then what was built, what the
+List the decisions F1–F8 of section 1 in one line each (the camera you chose, the verbs and their buttons, what
+is held and how it shows, the pace, how failure shows coming, the first minute, how rivals act on each other,
+the movement allowed), then what was built, what the
 machine checks said, what the two pictures showed and what you fixed after them, one sentence that the game
 was not played this turn so its rules are untested by play, and what the creator should try first. A turn that
 played says instead what it exercised and marks the rest untested. The system prompt sets the reply's length

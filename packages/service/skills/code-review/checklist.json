@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "about": "What the code reviewer looks for in a generated game. It is sent to the reviewer only, never to the assistant that builds the game, and only each rule's id, title, ask and look and each leaveToMachines entry's what are sent. A rule is a class of fault that a reader of the code and the scene's data can find without running the game.",
   "extend": [
     "A retro adds a rule when a recorded build shipped a fault that a reader of the code could have found. Give it an id (lowercase words joined by _, at most 40 characters, never reused), a title that names the fault in plain words, the question to ask, where to look, what the reader needs besides the code (scene, prefab guide), and in 'from' the recording, the file and lines, and what it cost. Keep names, numbers and files of the recording out of title, ask and look: they go in 'from'.",
@@ -167,6 +167,38 @@
       "look": "The phone client does not implement TweenSequence: a tween paired with one does not move at all there, so looping platforms, lifts, patrols and bobbing decor stand still on phones while they work on desktop. Loop with a track baked into the model, or start each next leg of a plain Tween on tweenSystem.tweenCompleted(entity).",
       "needs": ["code"],
       "from": "The fishing-islands scene re-issues plain tweens for its shore waves because phones skip TweenSequence; the assistant prompt itself taught the TweenSequence yoyo until 2026-12-10."
+    },
+    {
+      "id": "contest_without_counterplay",
+      "title": "players who contest the same thing cannot act on each other",
+      "ask": "When the request has players wanting the same space, object, role or lead, can one player do what the request implies to another (stop, catch, block, take from), and does the code carry it out?",
+      "look": "Every request handler and every per-player action: does any of them change another player's state or position? When the request implies players acting on each other and every action only touches objects, the contest is decided by who started first. Games where players never contest the same thing (a time trial, a quiz, co-op) have nothing to find: skip them.",
+      "needs": ["code"],
+      "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP03 capture the flag CtfRules.ts 125-145 had no tackle or tag, so a carrier could not be stopped and the game was a matter of time; MP16 escort PayloadGame.ts 200: a defender standing by the cart stopped it and attackers could not move them. Spawn's builds of the same prompts added a tackle and a shove."
+    },
+    {
+      "id": "waiting_wins",
+      "title": "a player wins or stays safe by doing nothing",
+      "ask": "Is there a spot, an order or a moment where a player who waits, hides or stays put wins, cannot be reached or cannot lose, against what the request says players must do?",
+      "look": "How the game picks who scores, who is out and who goes first: start positions or turns ranked by join order, a claim that counts whoever is already nearby, an action that needs the other player to come close, a safe place the rules forgot.",
+      "needs": ["code", "scene"],
+      "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP04 musical chairs MusicalChairs.ts: a player parked at a chair's trigger edge and stepped in at the stop, so nobody needed to walk; MP20 floor is lava lavaRules.ts 125-128 ranked start tiles by join order and the first player stood on the last tile to fall."
+    },
+    {
+      "id": "movement_breaks_rule",
+      "title": "a player's moves get around a rule that depends on where they are",
+      "ask": "For each rule that depends on a player's position (a height limit on a touch or a hit, a gap or wall that separates, a spot to stay on, a place not to escape to), does a running jump, double jump or glide get around it, and is that move turned off while the rule applies (InputModifier on engine.PlayerEntity) and given back after?",
+      "look": "Height checks, distances and the gaps, walls and edges the layout relies on, against 30-40 m of running jump, double jump and glide and 3 m of height. The editor's own 3D view has no glide, so the fault only shows in the code and on other clients.",
+      "needs": ["code", "scene"],
+      "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP05 hot potato HotPotato.ts 179 blocked a pass 2 m above the holder, so gliding dodged the bomb; MP03 glide crossed the moat; MP02 and MP22 let a shoved player glide back onto the platform. None of the 29 builds turned glide off."
+    },
+    {
+      "id": "players_shown_as_counts",
+      "title": "the screen counts players instead of naming them",
+      "ask": "Does a player see by name who leads, who holds what matters, who is out, who won and who is on which team, and does a team or role show on the players on a phone too?",
+      "look": "The HUD texts and broadcasts: '3 players left', 'We have a winner!' or a score with no name. Teams or roles shown only with AvatarNametag, which phones do not draw.",
+      "needs": ["code"],
+      "from": "mp-prompt-runs 2026-12-10, playtest 2026-12-11: MP04 MusicalChairs.ts 308 told everyone 'We have a winner!' with no name and the HUD only counted players; MP03 marked no team on the avatars, so a player could not tell rivals from teammates."
     }
   ],
   "leaveToMachines": [
