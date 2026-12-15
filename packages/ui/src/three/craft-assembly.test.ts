@@ -1,0 +1,70 @@
+import * as T from 'three'
+import { expect, it } from 'vitest'
+import { craft, prepareCraft } from './craft'
+import { toSceneAxes } from './build-passes'
+
+it.each([0.35, 1, 3])('combines architectural, organic and moving parts at scale %s', (scale) => {
+  const root = new T.Group(),
+    clips: T.AnimationClip[] = []
+  const c = craft(root, clips)
+  const at = [0, 0, 0] as const
+  const stone = c.mat(0x764933),
+    trim = c.mat(0xe9c991),
+    light = c.mat(0xffe7a1, 'glow')
+  const frame = c.group(root)
+  frame.scale.setScalar(scale)
+  c.masonry(frame, [stone, trim], [0, 2, 0], 4, 4, 0.18, 6, 6)
+  c.casement(frame, trim, light, [0, 2, -0.16], 1.5, 1.9)
+  c.gable(frame, stone, trim, [0, 4, 0], 4.4, 1.4, 3)
+  c.balcony(frame, stone, trim, [0, 1, -0.1], 3, 1.1)
+  c.stairs(frame, stone, trim, [0, 0, -3.2], 1.5, 1, 2, 6)
+  c.chain(frame, trim, [-1, 4, -0.3], [1, 4, -0.3])
+  const wheel = c.gear(frame, trim, stone, [0, 4.2, -0.32], 0.4)
+  c.bough(frame, stone, trim, [2, 0, 0], [3, 3, 1], 0.13, 4)
+  c.bloom(frame, trim, stone, light, at, 0.4, 0.15)
+  c.loop('Drive', 2, (t) => {
+    wheel.rotation.z = t
+  })
+  expect(clips[0].tracks.length).toBeGreaterThan(0)
+  toSceneAxes(root, clips)
+  const output = prepareCraft(root, clips)
+  let meshes = 0
+  output.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return
+    meshes++
+    for (const attribute of ['position', 'normal', 'uv']) {
+      const a = o.geometry.getAttribute(attribute)
+      expect(a.count).toBeGreaterThan(0)
+      expect(a.array.every(Number.isFinite)).toBe(true)
+    }
+  })
+  expect(meshes).toBeGreaterThan(0)
+  expect(new T.Box3().setFromObject(output).max.y).toBeGreaterThan(5 * scale)
+})
+
+it('keeps the doorway clear on both faces of an offset interior wall', () => {
+  const root = new T.Group(),
+    c = craft(root, [])
+  const wall = c.portal(root, 0x332211, 0xffcc55, [0, 0, 0], 6, 3, 0.28, 1.6, 2.25, 0.8)
+  root.updateMatrixWorld(true)
+  for (const side of [-1, 1]) {
+    function hits(x: number, y: number) {
+      const ray = new T.Raycaster(new T.Vector3(x, y, side * 2), new T.Vector3(0, 0, -side))
+      return ray.intersectObject(wall, true).length
+    }
+    for (const x of [0.05, 0.8, 1.55]) for (const y of [0.05, 1.5, 2.22]) expect(hits(x, y)).toBe(0)
+    expect(hits(-0.4, 1)).toBeGreaterThan(0)
+    expect(hits(0.8, 2.5)).toBeGreaterThan(0)
+  }
+  expect(() => c.portal(root, 0, 1, [0, 0, 0], 3, 2, 0.15, 4, 1.8)).toThrow('offset')
+})
+
+it('validates repeated geometry before allocating it', () => {
+  const g = new T.Group(),
+    c = craft(g, [])
+  expect(() => c.masonry(g, [1], [0, 0, 0], 5, 2, 0.2, 2, Infinity)).toThrow('courses')
+  expect(() => c.gear(g, 1, 2, [0, 0, 0], 1, 1e9)).toThrow('teeth')
+  expect(() => c.bough(g, 1, 2, [0, 0, 0], [0, 0, 0], 0.1)).toThrow('endpoints')
+  expect(() => c.stairs(g, 1, 2, [0, 0, 0], 1, 2, 3, 0)).toThrow('steps')
+  expect(g.children).toHaveLength(0)
+})

@@ -1,4 +1,5 @@
 import type * as T from 'three'
+import { bindLeg, type Stride } from './craft-gait'
 import type { basics } from './craft'
 import { bounded, type Point3 } from './model-geometry'
 import type { Pattern } from './craft-detail'
@@ -55,7 +56,7 @@ function print(spots: Color | undefined, u: number, v: number) {
     : undefined
 }
 
-export function anatomy({ group, coat, eye, oval, wire, mat, loft }: ReturnType<typeof basics>) {
+export function anatomy(root: T.Group, { group, coat, eye, oval, wire, mat, loft }: ReturnType<typeof basics>) {
   function trunk(parent: P, height: number, style: Frame) {
     const { fur, spots, bib, saddle } = style
     const h = bounded(height, 'height', 0.01, 100)
@@ -112,7 +113,35 @@ export function anatomy({ group, coat, eye, oval, wire, mat, loft }: ReturnType<
     )
     return { head, tail, front, rear, shoulder, hip, b, fur, nap, h, g }
   }
+  function gait(
+    frame: ReturnType<typeof trunk>,
+    opts: Feet & { distance?: number; lift?: number; stance?: number; lead?: number } = {}
+  ) {
+    const steps: Stride[] = []
+    const distance = bounded(opts.distance ?? 0.34, 'distance', -0.8, 0.8)
+    const lift = bounded(opts.lift ?? 0.11, 'lift', 0, 0.35)
+    const stance = bounded(opts.stance ?? 0.57, 'stance', 0.2, 0.85)
+    const lead = bounded(opts.lead ?? 0, 'lead', -0.5, 0.5)
+    const feet = buildFeet(frame, { stride: 0, ...opts }, steps)
+    return Object.assign(
+      (phase: number, blend = 1) => {
+        const strength = bounded(blend, 'blend', 0, 1)
+        steps.forEach((step, i) =>
+          step(
+            phase + Math.PI * ([0, 1, 1, 0][i] + (i >= 2 ? lead * 2 : 0)),
+            distance * strength,
+            lift * strength,
+            stance
+          )
+        )
+      },
+      { feet }
+    )
+  }
   function paws(frame: ReturnType<typeof trunk>, opts: Feet = {}) {
+    return buildFeet(frame, opts)
+  }
+  function buildFeet(frame: ReturnType<typeof trunk>, opts: Feet, steps?: Stride[]) {
     const { front, rear, shoulder, hip, b, fur, nap, g } = frame
     const radius = bounded(opts.paw ?? 1, 'paw', 0.5, 1.8) * Math.sqrt(b)
     const stride = bounded(opts.stride ?? 0.072, 'stride', -0.32, 0.32)
@@ -131,7 +160,7 @@ export function anatomy({ group, coat, eye, oval, wire, mat, loft }: ReturnType<
         const k = hind ? 0.18 : -0.018
         const r = radius
         const leg = group(g, [x, 0, 0])
-        coat(
+        const hide = coat(
           leg,
           fur,
           [
@@ -153,6 +182,7 @@ export function anatomy({ group, coat, eye, oval, wire, mat, loft }: ReturnType<
         oval(pad, pawColor, [0, 0.047, -0.023], [0.066, 0.0465, 0.081])
         for (const i of [-1, 0, 1])
           oval(pad, pawColor, [i * 0.039, 0.029, -0.083 + 0.012 * Math.abs(i)], [0.03, 0.029, 0.043])
+        if (steps) steps.push(bindLeg(root, leg, hide, pad, top, z, foot, hind, r))
         ends.push(pad)
       }
     return ends
@@ -349,5 +379,5 @@ export function anatomy({ group, coat, eye, oval, wire, mat, loft }: ReturnType<
     }
     return Object.assign(g, { ears })
   }
-  return { trunk, paws, portrait }
+  return { trunk, paws, gait, portrait }
 }

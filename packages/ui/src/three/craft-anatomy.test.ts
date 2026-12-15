@@ -111,3 +111,39 @@ it('keeps atlas dimensions a power of two and isolates the tiles after handednes
     vi.unstubAllGlobals()
   }
 })
+
+it('plants diagonal pairs, lifts the opposite paws and blends the gait back to rest', () => {
+  vi.stubGlobal('OffscreenCanvas', Canvas)
+  try {
+    const root = new T.Group(),
+      clips: T.AnimationClip[] = []
+    const { trunk, gait, loop } = craft(root, clips)
+    const body = trunk(root, 0.72, { fur: 0x112211 })
+    const trot = gait(body, { stance: 0.5 })
+    const places = () => trot.feet.map((p) => p.getWorldPosition(new T.Vector3()))
+    const start = places()
+    trot(Math.PI * 0.5)
+    const active = places()
+    for (const i of [0, 3]) expect(active[i].y).toBeCloseTo(0, 5)
+    for (const i of [1, 2]) expect(active[i].y).toBeCloseTo(0.72 * 0.11, 5)
+    trot(Math.PI * 0.5, 0)
+    places().forEach((p, i) => expect(p.distanceTo(start[i])).toBeLessThan(1e-6))
+    loop('Trot', 0.7, trot)
+    expect(clips[0].tracks.length).toBeGreaterThanOrEqual(12)
+    toSceneAxes(root, clips)
+    const result = prepareCraft(root, clips)
+    const skins = result.children.filter((o): o is T.SkinnedMesh => o instanceof T.SkinnedMesh)
+    expect(skins).toHaveLength(4)
+    for (const skin of skins) {
+      expect(skin.skeleton.bones).toHaveLength(4)
+      const weights = skin.geometry.getAttribute('skinWeight')
+      for (let i = 0; i < weights.count; i += 10) expect(weights.getX(i) + weights.getY(i)).toBeCloseTo(1)
+    }
+    const mixer = new T.AnimationMixer(result)
+    mixer.clipAction(clips[0]).play()
+    mixer.update(0.175)
+    expect(places()[1].y).toBeCloseTo(0.72 * 0.11, 4)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

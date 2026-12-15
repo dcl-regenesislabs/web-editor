@@ -1,0 +1,227 @@
+import * as T from 'three'
+import type { basics } from './craft'
+import { bounded, count, type Point3 } from './model-geometry'
+
+type Material = T.Material | T.ColorRepresentation
+type Node = T.Object3D
+
+function lengths(...values: number[]) {
+  for (const value of values) bounded(value, 'length', 0.001, 200)
+}
+
+export function structure({ group, box, rod, mesh }: ReturnType<typeof basics>) {
+  function casement(
+    parent: Node,
+    frame: Material,
+    pane: Material,
+    center: Point3,
+    w: number,
+    h: number,
+    cols = 2,
+    rows = 3
+  ) {
+    lengths(w, h)
+    count(cols, 'columns', 1, 16)
+    count(rows, 'rows', 1, 16)
+    const g = group(parent, center)
+    const t = Math.min(w / cols, h / rows) * 0.12
+    box(g, pane, [0, 0, t * 0.4], [w, h, 0.42 * t], 0)
+    for (let i = 0; i <= cols; i++) {
+      const edge = i === 0 || i === cols
+      box(g, frame, [w * (i / cols - 0.5), 0, 0], [edge ? 1.7 * t : t, h, 1.4 * t], 0.13 * t)
+    }
+    for (let i = 0; i <= rows; i++) {
+      const edge = i === 0 || i === rows
+      box(
+        g,
+        frame,
+        [0, h * (i / rows - 0.5), 0],
+        [w + (edge ? 2.5 * t : 0), edge ? 1.6 * t : t, edge ? 1.9 * t : t],
+        0.12 * t
+      )
+    }
+    box(g, frame, [0, -h * 0.5 - t, -t], [w + 4 * t, 1.2 * t, 4 * t], 0.18 * t)
+    return g
+  }
+
+  function rail(
+    parent: Node,
+    metal: Material,
+    x1: number,
+    z1: number,
+    x2: number,
+    z2: number,
+    rise: number,
+    height: number,
+    n: number
+  ) {
+    const r = height * 0.035
+    for (let i = 0; i <= n; i++) {
+      const u = i / n
+      const x = T.MathUtils.lerp(x1, x2, u)
+      const z = T.MathUtils.lerp(z1, z2, u)
+      rod(parent, metal, [x, u * rise, z], [x, u * rise + height, z], i === 0 || i === n ? r : r * 0.53, undefined, 8)
+    }
+    for (const y of [height * 0.25, height]) rod(parent, metal, [x1, y, z1], [x2, rise + y, z2], r, r, 10)
+  }
+
+  function balcony(
+    parent: Node,
+    floor: Material,
+    metal: Material,
+    at: Point3,
+    width: number,
+    depth: number,
+    height = 1
+  ) {
+    lengths(width, depth, height)
+    const g = group(parent, at)
+    const t = Math.min(depth / 5, height / 6)
+    box(g, floor, [0, -t / 2, -depth / 2], [width + t, t, depth + t], t * 0.1)
+    const bars = (length: number) => Math.min(48, Math.max(2, Math.ceil(length / (height * 0.24))))
+    rail(g, metal, -width / 2, -depth, width / 2, -depth, 0, height, bars(width))
+    for (const x of [-width / 2, width / 2]) {
+      rail(g, metal, x, -depth, x, 0, 0, height, bars(depth))
+      rod(g, floor, [x * 0.78, -depth * 0.65, 0], [x * 0.78, -t, -0.8 * depth], t * 0.52, t * 0.52, 6)
+    }
+    return g
+  }
+
+  function stairs(
+    parent: Node,
+    tread: Material,
+    trim: Material,
+    foot: Point3,
+    width: number,
+    rise: number,
+    run: number,
+    steps: number,
+    rails = true
+  ) {
+    lengths(width, rise, run)
+    count(steps, 'steps', 1, 80)
+    const g = group(parent, foot)
+    const h = rise / steps,
+      d = run / steps
+    for (let i = 0; i < steps; i++) {
+      box(g, tread, [0, (i + 0.5) * h, (i + 0.5) * d], [width, h, d], 0)
+      box(g, trim, [0, (i + 0.93) * h, (i + 0.45) * d], [width * 1.025, h * 0.14, d * 1.1], 0.03 * h)
+    }
+    for (const x of [-width * 0.46, width * 0.46]) {
+      const length = Math.hypot(run, rise)
+      box(g, trim, [x, rise * 0.5 - h * 0.38, run * 0.5], [width * 0.06, h * 0.85, length], 0, [
+        -Math.atan2(rise, run),
+        0,
+        0
+      ])
+      if (rails) rail(g, trim, x, 0, x, run, rise, Math.min(width * 0.55, 1.1), Math.ceil(steps / 2))
+    }
+    return g
+  }
+
+  function gable(
+    parent: Node,
+    tiles: Material,
+    trim: Material,
+    base: Point3,
+    width: number,
+    rise: number,
+    depth: number,
+    courses = 8
+  ) {
+    lengths(width, rise, depth)
+    count(courses, 'roof courses', 1, 40)
+    const g = group(parent, base)
+    const half = width * 0.5
+    const length = Math.hypot(half, rise)
+    const t = Math.min(0.09 * depth, 0.04 * length, 0.16)
+    const triangle = new T.Shape()
+    triangle.moveTo(-half, 0)
+    triangle.lineTo(0, rise)
+    triangle.lineTo(half, 0)
+    triangle.closePath()
+    const end = new T.ExtrudeGeometry(triangle, { depth: t, bevelEnabled: false })
+    for (const z of [-depth / 2, depth / 2 - t]) mesh(g, trim, end, [0, 0, z])
+    for (const side of [-1, 1]) {
+      const slope = group(g, [0, rise, 0], [0, 0, -side * Math.atan2(rise, half)])
+      box(slope, tiles, [(side * length) / 2, 0, 0], [length + t, t, depth + 3 * t], t * 0.08)
+      for (let i = 1; i <= courses; i++) {
+        box(slope, tiles, [(side * i * length) / courses, 0.56 * t, 0], [0.34 * t, 0.3 * t, depth + 3 * t], 0)
+      }
+      for (const z of [-1, 1])
+        box(slope, trim, [(side * length) / 2, 0, z * (depth / 2 + 1.5 * t)], [length + t, 1.7 * t, t], t * 0.14)
+    }
+    rod(g, trim, [0, rise, -depth / 2 - 2 * t], [0, rise, depth / 2 + 2 * t], t, t, 12)
+    return g
+  }
+
+  function masonry(
+    parent: Node,
+    stones: Material[],
+    center: Point3,
+    width: number,
+    height: number,
+    depth: number,
+    cols: number,
+    rows: number
+  ) {
+    lengths(width, height, depth)
+    count(stones.length, 'finishes', 1, 16)
+    count(cols, 'columns', 1, 32)
+    count(rows, 'courses', 1, 32)
+    const g = group(parent, center)
+    const w = width / cols,
+      h = height / rows,
+      gap = Math.min(w, h, depth) * 0.045
+    const shapes = new Map<number, T.BoxGeometry>()
+    for (let y = 0; y < rows; y++) {
+      const offset = cols > 1 && y % 2 ? 0.5 : 0
+      for (let x = 0; x < cols + offset; x++) {
+        const lo = Math.max(0, x - offset),
+          hi = Math.min(cols, x + 1 - offset)
+        const span = (hi - lo) * w - gap
+        const shape = shapes.get(span) ?? new T.BoxGeometry(span, h - gap, depth)
+        shapes.set(span, shape)
+        mesh(g, stones[(x * 7 + y * 13 + x * y) % stones.length], shape, [
+          ((lo + hi) * w) / 2 - width / 2,
+          (y + 0.5) * h - height / 2,
+          0
+        ])
+      }
+    }
+    return g
+  }
+  function portal(
+    parent: Node,
+    wall: Material,
+    trim: Material,
+    base: Point3,
+    width: number,
+    height: number,
+    depth: number,
+    opening: number,
+    clearance: number,
+    offset = 0
+  ) {
+    lengths(width, height, depth, opening, clearance)
+    const rim = Math.min(opening * 0.065, clearance * 0.055, depth * 0.65)
+    bounded(offset, 'offset', -(width - opening) / 2 + rim, (width - opening) / 2 - rim)
+    bounded(clearance, 'clearance', rim, height - rim)
+    const g = group(parent, base)
+    for (const side of [-1, 1]) {
+      const span = (width - opening) / 2 - side * offset
+      const x = side * (width - span) * 0.5
+      box(g, wall, [x, clearance / 2, 0], [span, clearance, depth], 0)
+      box(g, trim, [x, rim, 0], [span, rim * 2, depth + rim * 0.58], rim * 0.08)
+      const jamb = offset + (side * (opening + rim)) / 2
+      box(g, trim, [jamb, clearance * 0.5, 0], [rim, clearance, depth + rim], rim * 0.08)
+      for (const y of [rim * 0.82, clearance - rim * 0.72])
+        box(g, trim, [jamb + side * 0.1 * rim, y, 0], [rim * 1.2, rim * 1.44, depth + rim * 1.26], rim * 0.04)
+    }
+    box(g, wall, [0, (height + clearance) / 2, 0], [width, height - clearance, depth], 0)
+    box(g, trim, [offset, clearance + rim / 2, 0], [opening + 2 * rim, rim, depth + rim], rim * 0.07)
+    box(g, trim, [0, height - rim * 0.54, 0], [width, rim * 1.08, depth + rim * 0.63], rim * 0.05)
+    return g
+  }
+  return { casement, balcony, stairs, gable, masonry, portal }
+}

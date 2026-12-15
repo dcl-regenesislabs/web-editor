@@ -160,49 +160,69 @@ export function motion(root: T.Group, clips: unknown[]) {
     clips.push(clip)
     return clip
   }
-  function limb(parent: T.Object3D, start: Point3, knee: Point3, end: Point3) {
-    const a = point(start),
-      b = point(knee),
-      c = point(end)
-    const u = b.clone().sub(a),
-      v = c.clone().sub(b)
-    const len = u.length(),
-      fore = v.length()
-    if (Math.min(len, fore) < 1e-5) throw Error('Separate the limb joints')
-    const upper = new T.Group(),
-      lower = new T.Group(),
-      foot = new T.Group()
-    upper.position.copy(a)
-    lower.position.copy(u)
-    foot.position.copy(v)
-    parent.add(upper)
-    upper.add(lower)
-    lower.add(foot)
-    const fallback = b.clone()
-    const solve = (target: Point3, pole: Point3 = fallback.toArray()) => {
-      const ray = point(target).sub(a)
-      const d = T.MathUtils.clamp(ray.length(), Math.abs(len - fore) + 1e-7, len + fore)
-      if (ray.lengthSq() < 1e-12) ray.copy(u)
-      ray.normalize()
-      const bend = point(pole).sub(a)
-      bend.addScaledVector(ray, -ray.dot(bend))
-      if (bend.lengthSq() < 1e-12) {
-        bend.set(0, 1, 0)
-        if (Math.abs(ray.y) > 0.95) bend.set(0, 0, 1)
-        bend.addScaledVector(ray, -ray.dot(bend))
-      }
-      const reach = (len * len + d * d - fore * fore) / (2 * d)
-      const mid = ray
-        .clone()
-        .multiplyScalar(reach)
-        .addScaledVector(bend.normalize(), Math.sqrt(Math.max(0, len * len - reach * reach)))
-      const tip = ray.multiplyScalar(d).sub(mid)
-      upper.quaternion.setFromUnitVectors(u.clone().normalize(), mid.normalize())
-      const world = new T.Quaternion().setFromUnitVectors(v.clone().normalize(), tip.normalize())
-      lower.quaternion.copy(upper.quaternion).invert().multiply(world)
-      foot.quaternion.copy(world).invert()
-    }
-    return { upper, lower, foot, solve }
+  return {
+    loop,
+    wave,
+    spine,
+    limb: (parent: T.Object3D, start: Point3, knee: Point3, end: Point3) =>
+      jointChain(parent, start, knee, end, T.Group)
   }
-  return { loop, wave, spine, limb }
+}
+
+export function jointChain<N extends T.Object3D>(
+  parent: T.Object3D,
+  start: Point3,
+  knee: Point3,
+  end: Point3,
+  Node: new () => N
+) {
+  const a = point(start),
+    b = point(knee),
+    c = point(end)
+  const u = b.clone().sub(a),
+    v = c.clone().sub(b)
+  const len = u.length(),
+    fore = v.length()
+  if (Math.min(len, fore) < 1e-5) throw Error('Separate the limb joints')
+  const upper = new Node(),
+    lower = new Node(),
+    foot = new Node()
+  upper.position.copy(a)
+  lower.position.copy(u)
+  foot.position.copy(v)
+  parent.add(upper)
+  upper.add(lower)
+  lower.add(foot)
+  const fallback = b.clone()
+  const solve = (target: Point3, pole: Point3 = fallback.toArray()) => {
+    const ray = point(target).sub(a)
+    const d = T.MathUtils.clamp(ray.length(), Math.abs(len - fore) + 1e-7, len + fore)
+    if (ray.lengthSq() < 1e-12) ray.copy(u)
+    ray.normalize()
+    const bend = point(pole).sub(a)
+    bend.addScaledVector(ray, -ray.dot(bend))
+    if (bend.lengthSq() < 1e-12) {
+      bend.set(0, 1, 0)
+      if (Math.abs(ray.y) > 0.95) bend.set(0, 0, 1)
+      bend.addScaledVector(ray, -ray.dot(bend))
+    }
+    const reach = (len * len + d * d - fore * fore) / (2 * d)
+    const mid = ray
+      .clone()
+      .multiplyScalar(reach)
+      .addScaledVector(bend.normalize(), Math.sqrt(Math.max(0, len * len - reach * reach)))
+    const tip = ray.multiplyScalar(d).sub(mid)
+    upper.quaternion.setFromUnitVectors(u.clone().normalize(), mid.normalize())
+    const world = new T.Quaternion().setFromUnitVectors(v.clone().normalize(), tip.normalize())
+    lower.quaternion.copy(upper.quaternion).invert().multiply(world)
+    foot.quaternion.copy(world).invert()
+  }
+  function step(phase: number, distance: number, lift: number, stance = 0.6) {
+    bounded(stance, 'stance', 0.2, 0.85)
+    const t = T.MathUtils.euclideanModulo(phase / (2 * Math.PI), 1)
+    const swing = Math.max(0, (t - stance) / (1 - stance))
+    const z = t < stance ? t / stance - 0.5 : 0.5 - T.MathUtils.smootherstep(swing, 0, 1)
+    solve([c.x, c.y + lift * Math.sin(Math.PI * swing) ** 2, c.z + z * distance])
+  }
+  return { upper, lower, foot, solve, step }
 }

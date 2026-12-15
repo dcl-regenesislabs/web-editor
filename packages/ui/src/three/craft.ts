@@ -9,6 +9,8 @@ import { sculptGeometry } from './craft-sculpt'
 import { paint, venation, furRelief } from './craft-paint'
 import { motion } from './craft-motion'
 import { packHides, registerHide } from './craft-atlas'
+import { structure } from './craft-structure'
+import { growth } from './craft-growth'
 import { parts } from './craft-parts'
 import { anatomy } from './craft-anatomy'
 import { finishes } from './craft-material'
@@ -20,7 +22,7 @@ const zero: Point3 = [0, 0, 0]
 const crafted = new WeakSet<T.Group>()
 export function craft(root: T.Group, clips: unknown[]) {
   const tools = basics(root, clips)
-  return { ...tools, ...parts(tools), ...anatomy(tools) }
+  return { ...tools, ...parts(tools), ...structure(tools), ...growth(tools), ...anatomy(root, tools) }
 }
 
 export function basics(root: T.Group, clips: unknown[]) {
