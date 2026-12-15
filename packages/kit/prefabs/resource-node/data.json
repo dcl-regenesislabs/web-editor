@@ -1,0 +1,39 @@
+{
+  "id": "41772084-57ed-4dc6-a6f5-5761df651e91",
+  "name": "Resource Node",
+  "description": "A rock, tree or fishing spot players gather from: press E (or the phone's action button), stay beside it while the bar fills, swinging a tool, and what it gives lands in their hand. It ships as a gold-ore rock with a pickaxe, sounds and a gold lump: an example to replace for any other node. It runs out after a few uses and shows when it comes back. The Multiplayer Server decides. Works with: Pickup Item, Work Station.",
+  "category": "custom",
+  "tags": [
+    "resource",
+    "gather",
+    "harvest",
+    "mine",
+    "chop",
+    "fish",
+    "craft",
+    "multiplayer"
+  ],
+  "requiresSdk": "auth-server",
+  "version": "1.2.0",
+  "changelog": [
+    {
+      "version": "1.2.0",
+      "notes": "A real thing to mine: a gold-ore rock that gives Gold Ore, held as a gold lump instead of a box (heldModel). Gathering looks and sounds like work: the player turns to the node with a pickaxe in hand and swings it twice while the bar fills (2.5 s by default), each strike sounds and throws chips, and the item lands with a sound and a pick-up gesture. The model in hand, the tool, the emotes, the sounds and the chip colour are params, for an axe on a tree or a rod at a pond."
+    },
+    {
+      "version": "1.1.0",
+      "notes": "An empty node stays in place with a floating countdown (\"Back in 0:24\") instead of vanishing; set whenEmpty to \"hide\" for the old behaviour. The countdown words are params, for the scene's language."
+    },
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: gather by staying beside the node while a bar fills, the item lands in the player's hand through Pickup Item's carry, a number of uses before it runs out, a respawn timer shown as a floating countdown (or hiding the node), one gatherer at a time decided by the Multiplayer Server, and script events for every gather."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  },
+  "requiredPermissions": [
+    "ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE",
+    "ALLOW_TO_TRIGGER_AVATAR_EMOTE"
+  ]
+}

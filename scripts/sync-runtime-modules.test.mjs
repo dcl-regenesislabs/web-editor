@@ -172,6 +172,7 @@ describe('the built-in prefabs', () => {
       'leaderboard',
       'pickup-item',
       'prop-hunt',
+      'resource-node',
       'run-progress',
       'server-clock',
       'spawner',
