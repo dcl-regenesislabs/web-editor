@@ -34,6 +34,11 @@ reference. A new direction replaces the previous one. A district also provides i
 architecture and palette. Use `also` for repeats of the same mesh. For matching a finished focal model, use
 `styleFrom` on a subsequent batch in the same turn. Independent pieces can run concurrently.
 
+For a standalone display piece, `nearSpawn: true` places the new target beside the starting
+sightline. Pass its returned ID to `view` immediately. The call waits for the export and
+includes the completed model report. A rejected draft can include a source line and column
+when the browser supplies a script location.
+
 Edit the generated script in `models/src/` to revise a mesh. The deployed GLB uses a hash in
 its filename so a different export gets a new path. Materials from the shared library refer to
 project textures. Custom paint and surface detail can be embedded in a model.
@@ -48,10 +53,19 @@ For open ground choose `setting: "landscape"`. Use `approach: "near"` for a shor
 beside a small focal subject,
 `canopy` for a tree count from 0 to 40 and `border` for flowers, ferns, fans or crystals. Density
 controls the number of clusters. Change the original seed to explore another arrangement.
+For a focal prop in a city the planner can frame the plaza with a second row of buildings.
+Shopfronts use recessed panes, trim and awnings. Set `roof: "dome"` to build round towers with
+ribbed shells. Their windows and surfaces use the district palette. Landscapes place some
+of the canopy along the approach. `framing.secondary` suggests a second prop position when
+there is room. Check the size of the new prop against the space available.
+
 Place Ambient Particles from the prefab catalog for local effects. Raise snow emitters above
 the receiving surface. Use district weather for weather that follows the player.
 
 ## Build from reusable parts
+
+Small bevels on `box` use indexed chamfers with constant texture density and interpolated normals.
+Radii above 24% of the thinnest side keep the rounded profile.
 
 The writer can compose `addons.craft(root, clips)` operations in any model script. Try
 `portal` for an open wall, `casement` for a window, `gable` and `masonry` for the envelope,
@@ -83,6 +97,9 @@ started only by script. An existing Animator is preserved. Test the first Play w
 animated and static models present. The viewport now restores authored clips before
 removing temporary pause markers from the remaining models. Repeat after Stop.
 
+Server startup monitoring overlaps the client reload. A later restart resets the observation
+window so that errors in the last server start still reach the build report.
+
 On Play, the automated test waits for the game probe when the project has a game
 module or the file list is unavailable. A project with a standard entry point and no
 game module gets a short initial probe. Once a game answers it gets the full wait.
@@ -90,8 +107,14 @@ game module gets a short initial probe. Once a game answers it gets the full wai
 With both Scene Kit and Model Studio enabled, a successful build returns `art` observations.
 The check reads up to 256 placements of 48 distinct custom models. It flags missing files,
 unknown clips, absent saved Animators, deep overlap of static bounds and vertical offsets
-on known district pads. Inspect these in Play. A script can supply motion and a hanging
+on known district pads. Small models on the player's sightline can also trigger warnings. Inspect these in Play. A script can supply motion and a hanging
 object can have a deliberate gap below it. Custom terrain heights are unknown.
+
+In the desktop player, a Studio `view` with Scene Kit enabled compares two frames taken at
+least 320 ms apart. Each third of a 240 × 144 sample reports the percentage of pixels with
+an average absolute RGB change of at least 24. A smaller second image is included if it fits.
+Check movement of the intended feature. A shifting camera or idle avatar can change the numbers.
+The paused editor and mobile view keep their usual single capture.
 
 ## Compare a change
 

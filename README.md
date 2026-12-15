@@ -405,6 +405,10 @@ two contacts together. It can return two staggered images during a hold and one 
 feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
 touches follow the mobile input path but do not establish physical-device performance.
 
+With Scene Kit and Model Studio enabled, the assistant's desktop `view` during Play samples a
+second frame. It reports changes across the image and includes the second frame when it fits.
+Check the moving subject directly because camera and lighting changes count too.
+
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export.
 The browser compiler reports calls to missing methods on imported SDK components, with the source line and
 matching method names from its pinned SDK. This catches startup failures such as calling `GltfContainer.deleteOrIgnore`.
