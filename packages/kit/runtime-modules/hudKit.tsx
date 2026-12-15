@@ -18,10 +18,13 @@
 // screen. HudIconButton is for rare actions (menu, mute, language): put it in the right column or the top corners,
 // never under the right thumb, where the phone's own action buttons are. `id` becomes the uiTransform elementId of
 // the text (and `<id>-label` of a chip's label), so the editor's mobile check measures it.
+// A chip without `width` grows from 200 to hold its label and value on one line, up to HUD_COLUMN_WIDTH: past
+// that a long label wraps.
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
+import { hudChipWidth } from './pure/hudChip'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiText, uiSizes } from './uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from './hudLayout'
@@ -51,11 +54,12 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
   const size = uiSizes('hud')
   const height = hudChipHeight()
   const iconSize = height - 2 * size.pad
-  return <ThemedEntity uiTransform={{ width: props.width ?? 200, height, flexDirection: 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
+  const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, size, iconSize, HUD_COLUMN_WIDTH)
+  return <ThemedEntity uiTransform={{ width: props.width ?? fit.width, height, flexDirection: 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
     borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
-    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} uiTransform={{ width: 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
+    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
     <UiText value={props.value} color={toneColor(theme, props.tone)} size={size.text} height={iconSize} mono
       align={props.label === undefined && props.icon === undefined ? 'middle-center' : 'middle-right'}
       uiTransform={{ width: 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: props.id }) }} />
