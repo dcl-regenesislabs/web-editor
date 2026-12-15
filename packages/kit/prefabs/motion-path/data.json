@@ -1,0 +1,11 @@
+{
+  "id": "4a67eafd-000e-42fe-9d34-0d4f5f16ad4a",
+  "name": "Motion Path",
+  "category": "custom",
+  "group": "Landscape",
+  "description": "Moves decorative child models at even speed in Play. Place the root at the center. Set pattern to orbit or eight, width and depth in metres, lift, speed, phase and faceTravel. Use local child position [0,0,0], front toward -Z. For scenery only.",
+  "tags": ["animation", "movement", "route", "flight", "swimming", "patrol", "orbit"],
+  "origin": { "source": "builtin" },
+  "version": "1.0.0",
+  "changelog": [{ "version": "1.0.0", "notes": "Move grouped scenery along editable loops." }]
+}

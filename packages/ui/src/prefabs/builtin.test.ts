@@ -530,6 +530,22 @@ describe('every built-in describes itself', () => {
   })
 })
 
+describe('motion path', () => {
+  it('offers a configurable root for animated child models', () => {
+    const folder = 'motion-path'
+    expect(prefabData(folder).requiredPermissions ?? []).toEqual([])
+    const scripts = prefabComposite(folder).components.find(c => c.name === 'asset-packs::Script')
+    expect(scripts?.data[0].json).toMatchObject({ value: [{ path: '{assetPath}/scripts/motion-path.ts' }] })
+    const { params, error } = getScriptParams(read(folder + '/scripts/motion-path.ts', PREFABS_ROOT))
+    expect(error).toBeUndefined()
+    expect(params.pattern.value).toBe('orbit')
+    expect(params.width.value).toBe(4)
+    expect(params.depth.value).toBe(3)
+    expect(params.faceTravel.value).toBe(true)
+    expect(params.speed.value).toBe(1)
+  })
+})
+
 describe('ambient particles', () => {
   const folder = 'ambient-particles'
   it('ships a single local effect without extra permissions or external sprites', () => {

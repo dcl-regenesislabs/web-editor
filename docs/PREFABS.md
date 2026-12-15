@@ -698,6 +698,12 @@ folder there with a `data.json`). To add one, follow the
 `add-builtin-prefab` skill (`.claude/skills/add-builtin-prefab/SKILL.md`).
 
 - **admin-tools** — the Admin Tools panel (below).
+- **motion-path** moves decorative children on a loop in Play. Place the root at the center
+  with the model at local zero. Set `pattern` to `orbit` or `eight`, then set the full `width`
+  and `depth` in metres. Set `speed` in m/s and `phase` as a fraction of one lap.
+  Positive `lift` adds vertical motion above and below the center. `faceTravel` turns the
+  child's local -Z toward travel. Use level ground and allow clearance for the whole loop.
+  Motion runs locally for decoration. Keep interactions and colliders on separate entities.
 - **ambient-particles** places a local emitter. Choose fireflies, bubbles, sparks, smoke or snow.
   The source covers a square with sides of `spread` metres. Snow falls from the source, the
   other effects rise. Adjust `density` and horizontal `drift` independently for each instance.
