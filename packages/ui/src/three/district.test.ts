@@ -1,0 +1,150 @@
+import { expect, it } from 'vitest'
+import * as T from 'three'
+import { planDistrict, districtSample } from '@dcl-editor/contract'
+import { terrainField } from './model-terrain'
+import { districtOptions, generateDistrict } from './district'
+import { mergeStatic, toSceneAxes } from './build-passes'
+
+it.each(['avenue', 'switchback', 'crescent'])('keeps the %s approach and landmark clear across seeds', (layout) => {
+  for (const seed of [1, 2, 37, 43, 911]) {
+    const input = { layout, seed, pond: layout !== 'avenue', rise: 4, theme: 'autumn' }
+    const plan = planDistrict(input)
+    const { route, lots, spec } = plan
+    const ground = terrainField(districtOptions(plan))
+    expect(planDistrict(spec)).toEqual(plan)
+    expect(planDistrict({ ...spec, seed: seed + 1 }).lots).not.toEqual(lots)
+    expect(lots.length).toBeGreaterThan(3)
+    expect(ground.steepestPath).toBeLessThanOrEqual(0.6)
+    const focus = route[3]
+    for (const node of route) expect(ground.sample(node.x, node.z).h).toBeCloseTo(node.height)
+    for (const lot of lots) {
+      const dx = (lot.yaw ? lot.depth : lot.width) / 2,
+        dz = (lot.yaw ? lot.width : lot.depth) / 2
+      for (const side of [-1, 1])
+        for (const end of [-1, 1]) {
+          expect(ground.sample(lot.x + side * dx, lot.z + end * dz).h).toBeCloseTo(lot.height)
+        }
+      expect(
+        Math.hypot(Math.max(0, Math.abs(lot.x - focus.x) - dx), Math.max(0, Math.abs(lot.z - focus.z) - dz))
+      ).toBeGreaterThan(focus.radius)
+      for (let z = lot.z - dz; z < Math.min(lot.z + dz, focus.z); z += 0.5) {
+        const path = districtSample(route, z)
+        expect(Math.abs(path.x - lot.x) - dx).toBeGreaterThan(plan.pathWidth / 2)
+      }
+      if (lot.yaw) expect(Math.sign(Math.sin(lot.yaw))).toEqual(Math.sign(lot.x - focus.x))
+    }
+  }
+})
+
+it.each([
+  { layout: 'avenue', weather: 'rain', density: 1 },
+  { layout: 'switchback', roof: 'swept', weather: 'leaves', pond: true },
+  { layout: 'crescent', weather: 'snow', window: 'bay' }
+])('batches repeated details and exports the moving $weather layer', (spec) => {
+  const plan = planDistrict(spec)
+  const map = new Map<string, T.MeshStandardMaterial>()
+  for (const layer of [
+    ...Array.from({ length: Math.ceil(plan.lots.length / 8) }, (_, i) => i),
+    'street',
+    'weather'
+  ] as const) {
+    const root = new T.Group()
+    const clips: T.AnimationClip[] = []
+    generateDistrict(
+      root,
+      clips,
+      spec,
+      layer,
+      () => {
+        throw Error('Unexpected terrain remesh')
+      },
+      (key, opts) => {
+        const name = JSON.stringify([key, opts])
+        const m = map.get(name) ?? new T.MeshStandardMaterial()
+        map.set(name, m)
+        return m
+      }
+    )
+    toSceneAxes(root, clips)
+    mergeStatic(root, clips)
+    const materials = new Set<T.Material>()
+    let triangles = 0,
+      draws = 0
+    root.traverse((node) => {
+      if (!(node instanceof T.Mesh)) return
+      materials.add(node.material)
+      draws++
+      triangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count) / 3
+      node.geometry.computeBoundingBox()
+      if (!Number.isFinite(node.geometry.boundingBox.min.y)) throw Error('Bad bounds')
+    })
+    expect(triangles).toBeGreaterThan(100)
+    expect(triangles).toBeLessThan(100000)
+    expect(materials.size).toBeLessThanOrEqual(16)
+    expect(draws).toBeLessThan(65)
+    if (layer === 'weather') {
+      expect(clips[0].tracks[0].values[1]).not.toBe(clips[0].tracks[0].values[4])
+      expect(root.getObjectByName('Drift')).toBeDefined()
+    }
+  }
+})
+it('separates street character from the shape of the road', () => {
+  const layout = 'crescent'
+  const city = planDistrict({ layout, facade: 'brick', roof: 'mansard' })
+  const village = planDistrict({ ...city.spec, setting: 'village' })
+  expect(city.spec.setting).toBe('city')
+  expect(districtOptions(city).ground).toBe('cobblestone')
+  expect(city.lots.every((l) => l.floors >= 2)).toBe(true)
+  expect(village.pathWidth).toBeLessThan(city.pathWidth)
+  expect(districtOptions(village).trees).toBeGreaterThan(0)
+})
+it('rejects invalid settings before expanding the layout', () => {
+  for (const spec of [
+    { seed: 2.3 },
+    { depth: 2 },
+    { theme: 'x' },
+    { tile: 'bad' },
+    { density: 4 },
+    { rise: 31 },
+    { pond: 'yes' }
+  ])
+    expect(() => planDistrict(spec)).toThrow()
+})
+
+it('keeps thin wet patches on sloping paved streets', () => {
+  const input = { setting: 'city', layout: 'crescent', weather: 'rain', rise: 4 }
+  const field = terrainField(districtOptions(planDistrict(input)))
+  const root = new T.Group()
+  generateDistrict(
+    root,
+    [],
+    input,
+    'street',
+    () => {
+      throw Error('unexpected ground')
+    },
+    () => new T.MeshStandardMaterial()
+  )
+  let patches = 0
+  root.traverse((node) => {
+    if (!(node instanceof T.Mesh) || !node.material.transparent) return
+    const { position, normal } = node.geometry.attributes
+    for (let j = 0; j < position.count; j++) {
+      const x = position.getX(j),
+        z = position.getZ(j)
+      expect(normal.getY(j)).toBeGreaterThan(0)
+      const a = Math.floor(x),
+        b = Math.floor(z),
+        u = x - a,
+        v = z - b
+      const h = (dx: number, dz: number) => field.sample(a + dx, b + dz).h
+      const y =
+        u + v <= 1
+          ? (1 - u - v) * h(0, 0) + u * h(1, 0) + v * h(0, 1)
+          : (u + v - 1) * h(1, 1) + (1 - u) * h(0, 1) + (1 - v) * h(1, 0)
+      expect(position.getY(j) - y).toBeCloseTo(0.009, 4)
+    }
+    patches += position.count
+  })
+  expect(patches).toBeGreaterThan(0)
+})

@@ -1,0 +1,304 @@
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { count, lathe, tube, type Point3 } from './model-geometry'
+import { canopy, point, shell, type Section } from './craft-surfaces'
+import { computeSurfaceTangents } from './surface-tangents'
+import { mergeStatic } from './build-passes'
+import { bladeRails, brushed, pile, type Pattern } from './craft-detail'
+import { sculptGeometry } from './craft-sculpt'
+import { paint, venation, furRelief } from './craft-paint'
+import { motion } from './craft-motion'
+import { packHides, registerHide } from './craft-atlas'
+import { parts } from './craft-parts'
+import { anatomy } from './craft-anatomy'
+import { finishes } from './craft-material'
+
+type Paint = T.Material | T.ColorRepresentation
+type Node = T.Object3D
+const zero: Point3 = [0, 0, 0]
+
+const crafted = new WeakSet<T.Group>()
+export function craft(root: T.Group, clips: unknown[]) {
+  const tools = basics(root, clips)
+  return { ...tools, ...parts(tools), ...anatomy(tools) }
+}
+
+export function basics(root: T.Group, clips: unknown[]) {
+  crafted.add(root)
+  const mat = finishes()
+  function add<N extends Node>(p: Node, node: N, at: Point3, rot: Point3 = zero) {
+    node.position.copy(point(at))
+    node.rotation.set(...point(rot).toArray())
+    p.add(node)
+    return node
+  }
+  function mesh(p: Node, m: Paint, geo: T.BufferGeometry, at: Point3 = zero, rot: Point3 = zero) {
+    return add(p, new T.Mesh(geo, m instanceof T.Material ? m : mat(m)), at, rot)
+  }
+  const group = (p: Node, at: Point3 = zero, rot: Point3 = zero) => add(p, new T.Group(), at, rot)
+  function box(p: Node, m: Paint, at: Point3, size: Point3, bevel = 0.016, rot: Point3 = zero) {
+    const [w, h, d] = size
+    return mesh(p, m, bevel > 0 ? new RoundedBoxGeometry(w, h, d, 1, bevel) : new T.BoxGeometry(w, h, d), at, rot)
+  }
+  function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {
+    const r = typeof radii === 'number' ? new T.Vector3().setScalar(radii) : point(radii)
+    const n = Math.max(...r.toArray()) < 0.07 ? 8 : 20
+    const part = mesh(p, m, new T.SphereGeometry(1, n, n * 0.5), at, rot)
+    part.scale.copy(r)
+    return part
+  }
+  function eye(parent: Node, at: Point3, radius: number, iris: T.ColorRepresentation = '#ad6c28', rot: Point3 = zero) {
+    const frame = group(parent, at, rot)
+    const r = radius
+    oval(frame, mat('#231917', 'enamel'), zero, [r, r * 1.1, r * 0.85])
+    oval(frame, mat(iris, 'pearl'), [0, 0, -r * 0.52], [r * 0.8, r * 0.85, r * 0.44])
+    oval(frame, mat('#100d0b', 'enamel'), [0, 0, -r * 0.82], [r * 0.52, r * 0.65, r * 0.23])
+    oval(frame, mat('#fff9eb', 'glow'), [-r * 0.28, r * 0.33, -r * 0.99], r * 0.19)
+    return frame
+  }
+  function stitch(parent: Node, m: Paint, path: Point3[], spacing = 0.014, radius = 0.0015) {
+    const curve = new T.CatmullRomCurve3(path.map(point))
+    const n = count(Math.ceil(curve.getLength() / spacing), 'stitches', 1, 512)
+    const frame = group(parent)
+    for (let i = 0; i < n; i++)
+      rod(frame, m, curve.getPointAt(i / n).toArray(), curve.getPointAt((i + 0.7) / n).toArray(), radius, radius, 5)
+    return frame
+  }
+  function rod(p: Node, m: Paint, start: Point3, end: Point3, r: number, tip = r, sides = 20) {
+    const a = point(start),
+      b = point(end)
+    if (a.distanceTo(b) < 1e-7) throw Error('A rod must have length')
+    const part = mesh(
+      p,
+      m,
+      new T.CylinderGeometry(tip, r, a.distanceTo(b), count(sides, 'sides', 3, 96)),
+      a.clone().lerp(b, 0.5).toArray()
+    )
+    part.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.sub(a).normalize())
+    return part
+  }
+  function wire(p: Node, m: Paint, points: Point3[], radius: number | number[], sides = 8) {
+    return mesh(
+      p,
+      m,
+      tube({
+        points,
+        radii: Array.isArray(radius) ? radius : [radius],
+        segments: Math.min(72, points.length * 4),
+        sides
+      })
+    )
+  }
+  function ring(p: Node, m: Paint, at: Point3, r: number, thick: number, axis: 'x' | 'y' | 'z' = 'y') {
+    return mesh(
+      p,
+      m,
+      new T.TorusGeometry(r, thick, 8, 40),
+      at,
+      axis === 'y' ? [Math.PI / 2, 0, 0] : axis === 'x' ? [0, Math.PI / 2, 0] : zero
+    )
+  }
+  function turn(p: Node, m: Paint, at: Point3, profile: [number, number][], rot: Point3 = zero) {
+    return mesh(p, m, lathe(profile, 36), at, rot)
+  }
+  function sculpt(p: Node, m: Paint, ...args: Parameters<typeof sculptGeometry>) {
+    return mesh(p, m, sculptGeometry(...args))
+  }
+  function loft(p: Node, m: Paint, sections: Section[], sides = 24) {
+    return mesh(p, m, shell(sections, sides))
+  }
+  function panel(
+    p: Node,
+    m: Paint,
+    left: Point3[],
+    mid: Point3[],
+    right: Point3[],
+    trim?: Paint,
+    ribs = 3,
+    radius = 0.009
+  ) {
+    const { geometry, sample } = canopy(left, mid, right)
+    const part = mesh(p, m, geometry)
+    if (trim !== undefined) {
+      count(ribs, 'ribs', 0, 16)
+      for (let i = 0; i <= ribs + 1; i++) {
+        const width = i === 0 || i === ribs + 1 ? radius : radius * 0.6
+        const pts = Array.from({ length: 9 }, (_, j) => sample(i / (ribs + 1), j / 8).toArray())
+        wire(
+          part,
+          trim,
+          pts,
+          pts.map((_, j) => width * (1 - (0.6 * j) / 8)),
+          5
+        )
+      }
+    }
+    return part
+  }
+  function radial(p: Node, n: number, axis: 'x' | 'y' | 'z', fn: (spoke: T.Group, index: number) => void) {
+    count(n, 'copies', 1, 128)
+    for (let i = 0; i < n; i++) {
+      const g = group(p)
+      g.rotation[axis] = (i * Math.PI * 2) / n
+      fn(g, i)
+    }
+  }
+  const leaves = new Map<string, T.MeshStandardMaterial>()
+  let fibers: ReturnType<typeof furRelief> | undefined
+  const coats = new Map<string | Pattern, T.Material>()
+  function coat(
+    p: Node,
+    paint: T.ColorRepresentation | T.ColorRepresentation[],
+    sections: Section[],
+    length = 0.015,
+    pattern?: Pattern
+  ) {
+    const colors = Array.isArray(paint) ? paint : [paint]
+    const key = pattern ?? JSON.stringify(colors)
+    const geometry = pile(sections, length)
+    let material = coats.get(key)
+    if (!material) {
+      fibers ??= furRelief()
+      material = registerHide(Object.assign(brushed(colors, pattern), fibers))
+      coats.set(key, material)
+    }
+    return mesh(p, material, geometry)
+  }
+  function blade(
+    p: Node,
+    m: Paint,
+    a: Point3,
+    b: Point3,
+    width: number,
+    arch = 0,
+    vein?: Paint | null,
+    ribs = 5,
+    roll = 0
+  ) {
+    const { geometry, sample } = bladeRails(a, b, width, arch, roll)
+    const base = m instanceof T.Material ? m : mat(m)
+    let finish = base
+    if (vein != null && ribs && base instanceof T.MeshStandardMaterial) {
+      count(ribs, 'ribs', 0, 16)
+      const color =
+        vein instanceof T.MeshStandardMaterial
+          ? vein.color
+          : vein instanceof T.Material
+            ? new T.Color(0xffffff)
+            : new T.Color(vein)
+      const key = [base.uuid, color.getHexString(), ribs].join('/')
+      const known = leaves.get(key) ?? venation(base, color, ribs)
+      leaves.set(key, known)
+      finish = known
+    }
+    const leaf = mesh(p, finish, geometry)
+    if (vein != null) {
+      count(ribs, 'ribs', 0, 16)
+      const pts = Array.from({ length: 6 }, (_, i) => sample(0.5, i / 5).toArray())
+      const radii = pts.map((_, i) => Math.max(0.00001, width * 0.009 * (1 - i * 0.16)))
+      wire(leaf, vein, pts, radii, 5)
+    }
+    return leaf
+  }
+  function band(
+    p: Node,
+    m: Paint,
+    at: Point3,
+    radius: number,
+    n: number,
+    size: Point3,
+    axis: 'x' | 'y' | 'z' = 'z',
+    major = 0
+  ) {
+    const g = group(p, at)
+    count(major, 'major interval', 0, 128)
+    if (!Number.isFinite(radius) || radius <= 0 || !['x', 'y', 'z'].includes(axis))
+      throw Error('Use a positive band radius and x, y or z')
+    const [width, length, depth] = point(size).toArray()
+    if (Math.min(width, length, depth) <= 0) throw Error('Use positive dimensions')
+    for (let i = 0; i < count(n, 'copies', 1, 128); i++) {
+      const angle = (2 * Math.PI * i) / n
+      const f = major && i % major === 0 ? 1.7 : 1
+      const r = radius - length * (f - 1) * 0.5
+      const x = Math.sin(angle) * r,
+        y = Math.cos(angle) * r
+      const pos: Point3 = axis === 'y' ? [x, 0, y] : axis === 'x' ? [0, y, x] : [x, y, 0]
+      const tile = box(g, m, pos, [width * f, length * f, depth], Math.min(width, depth) * 0.16)
+      if (axis === 'y') tile.rotation.set(Math.PI / 2, angle, 0, 'YXZ')
+      else if (axis === 'x') tile.rotation.set(angle, Math.PI / 2, 0)
+      else tile.rotation.z = -angle
+    }
+    return g
+  }
+  return {
+    mat,
+    mesh,
+    group,
+    box,
+    oval,
+    eye,
+    stitch,
+    rod,
+    wire,
+    ring,
+    turn,
+    loft,
+    sculpt,
+    paint,
+    panel,
+    radial,
+    coat,
+    blade,
+    band,
+    ...motion(root, clips)
+  }
+}
+
+export function prepareCraft(root: T.Group, clips: T.AnimationClip[]): T.Object3D {
+  if (!crafted.has(root)) return root
+  packHides(root)
+  const pivots = new Set<T.Group>()
+  for (const clip of clips)
+    for (const track of clip.tracks) {
+      const key = T.PropertyBinding.parseTrackName(track.name).nodeName
+      const pivot = root.getObjectByName(key)
+      if (pivot instanceof T.Group && pivot !== root) pivots.add(pivot)
+    }
+  // Bake repeated rigid parts in their moving parent's space, keeping nested pivots independent.
+  for (const pivot of pivots) {
+    const nested = clips.map(
+      (clip) =>
+        new T.AnimationClip(
+          clip.name,
+          clip.duration,
+          clip.tracks.filter((t) => {
+            const key = T.PropertyBinding.parseTrackName(t.name).nodeName
+            return key !== pivot.name && key !== pivot.uuid
+          })
+        )
+    )
+    mergeStatic(pivot, nested, 3)
+  }
+  root.traverse((node) => {
+    if (!(node instanceof T.Mesh) || !node.material.normalMap) return
+    const geo: T.BufferGeometry = node.geometry
+    if (geo.hasAttribute('tangent') || !geo.hasAttribute('uv') || !geo.hasAttribute('normal')) return
+    computeSurfaceTangents(geo)
+  })
+  const skins = root.children.filter((n) => n instanceof T.SkinnedMesh)
+  if (
+    !skins.length ||
+    !root.matrix.equals(new T.Matrix4()) ||
+    clips.some((clip) =>
+      clip.tracks.some((t) => {
+        const name = T.PropertyBinding.parseTrackName(t.name).nodeName
+        return name === root.name || name === root.uuid
+      })
+    )
+  )
+    return root
+  // glTF skinned nodes ignore parent transforms. Put them at scene level beside the animated rig.
+  const scene = new T.Scene()
+  scene.add(root, ...skins)
+  return scene
+}

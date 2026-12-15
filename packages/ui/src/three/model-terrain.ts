@@ -3,7 +3,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
 import { treeKind, type TreeKind } from './model-nature'
 
-export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; lake?: boolean }
+export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; lake?: boolean; footprint?: { width: number; depth: number } }
 export interface TerrainPath { from: string; to: string; width?: number }
 const TERRAIN_EDGES = ['rim', 'sea', 'drop', 'open'] as const
 const TERRAIN_STYLES = ['hills', 'dunes', 'ridges', 'terraces'] as const
@@ -60,7 +60,7 @@ function oneOf<T extends string>(choices: readonly T[], value: unknown, what: st
 }
 
 // Ground for a whole scene, with x and z from the model's origin: place it at the scene's corner.
-export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {
+export function terrainField(options: TerrainOptions) {
   const [W, D] = options.size
   bounded(W, 'size', 8, 512); bounded(D, 'size', 8, 512)
   const rand = seededRandom(options.seed ?? 1)
@@ -88,10 +88,18 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     bounded(f.radius, 'feature radius', 2, 200); bounded(f.height, 'feature height', 1, 80)
   }
   const areas = options.areas ?? []
-  count(areas.length, 'areas', 0, 24)
+  count(areas.length, 'areas', 0, 40)
+  function distance(a: TerrainArea, x: number, z: number) {
+    if (!a.footprint) return Math.hypot(x - a.x, z - a.z) - a.radius
+    return Math.hypot(Math.max(0, Math.abs(x - a.x) - a.footprint.width / 2), Math.max(0, Math.abs(z - a.z) - a.footprint.depth / 2))
+  }
   for (const a of areas) {
     if (!inside(a.x, a.z)) throw new Error(`Area ${a.name} at ${a.x}, ${a.z} lies outside the terrain's ${W} x ${D} m.`)
     bounded(a.radius, 'radius', 1, 200); bounded(a.height, 'height', -2, 60)
+    if (a.footprint !== undefined) {
+      bounded(a.footprint.width, 'footprint width', 1, W)
+      bounded(a.footprint.depth, 'footprint depth', 1, D)
+    }
     if (a.blend !== undefined) bounded(a.blend, 'blend', 0.5, 50)
     if (a.lake === true && a.height < 1.2) throw new Error(`Lake ${a.name} needs a height of at least 1.2 m: its bed sits 1.2 m below the water.`)
   }
@@ -191,7 +199,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     }
     let weight = 0, target = 0, inArea = false
     for (const a of areas) {
-      const k = 1 - smooth((Math.hypot(x - a.x, z - a.z) - a.radius) / (a.blend ?? 5))
+      const k = 1 - smooth(distance(a, x, z) / (a.blend ?? 5))
       if (k > weight) { weight = k; target = a.lake === true ? a.height - 1.2 : a.height }
       if (k > 0.98) inArea = true
     }
@@ -206,6 +214,11 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     return { h: Math.max(0, h + (target - h) * weight), onPath: inArea ? -1 : onPath }
   }
 
+  return { W, D, rand, areas, features, segments, along, distance, sample, steepestPath, edgeKind, base, seaLevel, cliff }
+}
+
+export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {
+  const { W, D, rand, areas, features, segments, along, distance, sample, steepestPath, edgeKind, base, seaLevel, cliff } = terrainField(options)
   // 1 m cells up to 96 m a side, then coarser so the ground stays near 18k triangles
   const step = Math.max(1, Math.ceil(Math.max(W, D) / 96))
   const nx = Math.ceil(W / step), nz = Math.ceil(D / step)
@@ -359,7 +372,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   const clear = (x: number, z: number, margin: number): boolean =>
     sample(x, z).h > (edgeKind === 'sea' ? seaLevel + 0.6 : 0.3) &&
     features.every((f) => f.kind === 'crater' || Math.hypot(x - f.x, z - f.z) > f.radius * 0.75) &&
-    areas.every((a) => Math.hypot(x - a.x, z - a.z) > a.radius + margin) && segments.every((s) => along(x, z, s).d > s.w / 2 + margin)
+    areas.every((a) => distance(a, x, z) > margin) && segments.every((s) => along(x, z, s).d > s.w / 2 + margin)
   const scatter = (amount: number, margin: number, place: (x: number, y: number, z: number) => void): void => {
     for (let n = 0, tries = 0; n < amount && tries < amount * 40; tries++) {
       const x = 2 + rand() * (W - 4), z = 2 + rand() * (D - 4)

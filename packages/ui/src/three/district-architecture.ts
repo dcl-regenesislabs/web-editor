@@ -1,0 +1,241 @@
+import * as T from 'three'
+import { districtSpec, type Lot } from '@dcl-editor/contract'
+import { bounded, count, seededRandom } from './model-geometry'
+import type { LibraryName } from './materials'
+
+export type Surface = (
+  name: LibraryName,
+  options?: { color?: T.ColorRepresentation; roughness?: number }
+) => T.MeshStandardMaterial
+type Parent = T.Object3D
+export function architecture(input: unknown, surface: Surface) {
+  const spec = districtSpec(input)
+  const { wall, facade, weather } = spec
+  const wet = weather === 'rain'
+  const tile = surface('roof-tiles', { color: spec.tile, roughness: wet ? 0.36 : 0.86 })
+  const stone = surface('stone-blocks', { color: '#a1a5ac' })
+  const wood = surface('planks', { color: '#925e44' })
+  const masonry = surface(facade === 'brick' ? 'red-brick' : facade === 'timber' ? 'wood' : 'concrete', { color: wall })
+  const accent = surface(facade === 'brick' ? 'old-brick' : 'concrete', { color: wall })
+  const trim = new T.MeshStandardMaterial({ color: spec.trim, roughness: 0.43, metalness: 0.32 })
+  const metal = new T.MeshStandardMaterial({ color: spec.metal, metalness: 0.49, roughness: 0.31 })
+  const dark = new T.MeshStandardMaterial({ color: '#202331', roughness: 0.4 })
+  const light = new T.MeshStandardMaterial({ color: spec.light, emissive: spec.light, emissiveIntensity: 1.24 })
+  const glass = new T.MeshStandardMaterial({ color: '#44627a', metalness: 0.48, roughness: 0.11 })
+  const cube = new T.BoxGeometry()
+  const pole = new T.CylinderGeometry(1, 1, 1, 10)
+  const cone = new T.CylinderGeometry(0.1, 1, 1, 10)
+  const curved = new T.CircleGeometry(0.5, 12, 0, Math.PI)
+  function group(p: Parent, x = 0, y = 0, z = 0, yaw = 0) {
+    const g = new T.Group()
+    g.position.set(x, y, z)
+    g.rotation.y = yaw
+    p.add(g)
+    return g
+  }
+  function part(
+    g: Parent,
+    m: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    geo: T.BufferGeometry = cube
+  ) {
+    const piece = new T.Mesh(geo, m)
+    piece.scale.set(w, h, d)
+    piece.position.set(x, y, z)
+    g.add(piece)
+    return piece
+  }
+  function cylinder(g: Parent, m: T.Material, x: number, y: number, z: number, r: number, h: number, taper = false) {
+    return part(g, m, x, y, z, r, h, r, taper ? cone : pole)
+  }
+  function finial(g: Parent, x: number, y: number, z: number, s = 1) {
+    cylinder(g, trim, x, y + 0.11 * s, z, 0.22 * s, 0.22 * s)
+    cylinder(g, metal, x, y + 0.55 * s, z, 0.14 * s, 0.9 * s, true)
+    cylinder(g, metal, x, y + 1.02 * s, z, 0.057 * s, 0.12 * s)
+  }
+  function windowFrame(p: Parent, x: number, y: number, z: number, w = 1, h = 1.7, lit = true, detail = true) {
+    const g = group(p, x, y, z)
+    const arch = spec.window === 'arch'
+    const recess = spec.window === 'bay' ? 0.24 : 0.09
+    const top = h * 0.5
+    part(g, dark, 0, 0, -recess * 0.5, w + 0.16, h + 0.12, recess)
+    const pane = lit ? light : glass
+    part(g, pane, 0, 0, -recess - 0.012, w, h, 0.032)
+    if (arch) {
+      part(g, trim, 0, top, -recess - 0.01, w + 0.16, w + 0.16, 1, curved).rotation.y = Math.PI
+      part(g, pane, 0, top, -recess - 0.025, w, w, 1, curved).rotation.y = Math.PI
+    }
+    part(g, stone, 0, -top - 0.085, -recess, w + 0.38, 0.15, 0.23)
+    part(g, trim, 0, arch ? w * 0.12 : 0, -recess - 0.05, 0.055, h + (arch ? w * 0.45 : 0), 0.07)
+    part(g, trim, 0, top * 0.42, -recess - 0.052, w, 0.055, 0.064)
+    if (detail) {
+      for (const s of [-1, 1]) {
+        part(g, trim, s * (w * 0.5 + 0.06), 0, -recess - 0.042, 0.105, h + 0.09, 0.13)
+        if (spec.window === 'lattice') part(g, trim, s * w * 0.25, 0, -recess - 0.044, 0.04, h, 0.052)
+        if (arch)
+          part(g, metal, s * w * 0.21, top + w * 0.16, -recess - 0.06, 0.038, w * 0.48, 0.045).rotation.z = s * -0.84
+      }
+      if (!arch) part(g, metal, 0, top + 0.09, -recess, w + 0.33, 0.1, 0.21)
+      else part(g, stone, 0, top + w * 0.5, -recess, 0.18, 0.24, 0.16)
+    }
+    return g
+  }
+  function roof(parent: Parent, width: number, depth: number, h: number, variant = 0) {
+    bounded(width, 'roof width', 0.1, 100)
+    bounded(depth, 'roof depth', 0.1, 100)
+    const g = group(parent, 0, h)
+    const sweep = spec.roof === 'swept',
+      gambrel = spec.roof === 'mansard'
+    const eave = sweep ? 0.83 : 0.39
+    const w = width + 2 * eave,
+      d = depth + 2 * eave
+    const rise = Math.min(3.4, depth * (gambrel ? 0.38 : 0.44))
+    part(g, trim, 0, 0.01, 0, w, 0.21, d)
+    part(g, metal, 0, -0.126, 0, w - 0.13, 0.067, d - 0.13)
+    const levels = gambrel
+      ? [
+          [0, 1, 1],
+          [0.7, 0.812, 0.72],
+          [1, 0.57, 0.41]
+        ]
+      : sweep
+        ? [
+            [0, 1, 1],
+            [0.24, 0.85, 0.49],
+            [1, 0.63, 0.04]
+          ]
+        : [
+            [0, 1, 1],
+            [1, 0.98, 0.035]
+          ]
+    for (let i = 1; i < levels.length; i++) {
+      const geo = cube.clone()
+      const pos = geo.getAttribute('position')
+      for (let j = 0; j < pos.count; j++) {
+        const [v, a, b] = levels[pos.getY(j) > 0 ? i : i - 1]
+        pos.setXYZ(j, pos.getX(j) * w * a, v * rise, pos.getZ(j) * d * b)
+      }
+      geo.computeVertexNormals()
+      part(g, tile, 0, 0.075, 0, 1, 1, 1, geo)
+    }
+    part(g, trim, 0, rise + 0.127, 0, w * (gambrel ? 0.59 : sweep ? 0.76 : 1.01), 0.19, gambrel ? d * 0.43 : 0.27)
+    if (sweep) {
+      for (const s of [-1, 1]) {
+        finial(g, s * w * 0.35, rise + 0.18, 0, 0.59)
+        for (const j of [-1, 1])
+          part(g, trim, s * w * 0.45, 0.2, j * d * 0.495, w * 0.22, 0.135, 0.17).rotation.z = s * 0.27
+      }
+    } else {
+      const cx = 0.31 * width * (variant % 2 ? 1 : -1)
+      part(g, masonry, cx, rise * 0.77, 0.4, 0.66, rise + 0.73, 0.65)
+      part(g, stone, cx, rise * 1.27 + 0.3, 0.4, 0.79, 0.19, 0.78)
+      for (const dx of [-0.17, 0.17]) cylinder(g, trim, cx + dx, rise * 1.27 + 0.56, 0.4, 0.13, 0.42)
+      if (gambrel) {
+        for (const s of [-1, 1]) {
+          const x = s * w * 0.22
+          part(g, trim, x, 0.63, -depth * 0.5, 0.97, 1.33, 0.65)
+          part(g, light, x, 0.65, -depth * 0.5 - 0.34, 0.6, 0.84, 0.06)
+          part(g, metal, x, 0.65, -depth * 0.5 - 0.39, 0.058, 0.9, 0.06)
+          part(g, tile, x, 1.36, -depth * 0.5, 1.16, 0.165, 0.95)
+        }
+        finial(g, -cx * 0.77, rise + 0.24, 0.31, 1.45)
+      }
+    }
+    return g
+  }
+  function lantern(p: Parent, x: number, y: number, z: number, scale = 1) {
+    const g = group(p, x, y, z)
+    g.scale.setScalar(scale)
+    part(g, light, 0, 0, 0, 0.355, 0.645, 0.355)
+    for (const s of [-1, 1]) for (const j of [-1, 1]) part(g, trim, s * 0.186, 0, j * 0.186, 0.042, 0.7, 0.042)
+    for (const s of [-1, 1]) part(g, metal, 0, s * 0.346, 0, 0.51, 0.073, 0.51)
+    cylinder(g, trim, 0, 0.482, 0, 0.382, 0.255, true)
+    return g
+  }
+  function awning(p: Parent, x: number, y: number, z: number, w: number) {
+    const g = group(p, x, y, z)
+    const n = count(Math.ceil(w / 0.42), 'awning stripes', 1, 96)
+    for (let j = 0; j < n; j++) {
+      const tone = j % 2 ? metal : trim,
+        at = ((j + 0.5 - n / 2) * w) / n
+      part(g, tone, at, -0.18, -0.6, w / n, 0.105, 1.26).rotation.x = -0.31
+      part(g, tone, at, -0.46, -1.184, w / n, 0.21, 0.083)
+    }
+    return g
+  }
+  function building(p: Parent, lot: Lot) {
+    const { x, z, yaw, variant, width: w, depth: d, height } = lot
+    const floors = count(lot.floors, 'floors', 1, 12)
+    const rng = seededRandom(variant)
+    const g = group(p, x, height, z, yaw)
+    const h = floors * 3.35,
+      front = -d / 2
+    const nearby = Math.abs(x - spec.width / 2) < 15
+    part(g, stone, 0, -0.99, 0, w + 0.16, 2.36, d + 0.16)
+    part(g, variant % 3 ? masonry : accent, 0, h / 2, 0, w, h, d)
+    for (let i = 1; i <= floors; i++)
+      part(g, i === floors ? stone : trim, 0, 3.35 * i - 0.12, 0, w + 0.3, 0.2, d + 0.29)
+    for (const side of [-1, 1]) {
+      part(g, trim, side * (w / 2 - 0.11), h / 2, front, 0.24, h, 0.28)
+      if (nearby && spec.facade === 'brick') {
+        const px = side * (w / 2 - 0.38)
+        cylinder(g, metal, px, h * 0.51, front - 0.19, 0.08, h * 0.975)
+        for (let i = 0; i < floors; i++) cylinder(g, trim, px, 3.35 * i + 0.65, front - 0.19, 0.113, 0.125)
+      }
+    }
+    for (let i = 0; i < floors; i++) {
+      for (const j of [-1, 0, 1]) {
+        const at = j * w * 0.297
+        if (i === 0 && j === 0) {
+          part(g, trim, 0, 1.26, front, 1.64, 2.52, 0.33)
+          part(g, wood, 0, 1.14, front - 0.184, 1.28, 2.28, 0.1)
+          part(g, light, 0, 1.75, front - 0.245, 0.85, 0.58, 0.052)
+          part(g, metal, 0.45, 1.06, front - 0.29, 0.074, 0.33, 0.09)
+          part(g, stone, 0, 0.099, front - 0.41, 1.89, 0.198, 0.88)
+        } else windowFrame(g, at, 1.64 + 3.35 * i, front, j === 0 ? 1.2 : 1.06, 1.66, rng() > 0.29, nearby)
+      }
+      for (const j of [-1, 1]) {
+        const side = group(g, (j * w) / 2, 1.61 + 3.35 * i, 0, (-j * Math.PI) / 2)
+        for (const offset of [-1, 1]) windowFrame(side, offset * d * 0.216, 0, 0, 0.97, 1.52, rng() > 0.45, false)
+      }
+      if (i === 1 && nearby && variant % 2 === 1) {
+        part(g, stone, 0, 3.65, front - 0.39, w * 0.8, 0.18, 0.89)
+        part(g, metal, 0, 4.48, front - 0.79, w * 0.8, 0.075, 0.08)
+        for (let j = -8; j <= 8; j++) part(g, trim, j * w * 0.049, 4.06, front - 0.79, 0.043, 0.84, 0.047)
+      }
+    }
+    if (nearby) {
+      if (variant % 3 === 1) awning(g, 0, 3.077, front, w * 0.73)
+      else {
+        part(g, trim, 0, 2.93, front - 0.4, 2.85, 0.14, 0.96)
+        for (const s of [-1, 1]) lantern(g, s * 1.12, 2.39, front - 0.65, 0.73)
+      }
+    }
+    roof(g, w, d, h, variant)
+    return g
+  }
+  return {
+    building,
+    windowFrame,
+    roof,
+    awning,
+    finial,
+    lantern,
+    group,
+    part,
+    cylinder,
+    trim,
+    stone,
+    wood,
+    metal,
+    light,
+    dark,
+    glass,
+    tile
+  }
+}

@@ -1,3 +1,7 @@
+import { generateDistrict } from './district'
+import { architecture } from './district-architecture'
+import type { DistrictLayer } from '@dcl-editor/contract'
+import { craft, prepareCraft } from './craft'
 // The editor's only copy of three.js: builds the assistant's models and draws the catalog preview.
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
@@ -142,7 +146,10 @@ function note(...values: unknown[]): void {
 }
 
 const addons = {
-  note,
+  note, craft,
+  architecture: (input: unknown) => architecture(input, libraryMaterial),
+  district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer): ReturnType<typeof generateDistrict> =>
+    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial),
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
@@ -237,9 +244,10 @@ async function build(code: string, model: string): Promise<void> {
     }
     node.geometry = geometry
   })
+  const output = prepareCraft(root, animations)
   mergeStatic(root, animations)
-  namer.nameAll(root)
-  const exported = await new GLTFExporter().parseAsync(root, { binary: true, animations })
+  namer.nameAll(output)
+  const exported = await new GLTFExporter().parseAsync(output, { binary: true, animations })
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb, used } = externalizeLibraryImages(exported)
   reply({ kind: 'built', glb, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])

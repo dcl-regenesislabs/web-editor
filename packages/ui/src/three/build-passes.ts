@@ -268,7 +268,9 @@ export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.Animatio
     const attributes = Object.entries(geometry.attributes)
       .map(([name, a]) => `${name}:${a.itemSize}:${String(a.normalized)}:${a.array.constructor.name}`).sort().join(',')
     const key = `${material.uuid}|${String(geometry.index !== null)}|${attributes}`
-    groups.set(key, [...(groups.get(key) ?? []), node])
+    const matches = groups.get(key)
+    if (matches) matches.push(node)
+    else groups.set(key, [node])
   })
   const toRoot = root.matrixWorld.clone().invert()
   for (const meshes of groups.values()) {

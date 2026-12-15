@@ -8,31 +8,49 @@ import { modelStudio } from './model-studio'
 vi.mock('./model-studio', () => ({ modelStudio: vi.fn(() => vi.fn()) }))
 
 const { render } = vi.hoisted(() => ({ render: vi.fn<(_scene: THREE.Scene, camera: THREE.Camera) => void>() }))
-vi.mock('three', async (real) => ({ ...(await real<object>()), WebGLRenderer: class {
-  setSize = vi.fn()
-  render = render
-  dispose = vi.fn()
-} }))
+vi.mock('three', async (real) => ({
+  ...(await real<object>()),
+  WebGLRenderer: class {
+    setSize = vi.fn()
+    render = render
+    dispose = vi.fn()
+  }
+}))
 
 beforeEach(() => {
-  vi.stubGlobal('OffscreenCanvas', class {
-    getContext() { return { drawImage: vi.fn(), fillText: vi.fn(), fillRect: vi.fn() } }
-    async convertToBlob() { return new Blob(['jpeg'], { type: 'image/jpeg' }) }
-  })
+  vi.stubGlobal(
+    'OffscreenCanvas',
+    class {
+      getContext() {
+        return { drawImage: vi.fn(), fillText: vi.fn(), fillRect: vi.fn() }
+      }
+      async convertToBlob() {
+        return new Blob(['jpeg'], { type: 'image/jpeg' })
+      }
+    }
+  )
 })
 
-afterEach(() => { render.mockReset(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+afterEach(() => {
+  render.mockReset()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 it('shows the working surface from above as well as the low front and rear profiles', async () => {
   const model = new THREE.Group()
   model.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()))
-  vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockResolvedValue({ scene: model, animations: [] } as unknown as Awaited<ReturnType<GLTFLoader['parseAsync']>>)
+  vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockResolvedValue({ scene: model, animations: [] } as unknown as Awaited<
+    ReturnType<GLTFLoader['parseAsync']>
+  >)
   const directions: THREE.Vector3[] = []
-  render.mockImplementation((_scene, camera) => { directions.push(camera.getWorldDirection(new THREE.Vector3())) })
+  render.mockImplementation((_scene, camera) => {
+    directions.push(camera.getWorldDirection(new THREE.Vector3()))
+  })
   await renderModelPreview(new ArrayBuffer(0), {})
-  expect(directions).toHaveLength(3)
-  expect(directions.some(d => -d.y > Math.sin(THREE.MathUtils.degToRad(50)))).toBe(true)
-  const low = directions.filter(d => -d.y < 0.5)
+  expect(directions).toHaveLength(4)
+  expect(directions.some((d) => -d.y > Math.sin(THREE.MathUtils.degToRad(50)))).toBe(true)
+  const low = directions.slice(0, 3).filter((d) => -d.y < 0.5)
   expect(low).toHaveLength(2)
   expect(low[0]!.dot(low[1]!)).toBeLessThan(0)
 })
@@ -40,12 +58,23 @@ it('shows the working surface from above as well as the low front and rear profi
 it('disposes detached colliders along with visible geometry and materials', async () => {
   const model = new THREE.Group()
   const visible = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
-  const hidden = new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshStandardMaterial({ map: new THREE.Texture() }))
+  const hidden = new THREE.Mesh(
+    new THREE.BoxGeometry(20, 20, 20),
+    new THREE.MeshStandardMaterial({ map: new THREE.Texture() })
+  )
   hidden.name = 'box_collider'
   model.add(visible, hidden)
-  const disposals = [visible.geometry, visible.material, hidden.geometry, hidden.material, hidden.material.map!].map((resource) => vi.spyOn(resource, 'dispose'))
-  vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockResolvedValue({ scene: model, animations: [] } as unknown as Awaited<ReturnType<GLTFLoader['parseAsync']>>)
-  await expect(renderModelPreview(new ArrayBuffer(0), {})).resolves.toMatchObject({ mimeType: 'image/jpeg', width: 1152, height: 384 })
+  const disposals = [visible.geometry, visible.material, hidden.geometry, hidden.material, hidden.material.map!].map(
+    (resource) => vi.spyOn(resource, 'dispose')
+  )
+  vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockResolvedValue({ scene: model, animations: [] } as unknown as Awaited<
+    ReturnType<GLTFLoader['parseAsync']>
+  >)
+  await expect(renderModelPreview(new ArrayBuffer(0), {})).resolves.toMatchObject({
+    mimeType: 'image/jpeg',
+    width: 1536,
+    height: 384
+  })
   expect(hidden.parent).toBeNull()
   for (const dispose of disposals) expect(dispose).toHaveBeenCalledOnce()
   expect(vi.mocked(modelStudio).mock.results.at(-1)?.value).toHaveBeenCalledOnce()
@@ -56,17 +85,24 @@ it('shows the first animated clip from one fixed camera at three different times
   const limb = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
   limb.name = 'Limb'
   model.add(limb)
-  const clip = new THREE.AnimationClip('Stride', 1, [
-    new THREE.NumberKeyframeTrack('Limb.position[y]', [0, 1], [0, 2])
-  ])
-  vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockResolvedValue({ scene: model, animations: [new THREE.AnimationClip('Idle', 1, [new THREE.NumberKeyframeTrack('Limb.position[y]', [0, 1], [0, 0])]), clip] } as unknown as Awaited<ReturnType<GLTFLoader['parseAsync']>>)
+  const clip = new THREE.AnimationClip('Stride', 1, [new THREE.NumberKeyframeTrack('Limb.position[y]', [0, 1], [0, 2])])
+  vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockResolvedValue({
+    scene: model,
+    animations: [
+      new THREE.AnimationClip('Idle', 1, [new THREE.NumberKeyframeTrack('Limb.position[y]', [0, 1], [0, 0])]),
+      clip
+    ]
+  } as unknown as Awaited<ReturnType<GLTFLoader['parseAsync']>>)
   const frames: Array<{ y: number; camera: THREE.Vector3 }> = []
-  render.mockImplementation((_scene, camera) => { frames.push({ y: limb.position.y, camera: camera.position.clone() }) })
+  render.mockImplementation((_scene, camera) => {
+    frames.push({ y: limb.position.y, camera: camera.position.clone() })
+  })
   const preview = await renderModelPreview(new ArrayBuffer(0), {})
   expect(preview.height).toBeGreaterThan(384)
-  expect(frames.slice(0, 3).map(f => f.y)).toEqual([0, 0, 0])
-  const motion = frames.slice(3)
+  expect(frames.slice(0, 3).map((f) => f.y)).toEqual([0, 0, 0])
+  expect(frames).toHaveLength(8)
+  const motion = frames.slice(4, 7)
   expect(motion).toHaveLength(3)
-  expect(new Set(motion.map(f => f.y)).size).toBe(3)
-  expect(motion.every(f => f.camera.equals(motion[0]!.camera))).toBe(true)
+  expect(new Set(motion.map((f) => f.y)).size).toBe(3)
+  expect(motion.every((f) => f.camera.equals(motion[0]!.camera))).toBe(true)
 })

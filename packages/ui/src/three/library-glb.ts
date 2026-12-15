@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { computeSurfaceTangents } from './surface-tangents'
 import { align4 as pad, encodeGlb } from './encode-glb'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { isLibraryName, materialFile, type LibraryName, type MaterialMap } from './materials'
@@ -8,7 +9,7 @@ export function libraryGeometry(geometry: THREE.BufferGeometry, world: THREE.Mat
     ? geometry.clone() : boxProjectUVs(geometry, world, metresPerTile)
   if (mapped.getAttribute('uv') === undefined) throw new Error('Preserved texture mapping needs UV coordinates.')
   const result = mergeVertices(mapped)
-  if (result.getAttribute('normal') !== undefined) result.computeTangents()
+  if (result.getAttribute('normal') !== undefined) computeSurfaceTangents(result)
   return result
 }
 

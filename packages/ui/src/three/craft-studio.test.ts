@@ -1,0 +1,164 @@
+import * as T from 'three'
+import { it, expect, vi } from 'vitest'
+import { sculptGeometry } from './craft-sculpt'
+import { craft, prepareCraft } from './craft'
+import { pile } from './craft-detail'
+import { reliefMaps } from './craft-paint'
+
+function collapsed(g: T.BufferGeometry) {
+  const uv = g.getAttribute('uv'),
+    index = g.getIndex()!
+  let zero = 0
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i),
+      b = index.getX(i + 1),
+      c = index.getX(i + 2)
+    if (
+      Math.abs(
+        (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a)) - (uv.getX(c) - uv.getX(a)) * (uv.getY(b) - uv.getY(a))
+      ) < 1e-12
+    )
+      zero++
+  }
+  return zero
+}
+
+it('gives end caps and tapered tufts a two-dimensional footprint', () => {
+  const geometry = pile(
+    [
+      [0, 0, 0, 0.1],
+      [0, 0.01, 0.05, 0.12],
+      [0, 0.11, 0.5, 0.06]
+    ],
+    0.02
+  )
+  expect(collapsed(geometry)).toBe(0)
+  const uv = geometry.getAttribute('uv')
+  expect(uv.getY(4 * 25)).toBeLessThan(0.2)
+  expect(uv.getY(8 * 25)).toBe(1)
+})
+
+it('joins the surface, preserves outward winding and smooths across projection boundaries', () => {
+  const parts: Parameters<typeof sculptGeometry>[0] = [
+    [0, 0, 0, 1, 1, 1],
+    [0.75, 0, 0, 0.65, 0.7, 0.7]
+  ]
+  const g = sculptGeometry(parts, 0.1, 20)
+  expect(collapsed(g)).toBe(0)
+  const high = sculptGeometry(parts, 0.1, 20, true)
+  expect(high.index!.count).toBe(g.index!.count * 4)
+  expect(collapsed(high)).toBe(0)
+  const p = high.getAttribute('position'),
+    n = high.getAttribute('normal')
+  let min = 1
+  for (let i = 0; i < p.count; i++)
+    min = Math.min(min, new T.Vector3().fromBufferAttribute(n, i).dot(new T.Vector3().fromBufferAttribute(p, i)))
+  expect(min).toBeGreaterThan(0.3)
+})
+it('opens a through hole without leaving the subtracted solid', () => {
+  const g = sculptGeometry(
+    [
+      [0, 0, 0, 1, 1, 0.5, 0.14],
+      [0, 0, 0, 0.4, 0.4, 1, 0.07, 'cut']
+    ],
+    0.025,
+    28
+  )
+  const mesh = new T.Mesh(g)
+  expect(new T.Raycaster(new T.Vector3(0, 0, 2), new T.Vector3(0, 0, -1)).intersectObject(mesh)).toHaveLength(0)
+  expect(
+    new T.Raycaster(new T.Vector3(0.7, 0, 2), new T.Vector3(0, 0, -1)).intersectObject(mesh).length
+  ).toBeGreaterThan(0)
+  expect(() => sculptGeometry([[0, 0, 0, 1, 1, 1]], 0.2, 500)).toThrow(/detail/)
+})
+
+it('anchors a curved skeleton at rest and weights against the closest segment', () => {
+  const root = new T.Group(),
+    clips: T.AnimationClip[] = []
+  const { group, oval, spine, loop } = craft(root, clips)
+  const tail = group(root)
+  oval(tail, 0xffffff, [1, 0, 1], 0.04)
+  const sway = spine(
+    tail,
+    [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 0, 1]
+    ],
+    20,
+    'x',
+    1
+  )
+  loop('Bend', 2, sway)
+  const mesh = root.children.find((o): o is T.SkinnedMesh => o instanceof T.SkinnedMesh)!
+  const weights = mesh.geometry.getAttribute('skinWeight'),
+    indices = mesh.geometry.getAttribute('skinIndex')
+  for (let i = 0; i < indices.count; i++) {
+    expect(weights.getX(i) + weights.getY(i)).toBeCloseTo(1)
+    expect(indices.getY(i)).toBe(2)
+  }
+  expect(prepareCraft(root, clips)).toBeInstanceOf(T.Scene)
+  expect(clips[0].tracks).toHaveLength(3)
+})
+it('keeps feet level while solving reachable steps and clamps impossible reaches', () => {
+  const root = new T.Group()
+  const leg = craft(root, []).limb(root, [0, 1, 0], [0, 0.5, 0.4], [0, 0, 0])
+  leg.solve([0.25, 0.1, 0.1])
+  const foot = () => leg.foot.getWorldPosition(new T.Vector3())
+  expect(foot().distanceTo(new T.Vector3(0.25, 0.1, 0.1))).toBeLessThan(1e-6)
+  expect(leg.foot.getWorldQuaternion(new T.Quaternion()).angleTo(new T.Quaternion())).toBeCloseTo(0)
+  leg.solve([0, -10, 0])
+  expect(foot().y).toBeCloseTo(1 - 2 * Math.hypot(0.5, 0.4))
+})
+
+it('packs local occlusion and roughness, and shares the painted veins across blades', () => {
+  class Canvas {
+    get canvas() {
+      return this
+    }
+    pixels: Uint8ClampedArray = new Uint8ClampedArray(0)
+    getContext() {
+      return this
+    }
+    createImageData(w: number, h: number) {
+      return { data: new Uint8ClampedArray(w * h * 4) }
+    }
+    putImageData(image: { data: Uint8ClampedArray }) {
+      this.pixels = image.data
+    }
+    getImageData() {
+      return this.createImageData(256, 256)
+    }
+    fillRect() {}
+    scale() {}
+    translate() {}
+    beginPath() {}
+    moveTo() {}
+    quadraticCurveTo() {}
+    stroke() {}
+  }
+  vi.stubGlobal('OffscreenCanvas', Canvas)
+  try {
+    const h = new Float32Array(32 * 32)
+    h[0] = -0.8
+    const maps = reliefMaps(h, 32)
+    expect(maps.aoMap).toBe(maps.roughnessMap)
+    expect(maps.metalnessMap).toBe(maps.aoMap)
+    const pixels: Uint8ClampedArray = maps.aoMap.image.pixels
+    expect(pixels[0]).toBeLessThan(pixels[4])
+    expect(pixels[1]).not.toBe(pixels[5])
+    expect(pixels[2]).toBe(255)
+    const root = new T.Group(),
+      kit = craft(root, [])
+    const blade = () => kit.blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.35, 0.1, 0xffff88, 6)
+    const bare = kit.blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.35, 0.1, null, 6)
+    expect(bare.children).toHaveLength(0)
+    expect(bare.material).toBe(kit.mat(0x118844))
+    const leaf = blade()
+    expect(leaf.material).toBe(blade().material)
+    expect(leaf.material).toMatchObject({ normalMap: expect.any(T.Texture), aoMap: expect.any(T.Texture) })
+    expect(leaf.children).toHaveLength(1)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

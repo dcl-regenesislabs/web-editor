@@ -1,0 +1,145 @@
+import * as T from 'three'
+import { count, seededRandom, bounded } from './model-geometry'
+
+function canvas(w: number, h = w) {
+  const ctx = new OffscreenCanvas(w, h).getContext('2d')
+  if (!ctx) throw Error('Cannot bake surface')
+  return ctx
+}
+
+export function reliefMaps(height: Float32Array, size: number, flipY = true) {
+  const normal = canvas(size),
+    orm = canvas(size)
+  const n = normal.createImageData(size, size),
+    o = orm.createImageData(size, size)
+  const at = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)]
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = x + y * size,
+        k = i * 4
+      const dx = at(x - 1, y) - at(x + 1, y),
+        dy = (at(x, y + 1) - at(x, y - 1)) * (flipY ? 1 : -1)
+      const length = 127 / Math.sqrt(dx * dx + dy * dy + 1)
+      n.data[k] = 128 + dx * length
+      n.data[k + 1] = 128 + dy * length
+      n.data[k + 2] = 128 + length
+      n.data[k + 3] = 255
+      // Local horizon approximation in texture space. The three channels share one glTF image.
+      let shadow = 0
+      for (const d of [1, 4, 10]) {
+        const ridge = (at(x - d, y) + at(x + d, y) + at(x, y - d) + at(x, y + d)) * 0.25
+        shadow += Math.max(0, ridge - height[i]) / (1 + d * 0.18)
+      }
+      o.data[k] = Math.max(124, 255 - 115 * shadow)
+      o.data[k + 1] = 218 + 37 * Math.min(1, shadow * 1.7 - height[i] * 0.95)
+      o.data[k + 2] = 255
+      o.data[k + 3] = 255
+    }
+  normal.putImageData(n, 0, 0)
+  orm.putImageData(o, 0, 0)
+  const normalMap = new T.CanvasTexture(normal.canvas),
+    packed = new T.CanvasTexture(orm.canvas)
+  for (const map of [normalMap, packed]) {
+    map.flipY = flipY
+    map.wrapS = map.wrapT = T.RepeatWrapping
+  }
+  return { normalMap, roughnessMap: packed, metalnessMap: packed, aoMap: packed }
+}
+
+export function furRelief() {
+  const size = 128,
+    h = new Float32Array(size * size),
+    rng = seededRandom(389)
+  const strands = Float32Array.from(h, () => rng() - 0.5)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const row = Math.floor(y / 16),
+        t = (y % 16) / 16
+      const i = (x + size + Math.round(Math.sin(((y + x) * Math.PI) / 32))) % size
+      h[x + y * size] =
+        0.17 * ((1 - t) * strands[row * size + i] + t * strands[((row + 1) % 8) * size + i]) + 0.05 * rng()
+    }
+  return reliefMaps(h, size, false)
+}
+
+type Mark = readonly [number, number, number, number, T.ColorRepresentation, number?]
+function baseCanvas(source: T.MeshStandardMaterial, size: number) {
+  const ctx = canvas(size)
+  const image = source.map?.image
+  if (image instanceof OffscreenCanvas) {
+    ctx.drawImage(image, 0, 0, size, size)
+    ctx.globalCompositeOperation = 'multiply'
+    ctx.fillStyle = source.color.getStyle()
+    ctx.fillRect(0, 0, size, size)
+    ctx.globalCompositeOperation = 'source-over'
+  } else {
+    ctx.fillStyle = source.color.getStyle()
+    ctx.fillRect(0, 0, size, size)
+  }
+  return ctx
+}
+function finish(source: T.MeshStandardMaterial, ctx: OffscreenCanvasRenderingContext2D) {
+  const result = source.clone()
+  result.color.set(0xffffff)
+  result.map = new T.CanvasTexture(ctx.canvas)
+  result.map.flipY = source.map?.flipY ?? true
+  result.map.colorSpace = T.SRGBColorSpace
+  result.map.wrapS = result.map.wrapT = T.RepeatWrapping
+  return result
+}
+
+export function paint(source: T.MeshStandardMaterial, marks: Mark[]) {
+  count(marks.length, 'marks', 1, 512)
+  const size = 512,
+    ctx = baseCanvas(source, size)
+  ctx.scale(size, size)
+  if (source.map?.flipY ?? true) {
+    ctx.translate(0, 1)
+    ctx.scale(1, -1)
+  }
+  for (const [u, v, rx, ry, color, angle = 0] of marks) {
+    ctx.fillStyle = new T.Color(color).getStyle()
+    for (const offset of [-1, 0, 1]) {
+      ctx.beginPath()
+      ctx.ellipse(
+        bounded(u, 'u', 0, 1) + offset,
+        bounded(v, 'v', 0, 1),
+        bounded(rx, 'width', 0, 1),
+        bounded(ry, 'height', 0, 1),
+        angle,
+        0,
+        Math.PI * 2
+      )
+      ctx.fill()
+    }
+  }
+  return finish(source, ctx)
+}
+
+export function venation(source: T.MeshStandardMaterial, ink: T.Color, ribs: number) {
+  const size = 256,
+    ctx = baseCanvas(source, size)
+  const depth = canvas(size)
+  for (const target of [ctx, depth]) {
+    target.scale(size, size)
+    if (source.map?.flipY ?? true) {
+      target.translate(0, 1)
+      target.scale(1, -1)
+    }
+    target.strokeStyle = target === ctx ? ink.getStyle() : '#fff'
+    target.globalAlpha = target === ctx ? 0.67 : 1
+    target.lineWidth = 0.008
+    for (let i = 1; i <= ribs; i++)
+      for (const side of [-1, 1]) {
+        const v = (0.83 * i) / (ribs + 1)
+        target.beginPath()
+        target.moveTo(0.5, v)
+        target.quadraticCurveTo(0.5 + side * 0.22, v + 0.17 * (1 - v), 0.5 + side * 0.47, v + 0.24 * (1 - v))
+        target.stroke()
+      }
+  }
+  const h = new Float32Array(size * size)
+  const pixels = depth.getImageData(0, 0, size, size).data
+  for (let i = 0; i < h.length; i++) h[i] = pixels[4 * i + 3] * 0.0019 + 0.07 * Math.cos(((i % size) * Math.PI) / 8)
+  return Object.assign(finish(source, ctx), reliefMaps(h, size, source.map?.flipY ?? true))
+}
