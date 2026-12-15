@@ -11,6 +11,7 @@ export interface LibraryFolder {
   name: string
   // data.json, verbatim
   data: string
+  generate?(projectId: string): Promise<ReadonlyMap<string, Uint8Array>>
   // path relative to the folder -> size
   files: Readonly<Record<string, number>>
 }
@@ -22,6 +23,7 @@ export interface LibraryTree {
 
 // The open project, as the copy sees and changes it.
 export interface ProjectFiles {
+  readonly id?: string
   files(): ReadonlyMap<string, Uint8Array>
   write(path: string, bytes: Uint8Array): Promise<void>
   remove(path: string): Promise<void>
@@ -148,7 +150,7 @@ export function createPrefabLibrary(trees: { builtin: LibraryTree; user: () => L
 
   // Every master file first, then the writes: a fetch that fails leaves the project as it was.
   async function land(tree: LibraryTree, src: LibraryFolder, dest: string, project: ProjectFiles): Promise<void> {
-    const incoming = new Map<string, Uint8Array>()
+    const incoming = new Map<string, Uint8Array>(await src.generate?.(project.id ?? ''))
     for (const rel of Object.keys(src.files)) {
       const bytes = await tree.read(src, rel)
       incoming.set(rel, SCRIPT_EXT.test(rel) ? resolveRuntimeAlias(bytes, dest, rel) : bytes)

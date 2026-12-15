@@ -50,7 +50,7 @@ import { canPickFolder, downloadZip, importProject, pickFile } from './archive'
 import { createBuildTool } from './build-tool'
 import { createSharing } from './share'
 import { createAssistantOffer } from './assistant-offer'
-import { createBuiltinPrefabs } from './builtin-prefabs'
+import { webBuiltinPrefabs } from './builtin-prefabs'
 import { runtimeTypes } from './bundled'
 import { newSceneFiles } from './template-models'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
@@ -312,6 +312,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     const open = project()
     if (open.id !== id) throw new Error('that scene is not the one open')
     return {
+      id,
       files: () => open.files,
       write: (path, bytes) => writeFile(id, path, bytes),
       remove: async (path) => {
@@ -566,7 +567,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   setLibraryBytes({ material: materialBytes, sound: soundBytes, iconIndex: iconIndexBytes, iconBlock: iconBlockBytes, animation: animationBytes })
   setPublishedSize(async () => publishedSize(await projects.files(project().id)))
   const prefabs = createPrefabLibrary({
-    builtin: createBuiltinPrefabs(host.editorBase, fileIntegrity('prefabs/catalog.json'), fetchVerified),
+    builtin: webBuiltinPrefabs(host.editorBase, fileIntegrity('prefabs/catalog.json'), fetchVerified, threeWorkerSource(host.editorBase, 'three/prefab-models.js')),
     user: () => (userPrefabs !== null && wallet() !== null ? userPrefabs.tree : null)
   })
 
