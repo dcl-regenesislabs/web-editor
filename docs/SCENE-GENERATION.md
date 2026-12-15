@@ -39,6 +39,13 @@ sightline. Pass its returned ID to `view` immediately. The call waits for the ex
 includes the completed model report. A rejected draft can include a source line and column
 when the browser supplies a script location.
 
+With all three generation features enabled (Scene Kit, Model Studio and Fast Models),
+`build_models` accepts a first JavaScript `draft` of up to 6,000 characters for one new
+static display prop with `nearSpawn`. This lets the coordinator write a small piece directly.
+The browser runs the same sandbox, export and review workflow. A rejection still goes to
+the repair writer. Count the first draft in coordinator time. Leave the field out for
+animations, references, revisions, batches and gameplay assets.
+
 Edit the generated script in `models/src/` to revise a mesh. The deployed GLB uses a hash in
 its filename so a different export gets a new path. Materials from the shared library refer to
 project textures. Custom paint and surface detail can be embedded in a model.
@@ -61,6 +68,12 @@ there is room. Check the size of the new prop against the space available.
 
 Place Ambient Particles from the prefab catalog for local effects. Raise snow emitters above
 the receiving surface. Use district weather for weather that follows the player.
+Snow terrain covers pitched roofs. The planner keeps a line of sight to the landmark
+when placing trees and boulders.
+
+For decorative travel, place Motion Path from the same catalog. Put the model on a child
+at local zero and choose the parent's speed to match the clip. Test a full cycle, including
+the turns. Leave the route clear. Use authoritative game logic for interactions.
 
 ## Build from reusable parts
 
@@ -114,7 +127,9 @@ In the desktop player, a Studio `view` with Scene Kit enabled compares two frame
 least 320 ms apart. Each third of a 240 × 144 sample reports the percentage of pixels with
 an average absolute RGB change of at least 24. A smaller second image is included if it fits.
 Check movement of the intended feature. A shifting camera or idle avatar can change the numbers.
-The paused editor and mobile view keep their usual single capture.
+The paused editor and mobile view keep their usual single capture. A paused Studio view
+of a recently generated small model uses the exported bounds and the entity's current
+world transform. The temporary close-up leaves the normal focus shortcut unchanged.
 
 ## Compare a change
 
