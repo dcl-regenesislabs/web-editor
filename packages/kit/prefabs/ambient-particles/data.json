@@ -20,8 +20,12 @@
   "origin": {
     "source": "builtin"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "changelog": [
+    {
+      "version": "1.0.1",
+      "notes": "Keep falling snow visible down to street level and scale the flake count with coverage."
+    },
     {
       "version": "1.0.0",
       "notes": "Add five adjustable particle effects."

@@ -5,7 +5,7 @@ import { AmbientParticles } from '../../prefabs/ambient-particles/scripts/ambien
 const fx = vi.hoisted(() => ({
   server: true,
   create: vi.fn(),
-  transform: vi.fn(() => ({ rotation: { x: 0, y: 0, z: 0, w: 1 } }))
+  transform: vi.fn(() => ({ position: { x: 0, y: 3, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }))
 }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => fx.server }))
 vi.mock('@dcl/sdk/ecs', () => ({
@@ -41,4 +41,15 @@ it('starts independent client emitters, resolves local textures and honors an of
   }
   new AmbientParticles('custom/dark', 599 as Entity, 'sparks', 1, 0, 0).start()
   expect(fx.create.mock.calls.at(-1)?.[1]).toMatchObject({ active: false, rate: 0 })
+})
+
+it('carries falling snow to street level even from a high, wide emitter', () => {
+  fx.server = false
+  fx.transform.mockReturnValueOnce({ position: { x: 32, y: 12, z: 28 }, rotation: { x: 0, y: 0, z: 0, w: 1 } })
+  new AmbientParticles('custom/winter', 555 as Entity, 'snow', 32).start()
+  const snow = fx.create.mock.calls.at(-1)?.[1]
+  expect(snow.initialVelocitySpeed.start * snow.lifetime).toBeGreaterThanOrEqual(12)
+  expect(snow.maxParticles).toBeGreaterThanOrEqual(1024)
+  expect(snow.maxParticles).toBeLessThanOrEqual(2000)
+  expect(snow.colorOverTime.end.a).toBeGreaterThan(0.35)
 })

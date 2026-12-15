@@ -15,7 +15,7 @@ export class AmbientParticles {
     public src: string,
     public entity: Entity,
     public effect: 'fireflies' | 'sparks' | 'smoke' | 'bubbles' | 'snow' = 'fireflies',
-    /** Width of the source in metres. Snow falls from this height in the scene. */
+    /** Width of the source in metres. Place the emitter above the ground for snow. */
     public spread: number = 3,
     /** Horizontal acceleration in world X. */
     public drift: number = .055,
@@ -27,7 +27,6 @@ export class AmbientParticles {
     if (isServer()) return
     const p = effects[this.effect]
     if (!p || ![this.spread, this.drift, this.density].every(Number.isFinite)) return
-    const rate = Math.max(0, Math.min(250, p.rate * this.density))
     const width = Math.max(.01, this.spread)
     const [r, g, b] = p.rgb
     const snow = this.effect === 'snow'
@@ -36,19 +35,23 @@ export class AmbientParticles {
     const sprite = this.effect === 'bubbles' ? 'bubble' : smoke ? 'mist' : 'glow'
     const rotation = Quaternion.fromEulerDegrees(snow ? 90 : -90, 0, 0)
     const pose = Transform.getMutable(this.entity)
+    const minSpeed = snow ? 1.2 : p.speed * .55
+    const life = snow ? Math.min(16, Math.max(p.life, (pose.position.y + .5) / minSpeed)) : p.life
+    const rateScale = snow ? Math.max(1, width * width / 256) : 1
+    const rate = Math.max(0, Math.min(250, 2000 / life, p.rate * this.density * rateScale))
     pose.rotation = Quaternion.multiply(pose.rotation, rotation)
     ParticleSystem.createOrReplace(this.entity, {
       active: rate > 0, loop: true, prewarm: true, billboard: true,
       simulationSpace: PBParticleSystem_SimulationSpace.PSS_WORLD,
       blendMode: p.glow ? PBParticleSystem_BlendMode.PSB_ADD : PBParticleSystem_BlendMode.PSB_ALPHA,
-      rate, maxParticles: Math.max(1, Math.ceil(rate * p.life)), lifetime: p.life,
+      rate, maxParticles: Math.max(1, Math.min(2000, Math.ceil(rate * life))), lifetime: life,
       texture: { src: source + '/' + sprite + '.png' },
       shape: ParticleSystem.Shape.Box({ size: Vector3.create(width, width, .04) }),
-      initialVelocitySpeed: { start: p.speed * .55, end: p.speed },
+      initialVelocitySpeed: { start: minSpeed, end: p.speed },
       initialSize: { start: p.size * .55, end: p.size * 1.3 },
       additionalForce: Vector3.create(this.drift, this.effect === 'sparks' ? -2.4 : 0, 0),
       sizeOverTime: { start: smoke ? .4 : 1, end: smoke ? 2.8 : this.effect === 'sparks' ? .12 : .9 },
-      colorOverTime: { start: Color4.create(r, g, b, smoke ? .4 : 1), end: Color4.create(r, g, b, 0) }
+      colorOverTime: { start: Color4.create(r, g, b, smoke ? .4 : 1), end: Color4.create(r, g, b, snow ? .55 : 0) }
     })
   }
 }
