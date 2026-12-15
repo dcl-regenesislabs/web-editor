@@ -169,6 +169,7 @@ describe('the built-in prefabs', () => {
       'enemies',
       'game-flow',
       'health-respawn',
+      'inventory',
       'leaderboard',
       'pickup-item',
       'prop-hunt',

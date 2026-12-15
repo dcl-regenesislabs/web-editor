@@ -144,6 +144,7 @@ describe('per-prefab AI guides', () => {
       'enemies',
       'game-flow',
       'health-respawn',
+      'inventory',
       'leaderboard',
       'pickup-item',
       'prop-hunt',
