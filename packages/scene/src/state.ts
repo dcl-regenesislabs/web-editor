@@ -180,7 +180,7 @@ export function captureSaveChangelog(): () => void {
   const edited = new Map(state.editorValues)
   const removed = [...state.deletedComponents]
   const deleted = [...state.deletedEntities]
-  const created = state.createdEntities
+  const created = new Set(state.createdEntities)
   return () => {
     for (const [key, value] of edited) {
       if (!Object.is(state.editorValues.get(key), value)) continue

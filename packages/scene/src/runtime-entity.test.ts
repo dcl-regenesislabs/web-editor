@@ -1,3 +1,4 @@
+import { buildAuthoredFromSelection, computeSaveDiff } from './save-diff'
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   state,
@@ -102,4 +103,23 @@ it('keeps edits, deletions and newly placed entities made while a composite is b
   captureSaveChangelog()()
   expect(state.createdEntities.size + state.editorValues.size + state.editedComponents.size +
     state.deletedEntities.size + state.deletedComponents.size).toBe(0)
+})
+
+it('keeps a repeated deletion across two saves even when the live snapshot lags', () => {
+  const initial = { '512': { Transform: {}, MeshRenderer: {} } } as unknown as Snapshot
+  const names = state.componentNames
+  state.componentNames = ['Transform', 'MeshRenderer']
+  try {
+    markComponentDeleted('512', 'MeshRenderer')
+    const rows = computeSaveDiff(initial, initial)
+    const acknowledge = captureSaveChangelog()
+    markEdited('512', 'MeshRenderer', {})
+    markComponentDeleted('512', 'MeshRenderer')
+    const saved = buildAuthoredFromSelection(initial, rows, new Map()) as Snapshot
+    acknowledge()
+    expect(saved).toEqual({ '512': { Transform: {} } })
+    expect(buildAuthoredFromSelection(saved, computeSaveDiff(saved, initial), new Map())).toEqual(saved)
+  } finally {
+    state.componentNames = names
+  }
 })
