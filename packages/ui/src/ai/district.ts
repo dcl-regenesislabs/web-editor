@@ -27,6 +27,14 @@ export function districtParts(input: unknown) {
     buildings: lots.length,
     landmark: [b.x, b.height, b.z],
     route,
+    ...(spec.approach === 'near'
+      ? {
+          framing: {
+            secondary: [b.x - 1.15, b.height, b.z - 1.25],
+            note: 'An optional position for a small companion prop. Keep the strip directly ahead of the player clear so the avatar does not hide details.'
+          }
+        }
+      : {}),
     pond,
     pathWidth,
     spawn: {

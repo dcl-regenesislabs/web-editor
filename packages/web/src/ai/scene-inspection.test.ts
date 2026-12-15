@@ -62,3 +62,27 @@ it('does not infer ground level from a custom terrain script', () => {
   expect(result.hints.some((h) => h.includes('relative'))).toBe(false)
   expect(sceneInspection(new Map())).toEqual({ checked: false })
 })
+
+it('warns about small props behind the player, including rotated arrival views', () => {
+  const files = sample()
+  const { x, z, height } = planDistrict({ setting: 'landscape', rise: 2, seed: 35 }).route[3]
+  const spawn = (offset: number) => {
+    files.set(
+      'scene.json',
+      bytes({
+        spawnPoints: [
+          {
+            default: true,
+            position: { x: x - 2, y: height + 1.4, z: z + offset },
+            cameraTarget: { x, y: 1, z: z + offset }
+          }
+        ]
+      })
+    )
+    const report = sceneInspection(files)
+    if (!('hints' in report)) throw Error('Expected a report')
+    return report.hints.find((h) => h.includes('behind the player'))
+  }
+  expect(spawn(0)).toContain('#514')
+  expect(spawn(2)).toBeUndefined()
+})

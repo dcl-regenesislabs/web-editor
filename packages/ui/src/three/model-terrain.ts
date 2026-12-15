@@ -376,23 +376,41 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     features.every((f) => f.kind === 'crater' || Math.hypot(x - f.x, z - f.z) > f.radius * 0.75) &&
     areas.every((a) => distance(a, x, z) > margin) && segments.every((s) => along(x, z, s).d > s.w / 2 + margin)
   const scatter = (amount: number, margin: number, place: (x: number, y: number, z: number) => void): void => {
+    const placed: { x: number; z: number }[] = []
+    const flanking = grove && segments.length ? Math.floor(amount * 0.48) : 0
     for (let n = 0, tries = 0; n < amount && tries < amount * 40; tries++) {
       let x = 2 + rand() * (W - 4), z = 2 + rand() * (D - 4)
-      if (grove && n < Math.ceil(amount * 0.65) && tries < amount * 12) {
+      if (n < flanking && tries < amount * 9) {
+        const { a, b, w } = segments[Math.floor(rand() * segments.length)]
+        const dx = b.x - a.x, dz = b.z - a.z
+        const t = rand()
+        const offset = (n % 2 ? -1 : 1) * (w / 2 + margin + 0.2 + 3.2 * rand()) / Math.max(0.01, Math.hypot(dx, dz))
+        x = a.x + dx * t + dz * offset
+        z = a.z + dz * t - dx * offset
+      } else if (grove && n < Math.ceil(amount * (flanking ? 0.83 : 0.65)) && tries < amount * 16) {
         const angle = (rand() - 0.5) * 4.4
         const r = grove.radius + margin + 0.15 + rand() * 4
         x = grove.x + Math.sin(angle) * r
         z = grove.z + Math.cos(angle) * r
+      }
+      if (grove) {
         if (x < margin || x > W - margin || z < margin || z > D - margin) continue
+        if (placed.some(p => Math.hypot(p.x - x, p.z - z) < margin)) continue
       }
       if (!clear(x, z, margin)) continue
+      placed.push({ x, z })
       place(x, sample(x, z).h, z); n++
     }
   }
   const trees = count(options.trees ?? 0, 'trees', 0, 40)
   if (trees > 0) {
     // a tree is slow to build, so a few variants are cloned at varied scale
-    const variants = [0, 1, 2, 3].map((k) => materials.tree({ height: 5 + k, width: 3 + k * 0.4, branches: 5, leaves: grove ? Math.min(480, Math.floor(7800 / trees)) : 110, seed: 17 + k * 31 }))
+    const variants = [0, 1, 2, 3].map((k) => materials.tree({
+      height: grove ? 6 + k * 1.6 : 5 + k, width: grove ? 4.4 + k * 0.6 : 3 + k * 0.4,
+      branches: grove && trees > 28 ? 3 : 5,
+      leaves: grove ? Math.min(480, Math.floor(7100 / trees)) : 110,
+      seed: 17 + k * 31
+    }))
     scatter(trees, 3, (x, y, z) => {
       const tree = variants[Math.floor(rand() * variants.length)].clone()
       const s = 0.8 + rand() * 0.5

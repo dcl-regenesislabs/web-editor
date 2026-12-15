@@ -112,3 +112,21 @@ it('frames a level clearing with trees inside the rim and leaves the center open
   expect(Math.min(...distances)).toBeGreaterThan(focus.radius+2.99)
   expect(distances.filter(d=>d<focus.radius+7.2).length).toBeGreaterThanOrEqual(6)
 })
+
+it('frames both sides of a woodland walk while keeping trunks separated', () => {
+  const start = { name: 'Entry', x: 32, z: 9, height: 0, radius: 2 }
+  const end = { name: 'Clearing', x: 32, z: 48, height: 2, radius: 7 }
+  const field = terrain({
+    size: [64, 64], seed: 91, trees: 25, grove: end.name, areas: [start, end],
+    paths: [{ from: start.name, to: end.name, width: 4 }]
+  }, materials)
+  const trunks = field.group.children.filter(c => c instanceof THREE.Group).map(c => c.position)
+  expect(trunks).toHaveLength(25)
+  for (const sign of [-1, 1]) {
+    const flanking = trunks.filter(p => p.z > 9 && p.z < 40 && sign * (p.x - 32) > 5 && sign * (p.x - 32) < 9)
+    expect(flanking.length).toBeGreaterThanOrEqual(4)
+  }
+  for (const p of trunks) for (const q of trunks) {
+    if (p !== q) expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThanOrEqual(3)
+  }
+})

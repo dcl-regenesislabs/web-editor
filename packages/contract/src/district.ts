@@ -52,7 +52,7 @@ export function districtSpec(input: unknown) {
   const width = field(o.width, 64, 48, 192, 'width')
   const depth = field(o.depth, 64, 56, 192, 'depth')
   const facade = choice(o.facade ?? (urban ? 'brick' : 'timber'), ['brick', 'timber', 'plaster'], 'facade')
-  const roof = choice(o.roof ?? (urban ? 'mansard' : 'gable'), ['mansard', 'gable', 'swept'], 'roof')
+  const roof = choice(o.roof ?? (urban ? 'mansard' : 'gable'), ['mansard', 'gable', 'swept', 'dome'], 'roof')
   const window = choice(o.window ?? (roof === 'swept' ? 'lattice' : 'arch'), ['arch', 'lattice', 'bay'], 'window')
   const theme = choice(
     o.theme,
@@ -172,6 +172,22 @@ export function planDistrict(input: unknown) {
           }
           if ((rand() < density * (row ? 0.72 : 1) || !lots.some((v) => v.yaw === lot.yaw)) && test(lot)) lots.push(lot)
         }
+      }
+    }
+    if (urban && spec.approach === 'near') {
+      // The far parcel edge can be a full block away from the plaza.
+      for (const offset of [0, -7.8, 7.8]) {
+        const lot = {
+          x: mid + offset,
+          z: Math.min(d - 5.3, finish + radius + 7),
+          width: 7.1,
+          depth: 5.2,
+          yaw: 0,
+          floors: offset === 0 ? 4 : 2 + Math.floor(rand() * 2),
+          variant: Math.floor(rand() * 1000),
+          height: rise
+        }
+        if (test(lot)) lots.push(lot)
       }
     }
     for (let x = 6; x < w - 4 && lots.length < 32; x += 8.5) {

@@ -32,7 +32,7 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
     seed: spec.seed,
     size: [spec.width, spec.depth],
     relief,
-    ...(spec.setting === 'landscape' ? { grove: 'Landmark' } : {}),
+    ...(spec.setting === 'landscape' ? { grove: 'Landmark', cliff: 1.2 } : {}),
     edge: urban ? 'open' : 'rim',
     ...(urban
       ? {
@@ -43,7 +43,9 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
       : { colors: { ground: spec.theme === 'autumn' ? '#d7ac6e' : '#f6eadb', path: '#dfc5a7' } }),
     areas: [...routeAreas, ...(pond ? [{ ...pond, blend: 2.2 }] : []), ...platform],
     paths: route.slice(1).map((b, i) => ({ from: route[i].name, to: b.name, width: pathWidth })),
-    rim: urban ? false : { height: 9 + spec.rise, width: Math.min(11, spec.width * 0.18) },
+    rim: urban ? false : spec.setting === 'landscape'
+      ? { height: 3.2 + spec.rise, width: Math.min(15, spec.width * 0.23) }
+      : { height: 9 + spec.rise, width: Math.min(11, spec.width * 0.18) },
     trees: spec.canopy ?? (urban ? 0 : 19),
     boulders: urban ? 0 : 17
   }

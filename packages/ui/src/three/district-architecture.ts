@@ -24,7 +24,7 @@ export function architecture(input: unknown, surface: Surface) {
   const glow = new T.MeshStandardMaterial({
     color: spec.light,
     emissive: spec.light,
-    emissiveIntensity: 0.32,
+    emissiveIntensity: spec.setting === 'city' ? 0.15 : 0.32,
     roughness: 0.46
   })
   const glass = new T.MeshStandardMaterial({ color: '#44627a', metalness: 0.48, roughness: 0.11 })
@@ -95,6 +95,23 @@ export function architecture(input: unknown, surface: Surface) {
     bounded(width, 'roof width', 0.1, 100)
     bounded(depth, 'roof depth', 0.1, 100)
     const g = group(parent, 0, h)
+    if (spec.roof === 'dome') {
+      const r = Math.min(width, depth) * 0.5
+      const rise = r * (0.59 + (variant % 4) * 0.15)
+      cylinder(g, trim, 0, 0, 0, r * 1.08, 0.26)
+      cylinder(g, glow, 0, 0.18, 0, r * 1.04, 0.09)
+      part(g, tile, 0, 0.21, 0, r, rise, r, new T.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2))
+      const curve = new T.CatmullRomCurve3(
+        Array.from({ length: 9 }, (_, i) => {
+          const angle = (i * Math.PI) / 16
+          return new T.Vector3(0, Math.sin(angle) * rise, -Math.cos(angle) * r)
+        })
+      )
+      const rib = new T.TubeGeometry(curve, 10, r * 0.026, 5)
+      for (let i = 0; i < 8; i++) part(g, metal, 0, 0.21, 0, 1, 1, 1, rib).rotation.y = (i * Math.PI) / 4
+      finial(g, 0, rise + 0.18, 0, r * 0.46)
+      return g
+    }
     const sweep = spec.roof === 'swept',
       gambrel = spec.roof === 'mansard'
     const eave = sweep ? 0.83 : 0.39
@@ -174,6 +191,17 @@ export function architecture(input: unknown, surface: Surface) {
     }
     return g
   }
+  function storefront(p: Parent, x: number, z: number, w: number, lit: boolean) {
+    const g = group(p, x, 1.48, z)
+    part(g, trim, 0, 0, -0.11, w, 2.23, 0.24)
+    part(g, glass, 0, -0.18, -0.235, w - 0.15, 1.62, 0.05)
+    part(g, lit ? glow : glass, 0, 0.84, -0.238, w - 0.15, 0.31, 0.05)
+    part(g, stone, 0, -1.07, -0.24, w + 0.1, 0.16, 0.38)
+    for (const s of [-1, 1]) {
+      part(g, metal, s * w * 0.19, 0, -0.29, 0.046, 2.14, 0.074)
+      part(g, trim, 0, -0.1 + s * 0.35, -0.27, w, 0.047, 0.065)
+    }
+  }
   function building(p: Parent, lot: Lot) {
     const { x, z, yaw, variant, width: w, depth: d, height } = lot
     const floors = count(lot.floors, 'floors', 1, 12)
@@ -181,7 +209,33 @@ export function architecture(input: unknown, surface: Surface) {
     const g = group(p, x, height, z, yaw)
     const h = floors * 3.35,
       front = -d / 2
+    if (spec.roof === 'dome') {
+      const radius = Math.min(w, d) / 2
+      const wall = new T.CylinderGeometry(radius, radius, h, 8, 1, false, Math.PI / 8)
+      const apothem = radius * Math.cos(Math.PI / 8)
+      part(g, masonry, 0, h / 2, 0, 1, 1, 1, wall)
+      cylinder(g, stone, 0, -0.94, 0, radius + 0.08, 2.38)
+      for (let i = 0; i < floors; i++) {
+        const base = i * 3.35
+        cylinder(g, trim, 0, base + 0.27, 0, radius + 0.15, 0.16)
+        cylinder(g, metal, 0, base + 2.97, 0, radius + 0.06, 0.12)
+        for (let j = 0; j < 8; j++) {
+          const frame = group(g, 0, base, 0, (j * Math.PI) / 4)
+          if (!i && !j) {
+            part(frame, trim, 0, 1.28, -apothem, 1.55, 2.56, 0.27)
+            part(frame, glass, 0, 1.23, -apothem - 0.16, 1.25, 2.42, 0.12)
+            part(frame, light, 0, 1.52, -apothem - 0.24, 0.11, 1.82, 0.05)
+            part(frame, stone, 0, 0.18, -apothem - 0.26, 1.76, 0.36, 1.18)
+          } else {
+            windowFrame(frame, 0, 1.46, -apothem, 0.89, 1.41, rng() > 0.39, false)
+          }
+        }
+      }
+      roof(g, w, d, h, variant)
+      return g
+    }
     const nearby = Math.abs(x - spec.width / 2) < 15
+    const shop = spec.setting === 'city' && nearby && variant % 4 !== 0
     part(g, stone, 0, -0.99, 0, w + 0.16, 2.36, d + 0.16)
     part(g, variant % 3 ? masonry : accent, 0, h / 2, 0, w, h, d)
     for (let i = 1; i <= floors; i++)
@@ -203,7 +257,10 @@ export function architecture(input: unknown, surface: Surface) {
           part(g, light, 0, 1.75, front - 0.245, 0.85, 0.58, 0.052)
           part(g, metal, 0.45, 1.06, front - 0.29, 0.074, 0.33, 0.09)
           part(g, stone, 0, 0.099, front - 0.41, 1.89, 0.198, 0.88)
-        } else windowFrame(g, at, 1.64 + 3.35 * i, front, j === 0 ? 1.2 : 1.06, 1.66, rng() > 0.29, nearby)
+        } else if (i === 0 && shop) {
+          storefront(g, at, front, w * 0.25, variant % 5 !== 0)
+        } else
+          windowFrame(g, at, 1.64 + 3.35 * i, front, j === 0 ? 1.2 : 1.06, 1.66, rng() > (shop ? 0.53 : 0.29), nearby)
       }
       for (const j of [-1, 1]) {
         const side = group(g, (j * w) / 2, 1.61 + 3.35 * i, 0, (-j * Math.PI) / 2)
@@ -216,7 +273,8 @@ export function architecture(input: unknown, surface: Surface) {
       }
     }
     if (nearby) {
-      if (variant % 3 === 1) awning(g, 0, 3.077, front, w * 0.73)
+      if (shop) awning(g, 0, 3.077, front, w * 0.92)
+      else if (variant % 3 === 1) awning(g, 0, 3.077, front, w * 0.73)
       else {
         part(g, trim, 0, 2.93, front - 0.4, 2.85, 0.14, 0.96)
         for (const s of [-1, 1]) lantern(g, s * 1.12, 2.39, front - 0.65, 0.73)

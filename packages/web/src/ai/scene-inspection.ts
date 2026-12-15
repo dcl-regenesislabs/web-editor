@@ -26,6 +26,29 @@ function vector(v: unknown, fallback: number) {
 
 type Box = { id: string; min: Vector3.MutableVector3; max: Vector3.MutableVector3 }
 
+function playerSightline(files: ReadonlyMap<string, Uint8Array>) {
+  const scene = parseSceneJson(files.get('scene.json'))
+  if (!scene || !Array.isArray(scene.spawnPoints)) return
+  const point: unknown = scene.spawnPoints.find((p) => object(p) && p.default === true) ?? scene.spawnPoints[0]
+  if (!object(point)) return
+  const at = vector(point.position, 0),
+    aim = vector(point.cameraTarget, 0)
+  if (!at || !aim || !point.position || !point.cameraTarget) return
+  const dx = aim.x - at.x,
+    dz = aim.z - at.z,
+    length = Math.hypot(dx, dz)
+  if (!length) return
+  return ({ min, max }: Box) => {
+    if (max.y > at.y + 1.65 || min.y < at.y - 0.3) return false
+    const x = (max.x + min.x) / 2 - at.x,
+      z = (max.z + min.z) / 2 - at.z
+    const along = (x * dx + z * dz) / length
+    const across = Math.abs(x * dz - z * dx) / length
+    const half = (Math.abs(dz) * (max.x - min.x) + Math.abs(dx) * (max.z - min.z)) / (2 * length)
+    return along > 0 && along < 8 && across + half < 0.3 + along * 0.07
+  }
+}
+
 function overlap(a: Box, b: Box) {
   return (['x', 'y', 'z'] as const).every((axis) => {
     const size = Math.min(a.max[axis] - a.min[axis], b.max[axis] - b.min[axis])
@@ -63,6 +86,7 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
   const active = records('Animator')
   const cache = new Map<string, ReturnType<typeof inspectModel>>()
   const ground = pads(files)
+  const hidden = playerSightline(files)
   let checked = 0,
     animated = 0,
     skipped = 0
@@ -128,6 +152,8 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
     if (pad && Math.abs(min.y - pad.height) > 0.12)
       hints.push('#' + id + ' base ' + (min.y - pad.height).toFixed(2) + ' m relative to ' + pad.name)
     const box = { id, min, max }
+    if (hidden?.(box))
+      hints.push('#' + id + ' may be hidden behind the player at spawn. Check from the starting camera.')
     const other = boxes.find((b) => overlap(b, box))
     if (other) hints.push('#' + id + ' and #' + other.id + ' overlap deeply')
     boxes.push(box)

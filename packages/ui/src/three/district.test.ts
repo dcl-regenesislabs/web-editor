@@ -6,6 +6,21 @@ import { terrainField } from './model-terrain'
 import { districtOptions, generateDistrict } from './district'
 import { mergeStatic, singleSided, toSceneAxes } from './build-passes'
 
+it('frames close city plazas beyond the focal pad without filling a natural landscape', () => {
+  for (const depth of [56, 64, 128]) {
+    for (const seed of [1, 2, 43]) {
+      const input = { setting: 'city', approach: 'near', depth, seed, density: 1 }
+      const { route, lots } = planDistrict(input)
+      const focal = route[3]
+      const back = lots.find((lot) => lot.x === focal.x && lot.yaw === 0)
+      expect(back).toBeDefined()
+      expect(back!.z - back!.depth / 2).toBeGreaterThan(focal.z + focal.radius)
+      expect(back!.z).toBeLessThanOrEqual(focal.z + focal.radius + 7)
+      expect(planDistrict({ ...input, setting: 'landscape' }).lots).toHaveLength(0)
+    }
+  }
+})
+
 it.each(['avenue', 'switchback', 'crescent'])('keeps the %s approach and landmark clear across seeds', (layout) => {
   for (const seed of [1, 2, 37, 43, 911]) {
     const input = { layout, seed, pond: layout !== 'avenue', rise: 4, theme: 'autumn' }
@@ -39,6 +54,7 @@ it.each(['avenue', 'switchback', 'crescent'])('keeps the %s approach and landmar
 
 it.each([
   { layout: 'avenue', weather: 'rain', density: 1 },
+  { layout: 'avenue', weather: 'rain', approach: 'near', density: 1, roof: 'dome' },
   { layout: 'switchback', roof: 'swept', weather: 'leaves', pond: true },
   { layout: 'crescent', weather: 'snow', window: 'bay' }
 ])('batches repeated details and exports the moving $weather layer', (spec) => {
@@ -184,6 +200,10 @@ it.each(['flowers', 'ferns', 'fans', 'crystals'])(
       () => new T.MeshStandardMaterial()
     )
     expect(g.children.length).toBeGreaterThan(4)
+    if (border === 'flowers') {
+      const tuft = g.children[0]
+      expect(tuft.children.filter((arm) => arm.children.length > 2)).toHaveLength(3)
+    }
     for (const c of g.children)
       expect(Math.hypot(c.position.x - anchor.x, c.position.z - anchor.z)).toBeGreaterThan(anchor.radius)
     toSceneAxes(g, [])

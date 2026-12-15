@@ -63,10 +63,13 @@ export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: numbe
   const stem = new T.MeshStandardMaterial({
     color: fan || gem ? spec.trim : spec.theme === 'autumn' ? '#766633' : '#425e32'
   })
+  const flowers = [spec.tile, spec.light, spec.metal].map((pigment, i) =>
+    new T.Color(pigment).lerp(new T.Color(['#df4763', '#ffc335', '#fff2ee'][i]), 0.76)
+  )
   const colors = [spec.tile, spec.light, spec.metal].map(
     (color, i) =>
       new T.MeshStandardMaterial({
-        color: border === 'ferns' ? ['#619846', '#98b44d', '#3e7e53'][i] : color,
+        color: border === 'flowers' ? flowers[i] : border === 'ferns' ? ['#619846', '#98b44d', '#3e7e53'][i] : color,
         side: border === 'ferns' ? T.DoubleSide : T.FrontSide,
         roughness: gem ? 0.2 : 0.71,
         metalness: gem ? 0.27 : 0,
@@ -79,10 +82,10 @@ export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: numbe
   const taper = new T.CylinderGeometry(0.45, 1, 1, 5, 1, fan).translate(0, 0.5, 0)
   const tip = new T.ConeGeometry(1, 1, 5).translate(0, 0.5, 0)
   const stop = route[3].z
-  const rate = fan || gem ? 1.4 : 3.8
+  const rate = fan || gem ? 1.4 : 5.4
   const ring = Math.round(route[3].radius * density * rate * 4)
   const count = ring + Math.round((stop - route[0].z + 6) * density * rate)
-  for (let i = 0; i < Math.min(count, 200); i++) {
+  for (let i = 0; i < Math.min(count, border === 'ferns' ? 105 : 200); i++) {
     const a = Math.floor(i / 5) * 2.4 + rng() * 0.43
     const d = route[3].radius + 0.6 + rng() * 1.9
     const z = i < ring ? stop + Math.cos(a) * d : route[0].z - 2 + (stop - route[0].z + 2) * rng()
@@ -90,7 +93,7 @@ export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: numbe
       i < ring
         ? route[3].x + Math.sin(a) * d
         : districtSample(route, z).x + (i % 2 ? 1 : -1) * (plan.pathWidth * 0.5 + 0.5 + 5 * rng() ** 2)
-    const size = (0.65 + rng() * 0.8) * (fan || gem ? 1 : 0.48)
+    const size = (0.65 + rng() * 0.8) * (fan || gem ? 1 : 0.69)
     const r = size * 0.73
     if (x < r || x > width - r || z < r || z > depth - r || nearRoute(plan, x, z, r)) continue
     if (pond && Math.hypot(x - pond.x, z - pond.z) < pond.radius + r) continue
@@ -145,15 +148,16 @@ export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: numbe
       } else if (border === 'ferns') {
         piece(arm, taper, stem, 0, 0, 0.014, h)
         piece(arm, leaf, color, 0, 0, h, h).rotation.y = rng() * 0.7 - 0.35
-      } else if (j === 0) {
+      } else if (j < 3) {
+        arm.rotation.z = 0.09 + j * 0.22
         piece(arm, taper, stem, 0, 0, 0.021, h)
         for (let k = 0; k < 6; k++) {
           const a = (k * Math.PI) / 3
-          const petal = piece(arm, orb, color, 0.108 * Math.cos(a), h, 0.109, 0.048, 0.067)
+          const petal = piece(arm, bud, color, 0.108 * Math.cos(a), h, 0.129, 0.046, 0.085)
           petal.position.z = 0.108 * Math.sin(a)
-          petal.rotation.y = -a
+          petal.rotation.set(0, -a, 0.3, 'YXZ')
         }
-        piece(arm, orb, colors[1], 0, h + 0.036, 0.069, 0.06)
+        piece(arm, bud, colors[1], 0, h + 0.036, 0.08, 0.068)
       } else piece(arm, orb, stem, 0, h * 0.28, 0.059, h * 0.35, 0.138)
     }
   }
