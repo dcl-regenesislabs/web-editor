@@ -1013,6 +1013,12 @@ export const game = {
   }
 }
 
+/** Server: the player is in the scene and their game.playerData is loaded, so a read-modify-write lands on what
+ * they have. False for a player who left, inside their onPlayerLeave handlers too. */
+export function playerIsHere(player: Player): boolean {
+  return driver().core.playerIsHere(player)
+}
+
 /**
  * The entities dragged under this one, in the order they were added — the same
  * order on the server and on every client. Use it for the group a piece owns:
