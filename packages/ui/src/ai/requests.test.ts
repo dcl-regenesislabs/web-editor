@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { attachScript } from '../script/attach'
 import { dataLayerReadFile } from '../engine/datalayer'
+import { refreshLibrary, refreshPrefabs } from '../panels/prefab-store'
 import { runRequestText } from './requests'
 import { uiPlaceLibraryPrefab, uiPlacePrefab } from '../actions/prefabs'
 
@@ -70,4 +71,36 @@ it('leaves an unreadable entry unattached and reports the requested path', async
   const result = await runRequestText(JSON.stringify([{ type: 'attachScript', script: path, to: 'Sensor' }]), null)
   expect(result).toEqual({ attached: [], outcomes: [], problems: [path + ': could not read the script. File not found'] })
   expect(attachScript).not.toHaveBeenCalled()
+})
+
+
+it('reads the catalog once across a run while keeping new local copies available', async () => {
+  const group = {}
+  const place = (slug: string) => runRequestText(JSON.stringify([{ type: 'placePrefab', slug }]), null, group)
+  store.library = [{ ref: 'builtin:light' }]
+  await place('light')
+  store.items.push({ folder: 'custom/brass_light', data: { id: 'new', name: 'Brass Light' } })
+  try {
+    expect((await place('missing')).problems).toHaveLength(1)
+    expect((await place('custom/brass_light')).problems).toEqual([])
+    for (let i = 0; i < 30; i++) await place('light')
+    expect(uiPlaceLibraryPrefab).toHaveBeenCalledTimes(31)
+    expect(uiPlacePrefab).toHaveBeenCalledTimes(1)
+    expect(refreshPrefabs).toHaveBeenCalledTimes(1)
+    expect(refreshLibrary).toHaveBeenCalledTimes(1)
+  } finally {
+    store.items.pop()
+  }
+})
+
+it('binds children to the new root even when the editor renamed it and skips children of a failed parent', async () => {
+  const group = {}
+  const place = (slug: string, name: string, parent?: string) =>
+    runRequestText(JSON.stringify([{ type: 'placePrefab', slug, name, parent }]), null, group)
+  await place('missing', 'Moving Platform')
+  expect((await place('trigger-zone', 'Child', 'Moving Platform')).problems).toHaveLength(1)
+  expect(uiPlacePrefab).not.toHaveBeenCalled()
+  await place('trigger-zone', 'Moving Platform')
+  await place('trigger-zone', 'Child', 'Moving Platform')
+  expect(uiPlacePrefab).toHaveBeenLastCalledWith('custom/trigger_zone', 'assistant', expect.objectContaining({ parent: 600 }))
 })

@@ -148,20 +148,21 @@ export function modelRelPath(a: ModelAsset): string {
 // resolves) and confirms the dev server is serving it before the engine's single
 // load attempt. False when the budget ran out: the running scene loads the file
 // after its next reload instead.
-export async function ensureContentMapped(rel: string): Promise<boolean> {
-  const target = rel.toLowerCase()
+export async function ensureContentMapped(rel: string, dependencies: readonly string[] = []): Promise<boolean> {
+  const targets = [rel, ...dependencies].map(file => file.toLowerCase())
   const deadline = Date.now() + CONTENT_MAP_TIMEOUT_MS
   let lastError: unknown = null
   while (Date.now() < deadline) {
     try {
       const files = await withDeadline(cmd.sceneContent(), deadline)
-      if (files.some((f) => f.toLowerCase() === target)) return true
+      const mapped = new Set(files.map(file => file.toLowerCase()))
+      if (targets.every(file => mapped.has(file))) return true
     } catch (e) {
       lastError = e
     }
     await new Promise((r) => setTimeout(r, CONTENT_POLL_INTERVAL_MS))
   }
-  log.warn(`${rel} is not in the scene's content map yet`, lastError ?? '')
+  log.warn(`Content map incomplete for ${rel}`, lastError ?? '')
   return false
 }
 

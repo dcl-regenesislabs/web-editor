@@ -18,6 +18,7 @@ import { iconFileName, iconPath, loadIconIndex } from './icon-library'
 import { regenerateSpawnables } from '../prefabs/generate'
 import { createPrefabFrom } from '../actions/prefabs'
 import { uiSaveOverPrefab } from '../actions/drift'
+import { runRequestText } from './requests'
 import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
@@ -424,6 +425,25 @@ describe('assistant scene requests', () => {
 
   it('builds into a stand-in without a name, the way the prompt shows it', async () => {
     await expect(browserSceneRequest({ type: 'buildModel', into: '512', code: 'root' }, new AbortController().signal)).rejects.toThrow('built')
+  })
+
+  it.each(['model', 'source', 'motion'])('rejects an unsafe visual correction before saving its %s', async reason => {
+    const snapshot = state.snapshot
+    const model = 'models/box-old.glb'
+    state.snapshot = { '512': { GltfContainer: { src: model } } }
+    onTestFinished(() => { state.snapshot = snapshot })
+    const source = new TextEncoder().encode('previous')
+    const sourceHash = await sha256Hex(source)
+    vi.mocked(dataLayerSaveFileBytes).mockClear()
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n')).mockResolvedValueOnce(source)
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 10, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], clipDetails: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    const reviewOf = { model: reason === 'model' ? 'another.glb' : model,
+      sourceHash: reason === 'source' ? 'obsolete' : sourceHash, clips: ['Turn'] }
+    await expect(browserSceneRequest({ type: 'buildModel', into: '512', code: 'updated', reviewOf },
+      new AbortController().signal)).rejects.toThrow(reason === 'motion' ? /lost an animation/ : /changed during review/)
+    expect(dataLayerSaveFileBytes).not.toHaveBeenCalled()
   })
 
   it('preserves a placed model\'s size, collision settings and attached trigger when refining its art', async () => {
@@ -929,5 +949,25 @@ describe('a batch that edits many entities', () => {
     expect(answer.results[1]).toEqual({ ok: true, result: { id: '701' } })
     expect(answer.results[45]).toMatchObject({ ok: true, result: { id: '605', position: { z: 4.4 } } })
     vi.mocked(sceneTextures).mockReset()
+  })
+})
+
+
+describe('adjacent prefab placements', () => {
+  it('flushes scripted changes once per run, preserves individual failures and does not truncate after 24', async () => {
+    vi.mocked(flushPendingSave).mockClear()
+    let n = 0
+    vi.mocked(runRequestText).mockImplementation(async (_, __, group) => {
+      if (!group) throw Error('no group')
+      group.needsSave = true
+      if (++n === 2) throw Error('bad placement')
+      return { problems: [], outcomes: [], attached: [] }
+    })
+    const places = Array.from({ length: 32 }, () => ({ type: 'placePrefab', slug: 'trigger-zone' }))
+    const result = await browserSceneRequest({ type: 'batch', requests: places }, new AbortController().signal) as { results: unknown[] }
+    expect(result.results).toHaveLength(32)
+    expect(result.results[1]).toEqual({ ok: false, error: 'bad placement' })
+    expect(result.results[31]).toMatchObject({ ok: true })
+    expect(flushPendingSave).toHaveBeenCalledTimes(1)
   })
 })

@@ -17,8 +17,13 @@ function pageOf<T>(matches: T[], request: Record<string, unknown>) {
 }
 
 function page<T>(entries: T[], request: Record<string, unknown>, searchable: (entry: T) => string) {
-  const words = typeof request.query === 'string' ? request.query.toLowerCase().trim().split(/\s+/) : []
-  return pageOf(entries.filter((entry) => words.every((word) => searchable(entry).toLowerCase().includes(word))), request)
+  const query = typeof request.query === 'string' ? request.query.toLowerCase() : ''
+  const alternatives = query.split('|').map(group => group.trim()).filter(Boolean).map(group => group.split(/\s+/))
+  if (alternatives.length === 0) return pageOf(entries, request)
+  return pageOf(entries.filter(entry => {
+    const text = searchable(entry).toLowerCase()
+    return alternatives.some(words => words.every(word => text.includes(word)))
+  }), request)
 }
 
 // A built-in plays by id and is imported by nobody; a clip is imported first and played by its path.

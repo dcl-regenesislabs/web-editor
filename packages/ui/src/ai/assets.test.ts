@@ -34,6 +34,18 @@ describe('assistant asset workflow', () => {
     expect(await run({ action: 'search_prefabs', query })).toMatchObject({ total: 1, results: [{ ref: 'builtin:trigger-zone' }] })
   })
 
+  it('searches several independent parts in one pass without duplicates or blank wildcards', async () => {
+    const { run, write } = setup()
+    const query = ' trigger-zone | leader round | | leader | '
+    expect(await run({ action: 'search_prefabs', query })).toMatchObject({
+      total: 2, results: [{ ref: 'builtin:leaderboard' }, { ref: 'builtin:trigger-zone' }]
+    })
+    expect(await run({ action: 'search_prefabs', query, offset: 1 })).toMatchObject({
+      total: 2, results: [{ ref: 'builtin:trigger-zone' }]
+    })
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it('does not match the library scope as a keyword', async () => {
     const { run } = setup()
     expect(await run({ action: 'search_prefabs', query: 'builtin' })).toMatchObject({ total: 0 })

@@ -29,6 +29,16 @@ describe('mapping new content into the running scene', () => {
     await expect(mapped).resolves.toBe(true)
   })
 
+  it('refreshes a model and its shared textures together and waits for the last one', async () => {
+    const model = 'models/street.glb'
+    const maps = ['models/brick.png', 'models/stone.png']
+    sceneContent.mockResolvedValueOnce([model, maps[0]]).mockResolvedValue([model, ...maps])
+    const pending = ensureContentMapped(model, maps)
+    await vi.advanceTimersByTimeAsync(1000)
+    await expect(pending).resolves.toBe(true)
+    expect(sceneContent).toHaveBeenCalledTimes(2)
+  })
+
   it('gives up within its time budget when each refresh of the map is slow', async () => {
     // the preview refreshes the map before answering: seconds per poll on a slow one
     sceneContent.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve([]), 5_500)))

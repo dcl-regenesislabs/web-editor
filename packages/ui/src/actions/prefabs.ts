@@ -64,6 +64,7 @@ function withNotes(headline: string, notes: string[]): string {
 
 // A child uses local metres and defaults to its parent's origin; roots use world metres and the camera drop point.
 export interface PrefabPlacement {
+  deferScriptSave?: () => void
   parent?: number
   position?: { x: number; y: number; z: number }
   scale?: { x: number; y: number; z: number }
@@ -148,7 +149,8 @@ const placePrefab = async (
     // bundle — flushing the composite save starts that cycle right away
     // instead of at the next autosave tick (Play's waitForFreshBuild covers
     // the gap if the creator gets there first).
-    if (placed.hasScripts) {
+    if (placed.hasScripts && placement?.deferScriptSave) placement.deferScriptSave()
+    else if (placed.hasScripts) {
       await flushPendingSave()
       state.saveStatus = withNotes(`Placed ${placed.data.name}`, [...notes, 'rebuilding in the background — ready on next Play'])
     }
