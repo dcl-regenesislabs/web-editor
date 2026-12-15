@@ -1,3 +1,4 @@
+import { rememberBounds } from './model-framing'
 import { buildDistrict } from './district'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
@@ -711,6 +712,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
       }
     }
   }
+  rememberBounds(rel, info.bounds)
   announceBuiltModel({ name, path: rel, triangles: stats.triangles })
   let preview
   const previewStarted = performance.now()

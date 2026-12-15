@@ -5,6 +5,7 @@ import { consoleCommand } from '../engine/console'
 import { uiFocusEntity } from '../actions/selection'
 import { resolveEntityRef } from './request-format'
 import { state, isUiEntity } from '@scene/state'
+import { modelFraming } from './model-framing'
 import { frameChanges, sampleFrame } from './frame-changes'
 import { isReservedEntity, resultPictureLimit, type ModelPreview } from '@dcl-editor/contract'
 import { uiHoldCamera, uiPoseCamera, uiReleaseCamera } from '../actions/viewport'
@@ -100,7 +101,9 @@ async function captureFrame({ entity, from, lookAt, compareFrames }: ViewRequest
   } else if (entity !== null) {
     const id = resolveEntityRef(state.snapshot, entity)
     if (id === null || isReservedEntity(id) || isUiEntity(state.snapshot, id)) throw new Error('No editable entity matches that reference.')
-    uiFocusEntity(id)
+    const pose = compareFrames && state.frozen && modelFraming(state.snapshot, id)
+    if (pose) await uiPoseCamera(pose.from, pose.lookAt)
+    else uiFocusEntity(id)
     framed = entity
     await new Promise((resolve) => setTimeout(resolve, FOCUS_SETTLE_MS))
     signal.throwIfAborted()
