@@ -15,6 +15,28 @@ import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep, TurnLimit } from './types.ts'
 import type { WalletImages } from './thumbnail.ts'
 
+const sceneOperations = new Set([
+  'buildModel', 'placeModel', 'optimizeModel', 'findModels', 'inspect', 'outline', 'check', 'sceneSettings',
+  'placePrefab', 'createPrefab', 'setParams', 'attachScript', 'createEntity', 'move', 'setComponent', 'deleteEntity'
+])
+
+export function sceneTiming(request: unknown): string {
+  if (!object(request)) return 'other'
+  if (request.type === 'batch' && Array.isArray(request.requests)) return 'batch size=' + request.requests.length
+  return typeof request.type === 'string' && sceneOperations.has(request.type) ? request.type : 'other'
+}
+
+export function mobileTiming(text: string): string {
+  let result: unknown
+  try { result = JSON.parse(text) } catch { return '' }
+  if (!object(result) || !object(result.timingMs)) return ''
+  const phases = result.timingMs
+  return ['start', 'ready', 'hud', 'modals'].map(key => {
+    const ms = phases[key]
+    return typeof ms === 'number' && Number.isSafeInteger(ms) && ms >= 0 ? ` ${key}_ms=${ms}` : ''
+  }).join('')
+}
+
 export const MAX_TURN_RESULT_CHARS = 2_000_000
 // what a picture counts against that limit: it costs the model far less than its encoded size in text
 export const TURN_PICTURE_CHARS = 3_000
@@ -277,7 +299,9 @@ export function createConnection(options: {
           clearTimeout(timer)
           const toolMs = Date.now() - asked
           options.logger.info(`assistant step turn=${live.id} n=${step} tool=${tool}${by === undefined ? '' : ` by=${by}`} think=${thinking}ms ` +
-            `tool_ms=${toolMs} ok=${ok} chars=${text.length}` + (counted === undefined ? '' : ` counted=${counted}`))
+            `tool_ms=${toolMs} ok=${ok} chars=${text.length}` + (counted === undefined ? '' : ` counted=${counted}`) +
+            (tool === 'scene_request' ? ` operation=${sceneTiming(args.request)} queue_ms=${waitMs}` : '') +
+            (tool === 'mobile_check' ? mobileTiming(text) : ''))
           if (live.stepLog.length < MAX_STEPS_LOGGED) {
             live.stepLog.push({
               n: step, tool, thinkMs: thinking, toolMs, ok, chars: text.length, ...counted === undefined ? {} : { counted },
