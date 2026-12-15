@@ -22,7 +22,8 @@ import { findGameConfig } from '../../gameconfig/generate'
 import { log } from '../../log'
 import { SPAWNABLES_PATH } from '../../prefabs/codegen'
 import { registeredPrefabIds } from '../../prefabs/registry-ids'
-import { sceneBudget, storedModelHeight, type SceneBudget } from '../../scene-budget'
+import { sceneBudget, storedModelBox, storedModelHeight, type ModelBox, type SceneBudget } from '../../scene-budget'
+import { heldModels } from './scene-check-held'
 import {
   runSceneChecks,
   sceneFindings,
@@ -150,7 +151,7 @@ export async function collectSceneCheckContext(): Promise<SceneCheckContext | nu
     spawnPoints,
     budget
   }
-  return { ...ctx, prefabs: await withBodyHeights(ctx) }
+  return { ...ctx, prefabs: await withBodyHeights(ctx), heldModelBoxes: await heldBoxes(ctx) }
 }
 
 // The rules are synchronous, so the GLB measurement happens here, only for prefabs something spawns or
@@ -167,6 +168,15 @@ async function withBodyHeights(ctx: SceneCheckContext): Promise<SceneCheckPrefab
     checked.push(detail ? { ...prefab, bodyHeightWarning: detail } : prefab)
   }
   return checked
+}
+
+// The rules are synchronous, so the files of the models hands hold are measured here; a read is cached per write.
+async function heldBoxes(ctx: SceneCheckContext): Promise<Record<string, ModelBox | null>> {
+  const out: Record<string, ModelBox | null> = {}
+  for (const { src } of heldModels(ctx.snapshot)) {
+    if (!(src in out)) out[src] = await storedModelBox(src)
+  }
+  return out
 }
 
 export async function refreshSceneChecks(): Promise<SceneFinding[]> {

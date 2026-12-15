@@ -36,6 +36,10 @@ Params (set them in the placePrefab request):
 - `throwable`: F (the phone's second button) throws it ~6 m ahead.
 - `range`: metres to pick it up (default 2).
 - `heldScale`: size in the hand relative to the placed size.
+
+The hand holds a copy by its origin. A "look only" item is never seen standing,
+so build its model centred on its origin (not standing on it), about
+0.15–0.25 m across; the scene checks warn of one that hangs off the hand.
 - `returnSeconds`: a "one item" a script used up comes home after this; 0 waits
   for the next round.
 - `pickAnimation`: "none" (default), "from a table" (a short reach forward), or

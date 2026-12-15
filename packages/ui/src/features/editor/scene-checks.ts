@@ -17,7 +17,7 @@ import type { PrefabComposite, PrefabData, PrefabSnapshot } from '../../prefabs/
 import type { GameConfigValue } from '../../gameconfig/normalize'
 import { BUILTIN_SCENE_CHECKS } from './scene-check-rules'
 import type { ParcelCoord } from '@scene/bridge-protocol'
-import type { SceneBudget } from '../../scene-budget'
+import type { ModelBox, SceneBudget } from '../../scene-budget'
 
 // 'blocker'      — the scene is wired wrong; it also blocks Play
 // 'play-blocker' — correct to author, wrong to run right now (unsaved drift)
@@ -56,6 +56,8 @@ export interface SceneCheckContext {
   modelBuilds?: SceneCheckModelBuilds
   /** the files the assistant wrote this turn or since its last clean build, when a build answer runs the checks. Undefined on the card. */
   written?: string[]
+  /** the bounds of every model a hand holds (scene-check-held), keyed by project path; null when unreadable. Undefined when unread. */
+  heldModelBoxes?: Record<string, ModelBox | null>
 }
 
 export interface SceneCheckModelBuilds { started: boolean; building: string[] }
