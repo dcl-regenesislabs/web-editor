@@ -87,8 +87,12 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     mastery: text('What playing well gives beyond the base reward: a combo, streak or bonus, how it builds, how it breaks and where it shows.')
   }, { description: 'Required unless creatorScope applies. For a quiet walk or a self-paced collection, say what each becomes there.' })),
   creatorScope: Type.Optional(Type.String({ minLength: 3, maxLength: 300, description: 'Only when something fixes a smaller game: ' +
-    'the creator\'s own words naming a single room, a plot, a size or a complete set of rules (quote them), or land that cannot ' +
-    'grow (say so). A short request fixes nothing: leave this out.' })),
+    'the creator\'s own words naming a single room, a plot, a size, a complete set of rules or a complete win condition (quote ' +
+    'them), or land that cannot grow (say so). A complete win condition is an endpoint that decides success with no rule ' +
+    'invented: "juntar 10 monedas", "reach the summit within a minute", "survive five waves". A genre or theme ("a zombie wave ' +
+    'killer", "a cooking game"), a repeatable activity ("kill zombie waves", "collect coins"), a content count or a milestone on ' +
+    'the way ("10 coins open the next level") fixes nothing: leave this out. It lifts the minimums, never what the creator asked ' +
+    'for: keep every area, mechanic and size they named.' })),
   reach: Type.Optional(Type.Union([
     Type.Object(scoreBounds),
     Type.Array(Type.Object({ players: Type.Integer({ minimum: 1 }), ...scoreBounds }), { minItems: 1 })
@@ -103,7 +107,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
 export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a substantial redesign before building it: nine headings, ' +
   'each meeting the bar its field states, every name and number decided. A bar about something the game does not have ' +
   '(stations, teammates, lives, a second language) does not apply, and what the creator asked for stands over a bar. ' +
-  'What a request leaves unsaid is yours to fill with a whole game, not to leave out: a one-line request gets at least ' +
+  'What a request leaves unsaid is yours to fill with a whole game, not to leave out: an open-ended request gets at least ' +
   MIN_AREAS + ' areas on ' + MIN_LONG_SIDE + ' m of ground and a progression. When the creator\'s message already carries a design, ' +
   'copy it word for word under the heading each part fits, keeping every name and number. Decide only what it leaves open. ' +
   'Choose one action or discovery made possible by this particular setting and build the game around it. ' +
@@ -211,11 +215,25 @@ export function underScope(plan: unknown): string | undefined {
   if (!object(plan.progression)) lacks.push('progression is missing: give earn, tool and mastery.')
   if (lacks.length === 0) return undefined
   return `Design not recorded. The creator left the scope open, so plan a whole game: ${lacks.join(' ')} ` +
-    'Then call plan_game again. Only when the creator\'s own words fix a single room, a plot, a size or a complete set of rules, ' +
+    'Then call plan_game again. Only when the creator\'s own words fix a single room, a plot, a size, a complete set of rules ' +
+    'or a complete win condition, ' +
     'or the land cannot grow, say which in creatorScope instead.'
 }
 
 const figure = (value: number): string => String(Math.round(value * 100) / 100)
+
+const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+/** Whether every passage creatorScope quotes is in the creator's message: 'none' when it quotes nothing. Logged only:
+ *  a paraphrase, a translation or a request made in an earlier turn would fail it. */
+export function scopeQuote(plan: unknown, request: string): 'found' | 'missing' | 'none' | undefined {
+  if (!object(plan) || typeof plan.creatorScope !== 'string' || plan.creatorScope.trim() === '') return undefined
+  // a single quote counts only outside a word, so the apostrophes of "creator's" and "don't" quote nothing
+  const quotes = [...plan.creatorScope.matchAll(/"([^"]{3,})"|“([^”]{3,})”|«([^»]{3,})»|‘([^’]{3,})’|(?<![\p{L}\p{N}])'([^']{3,})'(?![\p{L}\p{N}])/gu)]
+    .map((match) => plain(match.slice(1).find((part) => part !== undefined) ?? '')).filter((quote) => quote !== '')
+  if (quotes.length === 0) return 'none'
+  const said = plain(request)
+  return quotes.every((quote) => said.includes(quote)) ? 'found' : 'missing'
+}
 // in floating point 3 × 0.7 is 2.0999999999999996 and 21 ÷ 0.7 is 30.000000000000004
 const SLACK = 1e-9
 

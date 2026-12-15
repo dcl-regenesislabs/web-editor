@@ -19,7 +19,7 @@ import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
-import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, underScope } from './game-plan.ts'
+import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, underScope } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -328,6 +328,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const review = gameReview()
       let design = recordedDesign(restore ?? [])
+      // the creator's message of the turn, for the log of what creatorScope quotes
+      let request = ''
       for (const entry of restore ?? []) {
         if (!object(entry) || !object(entry.message)) continue
         const message = entry.message
@@ -381,8 +383,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       tools.push({
         name: 'plan_game', label: 'Record game design', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
         execute: async (_id, args) => {
-          // a design copies the creator's own words: the operator's log keeps only its size
-          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}`)
+          // a design copies the creator's own words: the log keeps its metadata, never those words
+          const quote = scopeQuote(args, request)
+          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}` +
+            (quote === undefined ? '' : ` creatorScope quote=${quote}`))
           // a revision keeps the size of the game it revises
           const short = (design === undefined ? underScope(args) : undefined) ?? outOfReach(args)
           if (short !== undefined) throw new Error(short)
@@ -515,6 +519,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         async prompt(next: AiSendParams, close?: TurnClose) {
           blocked()
           turn = close
+          request = next.text
           emittedText = false
           separator = false
           review.begin()

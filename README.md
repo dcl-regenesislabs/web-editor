@@ -315,8 +315,9 @@ It keeps fixed and changing time under one explicit scene controller; builds do 
 For new games and substantial redesigns, the assistant records the player's decisions, the setting and
 viewpoint, how play develops, feedback and the first action in `plan_game`. It chooses a play structure
 suited to the request, including untimed and persistent experiences. The plan includes the ground
-footprint in metres. Unless the creator fixed the scope, a new game's plan has at least three areas,
-96 × 64 m of ground and a progression, however short the request. When more land serves the route and the creator has left the layout flexible,
+footprint in metres. Unless the creator fixed the scope (a room, a size, the full rules, or how the game is won,
+such as "collect 10 coins"), a new game's plan has at least three areas, 96 × 64 m of ground and a progression,
+however short the request. When more land serves the route and the creator has left the layout flexible,
 `sceneSettings.fitArea` adds the intersecting parcels and keeps the existing land and base. For scored
 rounds, the assistant checks targets against the supplied opportunities and payouts for each team size.
 Every model writer receives the recorded art direction, setting and gameplay camera. The service preserves
