@@ -6,7 +6,7 @@ description: "Make a game feel like its genre from the first build: the camera, 
 # Game feel — what makes it play like the game they meant
 
 For a new game or substantial redesign, decide the camera, controls, feedback and opening from the genre.
-Record the design in `plan_game` before writing scripts, with the camera in THE PLACE and controls in
+When the system calls for `plan_game`, record the design before writing scripts, with the camera in THE PLACE and controls in
 THE LOOP. Without the tool, keep the brief in the working plan. For an existing game, read its scene and code
 before choosing which assets, layout and systems to keep.
 
@@ -27,8 +27,11 @@ Name the genre the request implies and what defines it. Answer each row before b
 | **Decisions and pace** (F4) | Why would a player choose one action or route over another? | A fast inside line has less steering room. A visitor can follow a distant song or explore a doorway; each reveals a different part of the place. |
 | **Consequences** (F5) | What changes, and what can the player perceive in advance? | A platform flexes before it falls. In a quiet garden, opening a sluice carries water to the bed the player selected. |
 | **First minute** (F6) | What makes someone want to take the first action? | A rival leaves the line, an unlit mural catches a reflection, a character responds as the player approaches. |
+| **Players on each other** (F7) | When players want the same space, object, role or lead, what can one do to another? What stops a player winning by waiting, hiding or staying out of reach? | Two players reach for one prize: one can block, steal or knock the other back, and the other sees it coming. The leader grows easier to catch the longer they lead. Players who never contest the same thing (a time trial, co-op) need no such move: say why. |
+| **Movement** (F8) | Which rules depend on where a player can be, and do run, double jump and glide break them? | A gap that separates two sides, a height limit on a touch, a place a player must not escape to: turn off the move that breaks it for as long as the rule applies, or change the layout. A course about jumping keeps every jump. |
 
-Search `asset_request search_prefabs` for pieces that serve those decisions and read each selected prefab's ai.md.
+Use original code wherever it fits better. Search `asset_request search_prefabs` when a reusable part
+would simplify the mechanic. Read each chosen guide and wire its dependencies. The examples below are optional.
 
 Choose the visual style from the request. For each core verb, specify valid input, immediate response,
 visible motion during work, completion, interruption and rejection. Brief the model writer on the moving
@@ -55,9 +58,8 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 ## 2. Camera (F1)
 
 - A game that travels through a world keeps the player's own camera. A single-screen game where the whole area matters gets a **fixed camera** that frames all of it, on a phone too (a phone
-  is wider and shorter than a monitor, so frame for 1600x720). That is the built-in "camera-rig" prefab:
-  placePrefab it at the play area's centre with its scale set to the area's size, then read
-  custom/camera_rig/ai.md. Never write VirtualCamera or MainCamera code yourself.
+  is wider and shorter than a monitor, so frame for 1600x720). The "camera-rig" prefab supports a fixed view.
+  For custom cameras check the pinned SDK and restore the player's camera on exit.
 - Size the area around travel time, movement speed and the player's decision. Place a warning far enough
   before a fast turn for the driver to react; at walking pace, use sightlines and sound to invite a detour.
 - Frame playable bounds and avatar height with the HUD present on desktop and phone. Check the actual
@@ -70,24 +72,25 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 - The prompt over a thing names what pressing does **now**: "Pick up tomato", "Put on board", "Chop", "Serve".
   A thing you cannot use right now shows no prompt.
 - Holding is a verb too: chopping, washing and repairing are hold-to-progress with a progress bar on the
-  thing, not a single press. Anywhere a carried item is put down or worked on (a counter, a board, a sink, a
-  stove, a serving window) is the built-in "work-station" prefab: its recipes go in its turns param and a
-  delivery is scored from its station events; read custom/work_station/ai.md. Never write your own progress
-  timer for it.
+  thing, not a single press. For standard recipes the "work-station" prefab exposes station events. For custom stations
+  implement timing and cancellation on the server with immediate visual feedback on the client.
 - Select spawned targets through the system that owns them: the game's own enemy registry, or the entity under the pointer. A module-local list kept by a captured script can stay empty while opponents show. Check that the real input changes the selected target or the authoritative score.
 - Tap targets on the world (IA_POINTER on an object) work on both platforms; prefer them for anything rare.
 - Size the target for the player's camera before detailing its mesh. A thin lever or knob needs a usable
   pointer collider; visual geometry alone may be hard to click or tap. Read the SDK's player-distance and
   camera-distance options rather than assuming they mean the same thing.
 - Players run 10 m/s, double jump and glide: read [movement](movement.md) before placing goals, bases or
-  checkpoints, and for limiting jumps or speed (InputModifier, AvatarLocomotionSettings) or labelling
-  players by team or role (AvatarNametag).
+  checkpoints, to decide the moves the rules allow (F8: InputModifier, AvatarLocomotionSettings), and for
+  showing each player's team or role. The editor's own 3D view has no glide or double jump, so a rule that
+  relies on them being off is checked in the code.
+- When F7 has one player knock another back, use `./runtime/shove` (read its header) rather than writing
+  one. Pick the move from the game: a steal, a block, a tag or a capture can be the answer, and so can none.
 
 ## 4. Held things (F3)
 
-- For things players pick up, carry and put down, use the built-in "pickup-item" prefab. It handles
+- For simple carrying consider the built-in "pickup-item" prefab. It handles
   the right-hand attachment (AAPT_RIGHT_HAND), input and shared holder state. A crate that keeps supplying copies uses
-  supply "endless". Read custom/pickup_item/ai.md.
+  supply "endless". If writing your own, handle concurrent claims, disconnects and late joins.
 - For equipment the player starts with, show the default model as soon as the player can act. Apply
   the saved selection when it arrives. In first person, frame the local tool and its working end while
   keeping the target visible. In third person and for other players, show the equipped model on the avatar.
@@ -120,6 +123,11 @@ measures them; this is the look:
 - **Icons over words** wherever an icon is clear (ingredients, actions, stars); words for names and results.
 - **One look**: the UI Theme prefab's palette and the components in './runtime/uiComponents', with the same
   border, padding and font size everywhere.
+- **Name people, not counts.** In a competitive game the HUD says who leads, who holds the flag or the bomb,
+  who is out and who won, by name (`playerName` from './runtime/playerPositions'); "3 players left" alone
+  leaves a player guessing. Teams and roles also show on the players themselves with
+  `showPlayerMarker` from './runtime/playerMarkers', which phones draw, and the win is a moment:
+  `celebrate(winners)` from './runtime/juice' (see [juice](juice.md)).
 - Give the most relevant state priority. A timed match may emphasize its final seconds. An exploration
   scene may need only a contextual interaction or an optional journal.
 
@@ -176,7 +184,8 @@ sends it no input: its rules are read in the code, not played.
 
 ## Report
 
-List the decisions F1–F6 of section 1 in one line each (the camera you chose, the verbs and their buttons, what
-is held and how it shows, the pace, how failure shows coming, the first minute), then what was built, what the
-machine checks said, what the two pictures showed and what you fixed after them. A turn that played says what
-it exercised. The system prompt sets the reply's length and its closing block.
+List the decisions F1–F8 of section 1 in one line each (the camera you chose, the verbs and their buttons, what
+is held and how it shows, the pace, how failure shows coming, the first minute, how rivals act on each other,
+the movement allowed), then what was built, what the machine checks said, what the two pictures showed and what
+you fixed after them. A turn that played says what it exercised. The system prompt sets the reply's length and
+its closing block.

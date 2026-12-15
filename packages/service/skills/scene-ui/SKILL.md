@@ -175,10 +175,10 @@ import { mountCompactHud } from './runtime/hudKit'
 mountCompactHud(() => ({ timer: secondsLeft(), objective: 'Deliver the soup', score: myScore(), status: holding() }))
 ```
 
-A message, rules card, dialog, result or choice of up to three buttons is not code: place the built-in Window
+For messages, rules, results or up to three choices you can place the built-in Window
 prefab (`placePrefab` slug `"window"`, its title, text and buttons as params; its guide is the API), set text known
 only in play (a score, a time) with `setWindowText`, and react to a press with `onWindowButton` from
-`./runtime/screenWindow`. Write a window only for what it cannot show, a shop or any list of items; build a
+`./runtime/screenWindow`. For custom behavior, shops or lists, build a
 dialog, settings panel or notice of your own from Decentraland's components in `./runtime/dclKit` (`DclModal`,
 `DclButton`, `DclTag`, `DclProgressBar`, `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs`, `DclDropdown`,
 `DclInput`; each sizes itself, its header is the API), and use the following pattern for a shop or inventory. Search for each distinct item or resource
@@ -235,6 +235,9 @@ a texture. Never rebuild it with `Label`s and coloured boxes.
 - An image attached in the chat is only something you see; it is not in the project. Find its file with
   `list_files` (kind `images`). When it is not there, ask the creator to import it with
   **Import files** in the Assets panel (png with a transparent background for logos) and stop until they have.
+  When the turn starts with `[Editor view]`, the creator cannot import from that screen: do not wait. Put their
+  name as text, or a catalog icon, where the logo goes and say it stands in for their file; the rule above still
+  holds, so never draw something meant to look like their logo.
 - Draw it with `uiBackground={{ textureMode: 'stretch', texture: { src: 'assets/images/logo.png' } }}` on a
   `UiEntity` whose `width` and `height` keep the image's proportions (take them from the picture you saw),
   so it is not squashed.

@@ -1,5 +1,5 @@
-// The shared material images, sounds and icons buildModel, addSound and addIcon copy into a project. Each host
-// fetches them its own way: the web editor from next to its bundle, held to the build's hashes.
+// The shared material images, sounds, icons and avatar clips buildModel, addSound, addIcon and import_animation copy
+// into a project. Each host fetches them its own way: the web editor from next to its bundle, held to the build's hashes.
 import type { LibraryName, MaterialMap } from '../three/materials'
 import type { SoundName } from '../sounds'
 
@@ -9,6 +9,8 @@ export interface LibraryBytes {
   // the icon catalog: its index, and one block of icons.pack by byte range
   iconIndex(): Promise<Uint8Array<ArrayBuffer>>
   iconBlock(offset: number, length: number): Promise<Uint8Array<ArrayBuffer>>
+  // an _emote.glb from packages/kit/animations/, by file name
+  animation(filename: string): Promise<Uint8Array<ArrayBuffer>>
 }
 
 let library: LibraryBytes | null = null
@@ -26,3 +28,4 @@ export const materialBytes = (name: LibraryName, map: MaterialMap): Promise<Uint
 export const soundBytes = (name: SoundName): Promise<Uint8Array<ArrayBuffer>> => current().sound(name)
 export const iconIndexBytes = (): Promise<Uint8Array<ArrayBuffer>> => current().iconIndex()
 export const iconBlockBytes = (offset: number, length: number): Promise<Uint8Array<ArrayBuffer>> => current().iconBlock(offset, length)
+export const animationLibraryBytes = (filename: string): Promise<Uint8Array<ArrayBuffer>> => current().animation(filename)

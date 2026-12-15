@@ -3,7 +3,7 @@ import { buildComposite, unknownComponentNames } from '../composite'
 import { decodeCustomComponents, isCustomComponent, stringToBase64 } from '../custom-components'
 import { type DiffRow, type DiffSource, buildAuthoredFromSelection, computeSaveDiff, defaultSelection } from '../save-diff'
 import { getSchema, loadSchema, toSdkValue } from '../schema'
-import { type Snapshot, resetSaveChangelog, state } from '../state'
+import { type Snapshot, captureSaveChangelog, state } from '../state'
 import { loadComponentNames } from './writes'
 
 // A local scene (served by `dcl start`) has a `b64-`-prefixed hash that decodes to its project path,
@@ -66,6 +66,7 @@ async function writeComposite(
 ): Promise<void> {
   state.saveStatus = 'saving…'
   try {
+    const acknowledge = captureSaveChangelog()
     const authored = buildAuthoredFromSelection(initial, rows, selection)
     // Cache the persisted authored set (snapshot form, before the SDK conversion below mutates it)
     // as the next baseline, so a follow-up save diffs against what we just wrote.
@@ -95,7 +96,7 @@ async function writeComposite(
     // Full (untruncated) save result, incl. the imported-asset export summary, to the browser console.
     console.log(`[save] ${path}`)
     state.savedBaseline = newBaseline
-    resetSaveChangelog()
+    acknowledge()
     state.saveStatus =
       skipped.length > 0 ? `saved → ${path} (skipped: ${skipped.join(', ')})` : `saved → ${path}`
   } catch (e) {

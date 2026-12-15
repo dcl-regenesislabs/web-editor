@@ -11,6 +11,8 @@
 // The parse is the runs-on scanner's (`gameUse`) — the same one the script
 // card's line is drawn from, so a hint can never disagree with the chip sitting
 // above it.
+import { TRIGGER_AREA } from '@scene/allowed-components'
+import { getScriptParams } from '../../script/parser'
 import { entityName, nameKey } from '@scene/custom-components'
 import { gameUse, type GameUse } from '../../script/runs-on'
 import { baseName } from '../../script/project-files'
@@ -20,6 +22,7 @@ import type { SceneCheck, SceneCheckContext, SceneFinding } from './scene-checks
 export const GAME_CHECK_IDS = {
   /** a script listens on an area name no entity carries */
   zoneName: 'zone-name-unmatched',
+  zoneParam: 'zone-param-unmatched',
   /** a client asks for something no script on the server answers */
   unanswered: 'message-unanswered',
   /** the round is handed to a script, and no script ends it */
@@ -80,6 +83,44 @@ const zoneNameUnmatched: SceneCheck = (ctx) => {
         level: 'warning',
         title: `No area named “${zone}”`,
         detail: `${baseName(row.path)} waits for players to enter “${zone}” and nothing in the scene has that name — name a Trigger Area that.`,
+        entityId: row.entityId,
+        fix: selectFix(row)
+      })
+    }
+  }
+  return out
+}
+
+// gameUse cannot see a name passed through this.startArea or a list of checkpoints.
+// Read the declared controls once per script, even when the saved layout only holds overrides.
+const zoneParamUnmatched: SceneCheck = (ctx) => {
+  const rows = sceneScriptRows(ctx.snapshot)
+  const controls = new Map<string, ReturnType<typeof getScriptParams>['params']>()
+  const areas = new Set<string>()
+  for (const [id, components] of Object.entries(ctx.snapshot)) {
+    if (components[TRIGGER_AREA] !== undefined) areas.add(nameKey(entityName(ctx.snapshot, id) ?? ''))
+  }
+  const out: SceneFinding[] = []
+  for (const row of rows) {
+    const text = ctx.scripts[row.path]
+    if (!text?.includes('ZoneName')) continue
+    let params = controls.get(row.path)
+    if (params === undefined) {
+      params = getScriptParams(text).params
+      controls.set(row.path, params)
+    }
+    for (const [key, param] of Object.entries(params)) {
+      if (param.control !== 'zone' && param.control !== 'zones') continue
+      const value = row.params.find((entry) => entry.name === key)?.value ?? param.value
+      if (typeof value !== 'string') continue
+      const names = param.control === 'zones' ? value.split(',') : [value]
+      const missing = names.map((name) => name.trim()).filter((name) => name && !areas.has(nameKey(name)))
+      if (missing.length === 0) continue
+      out.push({
+        id: GAME_CHECK_IDS.zoneParam,
+        level: 'warning',
+        title: `Missing Trigger Area for ${key}`,
+        detail: `${baseName(row.path)} refers to ${missing.join(', ')}. Create the named Trigger Areas or update ${key}. Clear unused optional lists.`,
         entityId: row.entityId,
         fix: selectFix(row)
       })
@@ -190,6 +231,7 @@ function hasLocalAnnouncement(ctx: SceneCheckContext, row: ScriptRow): boolean {
 
 export const GAME_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> = [
   [GAME_CHECK_IDS.zoneName, zoneNameUnmatched],
+  [GAME_CHECK_IDS.zoneParam, zoneParamUnmatched],
   [GAME_CHECK_IDS.unanswered, messageUnanswered],
   [GAME_CHECK_IDS.endlessRound, roundNeverEnds],
   [GAME_CHECK_IDS.unsent, broadcastUnsent]

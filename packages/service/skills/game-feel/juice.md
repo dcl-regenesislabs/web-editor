@@ -16,60 +16,42 @@ visuals derived from local input or from the shared state change; they never dec
 | Gate opens, area cleared | the barrier moves away with an eased tween, a light turns on at the next landmark, a sting of music |
 | Danger coming | a telegraph before damage: the enemy winds up (scale or lean) for 0.4–0.8 s with a sound, so the player can react |
 | Score or value changes | the HUD number scales up and back (a kick), a gain shows +N near it for a second |
+| The player attacks, is hit, falls or wins | their own avatar answers too: `asset_request search_animations` in plain words ("punch", "get hit", "knocked out", "celebrate") and play the result on the local player; a built-in plays by id with nothing to import |
 
 Prefer three small responses over one big one. Respect the camera: a burst behind the player is wasted.
 
-## Particle burst
+## Particle bursts and the win: `./runtime/juice`
 
-`ParticleSystem` draws in the desktop and the mobile runtime. A one-shot burst is its own entity, removed
-after its particles die.
+Use the kit's module rather than writing emitters: `import { burst, burstOn, punch, celebrate } from './runtime/juice'`
+(read its header). It plays one-shot bursts that every runtime draws the same way (desktop, phone, Unity),
+keeps at most six alive, and removes them when their particles die.
 
-```ts
-import { engine, Transform, ParticleSystem } from '@dcl/sdk/ecs'
-import { Color4, Vector3 } from '@dcl/sdk/math'
+| Event | Call |
+|---|---|
+| Hit, a shove landing | `burst(at, 'hit')` and `punch(target)` |
+| Pickup, a point scored | `burst(at, 'sparkle')` |
+| Kill, something breaks or blows up | `burst(at, 'explosion')` |
+| A player is out, something vanishes | `burst(at, 'smoke')` |
+| Landing, a placed block, a body on the floor | `burst(at, 'dust')` |
+| A round or match is won | `celebrate(winnerWallets)`: confetti over each winner, their emote, a toast with their names |
 
-export function burst(at: Vector3, color: Color4, count = 24, speed = 4): void {
-  const e = engine.addEntity()
-  Transform.create(e, { position: at })
-  ParticleSystem.create(e, {
-    active: true, loop: false, maxParticles: count, lifetime: 0.6, gravity: 6,
-    rate: 0, bursts: { values: [{ time: 0, count }] },
-    shape: ParticleSystem.Shape.Sphere({ radius: 0.2 }),
-    initialVelocitySpeed: { start: speed * 0.5, end: speed },
-    initialSize: { start: 0.18, end: 0.08 }, sizeOverTime: { start: 1, end: 0 },
-    initialColor: { start: color, end: color }, colorOverTime: { start: color, end: Color4.create(color.r, color.g, color.b, 0) }
-  })
-  let left = 1
-  engine.addSystem(function clear(dt) { left -= dt; if (left <= 0) { engine.removeEntity(e); engine.removeSystem(clear) } })
-}
-```
+`color` tints a burst (the team's colour, the item's colour) and `amount` scales it. Call these on the
+client, from the input or from the state change or broadcast every client hears; never sync them. A phone on
+a low graphics profile turns bursts into a trickle, so pair an important one with `punch()` or a sound.
 
 Looping emitters set the mood of an area: embers over a fire (loop, rate 8, negative gravity), mist in a
-gully (big slow particles, alpha 0.15), snow on a summit (a wide Box shape high above the area).
+gully (big slow particles, alpha 0.15), snow on a summit (a wide Box shape high above the area). Write those
+with `ParticleSystem` yourself, and keep a looping emitter's bursts out of it: the desktop fires them once.
 
 ## Punch, tip over, rise
 
-```ts
-import { engine, Entity, Tween, EasingFunction } from '@dcl/sdk/ecs'
-import { Vector3 } from '@dcl/sdk/math'
-
-// a hit: scale up fast, then settle back
-export function punch(target: Entity, size = 1.15): void {
-  const up = Vector3.create(size, size, size)
-  Tween.setScale(target, Vector3.One(), up, 60, EasingFunction.EF_EASEOUTQUAD)
-  let wait = 0.06
-  engine.addSystem(function settle(dt) {
-    wait -= dt
-    if (wait > 0) return
-    engine.removeSystem(settle)
-    Tween.setScale(target, up, Vector3.One(), 100, EasingFunction.EF_EASEINQUAD)
-  })
-}
-```
+`punch(entity)` from `./runtime/juice` scales a thing up and back in 0.15 s: a hit, a press, a score kick.
 
 For a kill, rotate the body 90° about its side with `Tween.setRotate` over 0.35 s (350 ms: tween durations are milliseconds) with
-EF_EASEINQUAD, then remove it. For a pickup, `Tween.setMove` up 0.6 m and `Tween.setScale` to zero
-together over 0.15 s.
+EF_EASEINQUAD, then remove it. For a pickup, `Tween.setScale` to zero over 0.15 s, then remove it.
+Give an entity one Tween in its life: a second one on the same entity (`setMove` then `setScale`, or a
+scale up then back) stops the whole scene in the editor's 3D view. For a sequence use `TweenSequence`, or
+move a child and scale its parent.
 
 ## Light flash
 

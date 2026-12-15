@@ -82,7 +82,14 @@ list: action → what it does → desktop key → how a phone player triggers it
 a bug.
 
 **C2 — Hide what you don't use.** Everything not in the inventory goes in `TouchScreenControls.hide([...])`
-at scene start. Jump is a button like any other: a puzzle that never needs a jump hides it.
+at scene start. Jump is the exception: it is movement, and a desktop player keeps Space whatever the touch
+buttons say. Hiding only the phone's jump makes phone players unable to do what desktop players do (climb,
+dodge a push, get back on a platform). To take jumping away, turn it off for every player with
+`InputModifier` (`disableJump`), and the button goes with it; `declareTouchButtons` from
+`./runtime/hudLayout` does this for you. Jump staying on screen does not make it the main action: the
+large button goes to `main` (`declareTouchButtons(buttons, { main })`), so name the game's verb there; with
+no `main`, it goes to the first declared button in the phone's order (pointer, E, F, 1–4), never to jump
+unless jump is all the scene declared.
 
 **C3 — Name the main verb.** `setMainAction` puts the scene's most frequent action in the large button.
 Give each kept button an icon that says what it does — a generic "E" means nothing to a phone player — and

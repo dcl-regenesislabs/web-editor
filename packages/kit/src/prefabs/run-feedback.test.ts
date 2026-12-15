@@ -10,6 +10,9 @@ const host = vi.hoisted(() => ({
   game: {} as Record<string, unknown>,
   server: false,
   createRun: vi.fn(),
+  move: vi.fn().mockResolvedValue({}),
+  touch: vi.fn(),
+  register: vi.fn(),
   problems: [] as string[],
   entities: { 'Orb 1': 10, 'Orb 1 Glow': 11, Start: 20, 'Checkpoint 1': 21 } as Record<string, number>,
   world: {
@@ -20,9 +23,13 @@ const host = vi.hoisted(() => ({
 
 vi.mock('@dcl/sdk/ecs', () => ({
   engine: { PlayerEntity: 1 },
+  InputAction: { IA_JUMP: 3 },
   PlayerIdentityData: { getOrNull: () => ({ address: '0xada' }) },
   VisibilityComponent: { createOrReplace: (id: number, value: { visible: boolean; propagateToChildren: boolean }) => host.visibility.set(id, value) }
 }))
+vi.mock('~system/RestrictedActions', () => ({ movePlayerTo: host.move }))
+vi.mock('~runtime/respawn', () => ({ ensureCourseRespawn: host.register }))
+vi.mock('~runtime/hudLayout', () => ({ declareTouchButtons: host.touch }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => host.server }))
 vi.mock('~runtime/gameHud', () => ({ mountRunHud: (read: () => unknown) => { host.render = read } }))
 vi.mock('~runtime/game', () => ({
@@ -47,6 +54,9 @@ beforeEach(() => {
   for (const key of Object.keys(host.game)) delete host.game[key]
   host.server = false
   host.createRun.mockClear()
+  host.register.mockClear()
+  host.touch.mockClear()
+  host.move.mockClear()
   host.problems.length = 0
 })
 
@@ -92,6 +102,19 @@ const load = async () => (await vi.importActual<{ RunProgress: new (src: string,
 } }>('../../prefabs/run-progress/scripts/run-progress')).RunProgress
 
 describe('Run Progress HUD settings', () => {
+  it('wires the course move even with a custom HUD and only declares controls for its own HUD', async () => {
+    const RunProgress = await load()
+    const progress = new RunProgress('', 0)
+    progress.hud = 'Hidden'
+    progress.start()
+    expect(host.touch).not.toHaveBeenCalled()
+    const position = { x: 5, y: 1, z: 4 }
+    host.register.mock.calls[0][0](position)
+    expect(host.move).toHaveBeenCalledWith({ newRelativePosition: position })
+    new RunProgress('', 1).start()
+    expect(host.touch).toHaveBeenCalledWith([3])
+  })
+
   it('draws health unless Health & Respawn turns its bar off, and nothing when hidden', async () => {
     const RunProgress = await load()
     host.game.health = { '0xada': 80 }

@@ -72,6 +72,7 @@
 }
 .eui-ai-msg.assistant { align-self: stretch; display: flex; flex-direction: column; gap: 7px; }
 .eui-ai-text { color: var(--text); word-break: break-word; }
+.eui-ai-time { color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 .eui-ai-text .eui-ai-p { margin: 0 0 7px; }
 .eui-ai-text .eui-ai-p:last-child { margin-bottom: 0; }
 .eui-ai-text .eui-ai-h { font-weight: 700; font-size: 13px; margin: 4px 0 6px; }

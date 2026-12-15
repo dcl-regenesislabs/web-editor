@@ -593,6 +593,7 @@ const DESIGN = {
   feedback: 'Every action answers at the thing itself, with a sound and something that moves: a chop makes the board hop, a stove shows steam while it cooks and smoke when it burns, a serve rings the bell and makes the cook cheer, a missed order shakes its ticket. The prompt at each station names the action and the thing ("Chop tomato", "Picar tomate").',
   firstTenSeconds: 'The player arrives facing the stall, a ticket for the first ensalada slides in, and one line says what to do. No rules window.',
   footprint: { width: 28, depth: 20 },
+  creatorScope: 'The camera looks down from the south and frames the whole stall.',
   reach: { seconds: 180, every: 20, pays: 30, top: 220 }
 }
 const BRIEF = { loop: 'Unlock the exit', controls: 'E to use a key, click Retry', camera: 'Third person', style: 'Brass keys on dark oak', feedback: 'The lock turns and the door swings' }
@@ -703,6 +704,23 @@ it('takes the design the creator wrote for Mercado Rush under its nine headings,
   const turn = await gameTurn([...asks([['plan_game', placeless], ['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
   expect(turn.errors).toHaveLength(1)
   expect(turn.errors[0]).toContain('- place: ')
+})
+
+it('refuses a first design that is one small room unless the creator fixed its scope, and lets a revision keep its size', async () => {
+  const { creatorScope: _scope, ...open } = DESIGN
+  const area = (name: string, x: number, height: number) =>
+    ({ name, x, z: 48, radius: 12, height, landmark: 'A lit clock tower', introduces: 'A second stove', gate: '', mood: 'Lamps and chatter' })
+  const whole = {
+    ...open, footprint: { width: 96, depth: 64 },
+    areas: [area('Stalls', 16, 0), area('Arcade', 48, 3), area('Roof', 80, 6)],
+    progression: {
+      earn: 'Coins from served orders buy a second stove for 60.',
+      tool: 'A bell that calls a teammate to the pass.',
+      mastery: 'Three fast orders in a row double the next tip.'
+    }
+  }
+  const turn = await gameTurn([...asks([['plan_game', open], ['plan_game', whole], ['plan_game', open]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toEqual([expect.stringMatching(/areas lists 0.*footprint is 28 × 20 m.*progression is missing/)])
 })
 
 it.each([
