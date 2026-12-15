@@ -53,7 +53,9 @@ export async function deliverModel(parsed: unknown, into: string, triangles: num
   let masterPreview: ModelPreview | undefined
   if (overShare(parsed, triangles) && object(parsed) && typeof parsed.id === 'string' && typeof parsed.model === 'string') {
     try {
-      const request = { type: 'optimizeModel', into: parsed.id, source: parsed.model, triangles }
+      // the copies the build placed show the master too, and move with it
+      const also = Array.isArray(parsed.also) ? parsed.also.filter(object).map((copy) => copy.id).filter((id): id is string => typeof id === 'string') : []
+      const request = { type: 'optimizeModel', into: parsed.id, source: parsed.model, triangles, ...(also.length > 0 ? { also } : {}) }
       const candidate: unknown = JSON.parse(await call('scene_request', { request, label: `Optimizing ${into}`.slice(0, 80) }, signal, { writerOnly: true }))
       if (!object(candidate) || candidate.id !== parsed.id || candidate.sourceModel !== parsed.model || typeof candidate.model !== 'string' ||
           !object(candidate.stats) || typeof candidate.stats.triangles !== 'number' || typeof candidate.optimizeMs !== 'number') throw new Error('incomplete optimization receipt')

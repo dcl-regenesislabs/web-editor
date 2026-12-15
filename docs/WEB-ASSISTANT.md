@@ -196,8 +196,11 @@ components; see the [service README](../packages/service/README.md).
   warnings about stations and stand-ins wait for those models, and the files written in the turn or
   since the last clean build: a script among them that runs on no entity is a blocker, where the card only warns.
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
+  A model's `also` names the other targets that show the same file, each placed like `into`;
+  the report counts them and says why any was refused. A rebuild moves every copy of the earlier build.
   A triangle target applies to the delivered mesh. When a valid export exceeds it, the browser runs
-  `scene_request optimizeModel` on a copy and returns both file paths, measured costs and elapsed time.
+  `scene_request optimizeModel` on a copy, moves the model's `also` targets to it with `into`, and returns both file
+  paths, measured costs and elapsed time.
   The saved source script can refine the master again. A remaining overage is reported to the coordinator.
   Finished reports include labelled studio previews as images, delivered through the next
   browser-tool response or a follow-up after the assistant stops. They share that response's
@@ -411,9 +414,11 @@ wallets) to a Segment source: [operations dashboard and telemetry](../packages/s
 ## Validation
 
 The browser also handles `asset_request`: `inspect_model` (project path), `search_prefabs` (query, offset), and
-`import_prefab` (exact library/project ref). Imports require edit mode and do not place entities. A prefab import
-returns the actual project folder and guide; `inspect_model` returns transformed static bounds, animation names and
-resource warnings. The service does not download assets or hold a project filesystem.
+`import_prefab` (exact library/project ref). Imports require edit mode and do not place entities. A library prefab
+import returns the actual project folder, guide and scripts, and copies the runtime modules its scripts use into
+`src/scripts/runtime/` (`modules` lists those they import), so the assistant reads them without a build;
+`inspect_model` returns transformed static bounds, animation names and resource warnings. The service does not
+download assets or hold a project filesystem.
 
 Assistant limit and timeout regression tests (no model calls):
 

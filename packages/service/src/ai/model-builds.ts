@@ -5,12 +5,13 @@ import { ASSISTANT_EFFORT, isModelScriptPath, object } from '../../../contract/s
 import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
 import { MODEL_LIMITS } from '../../../contract/src/model-budget.ts'
-import { MODEL_COLLISION_MODES, MODEL_TARGET_HAS_ATTACHMENTS, type ModelCollisionMode } from '../../../contract/src/model-placement.ts'
+import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
 
 export const MAX_MODEL_BUILDS = 16
+const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map((mode) => Type.Literal(mode)))
 const DEFAULT_AT_ONCE = 8
 const ATTEMPTS = 2
 const EXPORT_EDITS = new Set(['buildModel', 'optimizeModel', 'batch', 'placeModel', 'deleteEntity', 'removeComponent', 'setComponent'])
@@ -45,7 +46,8 @@ export type WriterTurn = { role: 'user'; text: string; images?: ImageContent[] }
 export type ModelWriter = (turns: WriterTurn[], signal: AbortSignal) => Promise<{ text: string; usage: WriterUsage }>
 
 export const MODEL_BUILDS_RULE = `Models built in code, two or more: create a named target entity for each piece, then call build_models with
-a brief for each and one shared style, instead of writing their scripts yourself. For gameplay props keep
+a brief for each distinct model, its repeats' targets in also, and one shared style, instead of writing their scripts
+or copying a model onto its repeats yourself. For gameplay props keep
 behaviour and collision on a stable root, with an empty visual child for the model. Prefer unit-scale roots;
 if a parent is already scaled, the visual child's compensating scale is preserved. Temporary primitives can
 be separate children; remove their renderers after the model arrives. Use collisions:"none" for visuals when
@@ -97,7 +99,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type ModelSpec = { into: string; brief: string; triangles?: number; script?: string; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode }
+type ModelSpec = { into: string; brief: string; triangles?: number; script?: string; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
 type FocalExport = { into: string; preview: ModelPreview }
 type WriterImages = { reference?: ImageContent; preview?: ModelPreview; focal?: FocalExport }
 
@@ -125,6 +127,18 @@ export interface ModelBuilds {
 function scriptOf(reply: string): string {
   const fenced = /```(?:\w+)?\n([\s\S]*?)```/.exec(reply)
   return (fenced === null ? reply : fenced[1]).trim()
+}
+
+// how many of the model's other targets show it, and why any does not: each reason once, as one runs to 200 characters
+function copiesOf(parsed: Record<string, unknown>, sent: ModelCopy[]): string {
+  // an editor page from before `also` places into alone and answers none: the service is deployed ahead of the page
+  const also = Array.isArray(parsed.also) ? parsed.also.filter(object) : sent.map((copy) => ({ into: copy.into,
+    refused: `this editor does not place also targets: copy ${typeof parsed.model === 'string' ? parsed.model : 'the model'} onto them yourself, and again after each rebuild` }))
+  const refused = new Map<string, string[]>()
+  for (const copy of also) if (typeof copy.refused === 'string') refused.set(copy.refused, [...refused.get(copy.refused) ?? [], `"${String(copy.into)}"`])
+  const placed = also.length - [...refused.values()].flat().length
+  return (placed > 0 ? `; also on ${placed} target${placed === 1 ? '' : 's'}` : '') +
+    [...refused].map(([reason, targets]) => `; not on ${targets.join(', ')}: ${reason}`).join('')
 }
 
 const STARTED = (count: number): string => `Started ${count} model build${count === 1 ? '' : 's'}. Each stand-in turns into its model when its build ` +
@@ -231,7 +245,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, triangles, script, requiredClips = [], collisions }: ModelSpec, style: string,
+  async function build({ into, brief, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place'> | undefined,
     signal: AbortSignal, images: WriterImages): Promise<BuildResult> {
     const started = Date.now()
@@ -249,8 +263,11 @@ export function createModelBuilds(options: {
         return { into, ok: false, detail: `refinement could not read its source (${shortBuildDetail(error)})`, ms: Date.now() - started, attempts: 0 }
       }
     }
+    const sent = modelCopies(also) ?? []
     let detail = ''
     let placed = false
+    // what the last placed build did on the other targets, for a model that is placed but not ready; empty until one is
+    let copied = ''
     let writerMs = 0
     let buildMs = 0
     let previewMs = 0
@@ -265,7 +282,7 @@ export function createModelBuilds(options: {
         if (code === '') throw new Error('the writer answered with no script')
         turns.push({ role: 'assistant', text: reply.text })
       } catch (error) {
-        return { into, ok: false, placed, detail: `its script was not written (${shortBuildDetail(error)})`, ms: Date.now() - started, attempts: attempt }
+        return { into, ok: false, placed, detail: `its script was not written (${shortBuildDetail(error)})${copied}`, ms: Date.now() - started, attempts: attempt }
       }
       if (script !== undefined) {
         try {
@@ -273,13 +290,15 @@ export function createModelBuilds(options: {
           if (!object(saved) || typeof saved.revision !== 'string') throw new Error('the saved revision was not returned')
           revision = saved.revision
         } catch (error) {
-          return { into, ok: false, placed, detail: `refinement could not save its source (${shortBuildDetail(error)}); inspect the current file before retrying`, ms: Date.now() - started, attempts: attempt }
+          return { into, ok: false, placed, detail: `refinement could not save its source (${shortBuildDetail(error)}); inspect the current file before retrying${copied}`, ms: Date.now() - started, attempts: attempt }
         }
       }
       try {
-        const result = await options.call('scene_request', { request: { type: 'buildModel', into, ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }) }, label: `Building ${into}`.slice(0, 80) }, signal, WRITER_ONLY)
+        const request = { type: 'buildModel', into, ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
+        const result = await options.call('scene_request', { request, label: `Building ${into}`.slice(0, 80) }, signal, WRITER_ONLY)
         placed = true
         const parsed: unknown = JSON.parse(result)
+        copied = object(parsed) ? shortBuildDetail(copiesOf(parsed, sent)) : ''
         if (object(parsed) && typeof parsed.modelBuildMs === 'number') buildMs += parsed.modelBuildMs
         if (object(parsed) && typeof parsed.previewMs === 'number') previewMs += parsed.previewMs
         const missing = missingRequiredClips(parsed, requiredClips)
@@ -296,7 +315,7 @@ export function createModelBuilds(options: {
         const timing = object(parsed) && typeof parsed.modelBuildMs === 'number'
           ? `; timing: writer ${Math.round(writerMs)} ms, model export ${buildMs} ms${typeof parsed.previewMs === 'number' ? `, studio previews ${previewMs} ms` : ''}, total ${ms} ms` : ''
         const omitted = object(delivery.current) && delivery.current.preview !== undefined && !preview ? `; ${MODEL_PREVIEW_OMITTED}` : ''
-        return { into, ok: true, detail: delivery.detail + omitted + timing, ms, attempts: attempt, preview, masterPreview: delivery.masterPreview }
+        return { into, ok: true, detail: delivery.detail + (object(parsed) ? shortBuildDetail(copiesOf(parsed, sent)) : '') + omitted + timing, ms, attempts: attempt, preview, masterPreview: delivery.masterPreview }
       } catch (error) {
         const refusal = error instanceof Error ? error.message : String(error)
         detail = shortBuildDetail(refusal)
@@ -305,7 +324,7 @@ export function createModelBuilds(options: {
         turns.push({ role: 'user', text: `The editor refused that script: ${detail}\nReply with the whole corrected script.` })
       }
     }
-    return { into, ok: false, placed, detail: placed ? detail : `the editor refused its script: ${detail}`, ms: Date.now() - started, attempts: ATTEMPTS }
+    return { into, ok: false, placed, detail: placed ? shortBuildDetail(detail + copied) : `the editor refused its script: ${detail}`, ms: Date.now() - started, attempts: ATTEMPTS }
   }
 
   function pump(): void {
@@ -328,7 +347,7 @@ export function createModelBuilds(options: {
   const tool: ToolDefinition = {
     name: 'build_models', label: 'Build models',
     description: 'Have several models built in code at once, each by its own writer, while you go on working. First create a named target ' +
-      'entity for each piece. Gameplay visuals use an empty child of the stable gameplay root; keep collision on a separate entity. models: one {into, brief, triangles?, script?, referenceImage?, usePreview?, requiredClips?, collisions?} per target; ' +
+      'entity for each piece. Gameplay visuals use an empty child of the stable gameplay root; keep collision on a separate entity. models: one {into, brief, triangles?, script?, referenceImage?, usePreview?, requiredClips?, collisions?, also?} per distinct model; ' +
       'brief says what it is, size in metres, distinctive silhouette and working surfaces from the gameplay camera, viewing angle, distance and facing (-z is front), in two ' +
       'or three sentences: the writer sees the brief, style, recorded look and camera, and only the images selected for this piece. For functional props include moving parts, ' +
       'pivots and rest pose in the brief, and requiredClips with exact animation names. Missing clips trigger a repair; returned clips ' +
@@ -338,7 +357,8 @@ export function createModelBuilds(options: {
       'the shared palette and surface finishes (for example painted steel, exposed steel, glazed ceramic or raw oak). ' +
       'Give exact material code where matching across assets matters; otherwise let writers choose construction-driven finish variants within the palette. ' +
       'addons.material(name) preserves a scanned surface; smooth manufactured finishes can use MeshStandardMaterial without a coarse texture. ' +
-      'Share the palette for a consistent finish; reuse model files for repeated props to avoid separate material counts. scene_request check reports the scene\'s budget. ' +
+      'Share the palette for a consistent finish. A repeated prop is one model, one file: also lists its other targets (name or id, or ' +
+      '{into, collisions} for their own collisions), each placed like into and updated by every rebuild. scene_request check reports the scene\'s budget. ' +
       `Up to ${MAX_MODEL_BUILDS} models a call. Use it whenever two or more pieces need a built model; keep buildModel for ` +
       'one model. To refine an existing asset, include its returned models/src/<name>.js script path, reuse into, and describe the visible correction and what to preserve in brief. ' +
       'The writer reads that source and updates it with a revision check before rebuilding. Do not request an existing piece again without script.',
@@ -351,8 +371,10 @@ export function createModelBuilds(options: {
         script: Type.Optional(Type.String({ description: 'Saved models/src/<name>.js source to refine; omit for a new model.' })),
         referenceImage: Type.Optional(Type.Integer({ minimum: 1, maximum: 4, description: "1-based attachment number in the current creator message. Select only a desired design reference for this asset." })),
         usePreview: Type.Optional(Type.Boolean({ description: "For a correction with script, attach this target's most recent studio export from this creator turn." })),
-        collisions: Type.Optional(Type.Union(MODEL_COLLISION_MODES.map((mode) => Type.Literal(mode)))),
-        requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true })) }),
+        collisions: Type.Optional(COLLISIONS),
+        requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true })),
+        also: Type.Optional(Type.Array(Type.Union([Type.String({ minLength: 1 }), Type.Object({ into: Type.String({ minLength: 1 }), collisions: Type.Optional(COLLISIONS) })]),
+          { maxItems: MAX_MODEL_COPIES })) }),
         { minItems: 1, maxItems: MAX_MODEL_BUILDS })
     }),
     execute: async (_id, args) => {
@@ -367,9 +389,16 @@ export function createModelBuilds(options: {
         (item.collisions === undefined || item.collisions === 'none' || item.collisions === 'model') &&
         (item.requiredClips === undefined || Array.isArray(item.requiredClips) && item.requiredClips.length <= 16 &&
           item.requiredClips.every((clip) => typeof clip === 'string' && clip.trim() !== '' && clip.length <= 64) &&
-          new Set(item.requiredClips).size === item.requiredClips.length))
-      if (models.length === 0 || models.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), and up to 16 unique requiredClips (1–64 characters).`)
-      if (new Set(models.map((item) => item.into.trim().toLowerCase())).size !== models.length) throw new Error('Two models name the same stand-in.')
+          new Set(item.requiredClips).size === item.requiredClips.length) &&
+        modelCopies(item.also) !== null)
+      if (models.length === 0 || models.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
+        `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}.`)
+      const targetsOf = (spec: ModelSpec): string[] => [spec.into, ...(modelCopies(spec.also) ?? []).map((copy) => copy.into)]
+      const named = new Set<string>()
+      for (const target of models.flatMap(targetsOf)) {
+        if (named.has(target.trim().toLowerCase())) throw new Error(`"${target}" is named twice: name each target once, in one model's into or also.`)
+        named.add(target.trim().toLowerCase())
+      }
       const scripts = models.flatMap(item => item.script === undefined ? [] : [item.script])
       if (new Set(scripts).size !== scripts.length) throw new Error('Two refinements name the same saved script.')
       const style = args.style
@@ -392,12 +421,13 @@ export function createModelBuilds(options: {
         return { spec, images: { reference, preview, focal } }
       })
       for (const { spec, images } of orders) {
-        building.add(spec.into)
+        const targets = targetsOf(spec)
+        for (const target of targets) building.add(target)
         waiting.push(async () => {
           const result = await build(spec, style, design, signal, images)
           options.logger?.info(`assistant model build into=${JSON.stringify(spec.into)} ok=${result.ok} attempts=${result.attempts} ms=${result.ms}`)
           finished.push(result)
-          building.delete(spec.into)
+          for (const target of targets) building.delete(target)
         })
       }
       started = true

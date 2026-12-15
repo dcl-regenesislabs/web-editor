@@ -251,13 +251,19 @@ Parallel model writers also receive construction and surface-finish guidance: sh
 thickness, openings, joined parts and material choices appropriate to paint, bare
 metal, ceramic or timber. These instructions require visual validation; they do
 not establish a realism guarantee.
+A prop the scene repeats is one model: its `also` lists the other targets, and the editor
+places the one file on each like `into` (a primitive loses its mesh, material, collider
+and scale), with the model's collisions or the target's own. A target that cannot take
+it is reported and the others are still placed.
 For a targeted art correction, `build_models` accepts the returned saved `script`
 path together with the existing `into` target. Add `usePreview: true` to show the
 writer that target's last studio export from this creator turn. Any brief can select
 a desired design image from the creator's current attachments using `referenceImage`
 (1-based). With a text-only request, a batch can use `styleFrom` to share a finished focal asset's
 studio image across related model writers in that turn. The editor supplies the saved source for a correction,
-saves with a revision check, and rebuilds the same entity. A concurrent creator edit
+saves with a revision check, and rebuilds the same entity; every other entity that showed
+the earlier build moves to the new file, and one that had the model's collisions takes the
+new ones. A concurrent creator edit
 stops the refinement. See the [measured refinement comparison](docs/MODEL-REFINEMENT.md)
 for the observed gain and its limits.
 Its core geometry and material guidance is included in every turn, so common models

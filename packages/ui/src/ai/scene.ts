@@ -1,5 +1,5 @@
 import { readOptionalProjectFile } from '../engine/read-project-file'
-import { isModelScriptPath, isReservedEntity, modelSlug, MODEL_TARGET_HAS_ATTACHMENTS, object } from '@dcl-editor/contract'
+import { isModelScriptPath, isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -39,7 +39,7 @@ import { materialBytes, soundBytes } from './library-bytes'
 import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
 import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
-import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, searchIcons } from './icon-library'
+import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, searchIcons, type IconIndex } from './icon-library'
 import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText } from './requests'
@@ -305,16 +305,15 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const index = await loadIconIndex()
     const { svg, entry } = await iconSvg(index, request.id)
     const path = iconPath(request.id)
-    if (!(await dataLayerListFiles()).includes(path)) await dataLayerSaveFileBytes(path, await iconPng(svg, size))
     signal.throwIfAborted()
-    // listed again after the save: another addIcon running alongside may have added its icon meanwhile
-    const files = await dataLayerListFiles()
-    const credits = `${ICON_DIR}/CREDITS.md`
-    await dataLayerSaveFile(credits, iconCredits(index, files.includes(path) ? files : [...files, path]))
+    if (!(await dataLayerListFiles()).includes(path)) await dataLayerSaveFileBytes(path, await iconPng(svg, size))
+    // a saved icon is credited even when the batch stops: game-icons' licence asks for it
+    await creditIcon(index, path)
+    signal.throwIfAborted()
     const mapped = await ensureContentMapped(path)
     const credit = iconCredit(index, entry)
     return {
-      path, size, credits, ...(credit === undefined ? {} : { credit }),
+      path, size, credits: ICON_CREDITS, ...(credit === undefined ? {} : { credit }),
       ...(mapped ? {} : { mapped, note: 'The file is saved; the running scene shows it after the next build.' })
     }
   }
@@ -560,11 +559,19 @@ async function optimizePlacedModel(request: Record<string, unknown>, signal: Abo
     assertCurrent()
     if (dataLayerPathTick(model) !== saved) throw new Error('The optimized file changed before placement.')
   })
+  // the model's also targets show the master too: they take the lighter file with it
+  const moved: string[] = []
+  for (const copy of Array.isArray(request.also) ? request.also : []) {
+    const gltf = typeof copy === 'string' && copy !== id ? state.snapshot[copy]?.GltfContainer : undefined
+    if (typeof copy !== 'string' || !object(gltf) || gltf.src !== sourcePath) continue
+    await setComponent(copy, 'GltfContainer', { src: model }, null, true)
+    moved.push(copy)
+  }
   if (dataLayerRealm() === realm) {
     void uiResyncScene()
     announceBuiltModel({ name: `${entityName(state.snapshot, id) ?? master.slug} (optimized)`, path: model, triangles: stats.triangles })
   }
-  return { ...result, model, stats, kb: Math.round(reduced.length / 1024), clips: info.animations, clipDetails: info.clipDetails, optimizeMs, previewMs, preview, ...(warnings.length ? { warnings } : {}) }
+  return { ...result, ...(moved.length > 0 ? { also: moved } : {}), model, stats, kb: Math.round(reduced.length / 1024), clips: info.animations, clipDetails: info.clipDetails, optimizeMs, previewMs, preview, ...(warnings.length ? { warnings } : {}) }
 }
 
 function hasPlacementScale(transform: unknown): boolean {
@@ -584,9 +591,88 @@ function checkModelTarget(request: Record<string, unknown>): void {
   }
 }
 
+// The other entities on the file an earlier build of this model put on `into`: its copies, which follow a rebuild.
+// Those with into's collisions then follow a change of them too.
+function earlierCopies(into: string | undefined, slug: string, rel: string, collisions: unknown): Array<{ id: string; sameCollisions: boolean }> {
+  const previous = into === undefined ? undefined : state.snapshot[into]?.GltfContainer
+  if (!object(previous) || typeof previous.src !== 'string' || !new RegExp(`^models/${slug}-[0-9a-f]{8}\\.glb$`).test(previous.src)) return []
+  const masks = (gltf: Record<string, unknown>): string => `${gltf.visibleMeshesCollisionMask}/${gltf.invisibleMeshesCollisionMask}`
+  const baseline = provenanceBaseline()
+  const copies = Object.entries(state.snapshot).flatMap(([id, { GltfContainer: gltf }]) => id !== into && !isReservedEntity(id) &&
+    !isRuntimeEntity(id, baseline) && object(gltf) && gltf.src === previous.src ? [{ id, sameCollisions: masks(gltf) === masks(previous) }] : [])
+  // the same file again changes only the collisions of the copies that share into's
+  return previous.src !== rel ? copies : copies.filter((copy) => copy.sameCollisions && collisions !== undefined)
+}
+
+// The entities the model builds in flight will place their files on. The service tells targets apart only by the text
+// it was given, so a name and an id of one entity reach here as two: a second build that would place a different
+// file on one of them at the same time is refused here instead.
+const modelTargetsInFlight = new Set<string>()
+const MODEL_TARGET_IN_FLIGHT = 'Another model build in flight places its file on this entity.'
+
+// A model's `also` targets, each placed as `into` was, then its earlier copies. `into` has brought the file in already,
+// so unlike placeGltf they do not resync the scene.
+async function placeCopies(copies: ModelCopy[], earlier: Array<{ id: string; sameCollisions: boolean }>, into: string | undefined,
+  rel: string, collisions: unknown, held: ReadonlySet<string>): Promise<Array<Record<string, unknown>>> {
+  const done = new Set<string>(into === undefined ? [] : [into])
+  // a copy that cannot take the model is answered, not thrown: a throw would fail the build and `into` with it
+  const place = async (ref: string, label: string, own: unknown): Promise<Record<string, unknown>> => {
+    try {
+      checkModelTarget({ into: ref, collisions: own })
+      const id = entity(ref)
+      if (done.has(id)) throw new Error('It is already a target of this model.')
+      if (modelTargetsInFlight.has(id) && !held.has(id)) throw new Error(MODEL_TARGET_IN_FLIGHT)
+      done.add(id)
+      await placeOn(id, rel, modelCollisions(own), {})
+      return { into: label, id }
+    } catch (error) {
+      return { into: label, refused: error instanceof Error ? error.message : String(error) }
+    }
+  }
+  const answer: Array<Record<string, unknown>> = []
+  for (const copy of copies) answer.push(await place(copy.into, copy.into, copy.collisions ?? collisions))
+  for (const { id, sameCollisions } of earlier) {
+    if (!done.has(id)) answer.push(await place(id, entityName(state.snapshot, id) ?? id, sameCollisions ? collisions : undefined))
+  }
+  return answer
+}
+
+// Turns an entity into the model in place: a primitive loses its mesh, material, collider and size; a model keeps its masks
+// unless `collision` sets them.
+async function placeOn(id: string, rel: string, collision: Record<string, number>, pose: Record<string, unknown>): Promise<void> {
+  const previous = state.snapshot[id]?.GltfContainer
+  const replacingModel = object(previous) && typeof previous.src === 'string' && previous.src !== ''
+  const replacingPrimitive = !replacingModel && object(state.snapshot[id]?.MeshRenderer)
+  await setComponent(id, 'GltfContainer', replacingModel ? { src: rel, ...collision } : { src: rel, visibleMeshesCollisionMask: 3, ...collision }, null, true)
+  if (replacingPrimitive) {
+    for (const name of ['MeshRenderer', 'Material', 'MeshCollider']) if (state.snapshot[id]?.[name] !== undefined) uiDeleteComponent(id, name)
+    // Empty model slots can compensate for a scaled parent; only primitive dimensions are normalized.
+    await setComponent(id, 'Transform', { scale: { x: 1, y: 1, z: 1 }, ...pose }, null, true)
+  } else if (Object.keys(pose).length > 0) {
+    await setComponent(id, 'Transform', pose, null, true)
+  }
+}
+
 // Runs a model script in the worker, saves the model, its script and shared materials, and places it.
 export async function buildModel(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor, withPreview = true): Promise<Record<string, unknown>> {
   checkModelTarget(request)
+  const copies = modelCopies(request.also)
+  if (copies === null) throw new Error(`also lists up to ${MAX_MODEL_COPIES} other targets of the model: names or ids, or {into, collisions}.`)
+  const target = request.into === undefined ? undefined : entity(request.into)
+  if (target !== undefined && modelTargetsInFlight.has(target)) throw new Error(`${MODEL_TARGET_IN_FLIGHT} Wait for it to finish, then build again.`)
+  // a copy another build holds is refused when it is placed, like any copy that cannot take the model
+  const held = new Set([target, ...copies.map((copy) => resolveEntityRef(state.snapshot, copy.into))]
+    .filter((id): id is string => typeof id === 'string' && !modelTargetsInFlight.has(id)))
+  for (const id of held) modelTargetsInFlight.add(id)
+  try {
+    return await buildHeldModel(request, copies, held, signal, settings, withPreview)
+  } finally {
+    for (const id of held) modelTargetsInFlight.delete(id)
+  }
+}
+
+async function buildHeldModel(request: Record<string, unknown>, copies: ModelCopy[], held: ReadonlySet<string>, signal: AbortSignal,
+  settings: SceneSettingsEditor | undefined, withPreview: boolean): Promise<Record<string, unknown>> {
   // building into a stand-in may leave out the name: the stand-in's own name is the model's
   const name = typeof request.name === 'string' && request.name.trim() !== '' ? request.name
     : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
@@ -627,9 +713,12 @@ export async function buildModel(request: Record<string, unknown>, signal: Abort
   }
   await dataLayerSaveFileBytes(rel, bytes)
   await ensureContentMapped(rel)
+  const into = request.into === undefined ? undefined : entity(request.into)
+  const earlier = earlierCopies(into, slug, rel, request.collisions)
   // the old build stays: undo can still point the entity back at it, and Assets can delete it
   const before = await sceneBudget()
   const placed = await placeGltf({ ...request, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
+  const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held)
   announceBuiltModel({ name, path: rel, triangles: stats.triangles })
   let preview
   const previewStarted = performance.now()
@@ -649,7 +738,7 @@ export async function buildModel(request: Record<string, unknown>, signal: Abort
   }
   const overMaterials = materialsGrowthWarning(before, scene)
   if (overMaterials !== null) warnings.push(overMaterials)
-  return { ...placed, script: scriptPath, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
+  return { ...placed, ...(also.length > 0 ? { also } : {}), script: scriptPath, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.
@@ -661,17 +750,7 @@ async function placeGltf(request: Record<string, unknown>, rel: string, fallback
   try {
     if (request.into !== undefined) {
       const id = entity(request.into)
-      const previous = state.snapshot[id]?.GltfContainer
-      const replacingModel = object(previous) && typeof previous.src === 'string' && previous.src !== ''
-      const replacingPrimitive = !replacingModel && object(state.snapshot[id]?.MeshRenderer)
-      await setComponent(id, 'GltfContainer', replacingModel ? { src: rel, ...collision } : gltf, null, true)
-      if (replacingPrimitive) {
-        for (const name of ['MeshRenderer', 'Material', 'MeshCollider']) if (state.snapshot[id]?.[name] !== undefined) uiDeleteComponent(id, name)
-        // Empty model slots can compensate for a scaled parent; only primitive dimensions are normalized.
-        await setComponent(id, 'Transform', { scale: { x: 1, y: 1, z: 1 }, ...pose }, null, true)
-      } else if (Object.keys(pose).length > 0) {
-        await setComponent(id, 'Transform', pose, null, true)
-      }
+      await placeOn(id, rel, collision, pose)
       return { id, model: rel, components: state.snapshot[id] }
     }
     const created = await browserSceneRequest({
@@ -697,4 +776,17 @@ async function addModelScriptsIgnore(): Promise<void> {
   const current = new TextDecoder('utf-8', { fatal: true }).decode(await readOptionalProjectFile('.dclignore'))
   const next = modelScriptExclusion(current)
   if (next !== current) await dataLayerSaveFile('.dclignore', next)
+}
+
+const ICON_CREDITS = `${ICON_DIR}/CREDITS.md`
+
+// list and write in turn: icons added together could each list before the others' PNGs land and leave them out
+let crediting: Promise<void> = Promise.resolve()
+function creditIcon(index: IconIndex, path: string): Promise<void> {
+  const update = async (): Promise<void> => {
+    const files = await dataLayerListFiles()
+    await dataLayerSaveFile(ICON_CREDITS, iconCredits(index, files.includes(path) ? files : [...files, path]))
+  }
+  crediting = crediting.then(update, update)
+  return crediting
 }
