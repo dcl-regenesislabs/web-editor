@@ -252,6 +252,9 @@ a texture. Never rebuild it with `Label`s and coloured boxes.
 - An image attached in the chat is only something you see; it is not in the project. Find its file with
   `list_files` (kind `images`). When it is not there, ask the creator to import it with
   **Import files** in the Assets panel (png with a transparent background for logos) and stop until they have.
+  When the turn starts with `[Editor view]`, the creator cannot import from that screen: do not wait. Put their
+  name as text, or a catalog icon, where the logo goes and say it stands in for their file; the rule above still
+  holds, so never draw something meant to look like their logo.
 - Draw it with `uiBackground={{ textureMode: 'stretch', texture: { src: 'assets/images/logo.png' } }}` on a
   `UiEntity` whose `width` and `height` keep the image's proportions (take them from the picture you saw),
   so it is not squashed.

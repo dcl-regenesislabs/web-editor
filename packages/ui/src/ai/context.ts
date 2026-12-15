@@ -15,6 +15,7 @@ import { GAME_CONFIG_COMPONENT, normalizeGameConfig, type GameConfigValue } from
 import { effectiveSpawnable } from '../prefabs/spawnable'
 import { prefabStore } from '../panels/prefab-store'
 import { type CodeSelection } from '../panels/ai-store'
+import { buildViewNote, type EditorView } from './view-note'
 
 export interface EntityInfo {
   id: string
@@ -86,8 +87,11 @@ function gameConfigValue(): GameConfigValue | null {
   return raw === undefined ? null : normalizeGameConfig(raw)
 }
 
-export function buildContext(sel: CodeSelection | null, open: string | null, files: readonly string[]): string | undefined {
+export function buildContext(sel: CodeSelection | null, open: string | null, files: readonly string[],
+  view: EditorView): string | undefined {
   const parts: string[] = [buildSceneSummary(state.snapshot), buildAssetSummary(files)]
+  const viewNote = buildViewNote(view)
+  if (viewNote !== '') parts.unshift(viewNote)
   const spawnables = buildSpawnableIndex(spawnableEntries())
   if (spawnables !== '') parts.push(spawnables)
   const config = buildGameConfigIndex(gameConfigValue())

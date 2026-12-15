@@ -70,7 +70,7 @@ export function SceneLoader(props: { project: string }): JSX.Element {
   if (studio && error !== null) {
     return (
       <div className="eui-loading-studio">
-        <AiPanel shown fill height={360} />
+        <AiPanel shown fill height={360} failedBuild />
       </div>
     )
   }

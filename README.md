@@ -200,6 +200,7 @@ Completed turns resume after reloads and service restarts using encrypted memory
 linked to this browser. **New chat** clears the browser's key and, while connected,
 deletes the service's copy.
 Game-building turns can run for up to an hour, with up to 15 minutes per build or scene edit.
+Each reply shows when it started and how long it took, counting up while it runs.
 Usage and context meters are hidden; hosting limits are documented in the service guide.
 The assistant can import library prefabs, read their code, and place them as they are or copy that code into the game's own scripts and change it. It can also search 45 Creator Hub avatar animation clips. Animation imports
 download only a selected catalog entry, verify its content hash and preserve existing project files. They
