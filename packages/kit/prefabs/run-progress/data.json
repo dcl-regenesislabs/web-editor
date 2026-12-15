@@ -15,8 +15,12 @@
   ],
   "requiresSdk": "auth-server",
   "requiredPermissions": ["ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"],
-  "version": "1.5.2",
+  "version": "1.5.3",
   "changelog": [
+    {
+      "version": "1.5.3",
+      "notes": "Report a scene problem if returning to the course fails."
+    },
     {
       "version": "1.5.2",
       "notes": "The course HUD declares jump so unused action buttons stay hidden on phones."

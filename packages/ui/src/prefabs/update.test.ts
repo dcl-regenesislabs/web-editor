@@ -10,6 +10,7 @@ const FOLDER = 'custom/player_rig'
 const ID = 'rig-uuid'
 
 const h = vi.hoisted(() => ({
+  permissions: vi.fn(),
   data: {} as Record<string, unknown>,
   written: new Map<string, unknown>(),
   hashed: [] as string[],
@@ -57,6 +58,7 @@ vi.mock('./library', () => ({
   projectDir: () => '/tmp/project'
 }))
 vi.mock('./storage', () => ({
+  mergeRequiredPermissions: h.permissions,
   listPrefabFolders: async () => [FOLDER],
   readPrefabFolder: async (folder: string) => ({
     folder,
@@ -76,6 +78,7 @@ const host = globalThis as {
 }
 
 beforeEach(() => {
+  h.permissions.mockClear()
   h.written.clear()
   h.hashed = []
   h.regenerated = 0
@@ -94,6 +97,15 @@ beforeEach(() => {
 })
 
 describe('updating a project copy of a built-in', () => {
+  it('merges permissions introduced by the new master into an existing project', async () => {
+    host.window!.editorShell!.prefabLibraryUpdateCopy = async () => {
+      h.data = { ...master(), requiredPermissions: ['ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE'] }
+      return FOLDER
+    }
+    await updatePrefabCopy(ID, { force: true })
+    expect(h.permissions).toHaveBeenCalledWith(['ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE'])
+  })
+
   it('keeps the Spawnable setting the creator turned on', async () => {
     const result = await updatePrefabCopy(ID, { force: true })
 

@@ -86,7 +86,7 @@ export class RunProgress {
     }
     ensureCourseRespawn((position) => {
       void movePlayerTo({ newRelativePosition: position }).catch((error: unknown) => {
-        console.log(`[runProgress] could not return to the course: ${String(error)}`)
+        reportProblem('Run Progress', `Could not return to the course: ${String(error)}`)
       })
     })
     this.prediction = new RunPrediction({ checkpoints: this.points, collectibles: this.items })
