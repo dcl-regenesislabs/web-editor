@@ -12,11 +12,35 @@ export function onPlayerRespawn(prepare: (player: Player) => void): void {
   prepareRespawn = prepare
 }
 
-export function onLocalRespawn(move: (position: Vec3 | null) => void): () => void {
-  return game.onBroadcast('respawn', (data: unknown) => {
-    const position = typeof data === 'object' && data !== null ? readPosition((data as Record<string, unknown>).position) : null
-    move(position)
+// Multiple courses share one receiver. An explicit movement handler takes priority
+// regardless of script startup order.
+let courseReceiver = false
+let localHandlers = 0
+
+export function ensureCourseRespawn(move: (position: Vec3) => void): void {
+  if (courseReceiver) return
+  courseReceiver = true
+  game.onBroadcast('respawn', (data: unknown) => {
+    if (localHandlers !== 0) return
+    const position = destination(data)
+    if (position !== null) move(position)
   })
+}
+
+function destination(data: unknown): Vec3 | null {
+  return typeof data === 'object' && data !== null ? readPosition((data as Record<string, unknown>).position) : null
+}
+
+export function onLocalRespawn(move: (position: Vec3 | null) => void): () => void {
+  const unsubscribe = game.onBroadcast('respawn', (data: unknown) => move(destination(data)))
+  localHandlers++
+  let active = true
+  return () => {
+    if (!active) return
+    active = false
+    localHandlers--
+    unsubscribe()
+  }
 }
 
 export function readPosition(value: unknown): Vec3 | null {

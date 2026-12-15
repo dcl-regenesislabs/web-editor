@@ -128,8 +128,8 @@
     "digest": "84a4069aad279235a4c182461fceb738df0f440eeb8af0000dec25a1c351892b"
   },
   "run-progress": {
-    "version": "1.4.2",
-    "digest": "5fb23f0dec4a26b2c5a394557741135a26072d0d59e653d5a6526f71ffea79db"
+    "version": "1.5.0",
+    "digest": "101e36c5a6f57fe3f0785d9c9476cd4f1f70386191a5a3efcf0198f860c5c6e8"
   },
   "rustic-bench": {
     "version": "1.2.0",

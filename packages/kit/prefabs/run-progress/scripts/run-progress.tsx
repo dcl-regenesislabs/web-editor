@@ -1,4 +1,6 @@
 import { engine, PlayerIdentityData, VisibilityComponent, type Entity } from '@dcl/sdk/ecs'
+import { movePlayerTo } from '~system/RestrictedActions'
+import { ensureCourseRespawn } from '~runtime/respawn'
 import { isServer } from '@dcl/sdk/network'
 import { game, reportProblem } from '~runtime/game'
 import { mountRunHud, type RunHudProps } from '~runtime/gameHud'
@@ -81,6 +83,11 @@ export class RunProgress {
       })
       return
     }
+    ensureCourseRespawn((position) => {
+      void movePlayerTo({ newRelativePosition: position }).catch((error: unknown) => {
+        console.log(`[runProgress] could not return to the course: ${String(error)}`)
+      })
+    })
     this.prediction = new RunPrediction({ checkpoints: this.points, collectibles: this.items })
     const watch = (area: string, action: RunAction) => game.onLocalAreaEnter(area, (validation) => {
       this.current()

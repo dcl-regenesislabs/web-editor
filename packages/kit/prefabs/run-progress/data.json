@@ -14,8 +14,13 @@
     "restart"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.4.2",
+  "requiredPermissions": ["ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"],
+  "version": "1.5.0",
   "changelog": [
+    {
+      "version": "1.5.0",
+      "notes": "Run again returns players to the course even without Health & Respawn."
+    },
     {
       "version": "1.4.2",
       "notes": "The assistant's guide no longer asks for the game to be played in the turn that builds it."

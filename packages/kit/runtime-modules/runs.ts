@@ -4,7 +4,7 @@
 // runOf() instead of registering the course again.
 // Its areas are existing Trigger Areas; checkpoint positions are safe feet positions.
 // A missing position leaves the respawn to Health & Respawn's respawnAt.
-// Clients read runOf(id, player) and call restartRun(id). Health & Respawn handles moves.
+// Clients read runOf(id, player) and call restartRun(id). Run Progress handles moves unless a local respawn handler owns them.
 import { game, type Player } from './game'
 import { playerName } from './playerPositions'
 import { clearRespawnPoint, setRespawnPoint, respawnPlayer } from './respawn'
