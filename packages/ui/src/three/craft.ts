@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { bevelBox } from './bevel-box'
 import { count, lathe, tube, type Point3 } from './model-geometry'
 import { canopy, point, shell, type Section } from './craft-surfaces'
 import { computeSurfaceTangents } from './surface-tangents'
@@ -40,7 +40,7 @@ export function basics(root: T.Group, clips: unknown[]) {
   const group = (p: Node, at: Point3 = zero, rot: Point3 = zero) => add(p, new T.Group(), at, rot)
   function box(p: Node, m: Paint, at: Point3, size: Point3, bevel = 0.016, rot: Point3 = zero) {
     const [w, h, d] = size
-    return mesh(p, m, bevel > 0 ? new RoundedBoxGeometry(w, h, d, 1, bevel) : new T.BoxGeometry(w, h, d), at, rot)
+    return mesh(p, m, bevelBox(w, h, d, bevel), at, rot)
   }
   function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {
     const r = typeof radii === 'number' ? new T.Vector3().setScalar(radii) : point(radii)
