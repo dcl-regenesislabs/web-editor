@@ -64,7 +64,7 @@ Summarize the saved browser-tool trials without making a quality judgment:
 node packages/web/validate/game-report.mjs path/to/run-1 path/to/run-2 > comparison.json
 ```
 
-This reports time to the first playtest and returned input/assertion, model placements, tool errors,
+This reports the first clean build, first playtest and returned input/assertion, model placements, tool errors,
 failed step runs, dispatched keys and mobile-check coverage. A successful input return is not proof of
 movement, a state assertion is not a complete loop, and a captured mobile image may be an error screen.
 Review those artifacts before assigning the playability scores below.
@@ -272,3 +272,22 @@ session actually ran under, so it shows how far the other columns can be trusted
 The replay replays the same calls, so it cannot see a policy change what the model does. It is sound for cache
 retention, which the model never sees, and not for compaction: on the two runs with compaction off it predicts
 150k would save 22%, where real runs with 150k cost 35% more.
+
+
+## Feedback loop for gameplay composition
+
+Run the game trial above in a fresh blank project per prompt. Keep the model, effort, editor build,
+hardware and timeout fixed across repetitions. Do this outside the creator's generation turn.
+
+| Prompt | Independent checks after generation |
+| --- | --- |
+| Creá ahora una carrera a pie mínima en línea recta sobre el terreno actual, con salida, un checkpoint obligatorio, meta, cronómetro y reinicio. Señalizá con formas simples de colores. Sin decoración ni modelos nuevos. Construí directamente, sin preguntar. | Walk around the checkpoint, confirm the finish rejects the run, then cross the checkpoint and finish. Press Run again. Check the timer, checkpoint count **and player position** against the opening marker. |
+| Make a simple puzzle with three colored pads. Stepping on blue, red and green in order opens a gate. A wrong step resets the sequence. Use simple shapes on the existing terrain. | Try a wrong step, leave and re-enter a pad, solve it, verify passage. Check progression on the server and that a single entry cannot advance twice. |
+
+1. Keep each original turn, tool errors and screenshots locally. Compare firstCleanBuild and total seconds.
+   A clean build only measures compilation and diagnostics. Inspect the scene outline for actual placements.
+   Imports and script writes count requests, including retries. An import alone places nothing.
+2. Trace the input, state owner, event receivers and reset in each implementation. Score a working custom
+   script, an adapted script and a connected prefab equally. Record missing mechanics before manual repairs.
+3. Add a failing regression for a reproduced defect, change one cause and run the same checks again.
+   Compare repeated runs before claiming a speedup. Flag interrupted or resumed trials separately.
