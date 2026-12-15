@@ -10,7 +10,9 @@ Run the editor scene export once after building the scene. Build the web bundle 
 `DCL_SCENE_KIT=1` to include the visual prefab catalog. Start the service with
 `DCL_SCENE_KIT=1 DCL_MODEL_STUDIO=1 DCL_FAST_MODELS=1`. In a shell that launches the whole stack,
 set those variables before launching it. Reload the editor after changing the bundle.
-Leave `DCL_FAST_COORDINATOR` unset for the normal coordinator.
+Leave `DCL_FAST_COORDINATOR` unset for the normal coordinator. With Scene Kit enabled,
+`DCL_FAST_COORDINATOR=1` selects low reasoning effort for the coordinator. Record this choice
+alongside the provider and model for each trial.
 
 - Model Studio adds construction guidance and a review of eligible generated previews. A review
   can edit the generated source. The editor checks the source hash, model path and animation
@@ -26,7 +28,10 @@ Leave `DCL_FAST_COORDINATOR` unset for the normal coordinator.
 
 `build_models` orders distinct assets together. A five-color palette can be set on the first
 batch. The service passes the palette to other writers in that conversation. A later batch can
-override it. Use `also` for repeats of the same mesh. For matching a finished focal model, use
+override it. A shared `direction` can specify materials, forms, lighting, surfaces, motifs and
+motion. Each field accepts up to 180 characters. Writers and visual reviewers receive the same
+reference. A new direction replaces the previous one. A district also provides its route,
+architecture and palette. Use `also` for repeats of the same mesh. For matching a finished focal model, use
 `styleFrom` on a subsequent batch in the same turn. Independent pieces can run concurrently.
 
 Edit the generated script in `models/src/` to revise a mesh. The deployed GLB uses a hash in
@@ -38,6 +43,42 @@ and building groups as separate scripts. The planner reserves a plaza so a write
 original landmark. If weather attachment fails, inspect the returned entity and files before
 retrying attachment. Apply the spawn settings only after attachment succeeds. Existing projects
 retain their authored weather and layout.
+
+For open ground choose `setting: "landscape"`. Use `approach: "near"` to shorten the route,
+`canopy` for a tree count from 0 to 40 and `border` for flowers, ferns, fans or crystals. Density
+controls the number of clusters. Change the original seed to explore another arrangement.
+Place Ambient Particles from the prefab catalog for local effects. Raise snow emitters above
+the receiving surface. Use district weather for weather that follows the player.
+
+## Build from reusable parts
+
+The writer can compose `addons.craft(root, clips)` operations in any model script. Try
+`portal` for an open wall, `casement` for a window, `gable` and `masonry` for the envelope,
+and `stairs` and `balcony` for circulation. `gear` returns a pivot. `chain`, `bough` and `bloom`
+build details with adjustable proportions. Keep functional collision and walkable ramps
+separate from decorative parts.
+
+Use `gait` in place of `paws` to skin the legs of a `trunk`. It returns a pose function for
+`loop`. Its second argument blends from rest at 0 to full stride at 1. A lead of 0 pairs
+opposite diagonal legs. A lead of 0.25 staggers all four. Match travel in the scene script to
+the local stride distance times shoulder height, divided by stance fraction and clip duration.
+For other limbs use `leg.step(phase, distance, lift, stance)` on a two-link rig facing −Z.
+
+## Review the result
+
+The worker samples up to 8,192 triangles on single-material textured meshes. It looks for
+missing coordinates, collapsed UVs and severe stretch in texel space. A one-color swatch
+with explicitly preserved UVs is exempt. It also reports clips with constant transforms.
+A generated clip with no usable tracks fails before saving the GLB. Single-axis position
+and scale tracks expand to full vectors before export. New animated models and their copies
+receive an Animator looping the first clip if none exists. Use `autoplay: false` for actions
+started only by script. An existing Animator is preserved.
+
+With both Scene Kit and Model Studio enabled, a successful build returns `art` observations.
+The check reads up to 256 placements of 48 distinct custom models. It flags missing files,
+unknown clips, absent saved Animators, deep overlap of static bounds and vertical offsets
+on known district pads. Inspect these in Play. A script can supply motion and a hanging
+object can have a deliberate gap below it. Custom terrain heights are unknown.
 
 ## Compare a change
 
@@ -52,8 +93,26 @@ the difference and repeat on equal land before crediting a speedup. For example
 
 Start the timer at Send. Record assistant completion, build, and Play separately. Note ZIP
 export overhead if it occurs before Play. Record interrupted runs, errors and missing assets.
-The service logs writer, review, browser export, preview and elapsed model times. Multiple model
-jobs can overlap. Summing their times overstates the time spent waiting.
+The service logs writer, review, browser export, preview and elapsed model times. Patch time
+is part of writer time. The worker breaks out procedural surface work and GLB serialization.
+Geometry time includes remaining script and preparation work. The worker timings are
+diagnostic values, rounded to milliseconds. Worker startup and message transfer add overhead
+to browser export. Multiple model jobs can overlap. Summing them overstates elapsed time.
+
+Use the following prompts on each build in addition to the isolated model and game tests.
+
+- Make a garden with a Bernese Mountain Dog playing in it.
+- Make a rainy city street with a vintage convertible parked under the lamps.
+- Create an enchanted forest with a giant treehouse and a winding path up to its door.
+- Build a steampunk observatory with working machinery.
+- Build an underwater civilization with swimming creatures and glowing coral gardens.
+- Make a weathered brass spyglass with a leather grip.
+
+Record peak sampled browser RSS and note that separate processes may share pages. Review the
+images without build labels. Score subject accuracy, composition, material detail, motion and
+usability separately. The targets from Send to Play are under 30 seconds for a prop, 90 for a
+detailed animated model, 180 for an environment and 360 for a playable game. Record each miss
+and repeat unfamiliar prompts before claiming consistency.
 
 Compare the starting view before moving the camera. Walk toward the subject and compare the
 same angle and distance. For weather, capture two views before any input and repeat after

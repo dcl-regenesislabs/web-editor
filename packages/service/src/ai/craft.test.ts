@@ -139,3 +139,33 @@ it.each(['repair', 'ambiguous', 'unavailable'])('repairs a refused draft before 
     request: { code: mode === 'repair' ? 'const radius = 1; draw(radius)' : 'draw(1)' }
   })
 })
+
+it('carries the whole art direction across batches, including reviews, and rejects malformed overrides', async () => {
+  const direction = {
+    materials: 'honey limestone, patinated bronze',
+    forms: 'shallow arches at 2.5 m intervals',
+    lighting: 'warm sunset, cold sky bounce',
+    surfaces: 'half metre tiles with worn thresholds',
+    motifs: 'sun discs and fluted trims',
+    motion: 'breeze from the west'
+  }
+  const write = vi.fn(async (_turns: WriterTurn[]) => ({ text: 'make()', usage }))
+  const review = vi.fn(async (_turns: WriterTurn[]) => ({ text: '{"finding":"ok","edits":[]}', usage }))
+  const builds = createModelBuilds({ composition: true, colors: {}, write, review,
+    call: async () => JSON.stringify({ id: '512', model: 'models/part.glb', script: 'models/src/part.js', sourceHash: 'hash', warnings: ['Check UVs'], preview })
+  })
+  const order = (into: string, art?: unknown) => builds.tool.execute('x', {
+    style: into + ' details', models: [{ into, brief: 'a new shape' }], direction: art
+  }, undefined, undefined, {} as never)
+  const first = await order('Portal', direction)
+  await builds.settled()
+  expect(first.details).toMatchObject({ direction })
+  await expect(order('Shelf', { ...direction, forms: 9 })).rejects.toThrow('direction')
+  await order('Altar')
+  await builds.settled()
+  expect(review.mock.calls[1][0][0].text).toContain('Check UVs')
+  for (const writer of [write, review]) {
+    expect(writer).toHaveBeenCalledTimes(2)
+    for (const value of Object.values(direction)) expect(writer.mock.calls[1][0][0].text).toContain(value)
+  }
+})

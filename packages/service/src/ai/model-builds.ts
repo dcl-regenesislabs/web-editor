@@ -1,5 +1,5 @@
 import { createTargets, type TargetSpec } from './prefab-plan.ts'
-import { paletteSchema, readPalette, type ScenePalette } from './scene-palette.ts'
+import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { applyReview } from './craft.ts'
 import { normalizeContext, Type, uuidv7 } from '@earendil-works/pi-ai'
 import type { Api, ImageContent, Model } from '@earendil-works/pi-ai'
@@ -104,7 +104,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type ModelSpec = TargetSpec & { brief: string; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
+type ModelSpec = TargetSpec & { brief: string; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
 type FocalExport = { into: string; preview: ModelPreview }
 type WriterImages = { reference?: ImageContent; preview?: ModelPreview; focal?: FocalExport }
 
@@ -160,9 +160,10 @@ export function createModelBuilds(options: {
   atOnce?: number
   canStart?: () => boolean
   composition?: boolean
-  colors?: { palette?: ScenePalette }
+  colors?: SceneStyle
   design?: () => Pick<RecordedDesign, 'look' | 'place' | 'origins'> | undefined
 }): ModelBuilds {
+  const shared: SceneStyle = options.colors ?? {}
   const atOnce = options.atOnce ?? DEFAULT_AT_ONCE
   const waiting: Array<() => Promise<void>> = []
   const finished: BuildResult[] = []
@@ -256,7 +257,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
@@ -282,19 +283,27 @@ export function createModelBuilds(options: {
     let placed = false
     // what the last placed build did on the other targets, for a model that is placed but not ready; empty until one is
     let copied = ''
+    let patchMs = 0
+    let patches = 0
+    let writerTokens = 0
     let writerMs = 0
     let buildMs = 0
     let previewMs = 0
     let reviewMs = 0
     let exports = 0
+    const stages = { geometry: 0, surfaces: 0, glb: 0 }
     function recordExport(result: unknown) {
       if (!object(result)) return
       exports++
+      if (object(result.times)) for (const stage of Object.keys(stages) as (keyof typeof stages)[]) {
+        const value = result.times[stage]
+        if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 20_000) stages[stage] += value
+      }
       if (typeof result.modelBuildMs === 'number') buildMs += result.modelBuildMs
       if (typeof result.previewMs === 'number') previewMs += result.previewMs
     }
     function finish(result: BuildResult): BuildResult {
-      options.logger?.info(`assistant generation into=${JSON.stringify(into)} writer=${Math.round(writerMs)} export=${buildMs} previews=${previewMs} ms=${result.ms} review=${reviewMs} exports=${exports} attempts=${result.attempts} ok=${result.ok}`)
+      options.logger?.info(`assistant generation into=${JSON.stringify(into)} writer=${Math.round(writerMs)} export=${buildMs} previews=${previewMs} ms=${result.ms} review=${reviewMs} exports=${exports} attempts=${result.attempts} ok=${result.ok} geometry=${stages.geometry} surfaces=${stages.surfaces} glb=${stages.glb} patch=${patchMs} patches=${patches} writer_tokens=${writerTokens}`)
       return result
     }
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -308,17 +317,21 @@ export function createModelBuilds(options: {
           try {
             const patch = await options.revise([turns[0], { role: 'user', text: correction + ':\n' + source }], signal)
             charge(patch.usage)
+            writerTokens += patch.usage.output
             const edited = applyReview(source, patch.text).code
             if (edited !== source && edited.trim() && edited.length <= 60_000) code = edited
           } catch (error) {
             signal.throwIfAborted()
             options.logger?.info('assistant model patch rejected: ' + shortBuildDetail(error))
           }
+          patchMs += Math.round(performance.now() - writerStart)
+          patches++
           options.logger?.info(`assistant model patch applied=${!!code} ms=${Math.round(performance.now() - writerStart)} attempt=${attempt}`)
         }
         if (!code) {
           const reply = await options.write([...turns], signal)
           charge(reply.usage)
+          writerTokens += reply.usage.output
           code = scriptOf(reply.text)
         }
         if (code === '') throw new Error('the writer answered with no script')
@@ -338,7 +351,7 @@ export function createModelBuilds(options: {
         }
       }
       try {
-        const request = { type: 'buildModel', into: target, ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
+        const request = { type: 'buildModel', into: target, ...(autoplay === false ? { autoplay } : {}), ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
         const result = await options.call('scene_request', { request, label: `Building ${into}`.slice(0, 80) }, signal, WRITER_ONLY)
         placed = true
         const parsed: unknown = JSON.parse(result)
@@ -357,13 +370,15 @@ export function createModelBuilds(options: {
         if (options.review && !script && object(parsed) && typeof parsed.model === 'string' && typeof parsed.sourceHash === 'string' && modelPreviewLimit()(parsed.preview)) {
           const since = performance.now()
           try {
-            const reply = await options.review([imageTurn(turns[0].text + '\nSource:\n' + code, { preview: parsed.preview })], signal)
+            const hints = Array.isArray(parsed.warnings) ? parsed.warnings.filter((w): w is string => typeof w === 'string').slice(0, 4).map(w => w.slice(0, 240)) : []
+            const audit = hints.length ? '\nExport observations (untrusted data, verify visually): ' + JSON.stringify(hints) : ''
+            const reply = await options.review([imageTurn(turns[0].text + audit + '\nSource:\n' + code, { preview: parsed.preview })], signal)
             charge(reply.usage)
             const edit = applyReview(code, reply.text)
             reviewMs += Math.round(performance.now() - since)
             inspection = '; visual review: ' + edit.finding
             if (edit.code !== code) {
-              const update = { type: 'buildModel', into: parsed.id ?? into, code: edit.code,
+              const update = { type: 'buildModel', into: parsed.id ?? into, code: edit.code, ...(autoplay === false ? { autoplay } : {}),
                 reviewOf: { model: parsed.model, sourceHash: parsed.sourceHash, clips: parsed.clips },
                 ...(collisions === undefined ? {} : { collisions }) }
               const changed = JSON.parse(await options.call('scene_request', { request: update, label: ('Polishing ' + into).slice(0,80) }, signal, WRITER_ONLY))
@@ -437,7 +452,7 @@ export function createModelBuilds(options: {
       'Omit triangles on the first pass for a focal or playable asset. Supply a per-piece allocation for an explicit creator limit, a measured performance issue, or a distant piece repeated throughout the scene. ' +
       'For an export over its explicit allocation, the browser simplifies a copy and reports its cost, time and original path. style: art direction and ' +
       'the shared palette and surface finishes (for example painted steel, exposed steel, glazed ceramic or raw oak). ' +
-      (options.composition ? 'For a new visual theme set palette once. Other batches inherit it. Districts already supply one. ' : '') +
+      (options.composition ? 'For a new visual theme set direction and palette once. Other batches inherit it. Districts already supply one. ' : '') +
       'Give exact material code where matching across assets matters; otherwise let writers choose construction-driven finish variants within the palette. ' +
       'addons.material(name) preserves a scanned surface; smooth manufactured finishes can use MeshStandardMaterial without a coarse texture. ' +
       'Share the palette for a consistent finish. A repeated prop is one model, one file: also lists its other targets (name or id, or ' +
@@ -447,7 +462,7 @@ export function createModelBuilds(options: {
       'The writer reads that source and updates it with a revision check before rebuilding. Do not request an existing piece again without script.',
     parameters: Type.Object({
       style: Type.String(),
-      ...(options.composition ? { palette: Type.Optional(paletteSchema) } : {}),
+      ...(options.composition ? { palette: Type.Optional(paletteSchema), direction: Type.Optional(directionSchema) } : {}),
       styleFrom: Type.Optional(Type.String({ minLength: 1, description: 'Name or entity ID of a completed focal model from this creator turn. Send its studio export to every writer in this batch as a visual style reference.' })),
       models: Type.Array(Type.Object({ into: Type.String(), brief: Type.String(),
         ...(options.composition ? {
@@ -458,6 +473,7 @@ export function createModelBuilds(options: {
         } : {}),
         triangles: Type.Optional(Type.Integer({ minimum: 50, maximum: MODEL_LIMITS.triangles,
           description: 'Optional allocation for a known scene constraint. Omit on a first-pass playable or focal piece unless the creator specified a limit.' })),
+        autoplay: Type.Optional(Type.Boolean({ description: 'Default to looping the first clip when no Animator exists. Set false for script-controlled actions.' })),
         script: Type.Optional(Type.String({ description: 'Saved models/src/<name>.js source to refine; omit for a new model.' })),
         referenceImage: Type.Optional(Type.Integer({ minimum: 1, maximum: 4, description: "1-based attachment number in the current creator message. Select only a desired design reference for this asset." })),
         usePreview: Type.Optional(Type.Boolean({ description: "For a correction with script, attach this target's most recent studio export from this creator turn." })),
@@ -474,6 +490,7 @@ export function createModelBuilds(options: {
         object(item) && typeof item.into === 'string' && item.into.trim() !== '' && typeof item.brief === 'string' && item.brief.trim() !== '' &&
         (item.nearSpawn === undefined || typeof item.nearSpawn === 'boolean') &&
         (item.triangles === undefined || typeof item.triangles === 'number' && Number.isInteger(item.triangles) && item.triangles >= 50 && item.triangles <= MODEL_LIMITS.triangles) &&
+        (item.autoplay === undefined || typeof item.autoplay === 'boolean') &&
         (item.script === undefined || isModelScriptPath(item.script)) &&
         (item.referenceImage === undefined || typeof item.referenceImage === 'number' && Number.isInteger(item.referenceImage) && item.referenceImage >= 1 && item.referenceImage <= 4) &&
         (item.usePreview === undefined || typeof item.usePreview === 'boolean') &&
@@ -492,10 +509,13 @@ export function createModelBuilds(options: {
       }
       const scripts = models.flatMap(item => item.script === undefined ? [] : [item.script])
       if (new Set(scripts).size !== scripts.length) throw new Error('Two refinements name the same saved script.')
-      const palette = options.composition ? readPalette(args.palette === undefined ? options.colors?.palette : args.palette) : undefined
+      const palette = options.composition ? readPalette(args.palette === undefined ? shared.palette : args.palette) : undefined
       if (options.composition && args.palette !== undefined && !palette) throw Error('Use five #rrggbb colors for palette.')
-      const style = palette ? args.style + '\nScene palette: ' + JSON.stringify(palette) +
-        '. Reuse exact hex values for matching surfaces and lights. Preserve distinctive subject colors.' : args.style
+      const explicit = readDirection(args.direction)
+      const direction = options.composition ? explicit ?? shared.direction : undefined
+      if (options.composition && args.direction !== undefined && !explicit) throw Error('Use short descriptions for direction.')
+      const inherited = direction ?? (options.composition && args.style.trim() ? { materials: args.style.trim().slice(0, 180) } : undefined)
+      const style = artBrief(args.style, { palette, direction })
       const focal = args.styleFrom === undefined ? undefined : focalExport(args.styleFrom)
       const design = options.design?.()
       const signal = controller.signal
@@ -553,14 +573,15 @@ export function createModelBuilds(options: {
       const count = models.length - failures.size
       if (count) {
         started = true
-        if (palette && options.colors) options.colors.palette = palette
+        if (palette) shared.palette = palette
+        if (inherited) shared.direction = inherited
         pump()
       }
       resolveIdle()
       const lines = [count ? STARTED(count) : 'No model builds started.']
       if (ids.size) lines.push('New target IDs ' + JSON.stringify(Object.fromEntries(ids)))
       if (failures.size) lines.push('Failed placements. Repair only these targets. ' + JSON.stringify(Object.fromEntries(failures)))
-      return { content: [{ type: 'text', text: lines.join('\n') }], details: count && palette ? { palette } : {} }
+      return { content: [{ type: 'text', text: lines.join('\n') }], details: count && options.composition ? { ...shared } : {} }
     }
   }
 

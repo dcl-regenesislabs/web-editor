@@ -20,7 +20,7 @@ import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { backgroundModules, MODULE_PROMPT, MODULE_RULE, PROXIMITY_RULE, moduleTool } from './module-writer.ts'
 import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
-import { readPalette, type ScenePalette } from './scene-palette.ts'
+import { artBrief, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, PLACEMENT_RULE } from './prefab-plan.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
@@ -94,10 +94,18 @@ function editorCompactionInput(event: SessionBeforeCompactEvent): CompactionPrep
   }
 }
 
-// The art direction exists only as the style argument of a build_models call, and a summary rewords it.
+// Preserve exact material specifications across summaries.
 function artDirection(branch: SessionBeforeCompactEvent['branchEntries']): string | undefined {
   let style: string | undefined
+  const shared: SceneStyle = {}
   for (const entry of branch) {
+    if (entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.toolName === 'build_models' && !entry.message.isError) {
+      const data: unknown = entry.message.details
+      if (object(data)) {
+        shared.direction = readDirection(data.direction) ?? shared.direction
+        shared.palette = readPalette(data.palette) ?? shared.palette
+      }
+    }
     if (entry.type !== 'message' || entry.message.role !== 'assistant') continue
     for (const block of entry.message.content) {
       if (block.type !== 'toolCall' || block.name !== 'build_models') continue
@@ -105,7 +113,7 @@ function artDirection(branch: SessionBeforeCompactEvent['branchEntries']): strin
       if (typeof given === 'string' && given.trim() !== '') style = given
     }
   }
-  return style
+  return style === undefined ? undefined : artBrief(style, shared)
 }
 
 function withArtDirection(compaction: CompactionResult, style: string | undefined): CompactionResult {
@@ -170,11 +178,11 @@ function accountResponses(accounts: AccountPool): Extension {
 // The service spends a shared Claude plan for anyone signed in, so the web assistant gets these on top of
 // the shared prompt: the desktop assistant runs on the creator's own account.
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
-Target Send to Play in six minutes. Parallelize creation, keep the full game and validate. For a new game:
+For an environment aim for three minutes from Send to Play. Start the batch while placing independent details. For a complete game target six minutes. Parallelize creation, keep the full game and validate. For a new game:
 1. Resolve skills and catalog together. Spend one short clause per design field and keep the plan numerical. The brief, area table and design are shared automatically.
 2. Launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
 3. Without waiting for those files, start build_models with at for the new artwork. Write distinct briefs for all needed assets in the same batch. Keep the shared look, scenery, layering, textured materials, articulated animation and focal detail. Light a readable foreground at spawn.
-4. During both jobs, place parts, terrain, sounds and guidance. Then attach scripts, review bindings and validate. For avatarMotion.aimedActions, check whether precise aim was requested. For nearby controls walk within range in Play and confirm the intended state or HUD change on E. Inspect the returned exports. Repair only failures.
+4. During both jobs, place parts, terrain, sounds and guidance. For local animated atmosphere place builtin:ambient-particles with params effect (fireflies, bubbles, smoke, sparks or snow), spread, drift, density at the source. Then attach scripts, review bindings and validate. For avatarMotion.aimedActions, check whether precise aim was requested. For nearby controls walk within range in Play and confirm the intended state or HUD change on E. Inspect the returned exports. Repair only failures.
 ${MODULE_RULE}
 Compose original games from independent parts. Use the editor's prefab catalog for both visuals and reusable behaviors.
 Budget roughly 2,000 characters for an open plan. Use terse plan_game fields. For an open brief aim for one compact sentence per section, with coordinates, landmarks, gates and atmosphere in the area table only. Preserve every named detail and rule. Use the shared look and place to brief the artists once. Give each decision a concrete consequence in play.
@@ -349,13 +357,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const composition = process.env.DCL_SCENE_KIT === '1'
       const review = gameReview()
       let design = recordedDesign(restore ?? [])
-      const colors: { palette?: ScenePalette } = {}
+      const colors: SceneStyle = {}
       let district: ReturnType<typeof districtDirection>
       function applyDistrict(text: string) {
         const next = districtDirection(text)
         if (next) {
           district = next
           colors.palette = next.palette
+          colors.direction = undefined
         }
       }
       for (const entry of restore ?? []) {
@@ -363,8 +372,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         const message = entry.message
         // whatever shape its answer was saved in: an earlier service put the plan's checks and model lists there
         if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true) review.plan()
-        if (composition && message.role === 'toolResult' && message.toolName === 'build_models' && !message.isError && object(message.details))
+        if (composition && message.role === 'toolResult' && message.toolName === 'build_models' && !message.isError && object(message.details)) {
           colors.palette = readPalette(message.details.palette) ?? colors.palette
+          colors.direction = readDirection(message.details.direction) ?? colors.direction
+        }
         if (composition && message.role === 'toolResult' && message.toolName === 'scene_request' && !message.isError && Array.isArray(message.content)) {
           for (const block of message.content) if (object(block) && typeof block.text === 'string' && block.text.includes('"spawnApplied"'))
             applyDistrict(block.text)
@@ -416,6 +427,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (LOOKS_AT_SCENE.has(name)) await builds.settled()
           const request = name === 'build' ? {
             ...args, modelBuilds: builds.status(), written: review.written(),
+            ...(composition && craftEnabled ? { reviewArt: true } : {}),
             ...(composition && (design || district) ? { reviewMotion: true } : {})
           } : composition && name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args
           const text = await observedCall(name, request, signal)
