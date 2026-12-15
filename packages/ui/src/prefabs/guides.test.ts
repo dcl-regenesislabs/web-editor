@@ -146,6 +146,7 @@ describe('per-prefab AI guides', () => {
       'health-respawn',
       'leaderboard',
       'pickup-item',
+      'prop-hunt',
       'run-progress',
       'server-clock',
       'spawner',
@@ -305,6 +306,14 @@ describe('the core prompt and the guides do not overlap', () => {
   it('spends the zone bus vocabulary exactly once, on the capsule import', () => {
     expect(count(vocabulary, 'zoneBus')).toBe(1)
     expect(count(vocabulary, 'isInZone')).toBe(1)
+  })
+
+  it('allows custom mechanics while retaining ownership and authority checks', () => {
+    const prompt = text()
+    expect(prompt).toContain('Gameplay prefabs are optional')
+    expect(prompt).toContain('Give each state one owner')
+    expect(prompt).toContain('server-side game.positionOf')
+    expect(prompt).not.toContain('Never open a pool yourself')
   })
 
   // The sanctioned exception to MOVE-never-duplicate: these two survive a skipped

@@ -47,8 +47,9 @@ phone picture. It asks for what is missing once, then names it in the reply as n
 automated judgment of art, animation or fun, and it is no evidence that the game's rules work.
 Parallel model briefs may name requiredClips; missing exports get a repair attempt and remain reported
 as incomplete. The coordinator still has to connect motion to gameplay.
-The browser's `search_animations`/`import_animation` tools expose a fixed catalog of
-45 Creator Hub avatar clips. Game-feel routes sustained avatar work through those tools,
+The browser's `search_animations`/`import_animation` tools expose the explorer's built-in emotes
+(played by id) and a catalog of clips: Creator Hub's avatar pack and the editor's own
+(`packages/ui/src/avatar-animations/SOURCES.md`). Game-feel routes sustained avatar work through those tools,
 with local-worker ownership, prop contact and interruption handling. The catalog is asset
 discovery, not a certification that every clip fits every avatar or target runtime.
 Model-building's art-direction reference also covers what to look for in the assembled game's two

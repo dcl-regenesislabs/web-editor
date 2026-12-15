@@ -315,6 +315,7 @@ interface RunsModule {
 }
 
 interface RespawnModule {
+  ensureCourseRespawn(move: (position: { x: number; y: number; z: number }) => void): void
   setRespawnPoint(player: string, position: { x: number; y: number; z: number }): void
   respawnPlayer(player: string): void
 }
@@ -847,6 +848,26 @@ describe('Health & Respawn', () => {
 })
 
 describe('Run Progress', () => {
+  it.each(['none', 'before', 'after'])('moves once across two courses with health mounted %s', async (order) => {
+    const { ensureCourseRespawn } = await vi.importActual<Pick<RespawnModule, 'ensureCourseRespawn'>>('../runtime-modules/respawn')
+    const { HealthRespawn } = await vi.importActual<Pick<HealthModule, 'HealthRespawn'>>('../prefabs/health-respawn/scripts/health-respawn')
+    const health = new HealthRespawn('custom/health_respawn/scripts', 4, 50)
+    const fallback = vi.fn()
+    if (order === 'before') health.start()
+    ensureCourseRespawn(fallback)
+    ensureCourseRespawn(fallback)
+    if (order === 'after') health.start()
+    host.tick()
+    const position = { x: 32, y: 0, z: 13 }
+    const body = JSON.stringify({ position })
+    host.deliver('game.broadcast', { name: 'respawn', body, to: '0xbob' })
+    expect(fallback).not.toHaveBeenCalled()
+    expect(host.moved).toHaveLength(0)
+    host.deliver('game.broadcast', { name: 'respawn', body, to: '0xada' })
+    expect(fallback.mock.calls).toEqual(order === 'none' ? [[position]] : [])
+    expect(host.moved).toEqual(order === 'none' ? [] : [{ newRelativePosition: position }])
+  })
+
   it('publishes saved best times again when a course starts on a fresh server', async () => {
     host.setServer(true)
     host.storage.world.set('serverState:game.saved', { 'run:race:leaderboard': [{ player: '0xada', score: 12.5 }] })
