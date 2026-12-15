@@ -21,8 +21,12 @@ export function modelCopies(also: unknown): ModelCopy[] | null {
   const copies: ModelCopy[] = []
   for (const item of items) {
     if (typeof item === 'string' && item.trim() !== '') copies.push({ into: item })
-    else if (typeof item === 'object' && item !== null && 'into' in item && 'collisions' in item &&
-      typeof item.into === 'string' && item.into.trim() !== '' && collisionMode(item.collisions)) copies.push({ into: item.into, collisions: item.collisions })
+    else if (typeof item === 'object' && item !== null && 'into' in item && typeof item.into === 'string' && item.into.trim() !== '') {
+      const collisions = 'collisions' in item ? item.collisions : undefined
+      if (collisions === undefined) copies.push({ into: item.into })
+      else if (collisionMode(collisions)) copies.push({ into: item.into, collisions })
+      else return null
+    }
     else return null
   }
   return copies

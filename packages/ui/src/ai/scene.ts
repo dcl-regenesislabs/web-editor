@@ -559,11 +559,19 @@ async function optimizePlacedModel(request: Record<string, unknown>, signal: Abo
     assertCurrent()
     if (dataLayerPathTick(model) !== saved) throw new Error('The optimized file changed before placement.')
   })
+  // the model's also targets show the master too: they take the lighter file with it
+  const moved: string[] = []
+  for (const copy of Array.isArray(request.also) ? request.also : []) {
+    const gltf = typeof copy === 'string' && copy !== id ? state.snapshot[copy]?.GltfContainer : undefined
+    if (typeof copy !== 'string' || !object(gltf) || gltf.src !== sourcePath) continue
+    await setComponent(copy, 'GltfContainer', { src: model }, null, true)
+    moved.push(copy)
+  }
   if (dataLayerRealm() === realm) {
     void uiResyncScene()
     announceBuiltModel({ name: `${entityName(state.snapshot, id) ?? master.slug} (optimized)`, path: model, triangles: stats.triangles })
   }
-  return { ...result, model, stats, kb: Math.round(reduced.length / 1024), clips: info.animations, clipDetails: info.clipDetails, optimizeMs, previewMs, preview, ...(warnings.length ? { warnings } : {}) }
+  return { ...result, ...(moved.length > 0 ? { also: moved } : {}), model, stats, kb: Math.round(reduced.length / 1024), clips: info.animations, clipDetails: info.clipDetails, optimizeMs, previewMs, preview, ...(warnings.length ? { warnings } : {}) }
 }
 
 function hasPlacementScale(transform: unknown): boolean {
@@ -596,10 +604,16 @@ function earlierCopies(into: string | undefined, slug: string, rel: string, coll
   return previous.src !== rel ? copies : copies.filter((copy) => copy.sameCollisions && collisions !== undefined)
 }
 
+// The entities the model builds in flight will place their files on. The service tells targets apart only by the text
+// it was given, so a name and an id of one entity reach here as two: a second build that would place a different
+// file on one of them at the same time is refused here instead.
+const modelTargetsInFlight = new Set<string>()
+const MODEL_TARGET_IN_FLIGHT = 'Another model build in flight places its file on this entity.'
+
 // A model's `also` targets, each placed as `into` was, then its earlier copies. `into` has brought the file in already,
 // so unlike placeGltf they do not resync the scene.
 async function placeCopies(copies: ModelCopy[], earlier: Array<{ id: string; sameCollisions: boolean }>, into: string | undefined,
-  rel: string, collisions: unknown): Promise<Array<Record<string, unknown>>> {
+  rel: string, collisions: unknown, held: ReadonlySet<string>): Promise<Array<Record<string, unknown>>> {
   const done = new Set<string>(into === undefined ? [] : [into])
   // a copy that cannot take the model is answered, not thrown: a throw would fail the build and `into` with it
   const place = async (ref: string, label: string, own: unknown): Promise<Record<string, unknown>> => {
@@ -607,6 +621,7 @@ async function placeCopies(copies: ModelCopy[], earlier: Array<{ id: string; sam
       checkModelTarget({ into: ref, collisions: own })
       const id = entity(ref)
       if (done.has(id)) throw new Error('It is already a target of this model.')
+      if (modelTargetsInFlight.has(id) && !held.has(id)) throw new Error(MODEL_TARGET_IN_FLIGHT)
       done.add(id)
       await placeOn(id, rel, modelCollisions(own), {})
       return { into: label, id }
@@ -643,6 +658,21 @@ export async function buildModel(request: Record<string, unknown>, signal: Abort
   checkModelTarget(request)
   const copies = modelCopies(request.also)
   if (copies === null) throw new Error(`also lists up to ${MAX_MODEL_COPIES} other targets of the model: names or ids, or {into, collisions}.`)
+  const target = request.into === undefined ? undefined : entity(request.into)
+  if (target !== undefined && modelTargetsInFlight.has(target)) throw new Error(`${MODEL_TARGET_IN_FLIGHT} Wait for it to finish, then build again.`)
+  // a copy another build holds is refused when it is placed, like any copy that cannot take the model
+  const held = new Set([target, ...copies.map((copy) => resolveEntityRef(state.snapshot, copy.into))]
+    .filter((id): id is string => typeof id === 'string' && !modelTargetsInFlight.has(id)))
+  for (const id of held) modelTargetsInFlight.add(id)
+  try {
+    return await buildHeldModel(request, copies, held, signal, settings, withPreview)
+  } finally {
+    for (const id of held) modelTargetsInFlight.delete(id)
+  }
+}
+
+async function buildHeldModel(request: Record<string, unknown>, copies: ModelCopy[], held: ReadonlySet<string>, signal: AbortSignal,
+  settings: SceneSettingsEditor | undefined, withPreview: boolean): Promise<Record<string, unknown>> {
   // building into a stand-in may leave out the name: the stand-in's own name is the model's
   const name = typeof request.name === 'string' && request.name.trim() !== '' ? request.name
     : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
@@ -688,7 +718,7 @@ export async function buildModel(request: Record<string, unknown>, signal: Abort
   // the old build stays: undo can still point the entity back at it, and Assets can delete it
   const before = await sceneBudget()
   const placed = await placeGltf({ ...request, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
-  const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions)
+  const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held)
   announceBuiltModel({ name, path: rel, triangles: stats.triangles })
   let preview
   const previewStarted = performance.now()

@@ -373,7 +373,7 @@ export function createModelBuilds(options: {
         usePreview: Type.Optional(Type.Boolean({ description: "For a correction with script, attach this target's most recent studio export from this creator turn." })),
         collisions: Type.Optional(COLLISIONS),
         requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true })),
-        also: Type.Optional(Type.Array(Type.Union([Type.String({ minLength: 1 }), Type.Object({ into: Type.String({ minLength: 1 }), collisions: COLLISIONS })]),
+        also: Type.Optional(Type.Array(Type.Union([Type.String({ minLength: 1 }), Type.Object({ into: Type.String({ minLength: 1 }), collisions: Type.Optional(COLLISIONS) })]),
           { maxItems: MAX_MODEL_COPIES })) }),
         { minItems: 1, maxItems: MAX_MODEL_BUILDS })
     }),

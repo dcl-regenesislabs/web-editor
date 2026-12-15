@@ -143,6 +143,18 @@ it('reduces a finished export in the browser, retains the master and describes b
   expect(write.mock.calls[1][0][0]).toMatchObject({ images: [{ data: 'BBBB' }] })
 })
 
+it('has the browser move the copies a build placed onto its reduction too', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const placed = { ...master, also: [{ into: 'Stove 2', id: '513' }, { into: 'Ghost', refused: 'No editable entity matches that reference.' }] }
+  const candidate = { id: master.id, model: 'models/stove-abcdea12-optimized-123.glb', sourceModel: master.model, stats: { triangles: 1580, materials: 7 }, kb: 28,
+    clips: ['Bake'], optimizeMs: 21, also: ['513'] }
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify(placed)).mockResolvedValueOnce(JSON.stringify(candidate))
+  const builds = createModelBuilds({ write, call })
+  await start(builds, ['Stove'])
+  await builds.settled()
+  expect(call.mock.calls[1][1].request).toEqual({ type: 'optimizeModel', into: master.id, source: master.model, triangles: 1500, also: ['513'] })
+})
+
 it('reports an unsupported master without paying for another script or claiming a successful reduction', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
   const call = vi.fn().mockResolvedValueOnce(JSON.stringify(master)).mockRejectedValueOnce(new Error('Unsupported skinning'))

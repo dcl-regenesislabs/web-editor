@@ -195,6 +195,18 @@ describe('optimizeModel', () => {
     expect(dataLayerSaveFileBytes).toHaveBeenCalledTimes(1)
   })
 
+  it('moves the also targets that show the master onto the derivative with it', async () => {
+    const { source, gltf, run } = await placed()
+    state.snapshot['515'] = { GltfContainer: { src: 'models/other.glb' } }
+    const smaller = glb(45)
+    vi.mocked(optimizeCodeModel).mockResolvedValue(smaller)
+    const model = source.replace('.glb', `-optimized-${await sha256Hex(smaller)}.glb`)
+    await expect(run({ also: ['513', '515', '514'] })).resolves.toMatchObject({ id: '512', model, also: ['513'] })
+    expect(state.snapshot['512'].GltfContainer).toEqual({ ...gltf, src: model })
+    expect(state.snapshot['513'].GltfContainer).toEqual({ ...gltf, src: model })
+    expect(state.snapshot['515'].GltfContainer).toEqual({ src: 'models/other.glb' })
+  })
+
   it('skips an already-small source and a mesh whose protected geometry cannot be reduced', async () => {
     const { run, master, source } = await placed()
     await expect(run({ triangles: 120 })).resolves.toMatchObject({ model: source, unchanged: true, optimizeMs: 0, previewMs: 0, reason: expect.any(String) })
@@ -563,6 +575,34 @@ describe('assistant scene requests', () => {
     await browserSceneRequest({ type: 'buildModel', into: '602', code: 'root' }, new AbortController().signal)
     expect(state.snapshot['602'].GltfContainer).toMatchObject({ src })
     expect(state.snapshot['603'].GltfContainer).toEqual(pine)
+  })
+
+  it('refuses a target that another model build in flight places its file on, as into or as an also target', async () => {
+    const budget = await sceneBudget()
+    editing({ '600': { Transform: {} }, '601': { Transform: {} }, '602': { Transform: {} } })
+    let finish = (): void => {}
+    vi.mocked(buildCodeModel).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
+    }))
+    const started = vi.mocked(buildCodeModel).mock.calls.length
+    const first = browserSceneRequest({ type: 'buildModel', into: '600', code: 'root', also: ['601'] }, new AbortController().signal)
+    await vi.waitFor(() => expect(vi.mocked(buildCodeModel).mock.calls.length).toBe(started + 1))
+
+    const builds = started + 1
+    await expect(browserSceneRequest({ type: 'buildModel', into: '601', code: 'root' }, new AbortController().signal)).rejects.toThrow('in flight')
+    expect(vi.mocked(buildCodeModel).mock.calls.length).toBe(builds)
+    buildOnce(budget)
+    const second = await browserSceneRequest({ type: 'buildModel', name: 'Grill', into: '602', code: 'root', also: ['601'] }, new AbortController().signal) as { also: unknown }
+    expect(second.also).toEqual([{ into: '601', refused: expect.stringContaining('in flight') }])
+
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    finish()
+    expect(await first as { also: unknown }).toMatchObject({ also: [{ into: '601', id: '601' }] })
+    // done: the entity takes a build again
+    buildOnce(budget)
+    await expect(browserSceneRequest({ type: 'buildModel', into: '601', code: 'root' }, new AbortController().signal)).resolves.toMatchObject({ id: '601' })
   })
 
   it('refuses more also targets than one model takes, before building it', async () => {
