@@ -1,10 +1,11 @@
+import { measureSurface } from './surface-time'
 import * as T from 'three'
 import { bounded, count, keepUVs, seededRandom, type Point3 } from './model-geometry'
 import { canopy, point, shell, type Section } from './craft-surfaces'
 
 export type Pattern = (u: number, v: number) => T.ColorRepresentation
 
-export function brushed(colors: T.ColorRepresentation[], pattern?: Pattern) {
+export const brushed = measureSurface(function (colors: T.ColorRepresentation[], pattern?: Pattern) {
   count(colors.length, 'bands', 1, 64)
   const canvas = new OffscreenCanvas(256, 512)
   const ctx = canvas.getContext('2d')
@@ -47,7 +48,7 @@ export function brushed(colors: T.ColorRepresentation[], pattern?: Pattern) {
   map.wrapS = T.RepeatWrapping
   map.colorSpace = T.SRGBColorSpace
   return new T.MeshStandardMaterial({ map, roughness: 0.91 })
-}
+})
 
 // Attach small swept tufts to the surface in its own UV space so the coat
 // inherits the region colors and can be skinned together with its carrier.

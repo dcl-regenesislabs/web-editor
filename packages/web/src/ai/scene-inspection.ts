@@ -1,0 +1,147 @@
+import { object, planDistrict } from '@dcl-editor/contract'
+import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { inspectModel } from '@ui/model-info'
+import { COMPOSITE_CANDIDATES, parseSceneJson } from '../shell/scene-json'
+
+function pads(files: ReadonlyMap<string, Uint8Array>) {
+  const source = files.get('models/src/terrain.js')
+  if (!source) return []
+  const line = new TextDecoder().decode(source.subarray(0, 4096)).split('\n')[0]
+  const prefix = 'const district = '
+  if (!line.startsWith(prefix)) return []
+  try {
+    return planDistrict(JSON.parse(line.slice(prefix.length))).route
+  } catch {
+    return []
+  }
+}
+
+function vector(v: unknown, fallback: number) {
+  if (v === undefined) return Vector3.create(fallback, fallback, fallback)
+  if (!object(v)) return
+  const { x, y, z } = v
+  if (typeof x === 'number' && typeof y === 'number' && typeof z === 'number' && [x, y, z].every(Number.isFinite))
+    return Vector3.create(x, y, z)
+}
+
+type Box = { id: string; min: Vector3.MutableVector3; max: Vector3.MutableVector3 }
+
+function overlap(a: Box, b: Box) {
+  return (['x', 'y', 'z'] as const).every((axis) => {
+    const size = Math.min(a.max[axis] - a.min[axis], b.max[axis] - b.min[axis])
+    return Math.min(a.max[axis], b.max[axis]) - Math.max(a.min[axis], b.min[axis]) > Math.max(0.06, size * 0.8)
+  })
+}
+
+export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
+  const path = COMPOSITE_CANDIDATES.find((p) => files.has(p))
+  const scene = path && parseSceneJson(files.get(path))
+  if (!scene || !Array.isArray(scene.components)) return { checked: false }
+  const components = scene.components
+  function records(key: string): Record<string, unknown> {
+    const part: unknown = components.find((c) => object(c) && c.name === 'core::' + key)
+    return object(part) && object(part.data) ? part.data : {}
+  }
+  const transforms = records('Transform')
+  function world(id: string, depth = 0): Matrix.ReadonlyMatrix | undefined {
+    if (depth > 32) return
+    const row = transforms[id]
+    if (!object(row) || !object(row.json)) return
+    const pose = row.json
+    const position = vector(pose.position, 0),
+      scale = vector(pose.scale, 1),
+      q = vector(pose.rotation, 0)
+    const w = object(pose.rotation) ? pose.rotation.w : 1
+    if (!position || !scale || !q || typeof w !== 'number' || !Number.isFinite(w)) return
+    const local = Matrix.compose(scale, Quaternion.create(q.x, q.y, q.z, w), position)
+    if (!pose.parent) return local
+    const parent = typeof pose.parent === 'number' && world(String(pose.parent), depth + 1)
+    return parent ? Matrix.multiply(local, parent) : undefined
+  }
+  const hints: string[] = []
+  const boxes: Box[] = []
+  const active = records('Animator')
+  const cache = new Map<string, ReturnType<typeof inspectModel>>()
+  const ground = pads(files)
+  let checked = 0,
+    animated = 0,
+    skipped = 0
+  for (const [id, row] of Object.entries(records('GltfContainer'))) {
+    if (!object(row) || !object(row.json)) continue
+    const src = row.json.src
+    if (typeof src !== 'string' || !/^models\/(?!terrain-|district-).+\.glb$/i.test(src)) continue
+    if (checked >= 256 || (!cache.has(src) && cache.size >= 48)) {
+      skipped++
+      continue
+    }
+    const bytes = files.get(src)
+    if (!bytes) {
+      hints.push('#' + id + ' missing model')
+      continue
+    }
+    let info = cache.get(src)
+    if (!info) {
+      try {
+        info = inspectModel(bytes)
+      } catch {
+        hints.push('#' + id + ' unreadable model')
+        continue
+      }
+      cache.set(src, info)
+    }
+    checked++
+    const anim = active[id]
+    const states = object(anim) && object(anim.json) ? anim.json.states : undefined
+    if (info.animations.length) {
+      animated++
+      if (!Array.isArray(states) || !states.length)
+        hints.push('#' + id + ' has clips without a saved Animator. Check script playback.')
+    }
+    if (
+      Array.isArray(states) &&
+      states.some((s) => object(s) && typeof s.clip === 'string' && !info.animations.includes(s.clip))
+    )
+      hints.push('#' + id + ' references an unknown clip')
+    if (!info.bounds) continue
+    const m = world(id)
+    if (!m) continue
+    const min = Vector3.create(Infinity, Infinity, Infinity),
+      max = Vector3.create(-Infinity, -Infinity, -Infinity)
+    const { min: lo, max: hi } = info.bounds
+    for (let i = 0; i < 8; i++) {
+      const p = Vector3.transformCoordinates(
+        { x: (i & 1 ? hi : lo).x, y: (i & 2 ? hi : lo).y, z: (i & 4 ? hi : lo).z },
+        m
+      )
+      for (const axis of ['x', 'y', 'z'] as const) {
+        min[axis] = Math.min(p[axis], min[axis])
+        max[axis] = Math.max(p[axis], max[axis])
+      }
+    }
+    const pad = ground.find(
+      (p) =>
+        Math.hypot(
+          Math.max(Math.abs(max.x - p.x), Math.abs(min.x - p.x)),
+          Math.max(Math.abs(max.z - p.z), Math.abs(min.z - p.z))
+        ) < p.radius
+    )
+    if (pad && Math.abs(min.y - pad.height) > 0.12)
+      hints.push('#' + id + ' base ' + (min.y - pad.height).toFixed(2) + ' m relative to ' + pad.name)
+    const box = { id, min, max }
+    const other = boxes.find((b) => overlap(b, box))
+    if (other) hints.push('#' + id + ' and #' + other.id + ' overlap deeply')
+    boxes.push(box)
+  }
+  return {
+    checked,
+    animated,
+    skipped,
+    hints: hints.slice(0, 8),
+    ...(hints.length
+      ? {
+          review:
+            'Static bounds and clip references only. Check supports, nesting and script-driven motion in Play before editing.'
+        }
+      : {})
+  }
+}

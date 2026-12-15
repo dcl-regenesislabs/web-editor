@@ -645,6 +645,31 @@ describe('assistant scene requests', () => {
     }
   })
 
+  it('starts the first exported clip on new visuals and copies without replacing authored states', async () => {
+    const budget = await sceneBudget()
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    const stopped = { states: [{ clip: 'Rest', playing: false, loop: false }] }
+    editing({ '512': { Transform: {} }, '513': { Transform: {} }, '514': { Transform: {}, Animator: stopped } })
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Wrong'], library: [], warnings: [], notes: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: ['Walk', 'Rest'] } as unknown as ReturnType<typeof inspectModel>)
+    await browserSceneRequest({ type: 'buildModel', name: 'Actor', into: '512', also: ['513', '514'], code: 'make()' }, new AbortController().signal)
+    for (const id of ['512','513']) expect(state.snapshot[id].Animator).toMatchObject({ states: [
+      { clip: 'Walk', playing: true, loop: true }, { clip: 'Rest', playing: false }
+    ] })
+    expect(state.snapshot['514'].Animator).toEqual(stopped)
+  })
+
+  it('rejects empty exported animation channels before changing any project files', async () => {
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Open'], library: [], warnings: [], notes: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], animations: ['Open'],
+      clipDetails: [{ name: 'Open', tracks: 0, keyframes: 0, durationSeconds: null }] } as unknown as ReturnType<typeof inspectModel>)
+    vi.mocked(dataLayerSaveFileBytes).mockClear()
+    await expect(browserSceneRequest({ type: 'buildModel', into: '512', code: 'make()' }, new AbortController().signal))
+      .rejects.toThrow('Open')
+    expect(dataLayerSaveFileBytes).not.toHaveBeenCalled()
+  })
+
   it('keeps the source path and reports exported clips rather than worker claims when rebuilding', async () => {
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Phantom'], library: [], warnings: [], notes: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: ['Rest'] } as unknown as ReturnType<typeof inspectModel>)

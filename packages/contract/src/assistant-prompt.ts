@@ -65,8 +65,8 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   new addons.RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles; two corner segments cost 300, three cost 588.
   Animate living things/moving props: push THREE.AnimationClip objects into clips; do not redeclare it.
   addons.spin(node,{axis,seconds}), addons.swing(node,{axis,degrees,seconds}) and addons.bob(node,{height,seconds}) return
-  looping tracks. Put a tail/wing/door in a THREE.Group at its pivot and animate that group. The first clip
-  loops automatically; switch with Animator {states:[{clip:"Run",playing:true,loop:true}]}. Results list clip names.`
+  looping tracks. Put a tail/wing/door in a THREE.Group at its pivot and animate that group. With buildModel, a missing Animator
+  defaults to looping the first clip unless autoplay is false. Keep the first clip safe at rest. Switch with Animator {states:[{clip:"Run",playing:true,loop:true}]}. Results list clip names.`
 
 // The assistant's system prompt (pi, packages/service). Its rules on prefabs, multiplayer, trigger areas,
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.

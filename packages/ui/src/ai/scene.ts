@@ -95,7 +95,7 @@ async function setComponent(id: string, name: unknown, value: unknown, expected:
   const json = await engineJson(key, name, engineValue)
   if (beforeWrite) {
     beforeWrite()
-    if (JSON.stringify(state.snapshot[id]?.[name]) !== before) throw new Error('The component changed before placement.')
+    if (JSON.stringify(state.snapshot[id]?.[name] ?? null) !== before) throw new Error('The component changed before placement.')
   }
   await uiSetComponentValue(key, id, name, json)
   if (state.editStatus.get(key) !== '✓ set') throw new Error('The editor could not apply that component.')
@@ -647,10 +647,13 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   }
   if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
   const buildStarted = performance.now()
-  const { bytes, library, warnings, notes } = await buildCodeModel(code, name, signal)
+  const { bytes, library, warnings, notes, times } = await buildCodeModel(code, name, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
   const info = inspectModel(bytes)
+  for (const clip of info.clipDetails ?? []) {
+    if (!clip.tracks || !clip.keyframes) throw Error(`Clip "${clip.name}" exported no usable tracks. Bind its keys to named nodes in the exported hierarchy.`)
+  }
   // the only files a built model may point at are the shared materials written beside it
   const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
   const outside = info.sharedImages.filter((uri) => !allowed.has(uri))
@@ -694,6 +697,20 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const before = await sceneBudget()
   const placed = await placeGltf({ ...request, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held)
+  if (info.animations?.length && request.autoplay !== false) {
+    const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
+    for (const { id } of [placed, ...also]) {
+      if (typeof id !== 'string' || !state.snapshot[id] || state.snapshot[id].Animator != null) continue
+      try {
+        await setComponent(id, 'Animator', { states }, null, false, () => {
+          const current = state.snapshot[id]?.GltfContainer
+          if (!object(current) || current.src !== rel) throw Error('The model changed before playback.')
+        })
+      } catch {
+        warnings.push('Could not start animation on #' + id + '. Check its Animator in Play.')
+      }
+    }
+  }
   announceBuiltModel({ name, path: rel, triangles: stats.triangles })
   let preview
   const previewStarted = performance.now()
@@ -713,7 +730,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   }
   const overMaterials = materialsGrowthWarning(before, scene)
   if (overMaterials !== null) warnings.push(overMaterials)
-  return { ...placed, ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
+  return { ...placed, ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.

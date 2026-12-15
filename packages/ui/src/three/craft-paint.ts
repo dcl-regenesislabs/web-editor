@@ -1,3 +1,4 @@
+import { measureSurface } from './surface-time'
 import * as T from 'three'
 import { count, seededRandom, bounded } from './model-geometry'
 
@@ -46,7 +47,7 @@ export function reliefMaps(height: Float32Array, size: number, flipY = true) {
   return { normalMap, roughnessMap: packed, metalnessMap: packed, aoMap: packed }
 }
 
-export function furRelief() {
+export const furRelief = measureSurface(function () {
   const size = 128,
     h = new Float32Array(size * size),
     rng = seededRandom(389)
@@ -60,7 +61,7 @@ export function furRelief() {
         0.17 * ((1 - t) * strands[row * size + i] + t * strands[((row + 1) % 8) * size + i]) + 0.05 * rng()
     }
   return reliefMaps(h, size, false)
-}
+})
 
 type Mark = readonly [number, number, number, number, T.ColorRepresentation, number?]
 function baseCanvas(source: T.MeshStandardMaterial, size: number) {
@@ -88,7 +89,7 @@ function finish(source: T.MeshStandardMaterial, ctx: OffscreenCanvasRenderingCon
   return result
 }
 
-export function paint(source: T.MeshStandardMaterial, marks: Mark[]) {
+export const paint = measureSurface(function (source: T.MeshStandardMaterial, marks: Mark[]) {
   count(marks.length, 'marks', 1, 512)
   const size = 512,
     ctx = baseCanvas(source, size)
@@ -114,9 +115,9 @@ export function paint(source: T.MeshStandardMaterial, marks: Mark[]) {
     }
   }
   return finish(source, ctx)
-}
+})
 
-export function venation(source: T.MeshStandardMaterial, ink: T.Color, ribs: number) {
+export const venation = measureSurface(function (source: T.MeshStandardMaterial, ink: T.Color, ribs: number) {
   const size = 256,
     ctx = baseCanvas(source, size)
   const depth = canvas(size)
@@ -142,4 +143,4 @@ export function venation(source: T.MeshStandardMaterial, ink: T.Color, ribs: num
   const pixels = depth.getImageData(0, 0, size, size).data
   for (let i = 0; i < h.length; i++) h[i] = pixels[4 * i + 3] * 0.0019 + 0.07 * Math.cos(((i % size) * Math.PI) / 8)
   return Object.assign(finish(source, ctx), reliefMaps(h, size, source.map?.flipY ?? true))
-}
+})

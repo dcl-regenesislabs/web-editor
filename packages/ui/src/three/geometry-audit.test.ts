@@ -1,0 +1,32 @@
+import * as T from 'three'
+import { expect, it } from 'vitest'
+import { geometryAudit } from './geometry-audit'
+
+it('uses physical texel proportions, indexed UVs and world transforms', () => {
+  const texture = new T.DataTexture(new Uint8Array(32 * 4), 32, 1)
+  const root = new T.Group()
+  const pane: T.Mesh = new T.Mesh(new T.PlaneGeometry(32, 1), new T.MeshStandardMaterial({ map: texture }))
+  root.add(pane)
+  expect(geometryAudit(root, [])).toEqual([])
+  root.scale.set(1, 32, 1)
+  expect(geometryAudit(root, [])[0]).toContain('stretched')
+  texture.repeat.y = 32
+  expect(geometryAudit(root, [])).toEqual([])
+  pane.geometry = pane.geometry.toNonIndexed()
+  pane.geometry.getAttribute('uv').array.fill(0)
+  expect(geometryAudit(root, [])[0]).toContain('collapsed')
+  pane.geometry.userData.keepUVs = true
+  expect(geometryAudit(root, [])).toEqual([])
+  pane.geometry.deleteAttribute('uv')
+  expect(geometryAudit(root, [])[0]).toContain('Missing')
+})
+
+it('recognizes a fixed quaternion despite opposite signs and accepts a moving track in a loop', () => {
+  const root = new T.Group()
+  const fixed = new T.QuaternionKeyframeTrack('Main.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, -1])
+  const moving = new T.VectorKeyframeTrack('Head.position', [0, 0.5, 1], [0, 0, 0, 0, 0.2, 0, 0, 0, 0])
+  const clip = new T.AnimationClip('Pose', 1, [fixed])
+  expect(geometryAudit(root, [clip])[0]).toContain('no changing')
+  clip.tracks.push(moving)
+  expect(geometryAudit(root, [clip])).toEqual([])
+})

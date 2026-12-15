@@ -1,6 +1,7 @@
 import { generateDistrict } from './district'
 import { architecture } from './district-architecture'
 import type { DistrictLayer } from '@dcl-editor/contract'
+import { surfaceTime } from './surface-time'
 import { craft, prepareCraft } from './craft'
 // The editor's only copy of three.js: builds the assistant's models and draws the catalog preview.
 import * as THREE from 'three'
@@ -13,6 +14,8 @@ import type { ThreeReply, ThreeRequest } from './protocol'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
 import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
+import { expandVectorTracks } from './vector-tracks'
+import { geometryAudit } from './geometry-audit'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
 import { foliage, leafMaterial, leavesFor, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
 import { terrainTheme, type TerrainColor } from './terrain-themes'
@@ -216,6 +219,9 @@ function capGeometry(): void {
 
 async function build(code: string, model: string): Promise<void> {
   // a build worker runs one script and is thrown away, so it is locked for good
+  const now = performance.now.bind(performance)
+  const started = now()
+  const previous = surfaceTime()
   lockDown(self)
   const refused = refusedSyntax(code)
   if (refused !== null) throw new Error(refused)
@@ -226,6 +232,7 @@ async function build(code: string, model: string): Promise<void> {
   new Function('THREE', 'addons', 'root', 'clips', code)(THREE, addons, root, clips)
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
+  expandVectorTracks(root, animations)
   toSceneAxes(root, animations)
   const warnings = stripVertexColors(root)
   singleSided(root)
@@ -244,13 +251,17 @@ async function build(code: string, model: string): Promise<void> {
     }
     node.geometry = geometry
   })
+  warnings.push(...geometryAudit(root, animations))
   const output = prepareCraft(root, animations)
   mergeStatic(root, animations)
   namer.nameAll(output)
+  const surfaces = surfaceTime() - previous
+  const ready = now()
   const exported = await new GLTFExporter().parseAsync(output, { binary: true, animations })
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb, used } = externalizeLibraryImages(exported)
-  reply({ kind: 'built', glb, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
+  const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
+  reply({ kind: 'built', glb, times, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
 }
 
 function externalUris(glb: ArrayBuffer, given: Record<string, ArrayBuffer>): boolean {

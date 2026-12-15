@@ -22,12 +22,14 @@ export type ThreeRequest =
   | { kind: 'zoom'; delta: number }
   | { kind: 'resize'; width: number; height: number }
 
+export interface ModelTimes { geometry: number; surfaces: number; glb: number }
+
 export type ThreeReply =
   // the worker holds the port: transfers sent before this can be lost on the way
   | { kind: 'ready' }
   // library: the shared materials this model points at, whose files the page writes beside it
   // warnings: what the worker changed so the model meets Decentraland's rules; notes: what the script reported
-  | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[]; notes?: string[] }
+  | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[]; notes?: string[]; times?: ModelTimes }
   | { kind: 'optimized'; glb: ArrayBuffer }
   | { kind: 'shown' }
   | { kind: 'previewed'; preview: ModelPreview }

@@ -1,3 +1,4 @@
+import { measureSurface } from './surface-time'
 import * as T from 'three'
 import { reliefMaps } from './craft-paint'
 import { seededRandom } from './model-geometry'
@@ -19,7 +20,7 @@ const presets = {
   matte: [0.59, 0.02]
 } as const
 type Finish = keyof typeof presets
-function bakedSurface(kind: Finish, base: T.Color, accent: T.Color | undefined) {
+const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined) {
   const size = (kind === 'steel' || kind === 'brass') && !accent ? 128 : 256,
     tau = 2 * Math.PI,
     rng = seededRandom(8161)
@@ -89,7 +90,7 @@ function bakedSurface(kind: Finish, base: T.Color, accent: T.Color | undefined) 
     }
   }, true)
   return heights.some((h) => h !== 0) ? { map, ...reliefMaps(heights, size) } : { map }
-}
+})
 
 export function finishes() {
   const textures = new Map<string, ReturnType<typeof bakedSurface>>()

@@ -1,12 +1,12 @@
 import { startThreeWorker } from '../three/client'
-import { MODEL_BUDGET, MODEL_LIMITS, type ModelStats, type ThreeReply, type ThreeRequest } from '../three/protocol'
+import { MODEL_BUDGET, MODEL_LIMITS, type ModelStats, type ModelTimes, type ThreeReply, type ThreeRequest } from '../three/protocol'
 import { isLibraryName, LIBRARY, type LibraryName } from '../three/materials'
 
 export const MAX_GLB_BYTES = 20 * 1024 * 1024
 
 // The script ran before the worker answered, so it can forge the answer: nothing in it is trusted
 // beyond what is checked here, and the caller measures the model from the GLB itself.
-function checked(reply: Extract<ThreeReply, { kind: 'built' }>): { bytes: Uint8Array<ArrayBuffer>; clips: string[]; library: LibraryName[]; warnings: string[]; notes: string[] } {
+function checked(reply: Extract<ThreeReply, { kind: 'built' }>): { bytes: Uint8Array<ArrayBuffer>; clips: string[]; library: LibraryName[]; warnings: string[]; notes: string[]; times?: ModelTimes } {
   const { glb, clips, library, warnings, notes } = reply
   if (!(glb instanceof ArrayBuffer) || glb.byteLength === 0 || glb.byteLength > MAX_GLB_BYTES) throw new Error('The model is missing or over 20 MB.')
   if (!Array.isArray(library) || library.length > LIBRARY.length) throw new Error('The model names too many shared materials.')
@@ -17,7 +17,10 @@ function checked(reply: Extract<ThreeReply, { kind: 'built' }>): { bytes: Uint8A
   const names = Array.isArray(clips) ? clips.filter((c): c is string => typeof c === 'string').slice(0, 32).map((c) => c.slice(0, 64)) : []
   const changed = Array.isArray(warnings) ? warnings.filter((w): w is string => typeof w === 'string').slice(0, 8).map((w) => w.slice(0, 300)) : []
   const reported = Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string').slice(0, 20).map((n) => n.slice(0, 600)) : []
-  return { bytes: new Uint8Array(glb), clips: names, library: materials, warnings: changed, notes: reported }
+  const times = reply.times
+  const measured = times && [times.geometry, times.surfaces, times.glb].every(n => Number.isSafeInteger(n) && n >= 0 && n <= BUILD_TIMEOUT_MS)
+    ? { times: { geometry: times.geometry, surfaces: times.surfaces, glb: times.glb } } : {}
+  return { ...measured, bytes: new Uint8Array(glb), clips: names, library: materials, warnings: changed, notes: reported }
 }
 
 export { MODEL_BUDGET, MODEL_LIMITS } from '../three/protocol'

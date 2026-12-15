@@ -1,5 +1,6 @@
 import { createFileTools, isFileTool, sameBytes, type FileReads } from '@ui/ai/file-tools'
 import { object, type BrowserToolCall } from '@dcl-editor/contract'
+import { sceneInspection } from './scene-inspection'
 import { motionEvidence } from './motion-evidence'
 import { runtimeMaster, runtimeMasterPath } from '@ui/prefabs/runtime-masters'
 import { viewRequest, type ViewRequest } from '@ui/ai/view-request'
@@ -67,8 +68,13 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
     }
     if (tool === 'build') {
       const result = await project.build(signal, args)
-      if (args.reviewMotion === true && object(result) && result.ok === true) {
-        return JSON.stringify({ ...result, avatarMotion: motionEvidence(project.files()) })
+      if ((args.reviewMotion === true || args.reviewArt === true) && object(result) && result.ok === true) {
+        const snapshot = project.files()
+        return JSON.stringify({
+          ...result,
+          ...(args.reviewMotion === true ? { avatarMotion: motionEvidence(snapshot) } : {}),
+          ...(args.reviewArt === true ? { art: sceneInspection(snapshot) } : {})
+        })
       }
       return JSON.stringify(result)
     }
