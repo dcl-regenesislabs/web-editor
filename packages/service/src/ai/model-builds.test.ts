@@ -16,6 +16,27 @@ async function start(builds: ReturnType<typeof createModelBuilds>, names: string
   return first.type === 'text' ? first.text : ''
 }
 
+it('points the coordinator directly at the pending display model without polling', async () => {
+  const scene = { scene: { base: '0,0', parcels: ['0,0'] }, spawnPoints: [
+    { position: { x: 8, y: 0, z: 4 }, cameraTarget: { x: 8, y: 1, z: 10 } }
+  ] }
+  const builds = createModelBuilds({
+    composition: true,
+    write: async () => ({ text: 'build()', usage }),
+    call: async (tool, args) => {
+      if (tool === 'read_file') return JSON.stringify({ content: JSON.stringify(scene) })
+      if (JSON.stringify(args).includes('createEntity')) return JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] })
+      return built
+    }
+  })
+  const result = await builds.tool.execute('call', {
+    style: 'Oak', models: [{ into: 'Chest', brief: 'A small box with a lid', nearSpawn: true }]
+  }, undefined, undefined, {} as never)
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining('view with entity "512"') })
+  await builds.settled()
+  expect(builds.takeReport()?.text).toContain('1200 triangles')
+})
+
 it('answers at once, writes a few at a time, and turns each stand-in into its model as its script lands, fenced or not', async () => {
   let writing = 0
   let most = 0

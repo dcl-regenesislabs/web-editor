@@ -578,7 +578,10 @@ export function createModelBuilds(options: {
         pump()
       }
       resolveIdle()
-      const lines = [count ? STARTED(count) : 'No model builds started.']
+      const displayId = models.length === 1 && models[0].nearSpawn && ids.get(models[0].into)
+      const lines = [displayId
+        ? `Started 1 model build. Call view with entity "${displayId}" now. It waits for the completed model and returns the scene and studio review together. No polling needed.`
+        : count ? STARTED(count) : 'No model builds started.']
       if (ids.size) lines.push('New target IDs ' + JSON.stringify(Object.fromEntries(ids)))
       if (failures.size) lines.push('Failed placements. Repair only these targets. ' + JSON.stringify(Object.fromEntries(failures)))
       return { content: [{ type: 'text', text: lines.join('\n') }], details: count && options.composition ? { ...shared } : {} }

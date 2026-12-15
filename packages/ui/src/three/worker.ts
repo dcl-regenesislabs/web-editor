@@ -11,6 +11,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import type { ThreeReply, ThreeRequest } from './protocol'
+import { scriptError } from './script-error'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
 import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
@@ -351,7 +352,7 @@ function handle(event: MessageEvent<ThreeRequest>): void {
     if (!['build', 'view', 'preview', 'clip'].includes(request.kind) && view === null) return
     if ((request.kind === 'build' && mode !== 'build') || ((request.kind === 'view' || request.kind === 'preview') && mode !== 'view')) throw new Error(`a ${String(mode)} worker does not ${request.kind}`)
     if (request.kind === 'build') {
-      build(request.code, request.name).catch((error: unknown) => reply({ kind: 'failed', error: error instanceof Error ? error.message : String(error) }))
+      build(request.code, request.name).catch((error: unknown) => reply({ kind: 'failed', error: scriptError(error, request.code) }))
     } else if (request.kind === 'view') {
       show(request)
     } else if (request.kind === 'preview') {
