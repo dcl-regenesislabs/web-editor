@@ -15,7 +15,7 @@ import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
 import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
 import { expandVectorTracks } from './vector-tracks'
-import { geometryAudit } from './geometry-audit'
+import { geometryAudit, supplyMissingUVs } from './geometry-audit'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
 import { foliage, leafMaterial, leavesFor, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
 import { terrainTheme, type TerrainColor } from './terrain-themes'
@@ -251,6 +251,7 @@ async function build(code: string, model: string): Promise<void> {
     }
     node.geometry = geometry
   })
+  warnings.push(...supplyMissingUVs(root))
   warnings.push(...geometryAudit(root, animations))
   const output = prepareCraft(root, animations)
   mergeStatic(root, animations)

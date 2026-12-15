@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { boxProjectUVs } from './library-glb'
 
 function varies(track: T.KeyframeTrack) {
   const n = track.getValueSize(),
@@ -86,4 +87,38 @@ export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[]) {
   const still = clips.filter((c) => !c.tracks.some(varies)).length
   if (still) messages.push(still + ' clips have no changing keyframes. Check whether a static pose was intended.')
   return messages
+}
+
+export function supplyMissingUVs(root: T.Object3D): string[] {
+  let repaired = 0
+  const copies = new Map<T.BufferGeometry, T.BufferGeometry>()
+  root.traverse((mesh) => {
+    if (!(mesh instanceof T.Mesh)) return
+    const original: T.BufferGeometry = mesh.geometry
+    const position = original.getAttribute('position')
+    if (!position || original.getAttribute('uv')?.count === position.count) return
+    const materials: T.Material[] = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    if (!materials.some((m) => Object.values(m).some((value) => value instanceof T.Texture && !value.channel))) return
+    if (original.userData.keepUVs) throw Error('Preserved texture mapping needs complete UV coordinates.')
+    let mapped = copies.get(original)
+    if (!mapped) {
+      const bounds = new T.Box3()
+      const point = new T.Vector3()
+      for (let i = 0; i < position.count; i++) bounds.expandByPoint(point.fromBufferAttribute(position, i))
+      const center = bounds.getCenter(new T.Vector3())
+      const span = bounds.getSize(new T.Vector3())
+      const scale = Math.max(span.x, span.y, span.z, 1e-6)
+      mapped = boxProjectUVs(original, new T.Matrix4().setPosition(center.negate()), scale)
+      const uv = mapped.getAttribute('uv')
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + 0.5, uv.getY(i) + 0.5)
+      mapped.deleteAttribute('tangent')
+      if (!mapped.getAttribute('normal')) mapped.computeVertexNormals()
+      copies.set(original, mapped)
+    }
+    mesh.geometry = mapped
+    repaired++
+  })
+  return repaired
+    ? [`Projected missing texture coordinates on ${repaired} meshes. Check the seams in the preview.`]
+    : []
 }

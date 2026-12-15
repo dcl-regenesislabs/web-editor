@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { expect, it } from 'vitest'
-import { geometryAudit } from './geometry-audit'
+import { geometryAudit, supplyMissingUVs } from './geometry-audit'
 
 it('uses physical texel proportions, indexed UVs and world transforms', () => {
   const texture = new T.DataTexture(new Uint8Array(32 * 4), 32, 1)
@@ -29,4 +29,23 @@ it('recognizes a fixed quaternion despite opposite signs and accepts a moving tr
   expect(geometryAudit(root, [clip])[0]).toContain('no changing')
   clip.tracks.push(moving)
   expect(geometryAudit(root, [clip])).toEqual([])
+})
+
+it('maps textured custom triangles before export without replacing authored UVs or losing skin attributes', () => {
+  const mesh = new T.Mesh(
+    new T.PlaneGeometry(4, 2).translate(7, -3, 0),
+    new T.MeshStandardMaterial({ normalMap: new T.Texture() })
+  )
+  const original = mesh.geometry
+  original.deleteAttribute('uv')
+  original.setAttribute('skinIndex', new T.Uint16BufferAttribute(new Uint16Array(16), 4))
+  expect(supplyMissingUVs(mesh)).toHaveLength(1)
+  expect(mesh.geometry.getAttribute('skinIndex').count).toBe(6)
+  const uv = mesh.geometry.getAttribute('uv')
+  expect(Math.min(...uv.array)).toBeCloseTo(0)
+  expect(Math.max(...uv.array)).toBeCloseTo(1)
+  expect(geometryAudit(mesh, [])).toEqual([])
+  expect(supplyMissingUVs(mesh)).toEqual([])
+  expect(mesh.geometry.getAttribute('uv')).toBe(uv)
+  expect(original.getAttribute('uv')).toBeUndefined()
 })
