@@ -3,6 +3,7 @@ import { districtSample, planDistrict, type DistrictPlan, type DistrictLayer } f
 import { architecture, type Surface } from './district-architecture'
 import { seededRandom } from './model-geometry'
 import { terrainField, type TerrainOptions, type Terrain } from './model-terrain'
+import { plantBorder } from './plant-border'
 import { terrainTheme } from './terrain-themes'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
@@ -42,7 +43,7 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
     areas: [...routeAreas, ...(pond ? [{ ...pond, blend: 2.2 }] : []), ...platform],
     paths: route.slice(1).map((b, i) => ({ from: route[i].name, to: b.name, width: pathWidth })),
     rim: urban ? false : { height: 9 + spec.rise, width: Math.min(11, spec.width * 0.18) },
-    trees: urban ? 0 : 19,
+    trees: spec.canopy ?? (urban ? 0 : 19),
     boulders: urban ? 0 : 17
   }
 }
@@ -86,6 +87,7 @@ function street(g: T.Group, plan: DistrictPlan, surface: Surface) {
         part(slab, stripe, -s * 1.42, 0.022, 0, 0.105, 0.031, 1.39)
       }
     }
+    if (spec.setting === 'landscape') continue
     for (let z = route[0].z + 2; z < stop; z += 6.6) {
       const p = path(z)
       const x = p.x + s * (pathWidth / 2 + (urban ? 0.59 : 0.98))
@@ -115,6 +117,7 @@ function street(g: T.Group, plan: DistrictPlan, surface: Surface) {
       }
     }
   }
+  if (spec.border !== 'none') plantBorder(g,plan,height)
   if (spec.weather === 'rain') {
     const water = new T.MeshStandardMaterial({
       color: '#869dae',
@@ -147,7 +150,7 @@ function street(g: T.Group, plan: DistrictPlan, surface: Surface) {
     }
     g.add(new T.Mesh(mergeGeometries(drops), water))
   }
-  if (!urban) {
+  if (!urban && spec.border === 'none') {
     const leaf = new T.OctahedronGeometry(1)
     const moss = new T.MeshStandardMaterial({ color: spec.theme === 'autumn' ? '#987440' : '#648943' })
     for (let i = 0; i < 160; i++) {

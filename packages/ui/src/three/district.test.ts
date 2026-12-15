@@ -106,6 +106,9 @@ it('rejects invalid settings before expanding the layout', () => {
     { tile: 'bad' },
     { density: 4 },
     { rise: 31 },
+    { border: 'bad' },
+    { canopy: 1024 },
+    { approach: 'bad' },
     { pond: 'yes' }
   ])
     expect(() => planDistrict(spec)).toThrow()
@@ -148,3 +151,42 @@ it('keeps thin wet patches on sloping paved streets', () => {
   })
   expect(patches).toBeGreaterThan(0)
 })
+
+it.each(['flowers', 'ferns', 'fans', 'crystals'])(
+  'keeps %s outside the landmark in a landscape without houses',
+  (border) => {
+    const plan = planDistrict({
+      setting: 'landscape',
+      layout: 'switchback',
+      border,
+      approach: 'near',
+      seed: 71,
+      canopy: 0,
+      pond: true,
+      density: 1
+    })
+    const { route, lots, spec } = plan
+    expect(lots).toHaveLength(0)
+    expect(districtOptions(plan).trees).toBe(0)
+    expect(planDistrict(spec)).toEqual(plan)
+    const anchor = route[3]
+    expect(anchor.z - route[0].z).toBeLessThan(20)
+    const g = new T.Group()
+    generateDistrict(
+      g,
+      [],
+      spec,
+      'street',
+      () => {
+        throw Error('ground')
+      },
+      () => new T.MeshStandardMaterial()
+    )
+    expect(g.children.length).toBeGreaterThan(4)
+    for (const c of g.children)
+      expect(Math.hypot(c.position.x - anchor.x, c.position.z - anchor.z)).toBeGreaterThan(anchor.radius)
+    toSceneAxes(g, [])
+    mergeStatic(g, [])
+    expect(g.children.length).toBeLessThan(12)
+  }
+)

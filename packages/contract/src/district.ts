@@ -40,10 +40,13 @@ export function districtSpec(input: unknown) {
   const layout = choice(o.layout, ['avenue', 'switchback', 'crescent'], 'layout')
   const setting = choice(
     o.setting ?? (layout === 'avenue' || (o.facade === 'brick' && o.roof === 'mansard') ? 'city' : 'village'),
-    ['city', 'village'],
+    ['city', 'village', 'landscape'],
     'setting'
   )
   const urban = setting === 'city'
+  const natural = setting === 'landscape'
+  const approach = choice(o.approach, ['vista', 'near'], 'approach')
+  const border = choice(o.border, ['none', 'flowers', 'ferns', 'fans', 'crystals'], 'border')
   const seed = field(o.seed, 1, 0, 2147483647, 'seed')
   if (!Number.isInteger(seed)) throw Error('Use an integer seed')
   const width = field(o.width, 64, 48, 192, 'width')
@@ -57,7 +60,7 @@ export function districtSpec(input: unknown) {
     'theme'
   )
   const weather = choice(o.weather, ['clear', 'rain', 'leaves', 'snow'], 'weather')
-  const rise = field(o.rise, urban ? 0 : 3, 0, Math.min(10, depth * 0.08), 'rise')
+  const rise = field(o.rise, urban || natural ? 0 : 3, 0, Math.min(10, depth * 0.08), 'rise')
   if (typeof o.pond !== 'boolean' && o.pond !== undefined) throw Error('pond is a boolean')
   return {
     seed,
@@ -65,6 +68,9 @@ export function districtSpec(input: unknown) {
     depth,
     layout,
     setting,
+    approach,
+    border,
+    ...(o.canopy === undefined ? {} : { canopy: Math.round(field(o.canopy, 0, 0, 40, 'canopy')) }),
     facade,
     roof,
     window,
@@ -88,7 +94,7 @@ export function planDistrict(input: unknown) {
   const { width: w, depth: d, layout, seed, radius, rise, density, setting } = spec
   const urban = setting === 'city'
   const mid = w / 2,
-    finish = d * 0.73
+    finish = spec.approach === 'near' ? d * 0.15 + radius + 10 + rise * 2.6 : d * 0.73
   const pathWidth = urban ? 8 : 3.8
   const start = d * 0.15
   function candidate(k: number) {
@@ -100,7 +106,7 @@ export function planDistrict(input: unknown) {
     const side = (k + seed) % 2 ? 1 : -1
     const bend =
       (layout === 'switchback' ? 0.144 : layout === 'avenue' ? 0.022 : urban ? 0.085 : 0.17) *
-      w *
+      (spec.approach === 'near' ? Math.min(w, 32) : w) *
       (0.7 + rand() * 0.3) *
       side
     const route: DistrictPoint[] = [{ name: 'Arrival', x: mid, z: start, height: 0, radius: 2.2 }]
@@ -120,6 +126,7 @@ export function planDistrict(input: unknown) {
       ? { name: 'Pond', x: mid - side * w * 0.29, z: d * 0.31, radius: Math.min(5, w * 0.09), height: 1.3, lake: true }
       : undefined
     const lots: Lot[] = []
+    if (setting === 'landscape') return { route, pond, lots, score: 0 }
     const points = Array.from({ length: Math.ceil(d) + 1 }, (_, z) => districtSample(route, z))
     const test = (lot: Lot) => {
       const { x, z, width, depth, yaw } = lot
