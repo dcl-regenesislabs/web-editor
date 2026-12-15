@@ -1,7 +1,7 @@
 {
   "id": "023defc3-7328-4883-a640-57b16ed1dd5d",
   "name": "Prop Hunt",
-  "description": "Two teams: hiders turn into the scene's props, hunters find and shoot them. Needs: Game Flow. Works with: Leaderboard.",
+  "description": "Two teams: hiders turn into props, hunters find and shoot them. Ships nine props and places two of each as decoys. Needs: Game Flow. Works with: Leaderboard.",
   "category": "custom",
   "group": "Multiplayer Server",
   "tags": [
@@ -21,7 +21,7 @@
   "changelog": [
     {
       "version": "1.0.0",
-      "notes": "Initial release, adapted from Venetian Hunt: teams split each Game Flow round, hiders pick a disguise from the scene's models during a blind head start, hunters shoot, and the server counts every hit and decides the winner."
+      "notes": "Initial release, adapted from Venetian Hunt: teams split each Game Flow round, hiders pick one of nine shipped props (or a scene model) during a blind head start, eighteen decoys come placed, hunters shoot, and the server counts every hit and decides the winner."
     }
   ],
   "origin": {

@@ -1,4 +1,6 @@
-// Prop hunt: hiders turn into the scene's own props, hunters find and shoot them.
+// Prop hunt: hiders turn into props, hunters find and shoot them. The prefab ships
+// its props (pure/props.ts) and places a few of each as decoys; a creator can list
+// scene models instead.
 //
 // It rides Game Flow: each Game Flow round is one match. When the round starts the
 // server splits the players into two teams and gives each hider a disguise; hiders
@@ -29,7 +31,7 @@ import { actionIcon } from '~runtime/actionIcons'
 import { playerPositions } from '~runtime/playerPositions'
 import { endRound } from '~runtime/roundEnd'
 import { entityPosition } from '~runtime/sceneNames'
-import { clearDisguises, syncDisguises } from './disguises'
+import { clearDisguises, showHit, syncDisguises } from './disguises'
 import { mountHuntHud, type HuntHudView } from './hud'
 import { aimFromCamera, clearShots, spawnShot, syncGuns, tickShots, type Vec3 } from './shots'
 import {
@@ -52,6 +54,7 @@ import {
   type HuntFact,
   type HuntPhase
 } from './pure/hunt'
+import { disguiseNames, shippedProp } from './pure/props'
 
 const HUNT_KEY = 'propHunt'
 const WINS_KEY = 'propHunt.wins'
@@ -96,11 +99,14 @@ export class PropHunt {
   private fireCooldown = 0
   private choosing = false
   private dropTouch: (() => void) | null = null
+  private touchFor = ''
+  private seenHealth: Record<string, number> = {}
+  private seenRound = ''
 
   constructor(
     public src: string,
     public entity: Entity,
-    /** Scene models a hider can turn into, by name: props that already stand around the play area, so a hider blends in. */
+    /** What hiders can turn into, by name. Empty: the props that come with Prop Hunt (Chair, Clay Pot, Fern Pot, Cardboard Box, Lamp Post, Bird Fountain, Blue Bicycle, Red Bicycle, Umbrella Table). A name can also be a model in the scene. */
     public disguises: EntityNames = '',
     /** Seconds hiders get to pick a disguise and find a spot while hunters wait blind. */
     public hideSeconds: number = 30,
@@ -124,7 +130,7 @@ export class PropHunt {
       return
     }
     this.base = prefabBase(this.src)
-    this.names = nameList(this.disguises)
+    this.names = disguiseNames(nameList(this.disguises))
     if (isServer()) {
       this.startServer()
       return
@@ -153,7 +159,6 @@ export class PropHunt {
   // ---- server ----
 
   private startServer(): void {
-    if (this.names.length === 0) reportProblem('Prop Hunt', 'No disguises — name the scene models hiders can turn into.')
     game.onReady(() => {
       const wins = this.wins()
       game.setState({ [HUNT_KEY]: null, [this.boardKey]: winsBoard(wins) })
@@ -252,12 +257,11 @@ export class PropHunt {
   // ---- client ----
 
   private startClient(): void {
-    if (this.names.length === 0) console.log('[propHunt] no disguises named — hiders have nothing to turn into')
     game.onBroadcast<{ by?: unknown; origin?: unknown; direction?: unknown }>(SHOT, (data) => {
       const origin = vec(data?.origin)
       const direction = vec(data?.direction)
       if (origin === null || direction === null || data?.by === this.me) return
-      spawnShot(this.base, origin, direction, false)
+      spawnShot(this.base, typeof data?.by === 'string' ? data.by : '', origin, direction, false)
     })
     mountHuntHud(() => this.view(), { previous: () => this.cycle(-1), next: () => this.cycle(1) })
   }
@@ -270,7 +274,8 @@ export class PropHunt {
     const active = fact !== null && (phase === 'hiding' || phase === 'hunting')
 
     this.hideAvatars(active ? fact.hunters : null)
-    syncDisguises(active ? this.disguisesInPlay(fact) : {})
+    syncDisguises(this.base, active ? this.disguisesInPlay(fact) : {}, dt)
+    this.watchHits(fact)
     syncGuns(this.base, active ? fact.hunters : [], this.me)
     this.freeze(phase === 'hiding' && team === 'hunters')
     if (active && fact.round !== this.movedFor && team !== null) {
@@ -283,10 +288,11 @@ export class PropHunt {
     }
 
     const hunting = phase === 'hunting' && team === 'hunters'
-    this.touchButtons(hunting)
+    const hiding = active && team === 'hiders' && !isFound(fact, this.me)
+    this.touchButtons(hunting ? 'hunter' : hiding ? 'hider' : '')
     this.fireCooldown = Math.max(0, this.fireCooldown - dt)
     if (hunting && this.firePressed()) this.fire()
-    if (active && team === 'hiders' && !isFound(fact, this.me)) {
+    if (hiding) {
       if (inputSystem.isTriggered(InputAction.IA_PRIMARY, PointerEventType.PET_DOWN)) this.cycle(1)
       if (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN)) this.cycle(-1)
     }
@@ -344,13 +350,29 @@ export class PropHunt {
     })
   }
 
-  private touchButtons(hunting: boolean): void {
-    if (hunting && this.dropTouch === null) {
+  private touchButtons(role: '' | 'hunter' | 'hider'): void {
+    if (role === this.touchFor) return
+    this.touchFor = role
+    if (this.dropTouch !== null) this.dropTouch()
+    this.dropTouch = null
+    if (role === 'hunter') {
       this.dropTouch = declareTouchButtons([{ action: InputAction.IA_PRIMARY, icon: actionIcon('attack') }], { main: InputAction.IA_PRIMARY })
-    } else if (!hunting && this.dropTouch !== null) {
-      this.dropTouch()
-      this.dropTouch = null
+    } else if (role === 'hider') {
+      this.dropTouch = declareTouchButtons([InputAction.IA_PRIMARY, InputAction.IA_SECONDARY], { main: InputAction.IA_PRIMARY })
     }
+  }
+
+  // every viewer reads hits from the shared health, so a hit blinks the prop on every screen
+  private watchHits(fact: HuntFact | null): void {
+    if (fact === null || fact.round !== this.seenRound) {
+      this.seenRound = fact?.round ?? ''
+      this.seenHealth = fact === null ? {} : { ...fact.health }
+      return
+    }
+    for (const [player, health] of Object.entries(fact.health)) {
+      if (health < (this.seenHealth[player] ?? health)) showHit(player, health / this.config.hits)
+    }
+    this.seenHealth = { ...fact.health }
   }
 
   private firePressed(): boolean {
@@ -363,7 +385,7 @@ export class PropHunt {
     const aim = aimFromCamera()
     if (aim === null) return
     this.fireCooldown = FIRE_GAP_S
-    spawnShot(this.base, aim.origin, aim.direction, true)
+    spawnShot(this.base, this.me, aim.origin, aim.direction, true)
     game.request(FIRE_REQUEST, aim).catch((error: unknown) => {
       console.log(`[propHunt] the shot did not reach the server: ${String(error)}`)
     })
@@ -411,10 +433,16 @@ export class PropHunt {
     }
     const name = fact.disguise[this.me]
     const picker = team === 'hiders' && !isFound(fact, this.me) && name !== undefined && phase !== 'over'
-      ? { name, index: Math.max(0, this.names.findIndex((candidate) => sameName(candidate, name))), count: this.names.length }
+      ? { name, thumb: this.thumb(name), index: Math.max(0, this.names.findIndex((candidate) => sameName(candidate, name))), count: this.names.length }
       : null
     const blind = phase === 'hiding' && team === 'hunters' ? { title: 'The props are hiding…', seconds: timer ?? 0 } : null
     return { hud, picker, blind }
+  }
+
+  private thumb(name: string): string {
+    const shipped = shippedProp(name)
+    if (shipped === null || shipped.thumb === '') return ''
+    return this.base === '' ? shipped.thumb : `${this.base}/${shipped.thumb}`
   }
 
   private objective(phase: HuntPhase, team: 'hunters' | 'hiders' | null, fact: HuntFact): string {

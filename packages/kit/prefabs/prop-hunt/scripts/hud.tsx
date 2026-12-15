@@ -1,13 +1,13 @@
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { mountCompactHud, type CompactHudState } from '~runtime/hudKit'
-import { addHudItem } from '~runtime/hudLayout'
+import { HUD_COLUMN_WIDTH, addHudItem } from '~runtime/hudLayout'
 import { sceneUiTheme } from '~runtime/uiTheme'
 import { UiButton, UiPanel, UiText, uiSizes } from '~runtime/uiComponents'
 
 export interface HuntHudView {
   hud: CompactHudState
-  picker: { name: string; index: number; count: number } | null
+  picker: { name: string; thumb: string; index: number; count: number } | null
   blind: { title: string; seconds: number } | null
 }
 
@@ -19,14 +19,17 @@ export interface HuntHudActions {
 function Picker(props: { view: NonNullable<HuntHudView['picker']>; actions: HuntHudActions }) {
   const theme = sceneUiTheme()
   const size = uiSizes('hud')
-  const hint = isMobile() ? 'Tap the arrows to change' : 'F / E to change'
-  return <UiPanel theme={theme} uiTransform={{ width: 440, height: 2 * size.pad + size.button + size.small + 10, padding: size.pad, elementId: 'prop-hunt-picker' }}>
-    <UiEntity uiTransform={{ width: '100%', height: size.button, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+  const hint = isMobile() ? 'E / F or the arrows' : 'E / F to change'
+  const thumb = size.button + 2 * size.pad
+  return <UiPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: 4 * size.pad + thumb + size.text + size.small + 20, padding: size.pad, elementId: 'prop-hunt-picker' }}>
+    <UiEntity uiTransform={{ width: '100%', height: thumb, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <UiButton theme={theme} label="<" secondary onClick={() => props.actions.previous()} uiTransform={{ width: size.button, height: size.button, elementId: 'prop-hunt-previous' }} />
-      <UiText value={props.view.name} color={theme.text} size={size.text} align="middle-center" uiTransform={{ flexGrow: 1, width: 'auto', height: size.button }} />
+      <UiEntity uiTransform={{ width: thumb, height: thumb, pointerFilter: 'none' }}
+        uiBackground={props.view.thumb === '' ? { color: theme.surface } : { texture: { src: props.view.thumb }, textureMode: 'stretch' }} />
       <UiButton theme={theme} label=">" secondary onClick={() => props.actions.next()} uiTransform={{ width: size.button, height: size.button, elementId: 'prop-hunt-next' }} />
     </UiEntity>
-    <UiText value={`${hint} · ${props.view.index + 1}/${props.view.count}`} color={theme.muted} size={size.small} align="middle-center" uiTransform={{ height: size.small + 10 }} />
+    <UiText value={props.view.name} color={theme.text} size={size.text} align="middle-center" uiTransform={{ width: '100%', height: size.text + 10 }} />
+    <UiText value={`${hint} · ${props.view.index + 1}/${props.view.count}`} color={theme.muted} size={size.small} align="middle-center" uiTransform={{ width: '100%', height: size.small + 10 }} />
   </UiPanel>
 }
 
@@ -46,6 +49,6 @@ export function mountHuntHud(read: () => HuntHudView, actions: HuntHudActions): 
     view = read()
     return view.hud
   })
-  addHudItem('bottom', () => view.picker === null ? null : <Picker view={view.picker} actions={actions} />)
+  addHudItem('right', () => view.picker === null ? null : <Picker view={view.picker} actions={actions} />)
   addHudItem('modal', () => view.blind === null ? null : <Blind view={view.blind} />, { open: () => view.blind !== null, centred: true })
 }

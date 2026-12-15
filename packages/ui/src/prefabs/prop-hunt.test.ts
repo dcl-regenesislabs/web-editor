@@ -18,6 +18,7 @@ import {
   withoutPlayer,
   type HuntFact
 } from '../../../kit/prefabs/prop-hunt/scripts/pure/hunt'
+import { SHIPPED_PROPS, disguiseNames, shippedProp } from '../../../kit/prefabs/prop-hunt/scripts/pure/props'
 
 const config = huntConfig(30, 180, 3)
 const fixed = (value: number) => () => value
@@ -119,5 +120,30 @@ describe('Prop Hunt state and board', () => {
     const { params, error } = getScriptParams(read('prop-hunt/scripts/prop-hunt.ts'))
     expect(error).toBeUndefined()
     expect(Object.keys(params)).toEqual(['disguises', 'hideSeconds', 'huntSeconds', 'hitsToFind', 'hidersStart', 'huntersStart', 'boardKey'])
+  })
+})
+
+describe('Prop Hunt props', () => {
+  it('offers every prop it ships when the creator lists none, and only the listed ones otherwise', () => {
+    expect(disguiseNames([])).toEqual(SHIPPED_PROPS.map((prop) => prop.name))
+    expect(disguiseNames(['Chair', 'Market Stall'])).toEqual(['Chair', 'Market Stall'])
+    expect(shippedProp(' clay pot ')?.model).toBe('props/clay-pot/clay-pot.glb')
+    expect(shippedProp('Market Stall')).toBeNull()
+  })
+
+  it('ships the model and picker picture of each prop', () => {
+    for (const prop of SHIPPED_PROPS) {
+      expect(() => read(`prop-hunt/${prop.model}`)).not.toThrow()
+      if (prop.thumb !== '') expect(() => read(`prop-hunt/${prop.thumb}`)).not.toThrow()
+    }
+  })
+
+  it('places two decoys of every prop under the Prop Hunt entity', () => {
+    const composite = JSON.parse(read('prop-hunt/composite.json')) as { components: Array<{ name: string; data: Record<string, { json: Record<string, unknown> }> }> }
+    const component = (name: string) => composite.components.find((entry) => entry.name === name)?.data ?? {}
+    const models = Object.values(component('core::GltfContainer')).map((row) => String(row.json.src))
+    for (const prop of SHIPPED_PROPS) expect(models.filter((src) => src === `{assetPath}/${prop.model}`)).toHaveLength(2)
+    for (const row of Object.values(component('core::Transform'))) expect(row.json.parent).toBe(512)
+    expect(Object.keys(component('asset-packs::Script'))).toEqual(['512'])
   })
 })

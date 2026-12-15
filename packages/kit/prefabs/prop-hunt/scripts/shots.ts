@@ -23,6 +23,7 @@ const HIT_RADIUS = 1.2
 // feet to the middle of a prop-sized target
 const TARGET_LIFT = 0.6
 const SOUND_LIFE_S = 2
+const FLASH_LIFE_S = 0.2
 
 interface Bullet {
   entity: Entity
@@ -38,7 +39,8 @@ interface Sound {
 
 const bullets: Bullet[] = []
 const sounds: Sound[] = []
-const guns = new Map<string, Entity[]>()
+const flashes: Sound[] = []
+const guns = new Map<string, { anchor: Entity; gun: Entity }>()
 
 function file(base: string, name: string): string {
   return base === '' ? name : `${base}/${name}`
@@ -55,8 +57,8 @@ export function aimFromCamera(): { origin: Vec3; direction: Vec3 } | null {
   return { origin: { ...camera.position }, direction: { x: forward.x, y: forward.y, z: forward.z } }
 }
 
-/** Flies a bullet and plays the shot where it starts. `own` bullets look for hiders to hit. */
-export function spawnShot(base: string, origin: Vec3, direction: Vec3, own: boolean): void {
+/** Flies a bullet from `by`'s gun and plays the shot where it starts. `own` bullets look for hiders to hit. */
+export function spawnShot(base: string, by: string, origin: Vec3, direction: Vec3, own: boolean): void {
   const length = Math.hypot(direction.x, direction.y, direction.z)
   if (!(length > 0)) return
   const dir = { x: direction.x / length, y: direction.y / length, z: direction.z / length }
@@ -72,6 +74,22 @@ export function spawnShot(base: string, origin: Vec3, direction: Vec3, own: bool
   Transform.create(sound, { position: { ...origin } })
   AudioSource.create(sound, { audioClipUrl: file(base, 'gunshot.mp3'), playing: true, loop: false, volume: 1 })
   sounds.push({ entity: sound, life: SOUND_LIFE_S })
+  flash(base, by)
+}
+
+// the muzzle in the gun model's own units: centimetres, barrel along -X
+function flash(base: string, by: string): void {
+  const gun = guns.get(by)?.gun
+  if (gun === undefined) return
+  const entity = engine.addEntity()
+  GltfContainer.create(entity, noColliders(file(base, 'muzzle.glb')))
+  Transform.create(entity, {
+    parent: gun,
+    position: { x: -30, y: 5, z: 0 },
+    rotation: Quaternion.fromEulerDegrees(0, -90, 0),
+    scale: { x: 30, y: 30, z: 30 }
+  })
+  flashes.push({ entity, life: FLASH_LIFE_S })
 }
 
 /**
@@ -103,11 +121,16 @@ export function tickShots(dt: number, targets: readonly PlayerPosition[], onHit:
     engine.removeEntity(bullet.entity)
     bullets.splice(i, 1)
   }
-  for (let i = sounds.length - 1; i >= 0; i--) {
-    sounds[i].life -= dt
-    if (sounds[i].life > 0) continue
-    engine.removeEntity(sounds[i].entity)
-    sounds.splice(i, 1)
+  expire(sounds, dt)
+  expire(flashes, dt)
+}
+
+function expire(list: Sound[], dt: number): void {
+  for (let i = list.length - 1; i >= 0; i--) {
+    list[i].life -= dt
+    if (list[i].life > 0) continue
+    engine.removeEntity(list[i].entity)
+    list.splice(i, 1)
   }
 }
 
@@ -118,9 +141,15 @@ export function clearShots(): void {
 
 /** A gun in the right hand of exactly these hunters; `me` is this viewer's own wallet. */
 export function syncGuns(base: string, hunters: readonly string[], me: string): void {
-  for (const [player, entities] of [...guns]) {
+  for (const [player, { anchor, gun }] of [...guns]) {
     if (hunters.includes(player)) continue
-    for (const entity of entities) engine.removeEntity(entity)
+    for (const [i, flashed] of [...flashes.entries()].reverse()) {
+      if (Transform.getOrNull(flashed.entity)?.parent !== gun) continue
+      engine.removeEntity(flashed.entity)
+      flashes.splice(i, 1)
+    }
+    engine.removeEntity(gun)
+    engine.removeEntity(anchor)
     guns.delete(player)
   }
   for (const player of hunters) {
@@ -137,6 +166,6 @@ export function syncGuns(base: string, hunters: readonly string[], me: string): 
       rotation: Quaternion.fromEulerDegrees(0, 90, 0),
       scale: { x: 0.02, y: 0.02, z: 0.02 }
     })
-    guns.set(player, [anchor, gun])
+    guns.set(player, { anchor, gun })
   }
 }
