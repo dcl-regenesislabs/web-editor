@@ -68,3 +68,24 @@ it('validates repeated geometry before allocating it', () => {
   expect(() => c.stairs(g, 1, 2, [0, 0, 0], 1, 2, 3, 0)).toThrow('steps')
   expect(g.children).toHaveLength(0)
 })
+
+it('joins beveled courses along the requested axis with relative lengths and different finishes', () => {
+  const root = new T.Group()
+  const { shaft } = craft(root, [])
+  const frame = shaft(
+    root,
+    [2, 1, 0],
+    [-2, 1, 0],
+    [
+      [0x996600, 1, 0.3],
+      [0xbbbbbb, 3, 0.25, 0.1]
+    ]
+  )
+  expect(frame.children).toHaveLength(2)
+  expect(frame.children[1].getWorldPosition(new T.Vector3()).x).toBeCloseTo(1)
+  const box = new T.Box3().setFromObject(frame)
+  expect(box.min.x).toBeCloseTo(-2)
+  expect(box.max.x).toBeCloseTo(2)
+  expect(box.max.y).toBeCloseTo(1.3)
+  expect(() => shaft(root, [0, 0, 0], [1, 0, 0], [[0, 0, 1]])).toThrow(/weight/)
+})

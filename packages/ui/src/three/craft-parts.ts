@@ -5,7 +5,36 @@ import { point } from './craft-surfaces'
 
 type Paint = T.Material | T.ColorRepresentation
 
-export function parts({ group, rod, wire, ring, radial, blade, mesh }: ReturnType<typeof basics>) {
+export function parts({ group, rod, wire, ring, radial, blade, mesh, turn }: ReturnType<typeof basics>) {
+  function shaft(parent: T.Object3D, a: Point3, b: Point3, sections: [Paint, number, number, number?][]) {
+    count(sections.length, 'shaft sections', 1, 48)
+    const offset = point(b).sub(point(a))
+    const length = bounded(offset.length(), 'shaft length', 1e-5, 1000)
+    const total = sections.reduce((n, [, w]) => n + bounded(w, 'section weight', 1e-5, 1000), 0)
+    const frame = group(parent, a)
+    frame.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), offset.normalize())
+    let y = 0
+    for (const [m, weight, radius, end = radius] of sections) {
+      const height = (length * weight) / total
+      const bevel = Math.min(height * 0.18, radius * 0.08, end * 0.08)
+      if (!(bevel > 0)) throw Error('Use positive shaft radii')
+      turn(
+        frame,
+        m,
+        [0, y, 0],
+        [
+          [0, 0],
+          [radius - bevel, 0],
+          [radius, bevel],
+          [end, height - bevel],
+          [end - bevel, height],
+          [0, height]
+        ]
+      )
+      y += height
+    }
+    return frame
+  }
   function pipe(parent: T.Object3D, body: Paint, joint: Paint, points: Point3[], radius: number) {
     bounded(radius, 'pipe radius', 0.0001, 100)
     count(points.length, 'pipe points', 2, 64)
@@ -147,5 +176,5 @@ export function parts({ group, rod, wire, ring, radial, blade, mesh }: ReturnTyp
     }
     return frame
   }
-  return { pipe, wheel, frond, arch }
+  return { shaft, pipe, wheel, frond, arch }
 }
