@@ -116,7 +116,7 @@ same resolution on desktop and mobile; asset bytes alone do not measure GPU cost
 ## Review the assembled game
 
 A game turn takes two pictures of the running game, once, when everything is
-built (the system prompt's VALIDATE, DON'T PLAY): the gameplay view with its HUD
+built (the system prompt's VALIDATE section): the gameplay view with its HUD
 on desktop and on the phone. They are the review of the assembled game. The
 studio contact sheet reviews an asset; it does not establish how the whole game
 reads.

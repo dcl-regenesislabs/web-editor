@@ -65,7 +65,7 @@ const NO_PHONE_PICTURE = [
   [MOBILE_VIEW_UNSUPPORTED, 'this editor takes no mobile preview pictures']
 ] as const
 
-/** What a turn's changes were validated with: machine checks and two pictures, never play. */
+/** What a turn's changes were validated with: machine checks and two pictures. The prompt's LOOP CHECK is not tracked here. */
 export function gameReview() {
   // a game is being built: its skill was read or its brief recorded
   let game = false
@@ -157,8 +157,9 @@ export function gameReview() {
 
 export function validationPrompt(missing: Unvalidated[]): string {
   return `Still missing for this turn's changes: ${missing.map(name => `${name} (${HOW[name]})`).join('; ')}. ` +
-    'Do only that now, once each, and send the game no input: this is not play. Then stop the game (playtest stop) in a message of its own, ' +
+    'Do only that now, once each, and send the game no input: this is validation recovery, not play, so do not start or repeat a LOOP CHECK. ' +
+    'Then stop the game (playtest stop) in a message of its own, ' +
     'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
     (missing.includes(PHONE_LAYOUT) ? 'recheck the phone layout once if it failed, ' : '') +
-    'and reply. Nothing asks again: what is still missing is named to the creator as not done.'
+    'stop the game again after any recheck, and reply. Nothing asks again: what is still missing is named to the creator as not done.'
 }

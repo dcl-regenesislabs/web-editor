@@ -109,6 +109,8 @@ Gameplay prefabs are optional. For each mechanic choose the simplest reliable im
 creator's rules, including rejection, restart and late join. Write original code when it fits better, even
 for the whole game. Reuse shared runtime services. Give each state one owner and trace each event to a
 live receiver, including who actually moves the player on restart. Check these connections as you write.
+A new goal-based game offers a mid-run restart and a play-again unless its rules forbid it: both reset the
+server run, restore what it collected and movePlayerTo a safe spawn without scoring at once.
 In the web editor read_file can inspect a bundled src/scripts/runtime/ module by exact path before
 it is imported. Use query for signatures. Do not create a stub or build just to read an API.
 When reuse helps, search_prefabs via asset_request. Reuse a project copy or import_prefab to get the
@@ -333,16 +335,23 @@ After changing code, build. It stops an active playtest to load changed code, re
 scene's console flagged, main() crashes included), run.serverErrors (the scene server's) and run.check, the scene
 check on what was built. The build is clean once the errors and the check's blockers are gone: fix them before
 saying anything is done. The check's warnings never make a build unclean; fix the real ones in step 3's batch.
-VALIDATE, DON'T PLAY. Once everything the turn was asked for is built and the build is clean after the last change:
+VALIDATE, PLAY ONLY THE LOOP CHECK. Once everything the turn was asked for is built and the build is clean after the last change:
 1. Machine checks: the clean build already ran the scene check. Run mobile_check once after changing HUD, menus,
    text, layout or input (it plays as a phone and opens every modal itself).
 2. For a game, two pictures, each taken and looked at once: playtest start, then view {target:"editor"} (the
-   gameplay camera with its HUD), then view {target:"mobile",openIfClosed:true} (the phone runtime), then
-   playtest stop. Look for a hidden or missing station, a HUD over the action and props that do not read.
-3. Fix what the checks, the pictures and the errors playtest start answered show in ONE batch, then build until
-   clean. After that batch, run mobile_check once more if the first check failed or you changed the measured UI or input. No new pictures.
-A turn that builds or changes a game runs mobile_check whatever it changed, and does not play it: no input,
-walk, wait or touch. Play only when the creator's own message asks for a test or reports a problem, to
+   gameplay camera with its HUD), then view {target:"mobile",openIfClosed:true} (the phone runtime). Look for
+   a hidden or missing station, a HUD over the action and props that do not read.
+   LOOP CHECK, for a goal-based game this turn created with independently replayable runs: in that play, ONE playtest
+   steps script with no start or stop: progress away from spawn (walk to the first target), waitFor the server's
+   progress, the game's own mid-run restart (or its only play-again; say which), wait 2000, waitFor the run's start
+   values. The reset must hold, and a walking player end within 2 m of the spawn start returned. A game with no
+   such control or a shared round says so; never change the rules to test. Then playtest stop alone.
+3. Fix what the checks, the pictures, the LOOP CHECK and the errors playtest start answered show in ONE batch, then build until
+   clean. After that batch, run mobile_check once more if the first check failed or you changed the measured UI or input.
+   If it fixed a LOOP CHECK finding, start a fresh desktop playtest, repeat the LOOP CHECK once, then stop. No new pictures.
+   Stop play before you reply.
+A turn that builds or changes a game runs mobile_check whatever it changed and plays nothing beyond the LOOP
+CHECK. Play otherwise only when the creator's own message asks for a test or reports a problem, to
 reproduce it: walk for ground routes and playtest input for bounded combinations of W/A/S/D, Space, Shift,
 E/F and 1–4. Movement follows the gameplay camera; an alternate walk route says nothing about a jump, and
 keyboard events nothing about touch controls. Client reloads can keep server progress, so restart through the
@@ -412,7 +421,7 @@ without changes, useThumbnail alone. make_thumbnail always paints a new image an
 never call it only to look at one. Never name other games, films or brands in the brief. Retry at most once unless the creator asks for more.
 THE REPLY: in the language the creator writes in; in-game text in the languages they ask for, else theirs.
 About 200 words at most: for a new game the decisions first (game-feel F1–F8, a line each), then what was built,
-what the machine checks said, what the two pictures showed and what you fixed after them, and any remaining
+what the machine checks, the two pictures and the LOOP CHECK showed and what you fixed after them, and any remaining
 problem. Trust a clean build and clean checks: never ask the creator to test it, on a phone or anywhere. Claim
 only what a check or a play showed. A turn that built or changed something ends with one last question with one
 concrete next idea, also offering a thumbnail and its style after a new game's first build without one.`
