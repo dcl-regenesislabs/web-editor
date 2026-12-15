@@ -244,6 +244,70 @@ describe('the pickup item and the work station', () => {
   })
 })
 
+// A node hands its kind to the carry module, so what it gives is an ordinary
+// carried item a station or a script already knows how to use.
+describe('the resource node', () => {
+  const FOLDER = 'resource-node'
+
+  // The permissions are for turning the gatherer to the node (movePlayerTo) and the swing and take emotes.
+  it('runs on the Multiplayer Server, may turn the player and play emotes, and sits beside the carry cards', () => {
+    const value = data(FOLDER)
+    expect(value.requiresSdk).toBe('auth-server')
+    expect(value.requiredPermissions).toEqual(['ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE', 'ALLOW_TO_TRIGGER_AVATAR_EMOTE'])
+    expect(value.group).toBeUndefined()
+    const source = read(`${FOLDER}/scripts/${FOLDER}.ts`)
+    expect(source).toContain("from '~runtime/harvest'")
+    expect(source).toContain('declareInteractButtons(')
+    expect(source).not.toContain('IA_SECONDARY')
+    expect(read('../runtime-modules/harvest.ts')).toContain("from './carry'")
+  })
+
+  // A scene with only Resource Nodes places no Pickup Item or Work Station, the two that used to start carrying on
+  // the client. The node starts it itself, or a gathered item is held on the server and never drawn or dropped.
+  it('starts carrying on its own, with no Pickup Item or Work Station in the scene', () => {
+    const harvest = read('../runtime-modules/harvest.ts')
+    expect(harvest).toMatch(/import \{[^}]*\bensureCarry\b[^}]*\} from '\.\/carry'/)
+    expect(harvest).toContain('ensureCarry()')
+    expect(read('../runtime-modules/carry.ts')).toContain('export function ensureCarry(')
+  })
+
+  it('is one solid entity whose own model is what empties and comes back', () => {
+    const layout = prefabLayout(composite(FOLDER))
+    expect(layout.entities.map((entity) => entity.localId)).toEqual(['0'])
+    const components = composite(FOLDER).components
+    expect(components.map((component) => component.name)).toEqual(['core-schema::Name', 'core::Transform', 'core::GltfContainer', 'asset-packs::Script'])
+    // the rock is what players bump into and point at, so its visible meshes collide
+    const gltf = components.find((component) => component.name === 'core::GltfContainer')?.data['0'].json as Record<string, unknown>
+    expect(gltf).toEqual({ src: `${ASSET_PATH_TOKEN}/models/rock.glb`, visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 0 })
+    expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/resource-node.ts`)
+  })
+
+  it('exposes the node settings its guide is written against', () => {
+    const { params, error } = getScriptParams(read(`${FOLDER}/scripts/resource-node.ts`))
+    expect(error).toBeUndefined()
+    expect(Object.keys(params)).toEqual([
+      'kind', 'gatherVerb', 'seconds', 'uses', 'respawnSeconds', 'whenEmpty', 'emptyText', 'emptyRoundText', 'range', 'barHeight',
+      'heldModel', 'tool', 'swingEmote', 'takeEmote', 'hitSound', 'doneSound', 'chipColor'
+    ])
+    expect(params.kind.value).toBe('Gold Ore')
+    expect(params.gatherVerb.value).toBe('Mine')
+    expect(params.uses.value).toBe(3)
+    expect(params.whenEmpty.options).toEqual(['show timer', 'hide'])
+    expect(params.whenEmpty.value).toBe('show timer')
+    expect(params.emptyText.value).toBe('Back in {time}')
+  })
+
+  // The defaults are files in the prefab's own folder; a renamed or missing one fails silently in the scene.
+  it('ships every file its gathering defaults name', () => {
+    const { params } = getScriptParams(read(`${FOLDER}/scripts/resource-node.ts`))
+    for (const name of ['heldModel', 'tool', 'swingEmote', 'takeEmote', 'hitSound', 'doneSound']) {
+      const file = params[name].value
+      expect(typeof file).toBe('string')
+      expect(fs.existsSync(new URL(`${FOLDER}/${String(file)}`, PREFABS_ROOT)), `${name}: ${String(file)}`).toBe(true)
+    }
+  })
+})
+
 // One message per Window, drawn client-side in the Explorer HUD's look. It must
 // not pull in the game module: that needs the Multiplayer Server SDK, and a
 // window needs no server.
@@ -318,7 +382,7 @@ describe('the line a placed item says it is driven by', () => {
   // an empty row on every one of these cards. Furniture is the bulk of it — you
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
-    'run-progress', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station',
+    'run-progress', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station', 'resource-node',
     'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',

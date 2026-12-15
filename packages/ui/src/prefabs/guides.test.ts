@@ -147,6 +147,7 @@ describe('per-prefab AI guides', () => {
       'leaderboard',
       'pickup-item',
       'prop-hunt',
+      'resource-node',
       'run-progress',
       'server-clock',
       'spawner',
