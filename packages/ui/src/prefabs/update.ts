@@ -10,7 +10,7 @@ import { log } from '../log'
 import { regenerateSpawnables } from './generate'
 import { hashPrefabFolder, readOriginHashes, writeOriginHashes } from './hashes'
 import { listLibrary, projectDir } from './library'
-import { listPrefabFolders, readPrefabFolder, writeJsonFile, type PrefabFolder } from './storage'
+import { listPrefabFolders, mergeRequiredPermissions, readPrefabFolder, writeJsonFile, type PrefabFolder } from './storage'
 import { hasSpawnOverrides, readSpawnable, withSpawnable } from './spawnable'
 import { diffAgainstManifest, mergedLayoutJson, scriptFilesOf } from './versioning'
 import {
@@ -150,6 +150,7 @@ export async function updatePrefabCopy(
   if (updated === null) throw new Error('the project copy disappeared while updating')
 
   const after = await readPrefabFolder(updated)
+  await mergeRequiredPermissions(after.data.requiredPermissions ?? [])
   await restoreSpawnable(updated, after, spawnable)
 
   // hashed after the restore on purpose: `spawnable` is the editor's field, it

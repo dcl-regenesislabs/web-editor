@@ -18,7 +18,7 @@ function scene(entities: Record<string, PrefabSnapshot[string]>): PrefabSnapshot
   return entities
 }
 
-it('registers all three hints with the shared registry', () => {
+it('registers all game hints with the shared registry', () => {
   const rules = GAME_SCENE_CHECKS.map(([, rule]) => rule)
   const registered = BUILTIN_SCENE_CHECKS.filter(([, rule]) => rules.includes(rule))
   expect(registered.map(([id]) => id)).toEqual(Object.values(GAME_CHECK_IDS))
@@ -221,5 +221,29 @@ describe('a round handed to a script that never ends it', () => {
       })
     )
     expect(found).toEqual([])
+  })
+})
+
+describe('typed zone references', () => {
+  const run = check(GAME_CHECK_IDS.zoneParam)
+  const scripts = { [RACE]: `export class Course {
+    constructor(public src: string, public entity: Entity, public start: ZoneName = 'Start',
+      public points: ZoneNames = 'First, Last', public text: string = 'Not a zone') {}
+  }` }
+  const areas = { '2': { ...named(' start '), TriggerArea: {} }, '3': { ...named('First'), TriggerArea: {} } }
+
+  it('finds missing list entries even when a visual has that name', () => {
+    const snapshot = { ...areas, '1': entityScripts([scriptRow(RACE)]), '4': named('Last') }
+    expect(run(context({ snapshot, scripts }))).toMatchObject([
+      { entityId: '1', level: 'warning', detail: expect.stringContaining('refers to Last.') }
+    ])
+  })
+
+  it('resolves overrides per instance and ignores disabled lists', () => {
+    const row = (value: string) => entityScripts([scriptRow(RACE, { points: { type: 'string', value } })])
+    const snapshot = { ...areas, '1': row(''), '4': row(' first '), '5': row('First, Exit') }
+    expect(run(context({ snapshot, scripts }))).toMatchObject([
+      { entityId: '5', detail: expect.stringContaining('Exit') }
+    ])
   })
 })

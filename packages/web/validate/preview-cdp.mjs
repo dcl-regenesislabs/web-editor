@@ -16,9 +16,17 @@ export async function connectPreview(endpoint, framePath) {
     if (message.error) call.reject(new Error(message.error.message))
     else call.resolve(message.result)
   })
-  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+  socket.addEventListener('close', () => {
+    for (const { timer, reject } of pending.values()) {
+      clearTimeout(timer)
+      reject(new Error('Preview connection closed'))
+    }
+    pending.clear()
+  })
+  const send = (method, params = {}, sessionId, timeoutMs = 20000) => new Promise((resolve, reject) => {
+    if (socket.readyState !== WebSocket.OPEN) { reject(new Error('Preview connection closed')); return }
     const id = ++sequence
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`${method} timed out`)) }, 20000)
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`${method} timed out`)) }, timeoutMs)
     pending.set(id, { resolve, reject, timer })
     socket.send(JSON.stringify({ id, method, params, sessionId }))
   })
@@ -30,10 +38,10 @@ export async function connectPreview(endpoint, framePath) {
   const { sessionId } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true })
   await send('Runtime.enable', {}, sessionId)
   return {
-    async evaluate(fn, arg) {
+    async evaluate(fn, arg, timeoutMs) {
       const result = await send('Runtime.evaluate', {
         expression: `(${fn.toString()})(${JSON.stringify(arg) ?? ''})`, awaitPromise: true, returnByValue: true
-      }, sessionId)
+      }, sessionId, timeoutMs)
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.exception?.value ?? result.exceptionDetails.text)
       return result.result.value
     },

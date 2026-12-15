@@ -174,7 +174,25 @@ export function markEntityDeleted(entityId: string): void {
   state.deletedEntities.add(entityId)
 }
 
-// Clear the changelog after a successful save — the just-saved state becomes the new baseline.
+// A save awaits schemas and storage. Only acknowledge edits represented by that
+// write, or the next save can mistake a newly placed entity for runtime code.
+export function captureSaveChangelog(): () => void {
+  const edited = new Map(state.editorValues)
+  const removed = [...state.deletedComponents]
+  const deleted = [...state.deletedEntities]
+  const created = new Set(state.createdEntities)
+  return () => {
+    for (const [key, value] of edited) {
+      if (!Object.is(state.editorValues.get(key), value)) continue
+      state.editedComponents.delete(key)
+      state.editorValues.delete(key)
+    }
+    for (const key of removed) state.deletedComponents.delete(key)
+    for (const id of deleted) state.deletedEntities.delete(id)
+    state.createdEntities = new Set([...state.createdEntities].filter((id) => !created.has(id)))
+  }
+}
+
 export function resetSaveChangelog(): void {
   state.editedComponents.clear()
   state.deletedComponents.clear()
