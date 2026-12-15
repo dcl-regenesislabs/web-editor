@@ -17,8 +17,12 @@
   "requiredPermissions": [
     "ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"
   ],
-  "version": "1.0.0",
+  "version": "1.0.1",
   "changelog": [
+    {
+      "version": "1.0.1",
+      "notes": "The gun sits on the hunter's right hip pointing where they face, the right way up."
+    },
     {
       "version": "1.0.0",
       "notes": "Initial release, adapted from Venetian Hunt: teams split each Game Flow round, hiders pick one of nine shipped props (or a scene model) during a blind head start, eighteen decoys come placed, hunters shoot, and the server counts every hit and decides the winner."

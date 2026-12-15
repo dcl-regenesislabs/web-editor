@@ -24,6 +24,8 @@ const HIT_RADIUS = 1.2
 const TARGET_LIFT = 0.6
 const SOUND_LIFE_S = 2
 const FLASH_LIFE_S = 0.2
+// held at the right hip, from the avatar's feet: right, up, forward
+const GUN_AT = { x: 0.25, y: 1.05, z: 0.35 }
 
 interface Bullet {
   entity: Entity
@@ -156,14 +158,15 @@ export function syncGuns(base: string, hunters: readonly string[], me: string): 
     if (guns.has(player)) continue
     const anchor = engine.addEntity()
     Transform.create(anchor, {})
-    AvatarAttach.create(anchor, { avatarId: player === me ? undefined : player, anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND })
+    // On the body, not the hand: the hand anchor turns with the hand bone, which hangs down, so a gun there points anywhere.
+    AvatarAttach.create(anchor, { avatarId: player === me ? undefined : player, anchorPointId: AvatarAnchorPointType.AAPT_POSITION })
     const gun = engine.addEntity()
     GltfContainer.create(gun, noColliders(file(base, 'gun.glb')))
-    // the model is authored in centimetres, its barrel along -X; turned over on the barrel so the magazine hangs down
+    // the model is authored in centimetres, upright, its barrel along -X: a quarter turn points it where the avatar faces
     Transform.create(gun, {
       parent: anchor,
-      position: { x: 0, y: 0.05, z: 0.1 },
-      rotation: Quaternion.multiply(Quaternion.fromEulerDegrees(0, 90, 0), Quaternion.fromEulerDegrees(180, 0, 0)),
+      position: GUN_AT,
+      rotation: Quaternion.fromEulerDegrees(0, 90, 0),
       scale: { x: 0.02, y: 0.02, z: 0.02 }
     })
     guns.set(player, { anchor, gun })
