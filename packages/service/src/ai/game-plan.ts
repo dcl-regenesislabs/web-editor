@@ -125,7 +125,9 @@ a substantial redesign, skip plan_game. Decide its owner, input, outcome and res
 For other new games and substantial redesigns call plan_game once before implementation, even for a one-line
 request. Preserve the creator's design. In both cases build the whole game and follow VALIDATE, DON'T PLAY once.`
 
-export interface RecordedDesign { look: string; place: string; text: string; footprint?: { width: number; depth: number } }
+interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
+
+export interface RecordedDesign { origins?: AreaOrigin[]; look: string; place: string; text: string; footprint?: { width: number; depth: number } }
 
 const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrain model at the scene origin, using the same names, ' +
@@ -157,7 +159,15 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key][0]
     sections.push(`${heading}. ${value}`)
   }
+  const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
+    for (const area of plan.areas.filter(object)) {
+      const { name, x, z, height } = area
+      if (typeof name === 'string' && typeof x === 'number' && typeof z === 'number' && typeof height === 'number' &&
+        [x, z, height].every(Number.isFinite)) origins.push({
+          name, x, z, height, ...(typeof area.radius === 'number' ? { radius: area.radius } : {})
+        })
+    }
     const rows = plan.areas.filter(object).map((a) =>
       `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
       `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
@@ -172,9 +182,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       Number.isFinite(size.width) && Number.isFinite(size.depth) && size.width > 0 && size.depth > 0) {
     const footprint = { width: size.width, depth: size.depth }
     sections.push(`GROUND FOOTPRINT. ${footprint.width} × ${footprint.depth} m (width × depth).`)
-    return { look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
+    return { ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
   }
-  return { look: plan.look, place: plan.place, text: sections.join('\n') }
+  return { ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n') }
 }
 
 /** The latest plan in a conversation's entries that plan_game answered without an error; its arguments are on the assistant's call. */

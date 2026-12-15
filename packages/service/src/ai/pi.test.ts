@@ -662,6 +662,9 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
       briefs.push(textOf(context.messages.filter(message => message.role !== 'system')))
       return fauxAssistantMessage('root.clear()')
     }
+    if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('Write one new TypeScript file'))) {
+      return fauxAssistantMessage('export const go = () => 1')
+    }
     const next = responses.shift() ?? fauxAssistantMessage('Sent back once more.')
     return typeof next === 'function' ? next(context, options, state, model) : next
   }))
@@ -1114,4 +1117,54 @@ it('pauses a turn that goes on asking for tools after its 15 minutes of checking
     sent: ['write_file', 'build', 'playtest'], turn: { outcome: 'timed_out', limit: 'review' },
     ended: [{ kind: 'error', turnId: 'one', message: 'The turn used the 15 minutes it had to finish checking the game.', resumable: true }, { ...DONE, ok: false }]
   })
+})
+
+it('discovers planned parts once and sends the native editor a flat batch after restoring the design', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const calls: Array<[string, Record<string, unknown>]> = []
+    const editor = (name: string, args: Record<string, unknown>) => {
+      calls.push([name, args])
+      if (name === 'asset_request') return JSON.stringify({ results: [{ ref: 'builtin:trigger-zone', description: 'Entry sensor' }] })
+      return answered(name, args)
+    }
+    const area = (name: string, x: number) => ({ name, x, z: 10, radius: 5, height: 2, landmark: 'Canopy', introduces: 'Fruit', gate: '', mood: 'Day' })
+    const planned = await gameTurn([...asks([['plan_game', {
+      ...DESIGN, parts: ['zone', 'light', 'zone'], areas: [area('Canal', 5), area('Terrace', 19)]
+    }]]), fauxAssistantMessage('Planned.')], editor)
+    expect(planned.errors).toEqual([])
+    expect(calls).toEqual([['asset_request', expect.objectContaining({ action: 'search_prefabs', query: 'zone | light' })]])
+    expect(JSON.stringify(planned.snapshot)).toContain('Entry sensor')
+    const request = { type: 'placePrefab', slug: 'builtin:trigger-zone', name: 'Drop', area: 'Terrace', at: [1, 0, -2] }
+    const built = await gameTurn([...asks([['scene_request', { request }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')], editor, planned.snapshot)
+    expect(built.errors).toEqual([])
+    expect(calls[1][1].request).toEqual({ type: 'batch', requests: [
+      { type: 'placePrefab', slug: 'builtin:trigger-zone', name: 'Drop', position: { x: 20, y: 2, z: 8 } }
+    ] })
+    expect(calls.find(([tool]) => tool === 'build')?.[1].reviewMotion).toBe(true)
+  } finally { vi.unstubAllEnvs() }
+})
+
+it('sends cooperative module writes through the ordinary editor and build review', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const files = ['Rules', 'Motion'].map(job => ({ path: 'src/scripts/' + job + '.ts', job }))
+    const written: string[] = []
+    const calls: unknown[] = []
+    const turn = await gameTurn([...asks([
+      ['plan_game', DESIGN], ['write_modules', { contract: 'export go()', files }], ...VALIDATED_GAME.slice(2)
+    ]), fauxAssistantMessage('Done.')], (tool, args) => {
+      if (tool === 'write_file') {
+        expect(args.revision).toBeNull()
+        expect(args.content).toContain('export const go')
+        written.push(String(args.path))
+        return JSON.stringify({ path: args.path, created: true, revision: 'one' })
+      }
+      if (tool === 'build') calls.push(args.written)
+      return answered(tool, args)
+    })
+    expect(turn.errors).toEqual([])
+    expect(written.sort()).toEqual(files.map(f => f.path).sort())
+    expect(calls[0]).toEqual(expect.arrayContaining(written))
+  } finally { vi.unstubAllEnvs() }
 })

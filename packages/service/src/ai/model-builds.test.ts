@@ -515,3 +515,76 @@ it('forgets a focal export deleted through a request sent as JSON text', async (
     undefined, undefined, {} as never)).rejects.toThrow('styleFrom')
   expect(write).not.toHaveBeenCalled()
 })
+
+it('creates new model targets in one pass and uses the returned IDs for writing and animation repairs', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
+  let exports = 0
+  const call = vi.fn(async (_: string, args: Record<string, unknown>) => {
+    if (args.label === 'Placing model targets') {
+      return JSON.stringify({ results: [
+        { ok: true, result: { id: '704' } },
+        { ok: false, error: 'Parent not found' },
+        { ok: true, result: { id: '705', failed: ['Transform'] } }
+      ] })
+    }
+    return JSON.stringify({ id: '704', clips: ++exports > 1 ? ['Open'] : [] })
+  })
+  const builds = createModelBuilds({ write, call, composition: true,
+    design: () => ({ look: '', place: '', origins: [{ name: 'Grove', x: 20, z: 10, height: 3 }] }) })
+  const models: Array<Record<string, string | number[] | string[]>> = [
+    { into: 'Bloom', brief: 'Opening flower', area: 'Grove', at: [1, 0, -4], requiredClips: ['Open'] },
+    { into: 'Perch', brief: 'Shaded seat', parent: 'Branch', at: [0, 2, 0] },
+    { into: 'Arch', brief: 'Trellis', at: [3, 4, 5] }
+  ]
+  const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'test', name: 'build_models', arguments: { models, style: 'Aged' } })
+  const result = await builds.tool.execute('call', args, undefined, undefined, {} as never)
+  expect(JSON.stringify(result.content)).toContain('Parent not found')
+  expect(JSON.stringify(result.content)).toContain('Started 1 model build')
+  expect(call.mock.calls[0][1].request).toMatchObject({ type: 'batch', requests: [
+    { type: 'createEntity', name: 'Bloom', components: { Transform: { position: { x: 21, y: 3, z: 6 } } } },
+    { parent: 'Branch', components: { Transform: { position: { x: 0, y: 2, z: 0 } } } },
+    { name: 'Arch' }
+  ] })
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(2)
+  for (const [, request] of call.mock.calls.slice(1)) expect(request.request).toMatchObject({ type: 'buildModel', into: '704' })
+  expect(builds.takeReport()?.text).toContain('"Bloom": built')
+})
+
+it('rejects invalid new model placements before edits or writer calls', async () => {
+  const call = vi.fn(async () => '{}')
+  const write = vi.fn<ModelWriter>(async () => ({ text: '', usage }))
+  const builds = createModelBuilds({ write, call, composition: true })
+  for (const patch of [{ at: [1] }, { area: 'missing' }, { at: [1, 2, 3], script: 'models/src/leaf.js' }]) {
+    const args = { style: '', models: [{ into: 'Leaf', brief: 'A leaf', ...patch }] }
+    await expect(builds.tool.execute('call', args, undefined, undefined, {} as never)).rejects.toThrow()
+  }
+  expect(call).not.toHaveBeenCalled()
+  expect(write).not.toHaveBeenCalled()
+})
+
+it.each([
+  { edits: [['1.5', '2.5']], target: 'const height=2.5; root.position.y=height', full: 0 },
+  { edits: [['height', 'depth']], target: 'complete()', full: 1 },
+  { edits: [], target: 'complete()', full: 1 }
+])('revises saved scripts through unique replacements and falls back on ambiguity ($edits)', async ({ edits, target, full }) => {
+  const script = 'models/src/press.js'
+  const original = 'const height=1.5; root.position.y=height'
+  const revise = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'Adjust height', edits }), usage }))
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'complete()', usage }))
+  const saves: unknown[] = []
+  const builds = createModelBuilds({ write, revise, call: async (name, args) => {
+    if (name === 'read_file') return JSON.stringify({ content: original, revision: 'first' })
+    if (name === 'write_file') {
+      saves.push(args)
+      return JSON.stringify({ revision: 'second' })
+    }
+    return built
+  } })
+  await builds.tool.execute('patch', { style: 'Steel', models: [{ into: 'Press', script, brief: 'Raise the press' }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(revise.mock.calls[0][0][1].text).toContain(original)
+  expect(write).toHaveBeenCalledTimes(full)
+  expect(saves).toEqual([{ path: script, content: target, revision: 'first' }])
+  expect(builds.takeReport()?.text).toContain('built (1200 triangles')
+})

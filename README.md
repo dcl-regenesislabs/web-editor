@@ -56,6 +56,7 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **Spawner** | A built-in prefab that makes copies of another prefab appear while the game runs — the enemies, the crates, the pickups. The quickest way in is the right-click menu: right-click anything in the scene and pick **Add a spawner**, and a spawner drops onto it already wired — to a Trigger Area it fires when a player walks in, to anything else when a player clicks it. Then pick what appears from its dropdown. The rest of its settings are the whole design: on a timer, or when another script asks for it by name; how many copies may exist at once and how long each one sticks around — several copies spread out on their own so they don't stack. Copies appear the instant the trigger fires, only on this player's client — no wiring, no code. |
 | **Camera Rig** | A built-in prefab for games played on a board, an arena or a kitchen you want to see whole. Drop it in the middle of the play area and stretch it with the scale handles until its box covers the floor: while a player stands inside, their view glides to a fixed camera — **isometric** (angled, the default), **top-down**, or **follow** (the same angle, tracking the player) — far enough back that the whole box fits their screen, phones included. Turn it to choose which side is the top of the screen. Walking out gives the normal camera back; set **Active when** to **always** to keep it for the whole scene. |
 | **Multiplayer Server prefabs** | In the Prefabs tab, configurable systems for rounds, health, results and timed courses. **Game Flow** supports timed rounds and untimed shared objectives that stay open until a script completes them. It runs the game from start to end — a lobby with a Start button (or one that starts by itself once enough players are in), a countdown, rounds, and the winners between them; set the round length, or hand the ending to your own script and let the length be a ceiling. Choose **2D UI** to show its themed lobby countdown and round timer. **Health & Respawn** gives players hit points the server owns and sends them back to a point you pick, with a "die below height" plane for anything you can fall off; its **Health Bar** setting shows hit points on the Run Progress HUD; turn it off for a game without damage. **Leaderboard** shows scores on a 3D panel or themed screen overlay. Choose **Run best times** and match the Course Id to Run Progress for automatic, persisted rankings; choose **State key** for scores from custom server code. **Enemies** makes copies of an enemy prefab appear at its spot and chase the nearest player — the same enemies for everyone, with hit points the server keeps, touch damage through Health & Respawn, and an optional wait for Game Flow's rounds. **Prop Hunt** runs a whole prop hunt on Game Flow's rounds: hiders turn into one of nine props it ships (decoys of each come placed) or scene props you name, hunters wait blind, then hunt with a gun, and the server counts every hit and decides who won. **Announcer** shows a themed message when a player enters or leaves a Trigger Area selected in its inspector, or receives shared announcements from server code. Each one carries a guide the assistant reads before writing anything that touches it. To go past what they do on their own, [`docs/BUILD-A-MULTIPLAYER-GAME.md`](./docs/BUILD-A-MULTIPLAYER-GAME.md) builds one whole game — Tower of Madness — from these items plus nine files of your own. |
+| **Task Point** | Place a nearby E or touch action. Connect points through named resources to build trades, choices and unlocks. Progress can be personal or shared. Add a model as a child. |
 | **Run Progress** | A built-in course manager: pick start and finish Trigger Areas, then add and reorder checkpoints, safe spawn markers and collectible visuals in the inspector. Each player gets their own timer, progress, HUD, results and restart button; its **HUD** setting picks the full panel, one big centred timer, or none for a custom HUD. The shared HUD names its text and press targets for mobile layout checks and sizes its results panel for the device’s replay button. Pickups and HUD progress react locally, then reconcile server validation. Pair it with Health & Respawn to return fallen players to their latest checkpoint. Platforms and decorations remain ordinary editable entities. |
 | **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind ("Tomato"), make it an endless crate, let it be thrown. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). One floating label shows what E and F do on the nearest thing, in words you set for the scene's language; a game with a language button switches them while it runs. |
 | **Inventory** | Every player's bag: a count per kind ("Wood ×7, Stone ×3"). Press 1 (a bag button on phones) to open it, store what you carry or take one out into your hand to bring it to a Work Station. Set how many kinds fit and how many of each, which kinds it takes, and whether it is kept between visits (on by default) or emptied every round. Scripts add and spend items. The Multiplayer Server decides. |
@@ -308,6 +309,46 @@ Play and visual testing of generated games are moving to an offline benchmark: s
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.
+The experimental service flag `DCL_MODEL_STUDIO=1` enables the browser craft toolkit guidance and a visual review of eligible first exports.
+Use a matching web build. The toolkit supports textured bands on curved surfaces, tapered fibers,
+veined blades, raised circular markings, blended and carved volumes, UV paint, stitched seams,
+curved skeletons and two-link inverse kinematics. For furred animals, combine a proportioned
+trunk, planted paws and a poseable portrait with freeform painted coats and rigged tails.
+With scene composition enabled, a single new model on level ground can use `nearSpawn: true`
+in place of coordinates. This uses the default spawn height and heading and checks the target parcel.
+Use explicit coordinates for sloped terrain, existing objects and groups. Selected finishes include normal and packed
+occlusion, roughness and metalness maps. The preview includes a magnified front view and
+an extra profile view for animated assets. With the studio enabled, `DCL_FAST_MODELS=1` uses
+low reasoning effort for the first text-only model draft. Reference images, revisions, retries and
+visual reviews keep medium effort. Fast mode asks for up to three unique replacements on
+saved scripts and rejected model drafts. When the requested change needs a full script or the patch is
+ambiguous, it uses the full writer. These settings are independent of the scene coordinator.
+For the paired test procedure see [browser scene generation](docs/SCENE-GENERATION.md).
+
+For fresh settlements, the scene kit can build a district through the normal `buildModel` request
+on untouched card terrain. A seeded plan scores six alternatives for the approach, lot count
+and balance. It keeps the plaza free for a separately authored landmark and sets the starting
+camera after placement. Choose city or village streets independently of the avenue, switchback
+or crescent route. Buildings have level foundations. Mix roof, window,
+facade, palette, terrain, elevation, pond and weather settings. The district shares scanned
+materials and saves editable model scripts for the ground, building groups and street details.
+For rain, snow or leaves it attaches `src/scripts/DistrictWeather.ts` and a sprite under
+`assets/weather/`. The client runs a particle emitter near the player in Play. Existing projects
+keep their authored weather. Model writers receive the shared palette and route. Use explicit terrain
+and custom geometry for existing layouts. Omit the seed to get a new layout. The generated
+source records the seed used for that layout.
+
+With `DCL_SCENE_KIT=1`, the assistant can use the planned footprint and area table for terrain,
+create custom model targets directly in `build_models`, and use `write_modules` to draft two to
+four independent new script files with a shared interface. The files can be written while the assistant
+places parts and commissions artwork. Script attachment, builds and Play wait for pending files.
+The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
+assistant only when the scene kit is enabled. Model, module and review writers retain their usual effort.
+These calls use the existing writer pool
+and subscription. All writes use the editor's normal file tools and run through build review.
+Planned games also get static build feedback on held Work Station
+actions and Task Point progression. Checks cover selected clips, emote permission and reachable
+reward sources in the same player or team balance. Custom scripts and actual contact still need review.
 Art guidance settles scene lighting before compensating with material changes.
 The [lighting review](packages/service/skills/game-feel/lighting-review.md) covers a verified mobile
 gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took effect.
@@ -432,6 +473,7 @@ This repo is an npm-workspaces monorepo (React UI + the web target the explorer
 loads + an SDK7 scene that implements the editor gizmos, on top of an unmodified prebuilt
 bevy-explorer engine). To build from source or contribute:
 
+- [Browser scene generation](docs/SCENE-GENERATION.md) — model creation, editable districts and gameplay checks
 - [`docs/SETUP.md`](./docs/SETUP.md) — clone-to-running runbook
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md) — dev loop, conventions, docs index
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — how the pieces fit together

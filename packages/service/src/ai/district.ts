@@ -1,0 +1,28 @@
+import { object } from '../../../contract/src/assistant.ts'
+import { planDistrict } from '../../../contract/src/district.ts'
+
+export const DISTRICT_RULE = `World composition for fresh cities, villages and settlements, including non-game scenes:
+Start with ONE standalone scene_request {type:"buildModel",into:"Terrain",district:{setting,layout,seed,theme,facade,roof,window,weather,wall,trim,tile,metal,light,rise,radius,density,pond}}. Use this for the complete surroundings on untouched card terrain. This replaces the blank meadow, sets spawn facing a reserved landmark clearing and builds detailed, textured streets, buildings, lanterns, landscape and player-local particle weather. Rain, snow and leaves use the SDK ParticleSystem via src/scripts/DistrictWeather.ts. Check motion in Play. Do not add another rain mesh or Animator. Use it before commissioning the landmark. Never replace creator work. Keep custom planned routes with planned terrain instead.
+Choose setting city (paved streets and multi-storey blocks) or village (trails and cottages), independently of layout avenue (straight streets), switchback (winding trail) or crescent (curved lanes). Omit seed for a fresh layout. Supply seed only to reproduce an existing plan. Theme meadow/autumn/snow/spooky/desert/tropical/canyon/volcanic/alien. Independently mix facade brick/timber/plaster, roof mansard/gable/swept, window arch/lattice/bay, weather rain/leaves/snow/clear. Set wall/trim/tile/metal/light as #rrggbb tints, bright wall on scanned brick. Choose rise in metres 0–5, radius of the clear plaza 4–9, density .25–1, pond boolean. Omit unused fields. Default footprint 64×64, set width/depth in metres to match the actual land if different. Use one Sky prefab for lighting. Choose dusk and cool ambient light in rain, snow mood in snow, or match the requested time. Keep the street legible.
+The result gives landmark:[x,y,z] on the ground. Immediately use build_models with at set to those exact coordinates for the original signature landmark, facing -Z with an accessible approach, any mechanisms and clips. Add bespoke details, interactions and feedback requested by the creator. Never substitute a prop for the working feature. The landmark is NOT included in the district. Avoid regenerating streets, weather or ground. Reuse existing sources in models/src, including the palette in terrain.js for later additions. To inspect the composition use view from the returned spawn toward landmark at eye height. If a layer fails, keep successes and repair only the missing layers. For weather failure inspect the existing entity and use retry requests in order, applying spawn only after a confirmed attachment.`
+
+export function districtDirection(text: string) {
+  try {
+    const result: unknown = JSON.parse(text)
+    if (!object(result) || !result.spawnApplied || !object(result.art)) return
+    const { spec, route } = planDistrict(result.art)
+    return {
+      palette: { base: spec.wall, trim: spec.trim, accent: spec.tile, metal: spec.metal, light: spec.light },
+      look:
+        'Shared district palette and architecture: ' +
+        JSON.stringify(spec) +
+        '. Match these choices while making this piece distinctive.',
+      place:
+        'The approach is from -Z. Ground and route in world metres: ' +
+        JSON.stringify(route) +
+        '. The model origin is local to the requested position.'
+    }
+  } catch {
+    return
+  }
+}

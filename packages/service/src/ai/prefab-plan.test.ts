@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { createTargets, expandLayout } from './prefab-plan.ts'
+
+const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
+const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
+const design = { text: '', look: '', place: '', origins: [ridge] }
+
+describe('planned placements', () => {
+  it('uses area coordinates once, leaves child offsets local and applies instance overrides', () => {
+    const result = expandLayout({
+      ...place, area: 'ridge', params: { who: 'this player', exitDelay: 2 },
+      copies: [{ name: 'North', at: [-4, 0, 3] }, { name: 'South', params: { exitDelay: 0.5 } }],
+      children: [{ slug: 'builtin:brass-lantern', name: 'Signal', at: [0, 1, 0] }]
+    }, design)
+    expect(result).toEqual({ type: 'batch', requests: [
+      { ...place, name: 'North', position: { x: 26, y: 6, z: 11 }, params: { who: 'this player', exitDelay: 2 } },
+      { type: 'placePrefab', slug: 'builtin:brass-lantern', name: 'North / Signal', parent: 'North', position: { x: 0, y: 1, z: 0 } },
+      { ...place, name: 'South', position: { x: 30, y: 6, z: 8 }, params: { who: 'this player', exitDelay: 0.5 } },
+      { type: 'placePrefab', slug: 'builtin:brass-lantern', name: 'South / Signal', parent: 'South', position: { x: 0, y: 1, z: 0 } }
+    ] })
+  })
+
+  it('leaves normal requests untouched and keeps custom target components', () => {
+    const normal = { type: 'batch', requests: [place] }
+    expect(expandLayout(normal, design)).toBe(normal)
+    const target = { type: 'createEntity', name: 'Caldera', area: 'Ridge', at: [2, 0, -2], components: { Transform: { scale: { x: 2, y: 2, z: 2 } } } }
+    expect(expandLayout({ type: 'batch', requests: [target, place] }, design)).toEqual({
+      type: 'batch', requests: [{ type: 'createEntity', name: target.name, components: { Transform: {
+        scale: target.components.Transform.scale, position: { x: 32, y: 6, z: 6 }
+      } } }, place]
+    })
+  })
+
+  it('refuses unknown or ambiguous anchors, unsafe children, duplicate names and overlarge batches before writing', () => {
+    expect(() => expandLayout({ ...place, area: 'Ridge' }, { ...design, origins: [ridge, ridge] })).toThrow(/ambiguous/)
+    for (const patch of [
+      { area: 'Missing' }, { area: 'Ridge', parent: 'Balloon' }, { at: [3, Infinity, 0] },
+      { copies: [{ name: 'same' }, { name: ' SAME' }] },
+      { copies: [{ name: 'bogus', type: 'deleteEntity' }] },
+      { name: 'base', children: [{ type: 'deleteEntity', name: 'part', slug: 'prop' }] },
+      { copies: Array.from({ length: 201 }, (_, i) => ({ name: String(i) })) }
+    ]) expect(() => expandLayout({ ...place, ...patch }, design)).toThrow()
+  })
+})
+
+it('uses planned terrain sizes, heights and paths in a normal editable model script', () => {
+  const origins = [{ ...ridge, radius: 6 }, { name: 'Lake', radius: 7, x: 60, z: 14, height: 4 }]
+  const world = { ...design, origins, footprint: { width: 90, depth: 60 } }
+  const ground = { type: 'buildModel', name: 'Foothills', terrain: { theme: 'autumn', trees: 90 } }
+  const result = expandLayout(ground, world) as { code: string }
+  expect(result).toMatchObject({ name: ground.name, position: { x: 0, y: 0, z: 0 } })
+  expect(result.code).toContain(JSON.stringify(JSON.stringify({
+    paths: [{ from: 'Ridge', to: 'Lake' }], ...ground.terrain, size: [90, 60], areas: origins
+  })))
+  expect(expandLayout({ type: 'batch', requests: [ground, place] }, world)).toEqual({ type: 'batch', requests: [result, place] })
+  expect(() => expandLayout(ground, design)).toThrow(/footprint/)
+  expect(() => expandLayout({ ...ground, code: 'old' }, world)).toThrow(/custom transform/)
+})
+
+it('places one display piece off the avatar axis on the default start parcel, facing the visitor', async () => {
+  const signal = new AbortController().signal
+  const target = { into: 'Portrait', nearSpawn: true }
+  const scene = { scene: { base: '5,-2', parcels: ['5,-2'] }, spawnPoints: [
+    { position: { x: 40, y: 0, z: 20 } },
+    { default: true, position: { x: 8, y: 2, z: 15 }, cameraTarget: { x: 14, y: 2, z: 15 } }
+  ] }
+  const batch: unknown[] = []
+  await createTargets([target], undefined, async (name, args) => {
+    if (name === 'read_file') return JSON.stringify({ content: JSON.stringify(scene) })
+    batch.push(args.request)
+    return JSON.stringify({ results: [{ ok: true, result: { id: '124' } }] })
+  }, signal)
+  expect(batch).toMatchObject([{ requests: [{ components: { Transform: {
+    position: { x: 10.5, y: 2, z: 13.8 }, rotation: { y: expect.any(Number), w: expect.any(Number) }
+  } } }] }])
+  await expect(createTargets([{ ...target, at: [0, 0, 0] }], undefined, async () => '', signal)).rejects.toThrow(/alone/)
+  await expect(createTargets([target], undefined, async () => '{}', signal)).rejects.toThrow(/explicit/)
+})
