@@ -698,6 +698,9 @@ folder there with a `data.json`). To add one, follow the
 `add-builtin-prefab` skill (`.claude/skills/add-builtin-prefab/SKILL.md`).
 
 - **admin-tools** — the Admin Tools panel (below).
+- **ambient-particles** places a local emitter. Choose fireflies, bubbles, sparks, smoke or snow.
+  The source covers a square with sides of `spread` metres. Snow falls from the source, the
+  other effects rise. Adjust `density` and horizontal `drift` independently for each instance.
 - **23 seats** (`wooden-chair`, `classic-bench`, `large-couch`, …, plus two
   model-less spots: `sit-spot` to parent under any imported furniture, and
   `sit-spot-edge` for ledges/pool rims) — ports of the Hub's Seats category,

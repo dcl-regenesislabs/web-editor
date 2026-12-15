@@ -3,6 +3,10 @@
     "version": "1.2.0",
     "digest": "39ee5923b4e8bf8564213b8bb51a87e9139b585a1c877bd1e4bf02b1e27de3d4"
   },
+  "ambient-particles": {
+    "version": "1.0.0",
+    "digest": "4c65d26b07c27811d4b2f0c56bdfa3195c2f91a1fdf445704c921c678d22b212"
+  },
   "announcer": {
     "version": "1.3.0",
     "digest": "298ce35f840cffc7c89aaab03bd402e0169a0f998afb2be2bec73a63f3e44786"

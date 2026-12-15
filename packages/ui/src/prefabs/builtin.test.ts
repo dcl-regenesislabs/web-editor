@@ -529,3 +529,27 @@ describe('every built-in describes itself', () => {
     }
   })
 })
+
+describe('ambient particles', () => {
+  const folder = 'ambient-particles'
+  it('ships a single local effect without extra permissions or external sprites', () => {
+    expect(prefabData(folder).requiredPermissions ?? []).toEqual([])
+    const scripts = prefabComposite(folder).components.find(c => c.name === 'asset-packs::Script')
+    expect(Object.keys(scripts?.data ?? {})).toEqual(['0'])
+    expect(scripts?.data[0].json).toMatchObject({ value: [{ path: '{assetPath}/scripts/ambient-particles.ts' }] })
+    for (const image of ['glow', 'bubble', 'mist']) {
+      const bytes = readFileSync(new URL(folder + '/' + image + '.png', PREFABS_ROOT))
+      expect(bytes.readUInt32BE(16)).toBe(64)
+      expect(bytes.readUInt32BE(20)).toBe(64)
+    }
+  })
+
+  it('exposes local controls to the inspector', () => {
+    const { params, error } = getScriptParams(read(folder + '/scripts/ambient-particles.ts', PREFABS_ROOT))
+    expect(error).toBeUndefined()
+    expect(params.effect.value).toBe('fireflies')
+    expect(params.spread.value).toBe(3)
+    expect(params.density.value).toBe(1)
+    expect(params.drift.value).toBe(.055)
+  })
+})

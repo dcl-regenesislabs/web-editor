@@ -1,0 +1,30 @@
+{
+  "id": "714a9d1f-bb2a-4383-9a1c-a8830efbf203",
+  "name": "Ambient Particles",
+  "category": "custom",
+  "group": "Landscape",
+  "description": "Local particle emitter in Play. Set effect to fireflies, bubbles, smoke, sparks or snow. Tune spread in metres, density and drift. Place at the emission point, above the area for snow.",
+  "tags": [
+    "effects",
+    "particles",
+    "weather",
+    "smoke",
+    "embers",
+    "snow",
+    "sparks",
+    "bubbles",
+    "fireflies",
+    "glow",
+    "mist"
+  ],
+  "origin": {
+    "source": "builtin"
+  },
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Add five adjustable particle effects."
+    }
+  ]
+}
