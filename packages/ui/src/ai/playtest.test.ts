@@ -7,6 +7,7 @@ import { playChangeSettled } from './play-change'
 import { setViewportCovered } from '../engine/viewport-activity'
 
 const mock = vi.hoisted(() => ({
+  files: vi.fn(async () => ['src/index.ts', 'src/scripts/runtime/game.ts']),
   viewportActive: true,
   state: { frozen: false, saveStatus: '', snapshot: {} as Record<string, Record<string, unknown>> },
   capture: vi.fn(async (request: Record<string, unknown>) => ({ mimeType: 'image/jpeg', image: request.target === 'editor' ? 'editor-image' : 'phone-image', width: 2, height: 2, framed: request.target === 'editor' ? null : 'mobile preview' })),
@@ -30,6 +31,7 @@ vi.mock('@scene/state', () => ({ state: mock.state }))
 vi.mock('@scene/inspector', () => ({ syncFrozenState: async () => {}, writeCustomComponent: mock.probe }))
 vi.mock('../actions/playback', () => ({ uiPlay: mock.play }))
 vi.mock('../boot/boot', () => ({ restartScene: mock.restart }))
+vi.mock('../engine/datalayer', () => ({ dataLayerListFiles: mock.files }))
 vi.mock('../engine/console', () => ({ consoleCommand: mock.command }))
 vi.mock('../engine/cmd', () => ({ cmd: {
   crdtSnapshot: () => mock.snapshot(), sceneLogs: async () => mock.answers.join('\n')
@@ -378,6 +380,17 @@ describe('the game state a playtest result carries', () => {
     await vi.runAllTimersAsync()
     await again
     expect(Date.now() - started).toBeLessThan(1000)
+  })
+
+  it('does not spend eight seconds probing a project without the game runtime', async () => {
+    mock.files.mockResolvedValueOnce(['src/index.ts', 'src/scripts/Weather.ts'])
+    mock.game = null
+    vi.useFakeTimers()
+    const start = Date.now()
+    const pending = playtest({ action: 'start' }, new AbortController().signal)
+    await vi.runAllTimersAsync()
+    expect(await pending).toMatchObject({ playing: true })
+    expect(Date.now() - start).toBeLessThan(2500)
   })
 
   it('waits seconds for a game that answers late, and keeps waiting once it has answered', async () => {
