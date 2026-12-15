@@ -65,6 +65,44 @@ it('keeps the measured layout across unrelated or unsuccessful edits', () => {
   expect(review.missing()).toEqual([BUILD])
 })
 
+it.each([
+  ['a fall check', { old: '    if (!this.fallen', new: '    if (!this.armed) { if (t.position.y > this.fallHeight + 1) this.armed = true; return }\n    if (!this.fallen' }],
+  ['a teleport on restart', { old: "      void game.request('reiniciar')", new: "      void movePlayerTo({ newRelativePosition: Vector3.create(32, 0.1, 12) })\n      void game.request('reiniciar')" }],
+  ['an import', { old: "import { isMobile } from '@dcl/sdk/platform'", new: "import { isMobile } from '@dcl/sdk/platform'\nimport { Vector3 } from '@dcl/sdk/math'" }]
+])('keeps the measured layout across a logic edit in a .tsx file: %s', (_name, edit) => {
+  const { review, saw } = validated()
+  saw('edit_file', { path: 'src/scripts/Parkour.tsx', ...edit }, { revision: 'r2' })
+  expect(review.missing()).toEqual([BUILD])
+})
+
+it.each([
+  ['JSX', { old: '<HudChip label="Coins" value={n} />', new: '<HudChip label="Monedas" value={n} />' }],
+  ['a label attribute', { old: 'label="Click or E: shoot"', new: 'label="Shoot (or click)"' }],
+  ['a compact HUD field removed', { old: "      scoreLabel: 'Monedas',\n", new: '' }],
+  ['a style value', { old: 'margin: { top: 8 }', new: 'margin: { top: 16 }' }],
+  ['a bare number, its style out of view', { old: '120', new: '320' }],
+  ['a bare boolean', { old: 'false', new: 'true' }],
+  ['a spaced attribute', { old: 'label = "Coins"', new: 'label = "Collected coins"' }],
+  ['a caption kept in a const', { old: "const caption = 'Collect all'", new: "const caption = 'Collect all ten coins'" }],
+  ['a conditional render', { old: 'showPanel &&', new: '!showPanel &&' }],
+  ['a width kept in a const', { old: 'const panelWidth = 120', new: 'const panelWidth = 320' }],
+  ['a flag kept in a const', { old: 'const showPanel = false', new: 'const showPanel = true' }],
+  ['a size per platform', { old: 'return isMobile ? 12 : 24', new: 'return isMobile ? 32 : 48' }],
+  ['a field', { old: 'this.width = 120', new: 'this.width = 320' }],
+  ['a negated early return', { old: 'if (showPanel) return null', new: 'if (!showPanel) return null' }],
+  ['two captions swapped', { old: "const a = 'Start'; const b = 'Stop'", new: "const a = 'Stop'; const b = 'Start'" }]
+])('checks the updated phone layout after a UI edit in a .tsx file: %s', (_name, edit) => {
+  const { review, saw } = validated()
+  saw('edit_file', { path: 'src/scripts/Hud.tsx', ...edit }, { revision: 'r2' })
+  expect(review.missing()).toEqual([BUILD, UPDATED_LAYOUT])
+})
+
+it('counts a whole .tsx write as UI, whatever its text', () => {
+  const { review, saw } = validated()
+  saw('write_file', { path: 'src/scripts/Parkour.tsx', content: 'export class Parkour { private armed = false }' }, { ok: true })
+  expect(review.missing()).toEqual([BUILD, UPDATED_LAYOUT])
+})
+
 it('keeps the per-turn check budget when input changes after two measurements', () => {
   const { review, saw } = validated()
   const edit = { path: 'src/scripts/Control.ts', old: 'declareTouchButtons([])', new: 'reset()' }
