@@ -13,8 +13,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "changelog": [
+    {
+      "version": "1.0.3",
+      "notes": "The Bag window pages its kinds (4 on a phone, 8 on desktop) so every kind can be taken out, and uses the kit's shared window. A bag keeps at most 64 kinds, also with slots 0. Storing into a full bag gives the item back."
+    },
     {
       "version": "1.0.2",
       "notes": "An item taken out of the bag shows in the hand and can be dropped in a scene with no Pickup Item, Work Station or Resource Node."

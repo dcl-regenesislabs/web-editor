@@ -31,7 +31,7 @@ item map, a backpack HUD or your own Storage rows for items.
 
 Params (set them in the placePrefab request):
 
-- `slots`: how many different kinds fit at once; 0 is no limit.
+- `slots`: how many different kinds fit at once; 0 is 64, the most a bag keeps.
 - `stackSize`: the most of one kind a player keeps; 0 is no limit.
 - `accepts`: kinds the bag takes, comma-separated ("Wood, Stone"); empty takes
   anything.

@@ -74,8 +74,10 @@ import { CarryPrediction } from '../runtime-modules/pure/carryPrediction'
 import { nearestCandidate, promptText, verbWith } from '../runtime-modules/pure/interactPick'
 import {
   addToBag,
+  bagPage,
   bagTotal,
   countIn,
+  kindLimit,
   normalLimits,
   readBag,
   readBags,
@@ -856,6 +858,27 @@ describe('_runtime inventory rules', () => {
     expect(countIn(topped.bag, 'Wood')).toBe(5)
     expect(addToBag(topped.bag, 'Wood', 1, limits).added).toBe(0)
     expect(roomFor([], 'Wood', open)).toBe(Infinity)
+  })
+
+  // readBag keeps 64 kinds from storage, so a bag never holds more: a 65th would be lost on the next visit unseen.
+  it('holds at most as many kinds as storage keeps, also with no slots limit', () => {
+    expect(kindLimit(open)).toBe(64)
+    expect(kindLimit(normalLimits(8, 0, ''))).toBe(8)
+    expect(kindLimit(normalLimits(500, 0, ''))).toBe(64)
+    const full = Array.from({ length: 64 }, (_, i) => ({ kind: `Kind ${i}`, count: 1 }))
+    expect(roomFor(full, 'Another', open)).toBe(0)
+    expect(addToBag(full, 'Another', 1, open).added).toBe(0)
+    expect(addToBag(full, 'Kind 3', 1, open).added).toBe(1)
+  })
+
+  // Scene UI does not scroll: every kind has to be on some page of the window.
+  it('pages the window so every kind is reachable', () => {
+    expect(bagPage(0, 4, 0)).toEqual({ page: 0, pages: 1, first: 0, shown: 0 })
+    expect(bagPage(8, 4, 0)).toEqual({ page: 0, pages: 2, first: 0, shown: 4 })
+    expect(bagPage(9, 4, 2)).toEqual({ page: 2, pages: 3, first: 8, shown: 1 })
+    expect(bagPage(9, 4, 7)).toEqual({ page: 2, pages: 3, first: 8, shown: 1 })
+    expect(bagPage(3, 4, 1)).toEqual({ page: 0, pages: 1, first: 0, shown: 3 })
+    expect(bagPage(5, 4, -1).page).toBe(0)
   })
 
   it('takes only the kinds it accepts', () => {

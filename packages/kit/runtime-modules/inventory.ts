@@ -12,7 +12,8 @@
 // Either side (a client sees every present player's bag, as the server last published it):
 //   countOf(player, kind)     → number — how many of that kind the player has
 //   bagOf(player)             → { kind, count }[] — the whole bag, in the order kinds first went in
-//   roomFor(player, kind)     → number — how many more fit (Infinity when nothing limits it; 0 with no Inventory)
+//   roomFor(player, kind)     → number — how many more fit (Infinity when nothing limits it; 0 with no Inventory).
+//                               A bag holds at most 64 kinds, also with slots 0.
 //   onInventory(fn)           → remover. fn(event) for every change: on the server as it happens, on each client when
 //                               the server tells it. event = { type, player, kind, count }, type 'add' (a script put
 //                               some in) | 'remove' (a script took some out) | 'store' (the player put what they held
@@ -244,7 +245,12 @@ function serverAct(h: InventoryHub, data: unknown, player: Player): { ok: boolea
     if (bagRoom(bag, held.kind, h.limits) < 1) return { ok: false, message: spec.fullText }
     const kind = takeItem(player)
     if (kind === null) return { ok: false }
-    storeBag(h, player, addToBag(bag, kind, 1, h.limits).bag)
+    const stored = addToBag(bag, kind, 1, h.limits)
+    if (stored.added === 0) {
+      giveItem(player, kind)
+      return { ok: false, message: spec.fullText }
+    }
+    storeBag(h, player, stored.bag)
     emit(h, { type: 'store', player: key(player), kind, count: 1 })
     return { ok: true }
   }
@@ -277,12 +283,20 @@ function startServer(h: InventoryHub): void {
 
 // ---------------------------------------------------------------- client
 
+// Any peer can broadcast under this name, so the shape and size are checked here: what a forged event can paint is
+// a short notice, never the bag itself, which comes from server state.
+const MAX_EVENT_KIND = 64
+const MAX_EVENT_COUNT = 1_000_000
+
 function readEvent(data: unknown): InventoryEvent | null {
   if (typeof data !== 'object' || data === null) return null
   const raw = data as Record<string, unknown>
   if (!INVENTORY_EVENT_TYPES.includes(raw.type as InventoryEventType) || typeof raw.player !== 'string' ||
     typeof raw.kind !== 'string' || typeof raw.count !== 'number') return null
-  return { type: raw.type as InventoryEventType, player: raw.player, kind: raw.kind, count: raw.count }
+  const kind = raw.kind.trim()
+  const count = Math.floor(raw.count)
+  if (kind === '' || kind.length > MAX_EVENT_KIND || !Number.isFinite(count) || count < 1 || count > MAX_EVENT_COUNT) return null
+  return { type: raw.type as InventoryEventType, player: raw.player.toLowerCase(), kind, count }
 }
 
 function replyOk(reply: unknown): { ok: boolean; message: string } {
@@ -304,5 +318,11 @@ function startClient(h: InventoryHub): void {
     const event = readEvent(data)
     if (event !== null) tell(h, event)
   })
-  engine.addSystem(() => { h.view = readBags(game.state[STATE_KEY]) }, undefined, 'runtime-inventory')
+  let seen: unknown
+  engine.addSystem(() => {
+    const raw = game.state[STATE_KEY]
+    if (raw === seen) return
+    seen = raw
+    h.view = readBags(raw)
+  }, undefined, 'runtime-inventory')
 }

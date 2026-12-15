@@ -1102,8 +1102,14 @@ project copy filed to the library cannot vanish with it.
   `store` moves the held item in through carry's `takeItem`, `take` moves one
   out through `giveItem` into an empty hand, so a Work Station still works on
   it. `inventory.event` tells clients about every add, remove, store and take.
-  The HUD (`runtime/inventoryHud.tsx`) is a Bag button with the total in the
-  right column and a window in the shared layout's modal slot. Desktop captures
+  A bag keeps at most 64 kinds (`kindLimit`, also with `slots` 0), the most
+  `readBag` keeps from storage. Every bag rides the one `inventory` state key,
+  so it grows with the room: about 4 KB, the dev warning's threshold, at 16
+  players with full 8-kind bags, and every bag change shares that key's
+  publish budget. The HUD (`runtime/inventoryHud.tsx`) is a Bag button with
+  the total in the right column and the shared `UiWindow` in the layout's
+  modal slot, fitted with `contentHeight`; scene UI does not scroll, so it
+  shows 4 kinds a page on a phone and 8 on desktop with arrows to the rest. Desktop captures
   the cursor for the camera and scene UI can't be clicked while it is, so the
   bag opens with the 1 key (`IA_ACTION_3`, declared as a touch button with the
   `bag` action icon on phones), frees the cursor through `PointerLock` while

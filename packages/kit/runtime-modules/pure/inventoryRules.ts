@@ -10,7 +10,7 @@ export interface BagEntry { kind: string; count: number }
 export type Bag = BagEntry[]
 
 export interface BagLimits {
-  /** kinds that fit at once; 0 is no limit */
+  /** kinds that fit at once; 0 is as many as storage keeps (64) */
   slots: number
   /** most of one kind; 0 is no limit */
   stack: number
@@ -69,11 +69,25 @@ export function takesKind(limits: BagLimits, kind: string): boolean {
   return key !== '' && (limits.accepts.length === 0 || limits.accepts.includes(key))
 }
 
+/** Kinds a bag holds at once: `slots`, and never more than storage keeps (0 slots means that many). */
+export function kindLimit(limits: BagLimits): number {
+  return limits.slots > 0 ? Math.min(limits.slots, MAX_ENTRIES) : MAX_ENTRIES
+}
+
+/** One page of the bag window: which rows it shows, clamped to the pages there are. */
+export function bagPage(rows: number, perPage: number, page: number): { page: number; pages: number; first: number; shown: number } {
+  const size = Math.max(1, Math.floor(perPage))
+  const pages = Math.max(1, Math.ceil(Math.max(0, rows) / size))
+  const at = Math.min(Math.max(0, Math.floor(page)), pages - 1)
+  const first = at * size
+  return { page: at, pages, first, shown: Math.max(0, Math.min(size, rows - first)) }
+}
+
 /** How many more of `kind` fit; Infinity when nothing limits it. */
 export function roomFor(bag: Bag, kind: string, limits: BagLimits): number {
   if (!takesKind(limits, kind)) return 0
   const have = countIn(bag, kind)
-  if (have === 0 && limits.slots > 0 && bag.length >= limits.slots) return 0
+  if (have === 0 && bag.length >= kindLimit(limits)) return 0
   if (limits.stack <= 0) return Infinity
   return Math.max(0, limits.stack - have)
 }

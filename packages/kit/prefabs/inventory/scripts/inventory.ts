@@ -7,7 +7,7 @@ export class Inventory {
   constructor(
     public src: string,
     public entity: Entity,
-    /** How many different kinds fit at once; 0 is no limit. */
+    /** How many different kinds fit at once; 0 is as many as a bag keeps (64). */
     public slots: number = 8,
     /** The most of one kind a player can keep; 0 is no limit. */
     public stackSize: number = 99,

@@ -1216,7 +1216,6 @@ export class GameCore {
     }
   }
 
-  /** game.positionOf — feet, ~10×/second; server only. */
   /** In the scene now, with their durable record loaded. A player who left
    * (their leave handlers included) is not: game.playerData(p).get() answers
    * {} for them, so a read-modify-write would replace what they kept. */
@@ -1225,6 +1224,7 @@ export class GameCore {
     return this.present.has(key) && this.playerRecords.has(key)
   }
 
+  /** game.positionOf — feet, ~10×/second; server only. */
   positionOf(player: Player): Vec3 | null {
     if (!this.onRightSide('game.positionOf', true, POSITION_GUARD)) return null
     return this.ports.playerPosition(player)

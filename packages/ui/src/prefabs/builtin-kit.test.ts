@@ -264,6 +264,14 @@ describe('the inventory', () => {
     expect(hud).toContain('isPointerLocked: false')
   })
 
+  // The shared window draws a fitted panel on desktop only when told its height, and scene UI does not scroll.
+  it('draws the bag in the shared window, fitted, with pages for what does not fit', () => {
+    const hud = read('../runtime-modules/inventoryHud.tsx')
+    expect(hud).toMatch(/<UiWindow id="inventory".*contentHeight=\{layout\.content\}/)
+    expect(hud).toContain('bagPage(')
+    expect(hud).toContain("elementId: 'inventory-next'")
+  })
+
   // Take puts an item in the hand through carry; a scene with only an Inventory places nothing else that starts it.
   it('starts carrying on its own, with no Pickup Item, Work Station or Resource Node in the scene', () => {
     const inventory = read('../runtime-modules/inventory.ts')

@@ -56,8 +56,8 @@
     "digest": "56d761754ad3f2d9b201c65b6cac6f0f319a6c9690007c8e39905df8b447b56a"
   },
   "inventory": {
-    "version": "1.0.2",
-    "digest": "1499cdd37655ff93e9550c97a1d921962367f7a5b5690549a5e555d27904375d"
+    "version": "1.0.3",
+    "digest": "13574aeb85132681917ca67bc3db810170bcf8218ca4f56ce99da79fe0549642"
   },
   "island": {
     "version": "1.0.0",
