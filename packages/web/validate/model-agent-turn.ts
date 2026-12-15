@@ -61,7 +61,8 @@ const runBrowser = async (name: BrowserToolName, args: Record<string, unknown>, 
         if (automation !== undefined) return automation.tool(name, args)
         const probe = (window as unknown as { __modelProbe: { run(name: string, args: Record<string, unknown>): Promise<string> } }).__modelProbe
         return probe.run(name, args)
-      }, { name, args }),
+      // Let the editor finish or cancel its own batch before the agent tries another edit.
+      }, { name, args }, config.timeoutMs - call.startedMs),
       new Promise<never>((_, reject) => {
         timeout = setTimeout(() => reject(new Error('The benchmark turn deadline expired during a browser tool.')), Math.max(1, config.timeoutMs - call.startedMs))
       })

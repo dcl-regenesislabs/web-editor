@@ -1,5 +1,6 @@
 import { createFileTools, isFileTool, sameBytes, type FileReads } from '@ui/ai/file-tools'
 import type { BrowserToolCall } from '@dcl-editor/contract'
+import { runtimeMaster, runtimeMasterPath } from '@ui/prefabs/runtime-masters'
 import { viewRequest, type ViewRequest } from '@ui/ai/view-request'
 
 export interface BrowserProject {
@@ -31,9 +32,16 @@ function parseRequest(text: string): unknown {
 }
 
 export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
+  const prefix = 'src/scripts/runtime/'
   const files = createFileTools({
     paths: async () => [...project.files().keys()],
-    read: async (path) => project.files().get(path),
+    read: async (path) => {
+      const file = project.files().get(path)
+      if (file !== undefined || !path.startsWith(prefix)) return file
+      // A new project vendors a runtime module only after the first script imports it.
+      const source = runtimeMaster(path.slice(prefix.length))
+      return source === null ? undefined : new TextEncoder().encode(source)
+    },
     write: (path, bytes, expected, signal) => project.write(path, bytes, expected, signal),
     ...(project.written === undefined ? {} : { written: project.written })
   }, reads)
@@ -65,6 +73,11 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
       return JSON.stringify(await project.scene(typeof args.request === 'string' ? parseRequest(args.request) : args.request, signal))
     }
     if (!isFileTool(tool)) throw new Error('Unknown browser tool.')
+    if (tool === 'read_file' && typeof args.path === 'string' && args.path.startsWith(prefix) && !project.files().has(args.path)) {
+      const rel = args.path.slice(prefix.length)
+      const path = prefix + runtimeMasterPath(rel.includes('.') ? rel : `${rel}.ts`)
+      return files(tool, { ...args, path }, signal)
+    }
     return files(tool, args, signal)
   }
 }
