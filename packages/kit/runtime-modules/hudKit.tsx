@@ -59,8 +59,8 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
     borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
-    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
-    <UiText value={props.value} color={toneColor(theme, props.tone)} size={size.text} height={iconSize} mono
+    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} nowrap={fit.oneLine} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
+    <UiText value={props.value} color={toneColor(theme, props.tone)} size={size.text} height={iconSize} mono nowrap={fit.valueFits}
       align={props.label === undefined && props.icon === undefined ? 'middle-center' : 'middle-right'}
       uiTransform={{ width: 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: props.id }) }} />
   </ThemedEntity>
