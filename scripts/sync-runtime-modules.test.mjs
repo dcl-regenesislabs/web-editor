@@ -171,6 +171,7 @@ describe('the built-in prefabs', () => {
       'health-respawn',
       'leaderboard',
       'pickup-item',
+      'prop-hunt',
       'run-progress',
       'server-clock',
       'spawner',

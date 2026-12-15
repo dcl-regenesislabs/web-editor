@@ -20,6 +20,7 @@
 import { TextShape, VisibilityComponent, type Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { game } from '~runtime/game'
+import { onRoundEnd } from '~runtime/roundEnd'
 import { mountStatusHud } from '~runtime/statusHud'
 import { mountStartButton } from './start-button'
 import {
@@ -176,6 +177,14 @@ export class GameFlow {
         if (round.number <= 1) return
         this.flow = roundState(this.flow, this.config, game.now(), this.endsWhen !== 'objective')
         this.publish()
+      })
+      // A game that decides its own winner (a team wiped out) ends the round here and still gets the break.
+      onRoundEnd((text) => {
+        if (this.flow.phase !== 'round') return false
+        game.broadcast(ANNOUNCE, { text: text.trim() === '' ? podiumLine(game.state[this.boardKey], PODIUM_PLACES, this.labels) : text })
+        this.flow = intermissionState(this.flow, this.config, game.now())
+        this.publish()
+        return true
       })
       game.every(TICK_S, () => this.tick())
       return

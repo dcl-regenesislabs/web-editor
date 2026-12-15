@@ -819,8 +819,8 @@ folder there with a `data.json`). To add one, follow the
 
 ### The Multiplayer Server kit
 
-Six prefabs. All but the Spawner are
-`requiresSdk: "auth-server"`; only Health & Respawn needs a scene permission,
+Seven prefabs. All but the Spawner are
+`requiresSdk: "auth-server"`; only Health & Respawn and Prop Hunt need a scene permission,
 and the folder facts are guarded by
 `packages/ui/src/prefabs/builtin-kit.test.ts`. All but the Spawner carry
 `group: "Multiplayer Server"` and sit behind the group tile; the **Spawner**
@@ -868,6 +868,8 @@ project copy filed to the library cannot vanish with it.
   drives nothing. Params: `roundSeconds`, `countdownSeconds`,
   `intermissionSeconds`, `minPlayers`, `endsWhen` (`timer` / `script`),
   `boardKey`.
+  Server code ends a running round early with the results line and the break
+  through `endRound(text)` from the shared `roundEnd` module (Prop Hunt does).
 - **health-respawn** ("Health & Respawn") — server-owned hit points in
   `game.state.health` and death/life state in `game.state.healthLife`. Server
   scripts can damage, heal or kill a player. The sweep detects lethal damage or
@@ -893,6 +895,26 @@ project copy filed to the library cannot vanish with it.
   the `harm` module to Health & Respawn. Params: `enemy`, `everySeconds`,
   `atMostAtOnce`, `speed`, `hitsToDefeat`, `touchDamage`, `spreadMeters`, `active`
   (`'during a round'` follows Game Flow's `round` phase).
+- **prop-hunt** ("Prop Hunt") — a complete prop hunt on top of Game Flow, adapted
+  from Venetian Hunt: each Game Flow round is one match. The server splits the
+  players into hunters and hiders, gives each hider a random disguise, and
+  writes the match to
+  `game.state.propHunt`. Hunters wait frozen and blind for `hideSeconds`, then
+  shoot for `huntSeconds`; a hunter's client flies its own bullet and requests
+  `propHunt.hit`, which the server checks (phase, teams, rate, range). While a
+  match runs every avatar but the hunters' is hidden and each client draws every
+  hider as a copy of their disguise; a hit blinks it and shows a health bar.
+  The prefab ships nine props under `props/` (the looks offered when
+  `disguises` is empty; a name there can also be a scene model) and places two
+  of each as decoy children. The server ends the round through the
+  `roundEnd` module, so Game Flow shows the result and takes its break, and
+  keeps each player's wins in `boardKey`. Params: `disguises`, `hideSeconds`,
+  `huntSeconds`, `hitsToFind`, `hidersStart`, `huntersStart`, `boardKey`.
+  Requires `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE`. `gun.glb` is "Low-Poly AGM-1" by
+  TastyTony (Sketchfab, CC-BY-4.0); the props and `muzzle.glb` come from the
+  Venetian Hunt scene, the props from the Creator Hub asset packs; `shot.mp3` is
+  the editor's CC0 `cannon` sound (rubberduck, OpenGameArt; see
+  `packages/ui/src/sounds/CREDITS.md`).
 - **run-progress** ("Run Progress") — independently timed courses, backed by
   server-validated Trigger Area entries. Ordered checkpoints, one pickup per
   collectible, a finish that requires every goal, personal best time and a
