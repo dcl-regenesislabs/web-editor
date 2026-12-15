@@ -11,7 +11,7 @@ import type { WalletUsage } from './usage.ts'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
 import type { SessionOperations } from './operations.ts'
 import type { StepRecord, WalletSessionLog } from './session-log.ts'
-import { ProviderLimited, ToolRefused } from './types.ts'
+import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep, TurnLimit } from './types.ts'
 import type { WalletImages } from './thumbnail.ts'
 
@@ -402,6 +402,9 @@ export function createConnection(options: {
           turn.resumable = true
           const after = error.until === null ? 'an operator adds a Claude account' : new Date(error.until).toUTCString()
           send({ kind: 'event', event: { kind: 'error', turnId, message: `The assistant's Claude accounts have all reached their usage limit. Try again after ${after}.`, resumable: true } })
+        } else if (error instanceof ProviderRateLimited) {
+          turn.resumable = true
+          send({ kind: 'event', event: { kind: 'error', turnId, message: 'Claude is rate-limiting this account right now. Your work is kept: try again in a few minutes.', resumable: true } })
         } else if (started && turn.limit !== undefined) {
           // only the reply failed: paused, so the conversation stays for Continue
           pause(turn, turn.limit)

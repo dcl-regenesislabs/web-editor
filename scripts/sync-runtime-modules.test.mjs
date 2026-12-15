@@ -166,10 +166,12 @@ describe('the built-in prefabs', () => {
     expect(users).toEqual([
       'announcer',
       'camera-rig',
+      'enemies',
       'game-flow',
       'health-respawn',
       'leaderboard',
       'pickup-item',
+      'prop-hunt',
       'run-progress',
       'server-clock',
       'spawner',

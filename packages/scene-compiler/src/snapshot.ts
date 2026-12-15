@@ -1,6 +1,7 @@
 // The file scripts/make-sdk-snapshot.mjs writes.
 export interface SdkSnapshot {
   meta: {
+    componentMethods?: Record<string, string[]>
     sdkVersion: string
     sdkCommandsVersion: string
     inspectorVersion: string

@@ -1,0 +1,33 @@
+{
+  "id": "a435f4b6-7203-48cb-816d-ef642f7a93e2",
+  "name": "Ocean",
+  "description": "An animated sea over the whole scene, whatever its size: the water stands 1.2 m deep on the scene's ground, with waves that bob and drift, walled in along the scene's edge by a sandstone reef that hides the horizon. For swimming, sailing, fishing, island and pirate games. Place one anywhere (it fills every parcel and lines every outer edge); it is made for a 6×6 scene. Players wade through it; put land on Island prefabs, whose flat tops are 1.5 m up, and anything floating at y 1.2.",
+  "category": "custom",
+  "group": "Landscape",
+  "tags": [
+    "landscape",
+    "ocean",
+    "sea",
+    "water",
+    "waves",
+    "swimming",
+    "sailing",
+    "fishing",
+    "island",
+    "pirates",
+    "boat",
+    "surroundings",
+    "reef",
+    "cliffs"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: the Cozy Fishing sea over every parcel of the scene, five see-through layers that bob and drift, with a painted texture on phones, and a reef along the scene's outline."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

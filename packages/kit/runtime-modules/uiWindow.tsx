@@ -2,29 +2,31 @@
 // Windows: the UI the player interacts with for a moment (shop, recipe choice, dialog, results), as opposed to the
 // HUD (./hudKit), which stays on screen during play. While a window is open it may take the whole screen.
 // On a phone it fills the interactable area edge to edge with thumb-sized buttons and little padding: every pixel
-// holds content. On desktop it is centred, at most `maxWidth` (default 960) wide, and as tall as its content.
+// holds content. On desktop it is centred, at most `maxWidth` (default 960) wide, bounded by the available height.
 //
 // mountWindow({ open, close, render }) places a window in the shared layout (./hudLayout 'modal' slot) and returns
 // its removal. While open() answers true the screen behind it dims, a tap on it calls close(), and the phone's
 // touch controls are hidden. Make close() the one way it closes (it is also where its close sound plays).
 //   let shopOpen = false
+//   const gridOptions = { columns: 2, dense: true }
 //   mountWindow({ open: () => shopOpen, close: () => { shopOpen = false }, render: () =>
-//     <UiWindow id="shop" title="Shop" onClose={() => { shopOpen = false }}>
-//       <UiChoiceGrid id="shop" choices={items.map((item) => ({ label: item.name, detail: `${item.price} coins`,
+//     <UiWindow id="shop" title="Shop" contentHeight={uiChoiceGridHeight(items.length, gridOptions)} onClose={() => { shopOpen = false }}>
+//       <UiChoiceGrid id="shop" {...gridOptions} choices={items.map((item) => ({ label: item.name, detail: `${item.price} coins`,
 //         image: item.icon, disabled: coins < item.price, onClick: () => buy(item) }))} />
 //     </UiWindow> })
-// <UiWindow id title? onClose? dense? maxWidth?> is the panel: a title row with a close button when onClose is
+// <UiWindow id title? onClose? dense? maxWidth? contentHeight?> is the panel: a title row with a close button when onClose is
 //   given, then its children, which fill the rest. dense steps text and buttons down one size (uiSizes in
-//   ./uiComponents) for a window with a lot to fit. The panel's elementId is `id`.
+//   ./uiComponents) for a window with a lot to fit. Set contentHeight for a fitted desktop panel, including every child.
 // <UiChoiceGrid id choices columns? dense?> is a grid of pressable tiles filling the width: label, optional detail
 //   line and image, `disabled` greyed out. Columns default to 2 on a phone and 3 on desktop. Tile i is `${id}-choice-i`,
-//   its texts `${id}-choice-i-label` and `${id}-choice-i-detail`.
+//   its texts `${id}-choice-i-label` and `${id}-choice-i-detail`. uiChoiceGridHeight(count, { columns, dense }) measures it.
 // <UiWindowActions id actions dense?> is the bottom row of buttons, the primary one last (on the right, nearest
 //   the right thumb) and taller. At most three. Button i is `${id}-action-i`, its label `${id}-action-i-label`.
 // <UiWindowText text dense? muted? id?> is a paragraph sized for the window. Its elementId is `id`, or
 //   `window-text`: pass an id to tell one paragraph from another in the mobile check's report.
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
+import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiButton, UiText, uiSizes } from './uiComponents'
 import { addHudItem } from './hudLayout'
@@ -35,13 +37,16 @@ export function mountWindow(options: { open(): boolean; close(): void; render():
   return addHudItem('modal', options.render, { open: options.open, close: options.close, order: options.order, centred: options.centred })
 }
 
-export function UiWindow(props: { id: string; title?: string; onClose?: () => void; dense?: boolean; maxWidth?: number; theme?: UiTheme; children?: ReactEcs.JSX.ReactNode }) {
+export function UiWindow(props: { id: string; title?: string; onClose?: () => void; dense?: boolean; maxWidth?: number; contentHeight?: number; theme?: UiTheme; children?: ReactEcs.JSX.ReactNode }) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('window', { dense: props.dense })
   const phone = isMobile()
   const header = props.title !== undefined || props.onClose !== undefined
-  const headerHeight = props.onClose !== undefined ? size.button : Math.round(size.title * 1.5)
-  const frame = phone ? { width: '100%' as const, height: '100%' as const } : { width: '90%' as const, maxWidth: props.maxWidth ?? 960, height: 'auto' as const, maxHeight: '90%' as const }
+  const headerHeight = Math.max(labelHeight(1, size.title, BODY_LINE), props.onClose ? size.button : 0)
+  const height = props.contentHeight === undefined ? 'auto' as const
+    : props.contentHeight + 2 * size.pad + 2 + (header ? headerHeight + size.gap : 0)
+  const frame = phone ? { width: '100%' as const, height: '100%' as const }
+    : { width: '90%' as const, height, maxWidth: props.maxWidth ?? 960, maxHeight: '90%' as const }
   return <ThemedEntity uiTransform={{ elementId: props.id, ...frame, flexDirection: 'column', padding: size.pad, borderRadius: phone ? 0 : theme.radius,
     borderWidth: phone ? 0 : 1, borderColor: theme.border, pointerFilter: 'block' }} uiBackground={{ color: theme.panel }}>
     {header && <UiEntity uiTransform={{ width: '100%', height: headerHeight, flexDirection: 'row', alignItems: 'center', flexShrink: 0, margin: { bottom: size.gap }, pointerFilter: 'none' }}>
@@ -49,7 +54,7 @@ export function UiWindow(props: { id: string; title?: string; onClose?: () => vo
       {props.onClose !== undefined && <UiButton theme={theme} label="X" secondary onClick={props.onClose}
         uiTransform={{ width: size.button, height: size.button, flexShrink: 0, elementId: `${props.id}-close` }} />}
     </UiEntity>}
-    <UiEntity uiTransform={{ width: '100%', flexGrow: 1, flexDirection: 'column', pointerFilter: 'none' }}>{props.children}</UiEntity>
+    <UiEntity uiTransform={{ width: '100%', flexGrow: phone ? 1 : 0, flexDirection: 'column', pointerFilter: 'none' }}>{props.children}</UiEntity>
   </ThemedEntity>
 }
 
@@ -58,29 +63,49 @@ export function UiWindowText(props: { text: string; dense?: boolean; muted?: boo
   const size = uiSizes('window', { dense: props.dense })
   const fontSize = props.muted === true ? size.small : size.text
   return <UiText value={props.text} color={props.muted === true ? theme.muted : theme.text} size={fontSize}
-    height={Math.round(fontSize * 1.35 * (props.lines ?? 1))} uiTransform={{ flexShrink: 0, elementId: props.id ?? 'window-text' }} />
+    height={labelHeight(props.lines ?? 1, fontSize, BODY_LINE)} uiTransform={{ flexShrink: 0, elementId: props.id ?? 'window-text' }} />
 }
 
 export interface UiChoice { label: string; detail?: string; image?: string; disabled?: boolean; onClick(): void }
 
-export function UiChoiceGrid(props: { id: string; choices: UiChoice[]; columns?: number; dense?: boolean; theme?: UiTheme }) {
+type GridOptions = { columns?: number; dense?: boolean }
+
+function gridLayout(options: GridOptions) {
+  const size = uiSizes('window', { dense: options.dense })
+  const columns = Math.max(1, Math.floor(options.columns ?? (isMobile() ? 2 : 3)))
+  const title = labelHeight(1, size.text, BODY_LINE)
+  const detail = labelHeight(1, size.small, BODY_LINE)
+  return { size, columns, title, detail, height: Math.max(size.primary, title + detail + 2 * size.pad) }
+}
+
+export function uiChoiceGridHeight(count: number, options: GridOptions = {}): number {
+  const { size, columns, height } = gridLayout(options)
+  return Math.ceil(count / columns) * (height + size.gap)
+}
+
+export function UiChoiceGrid(props: { id: string; choices: UiChoice[]; theme?: UiTheme } & GridOptions) {
   const theme = props.theme ?? sceneUiTheme()
-  const size = uiSizes('window', { dense: props.dense })
-  const columns = Math.max(1, props.columns ?? (isMobile() ? 2 : 3))
-  const height = Math.max(size.primary, Math.round(size.text * 1.35 + size.small * 1.35 + 2 * size.pad))
-  const image = height - 2 * size.pad
-  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', flexShrink: 0, pointerFilter: 'none' }}>
-    {props.choices.map((choice, i) => <UiEntity key={i} uiTransform={{ width: `${100 / columns}%`, height: height + size.gap, padding: { right: (i + 1) % columns === 0 ? 0 : size.gap, bottom: size.gap }, pointerFilter: 'none' }}>
-      <ThemedEntity uiTransform={{ elementId: `${props.id}-choice-${i}`, width: '100%', height, flexDirection: 'row', alignItems: 'center', padding: size.pad,
-        borderRadius: theme.radius, pointerFilter: 'block' }} uiBackground={{ color: choice.disabled === true ? theme.panel : theme.surface }}
-        onMouseDown={() => { if (choice.disabled !== true) choice.onClick() }}>
-        {choice.image !== undefined && <UiEntity uiTransform={{ width: image, height: image, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
-          uiBackground={{ texture: { src: choice.image }, textureMode: 'stretch' }} />}
-        <UiEntity uiTransform={{ width: 'auto', flexGrow: 1, height: '100%', flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
-          <UiText value={choice.label} color={choice.disabled === true ? theme.muted : theme.text} size={size.text} height={Math.round(size.text * 1.35)} uiTransform={{ elementId: `${props.id}-choice-${i}-label` }} />
-          {choice.detail !== undefined && <UiText value={choice.detail} color={theme.muted} size={size.small} height={Math.round(size.small * 1.35)} uiTransform={{ elementId: `${props.id}-choice-${i}-detail` }} />}
+  const { size, columns, title, detail, height } = gridLayout(props)
+  const image = Math.min(size.button, height - 2 * size.pad)
+  const rows = Math.ceil(props.choices.length / columns)
+  return <UiEntity uiTransform={{ elementId: `${props.id}-grid`, width: '100%', height: rows * (height + size.gap), flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
+    {Array.from({ length: rows }, (_, row) => <UiEntity key={row} uiTransform={{ elementId: `${props.id}-row-${row}`, width: '100%', height: height + size.gap,
+      flexDirection: 'row', flexShrink: 0, pointerFilter: 'none' }}>
+      {props.choices.slice(row * columns, (row + 1) * columns).map((choice, col) => {
+        const id = `${props.id}-choice-${row * columns + col}`
+        return <UiEntity key={col} uiTransform={{ width: `${100 / columns}%`, height, padding: { right: col === columns - 1 ? 0 : size.gap }, pointerFilter: 'none' }}>
+          <ThemedEntity uiTransform={{ elementId: id, width: '100%', height, flexDirection: 'row', alignItems: 'center', padding: size.pad,
+            borderRadius: theme.radius, pointerFilter: 'block' }} uiBackground={{ color: choice.disabled === true ? theme.panel : theme.surface }}
+            onMouseDown={() => { if (choice.disabled !== true) choice.onClick() }}>
+            {choice.image !== undefined && <UiEntity uiTransform={{ elementId: `${id}-icon`, width: image, height: image, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
+              uiBackground={{ texture: { src: choice.image }, textureMode: 'stretch' }} />}
+            <UiEntity uiTransform={{ flexGrow: 1, flexBasis: 0, minWidth: 0, height: '100%', flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
+              <UiText value={choice.label} color={choice.disabled === true ? theme.muted : theme.text} size={size.text} height={title} uiTransform={{ elementId: `${id}-label` }} />
+              {choice.detail !== undefined && <UiText value={choice.detail} color={theme.muted} size={size.small} height={detail} uiTransform={{ elementId: `${id}-detail` }} />}
+            </UiEntity>
+          </ThemedEntity>
         </UiEntity>
-      </ThemedEntity>
+      })}
     </UiEntity>)}
   </UiEntity>
 }

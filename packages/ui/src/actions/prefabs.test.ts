@@ -135,7 +135,7 @@ vi.mock('../panels/prefab-store', () => ({
   revealLibraryPrefab: () => {},
   revealPrefab
 }))
-vi.mock('../core/autosave', () => ({ flushPendingSave: async () => {} }))
+vi.mock('../core/autosave', () => ({ flushPendingSave: async () => {}, refreshDerivedScripts: async () => {} }))
 vi.mock('../core/history', () => ({
   pushHistory: (batch: Array<{ entityId: string; name: string }>) => {
     if (batch.length > 0) history.batches.push(batch)

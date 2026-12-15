@@ -18,9 +18,10 @@ import {
   type PrefabComposite,
   type PrefabData
 } from './format'
-import { boardRows, clampRows, renderPanel } from '../../../kit/prefabs/leaderboard/scripts/pure/board'
+import { boardPalette, boardRows, clampRows, renderPanel, rankTone, rowSlots } from '../../../kit/prefabs/leaderboard/scripts/pure/board'
 import {
   advanceFlow,
+  canPressStart,
   asFlowFact,
   configFromSeconds,
   DEFAULT_LABELS,
@@ -28,6 +29,7 @@ import {
   intermissionState,
   lobbyState,
   panelText,
+  pressStart,
   podiumLine,
   roundState
 } from '../../../kit/prefabs/game-flow/scripts/pure/flow'
@@ -81,6 +83,7 @@ describe('the game flow', () => {
       'countdownSeconds',
       'intermissionSeconds',
       'minPlayers',
+      'startsWhen',
       'endsWhen',
       'boardKey',
       'display',
@@ -90,12 +93,18 @@ describe('the game flow', () => {
       'waitingLabel',
       'playersLabel',
       'startingLabel',
+      'pressStartLabel',
+      'startButtonLabel',
       'roundLabel',
       'roundOverLabel',
+      'nextRoundLabel',
       'winnersLabel',
       'noWinnersLabel'
     ])
-    expect(params.endsWhen.options).toEqual(['timer', 'script'])
+    expect(params.endsWhen.options).toEqual(['timer', 'script', 'objective'])
+    expect(params.endsWhen.value).toBe('timer')
+    expect(params.startsWhen.options).toEqual(['Start button', 'enough players'])
+    expect(params.startsWhen.value).toBe('Start button')
     expect(params.boardKey.value).toBe('leaderboard')
   })
 
@@ -121,6 +130,29 @@ describe('the game flow', () => {
     expect(arming.state.endsAtMs).toBe(11_000)
     expect(advanceFlow(arming.state, config, 2, 10_999).action).toBe('none')
     expect(advanceFlow(arming.state, config, 2, 11_000).action).toBe('startRound')
+  })
+
+  it('with a Start button, stays parked with the players in until Start, which counts from round 1', () => {
+    const config = configFromSeconds(300, 10, 10, 2)
+    const waiting = advanceFlow({ phase: 'lobby', endsAtMs: 0, round: 4 }, config, 2, 1000, true)
+    expect(waiting).toEqual({ state: { phase: 'lobby', endsAtMs: 0, round: 4 }, action: 'none' })
+    expect(pressStart(waiting.state, config, 1, 1000).refused).toBe('players')
+    const pressed = pressStart(waiting.state, config, 2, 1000)
+    expect(pressed).toEqual({ state: { phase: 'lobby', endsAtMs: 11_000, round: 0 } })
+    expect(pressStart(pressed.state, config, 2, 2000).refused).toBe('running')
+    expect(advanceFlow(pressed.state, config, 2, 11_000, true).action).toBe('startRound')
+    expect(pressStart(roundState(pressed.state, config, 11_000), config, 2, 12_000).refused).toBe('running')
+  })
+
+  it('shows Start only on a parked lobby with enough players', () => {
+    const parked = { phase: 'lobby' as const, endsAtMs: 0, round: 0, present: 2 }
+    expect(canPressStart(parked, 2)).toBe(true)
+    expect(canPressStart({ ...parked, present: 1 }, 2)).toBe(false)
+    expect(canPressStart({ ...parked, endsAtMs: 5000 }, 2)).toBe(false)
+    expect(canPressStart({ ...parked, phase: 'round' }, 2)).toBe(false)
+    expect(canPressStart(null, 1)).toBe(false)
+    expect(panelText(parked, 0, true, 2, DEFAULT_LABELS, true)).toBe('LOBBY\n--:--\nPress Start to play')
+    expect(panelText({ ...parked, present: 1 }, 0, true, 2, DEFAULT_LABELS, true)).toBe('LOBBY\n--:--\nWaiting for players 1/2')
   })
 
   it('drops a half-counted lobby back to parked when the players leave again', () => {
@@ -202,8 +234,11 @@ describe('the game flow', () => {
     expect(params.waitingLabel.value).toBe(DEFAULT_LABELS.waiting)
     expect(params.playersLabel.value).toBe(DEFAULT_LABELS.players)
     expect(params.startingLabel.value).toBe(DEFAULT_LABELS.starting)
+    expect(params.pressStartLabel.value).toBe(DEFAULT_LABELS.pressStart)
+    expect(params.startButtonLabel.value).toBe(DEFAULT_LABELS.startButton)
     expect(params.roundLabel.value).toBe(DEFAULT_LABELS.round)
     expect(params.roundOverLabel.value).toBe(DEFAULT_LABELS.roundOver)
+    expect(params.nextRoundLabel.value).toBe(DEFAULT_LABELS.nextRound)
     expect(params.winnersLabel.value).toBe(DEFAULT_LABELS.winners)
     expect(params.noWinnersLabel.value).toBe(DEFAULT_LABELS.noWinners)
 
@@ -214,6 +249,7 @@ describe('the game flow', () => {
       starting: 'Empieza',
       round: 'RONDA {round}',
       roundOver: 'FIN DE LA RONDA {round}',
+      nextRound: 'Próxima ronda en',
       winners: 'Ganadores: {winners}',
       noWinners: 'Nadie sumó puntos.'
     })
@@ -223,7 +259,7 @@ describe('the game flow', () => {
     expect(panelText({ ...parked, endsAtMs: 9000 }, 0, true, 2, es)).toBe('Mi juego\n0:09\nEmpieza')
     const round = { phase: 'round' as const, endsAtMs: 95_000, round: 2, present: 2 }
     expect(panelText(round, 5000, true, 2, es)).toBe('RONDA 2\n1:30')
-    expect(panelText({ ...round, phase: 'intermission' }, 5000, true, 2, es)).toBe('FIN DE LA RONDA 2\n1:30')
+    expect(panelText({ ...round, phase: 'intermission' }, 5000, true, 2, es)).toBe('FIN DE LA RONDA 2\n1:30\nPróxima ronda en')
     expect(podiumLine([{ player: 'ana', score: 3 }], 3, es)).toBe('Ganadores: 1. ana')
     expect(podiumLine([], 3, es)).toBe('Nadie sumó puntos.')
   })
@@ -233,6 +269,14 @@ describe('the game flow', () => {
     expect(labels.lobby).toBe(DEFAULT_LABELS.lobby)
     expect(labels.round).toBe('RONDA {round}')
     expect(labels.starting).toBe(DEFAULT_LABELS.starting)
+  })
+
+  it('drops the line under the intermission countdown when its label is cleared', () => {
+    const labels = flowLabels({ nextRound: '' })
+    expect(labels.nextRound).toBe('')
+    expect(flowLabels({}).nextRound).toBe(DEFAULT_LABELS.nextRound)
+    const intermission = { phase: 'intermission' as const, endsAtMs: 95_000, round: 2, present: 2 }
+    expect(panelText(intermission, 5000, true, 2, labels)).toBe('ROUND 2 OVER\n1:30')
   })
 })
 
@@ -332,13 +376,20 @@ describe('the announcer', () => {
 describe('the leaderboard', () => {
   const FOLDER = 'leaderboard'
 
-  it('anchors its text to the panel model and runs the script on the root', () => {
+  // the script finds its title by this name, and recolours board.glb's parts by node name
+  it('shows board.glb on the root with a title and a places text, and runs the script on the root', () => {
     const byName = new Map(composite(FOLDER).components.map((component) => [component.name, component.data]))
-    expect(Object.keys(byName.get('core::GltfContainer') ?? {})).toEqual(['512'])
-    expect(Object.keys(byName.get('core::TextShape') ?? {})).toEqual(['513'])
+    expect((byName.get('core::GltfContainer') ?? {})['512']?.json).toMatchObject({ src: '{assetPath}/board.glb' })
+    expect(Object.keys(byName.get('core::TextShape') ?? {})).toEqual(['513', '514'])
     expect(Object.keys(byName.get(SCRIPT_COMPONENT) ?? {})).toEqual(['512'])
-    const child = (byName.get('core::Transform') ?? {})['513']?.json
-    expect(isRecord(child) && child.parent).toBe(512)
+    const names = byName.get('core-schema::Name') ?? {}
+    expect(names['513']?.json).toEqual({ value: 'Board Text' })
+    expect(names['514']?.json).toEqual({ value: 'Board Title' })
+    const transforms = byName.get('core::Transform') ?? {}
+    for (const id of Object.keys(transforms)) {
+      const child = transforms[id]?.json
+      expect(isRecord(child) && child.parent, id).toBe(512)
+    }
   })
 
   // boardKey is the whole contract with the rest of the kit: Game Flow reads the
@@ -367,6 +418,33 @@ describe('the leaderboard', () => {
       { rank: 3, player: 'ana', score: 10 }
     ])
     expect(boardRows('not a board', 'desc', 8)).toEqual([])
+  })
+
+  // the board takes the game's colours from UI Theme, so the assistant matches it by picking one accent
+  it('colours a card board from the scene theme, with text that reads on each surface', () => {
+    const white = { r: 1, g: 1, b: 1, a: 1 }
+    const darkPanel = { r: 0.09, g: 0.09, b: 0.12, a: 1 }
+    const green = { r: 0.2, g: 0.8, b: 0.3, a: 1 }
+    const dark = boardPalette({ accent: green, panel: darkPanel, text: white })
+    expect(dark.frame).toEqual(green)
+    // the frame is a lighter shade of the accent, the medallions a darker one than the header
+    expect(dark.trim.g).toBeGreaterThan(green.g)
+    expect(dark.deep.g).toBeLessThan(dark.header.g)
+    expect(dark.card.g).toBeGreaterThan(dark.card.r)
+    expect(dark.card.g).toBeLessThan(green.g)
+    expect(dark.onCard).toEqual(white)
+    const light = boardPalette({ accent: { r: 0.95, g: 0.85, b: 0.3, a: 1 }, panel: { r: 0.97, g: 0.97, b: 0.98, a: 1 }, text: darkPanel })
+    expect(light.onCard).not.toEqual(white)
+    expect(light.onFrame).not.toEqual(white)
+  })
+
+  it('stacks the cards top to bottom inside the strip and marks the podium', () => {
+    const slots = rowSlots(4, 4, 2, 0.1)
+    expect(slots).toHaveLength(4)
+    expect(slots[0].y).toBeGreaterThan(slots[3].y)
+    expect(slots[0].y + slots[0].height / 2).toBeCloseTo(4)
+    expect(slots[3].y - slots[3].height / 2).toBeCloseTo(2)
+    expect([1, 2, 3, 4].map(rankTone)).toEqual(['gold', 'silver', 'bronze', 'plain'])
   })
 
   it('ranks lowest-first on an asc board and cuts to the visible places', () => {

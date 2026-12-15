@@ -1,6 +1,6 @@
 export interface PreviewConnection {
   evaluate<T>(fn: () => T | Promise<T>): Promise<T>
-  evaluate<T, A>(fn: (arg: A) => T | Promise<T>, arg: A): Promise<T>
+  evaluate<T, A>(fn: (arg: A) => T | Promise<T>, arg: A, timeoutMs?: number): Promise<T>
   close(): void
 }
 

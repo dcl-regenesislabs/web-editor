@@ -11,17 +11,26 @@ the whole cooking route visible on desktop and phone. The representative order i
 tomato, place it, hold to chop, cook, pick up and serve. The menu also has salad, burgers and a
 two-ingredient special. Preserve the requested multiplayer support.
 
-The knife and cook should visibly work during chopping, with repeated cutting sounds and progress at
-the board. Cooking should simmer, become visibly ready, warn before burning and become visibly burnt.
-Pickups should read as held; valid deliveries should have a visible and audible reward. Releasing the
-button or walking away stops chopping. A rejected delivery explains why and goes back to the cook's hands.
+A thick end-grain board and steel knife mark the prep area. A deep enamel pot with two loop handles shows
+its contents from above. Stacked plates and a heat lamp frame the pass. Carry a worn blue enamel accent
+between stations. Size the handles, blade and portions for the actual camera distance.
 
-Use compact orders with dish and ingredient icons, one clear contextual action, and localized wording.
-Teach the first successful order before adding pressure.
+Group the tomato supply and board into a prep island with an exposed working edge. Across the aisle,
+turn the burners and pass into a service counter facing prep. Give the pass enough height to be visible
+over the board from spawn. A cook at prep can see the pot, and a teammate can collect the dish without
+blocking the board. Trace both approaches using the station footprints and the avatar's clearance.
+
+The first order teaches cooking. Later, while the tomato pot simmers, the cook chooses between chopping
+for another order and collecting the soup before it burns. Steam, a rattling lid and the order timer
+give time to decide. A second cook can take over the board or receive the dish at the pass.
+During chopping the knife contacts the tomato and the cut pieces appear on the board. Releasing the
+button or leaving pauses the work. A rejected delivery gives the dish back with a reason.
+
+Use compact order cards with recognizable ingredients, one clear contextual action, and localized wording.
 
 ## What each moment has to show
 
-Build these into the first pass: they are what the code and the models are written to, not checks to play.
+Use these states to brief the model writers and wire the matching inputs, effects and rewards.
 
 | Moment | What the player gets |
 | --- | --- |
@@ -34,10 +43,15 @@ Build these into the first pass: they are what the code and the models are writt
 | Reject | A wrong or expired order hands the dish back to the cook with a useful reason; the station stays free. |
 | Restart | Clear work, carried items, effects and stale results; show the next valid objective. |
 
-Lay out the camera and HUD for these moments, including the farthest station and a full order queue: the
-turn's two pictures show the frame at the start of a round, not the moments themselves. A desktop window at
-phone dimensions says nothing about touch input. Name the multiplayer, physical-device and avatar-animation
-behavior that was not played in the reply.
+Trace one tomato order in the code from pickup through serving. Check the input and its effects, the
+single reward for an accepted delivery, and who owns the dish after a rejection. For a co-op order, one
+cook chops and passes the tomato while the other tends the pot and serves. While the pot simmers,
+derive each cook's next suggestion from open tickets, their hands and free stations. Offer lettuce
+prep to an empty-handed cook when a salad is ordered and the board is free. Serving soup clears
+the shared ticket and shows both cooks the same team reward, awarded once. Advance the prep cook's
+tutorial when they hand off the ingredient.
+Use the turn's desktop and phone pictures to judge the food, work surfaces, route and HUD at gameplay
+distance. Report which parts still need a human playthrough.
 
 ## Avoid repeating this failure
 

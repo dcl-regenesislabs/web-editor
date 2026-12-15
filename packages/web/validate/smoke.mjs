@@ -463,7 +463,7 @@ async function openEditor(context, { signedIn = false, openProject = null } = {}
         if (data.msg.type !== 'init') return
         const { entity } = await window.__manifest()
         const parcels = entity.metadata.scene.parcels.map(p => { const [x, y] = p.split(',').map(Number); return { x, y } })
-        const scene = { hash: entity.id, title: 'Smoke scene', parcels, isPortable: false, isBroken: false, isBlocked: false, isSuper: false, sdkVersion: '7' }
+        const scene = { hash: entity.id, title: 'My Scene', parcels, isPortable: false, isBroken: false, isBlocked: false, isSuper: false, sdkVersion: '7' }
         toPage({ type: 'scene-found', scene })
         toPage({ type: 'scene-ready', scene, frozen: false, tool: 'select', orientGlobal: false, pivotEach: false, selected: [], active: null })
       }
@@ -577,18 +577,13 @@ async function checkGuestEditor() {
   await shot('1-home-empty')
   ok('mountHome draws the scene list in the Create page, in the HUD’s tokens, as a guest, without a sign-in or a mode change')
 
-  // 2. a new scene from a starter: kept in this browser, with no folder to choose
+  // 2. + New scene makes a Blank scene and opens it, with no picker: kept in this browser, with no folder to choose
   await home.getByRole('button', { name: '+ New scene' }).click()
-  await home.getByText('Example', { exact: true }).click()
-  assert.equal(await home.getByText('Location').count(), 0, 'no location to pick')
-  await home.locator('.eui-home-modal input').fill('Smoke scene')
-  await shot('1b-home-new-scene')
-  await home.getByRole('button', { name: 'Create scene' }).click()
 
   // 3. it is built in the page and published where the service worker serves the realm from
   await page.waitForFunction(() => window.__smoke.spawned === 1, null, { timeout: 120_000 })
-  const [smokeId] = await page.evaluate(() => window.__idsOf('Smoke scene'))
-  assert.match(smokeId, /^smoke-scene-[a-z0-9]{4}$/, 'a new scene’s id has a random tail')
+  const [smokeId] = await page.evaluate(() => window.__idsOf('My Scene'))
+  assert.match(smokeId, /^my-scene-[a-z0-9]{4}$/, 'a new scene’s id has a random tail')
   const smokePreview = await page.evaluate((id) => window.__previewId(id), smokeId)
   assert.match(smokePreview ?? '', /^p[0-9a-f]{32}$/, 'the preview realm is a random id kept with the project')
   assert.deepEqual(await page.evaluate(() => window.__smoke.openPreview), [`${smokePreview}@0,0`])
@@ -617,14 +612,15 @@ async function checkGuestEditor() {
       })
     }
   }, smokePreview)
-  assert.equal(published.title, 'Smoke scene')
-  assert.deepEqual([...published.pointers].sort(), ['0,0', '0,1', '1,0', '1,1'], 'the starter is a 2×2 plot')
+  assert.equal(published.title, 'My Scene')
+  const blankParcels = [0, 1, 2, 3].flatMap((x) => [0, 1, 2, 3].map((y) => `${x},${y}`)).sort()
+  assert.deepEqual([...published.pointers].sort(), blankParcels, 'Blank is a 4×4 plot')
   assert.ok(published.files.includes('bin/index.js') && published.files.includes('scene.json'), published.files.join(' '))
   assert.ok(published.bundleBytes > 100_000, `the bundle is stored (${published.bundleBytes} bytes)`)
   const sentMachineId = atob(published.id.slice(4)).slice(`/preview/${smokePreview}-`.length)
   assert.match(sentMachineId, /^[A-Za-z0-9_.]+$/)
   assert.ok(published.machineId !== null && sentMachineId !== published.machineId, 'the entity id never carries the browser secret, so wallets on one browser are not linked')
-  ok(`the starter is built in the page and published: ${published.files.length} files, bundle ${published.bundleBytes} bytes, then host.openPreview + host.spawnEditorScene`)
+  ok(`the Blank scene is built in the page and published: ${published.files.length} files, bundle ${published.bundleBytes} bytes, then host.openPreview + host.spawnEditorScene`)
 
   // 4. the bus carries the tab's session; the page closes and the docked editor comes up
   assert.equal(await page.evaluate(() => window.__smoke.homeCloses), 1, 'opening a scene closes the Create page')
@@ -762,7 +758,7 @@ async function checkGuestEditor() {
   assert.equal(await page.evaluate(() => window.__smoke.createOpens), 1, 'back to scenes asks the host for its Create page')
   assert.equal(await page.evaluate(() => window.__smoke.modes.at(-1)), 'off', 'the HUD is back for its page')
   assert.equal(await ui.locator('.eui-toolbar').count(), 0, 'the editor is gone')
-  const smokeCard = home.locator('.eui-create-card', { hasText: 'Smoke scene' })
+  const smokeCard = home.locator('.eui-create-card', { hasText: 'My Scene' })
   assert.match(await smokeCard.textContent(), /On this device only · opened just now/)
   assert.match(await smokeCard.textContent(), /Not published/)
   assert.equal(await home.getByText(smokeId).count(), 0, 'the id is never shown')
@@ -798,7 +794,7 @@ async function checkGuestEditor() {
   await home.locator('.eui-create-card.trashed').getByRole('button', { name: 'Restore' }).click()
   await home.getByText('The trash is empty.').waitFor()
   await home.getByRole('tab', { name: 'Your scenes' }).click()
-  await card.getByText('Smoke scene').waitFor()
+  await card.getByText('My Scene').waitFor()
   ok('Move to trash hides the scene and offers Undo; Trash says when it goes for good; Restore brings it back')
 
   // a scene leaves as a .zip and comes back as the same files
@@ -811,7 +807,7 @@ async function checkGuestEditor() {
   await home.getByText('Scene imported').waitFor()
   await shot('3d-imported')
   await home.getByRole('button', { name: 'Done' }).click()
-  const importedId = (await page.evaluate(() => window.__idsOf('Smoke scene')))[1]
+  const importedId = (await page.evaluate(() => window.__idsOf('My Scene')))[1]
   const [exported, imported] = await page.evaluate(async (ids) => [await window.__projectFiles(ids[0]), await window.__projectFiles(ids[1])], [smokeId, importedId])
   assert.ok(Object.keys(exported).includes('scene.json') && Object.keys(exported).includes('src/index.ts'), Object.keys(exported).join(' '))
   assert.deepEqual(imported, exported, 'the imported project has the exported files, byte for byte')
@@ -820,7 +816,7 @@ async function checkGuestEditor() {
 
   // 12. Back to Decentraland is host.exit(); unmount leaves nothing behind, and the Create page lists the scenes again
   const announced = () => page.evaluate(() => window.__smoke.bus.filter((type) => type === 'init').length)
-  await home.locator('.eui-create-card', { hasText: 'Smoke scene' }).first().click()
+  await home.locator('.eui-create-card', { hasText: 'My Scene' }).first().click()
   await ui.locator('.eui-toolbar').waitFor()
   await revealTopbar(page)
   await ui.locator('.eui-topbar-menu-wrap button[data-tip="Settings"]').click()
@@ -835,7 +831,7 @@ async function checkGuestEditor() {
   await page.waitForTimeout(1500)
   assert.equal(await announced(), before, 'no more announcements on the bus')
   await page.evaluate(() => window.__openCreate())
-  await home.locator('.eui-create-card', { hasText: 'Smoke scene' }).first().waitFor()
+  await home.locator('.eui-create-card', { hasText: 'My Scene' }).first().waitFor()
   ok('Back to Decentraland calls host.exit(); unmount() empties the container and restores the HUD mode; mountHome lists the scenes again')
 
   // a scene that asks npm for a package: downloaded once, frozen, and built again with the registry gone
@@ -930,9 +926,6 @@ async function checkSignedEditor() {
   const oneHome = homeOf(first)
   await oneHome.getByText('Synced with your account.').waitFor()
   await oneHome.getByRole('button', { name: '+ New scene' }).click()
-  await oneHome.getByText('Example', { exact: true }).click()
-  await oneHome.locator('.eui-home-modal input').fill('Shared scene')
-  await oneHome.getByRole('button', { name: 'Create scene' }).click()
   await wholeEditor(first, one)
   await one.locator('.eui-topbar .eui-autosave', { hasText: 'Synced' }).waitFor()
   await checkTopbar(first)
@@ -953,7 +946,7 @@ async function checkSignedEditor() {
   await revealTopbar(first)
   await one.getByRole('button', { name: 'Hide logs' }).first().click()
   ok('the server copy’s console reaches Game through previewServerLogs, unquoted, each line once')
-  const [sharedId] = await first.evaluate(() => window.__idsOf('Shared scene'))
+  const [sharedId] = await first.evaluate(() => window.__idsOf('My Scene'))
   const manifestPut = service.log.findIndex((line) => line.startsWith(`PUT /projects/${sharedId}/manifest`))
   assert.ok(manifestPut > 0 && service.log.slice(0, manifestPut).some((line) => line.startsWith('PUT /uploads/')), service.log.join(' | '))
   ok(`signed in, a new scene is copied to the account: ${service.log.filter((line) => line.startsWith('PUT /uploads/')).length} files, then the manifest`)
@@ -996,7 +989,7 @@ async function checkSignedEditor() {
     await backToScenes(first)
     await serviceProgram.stop()
     serviceProgram = await startService(new URL(serviceOrigin).port)
-    await oneHome.locator('.eui-create-card', { hasText: 'Shared scene' }).click()
+    await oneHome.locator('.eui-create-card', { hasText: 'My Scene' }).click()
     await one.locator('.eui-toolbar').waitFor({ timeout: 120_000 })
     await send('Continue the browser smoke test.')
     assert.equal(restoredConversations.at(-1)?.length, 1, 'the restarted service received the previous turn')
@@ -1035,7 +1028,7 @@ async function checkSignedEditor() {
   const second = await openEditor(await browser.newContext(size), { signedIn: true, openProject: 'no-such-scene' })
   const two = uiOf(second)
   const remote = homeOf(second).locator('.eui-create-card[data-sync="remote"]')
-  await remote.getByText('Shared scene').waitFor()
+  await remote.getByText('My Scene').waitFor()
   assert.equal(await remote.getByText('On your account · opening it downloads it').count(), 1)
   await homeOf(second).getByText('“no-such-scene” is not on this device or on your account.', { exact: false }).waitFor()
   await shot('5-second-browser', second)
@@ -1064,8 +1057,8 @@ async function checkSignedEditor() {
   await two.getByRole('button', { name: 'Keep both', exact: true }).click()
   await two.getByText('This scene was changed on another device').waitFor({ state: 'detached' })
   await two.locator('.eui-topbar .eui-autosave', { hasText: 'Synced' }).waitFor()
-  const [copyId] = await second.evaluate(() => window.__idsOf('Shared scene (copy, '))
-  assert.match(copyId ?? '', /^shared-scene-copy-/, 'the copy is named for when it was made, not for a device')
+  const [copyId] = await second.evaluate(() => window.__idsOf('My Scene (copy, '))
+  assert.match(copyId ?? '', /^my-scene-copy-/, 'the copy is named for when it was made, not for a device')
   await until('the copy on the account', () => service.log.includes(`PUT /projects/${copyId}/manifest 200`))
   const [theirs, mine, copy] = [await filesOf(first, sharedId), await filesOf(second, sharedId), await filesOf(second, copyId)]
   assert.deepEqual(mine, theirs, 'the scene is now the first browser’s version')
@@ -1083,7 +1076,7 @@ async function checkSignedEditor() {
   await shot('8-published', first)
   const [entity] = worlds.entities(WORLD)
   const asked = (await first.evaluate(() => window.__smoke.deployments))[0]
-  assert.deepEqual([asked.world, asked.entityId, asked.title, asked.fileCount], [WORLD, entity.id, 'Shared scene', entity.content.length], 'the host was asked to sign this deployment')
+  assert.deepEqual([asked.world, asked.entityId, asked.title, asked.fileCount], [WORLD, entity.id, 'My Scene', entity.content.length], 'the host was asked to sign this deployment')
   assert.ok(asked.bytes > 100_000, `the host was told the size (${asked.bytes} bytes)`)
   assert.equal(entity.metadata.worldConfiguration.name, WORLD)
   const deployed = entity.content.map((item) => item.file).sort()
@@ -1126,12 +1119,24 @@ async function checkSignedEditor() {
   await tampered.route(`${origin}/editor/scene-compiler/worker.js`, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: worker }))
   const altered = await openEditor(tampered)
   await homeOf(altered).getByRole('button', { name: '+ New scene' }).click()
-  await homeOf(altered).locator('.eui-home-modal input').fill('Tampered scene')
-  await homeOf(altered).getByRole('button', { name: 'Create scene' }).click()
   await uiOf(altered).getByText('worker.js does not match the hash this editor was published with', { exact: false }).first().waitFor({ timeout: 60_000 })
   assert.deepEqual(await altered.evaluate(() => window.__smoke.openPreview), [], 'nothing built by the altered worker reaches the engine')
   await shot('10-tampered-worker', altered)
   ok('a build worker changed by one byte is refused: the editor says its hash does not match and builds nothing')
+
+  // a new Blank scene opens on its prebuilt meadow: the model and the material images it points at are copied in
+  const meadow = await openEditor(await browser.newContext(size))
+  await homeOf(meadow).getByRole('button', { name: '+ New scene' }).click()
+  await meadow.waitForFunction(() => window.__smoke.spawned === 1, null, { timeout: 120_000 })
+  const [meadowId] = await meadow.evaluate(() => window.__idsOf('My Scene'))
+  const meadowFiles = await meadow.evaluate((id) => window.__projectFiles(id), meadowId)
+  const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+  const blank = path.resolve(dist, '../../kit/templates/blank')
+  const model = Object.keys(meadowFiles).find((file) => /^models\/terrain-[0-9a-f]{8}\.glb$/.test(file))
+  assert.ok(model !== undefined && fs.readFileSync(path.join(blank, 'assets/scene/main.composite'), 'utf8').includes(`"${model}"`), 'the composite points at the model copied in')
+  assert.equal(meadowFiles[model], sha256(path.join(blank, model)), 'the meadow model, byte for byte')
+  assert.equal(meadowFiles['models/materials/T_Grass_D.jpg'], sha256(path.join(dist, 'materials/T_Grass_D.jpg')), 'the grass it points at')
+  ok(`a new Blank scene opens on its prebuilt meadow: ${model} and ${Object.keys(meadowFiles).filter((file) => file.startsWith('models/materials/')).length} material images`)
 }
 
 try {

@@ -1,0 +1,635 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "name": "core-schema::Name",
+      "data": {
+        "512": {
+          "json": {
+            "value": "Prop Hunt"
+          }
+        },
+        "513": {
+          "json": {
+            "value": "Decoy Chair 1"
+          }
+        },
+        "514": {
+          "json": {
+            "value": "Decoy Chair 2"
+          }
+        },
+        "515": {
+          "json": {
+            "value": "Decoy Clay Pot 1"
+          }
+        },
+        "516": {
+          "json": {
+            "value": "Decoy Clay Pot 2"
+          }
+        },
+        "517": {
+          "json": {
+            "value": "Decoy Fern Pot 1"
+          }
+        },
+        "518": {
+          "json": {
+            "value": "Decoy Fern Pot 2"
+          }
+        },
+        "519": {
+          "json": {
+            "value": "Decoy Cardboard Box 1"
+          }
+        },
+        "520": {
+          "json": {
+            "value": "Decoy Cardboard Box 2"
+          }
+        },
+        "521": {
+          "json": {
+            "value": "Decoy Lamp Post 1"
+          }
+        },
+        "522": {
+          "json": {
+            "value": "Decoy Lamp Post 2"
+          }
+        },
+        "523": {
+          "json": {
+            "value": "Decoy Bird Fountain 1"
+          }
+        },
+        "524": {
+          "json": {
+            "value": "Decoy Bird Fountain 2"
+          }
+        },
+        "525": {
+          "json": {
+            "value": "Decoy Blue Bicycle 1"
+          }
+        },
+        "526": {
+          "json": {
+            "value": "Decoy Blue Bicycle 2"
+          }
+        },
+        "527": {
+          "json": {
+            "value": "Decoy Red Bicycle 1"
+          }
+        },
+        "528": {
+          "json": {
+            "value": "Decoy Red Bicycle 2"
+          }
+        },
+        "529": {
+          "json": {
+            "value": "Decoy Umbrella Table 1"
+          }
+        },
+        "530": {
+          "json": {
+            "value": "Decoy Umbrella Table 2"
+          }
+        }
+      }
+    },
+    {
+      "name": "core::Transform",
+      "data": {
+        "513": {
+          "json": {
+            "position": {
+              "x": -2.5,
+              "y": 0,
+              "z": 3
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0.2588,
+              "z": 0,
+              "w": 0.9659
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "514": {
+          "json": {
+            "position": {
+              "x": 5,
+              "y": 0,
+              "z": -6
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0.9848,
+              "z": 0,
+              "w": -0.1736
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "515": {
+          "json": {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 2.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "516": {
+          "json": {
+            "position": {
+              "x": -6,
+              "y": 0,
+              "z": -3
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "517": {
+          "json": {
+            "position": {
+              "x": -3.5,
+              "y": 0,
+              "z": -6.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "518": {
+          "json": {
+            "position": {
+              "x": 6.5,
+              "y": 0,
+              "z": 4.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "519": {
+          "json": {
+            "position": {
+              "x": 1,
+              "y": 0,
+              "z": -3
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0.1305,
+              "z": 0,
+              "w": 0.9914
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "520": {
+          "json": {
+            "position": {
+              "x": -7.5,
+              "y": 0,
+              "z": 4
+            },
+            "rotation": {
+              "x": 0,
+              "y": -0.1736,
+              "z": 0,
+              "w": 0.9848
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "521": {
+          "json": {
+            "position": {
+              "x": -9,
+              "y": 0,
+              "z": -8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "522": {
+          "json": {
+            "position": {
+              "x": 9,
+              "y": 0,
+              "z": 8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "523": {
+          "json": {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "524": {
+          "json": {
+            "position": {
+              "x": -1,
+              "y": 0,
+              "z": -9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "525": {
+          "json": {
+            "position": {
+              "x": 8,
+              "y": 0,
+              "z": -1
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0.7071,
+              "z": 0,
+              "w": 0.7071
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "526": {
+          "json": {
+            "position": {
+              "x": -4,
+              "y": 0,
+              "z": 8.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0.9848,
+              "z": 0,
+              "w": 0.1736
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "527": {
+          "json": {
+            "position": {
+              "x": -9,
+              "y": 0,
+              "z": 1
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0.7071,
+              "z": 0,
+              "w": -0.7071
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "528": {
+          "json": {
+            "position": {
+              "x": 3.5,
+              "y": 0,
+              "z": -9
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0.1736,
+              "z": 0,
+              "w": 0.9848
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "529": {
+          "json": {
+            "position": {
+              "x": 7.5,
+              "y": 0,
+              "z": -8
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        },
+        "530": {
+          "json": {
+            "position": {
+              "x": -8,
+              "y": 0,
+              "z": 8.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 512
+          }
+        }
+      }
+    },
+    {
+      "name": "core::GltfContainer",
+      "data": {
+        "513": {
+          "json": {
+            "src": "{assetPath}/props/chair/chair.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "514": {
+          "json": {
+            "src": "{assetPath}/props/chair/chair.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "515": {
+          "json": {
+            "src": "{assetPath}/props/clay-pot/clay-pot.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "516": {
+          "json": {
+            "src": "{assetPath}/props/clay-pot/clay-pot.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "517": {
+          "json": {
+            "src": "{assetPath}/props/fern-pot/fern-pot.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "518": {
+          "json": {
+            "src": "{assetPath}/props/fern-pot/fern-pot.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "519": {
+          "json": {
+            "src": "{assetPath}/props/cardboard-box/cardboard-box.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "520": {
+          "json": {
+            "src": "{assetPath}/props/cardboard-box/cardboard-box.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "521": {
+          "json": {
+            "src": "{assetPath}/props/lamp-post/lamp-post.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "522": {
+          "json": {
+            "src": "{assetPath}/props/lamp-post/lamp-post.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "523": {
+          "json": {
+            "src": "{assetPath}/props/bird-fountain/bird-fountain.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "524": {
+          "json": {
+            "src": "{assetPath}/props/bird-fountain/bird-fountain.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "525": {
+          "json": {
+            "src": "{assetPath}/props/blue-bicycle/blue-bicycle.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "526": {
+          "json": {
+            "src": "{assetPath}/props/blue-bicycle/blue-bicycle.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "527": {
+          "json": {
+            "src": "{assetPath}/props/red-bicycle/red-bicycle.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "528": {
+          "json": {
+            "src": "{assetPath}/props/red-bicycle/red-bicycle.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "529": {
+          "json": {
+            "src": "{assetPath}/props/umbrella-table/umbrella-table.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "530": {
+          "json": {
+            "src": "{assetPath}/props/umbrella-table/umbrella-table.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        }
+      }
+    },
+    {
+      "name": "asset-packs::Script",
+      "data": {
+        "512": {
+          "json": {
+            "value": [
+              {
+                "path": "{assetPath}/scripts/prop-hunt.ts",
+                "priority": 0,
+                "layout": "{\"params\":{},\"actions\":[]}"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

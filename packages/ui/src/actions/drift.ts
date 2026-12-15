@@ -1,9 +1,6 @@
 // The two coarse verbs behind the instance drift chip.
 //
-// Both work on the WHOLE subtree — there is no per-property apply in v1, so
-// each one overwrites the other side wholesale. Neither is reachable without
-// PrefabDriftDialog: the right-click rows open it, it lists what differs, and
-// each verb asks once more on the button itself.
+// Both apply to the entire subtree. The assistant can explicitly refresh a project prefab from its edited source.
 //
 //   Save over prefab      the instance becomes the prefab: recapture the subtree,
 //                         carry every file it references into the folder (with
@@ -18,6 +15,7 @@ import { writeComponent } from '@scene/inspector'
 import { NAME_COMPONENT } from '@scene/custom-components'
 import { isRuntimeEntity, provenanceBaseline, state } from '@scene/state'
 import {
+  dataLayerListFiles,
   dataLayerReadFile,
   dataLayerReadFileBytes,
   dataLayerSaveFile,
@@ -28,7 +26,7 @@ import { log } from '../log'
 import { authoredOnly, captureSelectionAsPrefab } from '../prefabs/capture'
 import { instanceDrift, realignCapturedResources, type DriftResult } from '../prefabs/drift'
 import { instantiatePrefab } from '../prefabs/instantiate'
-import { pointAtProjectRuntime, readPrefabFolder, writeJsonFile } from '../prefabs/storage'
+import { pointAtProjectRuntime, prepareCapturedScripts, readPrefabFolder, writeJsonFile } from '../prefabs/storage'
 import { regenerateSpawnables } from '../prefabs/generate'
 import { strandedImports } from '../prefabs/vendoring'
 import {
@@ -47,6 +45,7 @@ import { uiDeleteEntityRecursive } from './entities'
 import { uiSetSpawnedOnly } from './spawned-only'
 
 export interface DriftVerbResult {
+  error?: string
   ok: boolean
   warnings: string[]
 }
@@ -106,14 +105,18 @@ async function copyBinary(folder: string, resource: PrefabResource, warnings: st
 async function carryResources(
   folder: string,
   resources: PrefabResource[],
-  warnings: string[]
+  warnings: string[],
+  scripts?: ReadonlyMap<string, string>
 ): Promise<void> {
   for (const resource of resources) {
     // already the folder's own file: realignCapturedResources kept its path, so
     // copying would only file a second copy somewhere shallower
     if (resource.source === `${folder}/${resource.rel}`) continue
     try {
-      if (SCRIPT_EXT.test(resource.source)) await copyScript(folder, resource, warnings)
+      const target = `${folder}/${resource.rel}`
+      const prepared = scripts?.get(target)
+      if (prepared !== undefined) await dataLayerSaveFile(target, prepared)
+      else if (SCRIPT_EXT.test(resource.source)) await copyScript(folder, resource, warnings)
       else await copyBinary(folder, resource, warnings)
     } catch (e) {
       warnings.push(`could not bundle ${resource.source}: ${String(e)}`)
@@ -126,7 +129,8 @@ async function carryResources(
 
 export const uiSaveOverPrefab = async (
   folder: string,
-  rootId: string
+  rootId: string,
+  options: { validate?: boolean } = {}
 ): Promise<DriftVerbResult> => {
   state.assetBusy = true
   const warnings: string[] = []
@@ -143,16 +147,23 @@ export const uiSaveOverPrefab = async (
 
     // files first: a composite.json pointing at files that never arrived is a
     // prefab that places broken
-    await carryResources(folder, realigned.resources, warnings)
+    const scripts = options.validate ? await prepareCapturedScripts(folder, realigned, await dataLayerListFiles()) : undefined
+    const resourceWarnings: string[] = []
+    await carryResources(folder, realigned.resources, resourceWarnings, scripts)
+    if (options.validate && resourceWarnings.length) throw new Error(resourceWarnings.join(' '))
+    warnings.push(...resourceWarnings)
     await writeJsonFile(`${folder}/composite.json`, realigned.composite)
 
     await refreshPrefabs()
-    await regenerate(warnings)
+    if (options.validate) {
+      const result = await regenerateSpawnables()
+      if (result.blocked) throw new Error(`The spawn registry could not be refreshed. ${result.problems.join(' ')}`)
+    } else await regenerate(warnings)
     state.saveStatus = withNotes(`${data.name} now matches this copy`, warnings)
     return { ok: true, warnings }
   } catch (e) {
     state.saveStatus = `could not save over the prefab: ${String(e)}`
-    return { ok: false, warnings }
+    return { ok: false, warnings, error: e instanceof Error ? e.message : String(e) }
   } finally {
     state.assetBusy = false
   }

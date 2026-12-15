@@ -1,13 +1,13 @@
-import { startThreeWorker, type ThreeWorker } from '../three/client'
+import { startThreeWorker } from '../three/client'
 import { MODEL_BUDGET, MODEL_LIMITS, type ModelStats, type ThreeReply, type ThreeRequest } from '../three/protocol'
 import { isLibraryName, LIBRARY, type LibraryName } from '../three/materials'
 
-const MAX_GLB_BYTES = 20 * 1024 * 1024
+export const MAX_GLB_BYTES = 20 * 1024 * 1024
 
 // The script ran before the worker answered, so it can forge the answer: nothing in it is trusted
 // beyond what is checked here, and the caller measures the model from the GLB itself.
-function checked(reply: Extract<ThreeReply, { kind: 'built' }>): { bytes: Uint8Array<ArrayBuffer>; clips: string[]; library: LibraryName[]; warnings: string[] } {
-  const { glb, clips, library, warnings } = reply
+function checked(reply: Extract<ThreeReply, { kind: 'built' }>): { bytes: Uint8Array<ArrayBuffer>; clips: string[]; library: LibraryName[]; warnings: string[]; notes: string[] } {
+  const { glb, clips, library, warnings, notes } = reply
   if (!(glb instanceof ArrayBuffer) || glb.byteLength === 0 || glb.byteLength > MAX_GLB_BYTES) throw new Error('The model is missing or over 20 MB.')
   if (!Array.isArray(library) || library.length > LIBRARY.length) throw new Error('The model names too many shared materials.')
   const materials = [...new Set(library)].map((name) => {
@@ -15,8 +15,9 @@ function checked(reply: Extract<ThreeReply, { kind: 'built' }>): { bytes: Uint8A
     return name
   })
   const names = Array.isArray(clips) ? clips.filter((c): c is string => typeof c === 'string').slice(0, 32).map((c) => c.slice(0, 64)) : []
-  const notes = Array.isArray(warnings) ? warnings.filter((w): w is string => typeof w === 'string').slice(0, 8).map((w) => w.slice(0, 300)) : []
-  return { bytes: new Uint8Array(glb), clips: names, library: materials, warnings: notes }
+  const changed = Array.isArray(warnings) ? warnings.filter((w): w is string => typeof w === 'string').slice(0, 8).map((w) => w.slice(0, 300)) : []
+  const reported = Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string').slice(0, 20).map((n) => n.slice(0, 600)) : []
+  return { bytes: new Uint8Array(glb), clips: names, library: materials, warnings: changed, notes: reported }
 }
 
 export { MODEL_BUDGET, MODEL_LIMITS } from '../three/protocol'
@@ -37,35 +38,39 @@ export function modelBudgetWarnings(stats: ModelStats): string[] {
   return over.length === 0 ? [] : [`Above the usual per-model budget: ${over.join(', ')}. Check the whole scene from its gameplay camera on desktop and mobile before adding more detail.`]
 }
 
-// A fresh worker per build: a script that loops forever is stopped by terminating it.
-export async function buildCodeModel(code: string, name: string, signal: AbortSignal): Promise<ReturnType<typeof checked>> {
-  signal.throwIfAborted()
-  const starting = startThreeWorker('build')
-  // a Stop while the sandbox starts: give up now, and close the worker once it is up
-  const worker = await new Promise<ThreeWorker>((resolve, reject) => {
-    const stop = (): void => {
-      reject(new Error('Stopped.'))
-      void starting.then((late) => late.terminate(), () => {})
-    }
-    signal.addEventListener('abort', stop, { once: true })
-    starting.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
-  })
+type ModelOperation = Extract<ThreeRequest, { kind: 'build' | 'optimize' }>
+
+async function runModelWorker(request: ModelOperation, signal: AbortSignal): Promise<ThreeReply> {
+  const worker = await startThreeWorker(request.kind, signal)
   let timer: ReturnType<typeof setTimeout> | undefined
   let abort = () => {}
   try {
-    const reply = await new Promise<ThreeReply>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(`The model script stopped answering after ${BUILD_TIMEOUT_MS / 1000} s: it loops forever or ran out of memory. Make it simpler.`)), BUILD_TIMEOUT_MS)
-      abort = () => reject(new Error('Stopped.'))
+    signal.throwIfAborted()
+    return await new Promise<ThreeReply>((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`Model ${request.kind} timed out after ${BUILD_TIMEOUT_MS / 1000} s.`)), BUILD_TIMEOUT_MS)
+      abort = () => reject(signal.reason)
       signal.addEventListener('abort', abort, { once: true })
-      if (signal.aborted) abort()
       worker.onmessage = (event: MessageEvent<ThreeReply>) => resolve(event.data)
-      worker.postMessage({ kind: 'build', code, name } satisfies ThreeRequest)
+      worker.postMessage(request, request.kind === 'optimize' ? [request.bytes] : [])
     })
-    if (reply.kind !== 'built') throw new Error(`The model script failed: ${reply.kind === 'failed' ? String(reply.error).slice(0, 2000) : 'no model'}`)
-    return checked(reply)
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', abort)
     worker.terminate()
   }
+}
+
+export async function buildCodeModel(code: string, name: string, signal: AbortSignal): Promise<ReturnType<typeof checked>> {
+  const reply = await runModelWorker({ kind: 'build', code, name }, signal)
+  if (reply.kind !== 'built') throw new Error(`The model script failed: ${reply.kind === 'failed' ? String(reply.error).slice(0, 2000) : 'no model'}`)
+  return checked(reply)
+}
+
+export async function optimizeCodeModel(bytes: Uint8Array, ratio: number, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  signal.throwIfAborted()
+  if (bytes.byteLength > MAX_GLB_BYTES) throw new Error('The model exceeds 20 MB.')
+  const reply = await runModelWorker({ kind: 'optimize', bytes: bytes.slice().buffer, ratio }, signal)
+  if (reply.kind !== 'optimized') throw new Error(reply.kind === 'failed' ? reply.error : 'No optimized model was returned.')
+  if (!(reply.glb instanceof ArrayBuffer) || reply.glb.byteLength === 0 || reply.glb.byteLength > MAX_GLB_BYTES) throw new Error('Invalid optimized model.')
+  return new Uint8Array(reply.glb)
 }

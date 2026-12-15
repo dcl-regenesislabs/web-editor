@@ -69,3 +69,38 @@ it('builds an older Blank scene whose asset-packs stub predates the events entry
     expect(result.outputs.get('bin/index.js')?.length).toBeGreaterThan(0)
   } finally { await release() }
 })
+
+it('catches a missing method on an imported SDK component before running the scene', async () => {
+  const snapshot: SdkSnapshot = {
+    files: { 'node_modules/@dcl/ecs/index.js': 'export const GltfContainer = { deleteFrom() {} }' },
+    meta: {
+      sdkVersion: 'test', sdkCommandsVersion: '', inspectorVersion: '', esbuildVersion: '',
+      aliases: { '@dcl/sdk/ecs': 'node_modules/@dcl/ecs/index.js' }, provided: {},
+      componentMethods: { GltfContainer: ['deleteFrom'] },
+      placeholders: { entrypoint: 'ENTRY', scriptImports: 'IMPORTS', scriptsArray: 'SCRIPTS' },
+      entrypoint: { scene: 'export * from "ENTRY"', editorScene: '' }, scriptUtils: ''
+    }
+  }
+  const encode = (s: string) => new TextEncoder().encode(s)
+  const files = new Map([
+    ['scene.json', encode('{"main":"bin/index.js","runtimeVersion":"7"}')], ['tsconfig.json', encode('{}')]
+  ])
+  let dispose = async () => {}
+  const session = new SceneBuildSession({ context: async options => {
+    const build = await context(options)
+    dispose = () => build.dispose()
+    return build
+  } }, snapshot)
+  const source = (method: string) => encode(`import { GltfContainer as Model } from '@dcl/sdk/ecs'
+export function main() { Model.${method}(1) }
+export function other(Model: { deleteOrIgnore(n: number): void }) { Model.deleteOrIgnore(2) }`)
+  try {
+    files.set('src/index.ts', source('deleteOrIgnore'))
+    const broken = await session.build(files, {})
+    expect(broken.diagnostics).toEqual([expect.objectContaining({ severity: 'error', line: 2,
+      message: expect.stringMatching(/GltfContainer\.deleteOrIgnore.*deleteFrom/) })])
+    files.set('src/index.ts', source('deleteFrom'))
+    const repaired = await session.build(files, {})
+    expect(repaired.failure, JSON.stringify(repaired.diagnostics)).toBeUndefined()
+  } finally { await dispose() }
+})

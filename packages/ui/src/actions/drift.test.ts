@@ -58,7 +58,7 @@ vi.mock('../prefabs/storage', () => ({
 }))
 vi.mock('../prefabs/generate', () => ({ regenerateSpawnables: async () => ({}) }))
 vi.mock('../panels/prefab-store', () => ({ refreshPrefabs: async () => {} }))
-vi.mock('../core/autosave', () => ({ flushPendingSave: async () => ({ pending: false, ok: true }) }))
+vi.mock('../core/autosave', () => ({ flushPendingSave: async () => ({ pending: false, ok: true }), refreshDerivedScripts: async () => {} }))
 vi.mock('./entities', () => ({ uiDeleteEntityRecursive: (id: string) => deleted(id) }))
 vi.mock('./spawned-only', () => ({ uiSetSpawnedOnly: (id: string, on: boolean) => setGhost(id, on) }))
 

@@ -742,3 +742,24 @@ export function prefabLayout(composite: PrefabComposite): PrefabLayout {
   }
   return { entities, roots }
 }
+
+// Every script a prefab's composite points at, `{assetPath}` resolved to the
+// folder. The lint needs the text, an empty Script layout is filled from it, and
+// the Spawnable toggle vendors the runtime modules it imports.
+export function prefabScriptPaths(folder: string, composite: PrefabComposite): string[] {
+  const paths: string[] = []
+  for (const component of composite.components) {
+    if (component.name !== SCRIPT_COMPONENT) continue
+    for (const entry of Object.values(component.data)) {
+      const rows = isRecord(entry.json) ? entry.json.value : undefined
+      if (!Array.isArray(rows)) continue
+      for (const row of rows) {
+        if (!isRecord(row) || typeof row.path !== 'string') continue
+        const holder = { path: row.path }
+        substituteAssetPath(holder, folder)
+        if (!paths.includes(holder.path)) paths.push(holder.path)
+      }
+    }
+  }
+  return paths
+}

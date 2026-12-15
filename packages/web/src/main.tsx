@@ -94,9 +94,9 @@ function routed(shell: EditorShell, host: DclEditorHost): EditorShell {
   return {
     ...shell,
     ...(createScene === undefined ? {} : {
-      createScene: async (name, template) => {
-        const id = await createScene(name, template)
-        if (id !== null) trackCreator('project_created', { project_id: id, source: 'template', template })
+      createScene: async (name) => {
+        const id = await createScene(name)
+        if (id !== null) trackCreator('project_created', { project_id: id, source: 'template', template: 'blank' })
         return id
       }
     }),

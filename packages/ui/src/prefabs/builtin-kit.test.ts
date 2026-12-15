@@ -42,10 +42,14 @@ describe('the Multiplayer Server kit', () => {
     'health-respawn',
     'announcer',
     'leaderboard',
-    'spawner'
+    'spawner',
+    'prop-hunt'
   ]
   // Moving a player is the only thing in the kit the runtime asks permission for.
-  const PERMISSIONS: Record<string, string[]> = { 'health-respawn': ['ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE'] }
+  const PERMISSIONS: Record<string, string[]> = {
+    'health-respawn': ['ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE'],
+    'prop-hunt': ['ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE']
+  }
   // The Spawner is the one kit prefab NOT behind the group tile and NOT gated on
   // the auth-server SDK: making something appear is the first thing a beginner
   // reaches for, so its card sits beside Trigger Zone where they are already
@@ -315,12 +319,12 @@ describe('the line a placed item says it is driven by', () => {
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
     'run-progress', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station',
-    'game-flow', 'server-clock', 'leaderboard', 'spawner', 'admin-tools', 'video-screen',
+    'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',
     'rustic-bench', 'rustic-round-stool', 'rustic-square-stool', 'simple-chair', 'sit-spot',
     'sit-spot-edge', 'small-couch', 'steampunk-bench', 'steampunk-chair', 'tall-stool',
-    'wooden-chair', 'wooden-chair-armrests'
+    'wooden-chair', 'wooden-chair-armrests', 'sea', 'landscape-ocean', 'island', 'sky', 'prop-hunt'
   ]
 
   it('names the same verb the prefab’s guide teaches', () => {

@@ -3,6 +3,7 @@ import { isFrozenStatus } from '../commands'
 import { state } from '../state'
 import { sleep } from '../utils'
 import { reloadSnapshot } from './writes'
+import { releaseGameView, restoreGameView } from './game-view'
 
 // The page drives the transport (Play/Pause/Stop/Step) but the SCENE's copy of
 // state.frozen gates avatar input and the free camera — and the scene only ever
@@ -65,11 +66,13 @@ export async function pauseScene(): Promise<boolean> {
     await cmd.freezeScene()
     setFrozen(true)
     pinTimeOfDay(false)
+    await releaseGameView()
     return true
   } catch (e) {
     // someone else (e.g. the host page) froze it first — same outcome
     if (String(e).includes('already frozen')) {
       setFrozen(true)
+      await releaseGameView()
       return true
     }
     console.error('freeze_scene failed:', e)
@@ -82,10 +85,12 @@ export async function playScene(): Promise<void> {
     await cmd.unfreezeScene()
     setFrozen(false)
     pinTimeOfDay(true)
+    await restoreGameView()
   } catch (e) {
     const msg = String(e)
     if (msg.includes('not frozen')) {
       setFrozen(false)
+      await restoreGameView()
       return
     }
     // Stale pin: the inspected scene entity changed (e.g. after a Stop/reload),
@@ -98,6 +103,7 @@ export async function playScene(): Promise<void> {
         await cmd.unfreezeScene()
         setFrozen(false)
         pinTimeOfDay(true)
+        await restoreGameView()
         return
       } catch (e2) {
         state.saveStatus = `play failed: ${String(e2)}`
@@ -115,6 +121,8 @@ export async function stepScene(count = 1): Promise<void> {
   try {
     await cmd.tickScene(count)
     setFrozen(true)
+    // the ticks ran the game, which may have written its camera again
+    await releaseGameView()
     await sleep(150)
     await reloadSnapshot()
   } catch (e) {

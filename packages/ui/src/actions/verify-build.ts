@@ -5,13 +5,13 @@ import { entityName } from '@scene/custom-components'
 import { object } from '@dcl-editor/contract'
 import { cmd } from '../engine/cmd'
 import { previewServerLogReader } from '../engine/hosted'
-import { pauseScene, reloadSnapshot, syncFrozenState } from '@scene/inspector'
+import { pauseScene, reloadSnapshot, resetGameView, syncFrozenState } from '@scene/inspector'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { flushServerRestart, noteSceneUpToDate, sceneNeedsReload } from '../features/editor/scene-health'
 import { collectSceneCheckContext, invalidateSceneCheckCache } from '../features/editor/scene-check-context'
 import { runSceneChecks, type SceneCheckContext, type SceneFinding } from '../features/editor/scene-checks'
 import { TITLE_CHECK_ID } from '../features/editor/scene-check-title'
-import { flushPendingSave } from '../core/autosave'
+import { flushPendingSave, refreshDerivedScripts } from '../core/autosave'
 import { log } from '../log'
 
 // a reloaded scene spawns, runs main() and is frozen by the editor within this; a heavy one takes longer
@@ -93,6 +93,7 @@ export async function saveBeforeBuild(): Promise<void> {
   if (!(await flushPendingSave()).ok) {
     throw new Error('The scene could not be saved, so a build now would leave out the latest edits. Retry the build.')
   }
+  await refreshDerivedScripts()
 }
 
 // The new instance is another scene to the inspector: pin it again, as Play does. It answers
@@ -142,6 +143,7 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
     try {
       await cmd.reload(hash)
       noteSceneUpToDate()
+      resetGameView()
       await sleep(RUN_SETTLE_MS)
       await reattach(hash)
       // a main() that threw never reached the editor's auto-freeze: back to edit mode either way

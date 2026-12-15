@@ -6,7 +6,7 @@
 > Read **signed+relay** below as **signed by the hosting page** (`services.signed`): there is no
 > `RELAY_HOSTS` allowlist or `signed-relay` IPC any more. The Home section's `pickFolder` and
 > `Picker.tsx` are gone too: the web shell's scenes are ids in the browser's project store, and
-> NewSceneModal calls `createScene(name, template)`.
+> + New scene calls `createScene(name)`.
 
 Scope: renderer (`packages/ui/src`) + main process (`packages/desktop/src`), branch `feat/script-component`. All hosts flip prod → `.zone` (Sepolia) when `localStorage['dcl-auth-env'] === 'zone'` (`worlds.ts:16-36`, `auth.ts:38-40`).
 
@@ -20,7 +20,7 @@ Cache legend: **module store** = survives remounts (auth store `auth.ts:164`, wo
 
 ### 1.1 Home / Scenes (Picker) — zero HTTP
 
-Entirely IPC (`shell.*`). `getState()` on mount and after every card mutation (rename/favourite/duplicate/delete/remove, `Picker.tsx:43-45`, `SceneCard.tsx:31-34`); `sceneTemplates`/`pickFolder`/`createScene` in NewSceneModal. Thumbnails are `data:` URLs built by main (`main.ts:185`). Nothing to audit for network cost; refetch-full-state-per-mutation is local and cheap.
+Entirely IPC (`shell.*`). `getState()` on mount and after every card mutation (rename/favourite/duplicate/delete/remove, `Picker.tsx:43-45`, `SceneCard.tsx:31-34`); `pickFolder`, and `createScene` from + New scene. Thumbnails are `data:` URLs built by main (`main.ts:185`). Nothing to audit for network cost; refetch-full-state-per-mutation is local and cheap.
 
 ### 1.2 Worlds tab (WorldsSection)
 

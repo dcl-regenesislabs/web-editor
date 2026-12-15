@@ -49,6 +49,16 @@ describe('modeling geometry', () => {
     expect(geometry.getAttribute('uv').getY(8 * 9)).toBeCloseTo(2)
   })
 
+  it('builds constant-width handles from a single radius with the same shape and mapping as a full profile', () => {
+    const points = [[0, 0, 0], [0.4, 1, 0.2], [1, 2, -0.3]] as const
+    const uniform = tube({ points, radii: [0.05] })
+    const explicit = tube({ points, radii: [0.05, 0.05, 0.05] })
+    for (const attribute of ['position', 'normal', 'uv']) {
+      expect(uniform.getAttribute(attribute).array).toEqual(explicit.getAttribute(attribute).array)
+    }
+    expect(uniform.index!.array).toEqual(explicit.index!.array)
+  })
+
   it('retains curved tube UVs through axis conversion and the library-material pass', () => {
     const geometry = tube({ points: [[0, 0, 0], [0.4, 1, 0.2], [1, 2, -0.3]], radii: [0.2, 0.12, 0.03] })
     const root = new THREE.Group().add(new THREE.Mesh(geometry))
@@ -93,7 +103,8 @@ describe('modeling geometry', () => {
 
   it('rejects excessive work and degenerate inputs before allocating geometry', () => {
     expect(() => tube({ points: [[0, 0, 0], [0, 0, 0]], radii: [1, 1] })).toThrow('distinct')
-    expect(() => tube({ points: [[0, 0, 0], [0, 1, 0]], radii: [1] })).toThrow('one radius')
+    expect(() => tube({ points: [[0, 0, 0], [0, 1, 0], [1, 1, 0]], radii: [1, 0.5] })).toThrow('one radius')
+    expect(() => tube({ points: [[0, 0, 0], [0, 1, 0]], radii: [] })).toThrow('one radius')
     expect(() => rock({ detail: 100 })).toThrow('detail')
     expect(() => foliage({ leaves: 100000 })).toThrow('leaves')
     expect(() => foliage({ leafLength: NaN })).toThrow('leafLength')
@@ -112,6 +123,24 @@ describe('modeling geometry', () => {
 })
 
 describe('the default tree after the production geometry passes', () => {
+  it.each(['palm', 'conifer', 'bare', 'cactus'] as const)('builds a %s at its size, grounded and within budget', (kind) => {
+    const root = tree({ kind, height: 6, width: 3, seed: 3, trunkMaterial: new THREE.MeshStandardMaterial(), leafMaterial: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }) })
+    const box = new THREE.Box3().setFromObject(root)
+    expect(box.min.y).toBeCloseTo(0)
+    expect(box.getSize(new THREE.Vector3()).y).toBeCloseTo(6)
+    expect(Math.max(box.max.x - box.min.x, box.max.z - box.min.z)).toBeCloseTo(3)
+    singleSided(root)
+    let triangles = 0
+    root.traverse((node) => {
+      if (node instanceof THREE.Mesh) { valid(node.geometry); triangles += (node.geometry.index?.count ?? node.geometry.getAttribute('position').count) / 3 }
+    })
+    expect(triangles).toBeLessThanOrEqual(MODEL_BUDGET.triangles)
+  })
+
+  it('names the kinds when given another', () => {
+    expect(() => tree({ kind: 'willow' as never, trunkMaterial: new THREE.MeshStandardMaterial(), leafMaterial: new THREE.MeshStandardMaterial() })).toThrow('palm')
+  })
+
   it.each([1, 7, 42])('stays within budget with two merged materials, a grounded base and predictable size (seed %s)', (seed) => {
     const trunkMaterial = new THREE.MeshStandardMaterial()
     const leafMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })

@@ -18,7 +18,7 @@ export function parcelLimits(parcels: number) {
 
 export type BudgetKey = keyof ReturnType<typeof parcelLimits>
 
-type Counts = { triangles: number; primitives: number; materials: number; textures: number; bytes: number; shared: string[]; clips: string[]; warnings: string[] }
+type Counts = { restHeight: number | null; triangles: number; primitives: number; materials: number; textures: number; bytes: number; shared: string[]; clips: string[]; warnings: string[] }
 // The bytes and distinct files a deployment would carry, from the host that knows the publish rules;
 // without one only the placed model files are counted.
 type PublishedSize = { bytes: number; files: number }
@@ -55,7 +55,8 @@ function countFile(src: string): Promise<Counts | null> {
     const info = inspectModel(bytes)
     // a texture file beside the model, resolved to its project path so models sharing it count it once
     const shared = info.sharedImages.map((uri) => modelImagePath(src, uri))
-    return { triangles: info.triangles, primitives: info.primitives, materials: info.materials.length, textures: info.textures - shared.length, bytes: bytes.byteLength, shared, clips: info.animations, warnings: info.warnings }
+    const restHeight = info.warnings.some(w => w.includes('Morph target')) ? null : info.bounds?.size.y ?? null
+    return { restHeight, triangles: info.triangles, primitives: info.primitives, materials: info.materials.length, textures: info.textures - shared.length, bytes: bytes.byteLength, shared, clips: info.animations, warnings: info.warnings }
   }).catch(() => {
     // unreadable or not a model: reported as missing, and read again next time
     counted.delete(src)
@@ -63,6 +64,10 @@ function countFile(src: string): Promise<Counts | null> {
   })
   counted.set(src, { tick, counts: pending })
   return pending
+}
+
+export async function storedModelHeight(src: string): Promise<number | null> {
+  return (await countFile(src))?.restHeight ?? null
 }
 
 const MATERIAL_TEXTURES = ['texture', 'bumpTexture', 'emissiveTexture', 'alphaTexture'] as const

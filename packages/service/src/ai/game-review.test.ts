@@ -5,6 +5,8 @@ import { gameReview } from './game-review.ts'
 const image = { mimeType: 'image/jpeg', image: 'test-image' }
 const BUILD = 'a clean build after the last change'
 const LAYOUT = 'the phone layout check'
+const PASS_LAYOUT = 'a passing phone layout check'
+const UPDATED_LAYOUT = 'a phone check of the updated layout'
 const DESKTOP = 'a desktop picture of the running game'
 const PHONE = 'a phone picture of the running game'
 const BUILT = { ok: true, run: { errors: [], serverErrors: [] } }
@@ -30,28 +32,48 @@ function validated() {
   return turn
 }
 
-it('asks a changed game for a clean build, a phone check that ran and two pictures, and for nothing that takes play', () => {
+it('asks a changed game for a clean build, a passing phone check and two pictures, and for nothing that takes play', () => {
   const { review, saw } = watched()
   saw('scene_request', { request: { type: 'outline' } }, { lines: [] })
   expect(review.missing()).toEqual([])
   saw('write_file', { path: 'src/scripts/Puzzle.ts' }, { ok: true })
   expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP, PHONE])
   saw('build', {}, BUILT)
-  saw('mobile_check', {}, { passed: false, issues: [{ rule: 'overlap' }] })
+  saw('mobile_check', {}, { passed: true, issues: [] })
   saw('playtest', { action: 'steps', steps: [{ action: 'start' }], view: true },
     { ok: true, playing: true, platform: 'desktop', errors: [], serverErrors: [], steps: [{ action: 'start', ok: true }], view: image })
   saw('view', { target: 'mobile', openIfClosed: true }, { ...image, framed: 'mobile preview' })
   expect(review.missing()).toEqual([])
 })
 
-it('clears only the clean build on an edit: the phone check and the pictures stand for the turn', () => {
+it('checks the updated phone layout after a successful HUD edit and keeps the desktop and phone pictures', () => {
   const { review, saw } = validated()
   saw('edit_file', { path: 'src/scripts/Hud.tsx', old: 'fontSize: 12', new: 'fontSize: 20' }, { revision: 'r2' })
-  expect(review.missing()).toEqual([BUILD])
-  saw('build', {}, { ok: true, run: { errors: ['Door is not defined'], serverErrors: [] } })
-  expect(review.missing()).toEqual([BUILD])
+  expect(review.missing()).toEqual([BUILD, UPDATED_LAYOUT])
   saw('build', {}, BUILT)
+  expect(review.missing()).toEqual([UPDATED_LAYOUT])
+  saw('mobile_check', {}, { passed: true, issues: [] })
   expect(review.missing()).toEqual([])
+})
+
+it('keeps the measured layout across unrelated or unsuccessful edits', () => {
+  const { review, saw } = validated()
+  const hud = { path: 'src/scripts/Hud.tsx', old: 'fontSize: 12', new: 'fontSize: 20' }
+  saw('edit_file', hud, { ok: false, error: 'old text not found' })
+  saw('edit_file', hud, '', 'Connection lost')
+  saw('edit_file', { path: 'src/scripts/rounds.ts', old: 'rounds = 3', new: 'rounds = 5' }, { revision: 'r2' })
+  expect(review.missing()).toEqual([BUILD])
+})
+
+it('keeps the per-turn check budget when input changes after two measurements', () => {
+  const { review, saw } = validated()
+  const edit = { path: 'src/scripts/Control.ts', old: 'declareTouchButtons([])', new: 'reset()' }
+  saw('edit_file', edit, { revision: 'r2' })
+  expect(review.cannot(UPDATED_LAYOUT)).toBeUndefined()
+  saw('mobile_check', {}, { passed: true })
+  saw('edit_file', edit, { revision: 'r3' })
+  expect(review.missing()).toContain(UPDATED_LAYOUT)
+  expect(review.cannot(UPDATED_LAYOUT)).toBeDefined()
 })
 
 it('counts a build clean only when the scene check it ran found no blocker, whatever its warnings, and when the check could not run', () => {
@@ -155,7 +177,6 @@ it('counts a phone check only when the editor answered it, and a picture only of
   const { review, saw } = watched()
   saw('write_file', { path: 'src/scripts/Game.ts' }, { ok: true })
   saw('build', {}, BUILT)
-  saw('mobile_check', {}, '')
   saw('view', { target: 'editor' }, image)
   saw('playtest', { action: 'start', platform: 'mobile' }, { playing: true, platform: 'mobile' })
   saw('view', { target: 'editor' }, image)
@@ -163,7 +184,7 @@ it('counts a phone check only when the editor answered it, and a picture only of
   saw('view', { entity: 'Radio' }, image)
   saw('playtest', { action: 'steps', steps: [{ action: 'start' }], view: true }, { ok: true, playing: true, platform: 'desktop', view: { ...image, framed: 'mobile preview' } })
   expect(review.missing()).toEqual([LAYOUT, DESKTOP, PHONE])
-  saw('mobile_check', {}, { passed: false, issues: [], states: [{ view: image }] })
+  saw('mobile_check', {}, { passed: true, issues: [] })
   expect(review.missing()).toEqual([DESKTOP, PHONE])
   saw('view', { target: 'editor' }, image)
   expect(review.missing()).toEqual([DESKTOP, PHONE])
@@ -202,8 +223,29 @@ it('asks a turn that changed screen UI or player input for the phone check alone
   expect(review.missing()).toEqual([LAYOUT])
   saw('mobile_check', {}, { passed: false, issues: [{ rule: 'C1' }] })
   saw('write_file', { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)' }, { ok: true })
+  expect(review.missing()).toEqual([UPDATED_LAYOUT])
+  saw('mobile_check', {}, { passed: true, issues: [] })
   expect(review.missing()).toEqual([])
   review.begin()
   saw('write_file', { path: 'src/scripts/hud.tsx', content: 'addHudItem("right", () => null)' }, { ok: true })
+  expect(review.missing()).toEqual([LAYOUT])
+})
+
+it.each([
+  { response: { passed: false, issues: [{ rule: 'L1', state: 'hud', detail: 'off screen' }] } },
+  { response: { passed: false, issues: [{ rule: 'setup', state: 'hud', detail: 'no layout feedback' }] } },
+  { response: { error: 'Preview unavailable' } },
+  { response: '' }
+])('requires a passing phone verdict after $response and requests at most one recheck', ({ response }) => {
+  const { review, saw } = watched(false)
+  saw('write_file', { path: 'src/scripts/Hud.tsx' }, { ok: true })
+  saw('mobile_check', {}, response)
+  expect(review.missing()).toEqual([PASS_LAYOUT])
+  expect(review.cannot(PASS_LAYOUT)).toBeUndefined()
+  saw('mobile_check', {}, response)
+  expect(review.missing()).toEqual([PASS_LAYOUT])
+  expect(review.cannot(PASS_LAYOUT)).toBeDefined()
+  review.begin()
+  saw('write_file', { path: 'src/scripts/Hud.tsx' }, { ok: true })
   expect(review.missing()).toEqual([LAYOUT])
 })

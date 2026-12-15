@@ -9,8 +9,9 @@ Timed courses with per-player checkpoints, collectibles, best times and a HUD.
 ## When to use
 
 A race, obstacle course or collection route with start, finish and restart.
-Place Health & Respawn too; read its guide and set its fallback respawnAt and
-dieBelowHeight. Run Progress supplies each player's latest destination.
+Run again moves the player to startMarker without a separate health system.
+For falls or damage, add Health & Respawn or a custom onLocalRespawn handler.
+When present, that handler owns movement. Configure its fallback destination.
 The project copy is normally custom/run_progress/; inspect the actual folder.
 
 ## API
@@ -35,6 +36,7 @@ Configure the placed script, with one distinct courseId per course:
   "Big timer" (one large clock at the top centre plus Restart and the results screen)
   or "Hidden" (draws nothing). Both use the shared HUD layout and fit phones.
   The creator's HUD request is THIS setting: "one big timer" = "Big timer". For a
+  built-in HUD, jump is declared automatically. Declare any extra actions in their scripts. For a
   custom HUD set "Hidden" and read `runOf()`; never draw a second clock beside it.
 
 An empty checkpointAreas or collectibleAreas disables that goal.
@@ -79,7 +81,7 @@ leave a jump from it well inside the controller's reach.
 
 ## Do / Don't
 
-- DO use the existing Health & Respawn and Trigger Area guides.
+- DO read the Trigger Area guide and the guides of any additional systems you use.
 - DO size trigger areas generously enough for the moving avatar.
 - DO give each longer jump a safe takeoff edge and a landing wide enough to aim at its centre.
 - DO keep jumps within the existing controller's reach.

@@ -28,3 +28,28 @@ export const PHONE_LEFT_COLUMN = {
 export function phoneShare(value: number, of: 'width' | 'height'): `${number}%` {
   return `${Math.round(value / PHONE_SCREEN[of] * 10000) / 100}%`
 }
+
+/** Whether a native touch button is hidden. Jump is movement, not a scene action: it stays on screen while the
+ *  player can jump, so a phone player is never without a move a desktop player has. Every other button shows only
+ *  when the scene declared it (or nothing was declared at all). An open window hides them all. */
+export function touchButtonHidden(button: 'jump' | 'action', state: { hideAll: boolean; declared: boolean; used: boolean; jumpDisabled: boolean }): boolean {
+  if (state.hideAll) return true
+  if (button === 'jump') return state.jumpDisabled
+  return state.declared && !state.used
+}
+
+/** The action in the large button. The mobile client fills it with the first visible button in its own order,
+ *  jump first, so a visible jump would take it from the scene's verb. Without a declared `main`, it stays the
+ *  button it was while jump was hidden: the first declared action in that order, jump only when nothing else is. */
+export function mainTouchAction<T>(order: T[], declared: Set<T>, explicit: T | undefined, jump: T): T | undefined {
+  if (explicit !== undefined) return explicit
+  return order.find((action) => action !== jump && declared.has(action)) ?? (declared.has(jump) ? jump : undefined)
+}
+
+/** How many native action buttons a phone shows: every one when nothing is declared, else the declared ones plus
+ *  jump while it stays on screen. */
+export function visibleTouchButtons(state: { declared: number; declaresJump: boolean; jumpDisabled: boolean; total: number }): number {
+  if (state.declared === 0) return state.jumpDisabled ? state.total - 1 : state.total
+  if (state.jumpDisabled) return state.declared - (state.declaresJump ? 1 : 0)
+  return state.declared + (state.declaresJump ? 0 : 1)
+}

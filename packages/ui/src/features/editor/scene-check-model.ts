@@ -7,7 +7,7 @@
 // of today's string-valued params and of the `{type:'prefab'}` params the script
 // parser is gaining — an unresolvable value simply resolves to nothing.
 import { prefabAssetId } from '../../prefabs/provenance'
-import { aliasFor } from '../../prefabs/spawnable'
+import { aliasFor, effectiveSpawnable } from '../../prefabs/spawnable'
 import {
   SCRIPT_COMPONENT,
   TRANSFORM_COMPONENT,
@@ -195,6 +195,23 @@ export function aliasOf(prefab: SceneCheckPrefab): string {
 
 export function entityCount(prefab: SceneCheckPrefab): number {
   return prefabLayout(prefab.composite).entities.length
+}
+
+// Which prefabs something actually spawns — a script names them, or a
+// per-player prefab spawns itself. The clone-hazard rules only fire on these:
+// a placed copy nothing spawns can never disagree with its spawned twins.
+export function spawnedPrefabIds(ctx: SceneCheckContext): Set<string> {
+  const byId = prefabsById(ctx)
+  const ids = new Set<string>()
+  for (const row of allScriptRows(ctx)) {
+    for (const prefab of referencedPrefabs(row.params, byId)) ids.add(prefab.data.id)
+  }
+  // a per-player prefab is spawned without anything naming it: the generated
+  // registry opens that pool itself
+  for (const prefab of ctx.prefabs) {
+    if (effectiveSpawnable(prefab.data).instancing === 'perPlayer') ids.add(prefab.data.id)
+  }
+  return ids
 }
 
 // --- spawner calls in a script's text ---

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { AiProviderInfo } from '@dcl-editor/contract'
 import { Spinner } from '../../ds'
 import { IconBot } from '../../icons'
@@ -8,11 +9,11 @@ import type { BuiltModel } from './built-models'
 import { ThumbnailCard } from './ThumbnailCard'
 import type { BuiltThumbnail } from './built-thumbnails'
 import { CheckIcon } from './icons'
-import { EXAMPLES } from './chat-helpers'
+import { clockTime, EXAMPLES, formatDuration } from './chat-helpers'
 
 export type ChatMsg =
   | { role: 'user'; text: string; images?: string[] }
-  | { role: 'assistant'; turnId?: string; text: string; tools: ToolUse[]; done: boolean; error?: string; paused?: string; models?: BuiltModel[]; thumbnails?: BuiltThumbnail[] }
+  | { role: 'assistant'; turnId?: string; text: string; tools: ToolUse[]; done: boolean; error?: string; paused?: string; models?: BuiltModel[]; thumbnails?: BuiltThumbnail[]; startedAt?: number; endedAt?: number }
   | { role: 'note'; text: string }
 
 export function AiSetup(props: {
@@ -71,6 +72,21 @@ export function AiEmpty(props: { current?: AiProviderInfo; studio: boolean; onEx
         </div>
       )}
     </div>
+  )
+}
+
+function TurnTime(props: { startedAt: number; endedAt?: number }): JSX.Element {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (props.endedAt !== undefined) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [props.endedAt])
+  const elapsed = formatDuration((props.endedAt ?? now) - props.startedAt)
+  return (
+    <span className="eui-ai-time" title={new Date(props.startedAt).toLocaleString()}>
+      {clockTime(props.startedAt)} · {props.endedAt === undefined ? elapsed : `took ${elapsed}`}
+    </span>
   )
 }
 
@@ -153,6 +169,7 @@ export function MessageList(props: {
                 )}
               </div>
             )}
+            {m.startedAt !== undefined && <TurnTime startedAt={m.startedAt} endedAt={m.endedAt} />}
           </div>
         )
       )}

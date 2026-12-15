@@ -14,4 +14,11 @@ describe('kept assistant chat', () => {
     const stored: unknown = JSON.parse(JSON.stringify(keptTranscript(chat)))
     expect(restoredTranscript(stored)).toEqual([{ role: 'assistant', text: 'Built it.', tools: [], done: true, models: [trophy], thumbnails: [poster] }])
   })
+
+  it('keeps when a reply started and ended, and drops times that cannot be a duration', () => {
+    const reply = { role: 'assistant' as const, text: 'Done.', tools: [], done: true }
+    const timed = { ...reply, startedAt: 1_700_000_000_000, endedAt: 1_700_000_372_000 }
+    const stored: unknown = JSON.parse(JSON.stringify([...keptTranscript([timed]), { ...reply, startedAt: 9, endedAt: 3 }, { ...reply, startedAt: 'now', endedAt: 5 }]))
+    expect(restoredTranscript(stored)).toEqual([timed, reply, reply])
+  })
 })

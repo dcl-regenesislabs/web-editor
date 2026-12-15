@@ -28,6 +28,7 @@ export interface SceneCheckPrefab {
   folder: string
   data: PrefabData
   composite: PrefabComposite
+  bodyHeightWarning?: string
 }
 
 export type SceneCheckBudget = Pick<SceneBudget, 'parcels' | 'used' | 'limits' | 'over'>
@@ -38,6 +39,8 @@ export interface SceneCheckContext {
   prefabs: SceneCheckPrefab[]
   /** every project script's text, keyed by project-relative path */
   scripts: Record<string, string>
+  /** Actual entries in the saved generated registry. Undefined when it could not be inspected. */
+  registeredSpawnables?: ReadonlySet<string>
   gameConfig: GameConfigValue | null
   parcels?: ParcelCoord[]
   /** scene.json's navmap thumbnail when that file exists, null when there is none, undefined when unread */

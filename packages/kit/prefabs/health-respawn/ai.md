@@ -33,6 +33,8 @@ owns all three, and health a client can edit is health nobody can trust.
   Healing caps at maxHealth and cannot revive a dead player. kill forces health to zero.
 - `lifeOf(player)` — reads life number, death count, dead status, respawnAt and
   protectedUntil, or null before the player joins. Times use game.now().
+- Another prefab's harm (Enemies' touchDamage) reaches `damage()` through
+  `src/scripts/runtime/harm.ts`; nothing to wire.
 - `game.state.health` — the whole `{ wallet: points }` map, readable on every
   client and by late joiners. Read it to draw bars or count who is alive; never
   write it.
@@ -54,8 +56,9 @@ Params of the prefab's script — set them in the placePrefab request:
   creator asks for one. Published as `game.state.healthBar`.
 
 Checkpoint destinations and an explicit restart move use the shared
-`src/scripts/runtime/respawn.ts` module; read its header. Health & Respawn must
-be placed to receive the move. Each player's destination overrides respawnAt;
+`src/scripts/runtime/respawn.ts` module; read its header. Run Progress 1.5+ handles course
+moves on its own. An explicit onLocalRespawn handler (including Health & Respawn)
+takes precedence. Each player's destination overrides respawnAt;
 leaving clears it. The course owns resetting destinations at a new round or
 personal restart; Run Progress does both before requesting the move.
 The owner also publishes game.state.healthLife and game.state.healthMax for HUDs.

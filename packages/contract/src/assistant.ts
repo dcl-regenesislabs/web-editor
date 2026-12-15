@@ -67,6 +67,11 @@ export function isModelScriptPath(path: unknown): path is `models/src/${string}.
   return typeof path === 'string' && /^models\/src\/[a-z0-9][a-z0-9-]{0,59}\.js$/.test(path)
 }
 
+/** A built model's file name from its name: its script is models/src/<slug>.js. */
+export function modelSlug(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
 // What a project file is to the assistant, by path: what list_files filters by and the per-turn summary counts
 export const ASSET_KINDS = ['models', 'images', 'sounds', 'videos', 'data', 'code'] as const
 export type AssetKind = (typeof ASSET_KINDS)[number]

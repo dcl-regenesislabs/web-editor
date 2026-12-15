@@ -176,15 +176,16 @@ deliberately no "when the game starts" trigger: that job is the folder's.
 
 `features/editor/scene-checks.ts` is a registry of pure lints over the project
 (prefab folders, script texts, the scene snapshot, the Game Config, scene.json).
-`BUILTIN_SCENE_CHECKS` in `scene-check-rules.ts` registers thirty:
+`BUILTIN_SCENE_CHECKS` in `scene-check-rules.ts` registers thirty-four:
 `outside-scene-bounds`, `config-shadowing`, `server-pool-multi-entity`,
 `bespoke-script-on-kit-instance`, `empty-prefab-ref`, `unspawnable-prefab-ref`,
+`prefab-missing-from-registry`, `uncaptured-spawn-script`, `spawn-prefab-body-height`,
 `spawnable-trigger-area`, `prefab-runtime-import`, `mixed-pool-authority`,
 `spawner-nested-spawn`, `spawner-click-no-collider`, `spawner-nothing-picked`,
 `spawner-pool-overrun`, `zone-name-unmatched`, `message-unanswered`,
 `round-never-ends`, `broadcast-unsent`, `server-read-at-module-scope`,
 `client-only-call-on-server`, `scene-over-budget`, `swallowed-request-error`,
-`script-runs-nowhere`, `carry-draws-nothing`, `carry-still-a-box`,
+`ambiguous-attached-script`, `script-runs-nowhere`, `carry-draws-nothing`, `carry-still-a-box`,
 `look-children-on-phones`, `pick-sources-too-close`, `raised-edge-open`,
 `hazard-reaches-target`, `no-thumbnail` and `scene-title-unset`.
 `server-read-at-module-scope` and `client-only-call-on-server` are
@@ -218,7 +219,17 @@ sits.
 `prefab`/`prefabList` param pointed at a prefab the project no longer has (a
 state `prefab-options.ts` deliberately preserves rather than silently emptying),
 which made `openPool` throw out of `start()` and, in sdk-commands' runner, abort
-every later script and `main()` with it. A `blocker` or
+every later script and `main()` with it. Three more guard spawned copies.
+`prefab-missing-from-registry` is a `blocker` for a prefab something spawns that
+the saved `src/scripts/spawnables.ts` has no snapshot of (a missing registry
+counts as empty; one the editor did not generate is not read).
+`uncaptured-spawn-script` is a `blocker` for a script attached to an inert source
+that a live spawner uses but that its saved prefab lacks, since copies come from
+the folder (`scene-check-spawn-scripts.ts`). `spawn-prefab-body-height` warns when
+a spawned prefab's GLB and its box collider differ in height by 10× or more
+(`prefabs/body-height.ts`, measured in `scene-check-context.ts`).
+`ambiguous-attached-script` blocks a build when an attached script the assistant
+wrote exports more than one entry point. A `blocker` or
 `play-blocker` finding stops Play with the card's "Play anyway" as the one-press
 override. There is deliberately **no rule about a copy differing from its
 prefab**: an ordinary placed prefab whose params a creator tuned is "drifted" by
@@ -779,10 +790,37 @@ folder there with a `data.json`). To add one, follow the
   camera-relative under a scene camera, and whether the explorer's free camera
   in Play mode wins over the rig. Ships `ai.md`.
 
+- **sea** ("Sea", group Landscape) — water as stacked see-through planes, more
+  opaque the deeper they sit, each with the ripple maps drifting its own way
+  (`Tween.setTextureMoveContinuous`; no turning layer, whose edges would show).
+  The item is the centre of the surface. Params: `width`, `length`, `depth`,
+  `color`, `layers` (2–5), `flow` and `swim`. Water at least 1.6 m deep is
+  swimmable: the script drives the player with `AvatarMovement` while they are
+  in it — a full-body swim clip while moving (robtfm's `swim.glb`), a treading
+  clip made on the official rig while still, swimming where the camera looks so
+  players dive to the bottom, Jump swimming up, a float back to the surface.
+  Swimming starts chest-deep and stops once the seabed lifts the player, so the
+  shore stays walkable. Pair it with `terrain.sea.water: false`, which keeps the
+  terrain's shore surf and drops its own flat water. Phones have no
+  `AvatarMovement`, so there the sea floats the swimmer with a push against
+  gravity and puts the game's own movement settings back when they leave; every
+  sea in a scene shares that one hold on the player. No permissions.
+- **sky** ("Sky", group Landscape) — the scene's time of day and light from one
+  `mood` (day, morning, golden, dusk, night, snow, desert, spooky, alien): it
+  writes `SkyboxTime` and `GlobalLight` (ambient colour and brightness, and the
+  sun's direction when `sunFrom` is set) on the scene root, on clients only.
+  `hour`, `ambient`, `brightness` and `sunFrom` override the mood. Phones
+  follow `SkyboxTime` only. The scene SDK build has no `Skybox`, `Sun` or
+  `EnvironmentFog`, so sky colours and fog wait for a build that has them. No
+  permissions.
+- **cattails**, **seagull** (group Landscape) — animated decor from the
+  fishing-islands scene: reeds swaying in their own clip, and a gull flapping
+  its `fly` clip; a game circles the gulls itself.
+
 ### The Multiplayer Server kit
 
-Six prefabs. All but the Spawner are
-`requiresSdk: "auth-server"`; only Health & Respawn needs a scene permission,
+Seven prefabs. All but the Spawner are
+`requiresSdk: "auth-server"`; only Health & Respawn and Prop Hunt need a scene permission,
 and the folder facts are guarded by
 `packages/ui/src/prefabs/builtin-kit.test.ts`. All but the Spawner carry
 `group: "Multiplayer Server"` and sit behind the group tile; the **Spawner**
@@ -814,7 +852,10 @@ project copy filed to the library cannot vanish with it.
   machine published as `game.state.flow` (`{phase, endsAtMs, round, present}`);
   nothing here is a timer, so a player joining mid-round derives the same
   countdown from the one deadline. The lobby parks while the scene is short of
-  `minPlayers`, and rounds are started with `game.newRound()` — which means
+  `minPlayers` and, with `startsWhen: 'Start button'` (the default), until a
+  player presses the Start button (`gameFlow.start`), so the editor's Play never
+  starts a game by itself; Start counts rounds from 1, and the last player
+  leaving (the editor's Stop) puts the flow back in the lobby at round 0. Rounds are started with `game.newRound()` — which means
   `game.state.flow.round` (rounds PLAYED) trails `game.round.number` (the
   engine's seed counter) by the boot round. Every round start routes through one
   `game.onRoundStart`, this piece's own and any a script fires, which is the
@@ -827,6 +868,8 @@ project copy filed to the library cannot vanish with it.
   drives nothing. Params: `roundSeconds`, `countdownSeconds`,
   `intermissionSeconds`, `minPlayers`, `endsWhen` (`timer` / `script`),
   `boardKey`.
+  Server code ends a running round early with the results line and the break
+  through `endRound(text)` from the shared `roundEnd` module (Prop Hunt does).
 - **health-respawn** ("Health & Respawn") — server-owned hit points in
   `game.state.health` and death/life state in `game.state.healthLife`. Server
   scripts can damage, heal or kill a player. The sweep detects lethal damage or
@@ -838,6 +881,40 @@ project copy filed to the library cannot vanish with it.
   `respawnAt`, `maxHealth`, `dieBelowHeight`, `respawnDelay`, `protectionSeconds`,
   `healthBar` (publishes `game.state.healthBar`; Run Progress hides hit points
   only when it is false). Requires `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE`.
+  It also receives `harmPlayer(player, amount)` from the shared `harm` module, so
+  another prefab (Enemies' touch) hurts players without importing this folder.
+- **enemies** ("Enemies") — copies of an enemy prefab appear at the spot on a
+  timer and chase the nearest player, the same for everyone. The server keeps
+  each enemy as a straight leg `{from, to, start, end}` and writes the next one
+  every half second into `game.state.enemies`; every client draws its own
+  `'seeded'` copies and interpolates the leg on `game.now()`, so motion is smooth
+  at two small writes a second and late joiners read positions from the state.
+  No pathfinding: enemies walk straight and gather round their target. Hits go
+  through the `enemies.hit` request (server checks the enemy, the range and the
+  rate); defeats are broadcast as `enemies.defeated`. Touch damage goes through
+  the `harm` module to Health & Respawn. Params: `enemy`, `everySeconds`,
+  `atMostAtOnce`, `speed`, `hitsToDefeat`, `touchDamage`, `spreadMeters`, `active`
+  (`'during a round'` follows Game Flow's `round` phase).
+- **prop-hunt** ("Prop Hunt") — a complete prop hunt on top of Game Flow, adapted
+  from Venetian Hunt: each Game Flow round is one match. The server splits the
+  players into hunters and hiders, gives each hider a random disguise, and
+  writes the match to
+  `game.state.propHunt`. Hunters wait frozen and blind for `hideSeconds`, then
+  shoot for `huntSeconds`; a hunter's client flies its own bullet and requests
+  `propHunt.hit`, which the server checks (phase, teams, rate, range). While a
+  match runs every avatar but the hunters' is hidden and each client draws every
+  hider as a copy of their disguise; a hit blinks it and shows a health bar.
+  The prefab ships nine props under `props/` (the looks offered when
+  `disguises` is empty; a name there can also be a scene model) and places two
+  of each as decoy children. The server ends the round through the
+  `roundEnd` module, so Game Flow shows the result and takes its break, and
+  keeps each player's wins in `boardKey`. Params: `disguises`, `hideSeconds`,
+  `huntSeconds`, `hitsToFind`, `hidersStart`, `huntersStart`, `boardKey`.
+  Requires `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE`. `gun.glb` is "Low-Poly AGM-1" by
+  TastyTony (Sketchfab, CC-BY-4.0); the props and `muzzle.glb` come from the
+  Venetian Hunt scene, the props from the Creator Hub asset packs; `shot.mp3` is
+  the editor's CC0 `cannon` sound (rubberduck, OpenGameArt; see
+  `packages/ui/src/sounds/CREDITS.md`).
 - **run-progress** ("Run Progress") — independently timed courses, backed by
   server-validated Trigger Area entries. Ordered checkpoints, one pickup per
   collectible, a finish that requires every goal, personal best time and a
@@ -887,8 +964,12 @@ project copy filed to the library cannot vanish with it.
   per-entity, so it and admin-tools both draw in one scene with nothing to
   claim. Params: `holdSeconds`, `fontSize`.
 
-- **leaderboard** ("Leaderboard") — a GLB panel plus a `TextShape` child showing
-  one board. A pure reader: it paints whatever sits under the
+- **leaderboard** ("Leaderboard") — `board.glb` (a panel with rounded corners inset in a
+  frame, a pill header with a gold star at each side of the title, and two legs, generated by
+  `scripts/generate-leaderboard.mjs`) with a `Board Title` text on the header and one
+  card per place (rank badge, avatar, name, score), built by `scripts/board-cards.ts`,
+  showing one board. Each part of the model is its own node, which the script paints
+  in the UI Theme's colours through `GltfNodeModifiers`. A pure reader: it paints whatever sits under the
   `boardKey` it is pointed at in `game.state` and decides nothing, so the board a
   script keeps is the board every player sees and a late joiner gets it from the
   CRDT snapshot. Creators name their own row fields, so a row is anything with a
@@ -931,6 +1012,42 @@ project copy filed to the library cannot vanish with it.
   and the modules the pool machinery pulls in. Copies appear **at the
   Spawner** — there is no runtime-computed spawn position. Ships `ai.md`; the
   right-click gesture below is the primary way it gets placed.
+
+- **landscape-\*** (group "Landscape": Snowy Hills, Green Hills, Desert Dunes,
+  Tropical Beach, Autumn Forest, Spooky Woods, Volcano, Rocky Canyon, Alien Planet,
+  City Skyline) — a scene's surroundings: hills, dunes, cliffs or a skyline along
+  every edge of a 2×2 scene, with low-poly trees, rocks, crystals or buildings, and
+  a flat 20 m middle at height 0 for the game. No guide: the assistant never places
+  them and builds terrain with `addons.terrain` instead, and the Prefabs tab no longer
+  offers them (`RETIRED_BUILTINS` in `packages/ui/src/panels/terrain-group.ts`): the
+  Terrain card replaces them. They stay in the kit so scenes that placed them keep
+  them and still get updates. Generated, not modelled: `node scripts/generate-terrain.mjs` makes
+  each from seeded noise, coloured by two small textures baked from its colours (the
+  mobile explorer ignores vertex colours), plus an invisible `ground_collider`; the test regenerates
+  them and checks the committed files are byte-identical. About 3,000 to 8,400
+  triangles plus 1,200 for the collider, 170 to 380 KB.
+
+- **landscape-ocean** ("Ocean") and **island** ("Island") — water games. The
+  Ocean is a script and no model: `scripts/ocean.ts` lays the sea of Cozy Fishing
+  (`fishing-islands`, `waterPond.ts`) over every parcel in scene.json, wherever the
+  Ocean is placed, five see-through layers that bob and drift, the lowest nearly
+  opaque as the floor, with a painted texture on phones. The explorer draws its own
+  ground at height 0 in every parcel and hides what is under it, so the sea stands
+  on it, surface at 1.2 m; players wade. An Island (14 m, palms, a flat top 9 m wide
+  at 1.5 m) is the land, as many as a game needs; `scripts/island.ts` rolls Cozy
+  Fishing's foam rings (`islands.ts`) off its shore. Every motion is set per frame
+  (the mobile client skips TweenSequence) and the layers drift by shrinking, never
+  past the scene's edge, which the phone explorer draws. The generator makes the
+  sea plane, the island, its foam band (`water/wave.glb`, around its real shore) and
+  both thumbnails; `PoolBake_normal.png`, `water.png`, `wave_island_rim.png` and
+  `waterNormalHint.gltf` are Cozy Fishing's. Past the scene's edge the explorer
+  draws its own ground and the horizon, so the Ocean also walls the scene in: one
+  reef piece (`reef/reef_<n>.glb`, two generated variants, 16 m of sandstone
+  boulders 10–12 m high with palms, under 500 triangles, an invisible box collider)
+  on every outer side of every parcel, its back 0.2 m inside the edge
+  (`reefPieces` in `scripts/pure/sea.ts`). It is made for a 6×6 scene. Retired
+  with the landscapes: neither the Prefabs tab nor the assistant offers it for new
+  ground, which terrain and the Sea build instead.
 
 - **pickup-item** ("Pickup Item") and **work-station** ("Work Station") — things
   a player carries, built on `runtime/carry.ts` over the `game` module, so both

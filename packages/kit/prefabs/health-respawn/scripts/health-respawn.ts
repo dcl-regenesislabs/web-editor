@@ -11,10 +11,11 @@ import { isServer } from '@dcl/sdk/network'
 import { movePlayerTo } from '~system/RestrictedActions'
 import { game, type Player } from '~runtime/game'
 import { clearRespawnPoint, onLocalRespawn, onPlayerRespawn, respawnPlayer } from '~runtime/respawn'
+import { onPlayerHarm } from '~runtime/harm'
 import type { Vec3 } from '~runtime/pure/worldTransform'
 import { asHealthMap, clampMax, deadPlayers } from './pure/health'
 import { advanceLives, freshLife, readLives, type LifeMap } from './pure/life'
-import { HEALTH_KEY, LIFE_KEY } from './health'
+import { HEALTH_KEY, LIFE_KEY, damage } from './health'
 
 const SWEEP_S = 0.5
 const NO_POINT = "Players won't respawn anywhere until you pick a respawn point."
@@ -55,6 +56,8 @@ export class HealthRespawn {
     if (this.respawnAt === (0 as Entity)) console.log(`[healthRespawn] ${NO_POINT}`)
     if (isServer()) {
       onPlayerRespawn((player) => this.restore(player))
+      // other prefabs (Enemies' touch) hurt players through runtime/harm.ts without depending on this folder
+      onPlayerHarm((player, amount) => damage(player, amount))
       game.onReady(() => game.setState({ [HEALTH_KEY]: {}, [LIFE_KEY]: {}, healthMax: clampMax(this.maxHealth), healthBar: this.healthBar !== false }))
       game.onPlayerJoin((player) => this.revive(player))
       game.onPlayerLeave((player) => {

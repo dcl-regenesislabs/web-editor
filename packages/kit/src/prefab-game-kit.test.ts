@@ -111,7 +111,12 @@ const host = vi.hoisted(() => {
   const transform = define('core::Transform')
   const triggerArea = define('core::TriggerArea')
   const textShape = define('core::TextShape')
-  const persistent = [identity, transform, triggerArea, textShape]
+  const name = define('core-schema::Name')
+  const visibility = define('core::VisibilityComponent')
+  const material = define('core::Material')
+  const gltf = define('core::GltfContainer')
+  const nodeModifiers = define('core::GltfNodeModifiers')
+  const persistent = [identity, transform, triggerArea, textShape, name, visibility, material, gltf, nodeModifiers]
 
   const storage = { world: new Map<string, unknown>(), players: new Map<string, unknown>() }
 
@@ -128,6 +133,11 @@ const host = vi.hoisted(() => {
     transform,
     triggerArea,
     textShape,
+    name,
+    visibility,
+    material,
+    gltf,
+    nodeModifiers,
     moved,
     storage,
     isServer: (): boolean => server,
@@ -178,7 +188,8 @@ vi.mock('@dcl/sdk/ecs', () => ({
   engine: host.engine,
   AvatarBase: { getOrNull: () => null },
   EntityState: { Removed: 2 },
-  GltfContainer: { getMutableOrNull: () => null },
+  GltfContainer: host.gltf,
+  GltfNodeModifiers: host.nodeModifiers,
   PlayerIdentityData: {
     ...host.identity,
     getOrNull: (entity: number) =>
@@ -187,6 +198,15 @@ vi.mock('@dcl/sdk/ecs', () => ({
   Transform: host.transform,
   TriggerArea: host.triggerArea,
   TextShape: host.textShape,
+  Name: host.name,
+  VisibilityComponent: host.visibility,
+  Material: {
+    setPbrMaterial: (entity: number, value: Record<string, unknown>) => host.material.createOrReplace(entity, value),
+    Texture: { Common: (texture: unknown) => ({ common: texture }), Avatar: (avatar: unknown) => ({ avatar }) }
+  },
+  MeshRenderer: { setBox: () => {} },
+  MaterialTransparencyMode: { MTM_ALPHA_TEST: 1 },
+  TextAlignMode: { TAM_MIDDLE_LEFT: 3, TAM_MIDDLE_CENTER: 4 },
   pointerEventsSystem: {
     onPointerDown: (spec: { entity: number }, fn: () => void) => void host.pointer.push({ entity: spec.entity, fn })
   },
@@ -200,7 +220,10 @@ vi.mock('@dcl/sdk/ecs', () => ({
   }
 }))
 vi.mock('@dcl/sdk/math', () => ({
+  Color3: { create: (r = 0, g = 0, b = 0) => ({ r, g, b }) },
+  Color4: { create: (r = 0, g = 0, b = 0, a = 1) => ({ r, g, b, a }) },
   Vector3: {
+    One: () => ({ x: 1, y: 1, z: 1 }),
     create: (x = 0, y = 0, z = 0) => ({ x, y, z }),
     add: (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => ({
       x: a.x + b.x,
@@ -260,7 +283,8 @@ interface GameFlowModule {
     countdownSeconds?: number,
     intermissionSeconds?: number,
     minPlayers?: number,
-    endsWhen?: 'timer' | 'script',
+    startsWhen?: 'Start button' | 'enough players',
+    endsWhen?: 'timer' | 'script' | 'objective',
     boardKey?: string
   ) => Script
 }
@@ -291,6 +315,7 @@ interface RunsModule {
 }
 
 interface RespawnModule {
+  ensureCourseRespawn(move: (position: { x: number; y: number; z: number }) => void): void
   setRespawnPoint(player: string, position: { x: number; y: number; z: number }): void
   respawnPlayer(player: string): void
 }
@@ -325,7 +350,8 @@ const GLOBAL_KEYS = [
   '__dclPlayerStoreKeys_v1',
   '__dclSpawner_v1',
   '__dclOutcomes_v1',
-  '__dclCarry_v1'
+  '__dclCarry_v1',
+  '__dclEnemies_v1'
 ]
 
 // Every deadline in the kit is `game.now()`, which is Date.now() on the server —
@@ -412,14 +438,66 @@ async function seed(patch: Record<string, unknown>): Promise<void> {
 }
 
 describe('Game Flow', () => {
+  // These tests start rounds as soon as enough players are in; the Start button has its own below.
   async function place(
-    ...args: [number?, number?, number?, number?, ('timer' | 'script')?, string?]
+    roundSeconds?: number,
+    countdownSeconds?: number,
+    intermissionSeconds?: number,
+    minPlayers?: number,
+    endsWhen?: 'timer' | 'script' | 'objective',
+    startsWhen: 'Start button' | 'enough players' = 'enough players'
   ): Promise<{ flow: Script; game: GameHandle }> {
     host.setServer(true)
     const game = await sharedGame()
     const module = await vi.importActual<GameFlowModule>('../prefabs/game-flow/scripts/game-flow')
-    return { flow: new module.GameFlow('custom/game_flow/scripts', 4, ...args), game }
+    return { flow: new module.GameFlow('custom/game_flow/scripts', 4, roundSeconds, countdownSeconds, intermissionSeconds, minPlayers, startsWhen, endsWhen), game }
   }
+
+  function press(from: string): void {
+    host.deliver(
+      'game.rpc.req',
+      { id: `start-${++asks}`, method: 'gameFlow.start', body: JSON.stringify(JSON.stringify({})) },
+      { from }
+    )
+  }
+
+  // The editor's Play is a player entering the scene; it must not start the game.
+  it('waits for Start with the players in, and Start counts the rounds from 1', async () => {
+    const { flow, game } = await place(300, 1, 10, 1, 'timer', 'Start button')
+    flow.start()
+    await boot()
+    join(700, '0xAda')
+    await pump(12)
+    expect(flowFact(game)).toMatchObject({ phase: 'lobby', endsAtMs: 0, round: 0, present: 1 })
+
+    press('0xAda')
+    await settle()
+    expect(flowFact(game).endsAtMs).toBeGreaterThan(0)
+    await pump(12)
+    expect(flowFact(game)).toMatchObject({ phase: 'round', round: 1 })
+  })
+
+  // The editor's Stop is the last player leaving; the next Play must find a fresh lobby,
+  // not the round the server was in, even when the server stayed awake in between.
+  it('goes back to the lobby at round 0 when the last player leaves', async () => {
+    const { flow, game } = await place(300, 1, 10, 1, 'timer', 'Start button')
+    flow.start()
+    await boot()
+    join(700, '0xAda')
+    await pump(2)
+    press('0xAda')
+    await settle()
+    await pump(12)
+    expect(flowFact(game)).toMatchObject({ phase: 'round', round: 1 })
+
+    host.identity.values.delete(700)
+    await pump(2)
+    expect(flowFact(game)).toMatchObject({ phase: 'lobby', endsAtMs: 0, round: 0, present: 0 })
+
+    join(701, '0xAda')
+    await pump(12)
+    expect(flowFact(game)).toMatchObject({ phase: 'lobby', endsAtMs: 0, round: 0 })
+  })
 
   function flowFact(game: GameHandle): { phase: string; endsAtMs: number; round: number; present: number } {
     return game.state.flow as { phase: string; endsAtMs: number; round: number; present: number }
@@ -542,11 +620,30 @@ describe('Game Flow', () => {
     expect(said[0]).toContain('game.newRound()')
   })
 
+  it('holds an untimed objective open for late joiners until the game completes it', async () => {
+    const { flow, game } = await place(2, 1, 1, 1, 'objective')
+    game.onRequest('completeObjective', () => game.newRound())
+    flow.start()
+    await boot()
+    join(700, '0xAda')
+    await pump(12)
+    join(701, '0xBea')
+    await pump(40)
+    expect(flowFact(game)).toEqual({ phase: 'round', round: 1, endsAtMs: 0, present: 2 })
+    asClient(() => flow.update(1))
+    expect(host.textShape.get(4).text).toBe('ROUND 1')
+
+    host.deliver('game.rpc.req', { id: 'objective-1', method: 'completeObjective', body: JSON.stringify(JSON.stringify({})) }, { from: '0xAda' })
+    await settle()
+    await pump(12)
+    expect(flowFact(game)).toEqual({ phase: 'round', round: 2, endsAtMs: 0, present: 2 })
+  })
+
   it('paints the phase on its own sign, and a second copy paints without driving', async () => {
     const { flow, game } = await place(300, 1, 10, 1)
     flow.start()
     const module = await vi.importActual<GameFlowModule>('../prefabs/game-flow/scripts/game-flow')
-    const second = new module.GameFlow('custom/game_flow/scripts', 5, 300, 1, 10, 1)
+    const second = new module.GameFlow('custom/game_flow/scripts', 5, 300, 1, 10, 1, 'enough players')
     second.start()
     await boot()
     join(700, '0xAda')
@@ -751,6 +848,26 @@ describe('Health & Respawn', () => {
 })
 
 describe('Run Progress', () => {
+  it.each(['none', 'before', 'after'])('moves once across two courses with health mounted %s', async (order) => {
+    const { ensureCourseRespawn } = await vi.importActual<Pick<RespawnModule, 'ensureCourseRespawn'>>('../runtime-modules/respawn')
+    const { HealthRespawn } = await vi.importActual<Pick<HealthModule, 'HealthRespawn'>>('../prefabs/health-respawn/scripts/health-respawn')
+    const health = new HealthRespawn('custom/health_respawn/scripts', 4, 50)
+    const fallback = vi.fn()
+    if (order === 'before') health.start()
+    ensureCourseRespawn(fallback)
+    ensureCourseRespawn(fallback)
+    if (order === 'after') health.start()
+    host.tick()
+    const position = { x: 32, y: 0, z: 13 }
+    const body = JSON.stringify({ position })
+    host.deliver('game.broadcast', { name: 'respawn', body, to: '0xbob' })
+    expect(fallback).not.toHaveBeenCalled()
+    expect(host.moved).toHaveLength(0)
+    host.deliver('game.broadcast', { name: 'respawn', body, to: '0xada' })
+    expect(fallback.mock.calls).toEqual(order === 'none' ? [[position]] : [])
+    expect(host.moved).toEqual(order === 'none' ? [] : [{ newRelativePosition: position }])
+  })
+
   it('publishes saved best times again when a course starts on a fresh server', async () => {
     host.setServer(true)
     host.storage.world.set('serverState:game.saved', { 'run:race:leaderboard': [{ player: '0xada', score: 12.5 }] })
@@ -1002,5 +1119,175 @@ describe('Leaderboard', () => {
 
     await arrive('leaderboard', [{ p: 'ana', score: 3 }])
     expect(String(host.textShape.get(5).text)).toContain('No scores yet — be the first!')
+  })
+
+  it('paints the title on the Board Title child and the places below it', async () => {
+    await sharedGame()
+    host.transform.create(5, { parent: 4 })
+    host.textShape.create(5, { text: '' })
+    host.transform.create(6, { parent: 4 })
+    host.textShape.create(6, { text: '' })
+    host.name.create(6, { value: 'Board Title' })
+    host.gltf.create(4, { src: 'custom/leaderboard/board.glb' })
+    const board = await place('points')
+    board.start()
+    expect(host.textShape.get(6).text).toBe('BEST TIMES')
+    expect(String(host.textShape.get(5).text)).not.toContain('BEST TIMES')
+    expect(String(host.textShape.get(5).text)).toContain('No scores yet — be the first!')
+
+    await arrive('points', [{ p: 'ana', score: 3 }, { p: 'bo', score: 9 }])
+    expect(String(host.textShape.get(5).text).trim()).toBe('')
+    expect(host.textShape.get(6).text).toBe('BEST TIMES')
+    // each place is a card of its own: rank, name and score are separate texts
+    const texts = [...host.textShape.values.values()].map((shape) => String(shape.text))
+    expect(texts).toEqual(expect.arrayContaining(['1', 'bo', '9', '2', 'ana', '3']))
+    const avatars = [...host.material.values.values()].filter((m) => typeof m.texture === 'object' && m.texture !== null && 'avatar' in m.texture)
+    expect(avatars.map((m) => (m.texture as { avatar: { userId: string } }).avatar.userId)).toEqual(['bo', 'ana'])
+    // the model's parts take the theme's colours by node name; the gold star is left as shipped
+    const modifiers = host.nodeModifiers.get(4).modifiers as Array<{ path: string }>
+    expect(modifiers.map((m) => m.path)).toEqual(['panel', 'frame', 'header', 'medallion', 'legs'])
+  })
+})
+
+interface EnemiesModule {
+  Enemies: new (
+    src: string,
+    entity: number,
+    enemy?: string,
+    everySeconds?: number,
+    atMostAtOnce?: number,
+    speed?: number,
+    hitsToDefeat?: number,
+    touchDamage?: number,
+    spreadMeters?: number,
+    active?: 'always' | 'during a round'
+  ) => Script
+}
+
+interface EnemiesRuntime {
+  enemyTargets(): number[]
+  enemyOf(entity: number): { group: string; id: number } | null
+  enemiesAlive(group?: string): number
+  onEnemyDefeated(fn: (event: { group: string; id: number; by: string }) => void): () => void
+}
+
+describe('Enemies', () => {
+  let call = 0
+
+  function spot(entity: number, name: string, x: number, z: number): void {
+    const names = host.engine.getComponentOrNull('core-schema::Name') ?? host.engine.defineComponent('core-schema::Name')
+    names.create(entity, { value: name })
+    host.transform.create(entity, { position: { x, y: 0, z }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 1, y: 1, z: 1 } })
+  }
+
+  async function hit(from: string, body: Record<string, unknown>): Promise<{ ok: boolean; defeated: boolean }> {
+    const id = `hit-${++call}`
+    host.deliver('game.rpc.req', { id, method: 'enemies.hit', body: JSON.stringify(JSON.stringify(body)) }, { from })
+    await settle()
+    await settle()
+    const res = host.sent.find((message) => message.name === 'game.rpc.res' && (message.value as { id: string }).id === id)
+    let reply: unknown = (res?.value as { body?: unknown } | undefined)?.body
+    while (typeof reply === 'string') reply = JSON.parse(reply)
+    return reply as { ok: boolean; defeated: boolean }
+  }
+
+  function rows(game: GameHandle, group: string): number[][] {
+    return ((game.state.enemies as Record<string, { rows: number[][] }> | undefined)?.[group]?.rows) ?? []
+  }
+
+  async function arena(touchDamage = 0, hitsToDefeat = 2): Promise<{ game: GameHandle; enemies: EnemiesRuntime }> {
+    host.setServer(true)
+    const game = await sharedGame()
+    const enemies = await vi.importActual<EnemiesRuntime>('../runtime-modules/enemies')
+    const { Enemies } = await vi.importActual<EnemiesModule>('../prefabs/enemies/scripts/enemies')
+    spot(830, 'Crypt', 0, 0)
+    new Enemies('', 830, 'zombie-prefab', 1, 3, 2, hitsToDefeat, touchDamage, 0, 'always').start()
+    await boot()
+    join(700, '0xAda')
+    host.transform.create(700, { position: { x: 10, y: 0, z: 0 } })
+    await pump(3)
+    return { game, enemies }
+  }
+
+  it('makes enemies appear only while a player is in the scene, and walks them at the nearest one', async () => {
+    const { game, enemies } = await arena()
+    await pump(8)
+    expect(enemies.enemiesAlive('Crypt')).toBeGreaterThan(0)
+    expect([...enemies.enemyTargets()]).toEqual([])
+    const first = rows(game, 'Crypt')[0]
+    // [id, fromX, fromZ, toX, toZ, startMs, legMs, hp]: heading east, towards the player at x = 10
+    expect(first[3]).toBeGreaterThan(first[1])
+    expect(first[7]).toBe(2)
+    await pump(40)
+    // they gather round the player, spaced out, without walking through them
+    for (const row of rows(game, 'Crypt')) {
+      const gap = Math.hypot(row[3] - 10, row[4])
+      expect(gap).toBeGreaterThan(0.5)
+      expect(gap).toBeLessThan(2.5)
+    }
+    expect(rows(game, 'Crypt').length).toBeLessThanOrEqual(3)
+
+    host.identity.values.delete(700)
+    await pump(4)
+    expect(enemies.enemiesAlive()).toBe(0)
+  })
+
+  it('lists the current client clone roots used to identify hits', async () => {
+    await sharedGame()
+    const enemies = await vi.importActual<EnemiesRuntime>('../runtime-modules/enemies')
+    const { Enemies } = await vi.importActual<EnemiesModule>('../prefabs/enemies/scripts/enemies')
+    const { registerSpawnables } = await vi.importActual<{ registerSpawnables(snapshots: unknown[]): void }>('../runtime-modules/spawner')
+    const prefab = 'creature'
+    registerSpawnables([{ prefab, alias: 'Creature', max: 5, instancing: 'onDemand', entities: [
+      { localId: 0, parent: null, components: [] }, { localId: 1, parent: 0, components: [] }
+    ], scripts: [] }])
+    spot(830, 'Crypt', 0, 0)
+    new Enemies('', 830, prefab).start()
+    expect([...enemies.enemyTargets()]).toEqual([])
+
+    const facts = host.components.get('runtime::SharedFact')
+    const row = (id: number) => [id, 0, 0, 0, 0, 0, 500, 1]
+    const publish = async (ids: number[], rev: number) => {
+      facts?.createOrReplace(800, { key: 'enemies', json: JSON.stringify({ Crypt: { y: 0, rows: ids.map(row) } }), rev })
+      await pump(2)
+    }
+    await publish([1, 2], 1)
+    const roots = [...enemies.enemyTargets()]
+    expect(roots.map(entity => enemies.enemyOf(entity))).toEqual([{ group: 'Crypt', id: 1 }, { group: 'Crypt', id: 2 }])
+    const child = [...host.transform.values].find(([, transform]) => transform.parent === roots[0])
+    expect(child).toBeDefined()
+    if (!child) throw new Error('Missing child on the first enemy clone')
+    expect(enemies.enemyOf(child[0])).toEqual({ group: 'Crypt', id: 1 })
+    await publish([2], 2)
+    expect([...enemies.enemyTargets()]).toEqual([roots[1]])
+    expect(enemies.enemyOf(roots[0])).toBeNull()
+  })
+
+  it('takes hits the server believes, and tells everyone who defeated it', async () => {
+    const { game, enemies } = await arena(0, 2)
+    await pump(6)
+    const heard: string[] = []
+    enemies.onEnemyDefeated((event) => heard.push(`${event.group}:${event.id}:${event.by}`))
+    const id = rows(game, 'Crypt')[0][0]
+    expect(await hit('0xAda', { group: 'Crypt', id: 999 })).toEqual({ ok: false, defeated: false })
+    expect(await hit('0xAda', { group: 'Crypt', id })).toEqual({ ok: true, defeated: false })
+    clockOffsetMs += 100
+    host.sent.length = 0
+    expect(await hit('0xAda', { group: 'Crypt', id })).toEqual({ ok: true, defeated: true })
+    expect(rows(game, 'Crypt').some((row) => row[0] === id)).toBe(false)
+    expect(heard).toEqual([`Crypt:${id}:0xada`])
+    const told = host.sent.find((message) => message.name === 'game.broadcast' && (message.value as { name: string }).name === 'enemies.defeated')
+    expect(told).toBeDefined()
+  })
+
+  it('hurts a player it reaches through Health & Respawn', async () => {
+    host.setServer(true)
+    const { HealthRespawn } = await vi.importActual<Pick<HealthModule, 'HealthRespawn'>>('../prefabs/health-respawn/scripts/health-respawn')
+    const health = await vi.importActual<HealthModule>('../prefabs/health-respawn/scripts/health')
+    new HealthRespawn('custom/health_respawn/scripts', 4, 0, 100).start()
+    await arena(15)
+    expect(health.healthOf('0xada')).toBe(100)
+    await pump(60)
+    expect(health.healthOf('0xada')).toBeLessThan(100)
   })
 })

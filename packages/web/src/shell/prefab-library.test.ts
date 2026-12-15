@@ -120,10 +120,9 @@ describe('the built-in prefabs on the web', () => {
       await probeDataLayer()
       state.frozen = true
 
-      const answer = await createAssetRequests({ files: project.files, write: async () => {} })({ action: 'import_prefab', ref: 'builtin:work-station' }, new AbortController().signal)
+      const answer = await createAssetRequests({ files: project.files, write: (file, bytes) => project.write(file, bytes) })({ action: 'import_prefab', ref: 'builtin:work-station' }, new AbortController().signal)
 
-      const runtime = [...files.keys()].filter((file) => file.startsWith('src/scripts/runtime/')).sort()
-      expect(answer).toMatchObject({ folder: 'custom/work_station', runtimeCopied: runtime })
+      expect(answer).toMatchObject({ folder: 'custom/work_station', modules: expect.arrayContaining(['src/scripts/runtime/carry.ts']) })
       // the prefab's script imports carry, not game: game.ts here means carry's own imports came along
       for (const module of ['carry.ts', 'game.ts']) {
         expect(new TextDecoder().decode(files.get(`src/scripts/runtime/${module}`))).toBe(readFileSync(path.join(MASTERS, module), 'utf8'))
