@@ -104,7 +104,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type ModelSpec = TargetSpec & { brief: string; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
+type ModelSpec = TargetSpec & { brief: string; draft?: string; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
 type FocalExport = { into: string; preview: ModelPreview }
 type WriterImages = { reference?: ImageContent; preview?: ModelPreview; focal?: FocalExport }
 
@@ -154,6 +154,7 @@ const STARTED = (count: number): string => `Started ${count} model build${count 
 export function createModelBuilds(options: {
   write: ModelWriter
   review?: ModelWriter
+  displayDraft?: boolean
   revise?: ModelWriter
   call: BrowserCall
   logger?: { info(message: string): void }
@@ -163,6 +164,7 @@ export function createModelBuilds(options: {
   colors?: SceneStyle
   design?: () => Pick<RecordedDesign, 'look' | 'place' | 'origins'> | undefined
 }): ModelBuilds {
+  const displayDraft = options.displayDraft && options.composition && options.review !== undefined
   const shared: SceneStyle = options.colors ?? {}
   const atOnce = options.atOnce ?? DEFAULT_AT_ONCE
   const waiting: Array<() => Promise<void>> = []
@@ -257,7 +259,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, draft, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
@@ -310,7 +312,8 @@ export function createModelBuilds(options: {
       let code: string
       const writerStart = performance.now()
       try {
-        code = ''
+        code = attempt === 1 && draft ? scriptOf(draft) : ''
+        if (code) options.logger?.info('assistant model draft from coordinator')
         const source = attempt === 1 ? original : rejectedDraft
         if (source && options.revise) {
           const correction = attempt === 1 ? 'Saved source' : `Fix the editor rejection: ${detail}\nRejected source`
@@ -466,6 +469,8 @@ export function createModelBuilds(options: {
       styleFrom: Type.Optional(Type.String({ minLength: 1, description: 'Name or entity ID of a completed focal model from this creator turn. Send its studio export to every writer in this batch as a visual style reference.' })),
       models: Type.Array(Type.Object({ into: Type.String(), brief: Type.String(),
         ...(options.composition ? {
+          ...(displayDraft ? { draft: Type.Optional(Type.String({ minLength: 1, maxLength: 6000,
+            description: 'First JavaScript model script for a single new static display prop with nearSpawn. Omit for batches, animations, games, references and revisions.' })) } : {}),
           nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
           at: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })),
           area: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' })),
@@ -501,6 +506,14 @@ export function createModelBuilds(options: {
         modelCopies(item.also) !== null)
       if (models.length === 0 || models.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}.`)
+      if (models.some(m => m.draft !== undefined)) {
+        const [m] = models
+        if (!displayDraft || models.length !== 1 || !m.nearSpawn || m.script || m.referenceImage || m.usePreview ||
+          m.requiredClips?.length || m.also?.length || args.styleFrom !== undefined || options.design?.() ||
+          typeof m.draft !== 'string' || m.draft.length > 6000 || !scriptOf(m.draft)) {
+          throw Error('Use draft only for a single new static nearSpawn display piece. Otherwise omit draft.')
+        }
+      }
       const targetsOf = (spec: ModelSpec): string[] => [spec.into, ...(modelCopies(spec.also) ?? []).map((copy) => copy.into)]
       const named = new Set<string>()
       for (const target of models.flatMap(targetsOf)) {
