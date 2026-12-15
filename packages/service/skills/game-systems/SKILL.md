@@ -30,9 +30,8 @@ as in step 3, and import your copy. Keep using shared modules such as game, spaw
    piece of `game.state`.
 5. Read the numbers a designer tunes from Game Config; only with no [Game Config] block, make them
    constructor params on the Script class.
-6. Spawned actors are still project prefabs captured with createPrefab and cloned through
-   `./runtime/spawner`, as the enemies reference does. A copied system that owns shared actors keeps its
-   pool; the prompt's "never open a pool yourself" is about a player's own spawns, which the Spawner prefab owns.
+6. For pooled actors, capture the source with createPrefab and use `./runtime/spawner` as in the
+   enemies reference. Keep shared actor state on the server. The Spawner prefab is optional for local copies.
 7. Build, then run the checks.
 
 The enemies reference walks in a straight line on flat ground. On terrain, give each enemy the ground's
