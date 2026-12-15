@@ -333,6 +333,8 @@ For fresh landscapes and settlements, the scene kit can build a district through
 on untouched card terrain. Settlements score six alternatives for the approach, lot count
 and balance. A landscape leaves the lots open and supports planted borders and a shorter approach.
 Both reserve a clearing for a separately authored landmark and set the starting camera after placement.
+Use the near approach to start beside a small subject and the vista approach to see a building from the path.
+A failed decorative street layer is reported separately so weather and spawn can still be applied.
 Choose city or village streets independently of the avenue, switchback
 or crescent route. Buildings have level foundations. Mix roof, window,
 facade, palette, terrain, elevation, pond and weather settings. The district shares scanned

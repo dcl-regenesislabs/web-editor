@@ -44,7 +44,8 @@ original landmark. If weather attachment fails, inspect the returned entity and 
 retrying attachment. Apply the spawn settings only after attachment succeeds. Existing projects
 retain their authored weather and layout.
 
-For open ground choose `setting: "landscape"`. Use `approach: "near"` to shorten the route,
+For open ground choose `setting: "landscape"`. Use `approach: "near"` for a shorter route and a spawn
+beside a small focal subject,
 `canopy` for a tree count from 0 to 40 and `border` for flowers, ferns, fans or crystals. Density
 controls the number of clusters. Change the original seed to explore another arrangement.
 Place Ambient Particles from the prefab catalog for local effects. Raise snow emitters above
@@ -66,13 +67,25 @@ For other limbs use `leg.step(phase, distance, lift, stance)` on a two-link rig 
 
 ## Review the result
 
+For a custom textured mesh without UVs, the worker supplies a per-face box projection
+and asks the writer to check the seams. It keeps valid authored UVs. Explicitly preserved
+mapping must be complete. Use `shaft(parent, from, to, sections)` for turned parts made
+of several materials. Each section gives a material, relative length, radius and optional
+end radius. The shared axis joins tapered sections with beveled edges.
+
 The worker samples up to 8,192 triangles on single-material textured meshes. It looks for
 missing coordinates, collapsed UVs and severe stretch in texel space. A one-color swatch
 with explicitly preserved UVs is exempt. It also reports clips with constant transforms.
 A generated clip with no usable tracks fails before saving the GLB. Single-axis position
 and scale tracks expand to full vectors before export. New animated models and their copies
 receive an Animator looping the first clip if none exists. Use `autoplay: false` for actions
-started only by script. An existing Animator is preserved.
+started only by script. An existing Animator is preserved. Test the first Play with both
+animated and static models present. The viewport now restores authored clips before
+removing temporary pause markers from the remaining models. Repeat after Stop.
+
+On Play, the automated test waits for the game probe when the project has a game
+module or the file list is unavailable. A project with a standard entry point and no
+game module gets a short initial probe. Once a game answers it gets the full wait.
 
 With both Scene Kit and Model Studio enabled, a successful build returns `art` observations.
 The check reads up to 256 placements of 48 distinct custom models. It flags missing files,
