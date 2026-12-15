@@ -34,6 +34,11 @@ describe('assistant asset workflow', () => {
     expect(await run({ action: 'search_prefabs', query })).toMatchObject({ total: 1, results: [{ ref: 'builtin:trigger-zone' }] })
   })
 
+  it('does not match the library scope as a keyword', async () => {
+    const { run } = setup()
+    expect(await run({ action: 'search_prefabs', query: 'builtin' })).toMatchObject({ total: 0 })
+  })
+
   it('discovers library behavior before copying it without placing an entity', async () => {
     const { run, files } = setup()
     expect(await run({ action: 'search_prefabs', query: 'round' })).toMatchObject({ total: 2, results: [{ ref: 'builtin:leaderboard', requiresSdk: 'auth-server' }, { ref: 'builtin:game-flow' }] })

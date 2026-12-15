@@ -66,7 +66,7 @@ export function createAssetRequests(project: AssetProject) {
       const query = typeof request.query === 'string' ? request.query.replace(/[-_]/g, ' ') : ''
       return page([...local, ...library].map(({ ref, scope, id, name, description, tags, requiresSdk, requiredPermissions }) =>
         ({ ref, scope, id, name, description, tags, requiresSdk, requiredPermissions })), { ...request, query },
-      (p) => [p.name, p.ref, p.description ?? '', ...p.tags].join(' ').replace(/[-_]/g, ' '))
+      (p) => [p.name, p.ref.replace(/^[^:/]+[:/]/, ''), p.description ?? '', ...p.tags].join(' ').replace(/[-_]/g, ' '))
     }
     if (request.action === 'inspect_model') {
       const path = request.path

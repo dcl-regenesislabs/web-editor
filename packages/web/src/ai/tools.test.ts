@@ -27,6 +27,14 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it.each(['hudLayout', 'hudLayout.ts', 'hudLayout.tsx'])('resolves the touch API from %s', async (name) => {
+    const { run, files, encoder } = setup()
+    const path = 'src/scripts/runtime/' + name
+    expect(JSON.parse(await run('read_file', { path, query: 'declareTouchButtons' })).total).toBeGreaterThan(0)
+    files.set('src/scripts/runtime/hudLayout.tsx', encoder.encode('local HUD'))
+    expect(JSON.parse(await run('read_file', { path })).content).toBe('local HUD')
+  })
+
   it('can study a runtime API before importing it without materializing or editing the module', async () => {
     const { run, files, encoder } = setup()
     const path = 'src/scripts/runtime/game.ts'
