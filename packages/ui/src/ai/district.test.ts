@@ -53,6 +53,15 @@ it('reports partial placement without changing spawn when a block fails', async 
   expect(host.settings).not.toHaveBeenCalled()
 })
 
+it('preserves the weather and spawn when only the decorative street layer fails', async () => {
+  const host = fixture()
+  host.build.mockResolvedValueOnce({ id: '122', model: 'Terrain' }).mockRejectedValueOnce(Error('mesh failed'))
+  const result = await buildDistrict({ setting: 'landscape', weather: 'snow' }, host, signal)
+  expect(result).toMatchObject({ failed: 'District streets', pending: ['District streets'], spawnApplied: true })
+  expect(host.weather).toHaveBeenCalledOnce()
+  expect(host.settings).toHaveBeenCalledWith({ spawnPoints: [result.spawn] })
+})
+
 it('skips precipitation on clear days and never exports a weather GLB', async () => {
   const host = fixture()
   const result = await buildDistrict({ weather: 'clear' }, host, signal)
@@ -87,4 +96,19 @@ it('keeps successful models and reports failed weather attachment', async () => 
     ]
   })
   expect(host.settings).not.toHaveBeenCalled()
+})
+
+it.each(['landscape', 'village', 'city'])('frames a nearby subject beside the player for %s', (setting) => {
+  for (const radius of [4, 7, 9]) {
+    const result = districtParts({ approach: 'near', setting, radius, rise: 3 })
+    const { position, cameraTarget } = result.spawn
+    const [x, y, z] = result.landmark
+    const distance = Math.hypot(x - position.x, z - position.z)
+    expect(position.y).toBe(y)
+    expect(distance).toBeLessThan(radius)
+    expect(distance).toBeLessThan(5)
+    expect(distance).toBeGreaterThan(2.5)
+    expect(cameraTarget.x).toBeGreaterThan(x + 1)
+    expect(cameraTarget.z).toBe(z)
+  }
 })

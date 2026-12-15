@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest'
 import * as T from 'three'
+import { MODEL_LIMITS } from './protocol'
 import { planDistrict, districtSample } from '@dcl-editor/contract'
 import { terrainField } from './model-terrain'
 import { districtOptions, generateDistrict } from './district'
-import { mergeStatic, toSceneAxes } from './build-passes'
+import { mergeStatic, singleSided, toSceneAxes } from './build-passes'
 
 it.each(['avenue', 'switchback', 'crescent'])('keeps the %s approach and landmark clear across seeds', (layout) => {
   for (const seed of [1, 2, 37, 43, 911]) {
@@ -186,7 +187,14 @@ it.each(['flowers', 'ferns', 'fans', 'crystals'])(
     for (const c of g.children)
       expect(Math.hypot(c.position.x - anchor.x, c.position.z - anchor.z)).toBeGreaterThan(anchor.radius)
     toSceneAxes(g, [])
+    singleSided(g)
     mergeStatic(g, [])
     expect(g.children.length).toBeLessThan(12)
+    let triangles = 0
+    g.traverse((child) => {
+      if (child instanceof T.Mesh)
+        triangles += (child.geometry.index?.count ?? child.geometry.attributes.position.count) / 3
+    })
+    expect(triangles).toBeLessThanOrEqual(MODEL_LIMITS.triangles)
   }
 )

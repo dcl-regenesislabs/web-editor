@@ -15,6 +15,45 @@ function nearRoute(plan: DistrictPlan, x: number, z: number, r: number) {
   return false
 }
 
+function frond() {
+  const points: number[] = []
+  const faces: number[] = []
+  for (let i = 0; i < 5; i++) {
+    for (const side of [-1, 1]) {
+      const a = points.length / 3
+      const y = 0.24 + i * 0.14,
+        w = side * (0.23 - 0.032 * i)
+      points.push(
+        0,
+        y,
+        0,
+        w * 0.43,
+        y + 0.13,
+        0,
+        w,
+        y + 0.16,
+        -0.034,
+        w * 0.55,
+        y + 0.025,
+        -0.018,
+        w * 0.47,
+        y + 0.08,
+        0.035
+      )
+      for (let j = 0; j < 4; j++) {
+        const b = a + j,
+          c = a + ((j + 1) % 4)
+        faces.push(a + 4, side > 0 ? c : b, side > 0 ? b : c)
+      }
+    }
+  }
+  const leaf = new T.BufferGeometry()
+  leaf.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  leaf.setIndex(faces)
+  leaf.computeVertexNormals()
+  return leaf
+}
+
 export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: number, z: number) => number) {
   const { spec, route, pond, lots } = plan
   const { border, seed, density, width, depth } = spec
@@ -28,19 +67,29 @@ export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: numbe
     (color, i) =>
       new T.MeshStandardMaterial({
         color: border === 'ferns' ? ['#619846', '#98b44d', '#3e7e53'][i] : color,
+        side: border === 'ferns' ? T.DoubleSide : T.FrontSide,
         roughness: gem ? 0.2 : 0.71,
         metalness: gem ? 0.27 : 0,
         ...(fan || gem ? { emissive: color, emissiveIntensity: i === 1 ? 0.8 : 0.16 } : {})
       })
   )
-  const orb = new T.SphereGeometry(1, 6, 4)
-  const taper = new T.CylinderGeometry(0.45, 1, 1, 5).translate(0, 0.5, 0)
+  const leaf = frond()
+  const orb = new T.IcosahedronGeometry(1)
+  const bud = new T.OctahedronGeometry(1)
+  const taper = new T.CylinderGeometry(0.45, 1, 1, 5, 1, fan).translate(0, 0.5, 0)
   const tip = new T.ConeGeometry(1, 1, 5).translate(0, 0.5, 0)
   const stop = route[3].z
-  const count = Math.round((stop - route[0].z + 6) * density * (fan || gem ? 1.4 : 3.8))
-  for (let i = 0; i < Math.min(count, 175); i++) {
-    const z = route[0].z - 2 + (stop - route[0].z + 2) * rng()
-    const x = districtSample(route, z).x + (i % 2 ? 1 : -1) * (plan.pathWidth * 0.5 + 0.5 + 5 * rng() ** 2)
+  const rate = fan || gem ? 1.4 : 3.8
+  const ring = Math.round(route[3].radius * density * rate * 4)
+  const count = ring + Math.round((stop - route[0].z + 6) * density * rate)
+  for (let i = 0; i < Math.min(count, 200); i++) {
+    const a = Math.floor(i / 5) * 2.4 + rng() * 0.43
+    const d = route[3].radius + 0.6 + rng() * 1.9
+    const z = i < ring ? stop + Math.cos(a) * d : route[0].z - 2 + (stop - route[0].z + 2) * rng()
+    const x =
+      i < ring
+        ? route[3].x + Math.sin(a) * d
+        : districtSample(route, z).x + (i % 2 ? 1 : -1) * (plan.pathWidth * 0.5 + 0.5 + 5 * rng() ** 2)
     const size = (0.65 + rng() * 0.8) * (fan || gem ? 1 : 0.48)
     const r = size * 0.73
     if (x < r || x > width - r || z < r || z > depth - r || nearRoute(plan, x, z, r)) continue
@@ -90,16 +139,12 @@ export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: numbe
         for (const sign of [-1, 1]) {
           const branch = piece(arm, taper, color, 0, h * 0.44, 0.027, h * 0.36)
           branch.rotation.z = sign * 0.46
-          piece(arm, orb, colors[1], -sign * 0.16 * h, 0.76 * h, 0.038, 0.051)
+          piece(arm, bud, colors[1], -sign * 0.16 * h, 0.76 * h, 0.038, 0.051)
         }
-        piece(arm, orb, colors[1], 0, h, 0.045, 0.057)
+        piece(arm, bud, colors[1], 0, h, 0.045, 0.057)
       } else if (border === 'ferns') {
         piece(arm, taper, stem, 0, 0, 0.014, h)
-        for (let k = 1; k < 5; k++)
-          for (const s of [-1, 1]) {
-            const w = (0.185 - 0.025 * k) * h
-            piece(arm, orb, color, s * w * 0.7, (0.17 * k + 0.25) * h, w, 0.025, 0.052).rotation.z = s * 0.57
-          }
+        piece(arm, leaf, color, 0, 0, h, h).rotation.y = rng() * 0.7 - 0.35
       } else if (j === 0) {
         piece(arm, taper, stem, 0, 0, 0.021, h)
         for (let k = 0; k < 6; k++) {

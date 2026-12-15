@@ -194,7 +194,16 @@ export function planDistrict(input: unknown) {
   const candidates = Array.from({ length: 6 }, (_, i) => candidate(i))
   const best = candidates.reduce((a, b) => (a.score >= b.score ? a : b))
   best.lots.sort((a, b) => a.x - b.x || a.z - b.z)
-  return { spec, pathWidth, ...best }
+  const focal = best.route[3]
+  const close = spec.approach === 'near'
+  const distance = Math.min(spec.radius - 1.3, setting === 'landscape' ? 3.2 : 4.3)
+  const arrival = close
+    ? { ...best.route[0], x: focal.x + distance * 0.46, z: focal.z - distance, height: focal.height, radius: 0.65 }
+    : best.route[0]
+  const cameraTarget = close
+    ? { x: arrival.x, y: focal.height + 1.25, z: focal.z }
+    : { x: focal.x, y: focal.height + 3, z: focal.z }
+  return { spec, pathWidth, ...best, arrival, cameraTarget }
 }
 export type DistrictPlan = ReturnType<typeof planDistrict>
 

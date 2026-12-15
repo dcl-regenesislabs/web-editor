@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { terrain, type TerrainArea, type TerrainFeature, type TerrainOptions } from './model-terrain'
+import { terrain, terrainField, type TerrainArea, type TerrainFeature, type TerrainOptions } from './model-terrain'
 import type { TreeKind } from './model-nature'
 
 const materials = {
@@ -17,6 +17,13 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('keeps paving through a junction but clears destination pads', () => {
+    const [first, last] = world().areas!
+    const { sample } = terrainField(world({ areas: [{ ...first, through: true }, last] }))
+    expect(sample(20, 20).onPath).toBeGreaterThan(0)
+    expect(sample(70, 70).onPath).toBeLessThan(0)
+  })
+
   it('keeps each area flat at its height and ramps its paths between them', () => {
     const t = terrain(world(), materials)
     for (const [x, z] of [[20, 20], [24, 17], [15, 22]]) expect(t.heightAt(x, z)).toBeCloseTo(0, 5)
@@ -91,4 +98,17 @@ describe('addons.terrain', () => {
     expect(t.group.getObjectByName('Lava')!.position.y).toBeGreaterThan(sea.position.y + 8)
     expect(() => terrain({ size: [96, 96], edge: 'sea', areas: [{ name: 'Reef', x: 30, z: 48, radius: 6, height: 2.5 }] }, materials)).toThrow(/under the sea/)
   })
+})
+
+it('frames a level clearing with trees inside the rim and leaves the center open', () => {
+  const focus = {name: 'Clearing', x: 32, z: 27, height: 0, radius: 6}
+  const field = terrain({
+    size: [64,64], relief: 0, seed: 804, trees: 10, grove: focus.name,
+    areas:[focus], rim: { height: 6, width: 8 }
+  },materials)
+  const trees=field.group.children.filter(child => child instanceof THREE.Group)
+  expect(trees.length).toBeGreaterThanOrEqual(10)
+  const distances=trees.map(({position:p})=>Math.hypot(p.x-focus.x,p.z-focus.z))
+  expect(Math.min(...distances)).toBeGreaterThan(focus.radius+2.99)
+  expect(distances.filter(d=>d<focus.radius+7.2).length).toBeGreaterThanOrEqual(6)
 })

@@ -166,7 +166,7 @@ function broadleaf({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, tr
         root.add(new THREE.Mesh(tube({ points: shoot, radii: [height * 0.0015, height * 0.0008, height * 0.0003], segments: 2, sides: 3, capped: false }), trunkMaterial))
         const shootSeed = Math.floor(random() * 2147483647)
         if (!bare) root.add(new THREE.Mesh(foliage({ path: shoot, leaves: Math.floor(twigLeaves / 2) + (k < twigLeaves % 2 ? 1 : 0),
-          leafLength: height * 0.075, seed: shootSeed }), leafMaterial))
+          leafLength: height * (leaves < 500 ? 0.11 : 0.075), seed: shootSeed }), leafMaterial))
       }
     }
   }

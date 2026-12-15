@@ -3,7 +3,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
 import { treeKind, type TreeKind } from './model-nature'
 
-export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; lake?: boolean; footprint?: { width: number; depth: number } }
+export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
 export interface TerrainPath { from: string; to: string; width?: number }
 const TERRAIN_EDGES = ['rim', 'sea', 'drop', 'open'] as const
 const TERRAIN_STYLES = ['hills', 'dunes', 'ridges', 'terraces'] as const
@@ -26,6 +26,7 @@ export interface TerrainOptions {
   paths?: TerrainPath[]
   cliff?: number
   trees?: number
+  grove?: string
   /** the kind of tree the scatter grows: the materials' tree builds it */
   tree?: TreeKind
   boulders?: number
@@ -201,7 +202,7 @@ export function terrainField(options: TerrainOptions) {
     for (const a of areas) {
       const k = 1 - smooth(distance(a, x, z) / (a.blend ?? 5))
       if (k > weight) { weight = k; target = a.lake === true ? a.height - 1.2 : a.height }
-      if (k > 0.98) inArea = true
+      if (k > 0.98 && !a.through) inArea = true
     }
     // onPath: metres inside the nearest path's edge, negative outside, so a boundary can be placed between samples
     let onPath = -Infinity
@@ -369,13 +370,21 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     ring.name = 'Horizon'
     group.add(ring)
   }
+  const grove = areas.find((a) => a.name === options.grove)
   const clear = (x: number, z: number, margin: number): boolean =>
-    sample(x, z).h > (edgeKind === 'sea' ? seaLevel + 0.6 : 0.3) &&
+    (grove !== undefined && edgeKind !== 'sea' || sample(x, z).h > (edgeKind === 'sea' ? seaLevel + 0.6 : 0.3)) &&
     features.every((f) => f.kind === 'crater' || Math.hypot(x - f.x, z - f.z) > f.radius * 0.75) &&
     areas.every((a) => distance(a, x, z) > margin) && segments.every((s) => along(x, z, s).d > s.w / 2 + margin)
   const scatter = (amount: number, margin: number, place: (x: number, y: number, z: number) => void): void => {
     for (let n = 0, tries = 0; n < amount && tries < amount * 40; tries++) {
-      const x = 2 + rand() * (W - 4), z = 2 + rand() * (D - 4)
+      let x = 2 + rand() * (W - 4), z = 2 + rand() * (D - 4)
+      if (grove && n < Math.ceil(amount * 0.65) && tries < amount * 12) {
+        const angle = (rand() - 0.5) * 4.4
+        const r = grove.radius + margin + 0.15 + rand() * 4
+        x = grove.x + Math.sin(angle) * r
+        z = grove.z + Math.cos(angle) * r
+        if (x < margin || x > W - margin || z < margin || z > D - margin) continue
+      }
       if (!clear(x, z, margin)) continue
       place(x, sample(x, z).h, z); n++
     }
@@ -383,7 +392,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   const trees = count(options.trees ?? 0, 'trees', 0, 40)
   if (trees > 0) {
     // a tree is slow to build, so a few variants are cloned at varied scale
-    const variants = [0, 1, 2, 3].map((k) => materials.tree({ height: 5 + k, width: 3 + k * 0.4, branches: 5, leaves: 110, seed: 17 + k * 31 }))
+    const variants = [0, 1, 2, 3].map((k) => materials.tree({ height: 5 + k, width: 3 + k * 0.4, branches: 5, leaves: grove ? Math.min(480, Math.floor(7800 / trees)) : 110, seed: 17 + k * 31 }))
     scatter(trees, 3, (x, y, z) => {
       const tree = variants[Math.floor(rand() * variants.length)].clone()
       const s = 0.8 + rand() * 0.5

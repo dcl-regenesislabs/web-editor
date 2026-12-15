@@ -21,6 +21,12 @@ export function architecture(input: unknown, surface: Surface) {
   const metal = new T.MeshStandardMaterial({ color: spec.metal, metalness: 0.49, roughness: 0.31 })
   const dark = new T.MeshStandardMaterial({ color: '#202331', roughness: 0.4 })
   const light = new T.MeshStandardMaterial({ color: spec.light, emissive: spec.light, emissiveIntensity: 1.24 })
+  const glow = new T.MeshStandardMaterial({
+    color: spec.light,
+    emissive: spec.light,
+    emissiveIntensity: 0.32,
+    roughness: 0.46
+  })
   const glass = new T.MeshStandardMaterial({ color: '#44627a', metalness: 0.48, roughness: 0.11 })
   const cube = new T.BoxGeometry()
   const pole = new T.CylinderGeometry(1, 1, 1, 10)
@@ -64,7 +70,7 @@ export function architecture(input: unknown, surface: Surface) {
     const recess = spec.window === 'bay' ? 0.24 : 0.09
     const top = h * 0.5
     part(g, dark, 0, 0, -recess * 0.5, w + 0.16, h + 0.12, recess)
-    const pane = lit ? light : glass
+    const pane = lit ? glow : glass
     part(g, pane, 0, 0, -recess - 0.012, w, h, 0.032)
     if (arch) {
       part(g, trim, 0, top, -recess - 0.01, w + 0.16, w + 0.16, 1, curved).rotation.y = Math.PI

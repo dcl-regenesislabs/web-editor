@@ -5,7 +5,7 @@ import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import type { SceneSettingsEditor } from './scene'
 
 export function districtParts(input: unknown) {
-  const { spec, lots, route, pond, pathWidth } = planDistrict(input)
+  const { spec, lots, route, pond, pathWidth, arrival, cameraTarget } = planDistrict(input)
   const layers: Array<[string, DistrictLayer]> = [['Terrain', 'ground']]
   for (let i = 0; i < lots.length; i += 8) layers.push(['District block ' + (1 + i / 8), i / 8])
   layers.push(['District streets', 'street'])
@@ -19,7 +19,7 @@ export function districtParts(input: unknown) {
       JSON.stringify(layer) +
       '))'
   }))
-  const a = route[0],
+  const a = arrival,
     b = route[3]
   return {
     parts,
@@ -33,7 +33,7 @@ export function districtParts(input: unknown) {
       name: 'Arrival',
       default: true,
       position: { x: a.x, y: a.height, z: a.z },
-      cameraTarget: { x: b.x, y: b.height + 3, z: b.z }
+      cameraTarget
     }
   }
 }
@@ -75,6 +75,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       throw Error(name + ' already exists. Edit its saved script.')
   }
   const layers = []
+  let decoration: { failed: string; error: string; pending: string[] } | undefined
   for (const { layer, name, code } of parts) {
     signal.throwIfAborted()
     try {
@@ -99,6 +100,10 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       })
     } catch (error) {
       signal.throwIfAborted()
+      if (layer === 'street') {
+        decoration = { failed: name, error: String(error), pending: [name] }
+        continue
+      }
       return {
         ...plan,
         layers,
@@ -132,13 +137,13 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
         layers,
         retry,
         failed: WEATHER_NAME,
-        error: String(error),
-        pending: [WEATHER_NAME],
+        error: [decoration?.error, String(error)].filter(Boolean).join(' / '),
+        pending: [...(decoration?.pending ?? []), WEATHER_NAME],
         spawnApplied: false
       }
     }
   }
   signal.throwIfAborted()
   await host.settings({ spawnPoints: [plan.spawn] })
-  return { ...plan, layers, spawnApplied: true }
+  return { ...plan, layers, ...decoration, spawnApplied: true }
 }

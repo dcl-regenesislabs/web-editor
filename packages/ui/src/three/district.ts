@@ -14,7 +14,7 @@ type Ground = (
 export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
   const { spec, route, pathWidth, pond, lots } = plan
   const urban = spec.setting === 'city'
-  const routeAreas = route.map((point) => ({ ...point, blend: 1.4 }))
+  const routeAreas = route.map((point) => ({ ...point, blend: 1.4, through: urban || point.name !== 'Landmark' }))
   const wet = spec.weather === 'rain'
   const platform = lots.map((l, i) => ({
     name: 'Lot ' + i,
@@ -32,6 +32,7 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
     seed: spec.seed,
     size: [spec.width, spec.depth],
     relief,
+    ...(spec.setting === 'landscape' ? { grove: 'Landmark' } : {}),
     edge: urban ? 'open' : 'rim',
     ...(urban
       ? {
@@ -88,10 +89,13 @@ function street(g: T.Group, plan: DistrictPlan, surface: Surface) {
       }
     }
     if (spec.setting === 'landscape') continue
-    for (let z = route[0].z + 2; z < stop; z += 6.6) {
+    const lamps: number[] = []
+    for (let z = route[0].z + 2; z < stop; z += 6.6) lamps.push(z)
+    if (urban && spec.approach === 'near') lamps.push(target.z - 1)
+    for (const z of lamps) {
       const p = path(z)
-      const x = p.x + s * (pathWidth / 2 + (urban ? 0.59 : 0.98))
-      const y = urban ? p.height + 0.1 : height(x, z)
+      const x = z > stop ? target.x + s * (target.radius + 0.12) : p.x + s * (pathWidth / 2 + (urban ? 0.59 : 0.98))
+      const y = urban && z <= stop ? p.height + 0.1 : height(x, z)
       const lamp = group(g, x, y, z)
       if (urban) {
         cylinder(lamp, trim, 0, 0.32, 0, 0.195, 0.78)
@@ -103,7 +107,7 @@ function street(g: T.Group, plan: DistrictPlan, surface: Surface) {
         finial(lamp, 0, 3.31, 0, 0.48)
         part(lamp, trim, s * 0.39, 2.55, 0, 0.54, 1.02, 0.054)
         part(lamp, metal, s * 0.39, 2.55, -0.037, 0.246, 0.246, 0.036).rotation.z = 0.785
-        if (s === 1 && rng() > 0.36) {
+        if (z <= stop && s === 1 && rng() > 0.36) {
           for (let j = 0; j < 3; j++) part(lamp, wood, 0.92, 0.418 + j * 0.096, 0, 0.53, 0.089, 1.63)
           for (const q of [-1, 1]) part(lamp, trim, 0.92, 0.21, 0.64 * q, 0.44, 0.42, 0.11)
         }
@@ -117,7 +121,7 @@ function street(g: T.Group, plan: DistrictPlan, surface: Surface) {
       }
     }
   }
-  if (spec.border !== 'none') plantBorder(g,plan,height)
+  if (spec.border !== 'none') plantBorder(g, plan, height)
   if (spec.weather === 'rain') {
     const water = new T.MeshStandardMaterial({
       color: '#869dae',
@@ -229,5 +233,5 @@ export function generateDistrict(
     const { building } = architecture(plan.spec, surface)
     for (const lot of plan.lots.slice(layer * 8, layer * 8 + 8)) building(root, lot)
   } else throw Error('Use ground, street, a block index or a requested weather layer')
-  return { lots: plan.lots.length, landmark: plan.route[3], arrival: plan.route[0], palette: plan.spec }
+  return { lots: plan.lots.length, landmark: plan.route[3], arrival: plan.arrival, palette: plan.spec }
 }
