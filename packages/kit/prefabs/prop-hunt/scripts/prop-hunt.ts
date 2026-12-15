@@ -20,7 +20,8 @@ import {
   Transform,
   engine,
   inputSystem,
-  type Entity
+  type Entity,
+  type PBInputModifier
 } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { movePlayerTo } from '~system/RestrictedActions'
@@ -93,7 +94,7 @@ export class PropHunt {
   private names: string[] = []
   private me = ''
   private movedFor = ''
-  private frozen = false
+  private frozen: { restore: PBInputModifier | null; wrote: string } | null = null
   private hideArea: Entity | null = null
   private hidden = ''
   private fireCooldown = 0
@@ -334,11 +335,24 @@ export class PropHunt {
     })
   }
 
+  // On top of whatever else limits the player (Sea's jump and glide), and put back as it was unless the
+  // game wrote its own modifier meanwhile: that one stands.
   private freeze(on: boolean): void {
-    if (on === this.frozen) return
-    this.frozen = on
-    if (on) InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableAll: true }) })
-    else InputModifier.deleteFrom(engine.PlayerEntity)
+    if (on === (this.frozen !== null)) return
+    if (on) {
+      const before = InputModifier.getOrNull(engine.PlayerEntity)
+      InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableAll: true }) })
+      this.frozen = {
+        restore: before === null ? null : JSON.parse(JSON.stringify(before)) as PBInputModifier,
+        wrote: JSON.stringify(InputModifier.getOrNull(engine.PlayerEntity))
+      }
+      return
+    }
+    const frozen = this.frozen
+    this.frozen = null
+    if (frozen === null || JSON.stringify(InputModifier.getOrNull(engine.PlayerEntity)) !== frozen.wrote) return
+    if (frozen.restore === null) InputModifier.deleteFrom(engine.PlayerEntity)
+    else InputModifier.createOrReplace(engine.PlayerEntity, frozen.restore)
   }
 
   private goToStart(marker: Entity): void {

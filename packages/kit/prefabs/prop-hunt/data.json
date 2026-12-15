@@ -17,8 +17,12 @@
   "requiredPermissions": [
     "ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"
   ],
-  "version": "1.0.1",
+  "version": "1.0.2",
   "changelog": [
+    {
+      "version": "1.0.2",
+      "notes": "Freezing a waiting hunter keeps the limits other prefabs set (Sea's swimming) and puts them back after; the shot sound is a CC0 one."
+    },
     {
       "version": "1.0.1",
       "notes": "The gun sits on the hunter's right hip pointing where they face, the right way up."

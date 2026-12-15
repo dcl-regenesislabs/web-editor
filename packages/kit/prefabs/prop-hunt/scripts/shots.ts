@@ -74,7 +74,7 @@ export function spawnShot(base: string, by: string, origin: Vec3, direction: Vec
   bullets.push({ entity, velocity: { x: dir.x * BULLET_SPEED, y: dir.y * BULLET_SPEED, z: dir.z * BULLET_SPEED }, life: BULLET_LIFE_S, own })
   const sound = engine.addEntity()
   Transform.create(sound, { position: { ...origin } })
-  AudioSource.create(sound, { audioClipUrl: file(base, 'gunshot.mp3'), playing: true, loop: false, volume: 1 })
+  AudioSource.create(sound, { audioClipUrl: file(base, 'shot.mp3'), playing: true, loop: false, volume: 1 })
   sounds.push({ entity: sound, life: SOUND_LIFE_S })
   flash(base, by)
 }

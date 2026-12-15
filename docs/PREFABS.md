@@ -912,7 +912,9 @@ project copy filed to the library cannot vanish with it.
   `huntSeconds`, `hitsToFind`, `hidersStart`, `huntersStart`, `boardKey`.
   Requires `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE`. `gun.glb` is "Low-Poly AGM-1" by
   TastyTony (Sketchfab, CC-BY-4.0); the props and `muzzle.glb` come from the
-  Venetian Hunt scene, the props from the Creator Hub asset packs.
+  Venetian Hunt scene, the props from the Creator Hub asset packs; `shot.mp3` is
+  the editor's CC0 `cannon` sound (rubberduck, OpenGameArt; see
+  `packages/ui/src/sounds/CREDITS.md`).
 - **run-progress** ("Run Progress") — independently timed courses, backed by
   server-validated Trigger Area entries. Ordered checkpoints, one pickup per
   collectible, a finish that requires every goal, personal best time and a

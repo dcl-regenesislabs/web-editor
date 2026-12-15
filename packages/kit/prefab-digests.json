@@ -128,8 +128,8 @@
     "digest": "84a4069aad279235a4c182461fceb738df0f440eeb8af0000dec25a1c351892b"
   },
   "prop-hunt": {
-    "version": "1.0.1",
-    "digest": "246f3efdd8dc0800fc25eaf7e8ec344415c99841caf8b2c2ffc0c1c9a544c377"
+    "version": "1.0.2",
+    "digest": "02b5ef1f7d798ec12d1ca9066463d28e6dfe358affeb5619fdb61a0dfff9052b"
   },
   "run-progress": {
     "version": "1.4.2",
