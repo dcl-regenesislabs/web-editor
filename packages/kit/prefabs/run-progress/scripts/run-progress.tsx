@@ -1,8 +1,9 @@
-import { engine, PlayerIdentityData, VisibilityComponent, type Entity } from '@dcl/sdk/ecs'
+import { engine, InputAction, PlayerIdentityData, VisibilityComponent, type Entity } from '@dcl/sdk/ecs'
 import { movePlayerTo } from '~system/RestrictedActions'
 import { ensureCourseRespawn } from '~runtime/respawn'
 import { isServer } from '@dcl/sdk/network'
 import { game, reportProblem } from '~runtime/game'
+import { declareTouchButtons } from '~runtime/hudLayout'
 import { mountRunHud, type RunHudProps } from '~runtime/gameHud'
 import type { ColorHex, EntityName, EntityNames, ZoneName, ZoneNames } from '~runtime/authoring'
 import { createRun, restartRun, runOf } from '~runtime/runs'
@@ -106,7 +107,10 @@ export class RunProgress {
     watch(this.finishArea, { type: 'finish' })
     this.points.forEach((area, index) => watch(area, { type: 'checkpoint', index }))
     this.items.forEach((id) => watch(id, { type: 'collect', id }))
-    if (this.hud !== 'Hidden') mountRunHud(() => this.hudProps())
+    if (this.hud !== 'Hidden') {
+      declareTouchButtons([InputAction.IA_JUMP])
+      mountRunHud(() => this.hudProps())
+    }
   }
 
   update(): void {

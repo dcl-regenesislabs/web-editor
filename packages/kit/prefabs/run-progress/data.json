@@ -15,8 +15,12 @@
   ],
   "requiresSdk": "auth-server",
   "requiredPermissions": ["ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"],
-  "version": "1.5.0",
+  "version": "1.5.2",
   "changelog": [
+    {
+      "version": "1.5.2",
+      "notes": "The course HUD declares jump so unused action buttons stay hidden on phones."
+    },
     {
       "version": "1.5.0",
       "notes": "Run again returns players to the course even without Health & Respawn."
