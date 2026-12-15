@@ -5,7 +5,8 @@ import { consoleCommand } from '../engine/console'
 import { uiFocusEntity } from '../actions/selection'
 import { resolveEntityRef } from './request-format'
 import { state, isUiEntity } from '@scene/state'
-import { isReservedEntity } from '@dcl-editor/contract'
+import { frameChanges, sampleFrame } from './frame-changes'
+import { isReservedEntity, resultPictureLimit, type ModelPreview } from '@dcl-editor/contract'
 import { uiHoldCamera, uiPoseCamera, uiReleaseCamera } from '../actions/viewport'
 import { captureMobileView } from './mobile-view'
 import type { ViewRequest } from './view-request'
@@ -64,6 +65,7 @@ export interface ViewCapture {
   width: number
   height: number
   framed: string | null
+  comparison?: { elapsedMs: number; changedPercent: number[]; later?: ModelPreview }
 }
 
 // The creator's camera comes back where it was once the picture is taken.
@@ -88,7 +90,7 @@ export async function captureView(request: ViewRequest, signal: AbortSignal): Pr
   }
 }
 
-async function captureFrame({ entity, from, lookAt }: ViewRequest, signal: AbortSignal): Promise<ViewCapture> {
+async function captureFrame({ entity, from, lookAt, compareFrames }: ViewRequest, signal: AbortSignal): Promise<ViewCapture> {
   let framed: string | null = null
   if (from !== null) {
     await uiPoseCamera(from, lookAt)
@@ -111,14 +113,49 @@ async function captureFrame({ entity, from, lookAt }: ViewRequest, signal: Abort
     signal.throwIfAborted()
     bitmap = await frame(signal)
   }
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
+  const firstAt = performance.now()
+  const canvas = scaled(bitmap, MAX_SIDE)
+  const result: ViewCapture = { ...await encode(canvas), framed }
+  if (!compareFrames || state.frozen) return result
+
+  const first = sampleFrame(canvas)
+  if (!first) return result
+  await new Promise(resolve => setTimeout(resolve, 320))
+  signal.throwIfAborted()
+  const second = await frame(signal)
+  const elapsedMs = Math.round(performance.now() - firstAt)
+  if (state.frozen || isBlack(second)) {
+    second.close()
+    return result
+  }
+  const later = scaled(second, MAX_SIDE)
+  const last = sampleFrame(later)
+  if (last) {
+    result.comparison = { elapsedMs, changedPercent: frameChanges(first, last) }
+    const preview = await encode(scaled(await createImageBitmap(later), 512))
+    const fits = resultPictureLimit()
+    if (fits(result) && fits(preview)) result.comparison.later = preview
+  }
+  return result
+}
+
+function scaled(bitmap: ImageBitmap, side: number) {
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
   const width = Math.max(1, Math.round(bitmap.width * scale))
   const height = Math.max(1, Math.round(bitmap.height * scale))
   const canvas = new OffscreenCanvas(width, height)
   const ctx = canvas.getContext('2d')
-  if (ctx === null) throw new Error('The view could not be drawn.')
-  ctx.drawImage(bitmap, 0, 0, width, height)
-  bitmap.close()
+  try {
+    if (ctx === null) throw new Error('The view could not be drawn.')
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    return canvas
+  } finally {
+    bitmap.close()
+  }
+}
+
+async function encode(canvas: OffscreenCanvas): Promise<ModelPreview> {
+  const { width, height } = canvas
   const jpeg = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 })
   const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
@@ -126,5 +163,5 @@ async function captureFrame({ entity, from, lookAt }: ViewRequest, signal: Abort
     reader.onerror = () => reject(new Error('The view could not be encoded.'))
     reader.readAsDataURL(jpeg)
   })
-  return { mimeType: 'image/jpeg', image: url.slice(url.indexOf(',') + 1), width, height, framed }
+  return { mimeType: 'image/jpeg', image: url.slice(url.indexOf(',') + 1), width, height }
 }

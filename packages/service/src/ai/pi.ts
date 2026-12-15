@@ -429,7 +429,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             ...args, modelBuilds: builds.status(), written: review.written(),
             ...(composition && craftEnabled ? { reviewArt: true } : {}),
             ...(composition && (design || district) ? { reviewMotion: true } : {})
-          } : composition && name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args
+          } : composition && craftEnabled && name === 'view' ? { ...args, compareFrames: true }
+            : composition && name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args
           const text = await observedCall(name, request, signal)
           if (composition && name === 'scene_request' && object(request.request) && request.request.district !== undefined)
             applyDistrict(text)
