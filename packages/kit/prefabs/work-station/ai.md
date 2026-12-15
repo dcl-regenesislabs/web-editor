@@ -34,6 +34,12 @@ Params (set them in the placePrefab request):
 - `putVerb`, `takeVerb`, `workVerb`: prompt words ("{item}" places the kind),
   in the scene's language. `workVerb` defaults to "Chop": set "Wash", "Knead"…
 - `range`: metres to use it (default 2).
+- `workAnimation` defaults to "none". For held prep set "chop" or "stir" and
+  declare ALLOW_TO_TRIGGER_AVATAR_EMOTE in scene.json. The local worker plays it
+  while active. Keep the working edge
+  about 0.4 m in front of the player at hand height (about 1 m).
+  Drive the prop from stationActivity too. Chop repeats every 0.6 s, stir
+  every 1 s. Keep timed processes independent of the avatar.
 - `itemHeight`: where the item sits above the station's origin (the default
   box top is at 0.9).
 

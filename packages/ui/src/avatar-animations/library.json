@@ -42,5 +42,27 @@
     "tags": ["swim", "water", "sea", "float", "idle", "tread"],
     "filename": "tread_water_emote.glb",
     "sha256": "81e4a0f49415782f6c654485e3f2a9fa7d0167c2f6009ee77eb880d88e0b3af7"
+  },
+  {
+    "ref": "editor:chop",
+    "name": "Chop at a counter",
+    "category": "actions",
+    "seconds": 0.6,
+    "loop": true,
+    "description": "Raises and lowers the right hand over a waist-high board while the left hand braces beside it. Feet stay planted.",
+    "tags": ["chop", "chopping", "cut", "slice", "prep", "cook", "kitchen", "work"],
+    "filename": "Chop_emote.glb",
+    "sha256": "1e04b0dc76e3fcd4f92d5ba7adf056f2d3eff10907dfaeedc9c9070504cad44c"
+  },
+  {
+    "ref": "editor:stir",
+    "name": "Stir at a counter",
+    "category": "actions",
+    "seconds": 1,
+    "loop": true,
+    "description": "Circles the right hand over a waist-high counter with the left hand steady. Feet stay planted.",
+    "tags": ["stir", "stirring", "mix", "mixing", "cook", "pot", "craft", "work"],
+    "filename": "Stir_emote.glb",
+    "sha256": "8fa7cbd6524ed1f56439f63fed34dab9ef566e610e1c249b7f6a812082e39c07"
   }
 ]

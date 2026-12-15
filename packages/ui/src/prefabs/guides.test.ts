@@ -152,6 +152,7 @@ describe('per-prefab AI guides', () => {
       'run-progress',
       'server-clock',
       'spawner',
+      'task-point',
       'trigger-zone',
       'ui-theme',
       'window',

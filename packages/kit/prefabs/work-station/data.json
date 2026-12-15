@@ -1,7 +1,7 @@
 {
   "id": "500b804b-8d35-420a-b323-243df2e0eaa9",
   "name": "Work Station",
-  "description": "A spot where a carried item is put down and taken back, and optionally worked on: hold F (or the phone's second button) to chop or wash it, or let it cook by itself, with a progress bar over it. Works with: Pickup Item.",
+  "description": "A spot where a carried item is put down and taken back, and optionally worked on: hold F (or the phone's second button) to chop or wash it, or let it cook by itself, with a progress bar over it. Works with: Pickup Item. Optional chopping and stirring emotes follow the player doing the work.",
   "category": "custom",
   "tags": [
     "station",
@@ -10,10 +10,13 @@
     "cook",
     "chop",
     "progress",
-    "multiplayer"
+    "multiplayer",
+    "stir",
+    "emote",
+    "animation"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "changelog": [
     {
       "version": "1.0.0",
@@ -30,6 +33,10 @@
     {
       "version": "1.0.3",
       "notes": "The assistant's guide teaches a delivery station that accepts only the game's dishes, so anything else stays in the cook's hand with the reason, and a serving script that hands a dish no live order wants back to the cook instead of leaving it on the station, where it blocks every later delivery. It also teaches a game that switches language while it runs to switch the station's prompts with it."
+    },
+    {
+      "version": "1.1.0",
+      "notes": "Add optional chopping and stirring avatar animations while the local player works."
     }
   ],
   "origin": {

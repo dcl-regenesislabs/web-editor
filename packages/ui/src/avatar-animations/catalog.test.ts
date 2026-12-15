@@ -55,6 +55,8 @@ describe('the avatar animation catalog', () => {
 
 describe('searchAnimations', () => {
   it('finds a game action in the words a game asks for it', () => {
+    expect(top('chopping')[0]).toBe('editor:chop')
+    expect(top('stir')[0]).toBe('editor:stir')
     expect(top('get hit')[0]).toBe('builtin:getHit')
     expect(top('damage')[0]).toBe('builtin:getHit')
     expect(top('die')[0]).toBe('builtin:knockOut')

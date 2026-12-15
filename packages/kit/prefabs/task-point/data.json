@@ -1,0 +1,12 @@
+{
+  "id": "fb0150bb-0200-4d49-8e86-776c44620503",
+  "name": "Task Point",
+  "category": "custom",
+  "group": "Multiplayer Server",
+  "description": "A nearby E or touch action. Require or spend a resource and grant another. Link points through balances to build choices, unlocks and upgrades. Server checks distance and cost. Add your own visual child.",
+  "tags": ["interact", "action", "quest", "objective", "progress", "gate", "reward", "trade", "shop", "upgrade", "cost", "resource", "unlock", "collect", "choice", "multiplayer"],
+  "requiresSdk": "auth-server",
+  "origin": { "source": "builtin" },
+  "version": "1.0.0",
+  "changelog": [{ "version": "1.0.0", "notes": "Add composable resource gates and rewards with per-player or shared round progress." }]
+}

@@ -23,11 +23,16 @@ export class WorkStation {
     /** Metres a player can be from it to use it. */
     public range: number = 2,
     /** Height above the station's origin where an item sits. */
-    public itemHeight: number = 1.05
+    public itemHeight: number = 1.05,
+    /** Local avatar motion during held work. Enable ALLOW_TO_TRIGGER_AVATAR_EMOTE in the scene. */
+    public workAnimation: 'none' | 'chop' | 'stir' = 'none'
   ) {}
 
   start(): void {
+    const root = this.src.replace(/\/scripts\/?$/, '')
+    const file = { none: '', chop: 'emotes/Chop_emote.glb', stir: 'emotes/Stir_emote.glb' }[this.workAnimation]
     registerStation({
+      workEmote: file ? `${root}/${file}` : '',
       entity: this.entity,
       mode: this.mode === 'hold to work' ? 'hold' : this.mode,
       accepts: this.accepts,

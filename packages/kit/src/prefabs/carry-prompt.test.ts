@@ -34,6 +34,8 @@ const host = vi.hoisted(() => {
     systems: [] as Array<() => void>,
     pressed: false,
     requests: [] as unknown[],
+    startMotion: vi.fn(async (_opts: unknown) => ({ success: true })),
+    stopMotion: vi.fn(async () => ({ success: true })),
     answer: (_reply: unknown): void => {},
     state: {} as Record<string, unknown>,
     hint: (): string => '',
@@ -75,7 +77,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
 }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => false }))
-vi.mock('~system/RestrictedActions', () => ({ triggerSceneEmote: async () => ({}) }))
+vi.mock('~system/RestrictedActions', () => ({ triggerSceneEmote: host.startMotion, stopEmote: host.stopMotion }))
 vi.mock('../../runtime-modules/game', () => ({
   game: {
     state: host.state,
@@ -149,6 +151,8 @@ beforeEach(() => {
   for (const store of host.stores) store.clear()
   host.systems.length = 0
   host.requests.length = 0
+  host.startMotion.mockClear()
+  host.stopMotion.mockClear()
   for (const key of Object.keys(host.state)) delete host.state[key]
   const globals = globalThis as unknown as Record<string, unknown>
   delete globals.__dclCarry_v1
@@ -278,5 +282,56 @@ describe("a game's words", () => {
     host.answer({ ok: false, message: 'Move closer' })
     await Promise.resolve()
     expect(host.hint()).toBe('Acércate')
+  })
+})
+
+describe('work station avatar motion', () => {
+  function prepare(motion: 'chop' | 'stir'): void {
+    place(BOARD, 0, 0, 'Board')
+    const board = new WorkStation('custom/work_station/scripts', BOARD, 'hold to work', 'Herbs > Garnish')
+    board.workAnimation = motion
+    board.start()
+    standAt(0, -0.4)
+  }
+
+  async function work(by?: string): Promise<void> {
+    host.state.carry = {
+      items: { herbs: { kind: 'Herbs', at: 'station', station: 'board' } },
+      stations: { board: { item: 'herbs', work: 100, ...(by ? { by, since: 900 } : {}) } }, n: 1
+    }
+    tick()
+    await new Promise(resolve => setTimeout(resolve, 0))
+  }
+
+  it('plays only on the active worker and stops on release or reset', async () => {
+    prepare('chop')
+    await work('someone')
+    await work()
+    expect(host.startMotion).not.toHaveBeenCalled()
+    await work('0xada')
+    await work('0xada')
+    expect(host.startMotion).toHaveBeenCalledTimes(1)
+    expect(host.startMotion).toHaveBeenCalledWith({ src: 'custom/work_station/emotes/Chop_emote.glb', loop: true })
+    await work()
+    expect(host.stopMotion).toHaveBeenCalledTimes(1)
+    await work('0xada')
+    host.state.carry = { items: {}, stations: {}, n: 2 }
+    tick()
+    await Promise.resolve()
+    expect(host.stopMotion).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits for a pending stop before resuming', async () => {
+    prepare('stir')
+    await work('0xada')
+    let release = () => {}
+    host.stopMotion.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ success: true }) }))
+    await work()
+    await work('0xada')
+    expect(host.startMotion).toHaveBeenCalledTimes(1)
+    release()
+    await work('0xada')
+    expect(host.startMotion).toHaveBeenCalledTimes(2)
+    expect(host.startMotion).toHaveBeenLastCalledWith({ src: 'custom/work_station/emotes/Stir_emote.glb', loop: true })
   })
 })

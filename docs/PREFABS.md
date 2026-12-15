@@ -915,6 +915,12 @@ project copy filed to the library cannot vanish with it.
   Venetian Hunt scene, the props from the Creator Hub asset packs; `shot.mp3` is
   the editor's CC0 `cannon` sound (rubberduck, OpenGameArt; see
   `packages/ui/src/sounds/CREDITS.md`).
+- **task-point** ("Task Point") — a nearby E or touch action. Independent points
+  can require, consume and grant named resources for one player or the team.
+  The server checks range, cooldown, cost and prior use. Round start clears
+  progress. Place a model beneath the point and use the hooks in
+  `runtime-modules/tasks.ts` for HUD and lasting visual changes. See the
+  [guide](../packages/kit/prefabs/task-point/ai.md).
 - **run-progress** ("Run Progress") — independently timed courses, backed by
   server-validated Trigger Area entries. Ordered checkpoints, one pickup per
   collectible, a finish that requires every goal, personal best time and a

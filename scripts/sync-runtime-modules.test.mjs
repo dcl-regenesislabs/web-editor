@@ -177,6 +177,7 @@ describe('the built-in prefabs', () => {
       'run-progress',
       'server-clock',
       'spawner',
+      'task-point',
       'trigger-zone',
       'ui-theme',
       'window',

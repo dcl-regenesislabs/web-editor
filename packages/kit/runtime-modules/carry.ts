@@ -68,7 +68,7 @@ import {
   type PBMeshRenderer
 } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { triggerSceneEmote } from '~system/RestrictedActions'
+import { stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
 import { isServer } from '@dcl/sdk/network'
 import { game, reportProblem, type Player } from './game'
 import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } from './interactPrompt'
@@ -146,6 +146,7 @@ export interface StationSpec {
   putVerb: string
   takeVerb: string
   workVerb: string
+  workEmote?: string
 }
 
 interface Pickup extends PickupSpec { id: string; name: string }
@@ -169,6 +170,9 @@ interface CarryHub {
   bars: Map<string, Bar>
   hidden: Map<Entity, boolean>
   lastSeen: Map<Player, Vec3>
+  workMotion?: string
+  motionQueue?: Promise<void>
+  playingWork?: boolean
   holdUntil: number
   // the player's InputModifier from before a pick's hold, put back when it ends
   heldInput: PBInputModifier | null
@@ -899,6 +903,28 @@ function createBar(h: CarryHub, station: Station): Bar | null {
   return bar
 }
 
+function updateWorkMotion(h: CarryHub, view: CarryState, now: number): void {
+  const local = myAddress()
+  let src = ''
+  for (const station of h.stations.values()) {
+    if (!local || station.mode !== 'hold' || !station.workEmote) continue
+    const task = activityOf(view, h.rules, station.id, now)
+    if (task?.worker === local && task.active && task.progress < 1) {
+      src = station.workEmote
+      break
+    }
+  }
+  if (src === (h.workMotion ?? '')) return
+  h.workMotion = src
+  // A late stop must finish before a rapid resume starts the next clip.
+  h.motionQueue = (h.motionQueue ?? Promise.resolve()).then(async () => {
+    if (h.workMotion !== src || (!src && !h.playingWork)) return
+    const result = src ? await triggerSceneEmote({ src, loop: true }) : await stopEmote({})
+    if (result.success) h.playingWork = !!src
+    else console.log('[carry] work animation unavailable')
+  }).catch((error: unknown) => console.log(`[carry] work animation failed: ${String(error)}`))
+}
+
 function clientTick(h: CarryHub): void {
   const prediction = h.prediction
   if (prediction === null) return
@@ -913,6 +939,7 @@ function clientTick(h: CarryHub): void {
   h.view = view
   drawItems(h, view, now)
   drawBars(h, view, now)
+  updateWorkMotion(h, view, now)
 }
 
 function startClient(h: CarryHub): void {
