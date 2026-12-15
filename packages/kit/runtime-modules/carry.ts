@@ -35,8 +35,12 @@
 //                               "{item} does not go here", "Nothing to take", "Put something here first", "Nothing to
 //                               do with {item} here", "Someone is already working here", "Move closer", "No answer from
 //                               the server. Try again."
+//   setKindLook(kind, src)    — the model a kind shows in a hand, on a station and on the floor when no Pickup Item of
+//                               that kind gives it one (a Pickup Item's own look always wins). Call it on the client.
+//                               A Resource Node sets it for what it gives; without either, the kind shows as a box.
 // Server only (inside if (isServer()); each returns false/null when it cannot):
-//   giveItem(player, kind)    → boolean — a new item in an empty hand
+//   giveItem(player, kind)    → boolean — a new item in an empty hand. In a scene with no Pickup Item or Work
+//                               Station, call ensureCarry() on both sides first, or no client draws what it gives.
 //   takeItem(player)          → kind | null — removes what the player holds (a delivery, a key used on a door)
 //   putOnStation(station, kind | null) → boolean — replaces what sits there; null clears it
 //   takeFromStation(station)  → kind | null — removes what sits there
@@ -169,6 +173,8 @@ interface CarryHub {
   // the player's InputModifier from before a pick's hold, put back when it ends
   heldInput: PBInputModifier | null
   words?: (text: string) => string
+  // optional: a hub made by an older copy of this module has none until setKindLook adds it
+  looks?: Map<string, string>
   wordsFailed?: boolean
 }
 
@@ -179,6 +185,10 @@ const EVENT = 'carry.event'
 // the server sees positions ~10 times a second, so its range check is generous
 const SLACK_M = 1.5
 const HAND_OFFSET = { x: 0, y: 0, z: 0.1 }
+// The right-hand anchor is the wrist: +y runs along the fingers and +x out of the palm (measured in the explorer
+// with the arm hanging: +y pointed down, +x into the thigh). A model set with setKindLook, centred on its origin,
+// sits in the curled fingers here.
+const PALM_OFFSET = { x: 0.03, y: 0.07, z: 0 }
 const FLOOR_LIFT = 0.15
 const DROP_AHEAD_M = 0.6
 const THROW_M = 6
@@ -289,6 +299,20 @@ export function setCombine(station: string, a: string, b: string, output: string
   h.extras.set(id, extras)
   const rule = h.rules.stations[id]
   if (rule !== undefined) rule.combines[comboKey(a, b)] = output.trim()
+}
+
+/** Starts carrying on this side even when the scene places no Pickup Item or Work Station: a module that hands items
+ *  out with giveItem (a Resource Node) calls it, or the server would give an item the player's client never draws,
+ *  never offers to drop, and still counts as held. */
+export function ensureCarry(): void {
+  start(hub())
+}
+
+export function setKindLook(kind: string, src: string): void {
+  const h = hub()
+  if (h.looks === undefined) h.looks = new Map()
+  if (src.trim() === '') h.looks.delete(key(kind))
+  else h.looks.set(key(kind), src.trim())
 }
 
 export function setWords(words: (text: string) => string): void {
@@ -742,9 +766,12 @@ function copyLook(h: CarryHub, kind: string, parent: Entity | undefined, positio
   const entities = [root]
   const source = template(h, kind)
   const authored = source === null ? null : Transform.getOrNull(source)
-  const base = authored?.scale ?? Vector3.create(0.3, 0.3, 0.3)
+  const model = source === null ? h.looks?.get(key(kind)) : undefined
+  // a set look is modelled at its real size; the box stands in at a hand's size
+  const base = authored?.scale ?? (model === undefined ? Vector3.create(0.3, 0.3, 0.3) : Vector3.One())
   Transform.create(root, { position, rotation: authored?.rotation ?? Quaternion.Identity(), scale: Vector3.scale(base, scale), parent })
-  if (source === null) MeshRenderer.setBox(root)
+  if (model !== undefined) GltfContainer.create(root, { src: model, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+  else if (source === null) MeshRenderer.setBox(root)
   else {
     copyVisual(source, root)
     copyChildren(source, root, entities, 0)
@@ -769,7 +796,9 @@ function createVisual(h: CarryHub, row: ItemRow, now: number): Visual | null {
       avatarId: row.who === myAddress() ? undefined : row.who,
       anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND
     })
-    const look = copyLook(h, row.kind, anchor, HAND_OFFSET, kindSpec(h, row.kind)?.heldScale ?? 1)
+    const spec = kindSpec(h, row.kind)
+    const grip = spec === null && h.looks?.has(key(row.kind)) === true ? PALM_OFFSET : HAND_OFFSET
+    const look = copyLook(h, row.kind, anchor, grip, spec?.heldScale ?? 1)
     return { ...look, root: anchor, entities: [anchor, ...look.entities] }
   }
   if (row.at === 'station' && row.station !== undefined) {

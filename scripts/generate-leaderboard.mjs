@@ -32,7 +32,7 @@ const LEGS = { x: 1.52, top: 1.12, width: 0.14 }
 const CORNER_STEPS = 6
 
 // ── a mesh of flat-shaded triangles ──
-class Mesh {
+export class Mesh {
   positions = []
   normals = []
   indices = []
@@ -190,7 +190,8 @@ export function boardTriangles() {
   return BOARD_PARTS.reduce((sum, name) => sum + parts[name].indices.length / 3, 0)
 }
 
-function writeGlb(meshes, materials) {
+/** Writes meshes and their materials as one binary glTF; the generator script names itself in the asset. */
+export function writeGlb(meshes, materials, generator = 'dcl-editor scripts/generate-leaderboard.mjs') {
   const chunks = []
   let offset = 0
   const bufferViews = []
@@ -223,7 +224,7 @@ function writeGlb(meshes, materials) {
     nodes.push({ name, mesh: gltfMeshes.length - 1 })
   }
   const json = {
-    asset: { version: '2.0', generator: 'dcl-editor scripts/generate-leaderboard.mjs' },
+    asset: { version: '2.0', generator },
     scene: 0,
     scenes: [{ nodes: nodes.map((_, i) => i) }],
     nodes,

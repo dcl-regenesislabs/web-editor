@@ -39,6 +39,8 @@ import { sceneTitleCheck, TITLE_CHECK_ID } from './scene-check-title'
 import { BUDGET_CHECK_ID, sceneBudgetCheck } from './scene-check-budget'
 import { SCRIPT_EXPORT_CHECK_ID, SCRIPT_USE_CHECK_ID, attachedScriptExports, scriptRunsNowhere } from './scene-check-script-use'
 import { CARRY_SCENE_CHECKS } from './scene-check-carry'
+import { HELD_CHECK_ID, heldModelOffHand } from './scene-check-held'
+import { RESOURCE_EXAMPLE_ID, resourceNodeStillExample } from './scene-check-resource'
 import { PICKS_CHECK_ID, pickSourcesTooClose } from './scene-check-picks'
 import { FALL_SCENE_CHECKS } from './scene-check-falls'
 import { UNCAPTURED_SCRIPT_ID, uncapturedSpawnScripts } from './scene-check-spawn-scripts'
@@ -402,6 +404,8 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   [SCRIPT_EXPORT_CHECK_ID, attachedScriptExports],
   [SCRIPT_USE_CHECK_ID, scriptRunsNowhere],
   ...CARRY_SCENE_CHECKS,
+  [HELD_CHECK_ID, heldModelOffHand],
+  [RESOURCE_EXAMPLE_ID, resourceNodeStillExample],
   [PICKS_CHECK_ID, pickSourcesTooClose],
   ...FALL_SCENE_CHECKS,
   [THUMBNAIL_CHECK_ID, sceneThumbnailCheck],

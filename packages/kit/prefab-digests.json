@@ -124,12 +124,16 @@
     "digest": "0f36ec0c78f0872992ca6ffe3490443d668c92be69c101dbfa49a808f40a0bbe"
   },
   "pickup-item": {
-    "version": "1.1.1",
-    "digest": "84a4069aad279235a4c182461fceb738df0f440eeb8af0000dec25a1c351892b"
+    "version": "1.1.2",
+    "digest": "71fe590ae58d57e3ec887039a3cafbc9c9e25cc14930adca043fa844c617ca4e"
   },
   "prop-hunt": {
     "version": "1.0.2",
     "digest": "02b5ef1f7d798ec12d1ca9066463d28e6dfe358affeb5619fdb61a0dfff9052b"
+  },
+  "resource-node": {
+    "version": "1.2.0",
+    "digest": "808ccf29d6ad2aadf49a22a0a517ea649703d89685b3da142330e99c432637f9"
   },
   "run-progress": {
     "version": "1.5.3",

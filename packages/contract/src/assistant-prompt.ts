@@ -3,7 +3,8 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
   (three-bvh-csg; brushes need MeshStandardMaterial), plus canvas(w,h): OffscreenCanvas, power-of-two sides
   up to 1024. Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
-  Metres; base y=0, centred on x/z; unturned axes +x east, +y up, +z north.
+  Metres; base y=0, centred on x/z; unturned axes +x east, +y up, +z north. A model only ever held in a hand
+  (a heldModel, a "look only" Pickup Item) is centred on its origin instead, about 0.15-0.25 m across.
   MeshStandardMaterial only; emissiveIntensity at most 1. Decentraland draws only front faces: a thin part seen from both sides (a leaf card, a flag, a sign) gets side:THREE.DoubleSide, which the
   build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
   off; transparent:true only for glass or water, on its own mesh. Vertex colours are removed.
