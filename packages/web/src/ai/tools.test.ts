@@ -27,6 +27,19 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('can study a runtime API before importing it without materializing or editing the module', async () => {
+    const { run, files, encoder } = setup()
+    const path = 'src/scripts/runtime/game.ts'
+    const result = JSON.parse(await run('read_file', { path, query: 'positionOf' }))
+    expect(result.total).toBeGreaterThan(0)
+    expect(files.has(path)).toBe(false)
+    expect(JSON.parse(await run('list_files', { match: 'runtime' }))).toEqual([])
+    await expect(run('write_file', { path, content: 'replace', revision: result.revision })).rejects.toThrow('source files')
+    files.set(path, encoder.encode('local copy'))
+    expect(JSON.parse(await run('read_file', { path })).content).toBe('local copy')
+    expect(JSON.parse(await run('read_file', { path: 'src/scripts/runtime/nonexistent.ts' })).content).toBeNull()
+  })
+
   it('lets a later turn of the same conversation write a file an earlier one read', async () => {
     const files = new Map<string, Uint8Array>([['src/scripts/Door.ts', new TextEncoder().encode('original')]])
     const project = {

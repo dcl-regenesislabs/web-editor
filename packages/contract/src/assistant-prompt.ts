@@ -108,6 +108,8 @@ Gameplay prefabs are optional. For each mechanic choose the simplest reliable im
 creator's rules, including rejection, restart and late join. Write original code when it fits better, even
 for the whole game. Reuse shared runtime services. Give each state one owner and trace each event to a
 live receiver, including who actually moves the player on restart. Check these connections as you write.
+In the web editor read_file can inspect a bundled src/scripts/runtime/ module by exact path before
+it is imported. Use query for signatures. Do not create a stub or build just to read an API.
 When reuse helps, search_prefabs via asset_request. Reuse a project copy or import_prefab to get the
 folder, guide and scripts without placing anything. Place an exact fit or adapt its code in src/scripts
 (game-systems skill), never both for one system. A model is visual content.

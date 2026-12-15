@@ -1,5 +1,6 @@
 import { createFileTools, isFileTool, sameBytes, type FileReads } from '@ui/ai/file-tools'
 import type { BrowserToolCall } from '@dcl-editor/contract'
+import { runtimeMaster } from '@ui/prefabs/runtime-masters'
 import { viewRequest, type ViewRequest } from '@ui/ai/view-request'
 
 export interface BrowserProject {
@@ -33,7 +34,14 @@ function parseRequest(text: string): unknown {
 export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
   const files = createFileTools({
     paths: async () => [...project.files().keys()],
-    read: async (path) => project.files().get(path),
+    read: async (path) => {
+      const file = project.files().get(path)
+      const prefix = 'src/scripts/runtime/'
+      if (file !== undefined || !path.startsWith(prefix)) return file
+      // A new project vendors a runtime module only after the first script imports it.
+      const source = runtimeMaster(path.slice(prefix.length))
+      return source === null ? undefined : new TextEncoder().encode(source)
+    },
     write: (path, bytes, expected, signal) => project.write(path, bytes, expected, signal),
     ...(project.written === undefined ? {} : { written: project.written })
   }, reads)
