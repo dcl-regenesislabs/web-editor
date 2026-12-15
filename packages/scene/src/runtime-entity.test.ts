@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   state,
+  captureSaveChangelog,
+  markEdited,
+  markEntityDeleted,
+  markComponentDeleted,
   isRuntimeEntity,
   provenanceBaseline,
   resetSaveChangelog,
@@ -71,4 +75,31 @@ describe('provenanceBaseline', () => {
     resetSaveChangelog()
     expect(isRuntimeEntity('900', provenanceBaseline())).toBe(false)
   })
+})
+
+it('keeps edits, deletions and newly placed entities made while a composite is being written', () => {
+  state.createdEntities = new Set(['516'])
+  markEdited('516', 'Name', 'Trigger Zone')
+  markEdited('516', 'Transform', {})
+  markComponentDeleted('512', 'MeshRenderer')
+  const saved = captureSaveChangelog()
+
+  markEdited('516', 'Name', 'Checkpoint')
+  markEdited('512', 'MeshRenderer', {})
+  markComponentDeleted('516', 'Transform')
+  markEntityDeleted('513')
+  state.createdEntities = new Set([...state.createdEntities, '517'])
+  markEdited('517', 'Name', 'Meta')
+  saved()
+
+  expect(state.createdEntities).toEqual(new Set(['517']))
+  expect(isRuntimeEntity('517', baseline)).toBe(false)
+  expect(state.editorValues.get('516/Name')).toBe('Checkpoint')
+  expect(state.editorValues.get('517/Name')).toBe('Meta')
+  expect(state.editedComponents.has('512/MeshRenderer')).toBe(true)
+  expect(state.deletedComponents).toEqual(new Set(['516/Transform']))
+  expect(state.deletedEntities).toEqual(new Set(['513']))
+  captureSaveChangelog()()
+  expect(state.createdEntities.size + state.editorValues.size + state.editedComponents.size +
+    state.deletedEntities.size + state.deletedComponents.size).toBe(0)
 })
