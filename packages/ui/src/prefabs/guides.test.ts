@@ -308,6 +308,14 @@ describe('the core prompt and the guides do not overlap', () => {
     expect(count(vocabulary, 'isInZone')).toBe(1)
   })
 
+  it('allows custom mechanics while retaining ownership and authority checks', () => {
+    const prompt = text()
+    expect(prompt).toContain('Gameplay prefabs are optional')
+    expect(prompt).toContain('Give each state one owner')
+    expect(prompt).toContain('server-side game.positionOf')
+    expect(prompt).not.toContain('Never open a pool yourself')
+  })
+
   // The sanctioned exception to MOVE-never-duplicate: these two survive a skipped
   // read because either one silently breaks the scene. Their rationale is in the
   // guide; the ban itself stays here.

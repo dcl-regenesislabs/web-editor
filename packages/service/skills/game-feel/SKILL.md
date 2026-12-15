@@ -6,7 +6,7 @@ description: "Make a game feel like its genre from the first build: the camera, 
 # Game feel — what makes it play like the game they meant
 
 For a new game or substantial redesign, decide the camera, controls, feedback and opening from the genre.
-Record the design in `plan_game` before writing scripts, with the camera in THE PLACE and controls in
+When the system calls for `plan_game`, record the design before writing scripts, with the camera in THE PLACE and controls in
 THE LOOP. Without the tool, keep the brief in the working plan. For an existing game, read its scene and code
 before choosing which assets, layout and systems to keep.
 
@@ -30,7 +30,8 @@ Name the genre the request implies and what defines it. Answer each row before b
 | **Players on each other** (F7) | When players want the same space, object, role or lead, what can one do to another? What stops a player winning by waiting, hiding or staying out of reach? | Two players reach for one prize: one can block, steal or knock the other back, and the other sees it coming. The leader grows easier to catch the longer they lead. Players who never contest the same thing (a time trial, co-op) need no such move: say why. |
 | **Movement** (F8) | Which rules depend on where a player can be, and do run, double jump and glide break them? | A gap that separates two sides, a height limit on a touch, a place a player must not escape to: turn off the move that breaks it for as long as the rule applies, or change the layout. A course about jumping keeps every jump. |
 
-Search `asset_request search_prefabs` for pieces that serve those decisions and read each selected prefab's ai.md.
+Use original code wherever it fits better. Search `asset_request search_prefabs` when a reusable part
+would simplify the mechanic. Read each chosen guide and wire its dependencies. The examples below are optional.
 
 Choose the visual style from the request. For each core verb, specify valid input, immediate response,
 visible motion during work, completion, interruption and rejection. Brief the model writer on the moving
@@ -57,9 +58,8 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 ## 2. Camera (F1)
 
 - A game that travels through a world keeps the player's own camera. A single-screen game where the whole area matters gets a **fixed camera** that frames all of it, on a phone too (a phone
-  is wider and shorter than a monitor, so frame for 1600x720). That is the built-in "camera-rig" prefab:
-  placePrefab it at the play area's centre with its scale set to the area's size, then read
-  custom/camera_rig/ai.md. Never write VirtualCamera or MainCamera code yourself.
+  is wider and shorter than a monitor, so frame for 1600x720). The "camera-rig" prefab supports a fixed view.
+  For custom cameras check the pinned SDK and restore the player's camera on exit.
 - Size the area around travel time, movement speed and the player's decision. Place a warning far enough
   before a fast turn for the driver to react; at walking pace, use sightlines and sound to invite a detour.
 - Frame playable bounds and avatar height with the HUD present on desktop and phone. Check the actual
@@ -72,10 +72,8 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 - The prompt over a thing names what pressing does **now**: "Pick up tomato", "Put on board", "Chop", "Serve".
   A thing you cannot use right now shows no prompt.
 - Holding is a verb too: chopping, washing and repairing are hold-to-progress with a progress bar on the
-  thing, not a single press. Anywhere a carried item is put down or worked on (a counter, a board, a sink, a
-  stove, a serving window) is the built-in "work-station" prefab: its recipes go in its turns param and a
-  delivery is scored from its station events; read custom/work_station/ai.md. Never write your own progress
-  timer for it.
+  thing, not a single press. For standard recipes the "work-station" prefab exposes station events. For custom stations
+  implement timing and cancellation on the server with immediate visual feedback on the client.
 - Select spawned targets through the system that owns them: the game's own enemy registry, or the entity under the pointer. A module-local list kept by a captured script can stay empty while opponents show. Check that the real input changes the selected target or the authoritative score.
 - Tap targets on the world (IA_POINTER on an object) work on both platforms; prefer them for anything rare.
 - Size the target for the player's camera before detailing its mesh. A thin lever or knob needs a usable
@@ -90,9 +88,9 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 
 ## 4. Held things (F3)
 
-- For things players pick up, carry and put down, use the built-in "pickup-item" prefab. It handles
+- For simple carrying consider the built-in "pickup-item" prefab. It handles
   the right-hand attachment (AAPT_RIGHT_HAND), input and shared holder state. A crate that keeps supplying copies uses
-  supply "endless". Read custom/pickup_item/ai.md.
+  supply "endless". If writing your own, handle concurrent claims, disconnects and late joins.
 - For equipment the player starts with, show the default model as soon as the player can act. Apply
   the saved selection when it arrives. In first person, frame the local tool and its working end while
   keeping the target visible. In third person and for other players, show the equipped model on the avatar.

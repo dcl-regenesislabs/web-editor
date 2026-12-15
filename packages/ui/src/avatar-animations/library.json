@@ -1,0 +1,46 @@
+[
+  {
+    "ref": "editor:pickup_floor",
+    "name": "Pick up from the floor",
+    "category": "actions",
+    "seconds": 1.9,
+    "loop": false,
+    "description": "Bends down and picks something up from the ground.",
+    "tags": ["pick up", "pickup", "grab", "collect", "floor", "ground", "bend", "loot"],
+    "filename": "Pickup_Floor_emote.glb",
+    "sha256": "66bab74462093913a96c3ff7130b66811e1bfd377d361120ef9ba5f5436425b2"
+  },
+  {
+    "ref": "editor:pickup_table",
+    "name": "Pick up from a table",
+    "category": "actions",
+    "seconds": 1.2,
+    "loop": false,
+    "description": "Reaches forward and takes something from a table or counter at waist height.",
+    "tags": ["pick up", "pickup", "grab", "take", "table", "counter", "collect"],
+    "filename": "Pickup_Table_emote.glb",
+    "sha256": "0b818ddf31b6b175282472adf2b0d6fc7602da85b0e7c43d9b70d9e082fbcb42"
+  },
+  {
+    "ref": "editor:swim",
+    "name": "Swim",
+    "category": "movement",
+    "seconds": 2.12,
+    "loop": true,
+    "description": "Swimming strokes, body level, for moving through water. Loops; also works as an AvatarMovement animation.",
+    "tags": ["swim", "water", "sea", "stroke", "dive", "move"],
+    "filename": "swim_emote.glb",
+    "sha256": "ab6cf555ada7515cdc0104dc62b0633e3403c3b838285d66e4ae46685efefdc9"
+  },
+  {
+    "ref": "editor:tread_water",
+    "name": "Tread water",
+    "category": "movement",
+    "seconds": 2,
+    "loop": true,
+    "description": "Stays afloat upright in water without moving. Loops; also works as an AvatarMovement idle animation.",
+    "tags": ["swim", "water", "sea", "float", "idle", "tread"],
+    "filename": "tread_water_emote.glb",
+    "sha256": "81e4a0f49415782f6c654485e3f2a9fa7d0167c2f6009ee77eb880d88e0b3af7"
+  }
+]

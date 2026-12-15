@@ -1,4 +1,4 @@
-// The shared material images, sounds and icon catalog, served next to editor.js and held to the hashes written into it.
+// The shared material images, sounds, avatar clips and icon catalog, served next to editor.js and held to the hashes written into it.
 // icons.pack is read by byte range, so its blocks are held to the sha256 in the (verified) index instead.
 import { fetchVerified } from '@dcl-editor/scene-compiler'
 import { materialFile, type LibraryName, type MaterialMap } from '@ui/three/materials'
@@ -18,6 +18,7 @@ export async function libraryBytes(file: string): Promise<Uint8Array<ArrayBuffer
 
 export const materialBytes = (name: LibraryName, map: MaterialMap): Promise<Uint8Array<ArrayBuffer>> => libraryBytes(materialFile(name, map))
 export const soundBytes = (name: SoundName): Promise<Uint8Array<ArrayBuffer>> => libraryBytes(soundFile(name))
+export const animationBytes = (filename: string): Promise<Uint8Array<ArrayBuffer>> => libraryBytes(`animations/${filename}`)
 
 export const ICON_INDEX_FILE = 'icons/icons.index.json'
 export const ICON_PACK_FILE = 'icons/icons.pack'

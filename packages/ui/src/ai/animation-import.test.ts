@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createHash } from 'node:crypto'
 import { createAssetRequests } from './assets'
 import { state } from '@scene/state'
 
@@ -12,11 +11,15 @@ const fixture = vi.hoisted(() => {
   bytes.set(text, 20)
   return { bytes, catalog: [{ ref: 'avatar:work', name: 'Work', category: 'actions', seconds: 2.5, description: 'Working hands', tags: ['craft'], filename: 'Work_emote.glb', hash: 'test-content', sha256: '' }] }
 })
-vi.mock('../avatar-animations/catalog.json', () => ({ default: fixture.catalog }))
+// the catalog index copies its entries on load, so the hash is in the mock, not set on the fixture afterwards
+vi.mock('../avatar-animations/catalog.json', async () => {
+  const { createHash: hash } = await vi.importActual<typeof import('node:crypto')>('node:crypto')
+  return { default: fixture.catalog.map((clip) => ({ ...clip, sha256: hash('sha256').update(fixture.bytes).digest('hex') })) }
+})
+vi.mock('../avatar-animations/library.json', () => ({ default: [] }))
+vi.mock('../avatar-animations/builtin.json', () => ({ default: [] }))
 vi.mock('@scene/state', () => ({ state: { frozen: true } }))
 vi.mock('../prefabs/library', () => ({ listLibrary: vi.fn(), copyLibraryPrefabIntoProject: vi.fn() }))
-
-fixture.catalog[0].sha256 = createHash('sha256').update(fixture.bytes).digest('hex')
 
 function setup() {
   const files = new Map<string, Uint8Array>()

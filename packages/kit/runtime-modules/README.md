@@ -62,7 +62,7 @@ Rules for modules in this folder:
 | `outcomes` | the sequenced, server-validated gameplay-event ledger |
 | `spawnPoints` | spawn points by name: `requestSpawn('Crate Spawner')` from any script |
 | `zoneBus` | trigger-zone membership, keyed by entity Name |
-| `respawn` | per-player safe destinations and respawn requests; Health & Respawn owns health and the actual move |
+| `respawn` | per-player safe destinations and respawn requests; Run Progress handles course moves unless Health & Respawn or another handler takes ownership |
 | `roundEnd` | `endRound(text)` from any server code; Game Flow is the one receiver, shows the text as the round's result and takes its break |
 | `harm` | `harmPlayer(player, amount)` from any server code; Health & Respawn is the one receiver and owns the hit points |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |

@@ -56,8 +56,9 @@ Params of the prefab's script — set them in the placePrefab request:
   creator asks for one. Published as `game.state.healthBar`.
 
 Checkpoint destinations and an explicit restart move use the shared
-`src/scripts/runtime/respawn.ts` module; read its header. Health & Respawn must
-be placed to receive the move. Each player's destination overrides respawnAt;
+`src/scripts/runtime/respawn.ts` module; read its header. Run Progress 1.5+ handles course
+moves on its own. An explicit onLocalRespawn handler (including Health & Respawn)
+takes precedence. Each player's destination overrides respawnAt;
 leaving clears it. The course owns resetting destinations at a new round or
 personal restart; Run Progress does both before requesting the move.
 The owner also publishes game.state.healthLife and game.state.healthMax for HUDs.

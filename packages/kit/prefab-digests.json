@@ -48,8 +48,8 @@
     "digest": "659cca262892796f021b9899086543efcc116a210f4764d67cc528b276dc0238"
   },
   "health-respawn": {
-    "version": "1.4.0",
-    "digest": "7f5275b8439ca9f5bd0fce827099d4482a7922a5f4210c397ec663a2f29020b3"
+    "version": "1.4.1",
+    "digest": "3d727326ad88ab32ed1a3dd51bad154c1809431d50392bed1faea306d894469f"
   },
   "high-stool": {
     "version": "1.2.0",
@@ -132,8 +132,8 @@
     "digest": "02b5ef1f7d798ec12d1ca9066463d28e6dfe358affeb5619fdb61a0dfff9052b"
   },
   "run-progress": {
-    "version": "1.4.2",
-    "digest": "5fb23f0dec4a26b2c5a394557741135a26072d0d59e653d5a6526f71ffea79db"
+    "version": "1.5.3",
+    "digest": "3fb917677947cf4792369983c152a75ed3c44c853d1d1518067a5fb1c3312162"
   },
   "rustic-bench": {
     "version": "1.2.0",
