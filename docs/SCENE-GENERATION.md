@@ -60,6 +60,12 @@ same angle and distance. For weather, capture two views before any input and rep
 Stop and Play. Check motion away from the avatar and confirm it follows the player. Reimport
 the ZIP to check that saved sources, materials and scripts survive.
 
+For an interaction, walk into range and press the advertised E or touch control. Confirm a change
+in game state or HUD. The build can flag source files in `avatarMotion.aimedActions` that appear
+to bind the primary action to a pointer hit alone. A player standing nearby can miss an aimed
+collider. For proximity controls use the shared `interactPrompt` runtime and check range on the
+server. Keep intentional aiming mechanics and test them with the reticle on the target.
+
 For a game, try a locked interaction, earn its requirement, then use it. Check feedback,
 interrupted actions, upgrades, later objectives and reset. Task Point checks distinguish team
 and individual balances. For up to 16 points the editor explores spending choices up to 2,048

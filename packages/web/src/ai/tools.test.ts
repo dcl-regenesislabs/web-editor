@@ -27,6 +27,20 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('identifies aimed primary actions that need a near-player check in Play', async () => {
+    const { run, files, encoder } = setup()
+    const build = async () => JSON.parse(await run('build', { reviewMotion: true }))
+    const path = 'src/scripts/Door.ts'
+    const aimed = 'pointerEventsSystem.onPointerDown({ entity: door, opts: { button: InputAction.IA_PRIMARY } }, open)'
+    files.set(path, encoder.encode(aimed))
+    files.set('src/scripts/runtime/prompts.ts', encoder.encode('addInteractions(() => [])'))
+    expect((await build()).avatarMotion.aimedActions).toEqual([path])
+    files.set(path, encoder.encode(aimed + '\naddInteractions(() => [nearby])'))
+    expect((await build()).avatarMotion.aimedActions).toEqual([])
+    files.set(path, encoder.encode(aimed.replace('IA_PRIMARY', 'IA_POINTER')))
+    expect((await build()).avatarMotion.aimedActions).toEqual([])
+  })
+
   it('reports missing body motion even when the prop moves and the runtime contains unused animation helpers', async () => {
     const { run, files, encoder } = setup()
     files.set('scene.json', encoder.encode('{}'))

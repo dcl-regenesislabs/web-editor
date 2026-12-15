@@ -17,7 +17,7 @@ import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from 
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
-import { backgroundModules, MODULE_PROMPT, MODULE_RULE, moduleTool } from './module-writer.ts'
+import { backgroundModules, MODULE_PROMPT, MODULE_RULE, PROXIMITY_RULE, moduleTool } from './module-writer.ts'
 import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { readPalette, type ScenePalette } from './scene-palette.ts'
@@ -172,9 +172,9 @@ function accountResponses(accounts: AccountPool): Extension {
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
 Target Send to Play in six minutes. Parallelize creation, keep the full game and validate. For a new game:
 1. Resolve skills and catalog together. Spend one short clause per design field and keep the plan numerical. The brief, area table and design are shared automatically.
-2. Launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. For code that owns input, use a reliable interaction target and nearby keyboard/touch action with visible prompt and distance check. A decorative GLB with no collision cannot be the sole target.
+2. Launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
 3. Without waiting for those files, start build_models with at for the new artwork. Write distinct briefs for all needed assets in the same batch. Keep the shared look, scenery, layering, textured materials, articulated animation and focal detail. Light a readable foreground at spawn.
-4. During both jobs, place parts, terrain, sounds and guidance. Then attach scripts, review bindings and validate. Inspect the returned exports. Repair only failures.
+4. During both jobs, place parts, terrain, sounds and guidance. Then attach scripts, review bindings and validate. For avatarMotion.aimedActions, check whether precise aim was requested. For nearby controls walk within range in Play and confirm the intended state or HUD change on E. Inspect the returned exports. Repair only failures.
 ${MODULE_RULE}
 Compose original games from independent parts. Use the editor's prefab catalog for both visuals and reusable behaviors.
 Budget roughly 2,000 characters for an open plan. Use terse plan_game fields. For an open brief aim for one compact sentence per section, with coordinates, landmarks, gates and atmosphere in the area table only. Preserve every named detail and rule. Use the shared look and place to brief the artists once. Give each decision a concrete consequence in play.
@@ -416,7 +416,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (LOOKS_AT_SCENE.has(name)) await builds.settled()
           const request = name === 'build' ? {
             ...args, modelBuilds: builds.status(), written: review.written(),
-            ...(design && composition ? { reviewMotion: true } : {})
+            ...(composition && (design || district) ? { reviewMotion: true } : {})
           } : composition && name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args
           const text = await observedCall(name, request, signal)
           if (composition && name === 'scene_request' && object(request.request) && request.request.district !== undefined)

@@ -14,6 +14,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   }
   let bundled = 0
   let imported = 0
+  const aimedActions: string[] = []
   let directPlayback = false
   let stop = false
   for (const [path, bytes] of files) {
@@ -21,6 +22,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (/^animations\/.+_emote\.glb$/i.test(path)) imported++
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     const source = decode.decode(bytes)
+    if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
+        !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
     directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
@@ -29,5 +32,5 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     : !directPlayback && bundled === 0
       ? 'No direct playback found. Check how manual actions move the avatar.'
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
-  return { actions: actionChecks(files, permission), permission, bundled, imported, directPlayback, stop, review }
+  return { aimedActions, actions: actionChecks(files, permission), permission, bundled, imported, directPlayback, stop, review }
 }

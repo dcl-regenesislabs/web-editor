@@ -1168,3 +1168,17 @@ it('sends cooperative module writes through the ordinary editor and build review
     expect(calls[0]).toEqual(expect.arrayContaining(written))
   } finally { vi.unstubAllEnvs() }
 })
+
+it('checks actions in interactive districts even without a game plan', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const request = { type: 'buildModel', into: 'Terrain', district: { seed: 42, weather: 'rain' } }
+    const checks: unknown[] = []
+    await gameTurn([...asks([['scene_request', { request }], ['build', {}]]), fauxAssistantMessage('Built.')], (name, args) => {
+      if (name === 'scene_request') return JSON.stringify({ art: request.district, spawnApplied: true })
+      if (name === 'build') checks.push(args.reviewMotion)
+      return answered(name, args)
+    })
+    expect(checks).toEqual([true])
+  } finally { vi.unstubAllEnvs() }
+})
