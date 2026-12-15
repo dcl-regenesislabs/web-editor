@@ -9,6 +9,7 @@ vi.mock('@scene/state', () => ({ state: { frozen: true } }))
 vi.mock('../prefabs/library', () => ({
   listLibrary: async () => [
     { ref: 'builtin:leaderboard', scope: 'builtin', data: { id: 'board', name: 'Leaderboard', tags: ['round'], requiresSdk: 'auth-server' } },
+    { ref: 'builtin:trigger-zone', scope: 'builtin', data: { id: 'trigger', name: 'Trigger Area', tags: ['area'] } },
     { ref: 'builtin:game-flow', scope: 'builtin', data: { id: 'flow', name: 'Game Flow', tags: ['round'], requiresSdk: 'auth-server' } }
   ],
   copyLibraryPrefabIntoProject: copy
@@ -28,6 +29,11 @@ function setup() {
 afterEach(() => { vi.clearAllMocks(); state.frozen = true })
 
 describe('assistant asset workflow', () => {
+  it.each(['trigger zone', 'trigger-zone', 'trigger_zone', 'Trigger Area'])('finds the area by name or slug %s', async (query) => {
+    const { run } = setup()
+    expect(await run({ action: 'search_prefabs', query })).toMatchObject({ total: 1, results: [{ ref: 'builtin:trigger-zone' }] })
+  })
+
   it('discovers library behavior before copying it without placing an entity', async () => {
     const { run, files } = setup()
     expect(await run({ action: 'search_prefabs', query: 'round' })).toMatchObject({ total: 2, results: [{ ref: 'builtin:leaderboard', requiresSdk: 'auth-server' }, { ref: 'builtin:game-flow' }] })
