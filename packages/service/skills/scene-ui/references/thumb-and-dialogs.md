@@ -36,8 +36,9 @@ box for the text, or wrap.
 ## Windows
 
 A window (shop, recipe or upgrade choice, dialog, results) is where the player interacts for a moment, and
-while it is open it may take the whole screen. `UiWindow`, `UiChoiceGrid` and `UiWindowActions` from
-`./runtime/uiWindow` follow these rules; `mountWindow` places one.
+while it is open it may take the whole screen. Place a custom shop with `mountWindow`. Use `DclModal` with
+`UiChoiceGrid` inside and pass `uiChoiceGridHeight` for the visible page to the modal's `contentHeight`.
+The “Starting point” example in the skill shows the complete layout.
 
 **W2 — On a phone, fill the interactable area with content.** The window is the whole 1056 × 643 box: no
 outer margin, a padding of about 12, choices as a grid of tiles that fill the width (two columns), images

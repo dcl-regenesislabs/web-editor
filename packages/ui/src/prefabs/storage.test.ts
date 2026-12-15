@@ -12,7 +12,7 @@ vi.mock('../engine/datalayer', () => ({
   dataLayerAvailable: () => true,
   dataLayerListFiles: async () => files,
   dataLayerReadFile: async (path: string) => {
-    const text = written.get(path)
+    const text = written.get(path) ?? (bytes.has(path) ? new TextDecoder().decode(bytes.get(path)) : undefined)
     if (text === undefined) throw new Error(`no such file ${path}`)
     return text
   },
@@ -147,5 +147,42 @@ describe('a captured script that will not resolve in the folder', () => {
       resources: [{ source: 'src/scripts/plain.ts', rel: 'scripts/plain.ts' }]
     })
     expect(warnings).toEqual([])
+  })
+})
+
+describe('assistant prefab capture', () => {
+  const source = 'src/scripts/Enemy.ts'
+  const input = {
+    name: 'Enemy', validateScripts: true,
+    composite: { version: 1, components: [{ name: 'asset-packs::Script', data: {
+      '0': { json: { value: [{ path: '{assetPath}/scripts/Enemy.ts' }] } }
+    } }] },
+    resources: [{ source, rel: 'scripts/Enemy.ts' }]
+  }
+
+  it.each([
+    ['export function copies() {}\nexport class Enemy {}', 'copies, Enemy'],
+    ["import { stats } from './stats'\nexport class Enemy { hp = stats.hp }", "imports './stats'"]
+  ])('rejects an unusable entry before writing the prefab folder', async (text, reason) => {
+    bytes.set(source, script(text))
+    await expect(writePrefabFolder(input)).rejects.toThrow(reason)
+    expect(written.size).toBe(0)
+  })
+
+  it('keeps an imported companion when the same capture includes its source', async () => {
+    bytes.set(source, script("import { speed } from './speed.js'\nexport class Enemy { speed = speed }"))
+    bytes.set('src/scripts/speed.ts', script('export const speed = 3'))
+    const { folder, warnings } = await writePrefabFolder({
+      ...input, resources: [...input.resources, { source: 'src/scripts/speed.ts', rel: 'scripts/speed.ts' }]
+    })
+    expect(warnings).toEqual([])
+    expect(written.get(`${folder}/scripts/speed.ts`)).toBe('export const speed = 3')
+  })
+
+  it('accepts private helpers and a shared runtime import', async () => {
+    bytes.set(source, script("import type { Stats } from './types'\nimport { game } from './runtime/game'\nfunction count() {}\nexport class Enemy {}"))
+    const { folder, warnings } = await writePrefabFolder(input)
+    expect(warnings).toEqual([])
+    expect(written.get(`${folder}/scripts/Enemy.ts`)).toContain('../../../src/scripts/runtime/game')
   })
 })

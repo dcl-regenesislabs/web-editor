@@ -11,6 +11,11 @@ export function advancedOffered(): boolean {
   return host?.version === 0 || hostV1(host)?.features?.advanced === true
 }
 
+// The same answer, or null before the host is set (while the engine starts): not yet known is not a no.
+export function advancedOfferKnown(): boolean | null {
+  return getHost() === null ? null : advancedOffered()
+}
+
 // Entry mode is the assistant alone: a creator who builds by asking sees the chat, the world,
 // Publish and the phone preview, and nothing of the editor's machinery until they ask for it.
 // The editor starts there. Without an assistant there is nothing to show in entry mode, so it is

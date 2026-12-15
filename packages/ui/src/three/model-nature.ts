@@ -73,16 +73,54 @@ export interface TreeOptions {
   seed?: number
   trunkMaterial: THREE.Material
   leafMaterial: THREE.Material
+  kind?: TreeKind
 }
 
-export function tree({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, trunkMaterial, leafMaterial }: TreeOptions): THREE.Group {
-  bounded(height, 'height', 0.2, 100)
-  bounded(width, 'width', 0.1, 100)
+interface TreeKindSpec {
+  build: (options: TreeOptions) => THREE.Group
+  /** its width and height beside a broadleaf's, when a terrain scatters it */
+  scattered: readonly [number, number]
+  /** skinned with a plain material rather than leaf cards */
+  plain?: true
+}
+
+const KINDS = {
+  broadleaf: { build: (o) => broadleaf(o, false), scattered: [1, 1] },
+  palm: { build: (o) => palm(o), scattered: [0.9, 1.3] },
+  conifer: { build: (o) => conifer(o), scattered: [0.7, 1.4] },
+  bare: { build: (o) => broadleaf(o, true), scattered: [1, 1] },
+  cactus: { build: (o) => cactus(o), scattered: [0.45, 0.6], plain: true }
+} satisfies Record<string, TreeKindSpec>
+
+export type TreeKind = keyof typeof KINDS
+const TREE_KINDS = Object.keys(KINDS) as TreeKind[]
+
+export function treeKind(value: unknown = 'broadleaf'): TreeKind {
+  if (typeof value !== 'string' || !Object.prototype.hasOwnProperty.call(KINDS, value)) throw new Error(`A tree's kind is one of ${TREE_KINDS.join(', ')}, not ${String(value)}.`)
+  return value as TreeKind
+}
+
+export const scatteredTreeSize = (kind: TreeKind): readonly [number, number] => KINDS[kind].scattered
+
+/** The material a kind's leaves take when the script gives none. */
+export function leavesFor(kind: TreeKind, color?: THREE.ColorRepresentation): THREE.Material {
+  const spec: TreeKindSpec = KINDS[kind]
+  return spec.plain === true ? new THREE.MeshStandardMaterial({ color: color ?? '#5c8a3c', roughness: 0.75, metalness: 0 }) : leafMaterial(color)
+}
+
+export function tree(options: TreeOptions): THREE.Group {
+  const kind = treeKind(options.kind)
+  const width = bounded(options.width ?? 3.4, 'width', 0.1, 100)
+  const height = bounded(options.height ?? 5, 'height', 0.2, 100)
+  return fitted(KINDS[kind].build(options), width, height)
+}
+
+function broadleaf({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, bare: boolean): THREE.Group {
   count(branches, 'branches', 3, 16)
   // Reserve trunk, roots, leader leaves and each branch before allocating two-sided foliage.
   const maximum = Math.min(1500, Math.floor((MODEL_BUDGET.triangles - 608 - branches * 252) / 4))
   leaves ??= Math.min(1200, maximum)
-  count(leaves, 'leaves', branches * 6, maximum)
+  if (!bare) count(leaves, 'leaves', branches * 6, maximum)
   const random = seededRandom(seed)
   const root = new THREE.Group()
   const bendX = (random() - 0.5) * height * 0.09, bendZ = (random() - 0.5) * height * 0.09
@@ -126,17 +164,118 @@ export function tree({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, 
           Math.cos(angle) * width * (0.12 + random() * 0.06) * side))
         const shoot = [shootStart.toArray(), shootStart.clone().lerp(shootEnd, 0.55).add(new THREE.Vector3(0, height * 0.025, 0)).toArray(), shootEnd.toArray()]
         root.add(new THREE.Mesh(tube({ points: shoot, radii: [height * 0.0015, height * 0.0008, height * 0.0003], segments: 2, sides: 3, capped: false }), trunkMaterial))
-        root.add(new THREE.Mesh(foliage({ path: shoot, leaves: Math.floor(twigLeaves / 2) + (k < twigLeaves % 2 ? 1 : 0),
-          leafLength: height * 0.075, seed: Math.floor(random() * 2147483647) }), leafMaterial))
+        const shootSeed = Math.floor(random() * 2147483647)
+        if (!bare) root.add(new THREE.Mesh(foliage({ path: shoot, leaves: Math.floor(twigLeaves / 2) + (k < twigLeaves % 2 ? 1 : 0),
+          leafLength: height * 0.075, seed: shootSeed }), leafMaterial))
       }
     }
   }
-  root.add(new THREE.Mesh(foliage({ path: [trunkAt(0.78), trunkAt(0.94)], leaves: 24, leafLength: height * 0.05, seed }), leafMaterial))
+  if (!bare) root.add(new THREE.Mesh(foliage({ path: [trunkAt(0.78), trunkAt(0.94)], leaves: 24, leafLength: height * 0.05, seed }), leafMaterial))
+  return root
+}
+
+// scales a built tree to its width and height, standing on its origin
+function fitted(root: THREE.Group, width: number, height: number): THREE.Group {
   const bounds = new THREE.Box3().setFromObject(root), size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3())
   const scale = new THREE.Vector3(width / Math.max(size.x, size.z), height / size.y, width / Math.max(size.x, size.z))
   for (const child of root.children) {
     child.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z)).multiply(scale)
     child.scale.multiply(scale)
+  }
+  return root
+}
+
+// a leaning ringed trunk under a crown of drooping fronds
+function palm({ height = 6, seed = 1, trunkMaterial, leafMaterial }: TreeOptions): THREE.Group {
+  const random = seededRandom(seed)
+  const root = new THREE.Group()
+  const lean = (0.12 + random() * 0.1) * height, turn = random() * Math.PI * 2
+  const trunkAt = (t: number): Point3 => [Math.cos(turn) * lean * t * t, height * t, Math.sin(turn) * lean * t * t]
+  root.add(new THREE.Mesh(tube({
+    points: [0, 0.25, 0.5, 0.75, 0.97].map(trunkAt), radii: [height * 0.035, height * 0.026, height * 0.022, height * 0.02, height * 0.018], segments: 24, sides: 8
+  }), trunkMaterial))
+  const top = new THREE.Vector3(...trunkAt(0.97))
+  const fronds = 9
+  for (let i = 0; i < fronds; i++) {
+    const angle = i / fronds * Math.PI * 2 + random() * 0.3
+    const reach = height * (0.42 + random() * 0.1)
+    const out = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
+    const path = [0, 0.3, 0.6, 0.85, 1].map((t) => top.clone().addScaledVector(out, reach * t)
+      .add(new THREE.Vector3(0, height * (0.08 * Math.sin(t * Math.PI) - 0.32 * t * t), 0)).toArray() as Point3)
+    root.add(new THREE.Mesh(frond(path, height * 0.16), leafMaterial))
+  }
+  return root
+}
+
+// a palm frond: long narrow leaflets in pairs along a drooping rib, longest at its middle
+function frond(path: Point3[], length: number): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)))
+  const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
+  const up = new THREE.Vector3(0, 1, 0)
+  const leaflets = 22
+  for (let i = 0; i < leaflets; i++) {
+    const t = 0.08 + 0.9 * i / (leaflets - 1)
+    const at = curve.getPointAt(t), along = curve.getTangentAt(t)
+    const across = new THREE.Vector3().crossVectors(along, up).normalize()
+    const size = length * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, t * 1.15)))
+    for (const side of [-1, 1]) {
+      const out = across.clone().multiplyScalar(side).addScaledVector(along, 0.55).addScaledVector(up, -0.3).normalize()
+      const width = along.clone().multiplyScalar(size * 0.09)
+      const corners = [at, at.clone().addScaledVector(out, size * 0.45).add(width), at.clone().addScaledVector(out, size), at.clone().addScaledVector(out, size * 0.45).sub(width)]
+      const normal = new THREE.Vector3().crossVectors(out, along).multiplyScalar(side).normalize()
+      if (normal.y < 0) normal.negate()
+      const b = positions.length / 3
+      for (const [k, corner] of corners.entries()) {
+        positions.push(...corner.toArray()); normals.push(...normal.toArray())
+        uvs.push(...[[0.5, 0], [0, 0.45], [0.5, 1], [1, 0.45]][k])
+      }
+      indices.push(b, b + 2, b + 1, b, b + 3, b + 2)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(indices)
+  return keepUVs(geometry)
+}
+
+// tiers of drooping boughs that narrow to a spire
+function conifer({ height = 7, seed = 1, trunkMaterial, leafMaterial }: TreeOptions): THREE.Group {
+  const random = seededRandom(seed)
+  const root = new THREE.Group()
+  root.add(new THREE.Mesh(tube({ points: [[0, 0, 0], [0, height * 0.5, 0], [0, height, 0]], radii: [height * 0.035, height * 0.02, height * 0.003], segments: 8, sides: 8 }), trunkMaterial))
+  const tiers = 6
+  for (let tier = 0; tier < tiers; tier++) {
+    const t = tier / tiers
+    const y = height * (0.18 + t * 0.74)
+    const reach = height * 0.3 * (1 - t) + height * 0.04
+    const boughs = 6 - Math.floor(tier / 2)
+    for (let i = 0; i < boughs; i++) {
+      const angle = i / boughs * Math.PI * 2 + tier * 0.7 + random() * 0.3
+      const out = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
+      const path = [0.05, 0.5, 1].map((k) => new THREE.Vector3(0, y - reach * 0.35 * k * k, 0).addScaledVector(out, reach * k).toArray())
+      root.add(new THREE.Mesh(foliage({ path, leaves: 14, leafLength: height * 0.1, seed: Math.floor(random() * 2147483647) }), leafMaterial))
+    }
+  }
+  return root
+}
+
+// a column with arms that bend up, skinned with the leaf material (a plain green one, not leaf cards)
+function cactus({ height = 3, seed = 1, leafMaterial }: TreeOptions): THREE.Group {
+  const random = seededRandom(seed)
+  const root = new THREE.Group()
+  const r = height * 0.08
+  root.add(new THREE.Mesh(tube({ points: [[0, 0, 0], [0, height * 0.5, 0], [0, height * 0.97, 0], [0, height, 0]], radii: [r, r, r * 0.8, r * 0.2], segments: 12, sides: 10 }), leafMaterial))
+  const arms = 1 + Math.floor(random() * 3)
+  for (let i = 0; i < arms; i++) {
+    const angle = i / arms * Math.PI * 2 + random()
+    const out = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
+    const y = height * (0.35 + random() * 0.25)
+    const elbow = height * (0.16 + random() * 0.06)
+    const rise = height * (0.22 + random() * 0.15)
+    const points = [[0, y, 0], [out.x * elbow * 0.7, y + rise * 0.05, out.z * elbow * 0.7], [out.x * elbow, y + rise * 0.3, out.z * elbow], [out.x * elbow, y + rise, out.z * elbow], [out.x * elbow, y + rise + r * 0.5, out.z * elbow]] as Point3[]
+    root.add(new THREE.Mesh(tube({ points, radii: [r * 0.6, r * 0.62, r * 0.6, r * 0.55, r * 0.15], segments: 12, sides: 8 }), leafMaterial))
   }
   return root
 }

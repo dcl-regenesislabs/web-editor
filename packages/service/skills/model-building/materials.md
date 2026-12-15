@@ -6,6 +6,12 @@ the photograph; a dark tint multiplies it and can hide detail. Their normal map
 adds relief; it does not change the silhouette. Put geometry into the visible
 outline, openings, rims and joints, and surface detail into textures.
 
+A colored enamel band and a painted motif can use one material when their surface finish matches.
+Create `const paint = addons.palette(['#b34834', '#28695f'], { roughness: 0.55, metalness: 0 })`.
+Build each part with `new THREE.Mesh(paint.swatch(geometry, index), paint.material)`.
+The helper clones the geometry and assigns UVs for that color in one small embedded texture.
+Keep exposed metal, glaze and any surface with its own maps on their own materials.
+
 Use `white-oak` for pale furniture wood; it includes matched scanned color, normal
 and finish maps. Its tile is 0.5 metres wide; use `grainUVs(geometry,axis,0.5)`
 for this scan. Prefer this over painting approximate grain. Tint cannot lighten
@@ -67,11 +73,12 @@ blocks. A shared scanned surface uses three images once across the scene (two wi
 Each material variant still costs a material; matching names alone does not make
 separately authored textures shared.
 
-The usual per-model allocation is 8,000 triangles, six materials and four custom
-textures. Allocate more to a close-up hero when needed, and less to distant props.
-Keep the whole scene responsive on its target devices, including repeated objects,
-shadow passes and transparency. Do not remove visible joinery to hit an arbitrary
-per-prop number. Warn and measure before expanding the scene further.
+Use the export's measured triangles, material slots and texture counts when the scene cost needs attention.
+For a material warning, reuse an existing GLB for identical stations or share one material instance
+across parts with the same finish inside an asset. Removing a handle while leaving all its material
+slots in use would lose a gameplay cue without improving the reported count. For triangle cost,
+start with hidden faces and subdivisions the gameplay camera cannot resolve. Check the affected
+metric in the revised export and include repeated objects when estimating scene cost.
 
 Browser authoring safeguards still reject models above 100,000 triangles, 16 materials,
 16 custom textures or 20 MB GLB. Texture sides must be powers of two up to 1024 px;

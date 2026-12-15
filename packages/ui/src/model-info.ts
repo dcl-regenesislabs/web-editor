@@ -1,5 +1,6 @@
 import { object } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { measureSkinnedMeshes } from './skinned-bounds'
 
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value)
   ? value.map((item) => { if (!object(item)) throw new Error('Invalid glTF object.'); return item }) : []
@@ -35,13 +36,13 @@ function document(bytes: Uint8Array): Record<string, unknown> {
   return parsed
 }
 
-// The GLB's binary chunk, where embedded images live; empty for a .gltf file.
 function binChunk(bytes: Uint8Array): Uint8Array {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (bytes.length < 20 || view.getUint32(0, true) !== 0x46546c67) return new Uint8Array(0)
   const at = 20 + view.getUint32(12, true)
-  if (at + 8 > bytes.length) return new Uint8Array(0)
-  return bytes.subarray(at + 8, Math.min(bytes.length, at + 8 + view.getUint32(at, true)))
+  if (at + 8 > bytes.length || view.getUint32(at + 4, true) !== 0x004e4942) return new Uint8Array(0)
+  const end = at + 8 + view.getUint32(at, true)
+  return end <= bytes.length ? bytes.subarray(at + 8, end) : new Uint8Array(0)
 }
 
 // The sizes of the images embedded in the file that can be read.
@@ -86,7 +87,16 @@ export function inspectModel(bytes: Uint8Array) {
   const colliderNodes: string[] = []
   const min = { x: Infinity, y: Infinity, z: Infinity }, max = { x: -Infinity, y: -Infinity, z: -Infinity }
   let complete = true, primitives = 0, triangles = 0
-  const visited = new Set<number>()
+  const worlds = new Map<number, Matrix.ReadonlyMatrix>()
+  const skinMeshes = new Map<number, Set<number>>()
+  const include = (p: Vector3.MutableVector3) => {
+    // Bevy rotates GLB roots 180° about Y, then SDK coordinates mirror Z.
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const value = axis === 'x' ? -p.x : p[axis]
+      if (!Number.isFinite(value)) throw new Error('Invalid transformed model bounds.')
+      min[axis] = Math.min(min[axis], value); max[axis] = Math.max(max[axis], value)
+    }
+  }
   // each mesh read once: a file where many nodes share a mesh of many primitives must not cost their product
   const summaries = new Map<unknown, { primitives: number; triangles: number; box: { lo: number[]; hi: number[] } | null; unbounded: boolean }>()
   const meshSummary = (index: unknown) => {
@@ -118,8 +128,7 @@ export function inspectModel(bytes: Uint8Array) {
   }
   const walk = (index: unknown, parent: Matrix.ReadonlyMatrix, depth: number): void => {
     const node = at(nodes, index)
-    if (depth > 128 || visited.has(index as number)) throw new Error('Invalid glTF node hierarchy.')
-    visited.add(index as number)
+    if (depth > 128 || worlds.has(index as number)) throw new Error('Invalid glTF node hierarchy.')
     let local: Matrix.MutableMatrix
     if (node.matrix !== undefined) local = Matrix.fromArray(numbers(node.matrix, 16) as Matrix.Matrix4x4)
     else {
@@ -127,10 +136,10 @@ export function inspectModel(bytes: Uint8Array) {
       local = Matrix.compose(vector(node.scale, [1, 1, 1]), Quaternion.create(x, y, z, w), vector(node.translation, [0, 0, 0]))
     }
     const world = Matrix.multiply(local, parent)
+    worlds.set(index as number, world)
     const name = typeof node.name === 'string' ? node.name : `node ${String(index)}`
     const collider = name.toLowerCase().includes('_collider')
     if (collider) colliderNodes.push(name)
-    if (node.skin !== undefined) warnings.add('Bounds describe the rest pose; skinning and animation can extend them.')
     if (object(node.extensions) && node.extensions.EXT_mesh_gpu_instancing !== undefined) {
       complete = false
       warnings.add('Instanced node bounds are unavailable; check the rendered model.')
@@ -144,16 +153,15 @@ export function inspectModel(bytes: Uint8Array) {
         complete = false
         warnings.add('Some primitives have no declared position bounds.')
       }
-      if (summary.box !== null && !collider) {
+      if (!collider && typeof node.skin === 'number' && typeof node.mesh === 'number') {
+        const ids = skinMeshes.get(node.skin) ?? new Set<number>()
+        ids.add(node.mesh)
+        skinMeshes.set(node.skin, ids)
+      } else if (summary.box !== null && !collider) {
         const { lo, hi } = summary.box
         for (let corner = 0; corner < 8; corner++) {
           const p = Vector3.transformCoordinates({ x: (corner & 1 ? hi : lo)[0], y: (corner & 2 ? hi : lo)[1], z: (corner & 4 ? hi : lo)[2] }, world)
-          // Bevy rotates GLB roots 180° about Y, then SDK coordinates mirror Z.
-          p.x = -p.x
-          for (const axis of ['x', 'y', 'z'] as const) {
-            if (!Number.isFinite(p[axis])) throw new Error('Invalid transformed model bounds.')
-            min[axis] = Math.min(min[axis], p[axis]); max[axis] = Math.max(max[axis], p[axis])
-          }
+          include(p)
         }
       }
     }
@@ -166,12 +174,35 @@ export function inspectModel(bytes: Uint8Array) {
   const roots = at(scenes, gltf.scene ?? 0).nodes
   if (!Array.isArray(roots)) throw new Error('The model has no scene roots.')
   for (const root of roots) walk(root, Matrix.Identity(), 0)
+  const bin = binChunk(bytes)
+  if (skinMeshes.size) {
+    if (measureSkinnedMeshes(gltf, bin, worlds, skinMeshes, include)) warnings.add('Bounds describe the rest pose; animation can extend them.')
+    else {
+      complete = false
+      warnings.add('Skinned rest-pose bounds are unavailable. Inspect the rendered model at its placed size.')
+    }
+  }
   const bounds = complete && Number.isFinite(min.x) ? { min, max, size: Vector3.subtract(max, min) } : null
   const resources = [...rows(gltf.images), ...rows(gltf.buffers)]
     .flatMap((item) => typeof item.uri === 'string' && !item.uri.startsWith('data:') ? [item.uri] : [])
-  const animations = rows(gltf.animations).map((a, i) => typeof a.name === 'string' ? a.name : `animation ${i}`)
+  const clipDetails = rows(gltf.animations).map((clip, i) => {
+    const name = typeof clip.name === 'string' ? clip.name : `animation ${i}`
+    const channels = rows(clip.channels), samplers = rows(clip.samplers)
+    let durationSeconds: number | null = channels.length ? 0 : null
+    let keyframes: number | null = 0
+    for (const channel of channels) {
+      const sampler = typeof channel.sampler === 'number' ? samplers[channel.sampler] : undefined
+      const times = typeof sampler?.input === 'number' ? accessors[sampler.input] : undefined
+      const last = Array.isArray(times?.max) ? times.max[0] : undefined
+      durationSeconds = durationSeconds !== null && typeof last === 'number' && Number.isFinite(last) && last >= 0 ? Math.max(durationSeconds, last) : null
+      const count = times?.count
+      keyframes = keyframes !== null && typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? keyframes + count : null
+    }
+    return { name, tracks: channels.length, keyframes, durationSeconds }
+  })
+  const animations = clipDetails.map((clip) => clip.name)
   // a caveat about the bounds, not a problem with the model: it must not reach the creator as a warning
-  const images = embeddedImageSizes(gltf, binChunk(bytes))
+  const images = embeddedImageSizes(gltf, bin)
   // DCL's converter wants power-of-two sides and scales anything past 1024 down
   const textureProblems = images.flatMap(({ width, height }) =>
     !powerOfTwo(width) || !powerOfTwo(height) ? [`${width}x${height} is not a power of two`]
@@ -185,6 +216,6 @@ export function inspectModel(bytes: Uint8Array) {
     largestImage: images.reduce((largest, size) => Math.max(largest, size.width, size.height), 0),
     textureProblems,
     sharedImages: rows(gltf.images).flatMap((image) => typeof image.uri === 'string' && !image.uri.startsWith('data:') ? [image.uri] : []),
-    animations, colliderNodes, externalResources: resources, warnings: [...warnings]
+    animations, clipDetails, colliderNodes, externalResources: resources, warnings: [...warnings]
   }
 }

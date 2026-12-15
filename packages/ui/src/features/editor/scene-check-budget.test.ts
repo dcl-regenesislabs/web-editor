@@ -22,16 +22,26 @@ describe('the parcel budget as a scene check', () => {
     expect(overBudget(b)).toEqual([{
       id: 'scene-over-budget',
       level: 'warning',
-      title: 'Too many materials (82 of 46)',
-      detail: expect.stringMatching(/^The scene has 82 materials; 4 parcels allow 46\. Above the 4-parcel recommendation.*Reuse existing model files/)
+      title: '82 materials (46 recommended)',
+      detail: expect.stringContaining('Reuse existing model files')
     }])
   })
 
   it('reports each metric over its limit, and the file limit as the one Genesis City enforces', () => {
     const found = overBudget(budget(1, { triangles: 10_001, files: 201 }))
-    expect(found.map((f) => f.title)).toEqual(['Too many triangles (10001 of 10000)', 'Too many files (201 of 200)'])
+    expect(found.map((f) => f.title)).toEqual(['10001 triangles (10000 recommended)', 'Genesis City file limit exceeded (201 of 200)'])
     expect(found[1].detail).toContain('Genesis City refuses the deployment')
     expect(found.every((f) => f.level === 'warning')).toBe(true)
+  })
+
+  it('keeps the workshop triangle overage and other rendering recommendations separate from land size', () => {
+    const found = overBudget(budget(4, { triangles: 44_842, entities: 1000, bodies: 2000, textures: 30 }))
+    expect(found.map(f => f.title)).toContain('44842 triangles (40000 recommended)')
+    expect(found).toHaveLength(4)
+    for (const finding of found) {
+      expect(finding.detail).toContain('target devices')
+      expect(finding.detail).not.toMatch(/add parcels|expand the scene/)
+    }
   })
 
   it('says nothing for a scene within budget, or one it could not count', () => {

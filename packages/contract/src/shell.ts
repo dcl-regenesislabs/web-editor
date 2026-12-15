@@ -37,13 +37,6 @@ export interface HostState {
   logs: string[]
 }
 
-// A scene starter shipped with the app (copied on "New scene").
-export interface SceneTemplate {
-  id: string
-  name: string
-  description: string
-}
-
 // ---- Scene build events ----
 // The shell builds the scene itself and reports the build as data.
 export interface SceneBuildDiagnostic {
@@ -253,10 +246,8 @@ export interface EditorShell {
   renameProject?: (dir: string, title: string) => Promise<void>
   // copy the scene folder to "<name> copy"; resolves the new path (or null)
   duplicateProject?: (dir: string) => Promise<string | null>
-  // list the bundled scene templates for the New-scene modal
-  sceneTemplates?: () => Promise<SceneTemplate[]>
-  // scaffold a new scene from a template; resolves its id (or null)
-  createScene?: (name: string, template: string) => Promise<string | null>
+  // scaffold a new scene from the Blank starter; resolves its id (or null)
+  createScene?: (name: string) => Promise<string | null>
   // ---- Decentraland account ----
   // open a URL in a new browser tab
   openExternal?: (url: string) => Promise<void>

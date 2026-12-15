@@ -17,10 +17,13 @@
     "validate": "npm run build && node validate/browser-build.mjs"
   },
   "dependencies": {
+    "@babel/parser": "^7.29.9",
+    "@babel/traverse": "^7.29.8",
     "esbuild-wasm": "0.18.20",
     "ignore": "^5.2.4"
   },
   "devDependencies": {
+    "@types/babel__traverse": "^7.28.0",
     "esbuild": "^0.24.0",
     "playwright-core": "1.62.1",
     "typescript": "^5.6.0"

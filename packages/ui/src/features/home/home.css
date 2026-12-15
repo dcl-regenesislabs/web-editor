@@ -2,7 +2,6 @@
 .eui-home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-5); padding-right: var(--space-5); }
 .eui-home-head h1 { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.02em; margin: 0 0 var(--space-2); }
 .eui-home-head p { color: var(--text-2); margin: 0; font-size: var(--fs-md); }
-.eui-home-empty { color: var(--text-2); font-size: var(--fs-md); margin-top: var(--space-5); }
 .eui-home-cta { display: flex; gap: var(--space-3); align-items: center; }
 
 /* reuse the DS context-menu (.eui-ctx + .eui-menu-item); only override position
@@ -22,10 +21,3 @@
    starter grid below are this dialog's. Its WIDTH is the ds size (Modal size="xl"),
    and the min() only the small-window escape hatch. */
 .eui-home-modal { width: min(var(--modal-w-xl), 90vw); }
-.eui-home-field { display: flex; flex-direction: column; gap: var(--space-3); }
-.eui-home-flabel { font: 600 var(--label-sm)/1 var(--font-family); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
-.eui-tpl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); }
-.eui-tpl-card { text-align: left; background: var(--paper-hi); border: 1px solid var(--divider-soft); border-radius: var(--r-card); padding: var(--space-4); cursor: pointer; display: flex; flex-direction: column; gap: var(--space-1); }
-.eui-tpl-card.on { border-color: var(--primary-border); background: var(--primary-selected); }
-.eui-tpl-card .nm { font-weight: 600; font-size: var(--fs-lg); color: var(--text); }
-.eui-tpl-card .ds { font-size: var(--fs-sm); color: var(--text-3); line-height: 1.4; }

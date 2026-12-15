@@ -62,7 +62,8 @@ Rules for modules in this folder:
 | `outcomes` | the sequenced, server-validated gameplay-event ledger |
 | `spawnPoints` | spawn points by name: `requestSpawn('Crate Spawner')` from any script |
 | `zoneBus` | trigger-zone membership, keyed by entity Name |
-| `respawn` | per-player safe destinations and respawn requests; Health & Respawn owns health and the actual move |
+| `respawn` | per-player safe destinations and respawn requests; Run Progress handles course moves unless Health & Respawn or another handler takes ownership |
+| `roundEnd` | `endRound(text)` from any server code; Game Flow is the one receiver, shows the text as the round's result and takes its break |
 | `harm` | `harmPlayer(player, amount)` from any server code; Health & Respawn is the one receiver and owns the hit points |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |
 | `runs` | validated starts, ordered checkpoints, pickups, timed finishes and personal restarts |
@@ -73,7 +74,7 @@ Rules for modules in this folder:
 | `uiTheme`, `pure/uiTheme` | the scene's UI Theme palette and `UI_CANVAS`, which keeps HUDs clear of the Explorer's reserved screen space |
 | `uiComponents` | themed React-ECS panels, text, buttons, progress pips and notices, and `uiSizes`: the one size set per surface (HUD or window) and platform; `.tsx` |
 | `hudKit` | the compact HUD set (timer, score, objective line, status, icon button) and `mountCompactHud`, for what stays on screen during play; `.tsx` |
-| `uiWindow` | windows for the moments the player interacts (shop, choice, dialog, results): `UiWindow`, a thumb-sized choice grid and action row, and `mountWindow` in the modal slot; `.tsx` |
+| `uiWindow` | windows for the moments the player interacts (shop, choice, dialog, results): `UiWindow`, a thumb-sized choice grid and action row, `uiChoiceGridHeight` for fitting the grid inside a modal, and `mountWindow` in the modal slot; `.tsx` |
 | `screenWindow` | the Window prefab's windows: title, text, image and up to three buttons, drawn as dcl-one's Modal with `dclKit`, opened on start, on entering a zone or from a script (`openWindow`, `closeWindow`, `isWindowOpen`, `onWindowButton`), every box a fixed size; client only; `.tsx` |
 | `dclKit` | dcl-one's UI components ported to React-ECS, each sizing itself from its props: `DclModal` (title, description, image, actions, close), `DclButton`, `DclCloseButton`, `DclTag`, `DclProgressBar`, `DclToast` and `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs` (pill, underline), `DclDropdown`, `DclInput`, in Decentraland's brand colors or the scene's UI Theme; client only; `.tsx` |
 | `pure/dclModalLayout` | the measurements of dcl-one's Modal for desktop and phone, and `dclModalLayout`, which sizes each part of a modal from its content |
@@ -87,10 +88,15 @@ Rules for modules in this folder:
 | `carry` | what players carry: one server-decided holder per item, right-hand display, drop/throw, stations that hold and turn items, and the script API (`heldBy`, `giveItem`, `onStation`, `setWords`…); Pickup Item and Work Station register into it |
 | `pure/carryRules` | the carry rules both sides run: pick, drop, throw, put, take, hold-to-work, timed turns, combines, used-up items coming home |
 | `pure/carryPrediction` | this player's carry actions shown before the server answers, replayed over server state and rolled back on refusal or expiry |
-| `enemies` | enemies that chase the nearest player, the same for everyone: server-decided legs in `game.state.enemies`, client copies interpolated on the shared clock, and the script API (`hitEnemy`, `onEnemyDefeated`…); the Enemies prefab registers into it |
+| `enemies` | enemies that chase the nearest player, the same for everyone: server-decided legs in `game.state.enemies`, client copies interpolated on the shared clock, and the script API (`enemyTargets`, `hitEnemy`, `onEnemyDefeated`…); the Enemies prefab registers into it |
 | `pure/chase` | where an enemy is on its leg, the next step towards a target with crowd spacing, spawn spots, and the compact wire shape |
 | `interactPrompt`, `interactHint` | one floating "[E] Verb" label over the nearest usable thing (the bare verb on phones), E/F press and hold dispatch, and the bottom-slot hint and notice; `interactHint` is `.tsx` |
 | `pure/interactPick` | nearest candidate within range, prompt text per device, and where a kind goes in a verb |
+| `juice` | client-side game feel: one-shot particle bursts by name (`burst`, `burstOn`), a scale `punch`, and `celebrate(winners)` (confetti, the winner's emote, a toast naming them) |
+| `pure/juicePresets` | the bursts as data: hit, sparkle, confetti, explosion, dust, smoke, sized for the phone's and Unity's particle budgets |
+| `shove` | one player knocks another back: the server picks the victim in front from trusted positions, the victim's client applies the impulse and a short stun; `startShove`, `shove`, `onShoved`, `onShoveLanded` |
+| `pure/shoveRules` | who a shove hits (range, cone, height), the push direction, the cooldown |
+| `playerMarkers` | a coloured badge over any player's head (team, role, rank) that phones draw too, unlike AvatarNametag; client only |
 
 `spawner.ts` reproduces `@dcl/sdk-commands/dist/logic/runtime-script.js` (the
 templates' pin, installed in the repo under `@dcl/sdk-auth`) so a clone's scripts
@@ -150,6 +156,7 @@ keys) do not touch the engine's message table but must not collide either:
 |---|---|
 | request `carry.act`, broadcast `carry.event`, state `game.state.carry` | `carry.ts` (claimed by the Pickup Item guide) |
 | request `enemies.hit`, broadcast `enemies.defeated`, state `game.state.enemies` | `enemies.ts` (claimed by the Enemies guide) |
+| request `kit.shove`, broadcasts `kit.shoved`, `kit.shoveLanded` | `shove.ts` |
 
 Synced-entity ids are hand-allocated and must not collide (admin-tools holds
 8000; the editor allocates scene entities from 8001):

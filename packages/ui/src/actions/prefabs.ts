@@ -175,6 +175,7 @@ export const uiPlacePrefab = async (
 // the "When spawned" folder, editable exactly like anything else, and your game
 // spawns copies from the folder while it plays.
 export interface CreatePrefabOptions {
+  validateScripts?: boolean
   spawnedOnly?: boolean
   /** Also copy it to the creator's cross-scene library when they have one (default true). */
   library?: boolean
@@ -199,7 +200,7 @@ export async function createPrefabFrom(
 ): Promise<CreatedPrefab> {
   state.assetBusy = true
   try {
-    const created = await createPrefabFromSelection(name, { roots })
+    const created = await createPrefabFromSelection(name, { roots, validateScripts: options.validateScripts })
     // Marking without an instance identity would remove entities from the
     // running game that no check can ever attribute to a prefab — so the mark
     // is single-root only, exactly like the instance stamp, and the two writes

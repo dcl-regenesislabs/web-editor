@@ -44,7 +44,7 @@ export interface CountOptions {
 
 export const DEFAULT_SCORED: readonly string[] = ['served']
 const FILE_WRITES = new Set(['write_file', 'edit_file'])
-const SCENE_CHANGES = new Set(['createEntity', 'placePrefab', 'placeModel', 'buildModel', 'move', 'setComponent',
+const SCENE_CHANGES = new Set(['createEntity', 'placePrefab', 'placeModel', 'buildModel', 'optimizeModel', 'move', 'setComponent',
   'removeComponent', 'deleteEntity', 'setParams', 'attachScript'])
 
 type Json = Record<string, unknown>

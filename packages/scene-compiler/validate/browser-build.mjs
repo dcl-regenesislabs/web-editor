@@ -165,7 +165,7 @@ const server = http.createServer((request, response) => {
 })
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}/`
-const browser = await chromium.launch()
+const browser = await chromium.launch({ executablePath: process.env.HARNESS_BROWSER })
 
 const toBase64 = (files) => Object.fromEntries(Object.entries(files).map(([file, bytes]) => [file, bytes.toString('base64')]))
 
@@ -375,6 +375,12 @@ try {
       const readyMs = Math.round(performance.now() - started)
 
       const starter = project(scenes.starter)
+      const badCall = new Map(starter)
+      badCall.set('src/index.ts', new TextEncoder().encode('import { GltfContainer } from "@dcl/sdk/ecs"\nexport function main() { GltfContainer.deleteOrIgnore(1) }'))
+      const invalid = await builder.build(badCall, { production: true })
+      if (invalid.ok || !invalid.diagnostics.some(d => d.line === 2 && d.message.includes('GltfContainer.deleteOrIgnore') && d.message.includes('deleteFrom'))) {
+        throw new Error('Expected a source diagnostic for the missing SDK method: ' + JSON.stringify(invalid.diagnostics))
+      }
       const first = await builder.build(starter, { production: true })
       const edited = new Map(starter)
       edited.set('src/index.ts', new TextEncoder().encode(new TextDecoder().decode(starter.get('src/index.ts')) + '\nconsole.log("edited")\n'))
@@ -420,8 +426,9 @@ try {
   console.log(`worker ready in ${result.readyMs} ms: @dcl/sdk ${result.ready.sdkVersion}, esbuild-wasm ${result.ready.esbuildVersion}`)
 
   assert.ok(result.first.ok, 'the starter builds')
-  assert.deepEqual(Object.keys(result.first.outputs), ['bin/index.js'], 'a scene with no composite outputs only the bundle')
+  assert.deepEqual(Object.keys(result.first.outputs).sort(), ['bin/index.js', 'main.crdt'], 'the starter builds its bundle and scene entities')
   const nativeStarter = await nativeBuild(starter, true)
+  assert.ok(bytes(result.first, 'main.crdt').equals(nativeStarter.crdt), 'the starter entities match the native build')
   const browserBundle = bytes(result.first, 'bin/index.js')
   console.log(`starter (production): browser ${browserBundle.length} bytes, native ${nativeStarter.bundle.length} bytes, first build ${result.first.ms} ms`)
   assert.ok(browserBundle.equals(nativeStarter.bundle), 'the browser bundle is byte-identical to the native one')

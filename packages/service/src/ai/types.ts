@@ -54,6 +54,11 @@ export interface TurnUsage {
   responseModel?: string
 }
 
+/** The provider refused the turn for its rate limit, which lifts on its own within minutes. */
+export class ProviderRateLimited extends Error {
+  constructor() { super('Provider rate limited') }
+}
+
 /** Every Claude account the service holds is at its plan's limit. */
 export class ProviderLimited extends Error {
   /** When the first one frees up; null when none will on its own. */

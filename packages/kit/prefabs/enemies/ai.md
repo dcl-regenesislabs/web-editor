@@ -47,8 +47,10 @@ Several spots are fine: each is its own group, named by its entity Name.
 From scripts, `src/scripts/runtime/enemies.ts` (read its header for the full
 signatures):
 
-    import { hitEnemy, onEnemyDefeated } from './runtime/enemies'
+    import { enemyTargets, hitEnemy, onEnemyDefeated } from './runtime/enemies'
 
+- For aim assist or proximity actions, iterate `for (const entity of enemyTargets())` on input. Each root has a live Transform. Choose a target within range and in front of the camera, then pass it to `hitEnemy`. The iterator is empty on the server and while no client clones exist.
+- `enemyOf(entity)` resolves an enemy root or its child to its group and id.
 - `hitEnemy(entity, amount)` — CLIENT. Pass the entity your shot or click hit;
   the server checks it and the promise answers true when it defeated the enemy.
 - `onEnemyDefeated(fn)` — either side; on the server it is where points go.

@@ -7,12 +7,13 @@
 //
 // The Enemies prefab registers each spot (a group, named by the spot's entity Name). A creator script imports:
 //
-//   import { hitEnemy, enemyOf, onEnemyDefeated, onEnemyTouch, enemiesAlive, clearEnemies } from './runtime/enemies'
+//   import { hitEnemy, enemyOf, enemyTargets, onEnemyDefeated, onEnemyTouch, enemiesAlive, clearEnemies } from './runtime/enemies'
 //
 // Client (outside the isServer() branch):
 //   hitEnemy(entity, amount = 1) → Promise<boolean> — `entity` is what your shot hit (the enemy or any part of it);
 //                                 the server checks the hit and answers true when it defeated the enemy. A miss
 //                                 (not an enemy, already gone) answers false.
+//   enemyTargets()              → live clone roots on this client, suitable for targeting by position
 //   enemyOf(entity)             → { group, id } | null — whether an entity is one of the enemies
 // Either side:
 //   enemiesAlive(group?)        → number — alive now, in one group or all
@@ -245,6 +246,10 @@ export function onEnemyDefeated(fn: (event: EnemyDefeat) => void): () => void {
   return () => {
     h.defeated.delete(fn)
   }
+}
+
+export function enemyTargets(): Entity[] {
+  return [...hub().byEntity.keys()]
 }
 
 export function enemyOf(entity: Entity): { group: string; id: number } | null {

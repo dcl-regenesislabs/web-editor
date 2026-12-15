@@ -36,7 +36,7 @@ const gameConfig = vi.fn<() => Promise<{ written: boolean }>>(async () => ({ wri
 vi.mock('../prefabs/generate', () => ({ regenerateSpawnables: () => spawnables() }))
 vi.mock('../gameconfig/generate', () => ({ regenerateGameConfig: () => gameConfig() }))
 
-import { asAssistant, markDirty, flushPendingSave, clearDirty, hasPendingSave } from './autosave'
+import { asAssistant, markDirty, flushPendingSave, clearDirty, hasPendingSave, refreshDerivedScripts } from './autosave'
 
 function deferred(): { promise: Promise<void>; resolve: () => void; reject: (e: Error) => void } {
   let resolve = (): void => {}
@@ -217,6 +217,15 @@ describe('autosave flush contract', () => {
     markDirty()
     await expect(flushPendingSave()).resolves.toEqual({ pending: true, ok: true })
     expect(sceneStale).not.toHaveBeenCalled()
+  })
+
+  // a fixed prefab script is no composite save: Play must still rebuild the registry it blocked
+  it('rebuilds the derived scripts on request with no save pending', async () => {
+    spawnables.mockImplementationOnce(async () => ({ written: true, vendored: [], blocked: false, problems: [] }))
+    await refreshDerivedScripts()
+    expect(write).not.toHaveBeenCalled()
+    expect(spawnables).toHaveBeenCalledTimes(1)
+    expect(sceneStale).toHaveBeenCalledTimes(1)
   })
 
   it('clearDirty drops a pending timer without writing', async () => {

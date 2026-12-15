@@ -116,7 +116,7 @@ interface Claim {
   byAuthority: Map<SpawnAuthority, string[]>
 }
 
-function claimsByPrefab(ctx: SceneCheckContext): Map<string, Claim> {
+export function claimsByPrefab(ctx: SceneCheckContext): Map<string, Claim> {
   const byId = prefabsById(ctx)
   const byAlias = prefabsByAlias(ctx)
   const claims = new Map<string, Claim>()

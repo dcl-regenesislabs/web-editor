@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
+import { cleanBuild } from '../../service/src/ai/game-review.ts'
+
 const folders = process.argv.slice(2)
 if (folders.length === 0) throw new Error('Usage: node packages/web/validate/game-report.mjs RUN_DIR [RUN_DIR ...]')
 
@@ -27,12 +29,17 @@ function summarize(turn, folder) {
     assistantFailure: turn.failure ?? null,
     seconds: {
       total: turn.totalMs / 1000, firstModel: turn.firstModelMs === undefined ? null : turn.firstModelMs / 1000,
+      firstCleanBuild: first((call) => call.name === 'build' && !call.error && cleanBuild(JSON.stringify(call.result)), true),
       firstPlaytest: first((call) => call.name === 'playtest' && call.args.action !== 'stop'),
       firstCompletedInput: first((call) => actions(call).some(({ args, result }) =>
         (args.action === 'input' || args.action === 'click') && result.ok !== false), true),
       firstReturnedStateAssertion: first((call) => actions(call).some(asserted), true)
     },
     counts: {
+      builds: calls.filter((call) => call.name === 'build').length,
+      mobileLayoutChecks: calls.filter((call) => call.name === 'mobile_check').length,
+      prefabImports: calls.filter((call) => call.name === 'asset_request' && call.args.action === 'import_prefab').length,
+      scriptWrites: calls.filter((call) => ['write_file', 'edit_file'].includes(call.name) && call.args.path?.startsWith('src/scripts/')).length,
       browserCalls: calls.length, modelPlacements: turn.placements?.length ?? 0,
       toolErrors: calls.filter((call) => call.error).length,
       failedStepRuns: calls.filter((call) => call.name === 'playtest' && call.args.action === 'steps' && call.result?.ok === false).length,

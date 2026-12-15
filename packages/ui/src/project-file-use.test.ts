@@ -48,6 +48,31 @@ describe('deleting a project file', () => {
 })
 
 describe('model files nothing uses', () => {
+  it('keeps the master and editable script while an optimized copy exists', async () => {
+    const master = 'models/tower-11111111.glb'
+    const prior = 'models/tower-22222222.glb'
+    const copy = `models/tower-11111111-optimized-${'f'.repeat(64)}.glb`
+    const script = 'models/src/tower.js'
+    files.push(master, prior, copy, script)
+    state.snapshot = { '512': { GltfContainer: { src: copy } } }
+    expect(await unusedModelFiles()).toEqual([])
+    expect(await olderBuilds()).toEqual([prior])
+    files.splice(1, 1)
+    await deleteProjectFile(copy)
+    expect(removed).toEqual([[copy]])
+  })
+
+  it('keeps a game-ready copy used from a gameplay script when the editor placement uses the master', async () => {
+    const master = 'models/tower-11111111.glb'
+    const copy = master.replace('.glb', `-optimized-${'a'.repeat(64)}.glb`)
+    const prior = 'models/tower-22222222.glb'
+    files.push(master, copy, prior, 'src/spawn.ts')
+    texts.set('src/spawn.ts', `GltfContainer.create(entity, { src: '${copy}' })`)
+    state.snapshot = { '512': { GltfContainer: { src: master } } }
+    expect(await unusedModelFiles()).toEqual([])
+    expect(await olderBuilds()).toEqual([prior])
+  })
+
   it('flags an orphan, but not an older build of a model in the scene or a model a script names', async () => {
     files.length = 0
     files.push('models/tower-11111111.glb', 'models/tower-22222222.glb', 'models/rock.glb', 'models/sign.glb', 'src/index.ts')

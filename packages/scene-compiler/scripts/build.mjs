@@ -33,7 +33,7 @@ await esbuild.build({
     '@pinned-sdk/ecs': path.join(sdk.ecsDir, 'dist-cjs/index.js'),
     '@pinned-sdk/inspector': path.join(sdk.inspectorDir, 'dist/tooling-entrypoint.js')
   },
-  define: { 'process.env.NODE_ENV': '"production"' }
+  define: { 'process.env.NODE_ENV': '"production"', 'process.env.BABEL_TYPES_8_BREAKING': 'false' }
 })
 fs.copyFileSync(path.join(wasmPackage, 'esbuild.wasm'), path.join(dist, 'esbuild.wasm'))
 const { snapshot } = await buildSnapshot()

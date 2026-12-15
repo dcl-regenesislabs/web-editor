@@ -34,8 +34,11 @@ import { buildContext, entityScriptFiles, selectedEntities } from '../ai/context
 import { ensurePrefabsLoaded } from './prefab-store'
 import { isPrimaryMod } from '../lib/keys'
 import { projectFiles } from '../assets'
+import { advancedOfferKnown } from '../features/editor/entry-mode'
+import { type EditorView } from '../ai/view-note'
 
-export function AiPanel(props: { shown: boolean; fill: boolean; height: number; entry?: boolean }): JSX.Element | null {
+// failedBuild: the loader's chat after the scene's first build failed, the only thing on screen there
+export function AiPanel(props: { shown: boolean; fill: boolean; height: number; entry?: boolean; failedBuild?: boolean }): JSX.Element | null {
   const shell = window.editorShell
   const entry = props.entry === true
   // in entry mode the chat is all there is on screen: it cannot shrink to a title bar
@@ -133,7 +136,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
             }
           }
         if (i < 0) {
-          if (e.kind === 'started') next.push({ role: 'assistant', turnId: e.turnId, text: '', tools: [], done: false })
+          if (e.kind === 'started') next.push({ role: 'assistant', turnId: e.turnId, text: '', tools: [], done: false, startedAt: Date.now() })
           return next
         }
         const msg = next[i] as Extract<ChatMsg, { role: 'assistant' }>
@@ -141,7 +144,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
         else if (e.kind === 'text') next[i] = { ...msg, turnId: e.turnId, text: msg.text + e.text }
         else if (e.kind === 'tool') next[i] = { ...msg, turnId: e.turnId, tools: [...msg.tools, { tool: e.tool, detail: e.detail, ...(e.label === undefined ? {} : { label: e.label }) }] }
         else if (e.kind === 'error') next[i] = e.resumable === true ? { ...msg, paused: e.message } : { ...msg, error: e.message }
-        else if (e.kind === 'done') next[i] = { ...msg, done: true }
+        else if (e.kind === 'done') next[i] = { ...msg, done: true, endedAt: Date.now() }
         return next
       })
       if (e.kind === 'done') {
@@ -407,6 +410,9 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       .finally(() => setRechecking(false))
   }
 
+  // read at send time: the host, and so whether Advanced is offered, arrives while the engine starts
+  const viewNow = (): EditorView => props.failedBuild === true ? { screen: 'failedBuild' }
+    : entry ? { screen: 'simple', advanced: advancedOfferKnown() } : { screen: 'whole' }
   // resuming keeps the composer and the original ask, so a later Retry resends that, not "Continue"
   const send = (text: string, resuming = false): void => {
     const t = text.trim()
@@ -420,7 +426,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       setMessages((prev) => [
         ...prev,
         { role: 'user', text: asked, images: imgs.length > 0 ? imgs.map((i) => i.dataUrl) : undefined },
-        { role: 'assistant', text: '', tools: [], done: false }
+        { role: 'assistant', text: '', tools: [], done: false, startedAt: Date.now() }
       ])
       if (!resuming) {
         setInput('')
@@ -429,14 +435,14 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       setBusy(true)
       void (async () => {
         const files = await projectFiles().catch((): string[] => [])
-        return await shell.aiSend?.({ provider, model, text: asked, context: buildContext(sel, aiStore.file, files), images: imgs.length > 0 ? imgs : undefined })
+        return await shell.aiSend?.({ provider, model, text: asked, context: buildContext(sel, aiStore.file, files, viewNow()), images: imgs.length > 0 ? imgs : undefined })
       })().catch((err: unknown) => {
         setMessages((prev) => {
           const next = [...prev]
           for (let i = next.length - 1; i >= 0; i--) {
             const m = next[i]
             if (m.role === 'assistant' && !m.done) {
-              next[i] = { ...m, done: true, error: String(err) }
+              next[i] = { ...m, done: true, error: String(err), endedAt: Date.now() }
               break
             }
           }
@@ -478,7 +484,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
     activeTurn.current = null
     setBusy(false)
     editorRef.current?.freeze(false)
-    setMessages((prev) => prev.map((m) => (m.role === 'assistant' && !m.done ? { ...m, done: true } : m)))
+    setMessages((prev) => prev.map((m) => (m.role === 'assistant' && !m.done ? { ...m, done: true, endedAt: Date.now() } : m)))
   }
   stopRef.current = stop
 

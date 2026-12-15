@@ -1,31 +1,17 @@
-// Files shipped inside the bundle: the New-scene starters (packages/kit's
-// templates, read at build time) and the SDK runtime's type declarations.
-import type { SceneTemplate } from '@dcl-editor/contract'
+// Files shipped inside the bundle: the Blank starter every new scene is made from (packages/kit's template, read
+// at build time) and the SDK runtime's type declarations.
 
-const TEMPLATES_ROOT = '../../../kit/templates/'
-const TEMPLATE_SOURCES = import.meta.glob<string>('../../../kit/templates/**/*', {
+const BLANK_ROOT = '../../../kit/templates/blank/'
+// its models are binary: they are published beside the bundle and fetched (template-models.ts)
+const BLANK_SOURCES = import.meta.glob<string>(['../../../kit/templates/blank/**/*', '!**/*.glb'], {
   eager: true,
   query: '?raw',
   import: 'default'
 })
 
-const TEMPLATES: SceneTemplate[] = [
-  { id: 'blank', name: 'Blank', description: 'An empty 2×2 plot — start from scratch' },
-  { id: 'starter', name: 'Example', description: 'A clickable cube with a bit of SDK7 code' }
-]
-
-export function templateFiles(id: string): Map<string, Uint8Array> {
-  const prefix = `${TEMPLATES_ROOT}${id}/`
+export function blankFiles(): Map<string, Uint8Array> {
   const encoder = new TextEncoder()
-  const files = new Map<string, Uint8Array>()
-  for (const [path, text] of Object.entries(TEMPLATE_SOURCES)) {
-    if (path.startsWith(prefix)) files.set(path.slice(prefix.length), encoder.encode(text))
-  }
-  return files
-}
-
-export function sceneTemplates(): SceneTemplate[] {
-  return TEMPLATES.filter((template) => templateFiles(template.id).size > 0)
+  return new Map(Object.entries(BLANK_SOURCES).map(([path, text]) => [path.slice(BLANK_ROOT.length), encoder.encode(text)]))
 }
 
 // The code editor types console, fetch and the ~system modules from the

@@ -1,6 +1,11 @@
+import { buildAuthoredFromSelection, computeSaveDiff } from './save-diff'
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   state,
+  captureSaveChangelog,
+  markEdited,
+  markEntityDeleted,
+  markComponentDeleted,
   isRuntimeEntity,
   provenanceBaseline,
   resetSaveChangelog,
@@ -71,4 +76,50 @@ describe('provenanceBaseline', () => {
     resetSaveChangelog()
     expect(isRuntimeEntity('900', provenanceBaseline())).toBe(false)
   })
+})
+
+it('keeps edits, deletions and newly placed entities made while a composite is being written', () => {
+  state.createdEntities = new Set(['516'])
+  markEdited('516', 'Name', 'Trigger Zone')
+  markEdited('516', 'Transform', {})
+  markComponentDeleted('512', 'MeshRenderer')
+  const saved = captureSaveChangelog()
+
+  markEdited('516', 'Name', 'Checkpoint')
+  markEdited('512', 'MeshRenderer', {})
+  markComponentDeleted('516', 'Transform')
+  markEntityDeleted('513')
+  state.createdEntities = new Set([...state.createdEntities, '517'])
+  markEdited('517', 'Name', 'Meta')
+  saved()
+
+  expect(state.createdEntities).toEqual(new Set(['517']))
+  expect(isRuntimeEntity('517', baseline)).toBe(false)
+  expect(state.editorValues.get('516/Name')).toBe('Checkpoint')
+  expect(state.editorValues.get('517/Name')).toBe('Meta')
+  expect(state.editedComponents.has('512/MeshRenderer')).toBe(true)
+  expect(state.deletedComponents).toEqual(new Set(['516/Transform']))
+  expect(state.deletedEntities).toEqual(new Set(['513']))
+  captureSaveChangelog()()
+  expect(state.createdEntities.size + state.editorValues.size + state.editedComponents.size +
+    state.deletedEntities.size + state.deletedComponents.size).toBe(0)
+})
+
+it('keeps a repeated deletion across two saves even when the live snapshot lags', () => {
+  const initial = { '512': { Transform: {}, MeshRenderer: {} } } as unknown as Snapshot
+  const names = state.componentNames
+  state.componentNames = ['Transform', 'MeshRenderer']
+  try {
+    markComponentDeleted('512', 'MeshRenderer')
+    const rows = computeSaveDiff(initial, initial)
+    const acknowledge = captureSaveChangelog()
+    markEdited('512', 'MeshRenderer', {})
+    markComponentDeleted('512', 'MeshRenderer')
+    const saved = buildAuthoredFromSelection(initial, rows, new Map()) as Snapshot
+    acknowledge()
+    expect(saved).toEqual({ '512': { Transform: {} } })
+    expect(buildAuthoredFromSelection(saved, computeSaveDiff(saved, initial), new Map())).toEqual(saved)
+  } finally {
+    state.componentNames = names
+  }
 })

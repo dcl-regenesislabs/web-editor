@@ -51,8 +51,28 @@ export function sameFile(reported: string, open: string): boolean {
   return a === b || a.endsWith(`/${b}`)
 }
 
+export function formatDuration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000))
+  if (seconds < 60) return `${seconds} s`
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ${seconds % 60} s`
+  return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`
+}
+
+export function clockTime(at: number): string {
+  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
 const KEPT_MESSAGES = 100
 const KEPT_BYTES = 256 * 1024
+
+function isTime(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+function times(row: { startedAt?: unknown; endedAt?: unknown }): { startedAt?: number; endedAt?: number } {
+  if (!isTime(row.startedAt) || !isTime(row.endedAt) || row.endedAt < row.startedAt) return {}
+  return { startedAt: row.startedAt, endedAt: row.endedAt }
+}
 
 // What a chat keeps across reloads: finished text and tool chips, no images, at most ~256 KB.
 export function keptTranscript(messages: ChatMsg[]): ChatMsg[] {
@@ -60,7 +80,7 @@ export function keptTranscript(messages: ChatMsg[]): ChatMsg[] {
   for (const m of messages) {
     if (m.role === 'user') kept.push({ role: 'user', text: m.text })
     else if (m.role === 'assistant' && m.done) {
-      kept.push({ role: 'assistant', text: m.text, tools: m.tools, done: true, ...(m.error === undefined ? {} : { error: m.error }), ...(m.models === undefined ? {} : { models: m.models }), ...(m.thumbnails === undefined ? {} : { thumbnails: m.thumbnails }) })
+      kept.push({ role: 'assistant', text: m.text, tools: m.tools, done: true, ...(m.error === undefined ? {} : { error: m.error }), ...(m.models === undefined ? {} : { models: m.models }), ...(m.thumbnails === undefined ? {} : { thumbnails: m.thumbnails }), ...times(m) })
     }
   }
   let out = kept.slice(-KEPT_MESSAGES)
@@ -97,7 +117,7 @@ export function restoredTranscript(value: unknown): ChatMsg[] {
       }) : []
       out.push({
         role: 'assistant', text: row.text, tools, done: true, ...(isText(row.error) ? { error: row.error } : {}),
-        ...(models.length > 0 ? { models } : {}), ...(thumbnails.length > 0 ? { thumbnails } : {})
+        ...(models.length > 0 ? { models } : {}), ...(thumbnails.length > 0 ? { thumbnails } : {}), ...times(row)
       })
     }
   }

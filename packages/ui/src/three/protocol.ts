@@ -12,6 +12,7 @@ export interface ModelStats {
 export type ThreeRequest =
   // name: the model's, which its unnamed parts are named after
   | { kind: 'build'; code: string; name: string }
+  | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number }
   | { kind: 'preview'; bytes: ArrayBuffer; files: Record<string, ArrayBuffer> }
   // the preview: a canvas the worker draws on, and the model's bytes
   // files: what the model points at, by the uri it uses (a built model's shared materials)
@@ -25,8 +26,9 @@ export type ThreeReply =
   // the worker holds the port: transfers sent before this can be lost on the way
   | { kind: 'ready' }
   // library: the shared materials this model points at, whose files the page writes beside it
-  // warnings: what the worker changed so the model meets Decentraland's rules
-  | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[] }
+  // warnings: what the worker changed so the model meets Decentraland's rules; notes: what the script reported
+  | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[]; notes?: string[] }
+  | { kind: 'optimized'; glb: ArrayBuffer }
   | { kind: 'shown' }
   | { kind: 'previewed'; preview: ModelPreview }
   | { kind: 'failed'; error: string }

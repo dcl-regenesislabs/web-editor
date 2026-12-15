@@ -11,15 +11,32 @@ vi.mock('../three/client', () => ({
     return worker
   }
 }))
-import { buildCodeModel, modelBudgetWarnings, overBudget } from './code-model'
+import { buildCodeModel, modelBudgetWarnings, optimizeCodeModel, overBudget } from './code-model'
 
 const built = (extra: Record<string, unknown>) => ({ kind: 'built', glb: new ArrayBuffer(8), clips: [], library: [], ...extra })
+
+it('requires optimizer replies and leaves the master available after a refusal', async () => {
+  const master = Uint8Array.of(10, 20)
+  const signal = new AbortController().signal
+  replies.push(built({}), { kind: 'failed', error: 'Unsupported geometry' }, { kind: 'optimized', glb: Uint8Array.of(11).buffer })
+  await expect(optimizeCodeModel(master, 0.5, signal)).rejects.toThrow('No optimized model')
+  await expect(optimizeCodeModel(master, 0.5, signal)).rejects.toThrow('Unsupported geometry')
+  await expect(optimizeCodeModel(master, 0.5, signal)).resolves.toEqual(Uint8Array.of(11))
+  expect(master).toEqual(Uint8Array.of(10, 20))
+})
 
 describe('a build reply the model script may have forged', () => {
   it('is refused when it names a shared material that is not in the library, or carries an oversized model', async () => {
     replies.push(built({ library: ['x/0'] }), built({ glb: new ArrayBuffer(21 * 1024 * 1024) }))
     await expect(buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)).rejects.toThrow(/unknown shared material/)
     await expect(buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)).rejects.toThrow(/over 20 MB/)
+  })
+
+  it('keeps only a bounded list of text notes', async () => {
+    replies.push(built({ notes: [7, 'a'.repeat(5000), ...Array.from({ length: 40 }, () => 'h 2.2')] }))
+    const { notes } = await buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)
+    expect(notes).toHaveLength(20)
+    expect(notes[0]).toHaveLength(600)
   })
 
   it('passes a well-formed reply through', async () => {
