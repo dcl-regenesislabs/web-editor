@@ -9,10 +9,11 @@ simmering without a nearby worker. Read animations-tweens for prop motion and th
 for a player pose. A progress bar or successful state change does not establish either kind of motion.
 Choose a compatible pose with the game's first build. If the available clips cannot perform the action,
 report the missing motion as a limitation; do not silently replace it with a floating tool.
-For avatar work, first search `asset_request` with `action: "search_animations"` and the action or pose,
-then `import_animation` with an exact returned ref. It supplies a local `_emote.glb` for
-`triggerSceneEmote`; declare the returned permission and build. These are existing Creator
-Hub clips, not generated rigs. A name does not say what a clip does: an emote called "hammer" can be a dance,
+For avatar work, first search `asset_request` with `action: "search_animations"` and the action or pose.
+A result with `source: "built-in"` is an explorer emote:
+play it with the returned call, nothing to import. Any other result needs `import_animation` with its exact ref,
+which supplies a local `_emote.glb` for `triggerSceneEmote`; declare the returned permission and build. These
+are existing clips, not generated rigs. A name does not say what a clip does: an emote called "hammer" can be a dance,
 and a working pose may put the hands above or below this game's countertop. Choose by the search result's
 description and match facing, distance, hand height and tool motion to the action. Report an unseen
 pose as unverified.

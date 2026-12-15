@@ -99,7 +99,9 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
 
 const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK and THE PLACE go to every model writer verbatim. Lay out the route and ' +
   'approach space with the actual footprints of the stand-ins. For each model give its neighbors, camera-visible shape, functional ' +
-  'parts and finishes. Order the models the game needs with build_models. ' +
+  'parts and finishes. Order the models the game needs with build_models; where a catalog model (findModels) fits ONE LOOK, ' +
+  'placing it is an option. For each thing the player\'s avatar does (attacks, is hit, falls, wins, carries, works), ' +
+  'search_animations and play the clip that fits; name a motion nothing fits as missing. ' +
   'Implement the game while the models build. For a revision, apply the changes in the recorded design.'
 
 export const GAME_PLAN_RULE = `For a single simple mechanic on existing terrain without new models, resizing or

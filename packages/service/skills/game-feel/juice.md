@@ -16,6 +16,7 @@ visuals derived from local input or from the shared state change; they never dec
 | Gate opens, area cleared | the barrier moves away with an eased tween, a light turns on at the next landmark, a sting of music |
 | Danger coming | a telegraph before damage: the enemy winds up (scale or lean) for 0.4–0.8 s with a sound, so the player can react |
 | Score or value changes | the HUD number scales up and back (a kick), a gain shows +N near it for a second |
+| The player attacks, is hit, falls or wins | their own avatar answers too: `asset_request search_animations` in plain words ("punch", "get hit", "knocked out", "celebrate") and play the result on the local player; a built-in plays by id with nothing to import |
 
 Prefer three small responses over one big one. Respect the camera: a burst behind the player is wasted.
 

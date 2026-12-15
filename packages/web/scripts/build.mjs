@@ -50,8 +50,10 @@ for (const name of ['worker', 'optimizer']) {
 const catalog = writePrefabCatalog(path.join(repo, 'packages/kit/prefabs'), dist)
 integrity[catalog.file] = catalog.integrity
 
-// the shared materials buildModel and the sounds addSound write into a project, fetched only when used
-for (const [folder, source, extensions] of [['materials', 'packages/ui/src/three/materials', ['.jpg', '.png']], ['sounds', 'packages/ui/src/sounds', ['.mp3']]]) {
+// the shared materials buildModel, the sounds addSound and the avatar clips import_animation write into a project,
+// fetched only when used
+for (const [folder, source, extensions] of [['materials', 'packages/ui/src/three/materials', ['.jpg', '.png']], ['sounds', 'packages/ui/src/sounds', ['.mp3']],
+  ['animations', 'packages/kit/animations', ['.glb']]]) {
   fs.mkdirSync(path.join(dist, folder), { recursive: true })
   for (const file of fs.readdirSync(path.join(repo, source)).filter((f) => extensions.some((ext) => f.endsWith(ext)))) {
     const rel = `${folder}/${file}`
