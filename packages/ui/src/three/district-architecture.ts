@@ -13,6 +13,7 @@ export function architecture(input: unknown, surface: Surface) {
   const { wall, facade, weather } = spec
   const wet = weather === 'rain'
   const tile = surface('roof-tiles', { color: spec.tile, roughness: wet ? 0.36 : 0.86 })
+  const snow = spec.theme === 'snow' ? surface('snow', { color: '#f4f8ff' }) : undefined
   const stone = surface('stone-blocks', { color: '#a1a5ac' })
   const wood = surface('planks', { color: '#925e44' })
   const masonry = surface(facade === 'brick' ? 'red-brick' : facade === 'timber' ? 'wood' : 'concrete', { color: wall })
@@ -145,6 +146,7 @@ export function architecture(input: unknown, surface: Surface) {
       }
       geo.computeVertexNormals()
       part(g, tile, 0, 0.075, 0, 1, 1, 1, geo)
+      if (snow) part(g, snow, 0, 0.167, 0, 0.996, 1, 0.996, geo)
     }
     part(g, trim, 0, rise + 0.127, 0, w * (gambrel ? 0.59 : sweep ? 0.76 : 1.01), 0.19, gambrel ? d * 0.43 : 0.27)
     if (sweep) {
@@ -238,6 +240,15 @@ export function architecture(input: unknown, surface: Surface) {
     const shop = spec.setting === 'city' && nearby && variant % 4 !== 0
     part(g, stone, 0, -0.99, 0, w + 0.16, 2.36, d + 0.16)
     part(g, variant % 3 ? masonry : accent, 0, h / 2, 0, w, h, d)
+    if (spec.window === 'lattice' || spec.roof === 'swept') {
+      for (const side of [-1, 1]) {
+        part(g, trim, side * w * 0.157, h / 2, front, 0.14, h, 0.17)
+        part(g, trim, (side * w) / 2, h / 2, 0, 0.16, h, 0.17)
+      }
+      for (let level = 0; level < floors; level++) {
+        for (const y of [0.48, 2.73]) part(g, trim, 0, level * 3.35 + y, 0, w + 0.08, 0.12, d + 0.08)
+      }
+    }
     for (let i = 1; i <= floors; i++)
       part(g, i === floors ? stone : trim, 0, 3.35 * i - 0.12, 0, w + 0.3, 0.2, d + 0.29)
     for (const side of [-1, 1]) {

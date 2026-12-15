@@ -56,7 +56,8 @@ it.each([
   { layout: 'avenue', weather: 'rain', density: 1 },
   { layout: 'avenue', weather: 'rain', approach: 'near', density: 1, roof: 'dome' },
   { layout: 'switchback', roof: 'swept', weather: 'leaves', pond: true },
-  { layout: 'crescent', weather: 'snow', window: 'bay' }
+  { layout: 'crescent', weather: 'snow', window: 'bay' },
+  { layout: 'switchback', weather: 'snow', theme: 'snow', roof: 'swept', window: 'lattice' }
 ])('batches repeated details and exports the moving $weather layer', (spec) => {
   const plan = planDistrict(spec)
   const map = new Map<string, T.MeshStandardMaterial>()
@@ -95,6 +96,8 @@ it.each([
       node.geometry.computeBoundingBox()
       if (!Number.isFinite(node.geometry.boundingBox.min.y)) throw Error('Bad bounds')
     })
+    if (spec.theme === 'snow' && typeof layer === 'number')
+      expect([...map.keys()].some((k) => k.includes('"snow"'))).toBe(true)
     expect(triangles).toBeGreaterThan(100)
     expect(triangles).toBeLessThan(100000)
     expect(materials.size).toBeLessThanOrEqual(16)

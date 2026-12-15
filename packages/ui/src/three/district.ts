@@ -32,6 +32,7 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
     seed: spec.seed,
     size: [spec.width, spec.depth],
     relief,
+    sightline: [route[0].name, route[3].name],
     ...(spec.setting === 'landscape' ? { grove: 'Landmark', cliff: 1.2 } : {}),
     edge: urban ? 'open' : 'rim',
     ...(urban
