@@ -27,6 +27,20 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('reports missing body motion even when the prop moves and the runtime contains unused animation helpers', async () => {
+    const { run, files, encoder } = setup()
+    files.set('scene.json', encoder.encode('{}'))
+    files.set('src/scripts/Workshop.ts', encoder.encode('Transform.getMutable(tool).rotation = rotation'))
+    files.set('src/scripts/runtime/carry.ts', encoder.encode('triggerSceneEmote({ src, loop: true })'))
+    expect(JSON.parse(await run('build'))).not.toHaveProperty('avatarMotion')
+    const build = async () => JSON.parse(await run('build', { reviewMotion: true }))
+    expect(await build()).toMatchObject({ ok: true, avatarMotion: { permission: false, directPlayback: false, bundled: 0 } })
+    files.set('scene.json', encoder.encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+    files.set('custom/part/emotes/Task_emote.glb', new Uint8Array())
+    files.set('src/scripts/Workshop.ts', encoder.encode('on ? triggerSceneEmote({ src, loop: true }) : stopEmote({})'))
+    expect(await build()).toMatchObject({ avatarMotion: { permission: true, directPlayback: true, stop: true, bundled: 1 } })
+  })
+
   it.each(['hudLayout', 'hudLayout.ts', 'hudLayout.tsx'])('resolves the touch API from %s', async (name) => {
     const { run, files, encoder } = setup()
     const path = 'src/scripts/runtime/' + name

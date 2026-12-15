@@ -1,5 +1,6 @@
 import { createFileTools, isFileTool, sameBytes, type FileReads } from '@ui/ai/file-tools'
-import type { BrowserToolCall } from '@dcl-editor/contract'
+import { object, type BrowserToolCall } from '@dcl-editor/contract'
+import { motionEvidence } from './motion-evidence'
 import { runtimeMaster, runtimeMasterPath } from '@ui/prefabs/runtime-masters'
 import { viewRequest, type ViewRequest } from '@ui/ai/view-request'
 
@@ -64,7 +65,13 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
       if (project.assets === undefined) throw new Error('Asset tools require an updated editor.')
       return JSON.stringify(await project.assets(args, signal))
     }
-    if (tool === 'build') return JSON.stringify(await project.build(signal, args))
+    if (tool === 'build') {
+      const result = await project.build(signal, args)
+      if (args.reviewMotion === true && object(result) && result.ok === true) {
+        return JSON.stringify({ ...result, avatarMotion: motionEvidence(project.files()) })
+      }
+      return JSON.stringify(result)
+    }
     if (tool === 'view') {
       return JSON.stringify(await project.view(viewRequest(args), signal))
     }
