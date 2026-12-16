@@ -170,3 +170,38 @@ it('carries the whole art direction across batches, including reviews, and rejec
     for (const value of Object.values(direction)) expect(writer.mock.calls[1][0][0].text).toContain(value)
   }
 })
+
+it.each(['retry', 'new turn', 'delete', 'replace', 'another target'])(
+  'limits a second model order to the rejected source of the same target and turn (%s)',
+  async mode => {
+    const write = vi.fn(async () => ({ text: 'make(0)', usage }))
+    const revise = vi.fn(async (turns: WriterTurn[]) => {
+      const from = turns.at(-1)?.text.endsWith('make(1)') ? '1' : '0'
+      return { text: JSON.stringify({ finding: 'Range', edits: [[from, String(Number(from) + 1)]] }), usage }
+    })
+    const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) =>
+      JSON.stringify({ id: '720', model: 'models/part.glb', clips: [] }))
+    call.mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '720' } }] }))
+      .mockRejectedValueOnce(Error('The model script failed: too small'))
+      .mockRejectedValueOnce(Error('The model script failed: still too small'))
+    const builds = createModelBuilds({ call, write, revise, composition: true })
+    async function order(into: string, at?: number[]) {
+      await builds.tool.execute('order', { style: 'paint', models: [{ into, at, brief: 'Latch' }] }, undefined, undefined, {} as never)
+      await builds.settled()
+      return builds.takeReport()?.text
+    }
+    expect(await order('Latch', [1, 0, 1])).toContain('into "720"')
+    expect(call).toHaveBeenCalledTimes(3)
+    if (mode === 'new turn') builds.resetImages()
+    if (mode === 'delete') builds.observeExport({ type: 'deleteEntity' }, '{"deleted":[{"id":"720"}]}')
+    if (mode === 'replace') builds.observeExport({ type: 'buildModel', into: '720' }, '{"id":"720"}')
+    const target = mode === 'another target' ? '721' : '720'
+    expect(await order(target)).toContain('built')
+    expect(write).toHaveBeenCalledTimes(mode === 'retry' ? 1 : 2)
+    expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: target, code: mode === 'retry' ? 'make(2)' : 'make(0)' } })
+    if (mode === 'retry') {
+      expect(revise.mock.calls[1][0].at(-1)?.text).toContain('still too small')
+      expect(revise.mock.calls[1][0].at(-1)?.text).toContain('make(1)')
+    }
+  }
+)

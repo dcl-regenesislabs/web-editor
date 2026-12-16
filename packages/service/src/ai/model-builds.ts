@@ -102,7 +102,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
   }
 }
 
-export interface BuildResult { into: string; ok: boolean; placed?: boolean; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
+export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
 type ModelSpec = TargetSpec & { brief: string; draft?: string; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
 type FocalExport = { into: string; preview: ModelPreview }
@@ -180,11 +180,13 @@ export function createModelBuilds(options: {
   let started = false
   const building = new Set<string>()
   let creatorImages: ImageContent[] = []
+  const rejectedSources = new Map<string, { code: string; reason: string }>()
   const previews = new Map<string, FocalExport & { id: string; script: string; ready: boolean }>()
 
   function remember(into: string, parsed: unknown, ready = true): ModelPreview | undefined {
     const id = object(parsed) && typeof parsed.id === 'string' ? parsed.id : into
     const name = id === into ? previews.get(id)?.into ?? into : into
+    rejectedSources.delete(id)
     previews.delete(id)
     if (!object(parsed) || !modelPreviewLimit()(parsed.preview)) return
     if (isModelScriptPath(parsed.script)) {
@@ -197,6 +199,7 @@ export function createModelBuilds(options: {
 
   function recordScene(request: unknown, result: unknown): void {
     if (!object(request) || !object(result)) return
+    if (typeof result.id === 'string') rejectedSources.delete(result.id)
     if (request.type === 'buildModel') {
       if (typeof request.into === 'string') remember(request.into, result)
       else if (typeof request.name === 'string') remember(request.name, result)
@@ -205,7 +208,10 @@ export function createModelBuilds(options: {
       const previous = previews.get(result.id)
       if (result.model !== result.sourceModel) remember(previous?.into ?? result.id, { ...result, script: previous?.script })
     } else if (request.type === 'deleteEntity' && Array.isArray(result.deleted)) {
-      for (const entity of result.deleted) if (object(entity) && typeof entity.id === 'string') previews.delete(entity.id)
+      for (const entity of result.deleted) if (object(entity) && typeof entity.id === 'string') {
+        previews.delete(entity.id)
+        rejectedSources.delete(entity.id)
+      }
     } else if (typeof result.id === 'string' && (request.type === 'placeModel' || request.component === 'GltfContainer')) {
       const geometryChanged = request.type === 'placeModel' || request.type === 'removeComponent' ||
         (request.type === 'setComponent' && (!object(request.patch) || 'src' in request.patch))
@@ -268,7 +274,10 @@ export function createModelBuilds(options: {
     const turns: WriterTurn[] = [imageTurn(`${art}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}`, images)]
     let revision: string | undefined
     let original: string | undefined
-    let rejectedDraft: string | undefined
+    const retry = !script && !draft && into === target ? rejectedSources.get(target) : undefined
+    rejectedSources.delete(target)
+    if (retry) options.logger?.info('assistant model retry from rejected source')
+    let rejectedDraft = retry?.code
     if (script !== undefined) {
       try {
         const source: unknown = JSON.parse(await options.call('read_file', { path: script }, signal, WRITER_ONLY))
@@ -281,7 +290,7 @@ export function createModelBuilds(options: {
       }
     }
     const sent = modelCopies(also) ?? []
-    let detail = ''
+    let detail = retry?.reason ?? ''
     let placed = false
     // what the last placed build did on the other targets, for a model that is placed but not ready; empty until one is
     let copied = ''
@@ -314,9 +323,9 @@ export function createModelBuilds(options: {
       try {
         code = attempt === 1 && draft ? scriptOf(draft) : ''
         if (code) options.logger?.info('assistant model draft from coordinator')
-        const source = attempt === 1 ? original : rejectedDraft
+        const source = attempt === 1 && original ? original : rejectedDraft
         if (source && options.revise) {
-          const correction = attempt === 1 ? 'Saved source' : `Fix the editor rejection: ${detail}\nRejected source`
+          const correction = attempt === 1 && original ? 'Saved source' : `Fix the editor rejection: ${detail}\nRejected source`
           try {
             const patch = await options.revise([turns[0], { role: 'user', text: correction + ':\n' + source }], signal)
             charge(patch.usage)
@@ -419,6 +428,14 @@ export function createModelBuilds(options: {
         if (signal.aborted) break
         turns.push({ role: 'user', text: `The editor refused that script: ${detail}\nReply with the whole corrected script.` })
       }
+    }
+    if (options.revise && !signal.aborted && !script && !placed && rejectedDraft && rejectedDraft.length <= 60_000 &&
+      /^[1-9]\d*$/.test(target) && detail.includes('The model script failed:')) {
+      const oldest = rejectedSources.keys().next()
+      if (rejectedSources.size >= MAX_MODEL_BUILDS && !oldest.done) rejectedSources.delete(oldest.value)
+      rejectedSources.set(target, { code: rejectedDraft, reason: detail })
+      return finish({ into, ok: false, detail: 'the editor refused its script: ' + detail, retryTarget: target,
+        ms: Date.now() - started, attempts: ATTEMPTS })
     }
     return finish({ into, ok: false, placed, detail: placed ? shortBuildDetail(detail + copied) : `the editor refused its script: ${detail}`, ms: Date.now() - started, attempts: ATTEMPTS })
   }
@@ -614,6 +631,7 @@ export function createModelBuilds(options: {
     resetImages(images = []) {
       creatorImages = images.slice(0, 4)
       previews.clear()
+      rejectedSources.clear()
     },
     observeExport(sent, result) {
       try {
@@ -635,11 +653,13 @@ export function createModelBuilds(options: {
         let detail = result.detail
         if (result.preview !== undefined) {
           if (accept(result.preview)) {
-            previews.push({ type: 'text', text: `Studio preview ${++index}: "${result.into}". The studio angles show shape and materials. A labelled pose row samples one exported clip from a fixed camera.` },
+            previews.push({ type: 'text', text: `Studio preview ${++index}: "${result.into}". The studio angles show shape and materials. A labelled pose row samples up to two exported clips from a fixed camera.` },
               { type: 'image', mimeType: 'image/jpeg', data: result.preview.image })
           } else detail += `; ${MODEL_PREVIEW_OMITTED}`
         }
         return result.ok ? `- "${result.into}": ${detail}`
+          : result.retryTarget && rejectedSources.has(result.retryTarget)
+            ? `- "${result.into}": NOT built, ${detail}. For a correction repeat build_models with into "${result.retryTarget}", the brief and any copies but no placement or script. This turn can still patch the rejected draft.`
           : result.placed ? `- "${result.into}": NOT ready, ${detail}. A model was placed; inspect and repair its saved script before using it.`
           : `- "${result.into}": NOT built, ${detail}. Inspect the target and repair it with buildModel.`
       })
@@ -662,6 +682,7 @@ export function createModelBuilds(options: {
     status: () => ({ started, building: [...building] }),
     abort() {
       building.clear()
+      rejectedSources.clear()
       waiting.length = 0
       controller.abort()
       controller = new AbortController()
