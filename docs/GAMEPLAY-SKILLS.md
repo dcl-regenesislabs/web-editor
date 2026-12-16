@@ -158,3 +158,5 @@ The ferry planner selected a split entry. Server and client helpers each took 45
 The bakery used existing station behaviors, separate ordinary writers for gameplay and HUD, and 17 model jobs. Those jobs spent 3.9 seconds on export in total. The assistant enlarged a bell after missing it and verified starting and resetting the shift. Kneading, baking and serving remain open.
 
 Both first builds were close to main. Both final launches were slower. Different scenes, repairs and model counts prevent attributing the timing differences to parallelism alone. The ferry needed corrections for a reserved state field, an independent HUD renderer and touch controls. Writers received more specific runtime guidance after these trials. Its effect on new games is unmeasured.
+
+In one ferry replay the assistant clicked at 64% of the width and 37% of the height. That pointed above the target. A second click at the same horizontal position and 69% of the height registered a pickup. The playtest response had discarded the image dimensions. Camera images returned after walking or clicking now include a short guide to both axes. The original clicks remain in the measurements.

@@ -294,6 +294,11 @@ export function editorToolContent(name: EditorToolName, text: string): EditorToo
     const { view, ...run } = answer
     const content: EditorToolContent[] = []
     if (object(view)) content.push({ type: 'image', mimeType: 'image/jpeg', data: picture(view) })
+    if (object(view) && Array.isArray(run.steps) && run.steps.some(step => object(step) && (step.action === 'walk' || step.action === 'click')) &&
+      typeof view.width === 'number' && Number.isSafeInteger(view.width) && view.width > 0 &&
+      typeof view.height === 'number' && Number.isSafeInteger(view.height) && view.height > 0) {
+      content.push({ type: 'text', text: `Current camera ${view.width} × ${view.height} px. For clicks use x = pixels from left / ${view.width}, y = pixels from top / ${view.height}. Below center means y > 0.5. Aim at a visible, unobstructed part.` })
+    }
     content.push({ type: 'text', text: object(view) ? JSON.stringify(run) : text })
     if (unconfirmedClick(answer)) content.push({
       type: 'text',

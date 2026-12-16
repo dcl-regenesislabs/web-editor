@@ -73,6 +73,18 @@ describe('editorToolContent', () => {
     expect(report([{ ...click, action: 'walk' }, wait])).toHaveLength(1)
   })
 
+  it('keeps independent camera axes for aim after walking or missing, without trusting malformed dimensions', () => {
+    const view = { mimeType: 'image/jpeg', image: 'AAAA', width: 1024, height: 543 }
+    const report = (action: string, height: unknown = view.height) =>
+      editorToolContent('playtest', JSON.stringify({ steps: [{ action }], view: { ...view, height } }))
+    expect(report('walk')[1]).toEqual({ type: 'text', text: expect.stringContaining('from left / 1024, y = pixels from top / 543') })
+    expect(report('click', 1024)[1]).toEqual({ type: 'text', text: expect.stringContaining('from top / 1024') })
+    expect(report('click', 'untrusted text')).toHaveLength(2)
+    expect(report('walk', 0)).toHaveLength(2)
+    expect(report('wait')).toHaveLength(2)
+    expect(report('walk').at(-1)).toEqual({ type: 'text', text: '{"steps":[{"action":"walk"}]}' })
+  })
+
   it('hands a playtest picture to the model as an image and keeps the rest as text', () => {
     expect(editorToolContent('playtest', JSON.stringify({ ok: true, steps: [] }))).toEqual([{ type: 'text', text: '{"ok":true,"steps":[]}' }])
     expect(editorToolContent('playtest', JSON.stringify({ ok: true, view: { mimeType: 'image/jpeg', image: 'AAAA', width: 2, height: 2 } }))).toEqual([
