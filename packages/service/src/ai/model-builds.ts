@@ -1,5 +1,6 @@
 import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
+import { stationArt } from './station-art.ts'
 import { applyReview } from './craft.ts'
 import { normalizeContext, Type, uuidv7 } from '@earendil-works/pi-ai'
 import type { Api, ImageContent, Model } from '@earendil-works/pi-ai'
@@ -16,7 +17,7 @@ import type { BrowserCall } from './types.ts'
 export { MAX_MODEL_BUILDS }
 const DEFAULT_AT_ONCE = 8
 const ATTEMPTS = 2
-const EXPORT_EDITS = new Set(['buildModel', 'optimizeModel', 'batch', 'placeModel', 'deleteEntity', 'removeComponent', 'setComponent'])
+const EXPORT_EDITS = new Set(['placePrefab', 'setParams', 'buildModel', 'optimizeModel', 'batch', 'placeModel', 'deleteEntity', 'removeComponent', 'setComponent'])
 const WRITER_ONLY = { writerOnly: true }
 export const MODEL_WRITER_PROMPT = `You write one three.js model script for a Decentraland scene, from a brief. Reply with the script
 only: the function body, no code fence, no explanation. Keep to the size the brief gives. When the request opens with
@@ -107,18 +108,18 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type ModelSpec = TargetSpec & { brief: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
+type ModelSpec = TargetSpec & { brief: string; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
 function clipParam(prefab: TargetSpec['placePrefab']) {
   if (prefab?.slug === 'builtin:task-point') return 'successClip'
   if (prefab?.slug === 'builtin:work-station') return 'workClip'
 }
 
-function bindActionClip(spec: ModelSpec): ModelSpec {
-  const key = clipParam(spec.placePrefab)
+function bindActionClip(spec: ModelSpec, prefab: TargetSpec['placePrefab']): ModelSpec {
+  const key = clipParam(prefab)
   if (!key) return spec
-  const params = spec.placePrefab?.params
+  const params = prefab?.params
   if (key === 'workClip') {
-    const [x, y, z] = spec.placePrefab?.offset ?? [0, 0, 0]
+    const [x, y, z] = prefab?.offset ?? [0, 0, 0]
     const height = typeof params?.itemHeight === 'number' ? params.itemHeight : 1.05
     const contact = [-x, height - y, -z].map(n => Number(n.toFixed(4)))
     const placement = ' Runtime places the changing item at local ' + JSON.stringify(contact) +
@@ -136,7 +137,7 @@ function bindActionClip(spec: ModelSpec): ModelSpec {
   const motion = key === 'workClip'
     ? ' While working play ' + JSON.stringify(clip) + ' as a ' + period + ' loop, with visible contact and a return to rest.'
     : ' On success play ' + JSON.stringify(clip) + ' once, moving visibly from the authored resting pose to a distinct final pose.'
-  return { ...spec, autoplay: false, requiredClips, brief: spec.brief + motion }
+  return { ...spec, actionClip: clip, autoplay: false, requiredClips, brief: spec.brief + motion }
 }
 
 type FocalExport = { into: string; preview: ModelPreview }
@@ -214,6 +215,7 @@ export function createModelBuilds(options: {
   let started = false
   const building = new Set<string>()
   let creatorImages: ImageContent[] = []
+  const stations = stationArt()
   const rejectedSources = new Map<string, { code: string; reason: string }>()
   const previews = new Map<string, FocalExport & { id: string; script: string; ready: boolean }>()
 
@@ -233,6 +235,7 @@ export function createModelBuilds(options: {
 
   function recordScene(request: unknown, result: unknown): void {
     if (!object(request) || !object(result)) return
+    if (options.composition) stations.observe(request, result)
     if (typeof result.id === 'string') rejectedSources.delete(result.id)
     if (request.type === 'buildModel') {
       if (typeof request.into === 'string') remember(request.into, result)
@@ -299,14 +302,11 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, placePrefab, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, placePrefab, actionClip, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
     const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n`
-    const key = clipParam(placePrefab)
-    const clip = key && placePrefab?.params?.[key]
-    const actionClip = typeof clip === 'string' ? clip.trim() : undefined
     const motion = requiredClips.length === 0 ? '' : `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.`
     const turns: WriterTurn[] = [imageTurn(`${art}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}`, images)]
     let revision: string | undefined
@@ -568,7 +568,7 @@ export function createModelBuilds(options: {
         modelCopies(item.also) !== null)
       if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}.`)
-      const models = validated.map(bindActionClip)
+      const models = validated.map(spec => bindActionClip({ ...spec, actionClip: undefined }, stations.forModel(spec)))
       if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
         (m.showcase && (!m.nearSpawn || m.requiredClips?.length || m.also?.length || options.design?.()))))) {
         throw Error('Use showcase only for a standalone static nearSpawn prop.')
@@ -674,6 +674,7 @@ export function createModelBuilds(options: {
     tool, charge,
     resetImages(images = []) {
       creatorImages = images.slice(0, 4)
+      stations.clear()
       previews.clear()
       rejectedSources.clear()
     },

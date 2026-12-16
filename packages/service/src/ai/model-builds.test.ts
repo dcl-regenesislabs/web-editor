@@ -703,3 +703,35 @@ it('reserves the live item position even for an offset counter without a clip', 
   await builds.settled()
   expect(write.mock.calls[0][0][0].text).toContain('local [-0.1,0.7,0.3]')
 })
+
+it('carries contact and motion from an earlier station batch into a separate model order', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const call = vi.fn().mockResolvedValue(JSON.stringify({ clips: ['Lift'], clipDetails: [{ name: 'Lift', changing: true }] }))
+  const builds = createModelBuilds({ write, call, composition: true })
+  const station = { type: 'placePrefab', slug: 'builtin:work-station', name: 'Press',
+    params: { itemHeight: 1.2, mode: 'hold to work', workClip: 'Lift' } }
+  const placed = { rootId: '811', visualId: '812' }
+  const order = async (into: string) => {
+    await builds.tool.execute('job', { style: 'Steel', models: [{ into, brief: 'Build the press' }] }, undefined, undefined, {} as never)
+    await builds.settled()
+    return write.mock.calls.at(-1)?.[0][0].text
+  }
+  builds.observeExport({ type: 'batch', requests: [station] }, JSON.stringify({
+    same: { placePrefab: { problems: [] } }, results: [{ ok: true, result: placed }]
+  }))
+  expect(await order('812')).toContain('local [0,1.2,0]')
+  expect(await order('811')).toContain('Required animation clips (exact names): Lift')
+  expect(call).toHaveBeenCalledTimes(2)
+  expect(call.mock.calls[0][1].request).toMatchObject({ type: 'buildModel', into: '812', autoplay: false })
+  builds.observeExport({ type: 'setParams', to: '811', params: { itemHeight: 0.8 } }, '{}')
+  expect(await order('812')).not.toContain('local [0,1.2,0]')
+  builds.observeExport(station, JSON.stringify({ ...placed, problems: ['bad clip'] }))
+  expect(await order('812')).not.toContain('Required animation clips')
+  builds.observeExport(station, JSON.stringify(placed))
+  expect(await order('Press')).toContain('local [0,1.2,0]')
+  builds.observeExport({ type: 'deleteEntity' }, JSON.stringify({ deleted: [{ id: '811' }] }))
+  expect(await order('812')).not.toContain('Required animation clips')
+  builds.observeExport(station, JSON.stringify(placed))
+  builds.resetImages()
+  expect(await order('812')).not.toContain('Required animation clips')
+})
