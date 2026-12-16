@@ -90,6 +90,7 @@ Rules for modules in this folder:
 | `pure/dclModalLayout` | the measurements of dcl-one's Modal for desktop and phone, and `dclModalLayout`, which sizes each part of a modal from its content |
 | `pure/dclUi` | Decentraland's design tokens (semantic colors, the palette under them, radii, spacing) generated from dcl-one `library/ui/foundations` by `scripts/sync-dcl-ui.mjs` |
 | `hudLayout` | the one screen layout every HUD shares: stacking columns clear of the phone touch controls (the right one ends above the action buttons), full-screen windows that hide them, the touch buttons the scene declares, and an elementId on every item for the mobile check; `.tsx` |
+| `surfaceMark` | Mount an imported icon on a prop in local coordinates. Reuse its path for the matching item and HUD. The mark adds no collision or input. |
 | `actionIcons` | the action-icon set (`actionIcon(name)`, `ActionIcon`, `ActionHint`) for touch buttons and HUD hints; its PNGs live in `../runtime-assets/action-icons/` and are copied into a scene's `assets/images/action-icons/` only when a script imports this module; `.tsx` |
 | `statusHud` | a one-line themed status readout in the shared HUD layout; `.tsx` |
 | `pure/cameraRig` | the Camera Rig's fixed-camera framing: heading and pitch to a pose, and the distance that fits a box on a canvas of a given aspect (phone 1600x720 included) |

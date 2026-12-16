@@ -152,9 +152,9 @@ measures them; this is the look:
 - Give the most relevant state priority. A timed match may emphasize its final seconds. An exploration
   scene may need only a contextual interaction or an optional journal.
 
-For matching tasks, check the view before the player commits. Can they distinguish the right
-destination without knowing its coordinates or relying on hue? Pair an item and its destination
-with the same large shape or motif. Keep it legible during any playable blackout or storm.
+Match items and destinations by shape in the darkest playable light. Use `modules.marks`
+for one icon per pair. Give both face offsets. Share the icon across `surfaceMark` and HUD.
+Keep hidden clues secret until discovery.
 
 ## 7. The first minute (F6)
 

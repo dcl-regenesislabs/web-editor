@@ -7,6 +7,7 @@ import type { RecordedDesign } from './game-plan.ts'
 import type { ModelBuilds, ModelWriter, WriterUsage } from './model-builds.ts'
 import type { BrowserCall } from './types.ts'
 import { runtimeReference } from './runtime-reference.ts'
+import { importMarks, marksSchema, markUsage, readMarks } from './matching.ts'
 
 export const PROXIMITY_RULE = 'For objectives, upgrades and trades owned by Task Point, read taskBalance(resource, player?), taskDone(name, player?) and taskFinished(player?) from ./runtime/tasks. Pass the player address for personal tasks and omit it for team tasks. Use onTask for immediate effects. For replayable endings read taskWon(name, player?) and taskWins(player?). Use onTaskReplay for immediate resets. The prefab already handles input, validation and rewards. Only for custom actions that must work without aiming use addInteractions and declareInteractButtons from ./runtime/interactPrompt with a unique key, world position, range and primary verb. Read interactPrompt.ts for the API.'
 
@@ -16,6 +17,7 @@ export const MODULE_PROMPT = `Write one new TypeScript file for a Decentraland S
 A script attached to an entity must have exactly one exported class with constructor(public src:string, public entity:Entity) and start() and/or update(dt:number). Helpers imported by it need no class. Use @dcl/sdk/ecs, @dcl/sdk/math and @dcl/sdk/players. Never import SDK internals. Import isServer from @dcl/sdk/network. Inside start and update use a positive if (isServer()) branch that returns before client work. Register game.onRequest only in that server branch. Use game.request and game.onStateChange only on the client. Import { game } from './runtime/game'. Use typed game.onRequest<Payload>(name,(data,player)=>...) and game.request<Result>(name,data). Validate player and range server-side. Publish only changed keys with game.setState({score}). Never spread the whole state back. game.state.round is reserved for game.newRound(). Read game.state for late joins. Use game.now() in ms. For replayable runs, the client handling an accepted restart calls movePlayerTo({newRelativePosition,cameraTarget}) from '~system/RestrictedActions' once, using the agreed safe spawn. Never move other players on a personal retry. Use precise types and narrow unknown values. Make player actions legible with synchronized motion, contact, feedback and interruption. Do not duplicate registered prefab behavior. For simple HUDs call mountCompactHud from ./runtime/hudKit once on the client in .ts, including an optional action button. Use addHudItem from ./runtime/hudLayout for custom UI. Never install a global UI renderer. JSX only in tsx with ReactEcs from @dcl/sdk/react-ecs. ${OBJECT_INTERACTION_RULE} ${PROXIMITY_RULE} For custom held goods, slots and trophies use createItemDisplay(kindOrEntity, parent, position, scale) from ./runtime/carry on the client. Pass a registered item kind or the Entity of one placed GLB unit, never the whole pile. Entity copies use the original GLB size times scale. Retry null after setup. Keep {root, remove()} until replacement or reset. Never guess a filename or substitute a box. For workflows with carried items, consult heldBy and stationActivity from ./runtime/carry. Base guidance on current work, including placed items, active and paused processing, ready output and pending goals. Never repeat an opening instruction just because score is zero or hands are empty. Use the supplied runtime source for exact APIs. Do not assume unsupported helpers.`
 
 export const MODULE_SCHEMA = Type.Object({
+  marks: marksSchema,
   contract: Type.String({ minLength: 1, description: 'Cross-file interfaces and facts absent from the plan. Name the exact entity receiving each custom click, including any child hitbox. Planned positions, clips, behavior names and parameters are supplied automatically.' }),
   files: Type.Array(Type.Object({
     path: Type.String({ description: 'New src/scripts/Name.ts or .tsx file.' }),
@@ -43,7 +45,7 @@ function valid(part: unknown): part is Part {
       part.runtime.every(name => typeof name === 'string' && /^(?:pure\/)?[A-Za-z][\w-]*\.tsx?$/.test(name))))
 }
 
-function moduleJobs(args: unknown): { contract: string; files: Part[] } {
+function moduleJobs(args: unknown) {
   if (!object(args) || typeof args.contract !== 'string' || !args.contract.trim() ||
     !Array.isArray(args.files) || args.files.length < 1 || args.files.length > 4 || !args.files.every(valid)) {
     throw Error('Supply a contract and 1–4 new script files with jobs. A split entry needs a PascalCase .ts filename other than Entity.ts.')
@@ -57,7 +59,9 @@ function moduleJobs(args: unknown): { contract: string; files: Part[] } {
   if (new Set(paths.map(path => path.toLowerCase().replace(/\.tsx?$/, ''))).size !== paths.length) {
     throw Error('Each module needs a distinct import path.')
   }
-  return { contract: args.contract, files }
+  const marks = readMarks(args.marks)
+  if (args.marks !== undefined && !marks) throw Error('Use distinct keys and distinct catalog icon IDs for matching pairs.')
+  return { contract: args.contract, files, marks }
 }
 
 const sides = ['Server', 'Client'] as const
@@ -141,7 +145,7 @@ export function moduleTool(options: {
     execute: async (_id, args, cancel) => {
       const design = options.design()
       if (!design) throw Error('Record the game design before writing modules.')
-      const { contract, files } = moduleJobs(args)
+      const { contract, files, marks } = moduleJobs(args)
       const signal = cancel ?? new AbortController().signal
       signal.throwIfAborted()
       const started = Date.now()
@@ -176,7 +180,8 @@ export function moduleTool(options: {
       const tasks = files.flatMap<Work>(file => file.split
         ? sides.map(side => ({ path: sidePath(file.path, side), owner: file, side }))
         : [{ path: file.path, owner: file }])
-      const shared = { design: design.text, contract, files }
+      const symbols = marks && await importMarks(marks, options.call, signal)
+      const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key) }
       const failure = (path: string, error: unknown) => ({
         path, created: false, error: error instanceof Error ? error.message.slice(0, 250) : 'Module generation failed'
       })
@@ -195,7 +200,8 @@ export function moduleTool(options: {
             const guidance = options.guidance?.({ role: 'script', name: owner.path, runtime: owner.runtime, side }, design.moments, (design.origins?.length ?? 0) > 1)
             const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud) }
               : owner.mountHud ? { assignment: `Export function ${owner.mountHud}() with no arguments for this HUD. The entry calls it once on the client. No module-scope setup.` } : {}
-            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, writeOnly: path, runtime, guidance: guidance || undefined }) }], signal)
+            const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
+            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, writeOnly: path, runtime, guidance: guidance || undefined }) }], signal)
             options.charge(reply.usage)
             options.logger?.info(`assistant module index=${index} wait_ms=${writing - started} writer_ms=${Date.now() - writing} chars=${reply.text.length} output=${reply.usage.output} side=${side ?? 'whole'}`)
             const raw = reply.text.trim()
@@ -230,7 +236,9 @@ export function moduleTool(options: {
       }
       signal.throwIfAborted()
       options.logger?.info(`assistant modules chars=${contract.length} count=${results.length} created=${results.filter(r => r.created).length} ms=${Date.now() - started}`)
-      return { content: [{ type: 'text', text: JSON.stringify(results) }], details: {} }
+      const missing = symbols?.filter(mark => !mark.src).map(mark => mark.key)
+      const note = missing?.length ? '\nMissing icon imports for ' + JSON.stringify(missing) + '. Check for a readable fallback.' : ''
+      return { content: [{ type: 'text', text: JSON.stringify(results) + note }], details: {} }
     }
   }
 }

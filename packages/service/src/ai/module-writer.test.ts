@@ -324,3 +324,59 @@ it('keeps a single wrapped source without a repeat writer call and refuses ambig
   expect(project.has(files[2].path)).toBe(false)
   expect(write).toHaveBeenCalledTimes(2)
 })
+
+const marks = [
+  { key: 'dusk', icon: 'tabler:moon-filled', pair: 'Token and west door' },
+  { key: 'dawn', icon: 'tabler:sun-filled', pair: 'Shard and east door' }
+]
+
+it('shares each imported symbol between world and HUD with a single icon batch', async () => {
+  const requests = new Map<string, Record<string, unknown>>()
+  const { tool, call, project, builds } = setup(async turns => {
+    const prompt = JSON.parse(turns[0].text)
+    requests.set(prompt.writeOnly, prompt)
+    const fn = prompt.writeOnly === server ? 'startServer' : prompt.writeOnly === client ? 'startClient' : 'mountShiftHud'
+    return { text: 'export function ' + fn + '() {}', usage }
+  })
+  const batch = call.getMockImplementation()!
+  call.mockImplementation(async (name, args) => {
+    if (name !== 'scene_request') return batch(name, args)
+    return JSON.stringify({ results: marks.map(mark => ({ ok: true, result: { path: 'assets/images/icons/' + mark.icon.replace(':', '-') + '.png' } })) })
+  })
+  const writer = backgroundModules(tool)
+  await writer.tool.execute('test', { contract, marks, files: [split, hud] }, undefined, undefined, {} as never)
+  await writer.settled()
+  expect(call.mock.calls.filter(([name]) => name === 'scene_request').map(([, args]) => args.request))
+    .toEqual([{ type: 'batch', requests: marks.map(m => ({ type: 'addIcon', id: m.icon })) }])
+  expect(requests.get(client)?.symbols).toEqual(requests.get(hud.path)?.symbols)
+  expect(requests.get(client)?.symbols).toMatchObject([
+    { key: 'dusk', src: 'assets/images/icons/tabler-moon-filled.png' },
+    { key: 'dawn', src: 'assets/images/icons/tabler-sun-filled.png' }
+  ])
+  expect(requests.get(client)?.markUsage).toContain('surfaceMark')
+  expect(requests.get(server)?.matchKeys).toEqual(['dusk', 'dawn'])
+  expect(requests.get(server)?.symbols).toBeUndefined()
+  expect(project.has(split.path)).toBe(true)
+  expect(builds.takeUsage().calls).toBe(3)
+})
+
+it('never points a script at a missing or unexpected texture and keeps unrelated work', async () => {
+  for (const result of [JSON.stringify({ results: [{ ok: false }, { ok: true, result: { path: 'unrelated.png' } }] }), 'unavailable']) {
+    const { call, project, tool } = setup(async turns => {
+      const { symbols } = JSON.parse(turns[0].text)
+      expect(symbols).toMatchObject([{ src: null }, { src: null }])
+      return { text: 'export function repair() {}', usage }
+    })
+    call.mockResolvedValueOnce(result)
+    const reply = await tool.execute('test', { contract, marks, files: [files[0]] }, undefined, undefined, {} as never)
+    expect(project.get(files[0].path)).toContain('repair')
+    expect(JSON.stringify(reply.content)).toContain('Missing icon imports')
+  }
+})
+
+it('rejects collisions and invalid icon IDs before side effects', () => {
+  const { call, tool } = setup(async () => ({ text: '', usage }))
+  for (const override of [{ key: ' DUSK ' }, { icon: marks[0].icon }, { icon: 'tabler:../escape' }, { pair: ' ' }])
+    expect(() => backgroundModules(tool).check({ contract, files, marks: [marks[0], { ...marks[1], ...override }] })).toThrow(/distinct keys/)
+  expect(call).not.toHaveBeenCalled()
+})

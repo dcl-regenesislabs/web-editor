@@ -338,6 +338,10 @@ Build checks flag solid boxes across that approach. For a named click, the assis
 check the server request and the expected change to a specific game state field in Play.
 For random assignments it can check that a map gained one allowed item. This alone
 cannot confirm which player received it or whether the feedback was visible.
+For matching tasks, `modules.marks` can name pairs of objects and their catalog icons.
+The client can mount the same image on both surfaces with `surfaceMark` from
+`./runtime/surfaceMark`. This works on instances of one shared model. Native pointer
+feedback stays on the interactive object. The editor includes the icons and credits in the project.
 For timed jobs the server can use `taskDeadline` from `./runtime/pure/taskDeadline`.
 It accounts for travel, work and decisions, staggers jobs sharing a worker or station,
 and returns `null` when a new job would run into the end of the round.

@@ -2,6 +2,7 @@ import { Type } from '@earendil-works/pi-ai'
 import { object } from '../../../contract/src/assistant.ts'
 
 import { momentsSchema, assignMoments, routeEstimate, type Moment } from './gameplay.ts'
+import { readMarks } from './matching.ts'
 
 const SECTIONS = {
   game: ['THE GAME', 'Name the game, its setting, the player\'s role and what they are trying to achieve. Give concrete ' +
@@ -168,6 +169,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   const moments = assignMoments(plan)
+  const marks = object(plan.modules) && readMarks(plan.modules.marks)
+  const place = !marks ? plan.place : plan.place + '\nLeave a large dark flat face for the script to mount each sign. Keep symbols off shared GLBs. Surfaces: ' +
+    marks.map(mark => mark.pair).join(' / ')
   if (moments.length) sections.push('Playable moments. Implement your assigned outcomes: ' + JSON.stringify(moments))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
@@ -212,9 +216,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     sections.push(`GROUND FOOTPRINT. ${footprint.width} × ${footprint.depth} m (width × depth).`)
     return { ...(moments.length ? { moments } : {}), ...(origins.length ? { origins } : {}),
       ...(origins.length && groundTargets.length ? { groundTargets } : {}),
-      look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
+      look: plan.look, place, text: sections.join('\n'), footprint }
   }
-  return { ...(moments.length ? { moments } : {}), ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n') }
+  return { ...(moments.length ? { moments } : {}), ...(origins.length ? { origins } : {}), look: plan.look, place, text: sections.join('\n') }
 }
 
 /** A repaired call contains only the patch. Its result records the validated plan. */

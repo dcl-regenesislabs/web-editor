@@ -1246,6 +1246,14 @@ it('finds the turn length the scene kit replaces in the shared prompt', () => {
   expect(WEB_ASSISTANT_PROMPT).toContain(TURN_LENGTH + ' ')
 })
 
+it('keeps the physical surface in the art brief and leaves unrelated plans unchanged', () => {
+  const marks = [{ key: 'west', icon: 'tabler:leaf-filled', pair: 'Satchel and west gate. Clear panel at 1.2 m.' }]
+  const plan = designOf({ ...DESIGN, modules: { marks } })
+  expect(plan?.place).toContain(marks[0].pair)
+  expect(plan?.place).not.toContain(marks[0].icon)
+  expect(designOf(DESIGN)?.place).toBe(DESIGN.place)
+})
+
 it('carries one opening through the existing plan, build and Play calls', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {
