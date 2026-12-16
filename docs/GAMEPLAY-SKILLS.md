@@ -104,6 +104,19 @@ In fresh sessions with the saved games and no overlay, the original bakery click
 
 A failed state check directly after a click with no immediate state change or observed request now includes a camera image unless the caller disabled images. This uses the existing tool response. It neither sends a second click nor changes the game. Successful checks add no image. The original trial times predate this correction.
 
+### Where time went in the original pilot
+
+Each cell is the median across that side’s six successful launches. Each side also had a failed attempt, retained in the pilot. Separate medians do not sum to the total.
+
+| Seconds | Main | Candidate |
+| --- | ---: | ---: |
+| Send to first clean build | 105.0 | 86.1 |
+| First clean build to assistant completion | 102.3 | 152.1 |
+| Launch overhead | 3.1 | 3.0 |
+| Send to desktop Play | 189.9 | 239.0 |
+
+The script can build while art jobs continue. The second interval includes remaining work, test inputs, scene inspection, fixes and the final answer. Bakery and ferry had the largest increases. The report’s `launchOverhead` is the difference between the external measurement and the assistant’s recorded time. It includes harness overhead and the post-turn launch. `phoneViews` is the subset of `views` spent requesting actual phone pictures, including failed requests. `phone` measures the separate HUD layout tool. The report counts Play observations that contained pointer warnings, so repeated observations can describe the same box.
+
 ### Held-out prompt
 
 “Build a desert sanctuary where I can coax shy creatures to follow me.” The branch reached Play in 210 seconds. Approaching a fox changed its state and the release control reset the round. The test did not establish that a fox followed the player home. This single run is excluded from the comparison.

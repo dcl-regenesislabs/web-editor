@@ -10,12 +10,17 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
   const steps = [{ action: 'click', entity: 'Deck' }, { action: 'waitFor', path: 'cargo', changes: true }]
   const miss = {
     name: 'playtest', args: { action: 'steps', steps }, startedMs: 250000, durationMs: 6200,
-    result: { ok: false, steps: [
+    result: { ok: false, pointerWarnings: ['Check the invisible box'], steps: [
       { step: 1, action: 'click', aimedAt: { entity: 'Deck', x: 0.42, y: 0.5 }, ok: true, changed: {}, hudChangedAfterMs: null },
       { step: 2, action: 'waitFor', ok: false, changed: {}, ms: 4010 }
     ], view: { image: 'view-3.jpg' } }
   }
-  const turn = { kind: 'game', totalMs: 500000, tools: [miss] }
+  const turn = { kind: 'game', totalMs: 500000, tools: [
+    miss,
+    { name: 'view', args: { target: 'editor' }, durationMs: 900 },
+    { name: 'view', args: { target: 'mobile' }, durationMs: 1200, error: 'Preview unavailable' },
+    { name: 'view', args: {}, durationMs: 21000, result: { framed: 'mobile preview', image: 'phone.jpg' } }
+  ] }
   const play = { playing: true, errors: [], serverErrors: [] }
   const capture = { assistantMs: turn.totalMs, sendToPlayMs: 502000, play }
   try {
@@ -52,7 +57,10 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
     const { runs } = JSON.parse(execFileSync(process.execPath, [script, ...folders], { encoding: 'utf8' }))
     expect(runs[0].postTurnPlay).toMatchObject({ launched: true, seconds: 502, withinEightMinutes: false })
     expect(runs[0].counts).toMatchObject({ projectedClicks: 1, unconfirmedClicks: 1, unconfirmedClickImages: 1, passedStateAssertions: 0 })
-    expect(runs[0].activityMs).toMatchObject({ playtest: 6200, unconfirmedClickWaits: 4010 })
+    expect(runs[0].counts).toMatchObject({ playObservationsWithPointerWarnings: 1, mobileRuntimeImages: 1 })
+    expect(runs[0].activityMs).toMatchObject({ playtest: 6200, unconfirmedClickWaits: 4010, views: 23100, phoneViews: 22200 })
+    expect(runs[0].seconds.launchOverhead).toBe(2)
+    for (const run of runs.slice(1)) expect(run.seconds.launchOverhead).toBeNull()
     expect(runs[0].plans).toEqual([{ revision: 2, moments: 3, elapsedMs: 14000 }])
     expect(runs[0].coordinatorReads).toHaveLength(1)
     expect(runs[0].activityMs.coordinator).toBe(5800)

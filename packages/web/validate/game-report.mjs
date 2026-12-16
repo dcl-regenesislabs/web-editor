@@ -45,6 +45,8 @@ async function summarize(turn, folder) {
   const sum = index => models.reduce((total, row) => total + Number(row[index]), 0)
   if (turn.kind !== 'game' || !Array.isArray(turn.tools)) throw new Error(`${folder} is not a recorded game trial`)
   const calls = turn.tools
+  const phoneViews = calls.filter(call => call.name === 'view' &&
+    (call.args?.target === 'mobile' || call.result?.framed === 'mobile preview'))
   const toolsMs = names => calls.reduce((sum, call) => sum + (names.includes(call.name) ? call.durationMs ?? 0 : 0), 0)
   const first = (predicate, returned = false) => {
     const call = calls.find(predicate)
@@ -77,6 +79,7 @@ async function summarize(turn, folder) {
       coordinator: elapsedTotal(/assistant coordinator ms=(\d+)/g),
       scriptBatches: elapsedTotal(/assistant modules .*? ms=(\d+)/g),
       build: toolsMs(['build']), playtest: toolsMs(['playtest']), views: toolsMs(['view']),
+      phoneViews: phoneViews.reduce((ms, call) => ms + (call.durationMs ?? 0), 0),
       unconfirmedClickWaits: misses.reduce((total, call) => total + (call.result.steps.at(-1).ms ?? 0), 0),
       phone: toolsMs(['mobile_check']), sceneRequests: toolsMs(['scene_request'])
     },
@@ -91,6 +94,7 @@ async function summarize(turn, folder) {
     seconds: {
       total: turn.totalMs / 1000, firstModel: turn.firstModelMs === undefined ? null : turn.firstModelMs / 1000,
       firstCleanBuild: first((call) => call.name === 'build' && !call.error && cleanBuild(JSON.stringify(call.result)), true),
+      launchOverhead: launched ? (elapsed - turn.totalMs) / 1000 : null,
       firstPlaytest: first((call) => call.name === 'playtest' && call.args.action !== 'stop'),
       firstCompletedInput: first((call) => actions(call).some(({ args, result }) =>
         (args.action === 'input' || args.action === 'click') && result.ok !== false), true),
@@ -105,6 +109,8 @@ async function summarize(turn, folder) {
       browserCalls: calls.length, modelPlacements: turn.placements?.length ?? 0,
       toolErrors: calls.filter((call) => call.error).length,
       unconfirmedClicks: misses.length,
+      playObservationsWithPointerWarnings: calls.filter(call => call.name === 'playtest' &&
+        Array.isArray(call.result?.pointerWarnings) && call.result.pointerWarnings.length > 0).length,
       projectedClicks: completed.filter(({ args, result }) => args.action === 'click' && result.aimedAt?.entity === args.entity && typeof args.entity === 'string').length,
       unconfirmedClickImages: misses.filter(call => call.result.view?.image).length,
       failedStepRuns: calls.filter((call) => call.name === 'playtest' && call.args.action === 'steps' && call.result?.ok === false).length,
