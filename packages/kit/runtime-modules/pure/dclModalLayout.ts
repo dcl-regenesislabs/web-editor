@@ -66,13 +66,60 @@ export function labelHeight(lines: number, fontSize: number, lineHeight: number)
   return lines <= 0 ? 0 : Math.ceil(lines * fontSize * lineHeight + LABEL_SPACE)
 }
 
-/** The average glyph width of the sans-serif font, in ems: every width and wrap in the kit is estimated with it. It
- *  errs wide, so the renderer wraps into no more lines than were reserved. */
+/** The average glyph width of the sans-serif font, in ems: every width and wrap in the kit is estimated with it. A
+ *  word of wide letters ("Monedas", "Tiempo", capitals) is wider than this: sansTextWidth measures those. */
 export const GLYPH_EM = 0.56
+
+// Advance widths of the engine's sans-serif font in thousandths of an em, U+0020 to U+00FF: NotoSans-Regular.ttf
+// from dcl-one rendering/bevy-explorer/source/crates/ui_core/src/fonts (commit 44e49f169), read with fontTools as
+// hmtx advance * 1000 / unitsPerEm. Regenerate it if the engine's font changes.
+const SANS_ADVANCES = [
+  260, 269, 408, 646, 572, 831, 732, 225, 300, 300, 551, 572, 268, 322, 268, 372,
+  572, 572, 572, 572, 572, 572, 572, 572, 572, 572, 268, 268, 572, 572, 572, 434,
+  899, 639, 650, 632, 730, 556, 519, 728, 741, 339, 273, 619, 524, 907, 760, 781,
+  605, 781, 622, 549, 556, 731, 600, 930, 586, 566, 572, 329, 372, 329, 572, 444,
+  281, 561, 615, 480, 615, 564, 344, 615, 618, 258, 258, 534, 258, 935, 618, 605,
+  615, 615, 413, 479, 361, 618, 508, 786, 529, 510, 470, 380, 551, 380, 572, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  260, 269, 572, 572, 572, 572, 551, 513, 580, 832, 357, 509, 572, 322, 832, 500,
+  428, 572, 350, 350, 281, 623, 655, 268, 225, 350, 376, 509, 745, 771, 781, 434,
+  639, 639, 639, 639, 639, 639, 881, 632, 556, 556, 556, 556, 339, 339, 339, 339,
+  730, 760, 781, 781, 781, 781, 781, 572, 781, 731, 731, 731, 731, 566, 605, 631,
+  561, 561, 561, 561, 561, 561, 864, 480, 564, 564, 564, 564, 258, 258, 258, 258,
+  605, 618, 605, 605, 605, 605, 605, 572, 605, 618, 618, 618, 618, 510, 615, 510,
+]
 
 /** The width one line of text takes. */
 export function textWidth(text: string, fontSize: number): number {
   return Math.ceil(text.length * fontSize * GLYPH_EM)
+}
+
+/** Whether sansTextWidth measured every character from the font's own advances rather than estimating any. */
+export function sansMeasured(text: string): boolean {
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0
+    if (code < 0x20 || code > 0xff || SANS_ADVANCES[code - 0x20] === 0) return false
+  }
+  return true
+}
+
+/** The width one line of sans-serif text takes: never less than textWidth, and never less than the font's own
+ *  advances for the Latin-1 letters it has. When sansMeasured holds, a box this wide holds the line without the
+ *  renderer cutting it; other scripts are only estimated. */
+export function sansTextWidth(text: string, fontSize: number): number {
+  let advances = 0
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0
+    advances += code >= 0x20 && code <= 0xff ? SANS_ADVANCES[code - 0x20] / 1000 : GLYPH_EM
+  }
+  return Math.ceil(Math.max(text.length * GLYPH_EM, advances) * fontSize)
+}
+
+/** Whether a line of sans-serif text is measured to fit this width: the engine wraps text that fits, so such a
+ *  line can be drawn without wrapping. */
+export function sansFits(text: string, fontSize: number, width: number): boolean {
+  return sansMeasured(text) && sansTextWidth(text, fontSize) <= width
 }
 
 /** A typed "\n" (backslash, n) breaks a line too: the inspector's text fields are one line. */
