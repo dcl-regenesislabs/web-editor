@@ -3,10 +3,10 @@
   "name": "Task Point",
   "category": "custom",
   "group": "Multiplayer Server",
-  "description": "A nearby E or touch action. Require or spend a resource and grant another. Set after to a prerequisite point name or choice to an exclusive group. Use replayVerb at a finish and afterWin for unlocks.",
+  "description": "A nearby E or touch action. Require or spend a resource and grant another. Set successClip to animate a child model. Use after for prerequisites and choice for exclusive options. Use replayVerb at a finish and afterWin for unlocks.",
   "tags": ["interact", "action", "quest", "objective", "progress", "gate", "reward", "trade", "shop", "upgrade", "cost", "resource", "unlock", "collect", "choice", "replay", "ending", "multiplayer"],
   "requiresSdk": "auth-server",
   "origin": { "source": "builtin" },
-  "version": "1.2.0",
-  "changelog": [{ "version": "1.2.0", "notes": "Offer scoped replay and unlock actions after winning a previous run." }, { "version": "1.1.0", "notes": "Add named prerequisites, exclusive choices, win conditions and progress on interaction prompts." }, { "version": "1.0.0", "notes": "Add composable resource gates and rewards with per-player or shared round progress." }]
+  "version": "1.3.0",
+  "changelog": [{ "version": "1.3.0", "notes": "Play a child animation on success and reset on replay." }, { "version": "1.2.0", "notes": "Offer scoped replay and unlock actions after winning a previous run." }, { "version": "1.1.0", "notes": "Add named prerequisites, exclusive choices, win conditions and progress on interaction prompts." }, { "version": "1.0.0", "notes": "Add composable resource gates and rewards with per-player or shared round progress." }]
 }

@@ -930,7 +930,8 @@ project copy filed to the library cannot vanish with it.
   `finish` for a winning action. The server checks range, cooldown, cost and
   prior use. The prompt shows missing requirements. Set `replayVerb` on a finish
   for personal or team replay. Use `afterWin` to unlock a different action on a
-  later run. Round start clears progress and win history. Place a model beneath the point and use the hooks in
+  later run. Round start clears progress and win history. Set `successClip` to play a
+  named animation once on its only direct GLB child. Use the hooks in
   `runtime-modules/tasks.ts` for HUD and lasting visual changes. See the
   [guide](../packages/kit/prefabs/task-point/ai.md).
 - **run-progress** ("Run Progress") — independently timed courses, backed by

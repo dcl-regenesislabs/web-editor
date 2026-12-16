@@ -56,6 +56,13 @@ Omit the player for team state. Use `onTaskReplay(fn)` for immediate visual
 resets. Read current state for late joiners. Other scripts, props and player
 positions do not reset automatically.
 
+For an animated reward, set `successClip` to the exact GLB clip name. Put one GLB
+directly under this point. The point owns its Animator. The clip plays once on
+accepted use and returns to rest on replay or round reset. Personal points
+animate for the acting player. Shared points animate for everyone. A late
+joiner sees the motion once if the point is already complete. For a different
+idle clip, have only that clip playing in the authored Animator.
+
 Read the module header in src/scripts/runtime/tasks.ts for the hooks.
 
 ## Do / Don't

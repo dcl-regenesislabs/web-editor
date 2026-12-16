@@ -27,8 +27,12 @@ export function balance(state: TaskState, name: string): number {
   return state[resource(name)] ?? 0
 }
 
+export function lastUse(state: TaskState, name: string): number | undefined {
+  return state[used(name)]
+}
+
 export function completed(state: TaskState, name: string): boolean {
-  return state[used(name)] !== undefined
+  return lastUse(state, name) !== undefined
 }
 
 const win = (name: string) => 'won:' + key(name)

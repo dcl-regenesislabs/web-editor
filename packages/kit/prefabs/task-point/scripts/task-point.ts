@@ -26,7 +26,9 @@ export class TaskPoint {
     /** On a finish, offer this action to restart just this player or team while keeping wins. */
     public replayVerb: string = '',
     /** Name of a replayable finish the player or team must win on an earlier run. */
-    public afterWin: string = ''
+    public afterWin: string = '',
+    /** Exact name of the one-shot animation on the direct GLB child. */
+    public successClip: string = ''
   ) {}
 
   start(): void {
