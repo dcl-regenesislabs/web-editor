@@ -41,6 +41,17 @@ export interface HoverHint {
 
 export type CameraMode = 'off' | 'free' | 'target'
 
+type Position3 = { x: number; y: number; z: number }
+
+export interface PlayCamera {
+  position: Position3
+  rotation: Position3 & { w: number }
+  player: Position3 | null
+  width: number
+  height: number
+  fov: number
+}
+
 
 // Trackpad, wheel and middle-drag input over the viewport, which the scene never sees, batched per
 // frame: pixels to orbit and pan the editor camera by, and a zoom step (positive moves in).

@@ -105,6 +105,7 @@ async function summarize(turn, folder) {
       browserCalls: calls.length, modelPlacements: turn.placements?.length ?? 0,
       toolErrors: calls.filter((call) => call.error).length,
       unconfirmedClicks: misses.length,
+      projectedClicks: completed.filter(({ args, result }) => args.action === 'click' && result.aimedAt?.entity === args.entity && typeof args.entity === 'string').length,
       unconfirmedClickImages: misses.filter(call => call.result.view?.image).length,
       failedStepRuns: calls.filter((call) => call.name === 'playtest' && call.args.action === 'steps' && call.result?.ok === false).length,
       passedStateAssertions: completed.filter(asserted).length,

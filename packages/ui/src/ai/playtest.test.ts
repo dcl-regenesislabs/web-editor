@@ -7,6 +7,7 @@ import { playChangeSettled } from './play-change'
 import { setViewportCovered } from '../engine/viewport-activity'
 
 const mock = vi.hoisted(() => ({
+  project: vi.fn(),
   files: vi.fn(async () => ['src/index.ts', 'src/scripts/runtime/game.ts']),
   viewportActive: true,
   state: { frozen: false, saveStatus: '', snapshot: {} as Record<string, Record<string, unknown>> },
@@ -33,6 +34,7 @@ vi.mock('../actions/playback', () => ({ uiPlay: mock.play }))
 vi.mock('../boot/boot', () => ({ restartScene: mock.restart }))
 vi.mock('../engine/datalayer', () => ({ dataLayerListFiles: mock.files }))
 vi.mock('../engine/console', () => ({ consoleCommand: mock.command }))
+vi.mock('../engine/bus', () => ({ sceneRpc: mock.project }))
 vi.mock('../engine/cmd', () => ({ cmd: {
   crdtSnapshot: () => mock.snapshot(), sceneLogs: async () => mock.answers.join('\n')
 } }))
@@ -498,6 +500,64 @@ describe('a playtest run as steps', () => {
 
     const late = await run({ steps: [{ action: 'waitFor', path: 'score', changes: true, timeoutMs: 1000 }, { action: 'wait' }] })
     expect(late).toMatchObject({ ok: false, failedStep: 1, skipped: 1, error: 'game.state.score did not change within 1 s: it is 5.' })
+  })
+
+  it('aims after walking using the current hierarchy and still requires earned progress', async () => {
+    mock.state.snapshot = { '650': { [NAME_COMPONENT]: { value: 'Station' } } }
+    onTestFinished(() => { mock.state.snapshot = {} })
+    mock.snapshot.mockResolvedValueOnce({
+      '5': { Transform: { position: { x: -16, y: 0, z: 0 } } },
+      '649': { Transform: { position: { x: 3, y: 0, z: 4 } } },
+      '650': { Transform: { parent: 649, position: { x: 1, y: 1, z: 2 } } }
+    })
+    mock.project.mockResolvedValueOnce({
+      position: { x: 21, y: 3.5, z: 1 }, rotation: { x: 0, y: 0, z: 0, w: 1 },
+      player: null, width: 100, height: 200, fov: Math.PI / 2
+    })
+    const canvas = document.querySelector('canvas')!
+    canvas.getBoundingClientRect = () => new DOMRect(5, 10, 100, 200)
+    const press = vi.fn()
+    canvas.addEventListener('pointerdown', press)
+    const result = await run({ steps: [
+      { action: 'walk', to: { x: 18, y: 0, z: 5 } },
+      { action: 'click', entity: 'station' },
+      { action: 'waitFor', path: 'score', changes: true, timeoutMs: 250 }
+    ] })
+    expect(mock.project).toHaveBeenCalledWith('playCamera')
+    expect(press).toHaveBeenCalledTimes(1)
+    expect(press).toHaveBeenCalledWith(expect.objectContaining({ clientX: expect.closeTo(35), clientY: expect.closeTo(160) }))
+    expect(result.steps[1]).toMatchObject({ aimedAt: { entity: 'station', x: expect.closeTo(0.3), y: expect.closeTo(0.75) } })
+    expect(result).toMatchObject({ ok: false, failedStep: 3, view: { image: 'editor-image' } })
+  })
+
+  it('avoids the player on a wide box and never presses for an ambiguous or offscreen target', async () => {
+    const target = { [NAME_COMPONENT]: { value: 'Counter' } }
+    mock.state.snapshot = { '651': target, '652': target }
+    onTestFinished(() => { mock.state.snapshot = {} })
+    const press = vi.fn()
+    document.querySelector('canvas')!.addEventListener('pointerdown', press)
+    const steps = [{ action: 'click', entity: 'Counter' }]
+    expect(await run({ steps })).toMatchObject({ ok: false, error: expect.stringContaining('Found 2') })
+    delete mock.state.snapshot['652']
+    const camera = {
+      position: { x: 0, y: 2, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 },
+      player: { x: 0, y: 0, z: 4 }, width: 100, height: 100, fov: Math.PI / 2
+    }
+    for (const z of [-6, 6]) {
+      mock.project.mockResolvedValueOnce(camera)
+      mock.snapshot.mockResolvedValueOnce({
+        '5': { Transform: {} },
+        '651': { MeshCollider: { mesh: { box: {} } }, Transform: { position: { x: 0, y: 1, z }, scale: { x: 4, y: 1, z: 1 } } }
+      })
+      const result = await run({ steps })
+      if (z < 0) {
+        expect(result).toMatchObject({ ok: false, view: { image: 'editor-image' } })
+        expect(press).not.toHaveBeenCalled()
+      } else {
+        expect(result.steps[0]).toMatchObject({ aimedAt: { x: expect.closeTo(0.4) } })
+        expect(press).toHaveBeenCalledTimes(1)
+      }
+    }
   })
 
   it('shows the camera after an unacknowledged click without replaying the action', async () => {

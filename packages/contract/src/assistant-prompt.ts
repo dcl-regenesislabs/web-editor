@@ -348,8 +348,8 @@ VALIDATE, PLAY ONLY THE LOOP CHECK. Once everything the turn was asked for is bu
    gameplay camera with its HUD), then view {target:"mobile",openIfClosed:true} (the phone runtime). Look for
    a hidden or missing station, a HUD over the action and props that do not read.
    LOOP CHECK for new goal games with independent replayable runs. In this play use one steps script
-   without start or stop. Walk to the first target. Only for a world click after walking, split here
-   with view:true and aim from that new picture. waitFor earned progress on a game.state path observed
+   without start or stop. Walk to the first target. For a named world hitbox use {action:"click",entity:"its name"}
+   in the same steps after walking. For UI or an unnamed target use x/y from the current view. waitFor earned progress on a game.state path observed
    at start or a stable client-only HUD change. Never guess a timer string. Trigger the game's restart
    (or play-again, say which), wait 2000, waitFor start values. Compare game.round if present. Reset must
    hold and a walker must end within 2 m of spawn. Report shared rounds or missing controls. Preserve

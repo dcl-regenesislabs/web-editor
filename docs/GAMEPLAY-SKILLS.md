@@ -179,3 +179,22 @@ The bakery writers received 57,039 of 119,665 runtime reference characters. The 
 The ferry recorded no runtime reference reads by script writers. Four failed loading attempts spent 41 seconds waiting for cargo to change, within 89 seconds of Play tools. Two overlapping boxes covered the same deck. After binding input to the existing deck collider and repairing restart, Play confirmed pickup, loading and reset. A crossing and two-player play remain unverified.
 
 Two guidance changes followed these measurements. Split helpers now receive advice on late arrivals and abandoned roles even when the plan omits a social moment. The server skips the HUD excerpt. For a solid clickable surface, the assistant now prefers one collider for physics and pointer input. The missed-click response suggests checking overlapping targets. Tests cover delivery of these instructions. Their effect on generation time and player experience remains open.
+
+### Aiming after walking
+
+A desktop Play check can now walk, click a named target and check the result in one request.
+
+```json
+{
+  "action": "steps",
+  "steps": [
+    { "action": "walk", "entity": "Crate Pile", "within": 2 },
+    { "action": "click", "entity": "Crate Pile" },
+    { "action": "waitFor", "path": "phase", "equals": "live" }
+  ]
+}
+```
+
+Use a unique name from the outline and a state path from the running game. The browser resolves the name, reads the live hierarchy and camera, then projects the target into the viewport. For a box it tries inset points when the player could obscure the center. It sends one pointer press through the normal canvas. Occlusion, input bindings, player range and server rules still apply. The returned `aimedAt` shows the intended location. The report counts these presses as `projectedClicks` independently of successful state assertions. Use x/y from a current image for a screen button, unnamed object or offset visual.
+
+In a saved ferry replay the center point fell on the avatar. Cargo stayed at zero. An inset point reached the deck and the full pickup, load and reset check ran in 7.95 seconds. A saved bakery replay started the shift, picked up flour and restarted in 9.05 seconds. These are interaction checks on existing projects. Neither measures fresh generation or a complete playthrough.

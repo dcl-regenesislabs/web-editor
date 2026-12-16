@@ -327,6 +327,9 @@ it plays only when the creator asks for a test or reports a bug. It trusts a cle
 Play and visual testing of generated games are moving to an offline benchmark: see the 2026-12-02 section of
 [the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why, and its 2026-12-15
 section for the LOOP CHECK.
+Within that check, a click can use a unique entity name. The browser aims through the live camera
+and sends a normal pointer press. A state check still has to confirm the result. For screen UI
+or an unnamed target, use viewport coordinates.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.

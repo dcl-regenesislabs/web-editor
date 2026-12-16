@@ -5,6 +5,7 @@ import { uiPlay } from '../actions/playback'
 import { restartScene } from '../boot/boot'
 import { consoleCommand } from '../engine/console'
 import { cmd } from '../engine/cmd'
+import { aimAtEntity } from './play-aim'
 import { dataLayerListFiles } from '../engine/datalayer'
 import { log } from '../log'
 import { hostV1, previewServerLogReader } from '../engine/hosted'
@@ -362,6 +363,17 @@ function clickAction(x: unknown, y: unknown, signal: AbortSignal, measure: boole
   }
 }
 
+function clickEntity(name: string, signal: AbortSignal, measure: boolean): PlayerAction {
+  return {
+    run: async (budgetMs) => {
+      const aimedAt = await aimAtEntity(state.snapshot, name)
+      signal.throwIfAborted()
+      const detail = await clickAction(aimedAt.x, aimedAt.y, signal, measure).run(budgetMs)
+      return { ...detail, aimedAt }
+    }
+  }
+}
+
 function playerAction(request: Record<string, unknown>, signal: AbortSignal, measure = false, pictures = false): PlayerAction {
   switch (request.action) {
     case 'input': return inputAction(request.keys, capped(request.durationMs, 300, MAX_HOLD_MS, 'A press needs no longer.'), request.waitFor, signal, measure, pictures)
@@ -384,7 +396,11 @@ function playerAction(request: Record<string, unknown>, signal: AbortSignal, mea
       if (within < 0.5) throw new Error('within must be at least 0.5 m.')
       return walkToEntity(request.entity, within, duration(request.timeoutMs, WALK_TO_ENTITY_MS, MAX_WALK_MS, 'timeoutMs'))
     }
-    case 'click': return clickAction(request.x, request.y, signal, measure)
+    case 'click':
+      if (request.entity === undefined) return clickAction(request.x, request.y, signal, measure)
+      if (typeof request.entity !== 'string' || !request.entity.trim() || request.x !== undefined || request.y !== undefined)
+        throw Error('click takes one entity name or x/y coordinates.')
+      return clickEntity(request.entity, signal, measure)
     default: throw new Error('Unknown playtest action.')
   }
 }
@@ -667,7 +683,7 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   const game = final === null ? (gameAnswered ? LATE_GAME : NO_GAME)
     : gameView({ ...final, requests }, first === final ? null : first, 'before the first step', readOf(request))
   let picture: Record<string, unknown> = {}
-  const missed = failed !== null && unconfirmedClick({ ok: false, steps: outcomes })
+  const missed = failed !== null && (chain[failed.step - 1].action === 'click' || unconfirmedClick({ ok: false, steps: outcomes }))
   if (request.view === true || (request.view === undefined && missed && !state.frozen)) {
     try {
       picture = { view: await captureView(viewRequest({ target: 'editor' }), signal) }

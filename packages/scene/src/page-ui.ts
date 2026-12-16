@@ -8,7 +8,7 @@
 // notify selection changes (world clicks / box select), tool changes and gizmo
 // drags, and answer system-api rpcs (login, liveSceneInfo) the page can't make
 // itself.
-import { engine } from '@dcl/sdk/ecs'
+import { engine, Transform, UiCanvasInformation } from '@dcl/sdk/ecs'
 import { movePlayerTo } from '~system/RestrictedActions'
 import { BevyApi } from './bevy-api'
 import { log, setSceneDebug } from './log'
@@ -21,7 +21,7 @@ import {
   applyExternalEntityDelete
 } from './inspector'
 import { setCamMode, orientToAxis, frameEntityOnce, frameEntitiesOnce, adjustFlySpeed, cameraDropLocal, cameraGesture, setCameraPose, holdCameraPose, releaseCameraPose } from './camera/free-cam'
-import { setPointerSpace } from './camera/camera-projection'
+import { cameraFovY, setPointerSpace } from './camera/camera-projection'
 import { endGizmoDrag, gizmoDebugReport } from './viewport/gizmo'
 import { forceCursorUnlock } from './system-actions'
 import { pickApplied, synthesized } from './viewport/pick-layer'
@@ -34,6 +34,7 @@ import { setSceneBaseCorner, withWorldOrigin } from './world-origin'
 import { trace, replayTrace } from './boot-trace'
 import {
   type PageToSceneMessage,
+  type PlayCamera,
   type SceneToPageMessage,
   type EditorTool,
   PROTOCOL_KINDS
@@ -74,6 +75,17 @@ const HOST_OWNED_RPC = new Set(['getPreviousLogin', 'loginPrevious', 'loginGuest
 // drop point for imports, which needs the live engine.CameraEntity transform.
 const LOCAL_RPC: Record<string, (...args: unknown[]) => unknown> = {
   cameraDrop: () => cameraDropLocal(),
+  playCamera: (): PlayCamera | null => {
+    const camera = Transform.getOrNull(engine.CameraEntity)
+    const player = Transform.getOrNull(engine.PlayerEntity)
+    const canvas = UiCanvasInformation.getOrNull(engine.RootEntity)
+    const fov = cameraFovY()
+    if (!camera || !canvas || !fov) return null
+    return {
+      position: { ...camera.position }, rotation: { ...camera.rotation }, fov,
+      player: player && { ...player.position }, width: canvas.width, height: canvas.height
+    }
+  },
   gizmoDebug: () => gizmoDebugReport(),
   // world position: this scene's base parcel is 0,0, so relative to it is the same
   movePlayerTo: async (x, y, z, tx, ty, tz) => {
