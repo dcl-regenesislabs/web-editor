@@ -50,7 +50,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     collisions: Type.Optional(COLLISIONS), ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
-    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Put repeated visuals in also on one model. Omit for edits or pending land changes.'
+    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Put repeated visuals in also on one model. At most 200 new targets in all, copies included. Omit for edits or pending land changes.'
   })),
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
@@ -268,6 +268,8 @@ export interface TargetSpec {
   area?: string
   parent?: string
   script?: string
+  /** A placed copy of this model: it shares the model's file, so the model's writer is not told to leave room for it. */
+  copyOf?: string
 }
 
 export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>) {
@@ -278,18 +280,21 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
     const yaw = facing(model.at, model.face)
     const c = Math.cos(yaw), s = Math.sin(yaw)
-    return [{ name: model.into, parent: model.parent ?? '0', c, s, oriented: !!model.face,
+    return [{ name: model.into, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
       x: at.x + c * x + s * z, y: at.y + y, z: at.z - s * x + c * z }]
   })
   const notes = new Map<string, string>()
   for (const origin of points) {
-    const nearest = points.filter(p => p !== origin && p.parent === origin.parent)
+    // past six copies a model's own instances would crowd out the neighbours it has to fit between
+    const nearest = points.filter(p => p !== origin && p.parent === origin.parent && p.copyOf !== origin.name)
       .map(p => {
         const x = p.x - origin.x, z = p.z - origin.z
         return { name: p.name, delta: [origin.c * x - origin.s * z, p.y - origin.y, origin.s * x + origin.c * z] }
       })
       .sort((a, b) => Math.hypot(...a.delta) - Math.hypot(...b.delta)).slice(0, 6)
-    const direction = origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : ''
+    const copies = points.filter(p => p.copyOf === origin.name).length
+    const direction = (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
+      (copies ? `\nThe editor also places ${copies} ${copies === 1 ? 'copy' : 'copies'} of this piece. Build one.` : '')
     if (!nearest.length) {
       if (direction) notes.set(origin.name, direction)
       continue

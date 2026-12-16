@@ -1294,7 +1294,7 @@ it('starts one writer for a row of animated props and gives the layout to the ga
     expect(turn.errors).toEqual([])
     expect(turn.writers).toBe(1)
     expect(requests).toMatchObject([{ into: '510', also: [{ into: '511' }, { into: '512' }] }])
-    expect(recordedDesign(turn.snapshot)?.text).toContain(JSON.stringify(also))
+    expect(recordedDesign(turn.snapshot)?.text).toContain(JSON.stringify(also.map(({ into, at }) => ({ into, at }))))
   } finally { vi.unstubAllEnvs() }
 })
 

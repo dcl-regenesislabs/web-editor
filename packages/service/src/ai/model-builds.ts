@@ -119,7 +119,9 @@ function placementTargets(models: ModelSpec[]): TargetSpec[] {
       const { into, at, area, face } = copy
       if (at === undefined && area === undefined && face === undefined) continue
       if (!at || model.script || model.nearSpawn) throw Error('Use at on each new copy. Omit copy placements for revisions and nearSpawn.')
-      targets.push({ into, at, area, face })
+      if (/^\d+$/.test(into)) throw Error(`Omit at for the existing target ${into}: a placed copy is a new entity with its own name.`)
+      // a copy sits in the same frame as its model: under a parent, at is local to it
+      targets.push({ into, at, area, face, parent: model.parent, copyOf: model.into })
     }
   }
   return targets
@@ -545,7 +547,8 @@ export function createModelBuilds(options: {
       'Give exact material code where matching across assets matters; otherwise let writers choose construction-driven finish variants within the palette. ' +
       'addons.material(name) preserves a scanned surface; smooth manufactured finishes can use MeshStandardMaterial without a coarse texture. ' +
       'Share the palette for a consistent finish. A repeated prop is one model, one file: also lists its other targets (name or id, or ' +
-      '{into, collisions} for their own collisions), each placed like into and updated by every rebuild. scene_request check reports the scene\'s budget. ' +
+      '{into, collisions} for their own collisions' + (options.composition ? ', or {into, at, area?, face?, collisions?} for a new copy it places' : '') +
+      '), each placed like into and updated by every rebuild. scene_request check reports the scene\'s budget. ' +
       `Up to ${MAX_MODEL_BUILDS} models a call. ` + (options.composition ? 'Use it for several pieces or a bespoke single model. '
         : 'Use it whenever two or more pieces need a built model; keep buildModel for one model. ') +
       'To refine an existing asset, include its returned models/src/<name>.js script path, reuse into, and describe the visible correction and what to preserve in brief. ' +
@@ -596,7 +599,8 @@ export function createModelBuilds(options: {
           new Set(item.requiredClips).size === item.requiredClips.length) &&
         modelCopies(item.also) !== null)
       if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
-        `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}.`)
+        `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}` +
+        (options.composition ? ', or {into, at, area?, face?, collisions?} for a new copy.' : '.'))
       const models = validated.map(spec => bindActionClip({ ...spec, actionClip: undefined }, stations.forModel(spec)))
       if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
         (m.showcase && (!m.nearSpawn || m.requiredClips?.length || m.also?.length || options.design?.()))))) {
