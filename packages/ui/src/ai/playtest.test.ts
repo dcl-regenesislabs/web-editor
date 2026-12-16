@@ -543,19 +543,20 @@ describe('a playtest run as steps', () => {
       position: { x: 0, y: 2, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 },
       player: { x: 0, y: 0, z: 4 }, width: 100, height: 100, fov: Math.PI / 2
     }
-    for (const z of [-6, 6]) {
+    for (const [z, width] of [[-6, 4], [6, 4], [6, 1]]) {
       mock.project.mockResolvedValueOnce(camera)
       mock.snapshot.mockResolvedValueOnce({
         '5': { Transform: {} },
-        '651': { MeshCollider: { mesh: { box: {} } }, Transform: { position: { x: 0, y: 1, z }, scale: { x: 4, y: 1, z: 1 } } }
+        '651': { MeshCollider: { mesh: { box: {} } }, Transform: { position: { x: 0, y: 1, z }, scale: { x: width, y: 1, z: 1 } } }
       })
       const result = await run({ steps })
       if (z < 0) {
         expect(result).toMatchObject({ ok: false, view: { image: 'editor-image' } })
         expect(press).not.toHaveBeenCalled()
       } else {
-        expect(result.steps[0]).toMatchObject({ aimedAt: { x: expect.closeTo(0.4) } })
+        expect(result.steps[0]).toMatchObject({ aimedAt: { x: expect.closeTo(width === 4 ? 0.4 : 0.475) } })
         expect(press).toHaveBeenCalledTimes(1)
+        press.mockClear()
       }
     }
   })
