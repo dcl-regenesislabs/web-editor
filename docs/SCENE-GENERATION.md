@@ -135,6 +135,8 @@ world transform. The temporary close-up leaves the normal focus shortcut unchang
 
 ## Compare a change
 
+See [recorded trials](SCENE-TRIALS.md) for timing, memory and observed failures.
+
 Use fresh projects, the same provider, matched parcel dimensions and the same prompts on main
 and the candidate. Keep the generated ZIPs. If the editor chooses different land sizes, flag
 the difference and repeat on equal land before crediting a speedup. For example
