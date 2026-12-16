@@ -99,6 +99,7 @@ Rules for modules in this folder:
 | `pure/carryRules` | the carry rules both sides run: pick, drop, throw, put, take, hold-to-work, timed turns, combines, used-up items coming home |
 | `pure/carryPrediction` | this player's carry actions shown before the server answers, replayed over server state and rolled back on refusal or expiry |
 | `enemies` | enemies that chase the nearest player, the same for everyone: server-decided legs in `game.state.enemies`, client copies interpolated on the shared clock, and the script API (`enemyTargets`, `hitEnemy`, `onEnemyDefeated`…); the Enemies prefab registers into it |
+| `pure/encounter` | One target, a visible warning, an active interval and recovery. The server advances eligibility. Clients read the same phase from game time. |
 | `pure/chase` | where an enemy is on its leg, the next step towards a target with crowd spacing, spawn spots, and the compact wire shape |
 | `harvest` | resource nodes: one server-decided gatherer per node, a progress bar while they stay beside it, the kind handed over through `carry`'s `giveItem`, uses, respawn, and the script API (`onHarvest`, `usesLeft`, `refillNode`); the Resource Node registers into it |
 | `gatherFeel` | how gathering looks and sounds on each client: the tool in the gatherer's hand, the swing emote, a strike sound and chips each swing, and a sound and the take emote when the item lands; `harvest` drives it |
