@@ -452,6 +452,29 @@ describe('work station avatar motion', () => {
     expect(host.animator.get(700)).toMatchObject(rest)
   })
 
+  it('restarts a tool on a new workpiece even when no idle frame arrived', () => {
+    place(BOARD, 0, 0, 'Board')
+    host.transform.create(700, { parent: BOARD })
+    const board = new WorkStation('', BOARD, 'timed', 'Blank > Stamp')
+    board.workClip = 'Press'
+    board.start()
+    standAt(0, -0.4)
+    const process = (item: string, since: number) => {
+      host.state.carry = {
+        items: { [item]: { kind: 'Blank', at: 'station', station: 'board' } },
+        stations: { board: { item, work: 0, since } }, n: 1
+      }
+      tick()
+      return host.animator.get(700)
+    }
+    const first = process('a', 850)
+    expect(first).toMatchObject({ states: [{ speed: 1 }] })
+    expect(process('a', 900)).toBe(first)
+    expect(process('b', 950)).toMatchObject({ states: [{ speed: 0, shouldReset: true }] })
+    tick()
+    expect(host.animator.get(700)).toMatchObject({ states: [{ speed: 1, loop: true }] })
+  })
+
   it('runs timed equipment without an avatar and stops for the finished product', async () => {
     place(BOARD, 0, 0, 'Board')
     host.transform.create(700, { parent: BOARD })

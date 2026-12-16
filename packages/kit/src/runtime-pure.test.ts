@@ -712,9 +712,12 @@ describe('_runtime carry rules', () => {
     expect(apply(state, { type: 'work', station: 'board', on: true }, 'b', 1100).message).toBe('Someone is already working here')
     expect(stationProgress(state.stations.board, 2000, 2000)).toBe(0.5)
     expect(stationActivity(state, rules, 'board', 2000)).toMatchObject({ kind: 'Tomato', output: 'Chopped Tomato', active: true, worker: 'a', progress: 0.5 })
+    expect(stationActivity(state, rules, 'board', 2000)?.motionId).toBeTruthy()
+    expect(stationActivity(state, rules, 'board', 3000)?.motionId).toBeUndefined()
     state = apply(state, { type: 'work', station: 'board', on: false }, 'a', 2000).state
     expect(stationProgress(state.stations.board, 2000, 9000)).toBe(0.5)
     expect(stationActivity(state, rules, 'board', 9000)).toMatchObject({ active: false, progress: 0.5 })
+    expect(stationActivity(state, rules, 'board', 9000)?.motionId).toBeUndefined()
     state = apply(state, { type: 'work', station: 'board', on: true }, 'b', 3000).state
     const ticked = tickCarry(state, rules, 4000, () => true)
     expect(ticked.events).toEqual([{ type: 'done', item: 'tomato crate#1', kind: 'Chopped Tomato', was: 'Tomato', station: 'board', player: 'b' }])

@@ -14,7 +14,7 @@
 //   holderOf(itemName)        → wallet | null — who holds that placed Pickup Item
 //   stationItem(station)      → { item, kind } | null — what sits on a station
 //   stationProgress(station)  → 0..1 — work done on what sits there
-//   stationActivity(station)  → { item, kind, mode, output, active, worker?, progress } | null — drive work effects
+//   stationActivity(station)  → { item, kind, mode, output, active, worker?, progress, motionId? } | null — drive work effects
 //   onCarry(fn)               → remover. fn(event) for every accepted change: on the server as it happens, on each
 //                               client when the server tells it. event = { type, item, kind, player?, station?, was? },
 //                               type 'pick' | 'drop' | 'throw' | 'put' | 'take' | 'combine' | 'done' | 'give' | 'used' |
@@ -181,6 +181,7 @@ interface CarryHub {
   hidden: Map<Entity, boolean>
   lastSeen: Map<Player, Vec3>
   workMotion?: string
+  workId?: string
   workTarget?: Entity
   workRevision?: number
   motionQueue?: Promise<void>
@@ -961,19 +962,21 @@ function createBar(h: CarryHub, station: Station): Bar | null {
 function updateWorkMotion(h: CarryHub, view: CarryState, now: number): void {
   const local = myAddress()
   let src = ''
+  let workId: string | undefined
   let target: Entity | undefined
   for (const station of h.stations.values()) {
     const emote = local && station.mode === 'hold' && station.workEmote
     if (!station.animate && !emote) continue
     const task = activityOf(view, h.rules, station.id, now)
-    const active = task?.active && task.progress < 1
-    station.animate?.(active ? 1 : undefined)
-    if (emote && active && task.worker === local) {
+    station.animate?.(task?.motionId)
+    if (emote && task?.motionId && task.worker === local) {
+      workId = task.motionId
       src = emote
       if (station.faceWork) target = station.entity
     }
   }
-  if (src === (h.workMotion ?? '') && target === h.workTarget) return
+  if (src === (h.workMotion ?? '') && target === h.workTarget && workId === h.workId) return
+  h.workId = workId
   h.workMotion = src
   h.workTarget = target
   const revision = (h.workRevision ?? 0) + 1

@@ -19,7 +19,9 @@ description and match facing, distance, hand height and tool motion to the actio
 pose as unverified.
 For Work Station props, `stationActivity(name)` from './runtime/carry' reports whether work is active,
 its input/output kinds, worker and progress. It distinguishes paused hold work from timed work. Map this
-state to named model clips or supported effects; inspect the returned build clips before wiring Animator.
+state to named model clips or supported effects. Inspect the returned build clips before wiring Animator.
+For custom loops, remember the last `motionId`. Restart on a changed ID, stop and clear it
+when absent. A new item can arrive without an idle frame. Award progress from server rules only.
 Start and stop effects from the existing gameplay state; do not add a second authority or work timer.
 Cancellation, moving away, losing authority and restarting must stop the animation and looping audio.
 Avatar playback belongs to the local worker: compare the active station's worker with the local player,

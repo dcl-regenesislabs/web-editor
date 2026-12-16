@@ -6,13 +6,13 @@ import { reportProblem } from './game'
 export function propMotion(parent: Entity, clip: string, owner: string, loop = false) {
   let visual: Entity | undefined
   let initialized = false
-  let previous: number | undefined
+  let previous: number | string | undefined
   let restart = false
   let restoreIdle = false
   let idle: ReturnType<typeof Animator.getMutable> | undefined
   // Stopped clips have zero weight, so they cannot put the animated nodes back at frame zero.
   const rest = { states: [{ clip, playing: true, speed: 0, loop: false, shouldReset: true }] }
-  return (stamp: number | undefined) => {
+  return (stamp: number | string | undefined) => {
     if (!initialized) {
       initialized = true
       const children = [...engine.getEntitiesWith(Transform, GltfContainer)].filter(([, t]) => t.parent === parent)

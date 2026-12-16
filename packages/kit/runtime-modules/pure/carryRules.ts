@@ -47,6 +47,7 @@ export interface StationRule {
 export interface CarryRules { sources: Record<string, SourceRule>; stations: Record<string, StationRule> }
 
 export interface StationActivity {
+  motionId?: string
   item: string
   kind: string
   mode: StationMode
@@ -126,10 +127,12 @@ export function stationActivity(state: CarryState, rules: CarryRules, station: s
   if (item === undefined || held === undefined || rule === undefined) return null
   const recipe = recipeFor(rule, held.kind)
   const active = recipe !== null && row.since !== undefined && (rule.mode === 'timed' || row.by !== undefined)
+  const progress = recipe === null ? 0 : stationProgress(row, recipe.ms, now)
+  // The server can correct a predicted start time without starting a different stroke.
+  const motionId = active && progress < 1 ? JSON.stringify([id, item, held.kind, recipe.out, row.by]) : undefined
   return {
     item, kind: held.kind, mode: rule.mode, output: recipe?.out ?? null, active,
-    worker: active ? row.by : undefined,
-    progress: recipe === null ? 0 : stationProgress(row, recipe.ms, now)
+    worker: active ? row.by : undefined, progress, motionId
   }
 }
 
