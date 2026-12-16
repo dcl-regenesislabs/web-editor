@@ -42,16 +42,18 @@ function playerSightline(files: ReadonlyMap<string, Uint8Array>) {
     dz = aim.z - at.z,
     length = Math.hypot(dx, dz)
   if (!length) return { at, inside }
-  const occluded = ({ min, max }: Box) => {
-    if (max.y > at.y + 1.65 || min.y < at.y - 0.3) return false
+  const lateralClearance = ({ min, max }: Box) => {
+    if (max.y > at.y + 1.65 || min.y < at.y - 0.3) return 0
     const x = (max.x + min.x) / 2 - at.x,
       z = (max.z + min.z) / 2 - at.z
     const along = (x * dx + z * dz) / length
     const across = Math.abs(x * dz - z * dx) / length
     const half = (Math.abs(dz) * (max.x - min.x) + Math.abs(dx) * (max.z - min.z)) / (2 * length)
-    return along > 0 && along < 8 && across + half < 0.3 + along * 0.07
+    const silhouette = 0.3 + along * 0.07
+    if (along <= 0 || along >= 8 || half > 1 || across >= silhouette) return 0
+    return Math.ceil((silhouette + half - across) * 10) / 10
   }
-  return { at, inside, occluded }
+  return { at, inside, lateralClearance }
 }
 
 function overlap(a: Box, b: Box) {
@@ -157,10 +159,12 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
     if (pad && Math.abs(min.y - pad.height) > 0.12)
       hints.push('#' + id + ' base ' + (min.y - pad.height).toFixed(2) + ' m relative to ' + pad.name)
     const box = { id, min, max }
+    const clearance = sightline?.lateralClearance?.(box)
     if (sightline?.inside(box))
       hints.unshift('#' + id + ' bounds surround player spawn. Check clearance and the opening camera in Play.')
-    else if (sightline?.occluded?.(box))
-      hints.push('#' + id + ' may be hidden behind the player at spawn. Check from the starting camera.')
+    else if (clearance)
+      hints.push('#' + id + ' centre may be hidden behind the player at spawn. For a first target, check a sideways shift of about ' +
+        clearance + ' m across the view or angle the opening camera. Moving it farther along the same line can keep it hidden.')
     const other = boxes.find((b) => overlap(b, box))
     if (other) hints.push('#' + id + ' and #' + other.id + ' overlap deeply')
     boxes.push(box)

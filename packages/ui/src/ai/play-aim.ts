@@ -44,6 +44,27 @@ function playerClearance({ position: eye, player }: PlayCamera, target: Vec3): n
   return height >= 0 && height <= 2 ? Math.hypot(px - dx * t, pz - dz * t) : Infinity
 }
 
+function clickTarget(live: Snapshot, outline: Snapshot, id: string, name: string): string {
+  if (hasEvents(live[id]?.PointerEvents)) return id
+  let hit: string | undefined
+  for (const [child, row] of Object.entries(live)) {
+    const events = row.PointerEvents
+    if (!object(events) || !Array.isArray(events.pointerEvents) || parentOf(live, child) !== id) continue
+    const clickable = events.pointerEvents.some(event => {
+      if (!object(event) || (event.eventType !== 0 && event.eventType !== 1)) return false
+      const button = object(event.eventInfo) ? event.eventInfo.button : undefined
+      return button === undefined || button === 0 || button === 3
+    })
+    if (!clickable) continue
+    if (hit) throw Error(`"${name}" has multiple interactive children. Click a specific part by name or x/y.`)
+    hit = child
+  }
+  if (!hit || entityName(outline, hit) || drawsItself(live[hit])) return id
+  const box = live[hit].MeshCollider
+  if (!object(box) || meshKind(box) !== 'box' || typeof box.collisionMask === 'number' && !(box.collisionMask & 1)) return id
+  return hit
+}
+
 export async function aimAtEntity(snapshot: Snapshot, name: string) {
   const key = nameKey(name)
   const matches = Object.keys(snapshot).filter(id => nameKey(entityName(snapshot, id) ?? '') === key)
@@ -56,14 +77,23 @@ export async function aimAtEntity(snapshot: Snapshot, name: string) {
     throw Error(`No live transform for "${name}". Click x/y from the camera.`)
   const space = sceneSpace(live)
   const origin = space.position('5')
-  const { center, axes } = space.box(id)
+  const target = clickTarget(live, snapshot, id, name)
+  const { center, axes } = space.box(target)
   const points = [{ x: center.x - origin.x, y: center.y - origin.y, z: center.z - origin.z }]
-  if (meshKind(live[id].MeshCollider) === 'box') {
+  if (meshKind(live[target].MeshCollider) === 'box') {
     const [middle] = points
     for (const axis of axes) {
       for (const offset of [-0.3, 0.3]) {
         points.push({ x: middle.x + axis.x * offset, y: middle.y + axis.y * offset, z: middle.z + axis.z * offset })
       }
+    }
+    // On a diagonal approach the avatar can cover the centre and all four face samples.
+    for (const x of [-0.3, 0.3]) for (const z of [-0.3, 0.3]) {
+      points.push({
+        x: middle.x + axes[0].x * x + axes[2].x * z,
+        y: middle.y + axes[0].y * x + axes[2].y * z,
+        z: middle.z + axes[0].z * x + axes[2].z * z
+      })
     }
   }
   let fallback

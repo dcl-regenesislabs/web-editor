@@ -589,6 +589,35 @@ describe('a playtest run as steps', () => {
     expect(result).toMatchObject({ ok: false, failedStep: 3, view: { image: 'editor-image' } })
   })
 
+  it('aims at a child control surface on a named prop without guessing between actions', async () => {
+    mock.state.snapshot = { '650': { [NAME_COMPONENT]: { value: 'Console' } } }
+    onTestFinished(() => { mock.state.snapshot = {} })
+    const events = { pointerEvents: [{ eventType: 1, eventInfo: { button: 0 } }] }
+    const box = {
+      Transform: { parent: 650, position: { x: 1, y: 1, z: 0 }, scale: { x: 1.4, y: 1.6, z: 1.4 } },
+      MeshCollider: { mesh: { box: {} }, collisionMask: 1 }, PointerEvents: events
+    }
+    const click = async (other: Record<string, unknown>, onRoot = false) => {
+      mock.snapshot.mockResolvedValueOnce({
+        '5': { Transform: {} },
+        '650': { Transform: { position: { x: 0, y: 0, z: 5 } }, PointerEvents: onRoot ? events : undefined },
+        '651': box, '652': other
+      })
+      mock.project.mockResolvedValueOnce({
+        position: { x: 0, y: 2, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 },
+        player: null, width: 100, height: 100, fov: Math.PI / 2
+      })
+      return run({ steps: [{ action: 'click', entity: 'Console' }] })
+    }
+    const press = vi.fn()
+    document.querySelector('canvas')!.addEventListener('pointerdown', press)
+    const keyboard = { ...box, PointerEvents: { pointerEvents: [{ eventType: 1, eventInfo: { button: 1 } }] } }
+    expect((await click(keyboard)).steps[0]).toMatchObject({ aimedAt: { x: expect.closeTo(0.6), y: expect.closeTo(0.6) } })
+    expect(await click(box)).toMatchObject({ ok: false, error: expect.stringContaining('multiple interactive children') })
+    expect((await click(box, true)).steps[0]).toMatchObject({ aimedAt: { x: expect.closeTo(0.5), y: expect.closeTo(0.7) } })
+    expect(press).toHaveBeenCalledTimes(2)
+  })
+
   it('clicks a measured HUD button by its current label, without guessing screen coordinates', async () => {
     const pressed = vi.fn()
     document.querySelector('canvas')!.addEventListener('pointerdown', pressed)

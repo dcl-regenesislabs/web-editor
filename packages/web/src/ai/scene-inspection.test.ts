@@ -87,6 +87,22 @@ it('warns about small props behind the player, including rotated arrival views',
   expect(spawn(2)).toBeUndefined()
 })
 
+it('suggests a lateral adjustment for a small prop with its centre obscured on a diagonal approach', () => {
+  const files = sample()
+  files.set('scene.json', bytes({ spawnPoints: [{ position: { x: 20, y: 0, z: 12 }, cameraTarget: { x: 40, y: 1, z: 30 } }] }))
+  const check = (x: number, width: number) => {
+    files.set('assets/scene/main.composite', bytes({ components: [
+      { name: 'core::GltfContainer', data: { 513: { json: { src: 'models/part.glb' } } } },
+      { name: 'core::Transform', data: { 513: { json: { position: { x, y: 0, z: 16 }, scale: { x: width, y: 1, z: width } } } } }
+    ] }))
+    const report = sceneInspection(files)
+    return 'hints' in report && report.hints.some(hint => hint.includes('sideways shift'))
+  }
+  expect(check(24, 2)).toBe(true)
+  expect(check(22, 2)).toBe(false)
+  expect(check(24, 8)).toBe(false)
+})
+
 it('warns when a transformed model spans the player start even without a camera target', () => {
   const files = sample()
   const { x, z, height } = planDistrict({ setting: 'landscape', rise: 2, seed: 35 }).route[3]
