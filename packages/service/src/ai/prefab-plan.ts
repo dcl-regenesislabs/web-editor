@@ -1,3 +1,4 @@
+import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type } from '@earendil-works/pi-ai'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
@@ -139,28 +140,7 @@ async function displayTransform(call: BrowserCall, signal: AbortSignal) {
   const result: unknown = JSON.parse(await call('read_file', { path: 'scene.json' }, signal))
   signal.throwIfAborted()
   const scene: unknown = object(result) && typeof result.content === 'string' ? JSON.parse(result.content) : null
-  const spawns = object(scene) && Array.isArray(scene.spawnPoints) ? scene.spawnPoints.filter(object) : []
-  const spawn = spawns.find(s => s.default === true) ?? spawns[0]
-  const origin = spawn?.position
-  const target = spawn?.cameraTarget
-  const settings = object(scene) && object(scene.scene) ? scene.scene : {}
-  if (object(origin) && object(target) && typeof settings.base === 'string' && Array.isArray(settings.parcels)) {
-    const [bx, bz] = settings.base.split(',').map(Number)
-    const dx = Number(target.x) - Number(origin.x)
-    const dz = Number(target.z) - Number(origin.z)
-    const length = Math.hypot(dx, dz)
-    const y = origin.y
-    if (Number.isFinite(y) && length > 0) {
-      for (const forward of [2.5, 1.75]) for (const offset of [-1.2, 1.2]) {
-        const x = Number(origin.x) + (forward * dx + offset * dz) / length
-        const z = Number(origin.z) + (forward * dz - offset * dx) / length
-        if (!settings.parcels.includes(`${bx + Math.floor(x / 16)},${bz + Math.floor(z / 16)}`)) continue
-        const half = Math.atan2(x - Number(origin.x), z - Number(origin.z)) / 2
-        return { position: { x, y, z }, rotation: { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) } }
-      }
-    }
-  }
-  throw Error('No usable starting view. Specify an explicit at:[x,y,z].')
+  return displayPlacement(scene)
 }
 
 export interface TargetSpec {

@@ -35,7 +35,9 @@ architecture and palette. Use `also` for repeats of the same mesh. For matching 
 `styleFrom` on a subsequent batch in the same turn. Independent pieces can run concurrently.
 
 For a standalone display piece, `nearSpawn: true` places the new target beside the starting
-sightline. Pass its returned ID to `view` immediately. The call waits for the export and
+sightline. The first export checks the size of a new display on level ground. A large
+piece can move farther along the same approach if its footprint fits on the land and
+the original transform is unchanged. Check the new position for obstacles. Pass its returned ID to `view` immediately. The call waits for the export and
 includes the completed model report. A rejected draft can include a source line and column
 when the browser supplies a script location.
 

@@ -259,7 +259,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, draft, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, draft, nearSpawn, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
@@ -354,7 +354,7 @@ export function createModelBuilds(options: {
         }
       }
       try {
-        const request = { type: 'buildModel', into: target, ...(autoplay === false ? { autoplay } : {}), ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
+        const request = { type: 'buildModel', into: target, ...(nearSpawn ? { nearSpawn: true } : {}), ...(autoplay === false ? { autoplay } : {}), ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
         const result = await options.call('scene_request', { request, label: `Building ${into}`.slice(0, 80) }, signal, WRITER_ONLY)
         placed = true
         const parsed: unknown = JSON.parse(result)

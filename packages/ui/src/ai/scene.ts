@@ -3,7 +3,7 @@ import { buildDistrict } from './district'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
 import { readOptionalProjectFile } from '../engine/read-project-file'
-import { isModelScriptPath, isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
+import { fitDisplay, isModelScriptPath, isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -696,7 +696,18 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const earlier = earlierCopies(into, slug, rel, request.collisions)
   // the old build stays: undo can still point the entity back at it, and Assets can delete it
   const before = await sceneBudget()
-  const placed = await placeGltf({ ...request, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
+  let display
+  if (request.nearSpawn === true && into && info.bounds && !request.reviewOf && !request.script) {
+    try {
+      const config: unknown = JSON.parse(await dataLayerReadFile('scene.json'))
+      const target = state.snapshot[into]
+      if (target && !target.GltfContainer && !target.MeshRenderer) display = fitDisplay(config, target.Transform, info.bounds)
+    } catch {
+      warnings.push('No confirmed space for a larger display. Check the placement and starting camera before finishing.')
+    }
+    signal.throwIfAborted()
+  }
+  const placed = await placeGltf({ ...request, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held)
   if (info.animations?.length && request.autoplay !== false) {
     const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
