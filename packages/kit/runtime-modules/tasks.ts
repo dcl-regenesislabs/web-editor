@@ -110,7 +110,10 @@ export function registerTask(point: Point): void {
           if (!pressed || pending || prompt.note) return
           pending = true
           const request = 'replay' in prompt ? { replay: key, wins: state.wins } : key
-          game.request<string>(action, request).then(message => sayNotice(message), () => sayNotice('Try again'))
+          game.request<string>(action, request).then(message => sayNotice(message), (error: unknown) => {
+            console.log(`[tasks] ${key} request failed: ${String(error)}`)
+            sayNotice('Try again')
+          })
             .finally(() => { pending = false })
         }
       }]

@@ -973,8 +973,8 @@ function updateWorkMotion(h: CarryHub, view: CarryState, now: number): void {
       if (feet && at && Math.hypot(at.x - feet.x, at.z - feet.z) > 0.01) {
         try {
           await movePlayerTo({ newRelativePosition: feet, avatarTarget: at })
-        } catch {
-          console.log('[carry] could not face the station')
+        } catch (error) {
+          console.log(`[carry] could not face the station: ${String(error)}`)
         }
         if (h.workRevision !== revision) return
       }

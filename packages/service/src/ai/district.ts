@@ -7,24 +7,30 @@ Choose setting city (paved streets and multi-storey blocks), village (trails and
 For visible travel, placePrefab builtin:motion-path at the loop center with params pattern orbit or eight, width and depth (full span), lift (vertical amplitude), speed m/s and phase 0–1. Pass its unique name as parent to build_models with at:[0,0,0], collisions:"none" and an animated model facing -Z. Use only for decoration on clear level ground or in open space. Match travel to gait or strokes. Keep gameplay motion authoritative. If an action involves another object, coordinate timing, contact and response, then check the action in Play. A stationary idle alone cannot show pursuit or play.
 The result gives landmark:[x,y,z] on the ground. Immediately use build_models with at set to those exact coordinates for the original signature landmark, facing -Z with an accessible approach, any mechanisms and clips. The level trail runs from entryLocal to the landmark origin along +Z. Keep it clear up to the opening. For a raised door, give its height, the foot and landing positions in the same local frame. Use addons.craft ramp or spiralRamp with collisions:"model" to reach a raised landing. Keep rails clear of both ends. Check the approach in Play. Add bespoke details, interactions and feedback requested by the creator. Never substitute a prop for the working feature. The landmark is NOT included in the district. Avoid regenerating streets, weather or ground. Reuse existing sources in models/src, including the palette in terrain.js for later additions. To inspect the composition use view from the returned spawn toward landmark at eye height. If a layer fails, keep successes and repair only the missing layers. For weather failure inspect the existing entity and use retry requests in order, applying spawn only after a confirmed attachment.`
 
-export function districtDirection(text: string) {
+export function districtDirection(text: string, logger?: { info(message: string): void }) {
+  let result: unknown
+  // most build results are not a district's, and some are not JSON at all
+  try { result = JSON.parse(text) } catch { return }
+  if (!object(result) || !result.spawnApplied || !object(result.art)) return
+  let plan: ReturnType<typeof planDistrict>
   try {
-    const result: unknown = JSON.parse(text)
-    if (!object(result) || !result.spawnApplied || !object(result.art)) return
-    const { spec, route, arrival, entry } = planDistrict(result.art)
-    return {
-      palette: { base: spec.wall, trim: spec.trim, accent: spec.tile, metal: spec.metal, light: spec.light },
-      look:
-        'Shared district palette and setting: ' +
-        JSON.stringify(spec) +
-        '. Match these choices while making this piece distinctive.',
-      place:
-        'The default approach to the district landmark is from -Z. Ground and route in world metres: ' +
-        JSON.stringify({ route, arrival, entry }) +
-        (entry ? `. At landmark center, the level path enters at LOCAL [0,0,-${spec.radius}] and continues along +Z. Connect the entrance or ramp foot directly to that line. Keep the approach clear.` : '') +
-        '. The model origin is local to the requested position.'
-    }
-  } catch {
+    plan = planDistrict(result.art)
+  } catch (error) {
+    // the browser's district art no longer matches the contract: its palette and look stop reaching the writers
+    logger?.info('assistant district art unreadable: ' + (error instanceof Error ? error.message : String(error)))
     return
+  }
+  const { spec, route, arrival, entry } = plan
+  return {
+    palette: { base: spec.wall, trim: spec.trim, accent: spec.tile, metal: spec.metal, light: spec.light },
+    look:
+      'Shared district palette and setting: ' +
+      JSON.stringify(spec) +
+      '. Match these choices while making this piece distinctive.',
+    place:
+      'The default approach to the district landmark is from -Z. Ground and route in world metres: ' +
+      JSON.stringify({ route, arrival, entry }) +
+      (entry ? `. At landmark center, the level path enters at LOCAL [0,0,-${spec.radius}] and continues along +Z. Connect the entrance or ramp foot directly to that line. Keep the approach clear.` : '') +
+      '. The model origin is local to the requested position.'
   }
 }

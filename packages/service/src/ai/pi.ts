@@ -263,7 +263,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const colors: SceneStyle = {}
       let district: ReturnType<typeof districtDirection>
       function applyDistrict(text: string) {
-        const next = districtDirection(text)
+        const next = districtDirection(text, logger)
         if (next) {
           district = next
           colors.palette = next.palette

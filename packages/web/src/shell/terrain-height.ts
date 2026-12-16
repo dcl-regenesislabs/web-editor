@@ -1,6 +1,7 @@
 import { object } from '@dcl-editor/contract'
 import { accessor, row, type Accessor } from '@ui/gltf-accessor'
 import { binChunk, gltfDocument } from '@ui/model-info'
+import { log } from '@ui/log'
 
 type Point = { x: number; y: number; z: number }
 
@@ -74,6 +75,11 @@ export function terrainHeight(files: ReadonlyMap<string, Uint8Array>, components
     if (scale && (!object(scale) || scale.x !== 1 || scale.y !== 1 || scale.z !== 1)) return
     const bytes = files.get(src)
     if (!bytes) return
-    try { return surfaces(bytes) } catch { return }
+    try {
+      return surfaces(bytes)
+    } catch (error) {
+      log.warn('terrain surface unreadable, spawn keeps its height', src, error)
+      return
+    }
   }
 }

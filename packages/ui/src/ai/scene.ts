@@ -697,7 +697,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
       const config: unknown = JSON.parse(await dataLayerReadFile('scene.json'))
       display = fitNewDisplay(config, state.snapshot, into, info.bounds,
         request.showcase === true && info.animations.length === 0 && !copies.length)
-    } catch {
+    } catch (error) {
+      log.warn('display fit failed', error)
       warnings.push('No confirmed space for a larger display. Check the placement and starting camera before finishing.')
     }
     signal.throwIfAborted()
@@ -714,7 +715,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
           const current = state.snapshot[id]?.GltfContainer
           if (!object(current) || current.src !== rel) throw Error('The model changed before playback.')
         })
-      } catch {
+      } catch (error) {
+        log.warn('autoplay Animator not written', id, error)
         warnings.push('Could not start animation on #' + id + '. Check its Animator in Play.')
       }
     }

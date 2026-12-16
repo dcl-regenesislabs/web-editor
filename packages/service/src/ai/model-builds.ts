@@ -371,7 +371,8 @@ export function createModelBuilds(options: {
             if (edited !== source && edited.trim() && edited.length <= 60_000) code = edited
           } catch (error) {
             signal.throwIfAborted()
-            options.logger?.info('assistant model patch rejected: ' + shortBuildDetail(error))
+            // a reply that is not JSON would put the model's own words in the operator's log
+            options.logger?.info('assistant model patch rejected: ' + (error instanceof SyntaxError ? 'unparseable reply' : shortBuildDetail(error)))
           }
           patchMs += Math.round(performance.now() - writerStart)
           patches++
