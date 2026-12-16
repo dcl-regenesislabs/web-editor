@@ -42,6 +42,18 @@ export function nearestCandidate<T extends Placed>(candidates: T[], from: Vec3 |
   return best
 }
 
+export function needsHudHint(label: Vec3, feet: Vec3, camera: Vec3, forward: Vec3): boolean {
+  const x = label.x - camera.x, y = label.y - camera.y, z = label.z - camera.z
+  const depth = x * forward.x + y * forward.y + z * forward.z
+  if (depth < 0.3 || depth < 0.87 * Math.hypot(x, y, z)) return true
+  const px = feet.x - camera.x, pz = feet.z - camera.z
+  if (px * px + pz * pz < 0.16) return false
+  // Project the avatar onto the segment from the camera to the floating prompt.
+  const t = Math.min(1, (px * x + pz * z) / Math.max(0.001, x * x + z * z))
+  const aboveFeet = camera.y + t * y - feet.y
+  return t > 0 && aboveFeet >= -0.1 && aboveFeet < 2.2 && Math.hypot(t * x - px, t * z - pz) < 0.8
+}
+
 /** Desktop names the key ("[E] Pick up"); a phone shows only the verb, its button is on screen. */
 export function promptText(verbs: PromptVerb[], phone: boolean): string {
   const shown = verbs.filter((entry) => entry.verb.trim() !== '')
