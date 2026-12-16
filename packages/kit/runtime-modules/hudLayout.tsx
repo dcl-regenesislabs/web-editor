@@ -52,6 +52,8 @@ export const HUD_GAP = 12
 export const HUD_NOTICE_WIDTH = 440
 // clear of the explorer's own edge controls inside the interactable area
 const HUD_MARGIN = 20
+// Leave the bottom centre clear for the desktop Play controls on a 1080-unit canvas.
+const DESKTOP_NOTICE_MARGIN = 80
 // a phone's interactable area, and where its middle third (the avatar, what the player acts on) begins and ends
 const PHONE_AREA = { top: 32, height: 643, centreTop: 240, centreBottom: 480 }
 const DESKTOP_AREA = { height: 1080, centreTop: 360 }
@@ -161,7 +163,10 @@ function actionButtonsReach(): number {
 
 /** The height a HUD slot's stack has on this device, clear of the touch controls and the screen centre. */
 export function hudSpace(slot: Exclude<HudSlot, 'modal'>): number {
-  if (!isMobile()) return slot === 'left' || slot === 'right' ? DESKTOP_AREA.height - 2 * HUD_MARGIN : DESKTOP_AREA.centreTop - 2 * HUD_MARGIN
+  if (!isMobile()) {
+    if (slot === 'left' || slot === 'right') return DESKTOP_AREA.height - 2 * HUD_MARGIN
+    return DESKTOP_AREA.centreTop - HUD_MARGIN - (slot === 'bottom' ? DESKTOP_NOTICE_MARGIN : HUD_MARGIN)
+  }
   if (slot === 'right') return PHONE_AREA.height - HUD_MARGIN - actionButtonsReach()
   if (slot === 'left') return PHONE_LEFT_COLUMN.bottom - PHONE_LEFT_COLUMN.top
   if (slot === 'top') return PHONE_AREA.centreTop - PHONE_AREA.top - HUD_MARGIN
@@ -230,7 +235,9 @@ function Stack(props: { slot: Exclude<HudSlot, 'modal'>; align: 'flex-start' | '
   const items = drawn(props.slot)
   if (items.length === 0) return null
   const fromBottom = props.slot === 'bottom'
-  const vertical = fromBottom ? { bottom: HUD_MARGIN } : { top: props.top ?? HUD_MARGIN, ...(props.bottom === undefined ? {} : { bottom: props.bottom }) }
+  const vertical = fromBottom
+    ? { bottom: isMobile() ? HUD_MARGIN : DESKTOP_NOTICE_MARGIN }
+    : { top: props.top ?? HUD_MARGIN, ...(props.bottom === undefined ? {} : { bottom: props.bottom }) }
   const size = props.bottom === undefined ? { height: '100%' as const } : { overflow: 'hidden' as const }
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { ...props.side, ...vertical },
     width: props.align === 'center' ? '100%' : HUD_COLUMN_WIDTH, ...size, flexDirection: fromBottom ? 'column-reverse' : 'column',

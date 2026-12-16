@@ -333,6 +333,8 @@ section for the LOOP CHECK.
 Within that check, a click can use a unique entity name. The browser aims through the live camera
 and sends a normal pointer press. A state check still has to confirm the result. For screen UI
 or an unnamed target, use viewport coordinates.
+The shared HUD reserves 80 of its 1080 vertical units below desktop notices to clear the Play bar.
+The phone layout keeps its previous margin. Custom HUDs can read the available height with `hudSpace('bottom')`.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.

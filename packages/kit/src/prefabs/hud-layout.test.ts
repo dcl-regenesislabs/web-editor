@@ -228,6 +228,17 @@ it('draws windows in their own full-screen layer in front of the HUD', () => {
   ])
 })
 
+it('keeps bottom notices above the desktop Play bar without taking space on phones', () => {
+  removers.push(addHudItem('bottom', () => ({ component: 'hint', props: {}, children: [] }) as never))
+  expect(column('bottom')?.transform.position?.bottom).toBe(20)
+  expect(hudSpace('bottom')).toBe(175)
+  host.mobile = false
+  const bottom = Number(column('bottom')?.transform.position?.bottom)
+  expect(bottom * 720 / 1080).toBeGreaterThan(48)
+  expect(bottom + hudSpace('bottom')).toBe(340)
+  expect(hudSpace('top')).toBe(320)
+})
+
 it('draws the phone left column against the screen edge, below the explorer buttons and above the joystick', () => {
   removers.push(addHudItem('left', () => ({ component: 'lives', props: {}, children: [] }) as never))
   // 1600x720: x 108, from y 129 to y 432
