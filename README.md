@@ -306,6 +306,9 @@ outcomes to scripts and models. Writers receive short relevant excerpts locally.
 configured effects and course settings separately from what Play demonstrates.
 Repeated supports and hitboxes can share dimensions and material in one Scene Kit request.
 The editor still saves separate entities with ordinary editable components.
+For substantial shared games, the assistant can write server rules and client interactions
+in parallel. One attached script starts the correct helper on each side. The entry and both
+helpers are editable in the project.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md).
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
 an individual asset a triangle target when the scene needs one. If the export exceeds that target, the

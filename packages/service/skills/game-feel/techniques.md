@@ -25,4 +25,4 @@ Share progress and feedback. Give late arrivals a useful action. Release abandon
 Place pivots at the point of contact. Separate moving parts, keep named clips and make idle and active poses readable from the gameplay camera. Parent visible parts to the animated root.
 
 ## signals
-If supported, give panels, buttons and text unique uiTransform.elementId values or HUD kit ids. On phones use text ≥20, press targets ≥80 and keep buttons out of the left chat strip. Use declareTouchButtons from ./runtime/hudLayout for controls read. Prefer native pointer feedback over floating action labels.
+Register panels with addHudItem('top'|'right'|'bottom', render) from ./runtime/hudLayout. Never replace the shared renderer. Use 'modal' with {open:()=>visible}. Give elements unique uiTransform.elementId values, width and height. On phones use text ≥20, presses ≥80, no emoji or left chat strip. Call declareTouchButtons from that module for controls read, [InputAction.IA_JUMP] for movement and pointer only. Use native pointer feedback.

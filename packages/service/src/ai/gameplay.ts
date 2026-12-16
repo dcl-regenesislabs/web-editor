@@ -50,7 +50,7 @@ export type Guidance = (job: Job, moments?: Moment[], route?: boolean) => string
 const byModule: Record<string, Topic> = {
   'runs.ts': 'route', 'carry.ts': 'work', 'enemies.ts': 'encounter', 'harm.ts': 'encounter', 'pure/encounter.ts': 'encounter',
   'propMotion.ts': 'motion', 'gameHud.tsx': 'signals',
-  'hudKit.tsx': 'signals', 'interactPrompt.ts': 'signals'
+  'hudKit.tsx': 'signals', 'hudLayout.tsx': 'signals', 'interactPrompt.ts': 'signals'
 }
 
 export function writerGuidance(skills: SkillsComponent, logger?: { info(message: string): void }, revision = () => 0): Guidance {

@@ -38,6 +38,16 @@ it('bounds delivery for unrelated mechanics and deduplicates runtime hints', asy
   expect(select({ role: 'art', name: 'A' }, all).length).toBeLessThanOrEqual(640)
 })
 
+it('delivers shared layout and phone registration to HUD writers without a separate skill read', async () => {
+  const select = writerGuidance(await createSkillsComponent())
+  const hud = select({ role: 'script', name: 'Score.tsx' })
+  expect(hud).toContain('addHudItem')
+  expect(hud).toContain('declareTouchButtons')
+  expect(hud).toContain('IA_JUMP')
+  expect(select({ role: 'script', name: 'Inputs.ts', runtime: ['hudLayout.tsx'] })).toBe(hud)
+  expect(select({ role: 'script', name: 'Rules.ts' })).toBe('')
+})
+
 it('compares travel with a direct descent without pretending either was traversed', () => {
   expect(routeEstimate([])).toBe('')
   const route = routeEstimate([{ x: 0, z: 0, height: 20 }, { x: 30, z: 0, height: 12 }, { x: 30, z: 40, height: 0 }])

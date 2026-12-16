@@ -2,6 +2,14 @@ import { expect, it, vi } from 'vitest'
 import { createModelBuilds, type ModelWriter } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
+import type { Guidance } from './gameplay.ts'
+
+it('keeps the round key under runtime control for both coordinator and script writers', () => {
+  for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
+    expect(prompt).toContain('game.state.round is reserved')
+    expect(prompt).toContain('game.newRound()')
+  }
+})
 
 it('defaults both the coordinator and script writer to native interaction feedback', () => {
   for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
@@ -19,17 +27,19 @@ const files = ['Rules', 'Effects', 'Screen'].map(name => ({
 const contract = 'One owner for each event'
 const design = () => ({ text: 'A festival controlled by the tides', look: 'brass', place: 'beach' })
 
-function setup(write: ModelWriter) {
+function setup(write: ModelWriter, guidance?: Guidance) {
   const project = new Map([['src/scripts/Effects.ts', 'original']])
   const call = vi.fn(async (tool: string, args: Record<string, unknown>) => {
-    if (tool === 'read_file') return JSON.stringify({ content: 'runtime source' })
+    if (tool === 'read_file' && typeof args.path === 'string') {
+      return JSON.stringify({ content: args.path.includes('/runtime/') ? 'runtime source' : project.get(args.path) ?? null })
+    }
     if (tool !== 'write_file' || typeof args.path !== 'string' || typeof args.content !== 'string' ||
       args.revision !== null || project.has(args.path)) throw Error('File conflict')
     project.set(args.path, args.content)
     return JSON.stringify({ created: true })
   })
   const builds = createModelBuilds({ write, call, atOnce: 2 })
-  const tool = moduleTool({ write, call, design, slot: builds.slot, charge: builds.charge })
+  const tool = moduleTool({ write, call, design, guidance, slot: builds.slot, charge: builds.charge })
   const run = (entries: unknown[], signal?: AbortSignal) =>
     tool.execute('test', { contract, files: entries }, signal, undefined, {} as never)
   return { call, project, builds, run, tool }
@@ -82,6 +92,60 @@ function deferred() {
   const promise = new Promise<void>(done => { resolve = done })
   return { promise, resolve }
 }
+
+const split = { ...files[0], split: true }
+const server = 'src/scripts/RulesServer.ts'
+const client = 'src/scripts/RulesClient.ts'
+
+it('starts both sides together, reserves all three paths and waits to expose the entry', async () => {
+  const latch = deferred()
+  const calls: string[] = []
+  const guide = vi.fn<Guidance>(() => 'Use signals from the assigned plan')
+  const { project, tool, builds, call } = setup(async turns => {
+    const { writeOnly, assignment, entry, guidance } = JSON.parse(turns[0].text)
+    expect(guidance).toBe('Use signals from the assigned plan')
+    const side = writeOnly === server ? 'Server' : 'Client'
+    expect(entry).toBe(split.path)
+    expect(assignment).toContain('start' + side)
+    calls.push(writeOnly)
+    if (writeOnly === server) await latch.promise
+    return { text: 'export function start' + side + '(entity: Entity) { return (dt: number) => {} }', usage }
+  }, guide)
+  const jobs = backgroundModules(tool)
+  const start = await jobs.tool.execute('test', { contract, files: [split] }, undefined, undefined, {} as never)
+  expect(JSON.stringify(start.content)).toContain('Attach src/scripts/Rules.ts only')
+  for (const path of [split.path, server, client]) expect(jobs.before('edit_file', { path })).toBe(jobs.settled())
+  await vi.waitFor(() => expect(project.has(client)).toBe(true))
+  expect(calls.sort()).toEqual([client, server])
+  expect(guide.mock.calls.map(([job]) => job.role === 'script' && job.name)).toEqual([split.path, split.path])
+  expect(project.has(split.path)).toBe(false)
+  latch.resolve()
+  await jobs.settled()
+  expect(builds.takeUsage().calls).toBe(2)
+  expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/game.ts')).toHaveLength(1)
+  expect(project.get(split.path)).toContain('export class Rules')
+  expect(project.get(split.path)).toMatch(/if \(isServer\(\)\) \{\s*this.tick = startServer\(this.entity\)\s*return\s*\}\s*this.tick = startClient\(this.entity\)/)
+  expect(jobs.takeReport()).toContain('export class Rules')
+})
+
+it('preserves existing files, refuses path collisions and never creates a dangling split entry', async () => {
+  const { run, project, builds } = setup(async () => ({
+    text: 'export function startClient(entity: Entity) { return () => {} }', usage
+  }))
+  await expect(run([split, { ...files[1], path: client.replace('.ts', '.tsx') }])).rejects.toThrow(/distinct/)
+  await expect(run([split, { ...files[1], split: true }])).rejects.toThrow(/only the main/)
+  await expect(run([{ ...split, path: 'src/scripts/A-B.ts' }])).rejects.toThrow(/PascalCase/)
+  project.set(server, 'original')
+  await expect(run([split])).rejects.toThrow(/free path/)
+  expect(project.get(server)).toBe('original')
+  expect(builds.takeUsage().calls).toBe(0)
+  project.delete(server)
+  const result = await run([split])
+  expect(JSON.stringify(result.content)).toContain('Entry omitted')
+  expect(project.has(server)).toBe(false)
+  expect(project.has(split.path)).toBe(false)
+  expect(project.has(client)).toBe(true)
+})
 
 it('overlaps layout with script generation and joins it before attachment or validation', async () => {
   const latch = deferred()
