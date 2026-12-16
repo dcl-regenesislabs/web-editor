@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { rampOpenings } from './craft-ramp'
 import { boxProjectUVs } from './library-glb'
 
 export function varies(track: T.KeyframeTrack) {
@@ -60,13 +61,61 @@ function surface(node: T.Mesh, map: T.Texture, samples: number) {
   if (area && bad > area * 0.25) return 'stretch'
 }
 
+function blockedOpening(root: T.Object3D, frame: T.Object3D) {
+  const boxes = rampOpenings.get(frame)
+  if (!boxes) return
+  const inverse = frame.matrixWorld.clone().invert()
+  const transform = new T.Matrix4(),
+    bounds = new T.Box3(),
+    triangle = new T.Triangle()
+  let blocked: 'foot' | 'landing' | undefined
+  let budget = 24000
+  root.traverseVisible((node) => {
+    if (blocked || budget <= 0 || !(node instanceof T.Mesh) || node instanceof T.InstancedMesh || node instanceof T.SkinnedMesh) return
+    const geometry: T.BufferGeometry = node.geometry
+    const p = geometry.getAttribute('position')
+    if (!p) return
+    transform.multiplyMatrices(inverse, node.matrixWorld)
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    if (!geometry.boundingBox) return
+    bounds.copy(geometry.boundingBox).applyMatrix4(transform)
+    if (!bounds.intersectsBox(boxes.foot) && !bounds.intersectsBox(boxes.landing)) return
+    const index = geometry.index
+    const n = index?.count ?? p.count
+    const vertex = (v: T.Vector3, i: number) =>
+      v.fromBufferAttribute(p, index ? index.getX(i) : i).applyMatrix4(transform)
+    for (let i = 0; i + 2 < n && budget > 0; i += 3, budget--) {
+      vertex(triangle.a, i)
+      vertex(triangle.b, i + 1)
+      vertex(triangle.c, i + 2)
+      if (boxes.foot.intersectsTriangle(triangle)) blocked = 'foot'
+      else if (boxes.landing.intersectsTriangle(triangle)) blocked = 'landing'
+      if (blocked) return
+    }
+  })
+  return blocked
+}
+
 export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[]) {
   let remaining = 8192,
     missing = 0,
     stretched = 0
   const messages: string[] = []
   root.updateMatrixWorld(true)
+  let ramps = 0
   root.traverse((node) => {
+    if (ramps < 4 && rampOpenings.has(node)) {
+      const issue = blockedOpening(root, node)
+      if (issue)
+        messages.push(
+          'Geometry crosses ramp ' +
+            (ramps + 1) +
+            ' ' +
+            issue +
+            '. Leave an opening through railings and move obstructions out of the walking lane.'
+        )
+      ramps++
+    }
     if (!(node instanceof T.Mesh) || Array.isArray(node.material) || remaining <= 0) return
     const map = node.material.map ?? node.material.normalMap ?? node.material.roughnessMap
     if (!(map instanceof T.Texture)) return
