@@ -48,4 +48,16 @@ export async function importMarks(marks: Mark[], call: BrowserCall, signal: Abor
   })
 }
 
+export function reviewMarks(symbols: { key: string; src: string | null }[], sources: Iterable<string>) {
+  const missing = symbols.filter(mark => !mark.src).map(mark => mark.key)
+  const notes = missing.length ? ['Missing icon imports for ' + JSON.stringify(missing) + '. Check for a readable fallback.'] : []
+  const world = [...sources].filter(source => source.includes('surfaceMark'))
+  const unchecked = symbols.filter(({ src }) => src && !world.some(source => source.includes(src)))
+  if (unchecked.length) {
+    notes.push('No direct surfaceMark and texture reference together for ' + JSON.stringify(unchecked.map(mark => mark.key)) +
+      '. Check both matching objects from the decision point. Keep working indirect, custom or intentional hidden cues.')
+  }
+  return notes.length ? '\n' + notes.join('\n') : ''
+}
+
 export const markUsage = 'Match by key. On the client import { surfaceMark } from "./runtime/surfaceMark". Attach surfaceMark(parentEntity, src, localPosition, widthInMetres, rotation?) once just outside a dark flat face (default faces -Z). Reuse src on the held display and matching destination, and for HUD textures. Call .remove() on disposal. Keep pointer events on the original target. For null src use a distinct physical shape.'

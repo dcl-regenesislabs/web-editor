@@ -7,7 +7,7 @@ import type { RecordedDesign } from './game-plan.ts'
 import type { ModelBuilds, ModelWriter, WriterUsage } from './model-builds.ts'
 import type { BrowserCall } from './types.ts'
 import { runtimeReference } from './runtime-reference.ts'
-import { importMarks, marksSchema, markUsage, readMarks } from './matching.ts'
+import { importMarks, marksSchema, markUsage, readMarks, reviewMarks } from './matching.ts'
 
 export const PROXIMITY_RULE = 'For objectives, upgrades and trades owned by Task Point, read taskBalance(resource, player?), taskDone(name, player?) and taskFinished(player?) from ./runtime/tasks. Pass the player address for personal tasks and omit it for team tasks. Use onTask for immediate effects. For replayable endings read taskWon(name, player?) and taskWins(player?). Use onTaskReplay for immediate resets. The prefab already handles input, validation and rewards. Only for custom actions that must work without aiming use addInteractions and declareInteractButtons from ./runtime/interactPrompt with a unique key, world position, range and primary verb. Read interactPrompt.ts for the API.'
 
@@ -123,8 +123,8 @@ export class ${name} {
 
 function sideJob(side: Side, job: string, hud?: Part) {
   const work = side === 'Server'
-    ? 'Own authoritative rules, requests, range checks, durable shared state and reset. For per-player loops initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. No local input, visuals or HUD.'
-    : 'Own local input, player feedback, motion and effects. Derive visible state from the shared contract. No authoritative writes or request handlers.' +
+    ? 'Own authoritative rules, requests, range checks, durable shared state and reset. Reject a wrong target before spending, unless a penalty is designed. Guard against double rewards on retry. For per-player loops initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. No local input, visuals or HUD.'
+    : 'Own local input, player feedback, motion and effects. Derive visible state from the shared contract. Show what changed and give a recovery cue on rejection. No authoritative writes or request handlers.' +
       (hud ? ' The entry mounts ' + hud.mountHud + '(). Do not mount it yourself.' : ' Import and mount any separate client HUD once, with its agreed arguments.')
   return `Only the ${side} portion of this job: ${job}. ${work} Write a helper with this signature: export function start${side}(entity: Entity): (dt: number) => void. Return a synchronous tick function (empty if event driven). The editor supplies the attached class and calls your function only on the correct side. No module-scope setup, entry class or imports from the opposite side.`
 }
@@ -236,8 +236,7 @@ export function moduleTool(options: {
       }
       signal.throwIfAborted()
       options.logger?.info(`assistant modules chars=${contract.length} count=${results.length} created=${results.filter(r => r.created).length} ms=${Date.now() - started}`)
-      const missing = symbols?.filter(mark => !mark.src).map(mark => mark.key)
-      const note = missing?.length ? '\nMissing icon imports for ' + JSON.stringify(missing) + '. Check for a readable fallback.' : ''
+      const note = symbols ? reviewMarks(symbols, sources.values()) : ''
       return { content: [{ type: 'text', text: JSON.stringify(results) + note }], details: {} }
     }
   }

@@ -64,9 +64,9 @@ export const PART_PLAN_SCHEMA = Type.Object({
   place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. For a fresh flat setting give the surrounding scenery model setSize covering the play area. Area details below.'),
   screen: intent('World cues and essential HUD, touch controls and requested languages. For matching, use modules.marks to put the same shape on both objects and HUD. Check visibility from the decision point in low light.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
-  content: intent('Opening action and a later twist that changes strategy. Give actual values and a discovery off the route.'),
+  content: intent('Opening action and a later use that changes what it achieves. Give concrete trade-offs, values and a discovery off the route. For quiet play let one discovery reveal another.'),
   session: intent('Progress in an open-ended world or across rounds, scoring, recovery and retry. For timed jobs allow travel, work and a decision before expiry. Stagger competing deadlines unless a synchronized rush is intentional.'),
-  feedback: intent('Action-specific body motion, prop contact, sound and visible result. Interrupted state and reset.'),
+  feedback: intent('Body motion, prop contact, sound and visible result. For one likely mistake say what the player keeps, what signals the cause and how to recover. Handle interruption and reset.'),
   firstTenSeconds: intent('Visible cue, first choice and response. Put spawn, standing spot and interaction name in the first applicable moment.opening. Account for late joiners.'),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
     minItems: 1, maxItems: 24,

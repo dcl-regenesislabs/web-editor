@@ -3,6 +3,7 @@ import { createModelBuilds, type ModelWriter } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
 import type { Guidance } from './gameplay.ts'
+import { reviewMarks } from './matching.ts'
 
 it('keeps the round key under runtime control for both coordinator and script writers', () => {
   for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
@@ -356,8 +357,19 @@ it('shares each imported symbol between world and HUD with a single icon batch',
   expect(requests.get(client)?.markUsage).toContain('surfaceMark')
   expect(requests.get(server)?.matchKeys).toEqual(['dusk', 'dawn'])
   expect(requests.get(server)?.symbols).toBeUndefined()
+  expect(writer.takeReport()).toContain('No direct surfaceMark')
   expect(project.has(split.path)).toBe(true)
   expect(builds.takeUsage().calls).toBe(3)
+})
+
+it('flags HUD-only symbols without treating a matching reference as proof of a working cue', () => {
+  const icons = [{ key: 'dawn', src: 'sun.png' }, { key: 'dusk', src: 'moon.png' }]
+  const hud = 'const icons = ["sun.png", "moon.png"]'
+  const one = 'surfaceMark(a, "sun.png", pos, 1)'
+  const warning = reviewMarks(icons, [hud, one])
+  expect(warning).toContain('dusk')
+  expect(warning).not.toContain('dawn')
+  expect(reviewMarks(icons, [hud, one, 'surfaceMark(b, "moon.png", pos, 1)'])).toBe('')
 })
 
 it('never points a script at a missing or unexpected texture and keeps unrelated work', async () => {
