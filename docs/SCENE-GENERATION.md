@@ -180,6 +180,11 @@ to bind the primary action to a pointer hit alone. A player standing nearby can 
 collider. For proximity controls use the shared `interactPrompt` runtime and check range on the
 server. Keep intentional aiming mechanics and test them with the reticle on the target.
 
+For a new game, include `modules` in `plan_game` only when the new files and their interfaces
+are already decided. This issues real writes. Omit it to plan without creating files. When the
+API of a selected part is still unknown, look up the guide and use `write_modules` later.
+Existing paths are protected. For a change to an existing script use the normal edit tool.
+
 For a game, try a locked interaction, earn its requirement, then use it. Check feedback,
 interrupted actions, upgrades, later objectives and reset. Task Point checks distinguish team
 and individual balances. Give every point a unique Name. Use `after` to require a completed

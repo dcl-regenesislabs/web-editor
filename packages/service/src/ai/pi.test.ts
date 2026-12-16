@@ -1145,15 +1145,17 @@ it('discovers planned parts once and sends the native editor a flat batch after 
   } finally { vi.unstubAllEnvs() }
 })
 
-it('sends cooperative module writes through the ordinary editor and build review', async () => {
+it.each(['plan', 'separate'])('sends %s module writes through the ordinary editor and build review', async mode => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {
     const files = ['Rules', 'Motion'].map(job => ({ path: 'src/scripts/' + job + '.ts', job }))
     const written: string[] = []
     const calls: unknown[] = []
-    const turn = await gameTurn([...asks([
-      ['plan_game', DESIGN], ['write_modules', { contract: 'export go()', files }], ...VALIDATED_GAME.slice(2)
-    ]), fauxAssistantMessage('Done.')], (tool, args) => {
+    const modules = { contract: 'export go()', files }
+    const start: Asked[] = mode === 'plan'
+      ? [['plan_game', { ...DESIGN, modules }]]
+      : [['plan_game', DESIGN], ['write_modules', modules]]
+    const turn = await gameTurn([...asks([...start, ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')], (tool, args) => {
       if (tool === 'write_file') {
         expect(args.revision).toBeNull()
         expect(args.content).toContain('export const go')

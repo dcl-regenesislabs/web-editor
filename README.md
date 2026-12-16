@@ -347,9 +347,10 @@ and custom geometry for existing layouts. Omit the seed to get a new layout. The
 source records the seed used for that layout.
 
 With `DCL_SCENE_KIT=1`, the assistant can use the planned footprint and area table for terrain,
-create custom model targets directly in `build_models`, and use `write_modules` to draft two to
-four independent new script files with a shared interface. The files can be written while the assistant
-places parts and commissions artwork. Script attachment, builds and Play wait for pending files.
+create custom model targets directly in `build_models`, and draft two to four independent new
+script files with a shared interface. Including `modules` in `plan_game` starts those writes
+when the design is accepted. If a script depends on a catalog lookup the assistant can defer
+it to `write_modules`. Both use the same pool while the assistant places parts and commissions artwork. Script attachment, builds and Play wait for pending files.
 The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
 assistant only when the scene kit is enabled. Model, module and review writers retain their usual effort.
 These calls use the existing writer pool

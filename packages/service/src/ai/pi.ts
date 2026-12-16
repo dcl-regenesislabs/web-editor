@@ -180,7 +180,7 @@ function accountResponses(accounts: AccountPool): Extension {
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
 For an environment aim for three minutes from Send to Play. Start the batch while placing independent details. For a complete game target six minutes. Parallelize creation, keep the full game and validate. For a new game:
 1. Resolve skills and catalog together. Spend one short clause per design field and keep the plan numerical. The brief, area table and design are shared automatically.
-2. Launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
+2. Include modules in plan_game for the new game scripts. If blocked on prefab APIs, launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
 3. Without waiting for those files, start build_models with at for the new artwork. Write distinct briefs for all needed assets in the same batch. Keep the shared look, scenery, layering, textured materials, articulated animation and focal detail. Light a readable foreground at spawn.
 4. During both jobs, place parts, terrain, sounds and guidance. For local animated atmosphere place builtin:ambient-particles with params effect (fireflies, bubbles, smoke, sparks or snow), spread, drift, density at the source. Then attach scripts, review bindings and validate. For avatarMotion.aimedActions, check whether precise aim was requested. For nearby controls walk within range in Play and confirm the intended state or HUD change on E. Inspect the returned exports. Repair only failures.
 ${MODULE_RULE}
@@ -448,14 +448,23 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       if (modules) tools.push(modules.tool)
       tools.push({
         name: 'plan_game', label: 'Record game design', description: composition ? PART_PLAN_DESCRIPTION : GAME_PLAN_DESCRIPTION, parameters: composition ? PART_PLAN_SCHEMA : GAME_PLAN_SCHEMA,
-        execute: async (_id, args, signal) => {
+        execute: async (id, args, signal, update, context) => {
           // a design copies the creator's own words: the operator's log keeps only its size
           logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}`)
           // a revision keeps the size of the game it revises
           const short = (design === undefined ? underScope(args) : undefined) ?? outOfReach(args)
           if (short !== undefined) throw new Error(short)
+          const planned = designOf(args)
+          const jobs = modules && object(args) ? args.modules : undefined
+          if (jobs !== undefined && !planned) throw Error('Supply the complete design before starting new files.')
           review.plan()
-          design = designOf(args) ?? design
+          design = planned ?? design
+          let next = composition ? '\nStart write_modules now for new game files, after any necessary guide reads. It runs in the background. Launch the art next without waiting.' : ''
+          if (modules && jobs !== undefined) {
+            const started = await modules.tool.execute(id, jobs, signal, update, context)
+            next = '\n' + started.content.flatMap(item => item.type === 'text' ? [item.text] : []).join(' ') +
+              ' Do not submit those files again. Launch the artwork and place independent parts.'
+          }
           let matches = ''
           if (composition) {
             try {
@@ -465,7 +474,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               matches = '\nCatalog lookup failed. Use search_prefabs to retry.'
             }
           }
-          return { content: [{ type: 'text', text: gamePlanReceipt(design) + matches + (composition ? '\nStart write_modules now for new game files, after any necessary guide reads. It runs in the background. Launch the art next without waiting.' : '') }], details: {} }
+          return { content: [{ type: 'text', text: gamePlanReceipt(design) + matches + next }], details: {} }
         }
       })
       tools.push({
