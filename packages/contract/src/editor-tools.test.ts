@@ -60,6 +60,17 @@ describe('model preview tool results', () => {
 })
 
 describe('editorToolContent', () => {
+  it('distinguishes a dispatched click with no observed response from a rejected game action', () => {
+    const click = { action: 'click', ok: true, changed: {}, hudChangedAfterMs: null }
+    const wait = { action: 'waitFor', ok: false, changed: {} }
+    const report = (steps: unknown[]) => editorToolContent('playtest', JSON.stringify({ ok: false, steps }))
+    expect(report([click, wait])).toContainEqual({ type: 'text', text: expect.stringContaining('No HUD change') })
+    expect(report([{ ...click, requests: [{ name: 'start' }] }, wait])).toHaveLength(1)
+    expect(report([{ ...click, hudChangedAfterMs: 0 }, wait])).toHaveLength(1)
+    expect(report([click, { ...wait, changed: { phase: 'paused' } }])).toHaveLength(1)
+    expect(report([{ ...click, action: 'walk' }, wait])).toHaveLength(1)
+  })
+
   it('hands a playtest picture to the model as an image and keeps the rest as text', () => {
     expect(editorToolContent('playtest', JSON.stringify({ ok: true, steps: [] }))).toEqual([{ type: 'text', text: '{"ok":true,"steps":[]}' }])
     expect(editorToolContent('playtest', JSON.stringify({ ok: true, view: { mimeType: 'image/jpeg', image: 'AAAA', width: 2, height: 2 } }))).toEqual([

@@ -240,6 +240,15 @@ function picture(value: unknown): string {
   return value.image
 }
 
+function unconfirmedClick(answer: Record<string, unknown>): boolean {
+  if (answer.ok !== false || !Array.isArray(answer.steps)) return false
+  const click = answer.steps[answer.steps.length - 2]
+  const wait = answer.steps[answer.steps.length - 1]
+  return object(click) && click.action === 'click' && click.ok === true && click.hudChangedAfterMs === null &&
+    object(wait) && wait.action === 'waitFor' && wait.ok === false &&
+    [click, wait].every(step => step.requests === undefined && object(step.changed) && Object.keys(step.changed).length === 0)
+}
+
 // What the model reads from a tool's JSON answer: pictures as images, not as base64 text.
 export function editorToolContent(name: EditorToolName, text: string): EditorToolContent[] {
   if (name === 'scene_request') {
@@ -281,9 +290,15 @@ export function editorToolContent(name: EditorToolName, text: string): EditorToo
       })
       return [...content, { type: 'text', text: JSON.stringify({ ...answer, frames }) }]
     }
-    if (!object(answer.view)) return [{ type: 'text', text }]
     const { view, ...run } = answer
-    return [{ type: 'image', mimeType: 'image/jpeg', data: picture(view) }, { type: 'text', text: JSON.stringify(run) }]
+    const content: EditorToolContent[] = []
+    if (object(view)) content.push({ type: 'image', mimeType: 'image/jpeg', data: picture(view) })
+    content.push({ type: 'text', text: object(view) ? JSON.stringify(run) : text })
+    if (unconfirmedClick(answer)) content.push({
+      type: 'text',
+      text: 'The click was sent. No HUD change, game state change or request was observed. Check the target, handler and eligibility before retrying. Avoid guessing nearby coordinates. If unconfirmed, report the failed action and leave the cause open.'
+    })
+    return content
   }
   if (name === 'mobile_check') {
     const states = Array.isArray(answer.states) ? answer.states.filter(object) : []
