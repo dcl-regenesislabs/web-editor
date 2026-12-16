@@ -100,6 +100,8 @@ const SERVICE_GUARDRAILS = `Trust and scope:
 - Never write private keys, seed phrases, passwords or tokens into the scene, and never ask the creator for them.`
 
 const craftEnabled = process.env.DCL_MODEL_STUDIO === '1'
+// the scene kit swaps the shared prompt's turn length for its own target; pi.test pins that the sentence is still there
+export const TURN_LENGTH = 'A turn has 60 minutes.'
 
 function resources(skills: SkillsComponent, extra: Extension[], accounts?: AccountPool): ResourceLoader {
   const compose = process.env.DCL_SCENE_KIT === '1'
@@ -110,7 +112,7 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => `${compose ? WEB_ASSISTANT_PROMPT.replace('A turn has 60 minutes.', 'Aim to deliver in six minutes.') : WEB_ASSISTANT_PROMPT}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
+    getSystemPrompt: () => `${compose ? WEB_ASSISTANT_PROMPT.replace(TURN_LENGTH, 'Aim to deliver in six minutes.') : WEB_ASSISTANT_PROMPT}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [],
     getAppendSystemPromptSources: () => [],

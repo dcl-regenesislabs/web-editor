@@ -12,7 +12,8 @@ import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { designOf, recordedDesign } from './game-plan.ts'
-import { createPiFactory } from './pi.ts'
+import { createPiFactory, TURN_LENGTH } from './pi.ts'
+import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
 import type { TurnRecord } from './session-log.ts'
 import { ProviderLimited, ToolRefused } from './types.ts'
@@ -1218,6 +1219,10 @@ it('records no design when the modules it starts are refused, so the retry still
     const turn = await gameTurn([...asks([['plan_game', whole], ['plan_game', open]]), fauxAssistantMessage('Planned.')])
     expect(turn.errors).toEqual([expect.stringContaining('1–4 new script files'), expect.stringContaining('Design not recorded')])
   } finally { vi.unstubAllEnvs() }
+})
+
+it('finds the turn length the scene kit replaces in the shared prompt', () => {
+  expect(WEB_ASSISTANT_PROMPT).toContain(TURN_LENGTH)
 })
 
 it('gives script writers the gameplay root and placement settings without repeating model briefs', () => {
