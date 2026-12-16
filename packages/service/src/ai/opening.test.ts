@@ -52,6 +52,24 @@ it('requires the right click, request and earned value in the same attempt', () 
   expect(openingEvidence(opening, ask, { failedStep: 1, steps: [{ action: 'walk', ok: false }] })).toContain('approach stopped')
 })
 
+it('matches a random new entry only on the planned map without inferring who received it', () => {
+  const check = { request: 'tune', path: 'notes', addedOneOf: ['low', 'high'] }
+  const plan = { ...opening, check }
+  const attempt = { ...ask, steps: [...ask.steps.slice(0, 2), { action: 'waitFor', path: 'notes', changes: true }] }
+  const inspect = (details: Record<string, unknown>, request = click) => openingEvidence(plan, attempt, {
+    steps: [reply.steps[0], request, { ...change, path: 'notes', value: { player: 'low' }, ...details }]
+  })
+  expect(openingAdvice(plan)).toContain('"changes":true')
+  expect(readMoments([{ ...moment, opening: plan }])[0].opening).toEqual(plan)
+  for (const bad of [{ ...check, equals: true }, { ...check, addedOneOf: [] }, { ...check, addedOneOf: [false] }])
+    expect(readMoments([{ ...moment, opening: { ...opening, check: bad } }])[0].opening).toBeUndefined()
+  expect(inspect({ addedEntry: 'low' })).toContain('ownership and visible feedback remain unverified')
+  for (const details of [{}, { addedEntry: 'silent' }, { path: 'other', addedEntry: 'low' }])
+    expect(inspect(details)).toContain('remains unverified')
+  const denial = { name: 'tune', reply: '{"ok":false}' }
+  expect(inspect({ addedEntry: 'low' }, { ...click, requests: [denial] })).toContain('refused')
+})
+
 it('forgets the observation across edits, plan changes and turns', () => {
   const review = gameReview()
   review.begin()

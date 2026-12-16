@@ -523,6 +523,16 @@ function shown(value: unknown): string {
   return value === undefined ? 'not there' : JSON.stringify(bounded(value).value)
 }
 
+function singleAddition(before: unknown, after: unknown) {
+  if (!object(before) || !object(after)) return
+  const keys = Object.keys(before)
+  if (Object.keys(after).length !== keys.length + 1 ||
+    keys.some(key => !Object.prototype.hasOwnProperty.call(after, key) || before[key] !== after[key])) return
+  const key = Object.keys(after).find(k => !Object.prototype.hasOwnProperty.call(before, k))
+  const value = key === undefined ? undefined : after[key]
+  return typeof value === 'string' && value.length <= 100 ? value : undefined
+}
+
 // Read the game until the condition holds: the state as this client sees it, polled, never a fixed sleep.
 async function untilState(path: string, want: StateCondition, ms: number, steps: Steps, signal: AbortSignal): Promise<Record<string, unknown>> {
   const started = Date.now()
@@ -536,7 +546,9 @@ async function untilState(path: string, want: StateCondition, ms: number, steps:
       if (omittedPath(answer, path)) throw new Error('The game omitted this state field because it exceeds the probe size. Check a smaller field or HUD text.')
       value = statePath(answer.state, path)
       if ((baseline || !('changes' in want)) && holds(want, value, start)) {
+        const added = 'changes' in want ? singleAddition(start, value) : undefined
         return {
+          ...(added !== undefined ? { addedEntry: added } : {}),
           path, changedFromBaseline: baseline ? holds({ changes: true }, value, start) : null,
           ...('changes' in want && start !== undefined ? { before: bounded(start).value } : {}),
           value: bounded(value).value, waitedMs: Date.now() - started

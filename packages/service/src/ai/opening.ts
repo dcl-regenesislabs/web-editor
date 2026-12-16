@@ -5,17 +5,17 @@ const point = Type.Array(Type.Number(), { minItems: 3, maxItems: 3 })
 const name = Type.String({ minLength: 1, maxLength: 100 })
 export const openingSchema = Type.Object({
   spawn: point, stand: point, entity: name,
-  check: Type.Optional(Type.Object({
-    request: name, path: name,
-    equals: Type.Union([Type.Boolean(), Type.Number(), Type.String({ maxLength: 100 })])
-  }, { additionalProperties: false, description: 'For a named click with a known server request, the exact game.state path and value it earns. Omit for custom probes, variable outcomes or passive discovery.' }))
+  check: Type.Optional(Type.Union([
+    Type.Object({ request: name, path: name, equals: Type.Union([Type.Boolean(), Type.Number(), Type.String({ maxLength: 100 })]) }, { additionalProperties: false }),
+    Type.Object({ request: name, path: name, addedOneOf: Type.Array(name, { minItems: 1, maxItems: 12 }) }, { additionalProperties: false })
+  ], { description: 'Named click only. Use the exact server request and game.state path in the script contract. Use equals for a fixed value or addedOneOf for one new string in a keyed map, e.g. held. Never invent a flag. Omit for other outcomes.' }))
 }, { additionalProperties: false, description: 'On the first world interaction only. Scene-local [x,y,z] spawn and safe standing spot, plus the exact interactive entity name. Keep a clear approach between them.' })
 
 export interface Opening {
   spawn: number[]
   stand: number[]
   entity: string
-  check?: { request: string; path: string; equals: string | boolean | number }
+  check?: { request: string; path: string } & ({ equals: string | boolean | number } | { addedOneOf: string[] })
 }
 
 const validName = (s: unknown) => typeof s === 'string' && !!s.trim() && s.length <= 100
@@ -24,8 +24,11 @@ const validPoint = (p: unknown) => Array.isArray(p) && p.length === 3 && p.every
 export function validOpening(value: unknown): value is Opening {
   if (!object(value) || !validPoint(value.spawn) || !validPoint(value.stand) || !validName(value.entity)) return false
   const check = value.check
-  return check === undefined || (object(check) && validName(check.request) && validName(check.path) &&
-    (typeof check.equals === 'boolean' || Number.isFinite(check.equals) || typeof check.equals === 'string' && check.equals.length <= 100))
+  if (check === undefined) return true
+  if (!object(check) || !validName(check.request) || !validName(check.path)) return false
+  if ('addedOneOf' in check) return !('equals' in check) && Array.isArray(check.addedOneOf) &&
+    check.addedOneOf.length > 0 && check.addedOneOf.length <= 12 && check.addedOneOf.every(validName)
+  return typeof check.equals === 'boolean' || Number.isFinite(check.equals) || typeof check.equals === 'string' && check.equals.length <= 100
 }
 
 export function firstOpening(moments?: ReadonlyArray<{ opening?: Opening }>) {
@@ -38,11 +41,23 @@ export function openingAdvice(opening?: Opening) {
   const [x, y, z] = stand
   const steps = [
     ...(stand.some((v, i) => v !== spawn[i]) ? [{ action: 'walk', to: { x, y, z } }] : []),
-    { action: 'click', entity }, { action: 'waitFor', path: check?.path, equals: check?.equals }
+    { action: 'click', entity },
+    { action: 'waitFor', path: check?.path, ...(check && 'equals' in check ? { equals: check.equals } : { changes: true }) }
   ]
   return '\nKeep the planned spawn and approach clear. Confirm the cue in the opening view.' +
     (check ? ' For an applicable LOOP CHECK start the existing steps with ' + JSON.stringify(steps) +
       '. Check the request and earned change before reset. Do not add a separate playthrough.' : '')
+}
+
+function refused(request: Record<string, unknown>) {
+  if (request.refused !== undefined) return true
+  if (typeof request.reply !== 'string') return false
+  try {
+    const reply: unknown = JSON.parse(request.reply)
+    return reply === false || (object(reply) && reply.ok === false)
+  } catch {
+    return false
+  }
 }
 
 // Only the click and its immediately following observation belong to the same attempt.
@@ -61,11 +76,16 @@ export function openingEvidence(opening: Opening, args: Record<string, unknown>,
     const requests = [click, ...(object(observed) && observed.action === 'waitFor' ? [observed] : [])]
       .flatMap(row => Array.isArray(row.requests) ? row.requests.filter(object) : [])
       .filter(r => r.name === check.request)
-    if (requests.some(r => r.refused !== undefined)) return 'Opening request refused. Check reach and eligibility before changing the artwork.'
+    if (requests.some(refused)) return 'Opening request refused. Check reach and eligibility before changing the artwork.'
     if (requests.length !== 1) return 'Opening request unconfirmed. Check the pointer binding and the expected server request.'
+    const unknown = 'Opening request observed. The planned state change remains unverified. Check the specific target and outcome.'
     if (!object(observed) || observed.action !== 'waitFor' || observed.ok !== true ||
-      observed.path !== check.path || observed.changedFromBaseline !== true || observed.value !== check.equals)
-      return 'Opening request observed. The planned state change remains unverified. Check the specific target and outcome.'
+      observed.path !== check.path || observed.changedFromBaseline !== true) return unknown
+    if ('addedOneOf' in check) {
+      if (typeof observed.addedEntry !== 'string' || !check.addedOneOf.includes(observed.addedEntry)) return unknown
+      return 'Opening click and request observed. One expected entry appeared in ' + JSON.stringify(check.path) + '. Player ownership and visible feedback remain unverified.'
+    }
+    if (observed.value !== check.equals) return unknown
     return 'Opening click and request observed. ' + JSON.stringify(check.path) + ' changed to the planned value. Visible feedback still needs a visual check.'
   }
   return ''

@@ -735,6 +735,19 @@ describe('a playtest run as steps', () => {
     expect(await run({ steps })).toMatchObject({ ok: false, failedStep: 2 })
   })
 
+  it('identifies one added item on the full map before the probe shortens it', async () => {
+    const canvas = document.querySelector('canvas')!
+    const held = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [index, 'old']))
+    for (const [after, added] of [[{ ...held, me: 'green' }, 'green'], [{ ...held, me: 'green', other: 'red' }, undefined],
+      [{ ...held, me: 'green', 29: 'red' }, undefined]] as const) {
+      mock.game = answer({ held })
+      canvas.addEventListener('keydown', () => { mock.game = answer({ held: after }) }, { once: true })
+      const result = await run({ steps: [{ action: 'input', keys: ['F'] }, { action: 'waitFor', path: 'held', changes: true }] })
+      expect(result.ok).toBe(true)
+      expect(result.steps[1].addedEntry).toBe(added)
+    }
+  })
+
   it('counts a change an observed press already made when the next step waits for that change', async () => {
     mock.game = answer({ kitchen: { served: 0 } })
     const canvas = document.querySelector('canvas')!
