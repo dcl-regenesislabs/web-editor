@@ -657,13 +657,11 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   }
   const outcomes: Array<Record<string, unknown>> = []
   let failed: { step: number; error: string } | null = null
-  let pressed = false
-  let beforePress: ProbeAnswer | null = null
+  let beforeAction: ProbeAnswer | null | undefined
   for (const [i, current] of chain.entries()) {
     const started = Date.now()
-    steps.from = pressed ? beforePress : steps.last
-    pressed = current.action === 'input' || current.action === 'click'
-    if (pressed) beforePress = steps.last
+    steps.from = beforeAction === undefined ? steps.last : beforeAction
+    beforeAction = ['input', 'click', 'walk'].includes(current.action) ? steps.last : undefined
     const outcome: Record<string, unknown> = { step: i + 1, action: current.action }
     outcomes.push(outcome)
     try {

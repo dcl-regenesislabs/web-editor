@@ -661,6 +661,25 @@ describe('a playtest run as steps', () => {
     }
   })
 
+  it('counts reaching a checkpoint during the walk without waiting for a second checkpoint', async () => {
+    mock.game = answer({ camp: 0 })
+    mock.command.mockImplementation(async (command: string) => {
+      if (command === 'walk_player_to') mock.game = answer({ camp: 1 })
+      return '(4, 1, 3)'
+    })
+    const steps = [
+      { action: 'walk', to: { x: 4, y: 1, z: 3 } },
+      { action: 'waitFor', path: 'camp', changes: true, timeoutMs: 0 },
+      { action: 'waitFor', path: 'camp', equals: 1, timeoutMs: 0 }
+    ]
+    expect(await run({ steps })).toMatchObject({ ok: true, steps: [
+      { ok: true, changed: { camp: { before: 0, after: 1 } } },
+      { ok: true, before: 0, value: 1, changedFromBaseline: true },
+      { ok: true, value: 1, changedFromBaseline: false }
+    ] })
+    expect(await run({ steps })).toMatchObject({ ok: false, failedStep: 2 })
+  })
+
   it('counts a change an observed press already made when the next step waits for that change', async () => {
     mock.game = answer({ kitchen: { served: 0 } })
     const canvas = document.querySelector('canvas')!

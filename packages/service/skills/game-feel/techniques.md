@@ -1,7 +1,7 @@
 # Reusable decisions
 
 ## route
-Compare travel with the fastest plausible jump or glide. Validate earned milestones in run state and explain missing ones. Keep legitimate shortcuts. Give falls a short, safe recovery.
+Compare travel with jump and glide. For ordered goals accept only the next checkpoint and require all to finish. Keep legitimate shortcuts. Reset safely away from triggers.
 
 ## encounter
 Test both approaches. Compare warning duration times player speed with reach. Allow a response. Drive cue, consequence and recovery from actor state. Cancel on lost target or reset.
