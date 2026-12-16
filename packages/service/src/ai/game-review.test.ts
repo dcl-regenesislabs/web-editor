@@ -321,6 +321,8 @@ it.each([
   { change: 'a prefab whose params change', request: { type: 'setParams', entity: 'Leaderboard', params: { display: '2D UI' } } },
   { change: 'a script attached', request: { type: 'attachScript', entity: 'Door', script: 'src/scripts/Door.ts' } },
   { change: 'a removed collider', request: { type: 'removeComponent', to: 'Door', component: 'MeshCollider' } },
+  { change: 'a model that sets its collisions', request: { type: 'buildModel', into: 'Floor', collisions: 'none' } },
+  { change: 'a model that moves what it replaces', request: { type: 'placeModel', id: 'crate', into: 'Crate', position: { x: 4, y: 0, z: 4 } } },
   { change: 'a batch of a model and a move', request: { type: 'batch', requests: [{ type: 'buildModel', into: 'Key' }, { type: 'setComponent', to: 'Key', component: 'Transform', patch: {} }] } }
 ])('plays a turn whose only change is $change, which changes what the game does', ({ request }) => {
   const { review, saw } = validated()

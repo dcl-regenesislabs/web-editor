@@ -17,7 +17,9 @@ function artOnly(request: unknown): boolean {
   if (Array.isArray(request)) return request.every(artOnly)
   if (!object(request) || typeof request.type !== 'string') return false
   if (request.type === 'batch') return Array.isArray(request.requests) && request.requests.every(artOnly)
-  return READ_SCENE.has(request.type) || ART.has(request.type) || sceneEffect(request) === 'look'
+  // a model that sets collisions, or moves the entity it replaces, changes where the player can go
+  const moves = request.into !== undefined && ['position', 'rotation', 'scale'].some((key) => request[key] !== undefined)
+  return READ_SCENE.has(request.type) || ART.has(request.type) && request.collisions === undefined && !moves || sceneEffect(request) === 'look'
 }
 
 /** Whether a scene_request changes the scene, rather than only reading it. */
