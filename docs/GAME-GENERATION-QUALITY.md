@@ -1227,8 +1227,14 @@ juntar 10 monedas." became a 24-parcel game with an invented time trial and rank
 win condition ("juntar 10 monedas", "survive five waves") fix the scope; a genre, a repeatable activity, a
 content count or a milestone on the way still does not.
 
-Full creation, three runs per cell, interleaved, same editor build, Opus 5.5 at medium effort, real
-`pi.ts` on the editor. Costs are the turn's model cost.
+Two earlier measurements led to the change. Main against a full revert of #195 on the coins prompt (6 runs
+against 3): the floor made every plan exactly 96 × 64 m with an invented progression, at 312–525 s and
+$2.16–4.05 against the revert's 292–387 s and $1.52–2.73; on the zombie prompt (1 run against 2) it gave the
+only plan with progression, at lower cost. Plan-only runs of #206, each stopped at `plan_game`, then exempted
+the coins prompt 3/3 (64 × 64 m, no progression) and held the zombie prompt to the floor 3/3.
+
+The measurement below is separate: full creation with #206 against main, three runs per cell, interleaved,
+same editor build, Opus 5.5 at medium effort, real `pi.ts` on the editor. Costs are the turn's model cost.
 
 | Prompt | Arm | Plan | Median time | Cost (3 runs) |
 | --- | --- | --- | --- | --- |
