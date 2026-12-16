@@ -571,3 +571,38 @@ experiment reuses one script to test the editor. It measures neither
 assistant speed nor whether an artist will accept a suggested correction.
 The stock 0.9 m placeholder and the 1.05 m default item origin are now
 distinguished in the writer instructions.
+
+## A game outside the kitchen
+
+On `c050cebd`, send “Make a glassblowing game where I shape molten glass
+into lamps for visitors and unlock new colors.” Use an empty scene. The
+assistant finished in 198.05 s. Send through Play took 204.29 s at 5,049 MiB
+peak browser RSS. The first plan took 70.26 s and contained 8,564 characters.
+The two script jobs took 28.89 and 77.44 s. All six model jobs fit inside
+that window, spanning 25.05 s. The final export, build and Play start took
+0.91, 0.43 and 2.20 s. The ZIP had 11 GLBs including earlier versions, with
+zero validator errors and warnings. The main scene referenced seven unique
+models in nine placements. The furnace and visitors had animation clips.
+
+In the reimported ZIP, click the furnace within six metres. Click the shaping
+bench and click it again after about three seconds. Deliver to a visitor
+asking for clear glass. The first good lamp earned five coins and the next
+perfect one earned eight and a streak of one. Clicking the second pigment
+from the left spent ten coins, left three and unlocked amber. Several
+attempts to click through the thin bench frame had no effect. The first
+two sales prove a timing reward and unlock. They do not establish lasting
+enjoyment or balance at later tiers.
+
+| Finding | Change or next check |
+|---|---|
+| Long plan and entry script | Record size per plan section. Supply named prefab roots and settings to script writers so the shared interface can omit repeated facts. Measure on future orders. |
+| The script drew a glowing ball and a cylinder as the finished lamp. | Include crafted results in the initial model order. Reuse the authored Pickup Item through createItemDisplay for custom actions and gallery copies. |
+| Gaps in the model missed clicks. | Specify a fitted pointer collider for open frames and retain native hover feedback. Verify the new target in another game. |
+| The pavilion exposed bare hills. Three visitors stood in profile and looked identical. | Review sightlines, actor orientation and variation from the approach. |
+
+In a separate scripted fixture, one hidden **look only** Pickup Item provided
+a ceramic model to two exhibits. The same GLB path appeared on entities
+513, 523 and 524 in Play. The two visible copies were three and four and a
+half times the original size. The browser built the vessel in 67 ms without
+an assistant request. Peak RSS was 4,525 MiB. All five GLBs passed validation.
+This fixture exercises the helper and leaves the glassblowing game unchanged.
