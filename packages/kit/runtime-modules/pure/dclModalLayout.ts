@@ -75,6 +75,11 @@ export function textWidth(text: string, fontSize: number): number {
   return Math.ceil(text.length * fontSize * GLYPH_EM)
 }
 
+/** A toast as wide as its message and its padding, never wider than `max`: past that the message wraps. */
+export function toastWidth(message: string, fontSize: number, padX: number, max: number): number {
+  return Math.min(max, textWidth(message, fontSize) + 2 * padX)
+}
+
 /** A typed "\n" (backslash, n) breaks a line too: the inspector's text fields are one line. */
 export function paragraphs(text: string): string[] {
   return text.replace(/\\n/g, '\n').split('\n')

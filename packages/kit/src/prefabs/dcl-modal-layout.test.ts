@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY_LINE, DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, LABEL_SPACE, dclModalLayout, fitText, labelHeight, wrapText, type DclModalContent } from '../../runtime-modules/pure/dclModalLayout'
+import { BODY_LINE, DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, LABEL_SPACE, dclModalLayout, fitText, labelHeight, textWidth, toastWidth, wrapText, type DclModalContent } from '../../runtime-modules/pure/dclModalLayout'
 
 const content = (over: Partial<DclModalContent> = {}): DclModalContent =>
   ({ title: 'Leave this scene?', description: 'You will return to Genesis Plaza.', imageAspect: 0, buttons: 2, divider: false, closeButton: true, maxLines: 10, ...over })
@@ -88,5 +88,14 @@ describe('the wrap estimate', () => {
   it('breaks a typed \\n in a title too, as a phone and a desktop both draw it', () => {
     const layout = dclModalLayout(content({ title: 'Round over\\nYou win' }), DCL_MODAL_WIDTHS.medium.phone, phone)
     expect(layout.titleText).toBe('Round over\nYou win')
+  })
+})
+
+// The top slot is HUD_COLUMN_WIDTH (340) wide: a toast drawn wider than that is cut off on a phone.
+describe('the toast width', () => {
+  it('fits a short message with its padding, and stops at the slot width so a long one wraps', () => {
+    expect(toastWidth('+10 Coins', 22, 20, 340)).toBe(textWidth('+10 Coins', 22) + 40)
+    expect(toastWidth('+10 Coins', 22, 20, 340)).toBeLessThan(340)
+    expect(toastWidth('A much longer message that cannot fit on one line', 22, 20, 340)).toBe(340)
   })
 })
