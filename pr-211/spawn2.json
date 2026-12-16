@@ -1,0 +1,93 @@
+{
+  "scene": {
+    "template": "Blank",
+    "player": "Host"
+  },
+  "steps": [
+    {
+      "readHead": "scene.json"
+    },
+    {
+      "request": {
+        "type": "outline"
+      }
+    },
+    {
+      "request": {
+        "type": "deleteEntity",
+        "entity": "Terrain"
+      }
+    },
+    {
+      "place": "work-station",
+      "name": "Target Bench",
+      "position": {
+        "x": 4,
+        "y": 0,
+        "z": 4
+      }
+    },
+    {
+      "readHead": "scene.json"
+    },
+    {
+      "console": "/player_position"
+    },
+    {
+      "request": {
+        "type": "sceneSettings",
+        "spawnPoints": [
+          {
+            "name": "Start",
+            "position": {
+              "x": 14,
+              "y": 0,
+              "z": 14
+            },
+            "cameraTarget": {
+              "x": 4,
+              "y": 1,
+              "z": 4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "readHead": "scene.json"
+    },
+    {
+      "shot": "spawn-editor"
+    },
+    {
+      "console": "/player_position"
+    },
+    {
+      "wait": 10000
+    },
+    {
+      "pressPlay": true
+    },
+    {
+      "wait": 4000
+    },
+    {
+      "console": "/player_position"
+    },
+    {
+      "shot": "spawn-try1"
+    },
+    {
+      "pressPlay": true
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "console": "/player_position"
+    },
+    {
+      "shot": "spawn"
+    }
+  ]
+}

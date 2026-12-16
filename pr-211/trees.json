@@ -1,0 +1,64 @@
+{
+  "scene": {
+    "template": "Blank",
+    "player": "Host"
+  },
+  "steps": [
+    {
+      "readHead": "scene.json"
+    },
+    {
+      "request": {
+        "type": "outline"
+      }
+    },
+    {
+      "request": {
+        "type": "deleteEntity",
+        "entity": "Terrain"
+      }
+    },
+    {
+      "request": {
+        "type": "buildModel",
+        "name": "Grove",
+        "code": "const t = addons.terrain({\n  size: [64, 64], seed: 3, edge: 'open', tree: 'broadleaf', trees: 32,\n  areas: [{ name: 'Spawn', x: 32, z: 5, radius: 4, height: 1 }, { name: 'Glade', x: 32, z: 40, radius: 5, height: 1 }],\n  paths: [{ from: 'Spawn', to: 'Glade' }]\n})\nroot.add(t.group)\n",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "shot": "trees-editor"
+    },
+    {
+      "play": true
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "aim": {
+        "x": 32,
+        "y": 2.5,
+        "z": 30
+      },
+      "from": {
+        "x": 32,
+        "y": 1.2,
+        "z": 5
+      }
+    },
+    {
+      "wait": 4000
+    },
+    {
+      "console": "/player_position"
+    },
+    {
+      "shot": "trees"
+    }
+  ]
+}

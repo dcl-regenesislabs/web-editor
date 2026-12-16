@@ -1,0 +1,73 @@
+{
+  "scene": {
+    "template": "Blank",
+    "player": "Host"
+  },
+  "steps": [
+    {
+      "readHead": "scene.json"
+    },
+    {
+      "request": {
+        "type": "outline"
+      }
+    },
+    {
+      "request": {
+        "type": "deleteEntity",
+        "entity": "Terrain"
+      }
+    },
+    {
+      "place": "pickup-item",
+      "name": "Crate",
+      "position": {
+        "x": 8,
+        "y": 0.5,
+        "z": 9
+      }
+    },
+    {
+      "place": "work-station",
+      "name": "Bench",
+      "position": {
+        "x": 6,
+        "y": 0,
+        "z": 9
+      }
+    },
+    {
+      "readHead": "src/scripts/runtime/interactPrompt.ts"
+    },
+    {
+      "shot": "prompt-editor"
+    },
+    {
+      "play": true
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "aim": {
+        "x": 9,
+        "y": 1.2,
+        "z": 20
+      },
+      "from": {
+        "x": 9,
+        "y": 0,
+        "z": 8.4
+      }
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "console": "/player_position"
+    },
+    {
+      "shot": "prompt"
+    }
+  ]
+}
