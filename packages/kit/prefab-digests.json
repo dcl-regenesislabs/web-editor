@@ -127,6 +127,10 @@
     "version": "1.2.0",
     "digest": "b99bc468388fc3eff3ad98db4cb6e59621755a70c30bd60ef03c09e5bf551843"
   },
+  "motion-path": {
+    "version": "1.0.0",
+    "digest": "c52d2bc42cc61fd29fb989e407c34dc309b5cb3329592604b324f5ec88346825"
+  },
   "outdoor-chair": {
     "version": "1.2.0",
     "digest": "0f36ec0c78f0872992ca6ffe3490443d668c92be69c101dbfa49a808f40a0bbe"
