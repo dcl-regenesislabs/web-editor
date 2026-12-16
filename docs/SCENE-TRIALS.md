@@ -298,3 +298,26 @@ the food. Active tool contact, a second player and an entire round remain unveri
 The second and third trials both reached Play within six minutes. The third was
 56.8 seconds slower than the second. These generations differ in design and
 complexity. The samples cannot establish a consistent completion time.
+
+### What the extra frames caught
+
+In the fourth project (`6373d6b9`) the assistant took 147.0 s and the editor
+reached Play in 152.7 s. Peak browser RSS was 3,991 MiB. The start control was
+a small green cube beside the pass. The player picked up an item, processed
+it and scored 20 points. Two views captured within a single hold showed a
+change of arm pose **and an entire crate on the board**. The generator had made
+the item source look like a produce stand. The carry system copied the stand
+itself. All 111 GLBs in the first four ZIPs, including intermediate revisions
+and emotes, passed Khronos validation with zero errors and warnings.
+
+The next revision gives an explicit same-kind look priority over an endless
+source on the hand, work surface and floor. The held model check now considers
+the source if it has no separate look. In the editor, try an endless supply
+with a one-metre model, then add a second Pickup Item with the same kind,
+supply set to “look only” and a different palm-sized model. Check that the
+warning clears and the fixture remains behind when the player carries an item.
+
+The last three projects used the same two ingredients and transformations
+illustrated in the guides. We removed the worked menu from the instructions
+and kept the rules for work, timing, conflict and reward. Each project was
+generated from scratch. Repeated designs can still arise from shared examples.
