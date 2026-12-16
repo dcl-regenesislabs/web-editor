@@ -1,0 +1,99 @@
+# Gameplay skills in the browser editor
+
+The creator describes the experience. The assistant plans what the player can do, assigns work to the existing script and model writers, and checks the assembled scene. A build can tell us that a script exists. Only Play can show whether the action reaches the player.
+
+## Follow one request
+
+Consider a ferry crossing where a storm changes the safe route.
+
+1. The coordinator reads relevant skills and uses the existing `plan_game` call. It marks the storm and crossing as requested. A timed flood is its own proposal. Each moment has a trigger and a perceptible result. An owner names the script. A target names the model.
+2. The route estimate compares ground distance through the planned areas with the straight line between the endpoints. At 10 m/s a 120 m route is only 12 seconds of uninterrupted running. A 20 m descent could allow about 120 m of forward glide with the assumed defaults. These estimates ignore terrain, gates, changes to movement and time spent making decisions.
+3. The script writer for the crossing receives the shared design and a short passage about meaningful distance. A model writer for the ramp gets the moment of contact and guidance about the pivot. The HUD writer sees guidance about signals. The assignments run alongside each other. They share the tide clock through the existing interface.
+4. The coordinator can place one Ambient Particles emitter at the scene root. Set effect to rain, spread to 20 and followPlayer to true. Each client tracks its avatar. Already emitted particles keep falling in world space. A stationary fountain can keep its original fixed emitter.
+5. The existing build inspects configured effects, script assignments and Run Progress markers. A missing assigned script contradicts the assignment. Moving the behavior to another file may be valid. An enabled emitter with a texture establishes configuration. Visibility, coverage and timing remain unknown until seen. Keep any confirmed correction inside the existing repair batch.
+6. Use the existing desktop and phone views and, when applicable, the restart check. Wait for an earned value in game.state. A clock changing on its own cannot show that the passenger boarded. Report which requested outcomes the evidence leaves open.
+
+### What changes the cost
+
+There is one planning call. Scene Kit requires one to eight concise moments in new plans. Saved older plans still load. Planning adds tokens. Writer guidance comes from one cached, local Markdown document with a maximum of 1,050 characters per script and 640 per asset. No generation or network request is needed for delivery. The coordinator can still read an SDK guide when it needs API details.
+
+A short request can stay compact. A small mechanic that needs no new art or changes to the land may skip planning. Planning a journey requires thinking about where players can go. A journey, a three-stage economy and a timer are independent design choices. Repeated model instances share art while retaining distinct gameplay placements.
+
+Timing is observational. Compare results at six and eight minutes without stopping the game writer.
+Keep slow runs and failures in the comparison. The editor uses its existing service timeout behavior.
+
+## Capability review
+
+The generator pins [SDK Skills at 030dabd8](https://github.com/decentraland/sdk-skills/tree/030dabd8004f00d55fdff069d96f118192bda8e4) and checks the archive digest. The [selection rules](../packages/service/scripts/browser-skills.mjs) identify source sections and references. Only the generated files are readable at runtime. A new upstream directory stays excluded until selected. The editor adds its own guides to that same catalog.
+
+| Source | Browser decision | Reason and replacement |
+| --- | --- | --- |
+| Models, rendering, lighting, animation, particles, fonts and camera | Keep SDK examples and selected references | The browser has model construction, a scene camera and SDK components. Model catalog rows are searchable data. Resolve them with findModels. |
+| Interactivity, advanced input, player avatar and physics | Use supported input, movement and emote paths | Use native pointer feedback, scene clips and touch controls. Device behavior can differ. |
+| Audio analysis and media | Keep playback and ambience guidance | Resolve clips through findSounds and addSound. External audio production steps are excluded. |
+| Script components, runtime, multiplayer, authoritative server and optimization | Adapt examples | Use src/scripts/ and installed runtime modules. The assistant cannot install dependencies or open a second client. |
+| NPCs | Include behavior selection and AvatarShape | Advanced navigation and HTN planning require additional dependencies. Ground routing cannot validate flight. |
+| build-ui and sdk-scenes | Reference material only | The editor owns its scene UI guide, project layout and preview. |
+| dcl-gdd and dcl-prototype | Selected references only | Use opening actions, challenge, cooperation and level design without an interview or a second prototype. |
+| Scene feedback, retrospectives, deployment, publishing, reporting and migration | Exclude standalone workflows | These require access, consent or tooling beyond ordinary scene generation. Review examples separately. |
+| Desktop bridges, composites, scene creation, wallets, wearables and avatar production | Exclude standalone workflows | Use the editor's project, prefab, model and animation tools when they preserve the outcome. Surface unsupported work. |
+
+Run the [update procedure](../packages/service/skills/README.md) to regenerate the bundle and compare every catalog entry and section against a saved baseline. Inspect replacements when upstream sections change. The digest check deliberately stops unreviewed source changes.
+
+## How to contribute a technique
+
+Capture the player action, expected result, actual outcome and reason it failed. Check whether the coordinator read the guidance and whether the responsible writer received it. Use role, revision, sections and character counts in the local assistant log. Zero characters indicates no excerpt. Keep prompts, private game code and player identities out of the library.
+
+| Technique and source | Transfer check | Intentional exception |
+| --- | --- | --- |
+| Distance and recovery, level-design-playbook and Tower of Madness | Block an unearned finish in a race. A rescue can use a shortcut after boarding the passenger. | Preserve wandering and optional discoveries in a garden. |
+| Encounters, NPC behavior selection and Magma Dash | A gate signals before closing. An animal can react on either approach and calm down on retreat. | Decorative actors can stay passive. |
+| Visible work, ambience-design and Marsh Colony | At a bakery station or repair bench, release stops motion and completion fires once. | A listening experience may deliberately use sound alone. |
+
+For upstream review, propose separating tool-specific setup from reusable SDK examples, documenting movement assumptions with the client and version, and pairing each example with a counterexample and an observable check. Browser-only path mappings and writer selection stay here. This change publishes no upstream edits.
+
+## Review locally
+
+Run `npm run validate`. For a focused check run
+`npx vitest run packages/service/src/ai/gameplay.test.ts packages/web/src/ai/action-checks.test.ts packages/kit/src/prefabs/ambient-particles.test.ts`.
+
+In the editor automation harness set `kind` to `game` and `verifyPlay` to true
+in the local config for `node packages/web/validate/model-agent-turn.ts CONFIG_PATH`. Supply the
+dedicated preview connection, prompt, output directory, variant and OAuth session path. This optional
+post-turn measurement starts Play once, records summary.json and stops the trial. Omit timeoutMs to measure the full turn without a generation deadline. Keep session files
+and local configuration private.
+
+Use fresh blank projects, the same editor flags, model and effort and one muted headless client. Save each turn, exported project and player views separately. Run `node packages/web/validate/game-report.mjs RUN_DIR ...`. Optional sibling files are `summary.json` with assistantMs matching the turn, sendToPlayMs and the post-turn play result, `memory.tsv` with timestamp, browser RSS in MB and CPU percent, and `metrics.log` with the assistant's timing counters. Parallel writer totals overlap. Do not add them to elapsed time.
+
+Reviewers should hide version labels and vary order. Ask what the player tried first, what changed the next decision, what felt unfair and which experience they would continue. Keep ties, failures and inconclusive results. Runtime checks do not establish enjoyment.
+
+## Development pilot
+
+Six prompts were each sent to the browser assistant on main at `79db15a4` and on the development branch. Each attempt used a blank project, one muted headless browser, the same model and effort, Scene Kit, Model Studio, fast writers and the fast coordinator. The harness used the live service factory and editor tools outside the signed-in chat panel with code review off. Candidate guidance evolved during the pilot. These are observations from individual runs.
+
+| Prompt | Main launch | Branch launch | What the evidence shows |
+| --- | ---: | ---: | --- |
+| Make a long mountain expedition through a storm. | 359 s | 276 s | The branch demonstrated checkpoint progress and reset. Full ascent and storm coverage remain open. |
+| Build a quiet garden where I can discover hidden songs. | 148 s | 143 s | Both launched. Listening and voluntary discovery need player review. |
+| Make a puzzle about tuning a clock. | 275 s | 223 s | Both registered state checks. A concurrent validation build affected the conditions on main. |
+| Build a cooperative ferry service. | 214 s | 479 s | The branch made five unsuccessful cargo checks. No second player participated. |
+| Make a busy bakery game. | 165 s | 255 s | The branch failed to confirm a shift start five times. |
+| Make a tiny game where I collect five shells. | 162 s | 137 s | The branch flagged phone controls behind a modal. The checker changed after this trial. |
+
+Each arm launched six times in seven attempts. Main lost a provider response on shells after 613 seconds. The branch lost the open project on the first ferry attempt after 330 seconds. Both retries started from scratch. Main had six launches under six minutes, the branch five. The median successful launch rose from 190 to 239 seconds. The slow cases outweigh the four faster results. This pilot does not establish a speed or quality improvement.
+
+Including failures, the service recorded 220 calls on main and 265 on the branch, and 554,380 and 688,403 input tokens respectively, excluding separate cache counters. Maximum sampled browser RSS was 7.3 and 5.9 GiB. The sampler began late on the first main expedition. Shared memory can be counted more than once.
+
+The clock stops when the engine reports Play without client or server errors. Host screenshots revealed a link warning covering the branch bakery and ferry. The scene camera could not see it. In those runs, the assistant spent 50 and 80 seconds respectively in Play tools. Model export in the branch bakery took about 2.4 seconds across nine jobs. Failed input deserves investigation before further asset optimization. The assistant now distinguishes an unacknowledged click from a rejected action when the next state check fails.
+
+Capture the whole browser as well as the scene. Check for overlays before timing input. Keep any diagnostic replay separate from the original measurements. Player preference, full runs, physical phones and multiplayer still need independent evaluation.
+
+### Replay findings
+
+In fresh sessions with the saved games and no overlay, the original bakery click started a shift and created an order. The original ferry click missed again. The camera had moved after walking. Aiming at the visible stack produced a pickup request and a change to carried cargo. These checks establish two interactions. They leave delivery, shared play and the precise cause of the original bakery miss open.
+
+A failed state check directly after a click with no observed HUD, state or request response now includes a camera image unless the caller disabled images. This uses the existing tool response. It neither sends a second click nor changes the game. Successful checks add no image. The original trial times predate this correction.
+
+### Held-out prompt
+
+“Build a desert sanctuary where I can coax shy creatures to follow me.” The branch reached Play in 210 seconds. Approaching a fox changed its state and the release control reset the round. The test did not establish that a fox followed the player home. This single run is excluded from the comparison.

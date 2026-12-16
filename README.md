@@ -300,7 +300,11 @@ Model files nothing uses, and older builds kept for undo, are counted in a dismi
 **Review** opens Assets.
 For self-hosting, use the [service Docker deployment](./packages/service/README.md#container-deployment).
 The web assistant includes [Decentraland SDK skills](./packages/service/skills/README.md)
-for scene scripting, interactions, UI, animation and other SDK features, loaded on demand.
+for scene scripting, interactions, UI, animation and other SDK features. The service bundles
+reviewed browser-compatible sections. With Scene Kit enabled, the game plan assigns player-visible
+outcomes to scripts and models. Writers receive short relevant excerpts locally. Builds report
+configured effects and course settings separately from what Play demonstrates.
+See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md).
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
 an individual asset a triangle target when the scene needs one. If the export exceeds that target, the
 browser can simplify a copy while keeping the editable script and original GLB. The assistant can also
