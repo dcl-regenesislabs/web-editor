@@ -127,15 +127,45 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
   const issues: string[] = []
   const tasks: Task[] = []
   const labels = new Map<string, string>()
+  const parents = new Map<string, string>()
+  const models = new Map<string, string[]>()
   for (const component of scene.components) {
-    if (!object(component) || component.name !== 'core-schema::Name' || !object(component.data)) continue
+    if (!object(component) || !object(component.data)) continue
+    if (component.name !== 'core-schema::Name' && component.name !== 'core::Transform') continue
     for (const [id, record] of Object.entries(component.data)) {
-      if (object(record) && object(record.json) && typeof record.json.value === 'string')
-        labels.set(id, record.json.value)
+      if (!object(record) || !object(record.json)) continue
+      if (component.name === 'core-schema::Name' && typeof record.json.value === 'string') labels.set(id, record.json.value)
+      if (component.name === 'core::Transform') parents.set(id, String(record.json.parent))
+    }
+  }
+  for (const component of scene.components) {
+    if (!object(component) || component.name !== 'core::GltfContainer' || !object(component.data)) continue
+    for (const [id, record] of Object.entries(component.data)) {
+      const parent = parents.get(id)
+      if (!parent || !object(record) || !object(record.json) || typeof record.json.src !== 'string') continue
+      const group = models.get(parent) ?? []
+      group.push(record.json.src)
+      models.set(parent, group)
     }
   }
   let held = 0
-  const clips = new Map<string, boolean>()
+  const clips = new Map<string, Set<string>>()
+  function moving(file: string) {
+    const cached = clips.get(file)
+    if (cached) return cached
+    const names = new Set<string>()
+    clips.set(file, names)
+    const bytes = files.get(file)
+    if (bytes) {
+      try {
+        for (const c of inspectModel(bytes).clipDetails)
+          if (c.tracks > 0 && c.keyframes && c.changing !== false) names.add(c.name)
+      } catch {
+        return names
+      }
+    }
+    return names
+  }
   for (const component of scene.components) {
     if (!object(component) || component.name !== 'asset-packs::Script' || !object(component.data)) continue
     for (const [id, record] of Object.entries(component.data)) {
@@ -166,6 +196,13 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
             issues.push('#' + id + ' needs a positive whole cost and reward amount')
             continue
           }
+          const clip = entry(params.successClip)
+          if (typeof clip === 'string' && clip.trim()) {
+            const children = models.get(id) ?? []
+            if (children.length !== 1) issues.push('#' + id + ' needs exactly one direct GLB child for successClip.')
+            else if (!moving(children[0]).has(clip.trim()))
+              issues.push('#' + id + ' needs a moving clip named ' + clip.trim() + ' in ' + children[0])
+          }
           const finish = entry(params.finish) === true
           const replay = !!key(entry(params.replayVerb))
           if (replay && !finish) issues.push('#' + id + ' needs finish enabled to offer a replay.')
@@ -194,15 +231,7 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
           }
           if (permission !== true) issues.push('#' + id + ' needs avatar emote permission')
           const file = match[1] + '/emotes/' + (motion === 'chop' ? 'Chop' : 'Stir') + '_emote.glb'
-          if (!clips.has(file)) {
-            const bytes = files.get(file)
-            try {
-              clips.set(file, !!bytes && inspectModel(bytes).clipDetails.some((c) => c.tracks > 0 && !!c.keyframes && c.changing !== false))
-            } catch {
-              clips.set(file, false)
-            }
-          }
-          if (!clips.get(file)) issues.push('#' + id + ' needs a readable animation with motion in ' + file)
+          if (!moving(file).size) issues.push('#' + id + ' needs a readable animation with motion in ' + file)
         }
       }
     }

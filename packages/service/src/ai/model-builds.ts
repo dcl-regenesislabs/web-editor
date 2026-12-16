@@ -105,6 +105,18 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
 type ModelSpec = TargetSpec & { brief: string; draft?: string; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
+function bindTaskClip(spec: ModelSpec): ModelSpec {
+  if (spec.placePrefab?.slug !== 'builtin:task-point') return spec
+  const value = spec.placePrefab.params?.successClip
+  if (value === undefined || value === '') return spec
+  if (typeof value !== 'string' || !value.trim() || value.length > 64) throw Error('Use an exact successClip name up to 64 characters.')
+  const clip = value.trim()
+  const requiredClips = [...new Set([...(spec.requiredClips ?? []), clip])]
+  if (requiredClips.length > 16) throw Error('Include successClip in the 16 required clips.')
+  return { ...spec, autoplay: false, requiredClips,
+    brief: spec.brief + ' On success play ' + JSON.stringify(clip) + ' once, moving visibly from the authored resting pose to a distinct final pose.' }
+}
+
 type FocalExport = { into: string; preview: ModelPreview }
 type WriterImages = { reference?: ImageContent; preview?: ModelPreview; focal?: FocalExport }
 
@@ -265,11 +277,13 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, draft, nearSpawn, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, placePrefab, draft, nearSpawn, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
     const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n`
+    const clip = placePrefab?.slug === 'builtin:task-point' ? placePrefab.params?.successClip : undefined
+    const successClip = typeof clip === 'string' ? clip.trim() : undefined
     const motion = requiredClips.length === 0 ? '' : `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.`
     const turns: WriterTurn[] = [imageTurn(`${art}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}`, images)]
     let revision: string | undefined
@@ -369,7 +383,7 @@ export function createModelBuilds(options: {
         const parsed: unknown = JSON.parse(result)
         copied = object(parsed) ? shortBuildDetail(copiesOf(parsed, sent)) : ''
         recordExport(parsed)
-        const missing = missingRequiredClips(parsed, requiredClips)
+        const missing = missingRequiredClips(parsed, requiredClips, successClip)
         if (missing.length > 0) {
           const preview = remember(into, parsed, false)
           rejectedDraft = code
@@ -514,7 +528,7 @@ export function createModelBuilds(options: {
     execute: async (_id, args) => {
       if (options.canStart?.() === false) throw new Error('The model-build limit for this turn was reached. Report the completed builds.')
       if (!object(args) || typeof args.style !== 'string' || !Array.isArray(args.models)) throw new Error('build_models needs style and models.')
-      const models = args.models.filter((item): item is ModelSpec =>
+      const validated = args.models.filter((item): item is ModelSpec =>
         object(item) && typeof item.into === 'string' && item.into.trim() !== '' && typeof item.brief === 'string' && item.brief.trim() !== '' &&
         (item.placePrefab === undefined || (options.composition === true && object(item.placePrefab))) &&
         (item.nearSpawn === undefined || typeof item.nearSpawn === 'boolean') &&
@@ -528,8 +542,9 @@ export function createModelBuilds(options: {
           item.requiredClips.every((clip) => typeof clip === 'string' && clip.trim() !== '' && clip.length <= 64) &&
           new Set(item.requiredClips).size === item.requiredClips.length) &&
         modelCopies(item.also) !== null)
-      if (models.length === 0 || models.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
+      if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}.`)
+      const models = validated.map(bindTaskClip)
       if (models.some(m => m.draft !== undefined)) {
         const [m] = models
         if (!displayDraft || models.length !== 1 || !m.nearSpawn || m.script || m.referenceImage || m.usePreview ||

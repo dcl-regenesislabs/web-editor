@@ -97,3 +97,22 @@ it('models the first accessible win and starts each new run with empty pockets',
   expect(check({ ...finish, finish: false })).toEqual([expect.stringContaining('finish enabled')])
   expect(check({ ...finish, afterWin: 'Summit' })).toEqual([expect.stringContaining('earlier win')])
 })
+
+it('checks an action against the exact moving clip on its single direct child', () => {
+  const files = scene({ successClip: 'Chop_Avatar' })
+  const path = 'assets/scene/main.composite'
+  const doc = JSON.parse(new TextDecoder().decode(files.get(path)))
+  const check = () => {
+    files.set(path, new TextEncoder().encode(JSON.stringify(doc)))
+    return actionChecks(files, null)
+  }
+  const data: Record<string, unknown> = { 514: { json: { src: 'models/action.glb' } } }
+  doc.components.push({ name: 'core::GltfContainer', data })
+  expect(check().issues?.[0]).toContain('direct GLB child')
+  doc.components.push({ name: 'core::Transform', data: { 514: { json: { parent: 512 } }, 515: { json: { parent: 512 } } } })
+  expect(check().issues?.[0]).toContain('moving clip named Chop_Avatar')
+  files.set('models/action.glb', readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  expect(check().issueCount).toBe(0)
+  data[515] = data[514]
+  expect(check().issues?.[0]).toContain('direct GLB child')
+})

@@ -650,3 +650,20 @@ it.each([
   expect(saves).toEqual([{ path: script, content: target, revision: 'first' }])
   expect(builds.takeReport()?.text).toContain('built (1200 triangles')
 })
+
+it('reserves the task reward animation for interaction and repairs constant motion', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const model = (changing: boolean) => JSON.stringify({ clips: ['Lift'], clipDetails: [{ name: 'Lift', tracks: 1, keyframes: 3, changing }] })
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700' } }] }))
+    .mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '701' } }] }))
+    .mockResolvedValueOnce(model(false)).mockResolvedValueOnce(model(true))
+  const builds = createModelBuilds({ write, call, composition: true })
+  const placePrefab = { slug: 'builtin:task-point', name: 'Operate', params: { successClip: 'Lift' } }
+  const models = [{ into: 'Gate', brief: 'A sluice', at: [3, 0, 4], placePrefab }]
+  await builds.tool.execute('job', { style: 'Iron', models }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write.mock.calls[0][0][0].text).toContain('Required animation clips (exact names): Lift')
+  expect(write.mock.calls[1][0][2].text).toContain('missing required animation clips: Lift')
+  expect(call.mock.calls[2][1].request).toMatchObject({ type: 'buildModel', into: '701', autoplay: false })
+  expect(builds.takeReport()?.text).toContain('clips: Lift')
+})

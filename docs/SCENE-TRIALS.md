@@ -123,3 +123,11 @@ a 0.22 m center radius at full bloom. The original export measured 1 m at the sa
 key. In Play the purple petals remained visible. The studio sheet sampled Sleep and Bloom
 in 129 ms. This isolated check used a different camera and daylight. It is excluded from
 AI generation timings and did not change the saved game.
+
+## Animated reward on replay
+
+A separate editor project connected a Task Point to the Rise clip on its direct model
+child. E lifted the orb from the dial. A second E started a replay and preserved the win.
+Stopping the clip with a reset flag left the orb above the dial in the player. Holding the
+first frame at zero speed put the orb back in the dial. Both projects had identical
+geometry, keyframes and player input. This is a runtime check outside the timing sample.

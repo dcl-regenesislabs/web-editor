@@ -252,6 +252,15 @@ their own resets. An `onTaskReplay` listener can restore a prop or offer a new c
 Task Points keep the interaction hint in the HUD so a visual child cannot cover it. A
 confirmation can appear alongside the next available action.
 
+For an animated action set `placePrefab.slug` to `builtin:task-point` and
+`placePrefab.params.successClip` to a clip name such as `Unfold`. Describe the rest
+and final poses in the model brief. The writer includes that clip in its required set
+and disables autoplay. At runtime the point controls its one direct GLB child's
+Animator. A successful action plays the clip once for the player or team. A late
+joiner sees the completed action once. Replay or round reset restores the initial
+state, including any separate idle animation authored on that child. Use another
+script for more complex transitions and leave `successClip` empty in that case.
+
 To reproduce a two-run unlock, place two Task Points five metres apart on flat ground.
 Name the first Dawn and the second Dusk. On both set `finish` and give `replayVerb` the
 value “Begin another run”. Set Dusk’s `afterWin` to Dawn. Stand by Dusk to see the
