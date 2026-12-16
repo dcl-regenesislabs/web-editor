@@ -58,7 +58,7 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **Multiplayer Server prefabs** | In the Prefabs tab, configurable systems for rounds, health, results and timed courses. **Game Flow** supports timed rounds and untimed shared objectives that stay open until a script completes them. It runs the game from start to end — a lobby with a Start button (or one that starts by itself once enough players are in), a countdown, rounds, and the winners between them; set the round length, or hand the ending to your own script and let the length be a ceiling. Choose **2D UI** to show its themed lobby countdown and round timer. **Health & Respawn** gives players hit points the server owns and sends them back to a point you pick, with a "die below height" plane for anything you can fall off; its **Health Bar** setting shows hit points on the Run Progress HUD; turn it off for a game without damage. **Leaderboard** shows scores on a 3D panel or themed screen overlay. Choose **Run best times** and match the Course Id to Run Progress for automatic, persisted rankings; choose **State key** for scores from custom server code. **Enemies** makes copies of an enemy prefab appear at its spot and chase the nearest player — the same enemies for everyone, with hit points the server keeps, touch damage through Health & Respawn, and an optional wait for Game Flow's rounds. **Prop Hunt** runs a whole prop hunt on Game Flow's rounds: hiders turn into one of nine props it ships (decoys of each come placed) or scene props you name, hunters wait blind, then hunt with a gun, and the server counts every hit and decides who won. **Announcer** shows a themed message when a player enters or leaves a Trigger Area selected in its inspector, or receives shared announcements from server code. Each one carries a guide the assistant reads before writing anything that touches it. To go past what they do on their own, [`docs/BUILD-A-MULTIPLAYER-GAME.md`](./docs/BUILD-A-MULTIPLAYER-GAME.md) builds one whole game — Tower of Madness — from these items plus nine files of your own. |
 | **Motion Path** | Move decorative child models around an ellipse or figure eight in Play. Adjust the speed, height and starting position. |
 | **Ambient Particles** | Place fireflies, bubbles, smoke, sparks or snowfall. Set the source width, drift and density per instance. |
-| **Task Point** | Place a nearby E or touch action. Connect points through resources, prerequisites and exclusive choices. Mark one or more endings as wins. Progress can be personal or shared. Add a model as a child. |
+| **Task Point** | Place a nearby E or touch action. Connect points through resources, prerequisites and exclusive choices. Mark one or more endings as wins. Progress can be personal or shared. A replay verb on a finish lets the player or team try again and unlock a different route after a win. Add a model as a child. |
 | **Run Progress** | A built-in course manager: pick start and finish Trigger Areas, then add and reorder checkpoints, safe spawn markers and collectible visuals in the inspector. Each player gets their own timer, progress, HUD, results and restart button; its **HUD** setting picks the full panel, one big centred timer, or none for a custom HUD. The shared HUD names its text and press targets for mobile layout checks and sizes its results panel for the device’s replay button. Pickups and HUD progress react locally, then reconcile server validation. Pair it with Health & Respawn to return fallen players to their latest checkpoint. Platforms and decorations remain ordinary editable entities. |
 | **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind ("Tomato"), make it an endless crate, let it be thrown. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). One floating label shows what E and F do on the nearest thing, in words you set for the scene's language; a game with a language button switches them while it runs. |
 | **Inventory** | Every player's bag: a count per kind ("Wood ×7, Stone ×3"). Press 1 (a bag button on phones) to open it, store what you carry or take one out into your hand to bring it to a Work Station. Set how many kinds fit and how many of each, which kinds it takes, and whether it is kept between visits (on by default) or emptied every round. Scripts add and spend items. The Multiplayer Server decides. |
@@ -324,11 +324,12 @@ With scene composition enabled, a single new model on level ground can use `near
 in place of coordinates. This uses the default spawn height and heading and checks the target parcel.
 Use explicit coordinates for sloped terrain, existing objects and groups. Selected finishes include normal and packed
 occlusion, roughness and metalness maps. The preview includes a magnified front view and
-an extra profile view for animated assets. Generated models default to looping the first clip
+three samples per clip for up to two moving clips. Generated models default to looping the first clip
 when the entity has no Animator. Set `autoplay: false` for script-controlled actions. With the studio enabled, `DCL_FAST_MODELS=1` uses
 low reasoning effort for the first text-only model draft. Reference images, revisions, retries and
 visual reviews keep medium effort. Fast mode asks for up to three unique replacements on
-saved scripts and rejected model drafts. When the requested change needs a full script or the patch is
+saved scripts and rejected model drafts. An explicit retry on the reported entity ID
+can still patch a failed draft during the same turn. When the requested change needs a full script or the patch is
 ambiguous, it uses the full writer. These settings are independent of the scene coordinator.
 For the paired test procedure see [browser scene generation](docs/SCENE-GENERATION.md).
 
@@ -352,7 +353,7 @@ With `DCL_SCENE_KIT=1`, the assistant can use the planned footprint and area tab
 bend paths around other planned areas and create model targets directly in `build_models`.
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
-The assistant can also draft two to four independent new script files with a shared interface. Including `modules` in `plan_game` starts those writes
+The assistant can also draft one new script or up to four independent files with a shared interface. Including `modules` in `plan_game` starts those writes
 when the design is accepted. If a script depends on a catalog lookup the assistant can defer
 it to `write_modules`. Both use the same pool while the assistant places parts and commissions artwork. Script attachment, builds and Play wait for pending files.
 The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
@@ -427,7 +428,7 @@ When a spawn prefab’s visible GLB and its dedicated box collider differ in hei
 Scene Checks flags a used spawn source whose behavior script is missing from the saved prefab. For Enemies,
 client scripts can use `enemyTargets()` to aim at the actual spawned actors.
 
-The model studio shows three poses from one exported clip beneath the regular views, using a fixed camera so movement is comparable. A missing clip or one with no tracks or keys gets a repair attempt. The report includes clip duration,
+The model studio shows three poses each from up to two exported clips beneath the regular views. One fixed camera makes changes in shape and scale comparable. A missing clip or one with no tracks or keys gets a repair attempt. The report includes clip duration,
 track and key counts when available, and the saved source for gameplay wiring. Refining an existing placed model keeps
 its scale, collision settings and separate collider; empty visual targets also preserve their authored
 transforms on first placement. Game guidance separates visuals from the gameplay root and proxy colliders.

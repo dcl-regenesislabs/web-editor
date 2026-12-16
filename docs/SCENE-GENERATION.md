@@ -19,6 +19,10 @@ alongside the provider and model for each trial.
   tracks before applying the revision. A failed review leaves the first export available.
 - Fast Models uses lower effort for a first text-only draft. A correction can use a short patch
   against a saved script or a rejected draft. An ambiguous patch falls back to a full draft.
+  After two script errors, the report can offer a retry on a confirmed entity ID. Request
+  that ID again in the same turn without a new placement or saved script to patch the
+  failed source. Repeat the brief, clip names and any copies. The service retains up to
+  16 rejected drafts in memory for this turn only. It schedules no extra attempts on its own.
 - Scene Kit adds layout planning, reusable props, district generation and background code writing.
   Behavior prefabs and visual props use the same editor catalog. Importing a visual recipe
   creates a normal project prefab. Copies reuse that project asset. The catalog and worker are
@@ -101,6 +105,13 @@ and asks the writer to check the seams. It keeps valid authored UVs. Explicitly 
 mapping must be complete. Use `shaft(parent, from, to, sections)` for turned parts made
 of several materials. Each section gives a material, relative length, radius and optional
 end radius. The shared axis joins tapered sections with beveled edges.
+
+The `oval` helper bakes radii into geometry. A scale of one restores the authored size,
+including during animation. If an older experimental script set scale to absolute radii,
+change its keys to multipliers before rebuilding. Existing GLBs are unchanged.
+The review image includes up to two changing clips at 15%, 50% and 98% of their duration.
+A single camera covers all poses. When there are more than two, actions take priority
+over resting clips and clips with more tracks come first within each group.
 
 The worker samples up to 8,192 triangles on single-material textured meshes. It looks for
 missing coordinates, collapsed UVs and severe stretch in texel space. A one-color swatch
@@ -197,6 +208,8 @@ Use `winding: false` for straight approaches, or supply explicit paths. See the
 For a new game, include `modules` in `plan_game` only when the new files and their interfaces
 are already decided. This issues real writes. Omit it to plan without creating files. When the
 API of a selected part is still unknown, look up the guide and use `write_modules` later.
+A game with only one new entry script can launch that file while art is being built.
+Supply one to four jobs. Split files only when their responsibilities can be written independently.
 Existing paths are protected. For a change to an existing script use the normal edit tool.
 
 For new art with a behavior, pass `placePrefab` on the model in `build_models`. For example,
@@ -227,9 +240,25 @@ and individual balances. Give every point a unique Name. Use `after` to require 
 point even after spending its reward. Give mutually exclusive options the same `choice` group.
 The first successful action selects a branch. Set `finish` on each winning action. Read
 `taskFinished(player)` for individual progress or `taskFinished()` for the team. A win persists
-until round reset. The game controls when to show the ending and offer replay.
+until round reset unless the finish offers a replay.
 
-For up to 16 points per scope the editor explores spending and prerequisites up to 2,048
+Set `replayVerb` on a finish to pause the winning player's Task Points and offer a restart
+at that point. A shared finish does this for the whole team. On replay, balances, cooldowns,
+choices and completed tasks clear for that scope. `taskWins(player?)` counts victories and
+`taskWon(name, player?)` remembers specific replayable endings until a new game round or
+server restart. Omit the player for shared points. Use `afterWin` on a point to unlock it
+after a particular ending. A first route must work without any wins. Other systems own
+their own resets. An `onTaskReplay` listener can restore a prop or offer a new challenge.
+Task Points keep the interaction hint in the HUD so a visual child cannot cover it. A
+confirmation can appear alongside the next available action.
+
+To reproduce a two-run unlock, place two Task Points five metres apart on flat ground.
+Name the first Dawn and the second Dusk. On both set `finish` and give `replayVerb` the
+value “Begin another run”. Set Dusk’s `afterWin` to Dawn. Stand by Dusk to see the
+prerequisite. Walk to Dawn and use E. The next E restarts the run. Return to Dusk and
+use E again. The player now has two wins and both endings.
+
+For up to 16 points per scope the editor explores spending, prerequisites and replay unlocks up to 2,048
 states. If that scope has a finish, it flags choices that cannot lead to any winning action.
 This checks each option separately. It cannot guarantee every combination of decisions wins.
 Past either bound the check only looks for missing resource sources, insufficient supply

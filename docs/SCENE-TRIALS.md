@@ -55,11 +55,11 @@ The lantern's separate project export, build and Play startup took 0.39 s, 3.21 
 The other 1.34 s after assistant completion includes harness work. Only one of these two
 prop runs met the 30 s target. Neither used the later terrain changes.
 
-A later offline check of the 11 candidate ZIPs in the comparison found 76 generated GLBs,
-including earlier versions. The main scene files referenced 48. Twelve of those files had
-14 animation clips with changing transform keys. Ten clips had a saved Animator state set
-to play. The two chest clips and two bird clips had no saved autoplay state. They need
-gameplay triggers. These counts do not measure scripted playback, particles or visibility.
+An offline check of 12 candidate ZIPs, including the greenhouse, found 91 generated GLBs
+including earlier versions. The main scenes reference 58 of these. Eighteen of those files
+have 21 animation clips with changing transform keys. Sixteen clips have a saved Animator
+state set to play. The two chest clips, two bird clips and flower bloom require gameplay
+triggers. These counts do not measure scripted playback, particles or visibility.
 
 The lighthouse prompt was “Build a replayable lighthouse rescue game on a rocky island where
 I can either repair a signal beacon or train a messenger gull to save a stranded crew. Make
@@ -83,3 +83,43 @@ collected the fish, held E for three training actions and released the gull. The
 a 41 s rescue and a gold star. The next round offered the beacon route and retained 1/2
 progress. The counter label wrapped and the avatar obscured part of the training prompt.
 The second route and player enjoyment remain unverified. This trial does not test Task Point.
+
+## Isolated replay check
+
+Two separate projects used the same two Task Points with generated dial children. The
+editor returned separate root IDs and model IDs. In both runs the player used Dawn,
+replayed there, walked to Dusk and used it. Server state showed one win and no active
+victory after replay, then two wins with both ending names recorded. The original replay
+text clipped through the first dial. In the revised build it appeared in the HUD below
+the confirmation. The [reproduction steps](SCENE-GENERATION.md) use ordinary prefab
+settings. These were scripted checks of the editor and runtime, excluded from generation
+timings.
+
+## Moonlit greenhouse
+
+“Build a moonlit greenhouse game where I can wake a giant sleeping flower with sunlight or
+rain. Let me choose which one to collect, show my progress, and unlock a third way to make
+it bloom after I win and play again.”
+
+The branch took 204.2 s from Send to Play on 16 December 2026 at 01:09 UTC. The assistant
+used 198.3 s, with 98.3 s in the coordinator alone, 29.1 s in background models alone,
+11.3 s in other tools alone, 44.9 s overlapping and 14.6 s outside those spans. During
+74.1 s of model work, 34.6 s overlapped the coordinator. Export took 0.74 s, build 0.46 s
+and Play startup 2.19 s. Peak browser RSS reached 4,720 MiB. There were 26 placements on
+16 parcels and 15 generated GLBs including revisions, with no validator errors or warnings.
+
+Two attempts at a planter took 20.7 s before failing. A later job for it took 39.1 s and
+succeeded. Their durations overlap other work. The trace did not preserve the failure
+reason. The game used Sky, Ambient Particles and a custom GreenhouseBloom script. This run
+predates single-script background scheduling, rejected draft recovery and the animation
+review changes. There is no paired main run for this prompt.
+
+In the unmodified ZIP, the rain route took six drops. The win survived replay and Moonlight
+became available. The foreground was dark and sparse. At the reward the glowing center hid
+the petals. Neither the other routes nor independent player enjoyment were assessed.
+
+Rebuilding the original flower script unchanged on a blank site reproduced the clip with
+a 0.22 m center radius at full bloom. The original export measured 1 m at the same scale
+key. In Play the purple petals remained visible. The studio sheet sampled Sleep and Bloom
+in 129 ms. This isolated check used a different camera and daylight. It is excluded from
+AI generation timings and did not change the saved game.
