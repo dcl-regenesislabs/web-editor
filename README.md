@@ -305,10 +305,13 @@ for scene scripting, interactions, UI, animation and other SDK features. The ser
 reviewed browser-compatible sections. With Scene Kit enabled, the game plan assigns player-visible
 outcomes to scripts and models. Writers receive short relevant excerpts locally. Builds report
 configured effects and course settings separately from what Play demonstrates.
+When the plan names rain or snow for Ambient Particles, the build checks that specific effect.
 A Playtest click can target a HUD button by its exact label or element ID, even if it
 only appears during play. The editor measures its current position before pressing.
 Playtest state checks report whether the value changed from the previous observation.
 After a walk, input or click, the next check compares against the value before the action.
+When two such actions change the same value and restore it, the next observed wait
+reports whether the value stayed at its original setting.
 Repeated supports and hitboxes can share dimensions and material in one Scene Kit request.
 Use `collider:"physics"` on a solid box when an overlapping model should receive clicks.
 During Play the assistant can flag an invisible child box that may intercept its parent's input.

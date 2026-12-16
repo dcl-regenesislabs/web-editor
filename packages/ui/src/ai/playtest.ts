@@ -13,7 +13,7 @@ import { hostV1, previewServerLogReader } from '../engine/hosted'
 import { withActiveViewport } from '../engine/viewport-activity'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { worldTransformOf } from '@scene/world-pos'
-import { bounded, gameView, holds, mergeRequests, parseProbe, statePath, stateChanges, type ProbeAnswer, type ProbeRequest, type StateCondition } from './game-probe'
+import { bounded, gameView, holds, mergeRequests, omittedPath, parseProbe, statePath, stateChanges, trackReturns, type ProbeAnswer, type ProbeRequest, type StateCondition } from './game-probe'
 import { resolveEntityRef } from './request-format'
 import { captureView, viewRequest } from './view'
 import { mobileTouch } from './mobile-touch'
@@ -526,13 +526,14 @@ function shown(value: unknown): string {
 // Read the game until the condition holds: the state as this client sees it, polled, never a fixed sleep.
 async function untilState(path: string, want: StateCondition, ms: number, steps: Steps, signal: AbortSignal): Promise<Record<string, unknown>> {
   const started = Date.now()
-  let start = steps.from === null ? undefined : statePath(steps.from.state, path)
-  let baseline = steps.from !== null
+  let baseline = steps.from !== null && !omittedPath(steps.from, path)
+  let start = baseline && steps.from ? statePath(steps.from.state, path) : undefined
   let value: unknown
   for (;;) {
     const answer = await probeGame(signal)
     if (answer !== null) {
       steps.record(answer)
+      if (omittedPath(answer, path)) throw new Error('The game omitted this state field because it exceeds the probe size. Check a smaller field or HUD text.')
       value = statePath(answer.state, path)
       if ((baseline || !('changes' in want)) && holds(want, value, start)) {
         return {
@@ -658,10 +659,14 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   const outcomes: Array<Record<string, unknown>> = []
   let failed: { step: number; error: string } | null = null
   let beforeAction: ProbeAnswer | null | undefined
+  const returns = trackReturns()
+  let latest = first
   for (const [i, current] of chain.entries()) {
     const started = Date.now()
     steps.from = beforeAction === undefined ? steps.last : beforeAction
-    beforeAction = ['input', 'click', 'walk'].includes(current.action) ? steps.last : undefined
+    const prior = beforeAction
+    beforeAction = ['input', 'click', 'walk'].includes(current.action) ? latest : undefined
+    latest = null
     const outcome: Record<string, unknown> = { step: i + 1, action: current.action }
     outcomes.push(outcome)
     try {
@@ -676,6 +681,7 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
     if (current.observe || failed !== null) {
       const after = steps.fresh ?? (state.frozen ? null : await probeGame(signal))
       steps.fresh = null
+      latest = after
       if (after !== null) {
         requests = mergeRequests(requests, after.requests)
         if (steps.last !== null) {
@@ -690,6 +696,9 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
       }
     }
     if (failed !== null) break
+    Object.assign(outcome, returns.next(current.action, latest))
+    if (prior && latest && current.action === 'waitFor' && outcome.changedFromBaseline === true && typeof outcome.path === 'string')
+      Object.assign(outcome, returns.changed(i, outcome.path, prior, latest))
   }
   const final = steps.last
   if (final !== null) lastGame = final

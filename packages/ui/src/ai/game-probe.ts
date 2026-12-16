@@ -198,10 +198,43 @@ export function statePath(state: Record<string, unknown>, path: string): unknown
   let value: unknown = state
   for (const key of path.replace(/^(game\.)?state\./, '').split('.')) {
     if (Array.isArray(value)) value = value[Number(key)]
-    else if (object(value)) value = value[key]
+    else if (object(value) && Object.prototype.hasOwnProperty.call(value, key)) value = value[key]
     else return undefined
   }
   return value
+}
+
+export function omittedPath(answer: ProbeAnswer, path: string): boolean {
+  return Object.prototype.hasOwnProperty.call(answer.omitted, path.replace(/^(game\.)?state\./, '').split('.')[0])
+}
+
+/** Compare unabridged observations within one sequence, without guessing what an input means. */
+export function trackReturns() {
+  const starts = new Map<string, { step: number; value: unknown }>()
+  let returned: { step: number; value: unknown; path: string } | undefined
+  return {
+    changed(step: number, raw: string, before: ProbeAnswer, after: ProbeAnswer) {
+      const path = raw.replace(/^(game\.)?state\./, '')
+      if (omittedPath(before, raw) || omittedPath(after, raw)) return {}
+      const from = statePath(before.state, raw)
+      const to = statePath(after.state, raw)
+      if (same(from, to)) return {}
+      const first = starts.get(path)
+      if (!first) starts.set(path, { step, value: from })
+      else if (same(to, first.value)) {
+        returned = { ...first, path: raw }
+        starts.delete(path)
+        return { returnedToBeforeStep: first.step }
+      }
+      return {}
+    },
+    next(action: string, after: ProbeAnswer | null) {
+      const check = returned
+      returned = undefined
+      if (!check || action !== 'wait' || !after || omittedPath(after, check.path)) return {}
+      return { stillAtBaseline: same(statePath(after.state, check.path), check.value) }
+    }
+  }
 }
 
 export type StateCondition = { equals: unknown } | { changes: true } | { exists: boolean }

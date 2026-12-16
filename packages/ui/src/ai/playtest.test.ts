@@ -535,6 +535,32 @@ describe('a playtest run as steps', () => {
     expect(mock.probe).toHaveBeenCalledTimes(3)
   })
 
+  it.each([true, false])('rechecks a return to the pre-input value on the existing wait (held %s)', async held => {
+    vi.useFakeTimers()
+    mock.game = kitchen(null, 0)
+    let presses = 0
+    document.querySelector('canvas')!.addEventListener('keydown', () => {
+      presses++
+      mock.game = kitchen(null, presses === 1 ? 5 : 0)
+      if (!held && presses === 2) setTimeout(() => { mock.game = kitchen(null, 5) }, 1500)
+    })
+    const press = { action: 'input', keys: ['E'], durationMs: 0 }
+    const result = await run({ steps: [
+      { ...press, observe: false }, { action: 'waitFor', path: 'score', equals: 5 },
+      press, { action: 'waitFor', path: 'game.state.score', equals: 0 },
+      { action: 'wait', durationMs: 2000 }
+    ] })
+    expect(result.steps[3]).toMatchObject({ changedFromBaseline: true, returnedToBeforeStep: 1 })
+    expect(result.steps[4]).toMatchObject({ stillAtBaseline: held })
+    expect(mock.probe).toHaveBeenCalledTimes(5)
+  })
+
+  it('does not infer a reset from a field omitted by the engine', async () => {
+    mock.game = answer({}, { omitted: { inventory: 18000 } })
+    const result = await run({ steps: [{ action: 'waitFor', path: 'inventory.0', exists: false }] })
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('omitted') })
+  })
+
   it('aims after walking using the current hierarchy and still requires earned progress', async () => {
     mock.state.snapshot = { '650': { [NAME_COMPONENT]: { value: 'Station' } } }
     onTestFinished(() => { mock.state.snapshot = {} })

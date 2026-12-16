@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { bounded, gameView, parseProbe, stateChanges, type ProbeAnswer } from './game-probe'
+import { bounded, gameView, parseProbe, stateChanges, trackReturns, type ProbeAnswer } from './game-probe'
 
 const line = (seq: number, body: string): string => `[4.20] Log: [studio] game-probe ${seq} ${body}`
+
+it('matches full values on the same path and never carries a return past another action', () => {
+  const returns = trackReturns()
+  const long = 'x'.repeat(300)
+  const snapshot = (held: string): ProbeAnswer => ({ state: { held, other: held }, omitted: {}, life: 'running', now: 1, requests: [] })
+  const a = snapshot(long + '1'), b = snapshot(long + '2'), c = snapshot(long + '3')
+  expect(returns.changed(1, 'held', a, b)).toEqual({})
+  expect(returns.changed(3, 'other', b, a)).toEqual({})
+  expect(returns.changed(5, 'held', b, c)).toEqual({})
+  expect(returns.changed(7, 'state.held', c, a)).toEqual({ returnedToBeforeStep: 1 })
+  expect(returns.next('input', a)).toEqual({})
+  expect(returns.next('wait', a)).toEqual({})
+  expect(returns.changed(9, 'held', a, a)).toEqual({})
+})
 
 describe('parseProbe', () => {
   it('reads the answer to this probe and no other', () => {
