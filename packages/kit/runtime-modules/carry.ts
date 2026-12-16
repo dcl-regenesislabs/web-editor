@@ -143,6 +143,8 @@ export interface StationSpec {
   seconds: number
   range: number
   itemHeight: number
+  /** where the E / F label floats above the station's origin; itemHeight + 0.7 when left out */
+  promptHeight?: number
   putVerb: string
   takeVerb: string
   workVerb: string
@@ -722,7 +724,7 @@ function candidates(h: CarryHub): PromptCandidate[] {
         actions.push(...heldActions(h, mine.kind).filter((action) => action.button === 'secondary'))
       }
     }
-    out.push({ key: `station:${station.id}`, position, range: station.range, height: station.itemHeight + 0.7, actions })
+    out.push({ key: `station:${station.id}`, position, range: station.range, height: station.promptHeight ?? station.itemHeight + 0.7, actions })
   }
   if (mine !== null) out.push({ key: 'held', position: null, actions: heldActions(h, mine.kind) })
   return out

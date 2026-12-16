@@ -38,6 +38,8 @@ describe('the sell point model', () => {
     expect(1.05 - COUNTER_TOP).toBeLessThan(0.05)
     const script = fs.readFileSync(new URL('../packages/kit/prefabs/sell-point/scripts/sell-point.ts', import.meta.url), 'utf8')
     expect(script).toContain('itemHeight: 1.05')
+    // the E label floats over the awning, not under it
+    expect(Number(/const PROMPT_HEIGHT = ([\d.]+)/.exec(script)?.[1])).toBeGreaterThan(max[1] + 0.25)
   })
 
   it('names each part and gives it its own material', () => {

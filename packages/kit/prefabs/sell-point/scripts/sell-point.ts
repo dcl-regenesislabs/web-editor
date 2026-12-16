@@ -6,6 +6,9 @@ import { declareInteractButtons } from '~runtime/interactPrompt'
 import { parsePrices, priceOf } from '~runtime/pure/walletRules'
 import { giveMoney } from '~runtime/wallet'
 
+// over the stall's awning (models/stall.glb tops out at 2.38 m), where the label is not hidden under it
+const PROMPT_HEIGHT = 2.75
+
 export class SellPoint {
   constructor(
     public src: string,
@@ -39,6 +42,7 @@ export class SellPoint {
       seconds: 1,
       range: this.range,
       itemHeight: 1.05,
+      promptHeight: PROMPT_HEIGHT,
       putVerb: this.sellVerb,
       takeVerb: '',
       workVerb: ''
