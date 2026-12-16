@@ -17,6 +17,31 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it.each([-9, 0, 9, undefined])('returns walk targets on the actual ramp for bend %s', bend => {
+    const options = world({ winding: true, paths: [{ from: 'Camp', to: 'Peak', width: 3, bend }] })
+    const ground = terrain(options, materials)
+    const field = terrainField(options)
+    const trail = ground.trails[0]
+    expect(trail).toMatchObject({ from: 'Camp', to: 'Peak', width: 3 })
+    expect(trail.points.length).toBeGreaterThan(2)
+    for (const [i, [x, y, z]] of trail.points.entries()) {
+      expect(ground.heightAt(x, z)).toBeCloseTo(y)
+      const next = trail.points[i + 1]
+      if (!next) break
+      for (let step = 0; step <= 10; step++) {
+        const t = step / 10
+        const sample = field.along(x + t * (next[0] - x), z + t * (next[2] - z), field.segments[0])
+        expect(sample.d).toBeLessThan(trail.width / 2)
+      }
+    }
+  })
+
+  it('does not invent an exposed ramp between overlapping flat clearings', () => {
+    const [a, b] = world().areas!
+    const ground = terrain(world({ areas: [a, { ...b, x: 30, z: 20, height: a.height }] }), materials)
+    expect(ground.trails[0].points).toEqual([])
+  })
+
   it('keeps paving through a junction but clears destination pads', () => {
     const [first, last] = world().areas!
     const { sample } = terrainField(world({ areas: [{ ...first, through: true }, last] }))

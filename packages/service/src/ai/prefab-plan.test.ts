@@ -112,6 +112,8 @@ it('uses planned terrain sizes, heights and paths in a normal editable model scr
   const ground = { type: 'buildModel', name: 'Foothills', terrain: { theme: 'autumn', trees: 90 } }
   const result = expandLayout(ground, world) as { code: string }
   expect(result).toMatchObject({ name: ground.name, position: { x: 0, y: 0, z: 0 } })
+  expect(result.code).toContain('ground.trails')
+  expect(result.code).toContain('addons.note("Trail",from,to,width')
   expect(result.code).toContain(JSON.stringify(JSON.stringify({
     paths: [{ from: 'Ridge', to: 'Lake' }], winding: true, grove: 'Lake', ...ground.terrain, size: [90, 60], areas: origins
   })))
@@ -234,6 +236,26 @@ it('allows a single outdoor workspace with themed ground and no implicit route',
   expect(result.code).toContain('desert')
   expect(result.code).toContain('Stage')
   expect(result.code).not.toContain('from')
+})
+
+it('checks ground under planned models and copies in world coordinates without guessing about child offsets', () => {
+  const words = 'An exposed climb between two sheltered clearings.'
+  const design = designOf({
+    game: words, look: words, place: words, screen: words, loop: words, content: words, session: words,
+    feedback: words, firstTenSeconds: words, footprint: { width: 90, depth: 60 },
+    areas: [{ ...ridge, radius: 6 }],
+    models: [
+      { into: 'Tower', area: 'ridge', at: [1, 0, 2], also: [
+        { into: 'Pole', at: [40, 5, 30] }, { into: 'Local', parent: 'Deck', at: [1, 2, 3] }
+      ] },
+      { into: 'Unresolved', area: 'unknown', at: [1, 2, 3] },
+      { into: 'Outside', at: [120, 1, 1] }
+    ]
+  })
+  const result = expandLayout({ type: 'buildModel', into: 'Terrain', terrain: { theme: 'snow' } }, design) as { code: string }
+  expect(result.code).toContain('[["Tower",31,6,10],["Pole",40,5,30]]')
+  expect(result.code).toContain('ground.heightAt(x,z)')
+  expect(result.code).not.toMatch(/Local|Unresolved|Outside/)
 })
 
 it('allows a pickup to own its model in a mixed batch without weakening cross-target checks', async () => {

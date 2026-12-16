@@ -50,6 +50,7 @@ export interface Terrain {
   group: THREE.Group
   heightAt: (x: number, z: number) => number
   areas: { name: string; x: number; z: number; height: number }[]
+  trails: { from: string; to: string; width: number; points: [number, number, number][] }[]
   steepestPath: number
   /** the sea's surface height and how deep the open water off the coast is, for the Sea that covers it */
   sea: { level: number; depth: number } | null
@@ -501,9 +502,25 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
       group.add(mesh)
     })
   }
+  const trails = segments.map(({ a, b, w, bend }) => {
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    const run = length - a.radius - b.radius
+    // Bound chord error on the quartic bend to a quarter of the path width.
+    const steps = Math.ceil(Math.max(run / 20, Math.sqrt(16 * Math.abs(bend) / w), 1))
+    const points: [number, number, number][] = []
+    if (run > 0) {
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps
+        const { x, z } = trailPoint(a, b, length, a.radius + run * u, bend * bow(u))
+        points.push([x, heightAt(x, z), z])
+      }
+    }
+    return { from: a.name, to: b.name, width: w, points }
+  })
   return {
     group,
     heightAt,
+    trails,
     areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z, height: a.height })),
     steepestPath,
     sea: edgeKind === 'sea'

@@ -123,7 +123,15 @@ request. Preserve the creator's design. In both cases build the whole game and f
 
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
-export interface RecordedDesign { moments?: Moment[]; origins?: AreaOrigin[]; look: string; place: string; text: string; footprint?: { width: number; depth: number } }
+export interface RecordedDesign {
+  moments?: Moment[]
+  origins?: AreaOrigin[]
+  groundTargets?: { into: string; at: number[]; area?: string }[]
+  look: string
+  place: string
+  text: string
+  footprint?: { width: number; depth: number }
+}
 
 const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrain model at the scene origin, using the same names, ' +
@@ -174,7 +182,15 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
     sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`, routeEstimate(origins))
   }
+  const groundTargets: NonNullable<RecordedDesign['groundTargets']> = []
   if (Array.isArray(plan.models)) {
+    for (const model of plan.models.filter(object)) {
+      if (model.parent || (object(model.placePrefab) && object(model.placePrefab.params) && model.placePrefab.params.supply === 'look only')) continue
+      for (const row of [model, ...(Array.isArray(model.also) ? model.also.filter(object) : [])]) {
+        if (typeof row.into !== 'string' || row.parent || !Array.isArray(row.at) || row.at.length !== 3 || !row.at.every(Number.isFinite)) continue
+        groundTargets.push({ into: row.into, at: row.at, ...(typeof row.area === 'string' ? { area: row.area } : {}) })
+      }
+    }
     const targets = plan.models.filter(object).map(({ into, area, at, face, requiredClips, autoplay, placePrefab, also }) => {
       const root = object(placePrefab) ? { name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params } : undefined
       // the design goes to every writer: copies keep where they stand, the first 12 of a row, and how many there are
@@ -193,7 +209,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       Number.isFinite(size.width) && Number.isFinite(size.depth) && size.width > 0 && size.depth > 0) {
     const footprint = { width: size.width, depth: size.depth }
     sections.push(`GROUND FOOTPRINT. ${footprint.width} × ${footprint.depth} m (width × depth).`)
-    return { ...(moments.length ? { moments } : {}), ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
+    return { ...(moments.length ? { moments } : {}), ...(origins.length ? { origins } : {}),
+      ...(origins.length && groundTargets.length ? { groundTargets } : {}),
+      look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
   }
   return { ...(moments.length ? { moments } : {}), ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n') }
 }

@@ -22,7 +22,7 @@ export const newModelCopy = Type.Object({
   rootName: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: 'For another working instance, name its new prefab root here. Reuses the main placePrefab and params. Omit for art only.' })),
   into: Type.String({ minLength: 1, maxLength: 100 }), at: modelPosition, area: modelArea, face: modelFace,
   collisions: Type.Optional(COLLISIONS)
-}, { additionalProperties: false, description: 'New visual instance of the same GLB. Give each its own name, at and optional area and facing. No behavior is copied.' })
+}, { additionalProperties: false, description: 'New visual instance of the same GLB. Give each its own name, at and optional area and facing. Include rootName to copy the behavior.' })
 export const modelBehavior = Type.Optional(Type.Object({
   slug: Type.String({ minLength: 1 }), name: Type.String({ minLength: 1, maxLength: 100 }),
   params: Type.Optional(Type.Object({}, { additionalProperties: true })),
@@ -127,7 +127,7 @@ For simple surfaces and hitboxes prefer {type:"createEntity",name:"Step",at:[8,1
 For matching props order one model with also:[{into,at,area?,face?,collisions?,rootName?},...]. Every copy shares the GLB. For repeated interactions set placePrefab on the main model and give EACH working copy a distinct rootName to repeat that behavior and its params. Omit rootName for decoration. Author repeated work stations from the floor with no offset. Use separate models for different silhouettes.
 For custom rules moving goods between a pile, hand and slots, build ONE detailed unit. Arrange the pile with also. Name the unit in modules.contract so createItemDisplay can reuse it in motion. Keep the support separate.
 For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and the returned target ID for art. Pickup Item uses its own root. Work Station replaces the existing surface. No separate placement or duplicate input script. Use parent instead for a root that already exists.
-For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.
+For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use Trail notes (width and [x,y,z] waypoints) for bends. Check planned Y against ground before placing markers. Preserve deliberate offsets. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.
 Resolve build avatarMotion.actions.issues in the normal repair pass. Use actions.progress.endings as example Task Point paths by entity ID. Look for an unintended first-action victory. A stranded sequence needs a way back, such as a renewable input or a different reward. Check custom scripts before changing a flagged binding. Limited scopes have incomplete search results. These static checks cannot prove visible motion or a complete progression.
 For repeated assemblies use a single placePrefab with copies:[{name,at,area?,params?},...] and children:[{slug,name,at,params?,scale?},...]. Copies inherit common params and scale. Child names become "parent name / child name". Children use local offsets and can have children. The result lists ordinary placements parent first, with a separate outcome for each. Repair failed items only.`
 
@@ -296,8 +296,23 @@ function plannedTerrain(request: Entry, design?: RecordedDesign) {
     (terrain.theme === 'meadow' || terrain.theme === 'autumn' || terrain.theme === 'snow' || terrain.theme === 'spooky')
   const options = { paths, winding: terrain.paths === undefined,
     ...(wooded ? { grove: areas[areas.length - 1].name } : {}), ...terrain, size: [design.footprint.width, design.footprint.depth], areas }
-  const code = 'const ground=addons.terrain(JSON.parse(' + JSON.stringify(JSON.stringify(options)) + '))\n' +
-    'root.add(ground.group)\naddons.note(ground.areas,ground.sea)'
+  const probes = []
+  for (const target of design.groundTargets ?? []) {
+    const area = target.area
+    if (area !== undefined && !areas.some(a => key(a.name) === key(area))) continue
+    const point = position(target, design)
+    if (!point || point.x < 0 || point.z < 0 || point.x > options.size[0] || point.z > options.size[1]) continue
+    probes.push([target.into, point.x, point.y, point.z])
+  }
+  const code = [
+    'const ground=addons.terrain(JSON.parse(' + JSON.stringify(JSON.stringify(options)) + '))',
+    'root.add(ground.group)',
+    'addons.note(ground.areas,ground.sea)',
+    areas.length > 1 && 'for(const {from,to,width,points} of ground.trails??[]) addons.note("Trail",from,to,width,points.map(p=>p.map(n=>+n.toFixed(2))))',
+    probes.length && 'for(const [name,x,y,z] of ' + JSON.stringify(probes) + '){\n' +
+      '  const h=ground.heightAt(x,z)\n' +
+      '  if(Math.abs(h-y)>0.15) addons.note("Check planned Y",name,y,"ground",+h.toFixed(2))\n}'
+  ].filter(Boolean).join('\n')
   return { ...model, code, position: { x: 0, y: 0, z: 0 } }
 }
 

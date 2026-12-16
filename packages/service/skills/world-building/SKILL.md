@@ -76,6 +76,15 @@ offset can be up to 20% of the clear gap, capped at 12 m. Use `bend: 0` for a st
 Auto bends follow the seed and try the other side if blocked. Check intersections separately.
 `heightAt` interpolates the exported triangles, including the last partial cells along the edge.
 
+Use `ground.trails` for the actual bends. Planned terrain reports each Trail with the two area
+names, width and ordered [x,y,z] points from the first clearing's edge to the second.
+Keep the exits, landings and the space between points clear of solid props. Put guideposts beside
+the trail. Walk via the points on a bend before heading to the destination inside the clearing.
+These points describe the ground. A tent, tree or other collider can still block a player.
+Planned terrain also checks ground height under the original model positions, including copies.
+Compare each reported Y difference with the intended support or deliberate offset. Use the
+current transform if a prop has moved since the plan.
+
 ### Start from a theme
 
 `theme` sets the place's look in one word: its scanned surfaces and tints, the kind of tree `trees` scatters,
