@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { timingLine, turnTiming, type CoordinatorTally } from './turn-timing.ts'
+import { phaseOf, timingLine, turnTiming, type CoordinatorTally } from './turn-timing.ts'
 
 function clock() {
   let at = 1000
@@ -29,14 +29,14 @@ it('splits a turn at its first clean build and adds up waits and checks by tool'
   tally = { ...tally, calls: 9, cacheRead: 1500 }
   const taken = timing.take()
   expect(taken).toEqual({
-    ms: 8000, firstCleanBuildMs: 3000, waits: { 'view:art': 5000 }, followUps: 2, sentBack: 1,
+    ms: 8000, firstCleanBuildMs: 3000, waits: { 'view:art': 5000 }, followUps: 2, sentBack: 1, phases: {},
     checks: { build: { count: 3, ms: 900 }, view: { count: 1, ms: 50 } },
     coordinator: { calls: 5, input: 0, output: 0, cacheRead: 1200, cacheWrite: 0 },
     beforeCleanBuild: { calls: 2, input: 0, output: 0, cacheRead: 600, cacheWrite: 0 }
   })
   expect(timing.take()).toBeUndefined()
   expect(timingLine(taken!)).toBe('first_clean_build_ms=3000 wait_art_ms=5000 wait_modules_ms=0 wait_reply_ms=0 checks_ms=950 ' +
-    'coordinator_calls=5 coordinator_cache_read=1200 follow_ups=2 sent_back=1')
+    'coordinator_calls=5 coordinator_cache_read=1200 follow_ups=2 sent_back=1 phases=none')
 })
 
 it('reports no clean build for a turn without one, and counts a wait that failed', async () => {
@@ -50,4 +50,47 @@ it('reports no clean build for a turn without one, and counts a wait that failed
   expect(taken).toMatchObject({ waits: { reply: 700 }, checks: {} })
   expect(taken).not.toHaveProperty('firstCleanBuildMs')
   expect(timingLine(taken!)).toContain('first_clean_build_ms=none')
+})
+
+it('names each coordinator call by what it asked for and where the turn stood', () => {
+  const before = { clean: false, recovering: false }
+  const after = { clean: true, recovering: false }
+  const build = { name: 'build', arguments: {} }
+  expect(phaseOf([], after)).toBe('reply')
+  expect(phaseOf([build], before)).toBe('build')
+  expect(phaseOf([build], { clean: true, recovering: true })).toBe('recovery')
+  expect(phaseOf([{ name: 'edit_file', arguments: { path: 'src/scripts/Game.ts' } }, build], after)).toBe('repair')
+  expect(phaseOf([{ name: 'scene_request', arguments: { request: { type: 'setComponent', entity: '512', component: 'Material' } } }], after)).toBe('repair')
+  expect(phaseOf([{ name: 'scene_request', arguments: { request: { type: 'inspect', entity: '512' } } }], after)).toBe('checks')
+  expect(phaseOf([{ name: 'playtest', arguments: { action: 'steps', steps: [{ action: 'start' }], view: true } }], after)).toBe('checks')
+  expect(phaseOf([{ name: 'playtest', arguments: { action: 'steps', steps: [{ action: 'walk', to: [4, 0, 4] }, { action: 'waitFor', path: 'game.state' }] } }], after)).toBe('loopCheck')
+})
+
+it('gives each call the time from its start to the next call\'s start, tools included, and the last one until the turn is taken', () => {
+  const time = clock()
+  const timing = turnTiming(() => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }), time.now)
+  timing.begin()
+  timing.calling()
+  time.advance(1000)
+  timing.called([{ name: 'build', arguments: {} }], { output: 10, cacheRead: 100 })
+  time.advance(4000)
+  timing.ran('build', 4000, true)
+  timing.calling()
+  time.advance(500)
+  timing.called([{ name: 'playtest', arguments: { action: 'steps', steps: [{ action: 'wait', ms: 2000 }] } }], { output: 5, cacheRead: 200 })
+  time.advance(3000)
+  timing.recover()
+  timing.calling()
+  time.advance(200)
+  timing.called([{ name: 'mobile_check', arguments: {} }], { output: 2, cacheRead: 300 })
+  time.advance(800)
+  timing.calling()
+  time.advance(100)
+  timing.called([], { output: 1, cacheRead: 400 })
+  expect(timing.take()?.phases).toEqual({
+    build: { calls: 1, ms: 5000, output: 10, cacheRead: 100 },
+    loopCheck: { calls: 1, ms: 3500, output: 5, cacheRead: 200 },
+    recovery: { calls: 1, ms: 1000, output: 2, cacheRead: 300 },
+    reply: { calls: 1, ms: 100, output: 1, cacheRead: 400 }
+  })
 })

@@ -564,10 +564,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           own.output += spent.output
           own.cacheRead += spent.cacheRead
           own.cacheWrite += spent.cacheWrite
+          timing.called(event.message.content.flatMap(part => part.type === 'toolCall' ? [{ name: part.name, arguments: part.arguments }] : []), spent)
           if (event.message.usage.totalTokens === 0) unreported++
           responseModel = event.message.responseModel ?? event.message.model
         }
         if (event.type === 'message_start' && event.message.role === 'assistant') {
+          timing.calling()
           messageStart = Date.now()
           separator = emittedText
         }
@@ -643,6 +645,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 if (missing.length > 0 && !sentBack) {
                   sentBack = asked = true
                   followUps.push(validationPrompt(missing))
+                  timing.recover()
                   close?.sentBack()
                 }
                 const ask = await codeReview.atTurnEnd(followUps.length > 0)

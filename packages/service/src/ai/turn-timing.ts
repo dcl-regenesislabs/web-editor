@@ -1,3 +1,35 @@
+import { changesScene } from './game-review.ts'
+
+/** What one coordinator call was for, from its tool calls and where the turn stood:
+ *  `build` until the first clean build; after it `loopCheck` (a playtest with steps beyond start and stop),
+ *  `repair` (anything that writes files, the scene or art), `checks` (the rest); `recovery` once the service asked
+ *  for missing validation; `reply` for a call that asked for no tool. */
+export type Phase = 'build' | 'loopCheck' | 'repair' | 'checks' | 'recovery' | 'reply'
+export interface PhaseSpend { calls: number; ms: number; output: number; cacheRead: number }
+export interface ToolCallShape { name: string; arguments: unknown }
+
+const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const WRITES = new Set(['write_file', 'edit_file', 'build_models', 'write_modules', 'plan_game'])
+function writes(call: ToolCallShape): boolean {
+  const args = record(call.arguments) ? call.arguments : {}
+  if (WRITES.has(call.name)) return true
+  if (call.name === 'asset_request') return args.action === 'import_prefab' || args.action === 'import_animation'
+  return call.name === 'scene_request' && changesScene(args.request)
+}
+function loopCheck(call: ToolCallShape): boolean {
+  const args = record(call.arguments) ? call.arguments : {}
+  return call.name === 'playtest' && Array.isArray(args.steps) &&
+    args.steps.some((step) => !record(step) || (step.action !== 'start' && step.action !== 'stop'))
+}
+
+export function phaseOf(calls: ToolCallShape[], state: { clean: boolean; recovering: boolean }): Phase {
+  if (calls.length === 0) return 'reply'
+  if (state.recovering) return 'recovery'
+  if (!state.clean) return 'build'
+  if (calls.some(writes)) return 'repair'
+  return calls.some(loopCheck) ? 'loopCheck' : 'checks'
+}
+
 /** The coordinator's model calls and tokens at one moment of the conversation. */
 export interface CoordinatorTally { calls: number; input: number; output: number; cacheRead: number; cacheWrite: number }
 
@@ -20,6 +52,8 @@ export interface TurnTiming {
   followUps: number
   /** Of those, the ones that asked for missing validation or a review answer. */
   sentBack: number
+  /** Each coordinator call's phase, with the wall time from its start to the next call's start (its tools included). */
+  phases: Partial<Record<Phase, PhaseSpend>>
 }
 
 const CHECKS = new Set(['build', 'mobile_check', 'playtest', 'view'])
@@ -38,6 +72,16 @@ export function turnTiming(tally: () => CoordinatorTally, now: () => number = Da
   let checks: TurnTiming['checks'] = {}
   let followUps = 0
   let sentBack = 0
+  let phases: TurnTiming['phases'] = {}
+  let recovering = false
+  let open: { phase: Phase; from: number } | undefined
+  const close = () => {
+    if (open === undefined) return
+    const spend = phases[open.phase] ??= { calls: 0, ms: 0, output: 0, cacheRead: 0 }
+    spend.ms += now() - open.from
+    open = undefined
+  }
+  let callStart: number | undefined
   return {
     begin(): void {
       started = now()
@@ -46,7 +90,28 @@ export function turnTiming(tally: () => CoordinatorTally, now: () => number = Da
       waits = {}
       checks = {}
       followUps = sentBack = 0
+      phases = {}
+      recovering = false
+      open = callStart = undefined
     },
+    /** A coordinator call began: the previous call's phase ends here. */
+    calling(): void {
+      close()
+      callStart = now()
+    },
+    /** A coordinator call ended with these tool calls and this usage. */
+    called(calls: ToolCallShape[], usage: { output: number; cacheRead: number }): void {
+      if (started === undefined) return
+      const phase = phaseOf(calls, { clean: clean !== undefined, recovering })
+      const spend = phases[phase] ??= { calls: 0, ms: 0, output: 0, cacheRead: 0 }
+      spend.calls++
+      spend.output += usage.output
+      spend.cacheRead += usage.cacheRead
+      open = { phase, from: callStart ?? now() }
+      callStart = undefined
+    },
+    /** The service asked for missing validation: what follows is recovery. */
+    recover(): void { recovering = true },
     async wait(key: string, pending: Promise<unknown> | undefined): Promise<void> {
       if (pending === undefined) return
       const from = now()
@@ -73,8 +138,9 @@ export function turnTiming(tally: () => CoordinatorTally, now: () => number = Da
     /** The turn since `begin`, once. */
     take(): TurnTiming | undefined {
       if (started === undefined) return undefined
+      close()
       const timing: TurnTiming = {
-        ms: now() - started, coordinator: minus(tally(), base), waits, checks, followUps, sentBack,
+        ms: now() - started, coordinator: minus(tally(), base), waits, checks, followUps, sentBack, phases,
         ...clean === undefined ? {} : { firstCleanBuildMs: clean.ms, beforeCleanBuild: minus(clean.at, base) }
       }
       started = undefined
@@ -89,5 +155,6 @@ export function timingLine(timing: TurnTiming): string {
   const checked = Object.values(timing.checks).reduce((sum, check) => sum + check.ms, 0)
   return `first_clean_build_ms=${timing.firstCleanBuildMs ?? 'none'} wait_art_ms=${waited(':art')} wait_modules_ms=${waited(':modules')} ` +
     `wait_reply_ms=${timing.waits.reply ?? 0} checks_ms=${checked} coordinator_calls=${timing.coordinator.calls} ` +
-    `coordinator_cache_read=${timing.coordinator.cacheRead} follow_ups=${timing.followUps} sent_back=${timing.sentBack}`
+    `coordinator_cache_read=${timing.coordinator.cacheRead} follow_ups=${timing.followUps} sent_back=${timing.sentBack}` +
+    ` phases=${Object.entries(timing.phases).map(([phase, spend]) => `${phase}:${spend.calls}/${spend.ms}ms`).join(',') || 'none'}`
 }
