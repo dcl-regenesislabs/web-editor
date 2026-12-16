@@ -399,3 +399,39 @@ local player. Hand contact at arbitrary distances remains unverified.
 The facing option, save correction and relative neighbor positions for
 writers arrived after the sixth timed trial. Its timing does not measure
 their costs or benefits.
+
+## Revisiting the observatory
+
+On `a4a2db05`, “Build a steampunk observatory with working machinery.” took
+72.4 seconds in the assistant and 81.4 seconds through Play on 16 parcels.
+Peak browser RSS was 4,247 MiB. The observatory job occupied 46.8 seconds,
+including 28.8 seconds of writing, 15.7 seconds of review and 0.52 seconds of
+export. There was one correction. The player opened on a lit street facing
+the dome. Play reported the Run clip looping and the export had 20 tracks.
+All eight GLBs in the archive passed validation with no errors or warnings.
+
+The original candidate opened inside the structure. This run took 21.7 seconds
+longer and included three blocks of surrounding buildings. It uses the same
+words and land size but different geometry. The surrounding round towers were
+visibly repetitive.
+
+### Varying the skyline
+
+We kept the round towers and added rectangular storefronts with two sizes of
+setback dome. To isolate this change we built the same district twice in
+the browser without a landmark or an assistant call. Both runs used a
+64 × 64 m city, seed 1427932722, crescent layout, autumn theme, clear sky,
+brick facades, domes and density 0.6. The 19 buildings and starting camera
+followed the same plan. The street view now mixes both silhouettes. The
+upper windows and brick treatment still repeat.
+
+| Measure | Before | After |
+|---|---:|---:|
+| Three building blocks | 287 ms | 286 ms |
+| Building triangles | 81,740 | 82,192 |
+| District request including delivery | 4,404 ms | 4,488 ms |
+| Peak browser RSS | 3,992 MiB | 3,934 MiB |
+
+Each archive had six GLBs with zero validator errors or warnings. The
+request took 84 ms longer in this pair. One sample per version cannot
+establish a speed difference. These times exclude Play startup.
