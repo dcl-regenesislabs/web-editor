@@ -163,6 +163,10 @@
     "version": "1.0.0",
     "digest": "57579da2807ab0ebe5b6fc542cc4abc0097e9ceabf5bdd78981a0600822e7d18"
   },
+  "sell-point": {
+    "version": "1.0.0",
+    "digest": "bf05e05f4f0c070a193f7f6d532d1c4f084cb766340abfe507eca142635e8605"
+  },
   "server-clock": {
     "version": "1.2.0",
     "digest": "0d7c89fa1cb4ef8d6450852a24d06db8242034942ba2a02ac2ae2a5d6fce11a0"
@@ -214,6 +218,10 @@
   "video-screen": {
     "version": "1.0.0",
     "digest": "63e488eea76ad2c726e5ea94f2effb2324dcbc48972b79180177e43051548c3e"
+  },
+  "wallet": {
+    "version": "1.0.0",
+    "digest": "31ffa600b435f6bf9ef515cebe416bfadea9361478adfdff19a763bdf7b080c7"
   },
   "window": {
     "version": "1.0.0",

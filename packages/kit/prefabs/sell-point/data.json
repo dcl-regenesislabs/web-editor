@@ -1,0 +1,26 @@
+{
+  "id": "f9bd100c-8ec9-4255-bb75-ddc89aef847b",
+  "name": "Sell Point",
+  "description": "A counter that buys what players carry: press E (or the phone's action button) holding Gold Ore and get 10 Coins. Its prices say what it buys and for how much; anything else is refused. The Multiplayer Server decides. Needs a Wallet. Works with: Resource Node, Pickup Item, Work Station, Inventory.",
+  "category": "custom",
+  "tags": [
+    "sell",
+    "shop",
+    "money",
+    "coins",
+    "economy",
+    "trade",
+    "multiplayer"
+  ],
+  "requiresSdk": "auth-server",
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: a counter that buys the item a player holds at the price its price list gives (\"Gold Ore > 10, Wood > 2\"), pays into the player's Wallet in its currency or the Wallet's, and refuses what it does not buy."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}

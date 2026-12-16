@@ -68,6 +68,9 @@ Rules for modules in this folder:
 | `inventory` | each player's bag: a count per kind kept by the server, saved in `game.playerData` under `inventory`, limits on kinds and stack size, store from and take into the hand through `carry`, and the script API (`countOf`, `bagOf`, `roomFor`, `onInventory`, `addItems`, `removeItems`); the Inventory registers into it |
 | `inventoryHud` | the Inventory's Bag button and window: opened with the 1 key or a phone touch button, the desktop cursor freed while it is open; `.tsx` |
 | `pure/inventoryRules` | the bag rules: add what fits, remove all or nothing, slots, stacks, accepted kinds, and repair of what storage or the wire returns |
+| `wallet` | each player's in-game money: a whole amount per currency kept by the server, saved in `game.playerData` under `wallet`, a starting amount for a first visit, an optional reset each round, and the script API (`moneyOf`, `walletOf`, `canAfford`, `mainCurrency`, `onWallet`, `giveMoney`, `spendMoney`); the Wallet registers into it |
+| `walletHud` | the Wallet's money chip in the right HUD column and its "+10 Coins" notice; `.tsx` |
+| `pure/walletRules` | the wallet rules: earn up to a ceiling, spend all or nothing, repair of what storage or the wire returns, and the Sell Point's price list |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |
 | `runs` | validated starts, ordered checkpoints, pickups, timed finishes and personal restarts |
 | `sceneNames` | unique entity lookup and positions composed through parent transforms |
@@ -137,6 +140,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclCarry_v1` | `carry.ts` — registered items and stations, rules, server state, client visuals and the game's words |
 | `__dclEnemies_v1` | `enemies.ts` — registered groups, server enemies and roster, client copies |
 | `__dclInventory_v1` | `inventory.ts` — the Inventory's settings, server bags and the client view |
+| `__dclWallet_v1` | `wallet.ts` — the wallet's settings, server wallets and the client view |
 | `__dclHarvest_v1` | `harvest.ts` — registered nodes, rules, server state and client bars |
 | `__dclInteract_v1` | `interactPrompt.ts` — candidate providers, the label entity and the held button |
 | `__dclServerState_v1` | `serverState.ts` — store-key claims |
@@ -166,6 +170,7 @@ keys) do not touch the engine's message table but must not collide either:
 | request `enemies.hit`, broadcast `enemies.defeated`, state `game.state.enemies` | `enemies.ts` (claimed by the Enemies guide) |
 | request `kit.shove`, broadcasts `kit.shoved`, `kit.shoveLanded` | `shove.ts` |
 | request `inventory.act`, broadcast `inventory.event`, state `game.state.inventory`, playerData key `inventory` | `inventory.ts` (claimed by the Inventory guide) |
+| broadcast `wallet.event`, state `game.state.wallet`, playerData key `wallet` | `wallet.ts` (claimed by the Wallet guide) |
 | request `harvest.act`, broadcast `harvest.event`, state `game.state.harvest` | `harvest.ts` (claimed by the Resource Node guide) |
 
 Synced-entity ids are hand-allocated and must not collide (admin-tools holds
