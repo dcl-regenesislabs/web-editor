@@ -44,6 +44,43 @@ export function structure({ group, box, rod, mesh }: ReturnType<typeof basics>) 
     return g
   }
 
+  function wallBay(parent: Node, wall: Material, trim: Material, pane: Material | null,
+    base: Point3, width: number, height: number, bays = 1) {
+    lengths(width, height)
+    count(bays, 'bays', 1, 24)
+    const g = group(parent, base)
+    const span = width / bays
+    const t = Math.min(span, height) * 0.045
+    const sill = height * 0.38
+    const top = height * 0.87
+    const slab = (x: number, bottom: number, w: number, h: number) =>
+      box(g, wall, [x, bottom + h / 2, 0], [w, h, t], 0)
+    slab(0, 0, width, sill)
+    slab(0, top, width, height - top)
+    for (let i = 0; i < bays; i++) {
+      const x = (i + 0.5) * span - width / 2
+      const opening = span * 0.68
+      const pier = (span - opening) / 2
+      if (pane === null) slab(x, sill, span, top - sill)
+      else {
+        for (const side of [-1, 1]) slab(x + side * (opening + pier) / 2, sill, pier, top - sill)
+        casement(g, trim, pane, [x, (sill + top) / 2, 0], opening, top - sill, 3, 2)
+      }
+      const panel = span - 2.2 * t
+      for (const side of [-1, 1]) {
+        box(g, trim, [x + side * panel / 2, sill / 2, -t / 2], [t / 4, sill * 0.58, t / 4], 0.04 * t)
+        box(g, trim, [x, sill * (0.5 + side * 0.29), -t / 2], [panel + t / 4, t / 4, t / 4], 0.04 * t)
+      }
+    }
+    for (let i = 0; i <= bays; i++) {
+      const x = T.MathUtils.clamp(i * span - width / 2, (t - width) / 2, (width - t) / 2)
+      box(g, trim, [x, height / 2, -t / 2], [t, height, t * 0.7], t * 0.06)
+    }
+    for (const y of [t * 0.55, sill - 0.6 * t, height - 0.55 * t])
+      box(g, trim, [0, y, -0.75 * t], [width, t, t * 0.8], t * 0.08)
+    return g
+  }
+
   function rail(
     parent: Node,
     metal: Material,
@@ -223,5 +260,5 @@ export function structure({ group, box, rod, mesh }: ReturnType<typeof basics>) 
     box(g, trim, [0, height - rim * 0.54, 0], [width, rim * 1.08, depth + rim * 0.63], rim * 0.05)
     return g
   }
-  return { casement, balcony, stairs, gable, masonry, portal }
+  return { casement, wallBay, balcony, stairs, gable, masonry, portal }
 }

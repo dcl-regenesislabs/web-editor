@@ -89,3 +89,21 @@ it('joins beveled courses along the requested axis with relative lengths and dif
   expect(box.max.y).toBeCloseTo(1.3)
   expect(() => shaft(root, [0, 0, 0], [1, 0, 0], [[0, 0, 1]])).toThrow(/weight/)
 })
+
+it('makes a continuous paneled wall with actual glazed apertures and shared finishes', () => {
+  const root = new T.Group(), c = craft(root, [])
+  const wall = c.mat(0xb15941), trim = c.mat(0x432213), pane = c.mat(0xffeeb2, 'glow')
+  const run = c.wallBay(root, wall, trim, pane, [0, 0, 0], 9, 4, 3)
+  run.updateMatrixWorld(true)
+  for (const x of [-3, 0, 3]) {
+    const ray = new T.Raycaster(new T.Vector3(x + 0.1, 2, -2), new T.Vector3(0, 0, 1))
+    const materials = ray.intersectObject(run, true).map(hit => (hit.object as T.Mesh).material)
+    expect(materials).toContain(pane)
+    expect(materials).not.toContain(wall)
+  }
+  expect(new T.Box3().setFromObject(run).min.y).toBeCloseTo(0)
+  expect(() => c.wallBay(root, wall, trim, null, [0, 0, 0], 9, 4, 0)).toThrow()
+  const solid = c.wallBay(root, wall, trim, null, [0, 0, 0], 9, 4, 3)
+  solid.updateMatrixWorld(true)
+  expect(new T.Raycaster(new T.Vector3(0, 2, -2), new T.Vector3(0, 0, 1)).intersectObject(solid, true)).not.toHaveLength(0)
+})

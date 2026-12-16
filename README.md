@@ -337,6 +337,7 @@ can still patch a failed draft during the same turn. When the requested change n
 ambiguous, it uses the full writer. These settings are independent of the scene coordinator.
 For the paired test procedure see [browser scene generation](docs/SCENE-GENERATION.md).
 
+Model writers can join paneled wall sections with `addons.craft` using `wallBay` and `portal`.
 For fresh landscapes and settlements, the scene kit can build a district through the normal `buildModel` request
 on untouched card terrain. Settlements score six alternatives for the approach, lot count
 and balance. A landscape leaves the lots open and supports planted borders and a shorter approach.
@@ -369,8 +370,9 @@ start `models` through `build_models` alongside the scripts. Both share the exis
 Script attachment and builds wait for pending files. Play also waits for model jobs.
 The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
 assistant and first script drafts when the scene kit is enabled. It leaves model and review effort unchanged.
-These calls use the existing writer pool
-and subscription. All writes use the editor's normal file tools and run through build review.
+The browser checks static imports in new top-level game scripts. It corrects a misplaced
+`../runtime/` prefix for known kit modules when no matching project module exists there.
+These calls use the existing writer pool and subscription. All writes use the editor's normal file tools and run through build review.
 Planned games also get static build feedback on held Work Station
 actions and Task Point progression. Checks cover selected clips, emote permission and reachable
 reward sources in the same player or team balance. The editor shows sample routes to endings
