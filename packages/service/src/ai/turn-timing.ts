@@ -103,10 +103,11 @@ export function turnTiming(tally: () => CoordinatorTally, now: () => number = Da
       close()
       callStart = now()
     },
-    /** A coordinator call ended with these tool calls and this usage. */
-    called(calls: ToolCallShape[], usage: { output: number; cacheRead: number }): void {
+    /** A coordinator call ended with these tool calls and this usage; `failed` when it ended in an error or was aborted. */
+    called(calls: ToolCallShape[], usage: { output: number; cacheRead: number }, failed = false): void {
       if (started === undefined) return
-      const phase = phaseOf(calls, { clean: clean !== undefined, recovering })
+      // a failed call asked for nothing it got, and its time may hold the provider's retries
+      const phase = failed ? 'unfinished' : phaseOf(calls, { clean: clean !== undefined, recovering })
       const spend = phases[phase] ??= { calls: 0, ms: 0, output: 0, cacheRead: 0 }
       spend.calls++
       spend.output += usage.output

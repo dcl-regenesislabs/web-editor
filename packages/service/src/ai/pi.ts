@@ -565,7 +565,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           own.output += spent.output
           own.cacheRead += spent.cacheRead
           own.cacheWrite += spent.cacheWrite
-          timing.called(event.message.content.flatMap(part => part.type === 'toolCall' ? [{ name: part.name, arguments: part.arguments }] : []), spent)
+          timing.called(event.message.content.flatMap(part => part.type === 'toolCall' ? [{ name: part.name, arguments: part.arguments }] : []), spent,
+            event.message.stopReason === 'error' || event.message.stopReason === 'aborted')
           if (event.message.usage.totalTokens === 0) unreported++
           responseModel = event.message.responseModel ?? event.message.model
         }

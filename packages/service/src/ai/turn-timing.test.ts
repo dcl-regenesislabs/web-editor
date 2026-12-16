@@ -107,3 +107,13 @@ it('reads a plan alone as no repair, a lone wait as a scripted play, and keeps a
   time.advance(700)
   expect(timing.take()?.phases).toEqual({ unfinished: { calls: 1, ms: 700, output: 0, cacheRead: 0 } })
 })
+
+it('counts a call that ended in an error as unfinished, whatever it asked for', () => {
+  const time = clock()
+  const timing = turnTiming(() => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }), time.now)
+  timing.begin()
+  timing.calling()
+  time.advance(900)
+  timing.called([], { output: 0, cacheRead: 50 }, true)
+  expect(timing.take()?.phases).toEqual({ unfinished: { calls: 1, ms: 900, output: 0, cacheRead: 50 } })
+})
