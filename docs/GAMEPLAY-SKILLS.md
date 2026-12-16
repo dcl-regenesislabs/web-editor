@@ -118,6 +118,34 @@ signed-in chat panel. Each result covers a single attempt.
   The phone capture still showed a loading overlay. The layout check passed, but
   the capture cannot establish readability.
 
+At `b32ca655` the same harness sent “Run a midnight parcel depot during a power cut.”
+The first clean build arrived at 74 seconds. A pickup worked, the first attempt to click
+Restart missed and a repair succeeded. The assistant finished at 178 seconds and the
+desktop project reopened in Play at 180.44 seconds. The planned approach was usable.
+The plan expected a fixed flag but the code assigned a random color in a per-player map.
+
+In a separate replay the player picked up red, raised power from 52% to 63% and delivered
+to the red bay. The counter reached 1/15 and the hand emptied. The driver knew the bay
+coordinates. At play distance the dark bay doors were hard to distinguish. The phone
+capture failed during generation and succeeded separately after building and serving
+the local mobile runtime. Touch delivery and the rest of the shift remain unverified.
+
+### Apply the findings to another game
+
+- For a fixed result put `{ request, path, equals }` in `opening.check`. For one random assignment
+  use `{ request: 'draw', path: 'cards', addedOneOf: ['sun', 'moon'] }` and wait for changes to
+  that map after clicking. Play checks the full map before shortening it. Concurrent changes
+  leave the result uncertain. A single new entry cannot prove ownership. The updated check
+  recognized the red assignment on replay with a corrected plan supplied by the tester.
+- Give a matching pair a shape players can identify in the worst lighting. Try choosing a
+  target without coordinates. Check the change on the object and in the player's hand.
+- For a queue sharing one machine, call `taskDeadline` with pending deadlines on the server.
+  A separate fixture used 12 m at 4 m/s, 6 s of work and 4 s of decision time. The deadlines
+  landed 13 and 26 seconds after acceptance. `stationActivity(name)?.motionId` appeared during
+  work and cleared on completion. Inspect the actual stroke and its contact separately.
+  Run `npx vitest run packages/kit/src/taskDeadline.test.ts packages/kit/src/prefabs/carry-prompt.test.ts`
+  to reproduce deadline, interruption and back-to-back item cases.
+
 For a reproducible input check, target a prop whose only pointer box is an unnamed child.
 In the expedition replay the first click lit a brazier and started the run. The same
 input previously missed. When two children offer actions, choose a specific part.

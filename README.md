@@ -336,6 +336,11 @@ so they leave room for the play area and touch controls.
 An optional opening interaction shares spawn and a standing spot with the scenery writer.
 Build checks flag solid boxes across that approach. For a named click, the assistant can
 check the server request and the expected change to a specific game state field in Play.
+For random assignments it can check that a map gained one allowed item. This alone
+cannot confirm which player received it or whether the feedback was visible.
+For timed jobs the server can use `taskDeadline` from `./runtime/pure/taskDeadline`.
+It accounts for travel, work and decisions, staggers jobs sharing a worker or station,
+and returns `null` when a new job would run into the end of the round.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md).
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
 an individual asset a triangle target when the scene needs one. If the export exceeds that target, the
@@ -363,6 +368,9 @@ The phone layout keeps its previous margin. Custom HUDs can read the available h
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.
+Work Station exposes `stationActivity(name)?.motionId` while equipment should move.
+Custom effects can follow this ID to restart for the next item and stop on interruption.
+Use server rules for rewards, since a player can resume the same item.
 The experimental service flag `DCL_MODEL_STUDIO=1` enables the browser craft toolkit guidance and a visual review of eligible first exports.
 Use a matching web build. The toolkit supports textured bands on curved surfaces, tapered fibers,
 veined blades, raised circular markings, blended and carved volumes, UV paint, stitched seams,
