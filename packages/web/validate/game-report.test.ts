@@ -42,6 +42,8 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
       'assistant module index=0 wait_ms=5 writer_ms=700 chars=800 output=202 side=Server',
       'assistant module index=2 failed=true elapsed_ms=398',
       'assistant modules chars=250 count=4 created=3 ms=735',
+      'assistant runtime source_chars=42000 sent_chars=15000',
+      'assistant runtime source_chars=700 sent_chars=700',
       'assistant module index=0 wait_ms=1 writer_ms=30 chars=22 output=11',
       'assistant coordinator ms=5100 output=400 tools=1 wait_ms=1000',
       'assistant coordinator ms=700 output=30 tools=0 wait_ms=600'
@@ -55,6 +57,8 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
     expect(runs[0].coordinatorReads).toHaveLength(1)
     expect(runs[0].activityMs.coordinator).toBe(5800)
     expect(runs[0].activityMs.scriptBatches).toBe(735)
+    expect(runs[0].runtimeReferences).toEqual({ sourceChars: 42700, excerptChars: 15700 })
+    expect(runs[1].runtimeReferences).toEqual({ sourceChars: null, excerptChars: null })
     expect(runs[0].counts.failedScriptJobs).toBe(1)
     expect(runs[0].scriptWriters).toEqual([
       { index: 1, side: 'Client', waitMs: 3, writerMs: 500, characters: 420, outputTokens: 100 },

@@ -6,6 +6,7 @@ import type { Guidance } from './gameplay.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import type { ModelBuilds, ModelWriter, WriterUsage } from './model-builds.ts'
 import type { BrowserCall } from './types.ts'
+import { runtimeReference } from './runtime-reference.ts'
 
 export const PROXIMITY_RULE = 'For objectives, upgrades and trades owned by Task Point, read taskBalance(resource, player?), taskDone(name, player?) and taskFinished(player?) from ./runtime/tasks. Pass the player address for personal tasks and omit it for team tasks. Use onTask for immediate effects. For replayable endings read taskWon(name, player?) and taskWins(player?). Use onTaskReplay for immediate resets. The prefab already handles input, validation and rewards. Only for custom actions that must work without aiming use addInteractions and declareInteractButtons from ./runtime/interactPrompt with a unique key, world position, range and primary verb. Read interactPrompt.ts for the API.'
 
@@ -124,7 +125,9 @@ export function moduleTool(options: {
         const result: unknown = JSON.parse(await options.call('read_file', { path }, signal))
         if (object(result) && result.content === null) return 'Module unavailable. Do not import it. Use the documented runtime APIs or local helpers.'
         if (!object(result) || typeof result.content !== 'string') throw Error('Unknown runtime reference ' + name)
-        return result.content
+        const reference = runtimeReference(name, result.content)
+        options.logger?.info(`assistant runtime source_chars=${result.content.length} sent_chars=${reference.length}`)
+        return reference
       }
       const output = async (path: string, content: string) => {
         signal.throwIfAborted()

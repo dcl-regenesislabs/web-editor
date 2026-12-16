@@ -309,6 +309,8 @@ The editor still saves separate entities with ordinary editable components.
 For substantial shared games, the assistant can write server rules and client interactions
 in parallel. One attached script starts the correct helper on each side. The entry and both
 helpers are editable in the project.
+Script writers receive the public APIs and usage notes from large shared runtime files.
+The full files remain available in the project.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md).
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
 an individual asset a triangle target when the scene needs one. If the export exceeds that target, the

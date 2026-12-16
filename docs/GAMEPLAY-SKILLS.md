@@ -19,6 +19,10 @@ For a substantial shared game, set `split: true` on the main `Name.ts` job in `p
 
 This uses one extra writer call in exchange for overlapping work. Keep a single writer for a small mechanic or custom constructor inputs. The editor checks the three new file paths before starting, creates files without overwriting existing work, and omits the entry if a helper fails. A successful sibling stays editable for a focused repair.
 
+When writers ask for game, carry or HUD layout references, the service reads each requested file once per batch. It removes known private implementation sections from the copy supplied to writers. Public declarations and usage notes come from the project's runtime. Unrecognized layouts, new exports inside those sections, and other files keep their original source. The editor's file reader and project files are unchanged.
+
+Replaying full runtime reads from the 17-model bakery reduced reference text from 116,757 to 54,131 characters. The report's `runtimeReferences` counts text once per cached file per batch. These counts exclude other prompt text and do not measure tokens or elapsed time.
+
 There is one planning call. Scene Kit requires one to eight concise moments in new plans. Saved older plans still load. Planning adds tokens. Writer guidance comes from one cached, local Markdown document with a maximum of 1,050 characters per script and 640 per asset. If the coordinator plans without a script batch, the same selector returns applicable techniques in the plan response. The trace records that delivery separately from a delegated writer and a voluntary skill read. No generation or network request is needed for delivery. The coordinator can still read an SDK guide when it needs API details.
 
 A short request can stay compact. A small mechanic that needs no new art or changes to the land may skip planning. Planning a journey requires thinking about where players can go. A journey, a three-stage economy and a timer are independent design choices. Repeated model instances share art while retaining distinct gameplay placements.

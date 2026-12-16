@@ -80,6 +80,10 @@ async function summarize(turn, folder) {
       unconfirmedClickWaits: misses.reduce((total, call) => total + (call.result.steps.at(-1).ms ?? 0), 0),
       phone: toolsMs(['mobile_check']), sceneRequests: toolsMs(['scene_request'])
     },
+    runtimeReferences: {
+      sourceChars: elapsedTotal(/assistant runtime source_chars=(\d+) sent_chars=\d+/g),
+      excerptChars: elapsedTotal(/assistant runtime source_chars=\d+ sent_chars=(\d+)/g)
+    },
     modelWorkerTotals: models.length ? {
       jobs: models.length, attempts: sum(6), writerMs: sum(1), exportMs: sum(2), previewsMs: sum(3),
       reviewMs: sum(5), geometryMs: sum(7), surfacesMs: sum(8), glbMs: sum(9)
