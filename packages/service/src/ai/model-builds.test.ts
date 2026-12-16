@@ -1,4 +1,4 @@
-import { validateToolArguments } from '@earendil-works/pi-ai'
+import { validateToolArguments, type JsonValue } from '@earendil-works/pi-ai'
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds, MAX_MODEL_BUILDS, MODEL_WRITER_PROMPT } from './model-builds.ts'
 import type { ModelWriter } from './model-builds.ts'
@@ -572,11 +572,52 @@ it('creates new model targets in one pass and uses the returned IDs for writing 
   expect(builds.takeReport()?.text).toContain('"Bloom": built')
 })
 
+it('places existing behaviors together and builds only confirmed children under the returned IDs', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
+  const call = vi.fn(async (_: string, args: Record<string, unknown>) => {
+    if (args.label === 'Placing model behaviors') return JSON.stringify({ results: [
+      { ok: true, result: { rootId: '710' } },
+      { ok: true, result: { rootId: '711', problems: ['Invalid cost'] } },
+      { ok: false, error: 'Placement failed' }
+    ] })
+    if (args.label === 'Placing model targets') return JSON.stringify({ results: [
+      { ok: true, result: { id: '712' } }, { ok: true, result: { id: '713' } }
+    ] })
+    return built
+  })
+  const builds = createModelBuilds({ write, call, composition: true,
+    design: () => ({ look: '', place: '', origins: [{ name: 'Pier', x: 6, z: 15, height: 2 }] }) })
+  const slug = 'builtin:task-point'
+  const params = { verb: 'Ring', gives: 'Signal', amount: 2 }
+  const models: JsonValue[] = [
+    { into: 'Bell', brief: 'Brass bell', area: 'Pier', at: [1, 0, 2], placePrefab: { slug, name: 'Call', params, offset: [0, 1, 0] } },
+    { into: 'Beam', brief: 'Oak', at: [5, 0, 2] },
+    { into: 'Sail', brief: 'Canvas', at: [4, 0, 2], placePrefab: { slug, name: 'Hoist' } },
+    { into: 'Knot', brief: 'Rope', at: [0, 0, 0], parent: 'Boat', placePrefab: { slug, name: 'Tie' } }
+  ]
+  const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'new', name: 'build_models', arguments: { models, style: 'Salt' } })
+  const result = await builds.tool.execute('call', args, undefined, undefined, {} as never)
+  expect(call.mock.calls[0][1].request).toMatchObject({ requests: [
+    { type: 'placePrefab', slug, name: 'Call', params, position: { x: 7, y: 2, z: 17 } },
+    { name: 'Hoist' }, { name: 'Tie', parent: 'Boat' }
+  ] })
+  expect(call.mock.calls[1][1].request).toMatchObject({ requests: [
+    { type: 'createEntity', name: 'Bell', parent: '710', components: { Transform: { position: { x: 0, y: 1, z: 0 } } } },
+    { name: 'Beam', components: { Transform: { position: { x: 5, y: 0, z: 2 } } } }
+  ] })
+  for (const note of ['711', 'Invalid cost', 'Placement failed']) expect(JSON.stringify(result.content)).toContain(note)
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(2)
+})
+
 it('rejects invalid new model placements before edits or writer calls', async () => {
   const call = vi.fn(async () => '{}')
   const write = vi.fn<ModelWriter>(async () => ({ text: '', usage }))
   const builds = createModelBuilds({ write, call, composition: true })
-  for (const patch of [{ at: [1] }, { area: 'missing' }, { at: [1, 2, 3], script: 'models/src/leaf.js' }]) {
+  const placePrefab = { slug: 'builtin:task-point', name: 'Grow' }
+  for (const patch of [
+    { placePrefab }, { placePrefab, nearSpawn: true }, { at: [1, 2, 3], placePrefab: { ...placePrefab, name: ' leaf ' } },
+    { at: [1, 2, 3], placePrefab: { ...placePrefab, offset: [1] } }, { at: [1] }, { area: 'missing' }, { at: [1, 2, 3], script: 'models/src/leaf.js' }]) {
     const args = { style: '', models: [{ into: 'Leaf', brief: 'A leaf', ...patch }] }
     await expect(builds.tool.execute('call', args, undefined, undefined, {} as never)).rejects.toThrow()
   }

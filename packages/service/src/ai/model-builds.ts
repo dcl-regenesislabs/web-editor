@@ -474,7 +474,12 @@ export function createModelBuilds(options: {
           nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
           at: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })),
           area: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' })),
-          parent: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this existing entity.' }))
+          parent: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this existing entity.' })),
+          placePrefab: Type.Optional(Type.Object({
+            slug: Type.String({ minLength: 1 }), name: Type.String({ minLength: 1, maxLength: 100 }),
+            params: Type.Optional(Type.Object({}, { additionalProperties: true })),
+            offset: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3 }))
+          }, { additionalProperties: false, description: 'For a new interactive model, place a catalog behavior at the given coordinates and build its visual child at a local offset (default zero). Use a distinct root name and guide params. Never repeat on revisions.' }))
         } : {}),
         triangles: Type.Optional(Type.Integer({ minimum: 50, maximum: MODEL_LIMITS.triangles,
           description: 'Optional allocation for a known scene constraint. Omit on a first-pass playable or focal piece unless the creator specified a limit.' })),
@@ -493,6 +498,7 @@ export function createModelBuilds(options: {
       if (!object(args) || typeof args.style !== 'string' || !Array.isArray(args.models)) throw new Error('build_models needs style and models.')
       const models = args.models.filter((item): item is ModelSpec =>
         object(item) && typeof item.into === 'string' && item.into.trim() !== '' && typeof item.brief === 'string' && item.brief.trim() !== '' &&
+        (item.placePrefab === undefined || (options.composition === true && object(item.placePrefab))) &&
         (item.nearSpawn === undefined || typeof item.nearSpawn === 'boolean') &&
         (item.triangles === undefined || typeof item.triangles === 'number' && Number.isInteger(item.triangles) && item.triangles >= 50 && item.triangles <= MODEL_LIMITS.triangles) &&
         (item.autoplay === undefined || typeof item.autoplay === 'boolean') &&
@@ -557,7 +563,7 @@ export function createModelBuilds(options: {
       try {
         placements = options.composition
           ? await createTargets(models, design, options.call, signal)
-          : { ids: new Map(), failures: new Map() }
+          : { ids: new Map(), failures: new Map(), roots: new Map() }
         signal.throwIfAborted()
       } catch (error) {
         if (!signal.aborted) for (const target of reserved) building.delete(target)
@@ -595,6 +601,7 @@ export function createModelBuilds(options: {
       const lines = [displayId
         ? `Started 1 model build. Call view with entity "${displayId}" now. It waits for the completed model and returns the scene and studio review together. No polling needed.`
         : count ? STARTED(count) : 'No model builds started.']
+      if (placements.roots.size) lines.push('Placed prefab root IDs (reuse these even if a child failed) ' + JSON.stringify(Object.fromEntries(placements.roots)))
       if (ids.size) lines.push('New target IDs ' + JSON.stringify(Object.fromEntries(ids)))
       if (failures.size) lines.push('Failed placements. Repair only these targets. ' + JSON.stringify(Object.fromEntries(failures)))
       return { content: [{ type: 'text', text: lines.join('\n') }], details: count && options.composition ? { ...shared } : {} }

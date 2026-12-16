@@ -44,6 +44,7 @@ export interface RequestOutcome {
 }
 
 export interface RequestRun {
+  rootId?: string
   outcomes: RequestOutcome[]
   /** Things that were skipped — surfaced once, as a single notice. */
   problems: string[]
@@ -119,6 +120,7 @@ async function runPlace(
     out.problems.push(`"${request.slug}" could not be placed${problems.length > 0 ? `: ${problems.join('; ')}` : ''}`)
     return
   }
+  if (group) out.rootId = rootId
   if (requestedName) parents?.set(requestedName, rootId)
   for (const problem of problems) out.problems.push(`"${request.slug}" was placed, but ${problem}`)
   out.outcomes.push({ tool: 'Placed', detail: labelOf(rootId) })

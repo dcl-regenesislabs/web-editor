@@ -97,10 +97,10 @@ it('binds children to the new root even when the editor renamed it and skips chi
   const group = {}
   const place = (slug: string, name: string, parent?: string) =>
     runRequestText(JSON.stringify([{ type: 'placePrefab', slug, name, parent }]), null, group)
-  await place('missing', 'Moving Platform')
+  expect((await place('missing', 'Moving Platform')).rootId).toBeUndefined()
   expect((await place('trigger-zone', 'Child', 'Moving Platform')).problems).toHaveLength(1)
   expect(uiPlacePrefab).not.toHaveBeenCalled()
-  await place('trigger-zone', 'Moving Platform')
+  expect((await place('trigger-zone', 'Moving Platform')).rootId).toBe('600')
   await place('trigger-zone', 'Child', 'Moving Platform')
   expect(uiPlacePrefab).toHaveBeenLastCalledWith('custom/trigger_zone', 'assistant', expect.objectContaining({ parent: 600 }))
 })

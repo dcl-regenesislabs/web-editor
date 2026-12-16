@@ -29,6 +29,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
 
 export const PLACEMENT_RULE = `Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
+For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and into for the art. No separate placement or duplicate input script. Use parent instead for a root that already exists.
 For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options and choose details for this world. Use ordinary code for custom geometry.
 Resolve build avatarMotion.actions.issues in the normal repair pass. Check custom scripts before changing a flagged binding. These static checks cannot prove visible motion or a complete progression.
 For repeated assemblies use a single placePrefab with copies:[{name,at,area?,params?},...] and children:[{slug,name,at,params?,scale?},...]. Copies inherit common params and scale. Child names become "parent name / child name". Children use local offsets and can have children. The result lists ordinary placements parent first, with a separate outcome for each. Repair failed items only.`
@@ -146,6 +147,7 @@ async function displayTransform(call: BrowserCall, signal: AbortSignal) {
 }
 
 export interface TargetSpec {
+  placePrefab?: { slug: string; name: string; params?: Entry; offset?: number[] }
   nearSpawn?: boolean
   into: string
   at?: number[]
@@ -158,14 +160,17 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
   call: BrowserCall, signal: AbortSignal) {
   const display = models.find(m => m.nearSpawn)
   if (display && (models.length !== 1 || display.at !== undefined || display.area !== undefined ||
-    display.parent !== undefined || display.script !== undefined)) throw Error('Use nearSpawn alone for one new model.')
+    display.placePrefab !== undefined || display.parent !== undefined || display.script !== undefined)) throw Error('Use nearSpawn alone for one new model.')
   const transform = display && await displayTransform(call, signal)
-  const targets = models.filter(m => m.nearSpawn || m.at !== undefined || m.area !== undefined || m.parent !== undefined)
+  const targets = models.filter(m => m.placePrefab !== undefined || m.nearSpawn || m.at !== undefined || m.area !== undefined || m.parent !== undefined)
   const ids = new Map<string, string>()
   const failures = new Map<string, string>()
-  if (!targets.length) return { ids, failures }
+  const roots = new Map<string, string>()
+  if (!targets.length) return { ids, failures, roots }
+  const names = new Set(models.map(m => key(m.into)))
+  const parents: Entry[] = []
   const slugs = new Set<string>()
-  const requests = targets.map(m => {
+  const prepared = targets.map(m => {
     const slug = modelSlug(m.into)
     if (!slug || slug.length > 60 || slugs.has(slug) || m.into.length > 100 || /^\d+$/.test(m.into)) {
       throw Error('Give new models distinct nonnumeric names with unique source filenames.')
@@ -174,27 +179,66 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
     if (m.script || (!transform && !Array.isArray(m.at)) || (m.parent !== undefined && (typeof m.parent !== 'string' || !m.parent.trim()))) {
       throw Error('Include at:[x,y,z] for a new target. Omit at, area and parent to refine an existing one.')
     }
-    return { type: 'createEntity', name: m.into, ...(m.parent ? { parent: m.parent } : {}),
-      components: { Transform: transform ?? { position: position({ ...m }, design) } } }
+    const frame = transform ?? { position: position({ ...m }, design) }
+    if (!m.placePrefab) return { model: m, frame }
+    const { slug: ref, name, params, offset } = m.placePrefab
+    if (typeof name !== 'string' || !name.trim() || name.length > 100 || names.has(key(name)) ||
+      typeof ref !== 'string' || !ref.trim() || (params !== undefined && !object(params))) {
+      throw Error('Give each placePrefab a distinct root name, a catalog slug and optional params object.')
+    }
+    names.add(key(name))
+    const index = parents.push({ type: 'placePrefab', name, slug: ref, params, parent: m.parent, position: frame.position }) - 1
+    return { model: m, index, frame: { position: position({ at: offset ?? [0, 0, 0] }, undefined) } }
   })
+  const used = new Set<string>()
+  const placed = await placeBatch(parents, 'placePrefab', call, signal, used)
+  const children: (Entry & { name: string })[] = []
+  for (const { model, frame, index } of prepared) {
+    let parent = model.parent
+    if (index !== undefined && model.placePrefab) {
+      const { id, error } = placed[index]
+      if (id) roots.set(model.placePrefab.name, id)
+      if (error !== undefined || !id) {
+        failures.set(model.into, error || 'Inspect the prefab before retrying.')
+        continue
+      }
+      parent = id
+    }
+    children.push({ type: 'createEntity', name: model.into, ...(parent ? { parent } : {}), components: { Transform: frame } })
+  }
+  const created = await placeBatch(children, 'createEntity', call, signal, used)
+  children.forEach(({ name }, i) => {
+    const { id, error } = created[i]
+    if (id && error === undefined) ids.set(name, id)
+    else failures.set(name, error || 'Inspect the target before retrying.')
+  })
+  return { ids, failures, roots }
+}
+
+async function placeBatch(requests: Entry[], type: 'createEntity' | 'placePrefab', call: BrowserCall,
+  signal: AbortSignal, used: Set<string>) {
+  if (!requests.length) return []
+  const prefab = type === 'placePrefab'
   const result: unknown = JSON.parse(await call('scene_request', {
-    request: { type: 'batch', requests }, label: 'Placing model targets'
+    request: { type: 'batch', requests }, label: prefab ? 'Placing model behaviors' : 'Placing model targets'
   }, signal))
   signal.throwIfAborted()
-  if (!object(result) || !Array.isArray(result.results)) throw Error('Unconfirmed target placements. Inspect the scene before retrying.')
-  const rows: unknown[] = result.results
-  const used = new Set<string>()
-  for (const [i, target] of targets.entries()) {
-    const row = rows[i]
-    const data = object(row) && row.ok === true && object(row.result) ? row.result : undefined
-    const id = data?.id
-    if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id) || used.has(id) || (Array.isArray(data?.failed) && data.failed.length)) {
-      const reason = object(row) && typeof row.error === 'string' ? row.error.slice(0, 200) : 'Inspect the target and its Transform before retrying.'
-      failures.set(target.into, reason)
-      continue
-    }
-    used.add(id)
-    ids.set(target.into, id)
+  if (!object(result) || !Array.isArray(result.results) || result.cutShort) {
+    throw Error('Unconfirmed placements. Inspect the scene before retrying.')
   }
-  return { ids, failures }
+  const rows: unknown[] = result.results
+  const shared = object(result.same) ? result.same[type] : undefined
+  return requests.map((_, i) => {
+    const row = rows[i]
+    const ok = object(row) && row.ok === true
+    const data = { ...(object(shared) ? shared : {}), ...(ok && object(row.result) ? row.result : {}) }
+    const raw = prefab ? data.rootId : data.id
+    const id = ok && typeof raw === 'string' && /^[1-9]\d*$/.test(raw) && !used.has(raw) ? raw : undefined
+    if (id) used.add(id)
+    const problems = prefab ? data.problems : data.failed
+    const error = object(row) && typeof row.error === 'string' ? row.error.slice(0, 200)
+      : Array.isArray(problems) && problems.length ? problems.join(', ').slice(0, 200)
+      : id ? undefined : 'Inspect the target and its Transform before retrying.'
+    return { id, error }
+  })
 }

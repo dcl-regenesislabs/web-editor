@@ -194,6 +194,28 @@ are already decided. This issues real writes. Omit it to plan without creating f
 API of a selected part is still unknown, look up the guide and use `write_modules` later.
 Existing paths are protected. For a change to an existing script use the normal edit tool.
 
+For new art with a behavior, pass `placePrefab` on the model in `build_models`. For example,
+an item in `models` can be
+
+```json
+{
+  "into": "Bronze bell",
+  "brief": "A weathered cast bell with an iron clapper hanging from a short beam.",
+  "at": [8, 0, 10],
+  "placePrefab": {
+    "slug": "builtin:task-point",
+    "name": "Ring bell",
+    "params": { "verb": "Ring", "gives": "Signal" },
+    "offset": [0, 1, 0]
+  }
+}
+```
+
+The ordinary catalog placement owns the action at ground level. The model sits one metre
+above it. Use the root name for progression. For another visual on that root use its
+returned ID as `parent` with a local `at`. Inspect reported placement problems before retrying.
+Refine the artwork with its target and script only. This preserves the existing action.
+
 For a game, try a locked interaction, earn its requirement, then use it. Check feedback,
 interrupted actions, upgrades, later objectives and reset. Task Point checks distinguish team
 and individual balances. Give every point a unique Name. Use `after` to require a completed

@@ -349,8 +349,10 @@ and custom geometry for existing layouts. Omit the seed to get a new layout. The
 source records the seed used for that layout.
 
 With `DCL_SCENE_KIT=1`, the assistant can use the planned footprint and area table for terrain,
-bend paths around other planned areas, create custom model targets directly in `build_models`, and draft two to four independent new
-script files with a shared interface. Including `modules` in `plan_game` starts those writes
+bend paths around other planned areas and create model targets directly in `build_models`.
+For a new interactive prop it can place a catalog prefab and build the visual under that
+root in the same call. The behavior stays editable when the artwork changes.
+The assistant can also draft two to four independent new script files with a shared interface. Including `modules` in `plan_game` starts those writes
 when the design is accepted. If a script depends on a catalog lookup the assistant can defer
 it to `write_modules`. Both use the same pool while the assistant places parts and commissions artwork. Script attachment, builds and Play wait for pending files.
 The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
