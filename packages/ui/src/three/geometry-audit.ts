@@ -96,12 +96,57 @@ function blockedOpening(root: T.Object3D, frame: T.Object3D) {
   return blocked
 }
 
+function aisleLight(root: T.Object3D) {
+  const bulbs: T.Vector3[] = []
+  const box = new T.Box3(), size = new T.Vector3()
+  function measure(mesh: T.Mesh) {
+    const geo: T.BufferGeometry = mesh.geometry
+    if (!geo.boundingBox) geo.computeBoundingBox()
+    if (!geo.boundingBox) return false
+    box.copy(geo.boundingBox).applyMatrix4(mesh.matrixWorld).getSize(size)
+    return true
+  }
+  root.traverseVisible(node => {
+    if (bulbs.length >= 64 || !(node instanceof T.Mesh) || node instanceof T.InstancedMesh) return
+    const m = node.material
+    if (!(m instanceof T.MeshStandardMaterial) || !m.visible || m.emissiveIntensity <= 0 || !m.emissive.getHex()) return
+    if (!measure(node) || Math.min(size.x, size.z, size.y) < 0.24 || Math.max(size.x, size.z, size.y) > 1.2) return
+    bulbs.push(box.getCenter(new T.Vector3()))
+  })
+  if (bulbs.length < 3) return
+  const floor = new T.Box3()
+  root.traverseVisible(node => {
+    if (!(node instanceof T.Mesh) || node instanceof T.InstancedMesh || !measure(node)) return
+    if (size.x >= 4 && size.z >= 4 && size.y < 0.4 &&
+        (floor.isEmpty() || box.max.y < floor.max.y)) floor.copy(box)
+  })
+  if (floor.isEmpty()) return
+  const center = floor.getCenter(new T.Vector3())
+  for (const across of ['x', 'z'] as const) {
+    const along = across === 'x' ? 'z' : 'x'
+    for (const light of bulbs) {
+      const h = light.y - floor.max.y
+      if (h < 1.9 || h > 3.1 || Math.abs(light[across] - center[across]) > 0.55) continue
+      if (Math.min(Math.abs(light[along] - floor.min[along]), Math.abs(light[along] - floor.max[along])) > 1) continue
+      const flanked = [-1, 1].every(side => bulbs.some(b =>
+        Math.abs(b.y - light.y) < 0.4 && Math.abs(b[along] - light[along]) < 0.35 && side * (b[across] - light[across]) > 1
+      ))
+      if (flanked) return across.toUpperCase()
+    }
+  }
+}
+
 export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[]) {
   let remaining = 8192,
     missing = 0,
     stretched = 0
   const messages: string[] = []
   root.updateMatrixWorld(true)
+  const axis = aisleLight(root)
+  if (axis) messages.push(
+    'Low glowing row along ' + axis + ' near the floor edge. Check for glare in the center aisle. ' +
+    'For a central entrance, split the row into pairs to the sides, including their supports.'
+  )
   const moving = new Set<string>()
   for (const clip of clips) {
     for (const track of clip.tracks) {

@@ -44,6 +44,47 @@ export function structure({ group, box, rod, mesh }: ReturnType<typeof basics>) 
     return g
   }
 
+  function pendants(
+    parent: Node, frame: Material, light: Material, mount: Point3, width: number,
+    pairs = 2, drop = 0.8, style: 'globe' | 'shade' | 'lantern' = 'globe', aisle = 2
+  ) {
+    count(pairs, 'pairs', 1, 8)
+    bounded(aisle, 'aisle', 0.5, 100)
+    bounded(width, 'width', aisle + pairs * 0.4, 200)
+    bounded(drop, 'drop', 0.25, 20)
+    if (!['globe', 'shade', 'lantern'].includes(style)) throw Error('Use globe, shade or lantern.')
+    const row = group(parent, mount)
+    const pitch = (width - aisle) / (2 * pairs)
+    const r = Math.min(0.24, pitch * 0.29, drop * 0.31)
+    const sides = style === 'lantern' ? 8 : 16
+    for (let i = 0; i < pairs; i++) {
+      const x = aisle / 2 + pitch * (i + 0.5)
+      const y = -drop + (i % 2) * 0.45 * r
+      for (const sign of [-1, 1]) {
+        const fixture = group(row, [sign * x, y, 0])
+        rod(fixture, frame, [0, 2 * r, 0], [0, -y, 0], r * 0.05, r * 0.05, 8)
+        rod(fixture, frame, [0, -y - r * 0.12, 0], [0, -y, 0], r * 0.32, r * 0.42, 12)
+        rod(fixture, frame, [0, 1.83 * r, 0], [0, 2.16 * r, 0], r * 0.47, r * 0.25, sides)
+        const body = style === 'lantern'
+          ? [[0, 0], [0.63, 0], [0.85, 0.22], [0.85, 1.7], [0.63, 1.91], [0, 1.91]]
+          : [[0, 0], [0.56, 0.16], [0.91, 0.6], [1, 1], [0.91, 1.4], [0.56, 1.84], [0, 2]]
+        mesh(fixture, light, lathe(body.map(([a, b]) => [a * r, b * r]), sides))
+        if (style === 'lantern') {
+          for (const h of [0.1, 1.7]) rod(fixture, frame, [0, h * r, 0], [0, (h + 0.14) * r, 0], r * 0.88, r * 0.88, 8)
+          for (let j = 0; j < 8; j++) {
+            const a = j * Math.PI / 4, dx = 0.85 * r * Math.cos(a), dz = 0.85 * r * Math.sin(a)
+            rod(fixture, frame, [dx, r * 0.2, dz], [dx, r * 1.75, dz], r * 0.04, r * 0.04, 6)
+          }
+        } else if (style === 'shade') {
+          mesh(fixture, frame, lathe([[1.4, 0.84], [1.46, 0.84], [1.46, 0.96], [1.12, 1.08],
+            [0.89, 1.7], [0.35, 2.06], [0.31, 1.98], [0.82, 1.63], [1.06, 1], [1.4, 0.84]]
+            .map(([a, b]) => [a * r, b * r]), sides))
+        }
+      }
+    }
+    return row
+  }
+
   function shelf(
     parent: Node, frame: Material, trim: Material, palette: Material[], base: Point3,
     width: number, height: number, depth: number, rows = 3, style: 'vessels' | 'books' | 'cases' = 'vessels', seed = 1
@@ -307,5 +348,5 @@ export function structure({ group, box, rod, mesh }: ReturnType<typeof basics>) 
     box(g, trim, [0, height - rim * 0.54, 0], [width, rim * 1.08, depth + rim * 0.63], rim * 0.05)
     return g
   }
-  return { casement, shelf, wallBay, balcony, stairs, gable, masonry, portal }
+  return { casement, pendants, shelf, wallBay, balcony, stairs, gable, masonry, portal }
 }

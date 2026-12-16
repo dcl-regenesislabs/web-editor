@@ -49,3 +49,34 @@ it('maps textured custom triangles before export without replacing authored UVs 
   expect(mesh.geometry.getAttribute('uv')).toBe(uv)
   expect(original.getAttribute('uv')).toBeUndefined()
 })
+
+it('spots low glowing fixtures across a central approach before material merging', () => {
+  const room = new T.Group()
+  const floor = new T.Mesh(new T.BoxGeometry(12, 0.1, 8), new T.MeshStandardMaterial())
+  floor.position.set(3, 0, 2)
+  room.add(floor)
+  const row = new T.Group()
+  room.add(row)
+  row.position.set(3, 2.7, -1.8)
+  const bulb = new T.MeshStandardMaterial({ emissive: 0xffbb44 })
+  for (const x of [-4, 0, 4]) {
+    const lamp = new T.Mesh(new T.SphereGeometry(0.28), bulb)
+    lamp.position.x = x
+    row.add(lamp)
+  }
+  const check = () => geometryAudit(room, []).some(h => h.includes('center aisle'))
+  expect(check()).toBe(true)
+  room.rotation.y = Math.PI / 2
+  expect(check()).toBe(true)
+  row.position.y += 1
+  expect(check()).toBe(false)
+  row.position.y -= 1
+  row.children[1].visible = false
+  expect(check()).toBe(false)
+  row.children[1].visible = true
+  bulb.emissiveIntensity = 0
+  expect(check()).toBe(false)
+  bulb.emissiveIntensity = 1
+  room.remove(floor)
+  expect(check()).toBe(false)
+})

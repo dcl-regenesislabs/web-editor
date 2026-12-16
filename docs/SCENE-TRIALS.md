@@ -435,3 +435,33 @@ upper windows and brick treatment still repeat.
 Each archive had six GLBs with zero validator errors or warnings. The
 request took 84 ms longer in this pair. One sample per version cannot
 establish a speed difference. These times exclude Play startup.
+
+## Clearing the entrance
+
+The foreground light in Noodle Rush belonged to the room GLB. Scene bounds
+could only identify the entire room. The browser now checks the individual
+fixtures before merging and sends an observation to the existing reviewer.
+The writer also has a paired lighting helper.
+
+In two new editor projects we positioned the stall at (32, 0, 34), with
+the avatar at (32, 0, 32) looking toward (32, 1, 36). We kept the original
+shop shell script in one. In the other we replaced just the lighting loops
+with four pairs of lanterns at the entrance and three rows of two shade
+pairs across the room. Both tests omitted gameplay. Neither project used
+an AI call or modified the original game.
+
+| Measure | Original row | Paired lights |
+|---|---:|---:|
+| Fixtures | 16 | 20 |
+| Room triangles | 38,384 | 25,984 |
+| Materials | 9 | 8 |
+| Model build | 141 ms | 124 ms |
+| Full model request | 984 ms | 1,235 ms |
+| Peak browser RSS | 4,157 MiB | 4,096 MiB |
+
+The first room triggered the warning. In Play a bright bulb covered the
+upper center of the view. The second cleared the warning and the sightline.
+Both retained a budget advisory. The two GLBs in each ZIP passed validation
+without warnings or errors. The request includes browser delivery and
+excludes Play startup. This pair cannot establish a speedup or whether an
+unaided writer will always choose appropriate lighting.

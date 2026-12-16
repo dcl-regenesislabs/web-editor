@@ -151,6 +151,19 @@ and `stairs` and `balcony` for circulation. `gear` returns a pivot. `chain`, `bo
 build details with adjustable proportions. Keep functional collision and walkable ramps
 separate from decorative parts.
 
+For lighting over an entrance use
+`pendants(parent, frame, glow, ceilingCenter, width, pairs, drop, style, aisle)`.
+One to eight pairs hang from the ceiling along local X. Rotate the returned group
+to run along Z. Pass a glowing material for the bulbs. Choose `globe`, `lantern`
+or `shade`. The defaults are two globe pairs, 0.8 m drop and a 2 m gap down
+the middle. Allow at least 0.4 m of width per pair beyond the gap.
+
+Before merging meshes, the export check looks for a low glowing fixture
+flanked by two more across the middle of a broad floor edge. This supplies
+a hint to the existing reviewer. It assumes an axis-aligned floor with
+a central entrance and can miss a multi-piece floor or an off-center approach.
+Confirm the sightline in Play before moving a deliberate centerpiece.
+
 Generated tiling finishes on `rod`, `ring` and `turn` use whole repeats around the
 circumference. The axial mapping follows the dimensions of the part. Authored materials
 keep the original UVs. For a placement at true scale, omit `showcase`.

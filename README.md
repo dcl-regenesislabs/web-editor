@@ -339,6 +339,8 @@ For the paired test procedure see [browser scene generation](docs/SCENE-GENERATI
 
 Model writers can join paneled wall sections with `addons.craft` using `wallBay` and `portal`.
 Use `shelf` to fill shelves with books, cases or vessels in the same materials.
+Use `pendants` for hanging lights that leave a clear center aisle. The model review
+flags low rows of bright fixtures crossing the middle of a floor edge.
 For fresh landscapes and settlements, the scene kit can build a district through the normal `buildModel` request
 on untouched card terrain. Settlements score six alternatives for the approach, lot count
 and balance. Domed cities mix towers and storefronts with smaller rooftop domes.

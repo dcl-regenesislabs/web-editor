@@ -134,3 +134,29 @@ it.each(['books', 'cases', 'vessels'] as const)('packs %s on the shelves and bat
   expect(meshes).toBeGreaterThan(0)
   expect(meshes).toBeLessThanOrEqual(4)
 })
+
+it.each(['globe', 'shade', 'lantern'] as const)('keeps %s pendants outside the camera aisle', style => {
+  const root = new T.Group(), c = craft(root, [])
+  const row = c.pendants(root, 0x112233, c.mat(0xffbb44, 'glow'), [2, 3.5, 0], 12, 3, 0.88, style, 3)
+  expect(row.children).toHaveLength(6)
+  root.updateMatrixWorld(true)
+  const bounds = new T.Box3().setFromObject(row)
+  expect(bounds.max.y).toBeCloseTo(3.5)
+  expect(bounds.min.y).toBeCloseTo(2.62)
+  for (const fixture of row.children) {
+    const box = new T.Box3().setFromObject(fixture)
+    expect(box.max.x < 0.5 || box.min.x > 3.5).toBe(true)
+    expect(box.min.x).toBeGreaterThan(-4)
+    expect(box.max.x).toBeLessThan(8)
+  }
+  const output = prepareCraft(root, [])
+  const ray = new T.Raycaster(new T.Vector3(2, 2.9, -3), new T.Vector3(0, 0, 1))
+  expect(ray.intersectObject(output, true)).toHaveLength(0)
+})
+
+it('rejects overlapping pendants before building the first fixture', () => {
+  const g = new T.Group(), c = craft(g, [])
+  expect(() => c.pendants(g, 1, 2, [0, 3, 0], 3, 8)).toThrow('width')
+  expect(() => c.pendants(g, 1, 2, [0, 3, 0], 12, 12)).toThrow('pairs')
+  expect(g.children).toHaveLength(0)
+})
