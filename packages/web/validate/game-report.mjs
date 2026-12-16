@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
+import { unconfirmedClick } from '../../contract/src/editor-tools.ts'
 import { cleanBuild } from '../../service/src/ai/game-review.ts'
 
 const folders = process.argv.slice(2)
@@ -48,6 +49,7 @@ async function summarize(turn, folder) {
     const call = calls.find(predicate)
     return call ? (call.startedMs + (returned ? call.durationMs ?? 0 : 0)) / 1000 : null
   }
+  const misses = calls.filter(call => call.name === 'playtest' && call.args.action === 'steps' && call.result && unconfirmedClick(call.result))
   const completed = calls.flatMap(actions).filter(({ result }) => result.ok !== false)
   const keys = [...new Set(completed.flatMap(({ args }) => args.action === 'input' ? args.keys ?? [] : []))]
   const asserted = ({ args, result }) => args.action === 'waitFor' && typeof args.path === 'string' && result.ok === true
@@ -70,6 +72,7 @@ async function summarize(turn, folder) {
       coordinator: elapsedTotal(/assistant coordinator ms=(\d+)/g),
       scriptBatches: elapsedTotal(/assistant modules .*? ms=(\d+)/g),
       build: toolsMs(['build']), playtest: toolsMs(['playtest']), views: toolsMs(['view']),
+      unconfirmedClickWaits: misses.reduce((total, call) => total + (call.result.steps.at(-1).ms ?? 0), 0),
       phone: toolsMs(['mobile_check']), sceneRequests: toolsMs(['scene_request'])
     },
     modelWorkerTotals: models.length ? {
@@ -91,6 +94,8 @@ async function summarize(turn, folder) {
       scriptWrites: calls.filter((call) => ['write_file', 'edit_file'].includes(call.name) && call.args.path?.startsWith('src/scripts/')).length,
       browserCalls: calls.length, modelPlacements: turn.placements?.length ?? 0,
       toolErrors: calls.filter((call) => call.error).length,
+      unconfirmedClicks: misses.length,
+      unconfirmedClickImages: misses.filter(call => call.result.view?.image).length,
       failedStepRuns: calls.filter((call) => call.name === 'playtest' && call.args.action === 'steps' && call.result?.ok === false).length,
       passedStateAssertions: completed.filter(asserted).length,
       passedMobileLayoutChecks: calls.filter((call) => call.name === 'mobile_check' && call.result?.passed === true).length,

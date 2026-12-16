@@ -7,7 +7,15 @@ import { expect, it } from 'vitest'
 
 it('separates a slow clean launch from missing, stale and failed evidence', async () => {
   const root = await mkdtemp(join(tmpdir(), 'game-report-'))
-  const turn = { kind: 'game', totalMs: 500000, tools: [] }
+  const steps = [{ action: 'click', x: 0.42, y: 0.5 }, { action: 'waitFor', path: 'cargo', changes: true }]
+  const miss = {
+    name: 'playtest', args: { action: 'steps', steps }, startedMs: 250000, durationMs: 6200,
+    result: { ok: false, steps: [
+      { step: 1, action: 'click', ok: true, changed: {}, hudChangedAfterMs: null },
+      { step: 2, action: 'waitFor', ok: false, changed: {}, ms: 4010 }
+    ], view: { image: 'view-3.jpg' } }
+  }
+  const turn = { kind: 'game', totalMs: 500000, tools: [miss] }
   const play = { playing: true, errors: [], serverErrors: [] }
   const capture = { assistantMs: turn.totalMs, sendToPlayMs: 502000, play }
   try {
@@ -36,6 +44,8 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
     const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
     const { runs } = JSON.parse(execFileSync(process.execPath, [script, ...folders], { encoding: 'utf8' }))
     expect(runs[0].postTurnPlay).toMatchObject({ launched: true, seconds: 502, withinEightMinutes: false })
+    expect(runs[0].counts).toMatchObject({ unconfirmedClicks: 1, unconfirmedClickImages: 1, passedStateAssertions: 0 })
+    expect(runs[0].activityMs).toMatchObject({ playtest: 6200, unconfirmedClickWaits: 4010 })
     expect(runs[0].plans).toEqual([{ revision: 2, moments: 3, elapsedMs: 14000 }])
     expect(runs[0].coordinatorReads).toHaveLength(1)
     expect(runs[0].activityMs.coordinator).toBe(5800)

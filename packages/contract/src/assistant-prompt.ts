@@ -347,9 +347,12 @@ VALIDATE, PLAY ONLY THE LOOP CHECK. Once everything the turn was asked for is bu
 2. For a game, two pictures, each taken and looked at once: playtest start, then view {target:"editor"} (the
    gameplay camera with its HUD), then view {target:"mobile",openIfClosed:true} (the phone runtime). Look for
    a hidden or missing station, a HUD over the action and props that do not read.
-   LOOP CHECK, for a goal-based game this turn created with independently replayable runs: in that play, ONE playtest
-   steps script with no start or stop: progress away from spawn (walk to the first target), waitFor the run's
-   progress (a game.state path observed at start, or a stable changed HUD value on a client-only run).
+   LOOP CHECK, for a goal-based game this turn created with independently replayable runs: in that play, do
+   one progress and reset check. Use playtest steps without start or stop. Walk to the first target and waitFor
+   earned progress using a path observed at start or a stable changed HUD value for a client-only game.
+   For a world click after walking, end the approach with view:true. Aim from that new picture, then run the
+   remaining steps. Walking ends beside the object and moves the camera. Never reuse spawn coordinates for it.
+   For a fixed HUD button or a keyboard action keep the check in one script.
    Never wait for a guessed timer string. Use the game's own mid-run restart (or its only
    play-again; say which), wait 2000, waitFor the run's start values. Compare game.round if present. The reset must hold, and a walking player end
    within 2 m of the spawn start returned. A game with no such control or a shared round says so; never change the
