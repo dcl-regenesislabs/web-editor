@@ -76,6 +76,7 @@ export function createBrowserAssistant(options: {
       case 'ui_layout': return { tool: 'UI layout', detail: 'Screen' }
       case 'mobile_check': return { tool: 'Mobile check', detail: 'HUD and dialogs' }
       case 'scene_request':
+        if (request.type === 'placePrefab') return { tool: 'Prefab', detail: String(request.slug ?? '') }
         if (request.type === 'batch' && Array.isArray(request.requests)) return { tool: 'Scene', detail: `${request.requests.length} changes` }
         if (request.type === 'sceneSettings') return { tool: 'Scene', detail: 'Settings' }
         if (request.type === 'saveThumbnail') return { tool: 'Thumbnail', detail: 'New version' }

@@ -18,7 +18,7 @@ function filesUnder(dir, rel = '') {
   })
 }
 
-export function writePrefabCatalog(src, out) {
+export function writePrefabCatalog(src, out, recipes = []) {
   const catalog = []
   for (const entry of fs.readdirSync(src, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const folder = path.join(src, entry.name)
@@ -32,6 +32,17 @@ export function writePrefabCatalog(src, out) {
       files[rel] = { integrity: sri(bytes), size: bytes.length }
     }
     catalog.push({ name: entry.name, data: fs.readFileSync(path.join(folder, 'data.json'), 'utf8'), files })
+  }
+  const ids = new Set(catalog.map(entry => JSON.parse(entry.data).id))
+  for (const { slug, id, name, description, tags, model, style } of recipes) {
+    if (!/^[a-z][a-z0-9-]*$/.test(slug) || ids.has(id) || catalog.some(entry => entry.name === slug)) {
+      throw new Error('Invalid or duplicate prefab ' + slug)
+    }
+    ids.add(id)
+    const data = JSON.stringify({
+      id, name, description, tags, category: 'custom', group: 'Props', version: '1.0.0', origin: { source: 'builtin' }
+    })
+    catalog.push({ name: slug, data, files: {}, recipe: { model, style } })
   }
   const bytes = Buffer.from(JSON.stringify(catalog))
   fs.writeFileSync(path.join(out, 'prefabs', 'catalog.json'), bytes)

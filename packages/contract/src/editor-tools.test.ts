@@ -4,6 +4,16 @@ import { editorResultTooLarge, editorToolContent, editorToolDeadlineMs, editorTo
 describe('model preview tool results', () => {
   const preview = { mimeType: 'image/jpeg', image: 'AAAA', width: 1152, height: 384 }
 
+  it('reports measured change in Play and sends the second view as a bounded image', () => {
+    const comparison = { elapsedMs: 489, changedPercent: [0, 1, 2], later: { ...preview, image: 'BBBB' } }
+    const view = () => editorToolContent('view', JSON.stringify({ ...preview, comparison }))
+    expect(view().map(part => part.type)).toEqual(['image', 'image', 'text'])
+    expect(view().at(-1)).toMatchObject({ text: expect.stringContaining('489 ms') })
+    comparison.later.image = 'C'.repeat(450_000)
+    expect(view().map(part => part.type)).toEqual(['image', 'text'])
+    expect(JSON.stringify(view())).not.toContain('CCCC')
+  })
+
   it('delivers the preview as an image and keeps build metadata without base64 in text', () => {
     const content = editorToolContent('scene_request', JSON.stringify({ path: 'models/tree.glb', stats: { triangles: 6000 }, preview }))
     expect(content).toContainEqual({ type: 'image', mimeType: 'image/jpeg', data: 'AAAA' })

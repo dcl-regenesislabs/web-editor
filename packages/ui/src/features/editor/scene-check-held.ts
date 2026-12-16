@@ -1,7 +1,7 @@
 // Whether the models players hold sit in the hand. carry.ts hangs a held model off the right hand by its origin, so
 // a model whose origin is at its foot (how the model builder grounds everything) or at one end (many catalogue
 // models) hangs below or beside the hand, and one built at furniture size covers the player. What the hand holds
-// is a Resource Node's heldModel or a "look only" Pickup Item's own model; both are measured from their files.
+// is a node model, an explicit item look or the endless source itself when no separate look exists.
 import { entityName } from '@scene/custom-components'
 import { isRecord, type PrefabSnapshot } from '../../prefabs/format'
 import { baseName } from '../../script/project-files'
@@ -26,7 +26,7 @@ export interface HeldModel {
   src: string
   /** what the hand scales it by */
   scale: [number, number, number]
-  via: 'node' | 'look'
+  via: 'node' | 'look' | 'supply'
 }
 
 function param(row: ScriptRow, name: string): unknown {
@@ -65,7 +65,7 @@ export function heldModels(snapshot: PrefabSnapshot): HeldModel[] {
       const held = text(param(row, 'heldModel'))
       if (held === '') continue
       out.push({ entityId: row.entityId, name, kind: text(param(row, 'kind')) || 'Gold Ore', src: nodeFile(row.path, held), scale: [1, 1, 1], via: 'node' })
-    } else if (script === PICKUP_SCRIPT && param(row, 'supply') === 'look only') {
+    } else if (script === PICKUP_SCRIPT && ['look only', 'endless'].includes(text(param(row, 'supply')))) {
       const components = snapshot[row.entityId]
       const model = components?.GltfContainer
       const src = isRecord(model) ? text(model.src) : ''
@@ -74,11 +74,13 @@ export function heldModels(snapshot: PrefabSnapshot): HeldModel[] {
       const by = typeof held === 'number' && held > 0 ? held : 1
       out.push({
         entityId: row.entityId, name, kind: text(param(row, 'kind')) || 'Item', src,
-        scale: scaleOf(components).map((v) => v * by) as [number, number, number], via: 'look'
+        scale: scaleOf(components).map((v) => v * by) as [number, number, number],
+        via: param(row, 'supply') === 'endless' ? 'supply' : 'look'
       })
     }
   }
-  return out
+  const looks = new Set(out.filter(row => row.via === 'look').map(row => row.kind.toLowerCase()))
+  return out.filter(row => row.via !== 'supply' || !looks.has(row.kind.toLowerCase()))
 }
 
 function metres(value: number): string {
@@ -112,7 +114,9 @@ export const heldModelOffHand: SceneCheck = (ctx) => {
       level: 'warning',
       title: `A carried "${held.kind}" does not sit in the hand`,
       detail: `${owner} (${held.src}) is held by its origin: ${what.join(' and ')}. ` +
-        `Build it centred on its origin (not standing on it), about 0.15–0.25 m across, and point ${held.via === 'node' ? 'heldModel' : 'the look'} at that file.`,
+        (held.via === 'supply'
+          ? 'Keep the fixture here. Give a separate Pickup Item the same kind, supply "look only" and a hand-sized item model.'
+          : `Build it centred on its origin (not standing on it), about 0.15–0.25 m across, and point ${held.via === 'node' ? 'heldModel' : 'the look'} at that file.`),
       entityId: held.entityId
     })
   }

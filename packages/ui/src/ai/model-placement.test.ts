@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { fitModelHeight } from './model-placement'
+import { displayPlacement } from '@dcl-editor/contract'
+import { fitModelHeight, fitNewDisplay } from './model-placement'
 
 const bounds = {
   min: { x: -15.1598985, y: 33.6317639, z: -15.9243192 },
@@ -35,4 +36,16 @@ describe('fitting catalog models to a requested height', () => {
     expect(() => fitModelHeight(bounds, 5, { y: NaN })).toThrow('finite')
     expect(() => fitModelHeight(bounds, 5, undefined, { x: 0, y: 0, z: 0, w: 0 })).toThrow('nonzero')
   })
+})
+
+it('leaves displays with attachments or an existing renderer at their original scale', () => {
+  const config = { scene: { base: '0,0', parcels: ['0,0'] },
+    spawnPoints: [{ position: { x: 8, y: 0, z: 4 }, cameraTarget: { x: 8, y: 0, z: 8 } }] }
+  const prop = { min: { x: -0.1, y: 0, z: -0.1 }, max: { x: 0.1, y: 0.3, z: 0.1 }, size: { x: 0.2, y: 0.3, z: 0.2 } }
+  const slot = { Transform: displayPlacement(config) }
+  const fit = (parent: Record<string, unknown>, child = {}) => fitNewDisplay(config, { '512': parent, '513': child }, '512', prop, true)
+  expect(fit(slot)?.scale?.x).toBeGreaterThan(1)
+  expect(fit(slot, { Transform: { parent: 512 } })).toBeUndefined()
+  expect(fit({ ...slot, GltfContainer: { src: 'prop.glb' } })).toBeUndefined()
+  expect(fit({ ...slot, MeshRenderer: { box: {} } })).toBeUndefined()
 })

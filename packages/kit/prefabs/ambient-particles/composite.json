@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "components": [
+    { "name": "core-schema::Name", "data": { "0": { "json": { "value": "Ambient Particles" } } } },
+    { "name": "asset-packs::Script", "data": { "0": { "json": { "value": [
+      { "path": "{assetPath}/scripts/ambient-particles.ts", "priority": 0, "layout": "{\"params\":{},\"actions\":[]}" }
+    ] } } } }
+  ]
+}

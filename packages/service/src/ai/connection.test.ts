@@ -7,7 +7,7 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from '@earendi
 import { describe, expect, it, vi } from 'vitest'
 import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import type { AiSendParams } from '../../../contract/src/shell.ts'
-import { createConnection, parsePrompt, toolTimeout } from './connection.ts'
+import { createConnection, mobileTiming, modelTiming, parsePrompt, sceneTiming, toolTimeout } from './connection.ts'
 import { editorToolDeadlineMs } from '../../../contract/src/editor-tools.ts'
 import { createAssistantMemory } from './memory.ts'
 import { createSessionLog, type TurnRecord } from './session-log.ts'
@@ -17,6 +17,39 @@ import type { AgentFactory } from './types.ts'
 const params = { provider: 'claude' as const, model: 'test', text: 'Edit the door' }
 
 describe('assistant tool bridge', () => {
+  it('keeps only nonnegative timings from a mobile report', () => {
+    expect(mobileTiming('timeout')).toBe('')
+    expect(mobileTiming(JSON.stringify({ timingMs: { start: 123, ready: 0, modals: -1, hud: 'text', extra: 1 } })))
+      .toBe(' start_ms=123 ready_ms=0')
+  })
+
+  it('keeps model stage times and failure categories without logging scene content', () => {
+    const request = { type: 'buildModel', code: 'private source' }
+    const delivery = { mapped: false, saveMs: 110, mapMs: 8, placementMs: -1, private: 'secret' }
+    expect(modelTiming(request, true, JSON.stringify({ delivery }))).toBe(' saveMs=110 mapMs=8 mapped=false')
+    expect(modelTiming(request, true, 'private model')).toBe('')
+    expect(modelTiming(request, false, 'The path from private to secret is too steep to walk')).toBe(' model_failure=grade')
+    expect(modelTiming(request, false, 'private text')).toBe(' model_failure=other')
+    expect(modelTiming({ type: 'inspect' }, false, 'private text')).toBe('')
+  })
+
+  it.each([
+    ['Unexpected token', 'syntax'], ['privateName is not defined', 'reference'],
+    ['privateName is not a function', 'call'], ['Unknown finish privateName', 'material'],
+    ['length must be between 1 and 9', 'dimensions'], ['Missing animation target: privateName', 'animation'],
+    ['privateName', 'script']
+  ])('reports the category of a rejected script without echoing %s', (error, category) => {
+    expect(modelTiming({ type: 'buildModel' }, false, 'The model script failed: Model script line 4, column 2. ' + error))
+      .toBe(' model_failure=' + category)
+  })
+
+  it('logs only known scene operations and batch sizes', () => {
+    expect(sceneTiming({ type: 'placePrefab', slug: 'private-name' })).toBe('placePrefab')
+    expect(sceneTiming({ type: 'batch', requests: [{ type: 'private-name' }] })).toBe('batch size=1')
+    expect(sceneTiming({ type: 'private-name' })).toBe('other')
+    expect(sceneTiming('{"type":"private-name"}')).toBe('other')
+  })
+
   it('counts a build that did not compile as a failed build, not a failed call', async () => {
     const events: AssistantServerMessage[] = []
     const record = vi.fn(async (_turn: TurnRecord, _transcript: unknown[] | undefined) => {})

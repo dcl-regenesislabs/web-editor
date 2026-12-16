@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { browserSceneRequest } from './scene'
 import { playChange } from './play-change'
+import { stationSurface } from './model-placement'
 import { state } from '@scene/state'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
 import { inspectModel } from '../model-info'
@@ -18,6 +19,7 @@ import { iconFileName, iconPath, loadIconIndex } from './icon-library'
 import { regenerateSpawnables } from '../prefabs/generate'
 import { createPrefabFrom } from '../actions/prefabs'
 import { uiSaveOverPrefab } from '../actions/drift'
+import { runRequestText } from './requests'
 import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
@@ -109,11 +111,11 @@ function editing(snapshot: typeof state.snapshot): void {
 }
 
 // one build's reads: an 8-byte model with no shared materials, and the scene's budget before and after
-function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>): void {
+function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>, minY?: number, height = 1): void {
   vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
   vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
   vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
-    sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    bounds: minY === undefined ? null : { min: { y: minY }, size: { y: height } }, sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
 }
 
 describe('optimizeModel', () => {
@@ -426,6 +428,26 @@ describe('assistant scene requests', () => {
     await expect(browserSceneRequest({ type: 'buildModel', into: '512', code: 'root' }, new AbortController().signal)).rejects.toThrow('built')
   })
 
+  it.each(['model', 'source', 'motion', 'frozen'])('rejects an unsafe visual correction before saving its %s', async reason => {
+    const snapshot = state.snapshot
+    const model = 'models/box-old.glb'
+    state.snapshot = { '512': { GltfContainer: { src: model } } }
+    onTestFinished(() => { state.snapshot = snapshot })
+    const source = new TextEncoder().encode('previous')
+    const sourceHash = await sha256Hex(source)
+    vi.mocked(dataLayerSaveFileBytes).mockClear()
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n')).mockResolvedValueOnce(source)
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 10, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], animations: [],
+      clipDetails: reason === 'frozen' ? [{ name: 'Turn', tracks: 1, keyframes: 3, changing: false }] : [] } as unknown as ReturnType<typeof inspectModel>)
+    const reviewOf = { model: reason === 'model' ? 'another.glb' : model,
+      sourceHash: reason === 'source' ? 'obsolete' : sourceHash, clips: ['Turn'], moving: ['Turn'] }
+    await expect(browserSceneRequest({ type: 'buildModel', into: '512', code: 'updated', reviewOf },
+      new AbortController().signal)).rejects.toThrow(reason === 'frozen' ? /lost motion/ : reason === 'motion' ? /lost an animation/ : /changed during review/)
+    expect(dataLayerSaveFileBytes).not.toHaveBeenCalled()
+  })
+
   it('preserves a placed model\'s size, collision settings and attached trigger when refining its art', async () => {
     const budget = await sceneBudget()
     vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
@@ -506,6 +528,78 @@ describe('assistant scene requests', () => {
     }
     expect(buildCodeModel).not.toHaveBeenCalled()
     expect(importCatalogFile).not.toHaveBeenCalled()
+  })
+
+  it('uses the surface when a later model order names a freshly placed station root', async () => {
+    const station = { 'asset-packs::Script': { value: [{ path: 'custom/press/scripts/work-station.ts' }] } }
+    const top = (parent: number) => ({
+      Transform: { parent, position: { x: 0, y: 0.45, z: 0 }, scale: { x: 1, y: 0.9, z: 0.8 } },
+      MeshRenderer: { mesh: { box: {} } }
+    })
+    const budget = await sceneBudget()
+    editing({ '610': station, '611': top(610), '612': station, '613': top(612) })
+    buildOnce(budget, 0)
+    await browserSceneRequest({ type: 'buildModel', into: '610', code: 'root', also: ['612'] }, new AbortController().signal)
+    for (const id of ['610', '612']) expect(state.snapshot[id]).toEqual(station)
+    for (const id of ['611', '613']) {
+      expect(state.snapshot[id].GltfContainer).toBeDefined()
+      expect(state.snapshot[id].MeshRenderer).toBeUndefined()
+    }
+  })
+
+  it('keeps building onto the surface after it holds a named or optimised model', () => {
+    const station = { 'asset-packs::Script': { value: [{ path: 'custom/press/scripts/work-station.ts' }] } }
+    const top = (src: string) => ({ Transform: { parent: 610, position: { x: 0, y: 0.45, z: 0 } }, GltfContainer: { src } })
+    for (const src of ['models/anvil-1a2b3c4d.glb', 'models/anvil-optimized-1a2b3c4d.glb']) {
+      expect(stationSurface({ '610': station, '611': top(src) }, '610')).toBe('611')
+    }
+  })
+
+  it('checks the station item height in the worker even when a model is built after placement', async () => {
+    const layout = JSON.stringify({ params: { itemHeight: { value: 1.15 }, workClip: { value: ' Press ' }, mode: { value: 'hold to work' } } })
+    const station = { Transform: {}, 'asset-packs::Script': { value: [{ path: 'custom/press/scripts/work-station.ts', layout }] } }
+    const child = { Transform: { parent: 610, position: { x: 0, y: 0.45, z: 0 }, scale: { x: 1, y: 0.9, z: 1 } },
+      MeshRenderer: { mesh: { box: {} } } }
+    editing({ '610': station, '611': child })
+    buildOnce(await sceneBudget(), 0)
+    const signal = new AbortController().signal
+    await browserSceneRequest({ type: 'buildModel', into: '611', code: 'root' }, signal)
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' })
+  })
+
+  it('keeps the ground anchor under projecting trim without moving a small centered mesh', async () => {
+    const box = () => ({
+      Transform: { parent: 613, position: { x: 0, y: 0.45, z: 0 }, scale: { x: 1, y: 0.9, z: 0.8 } },
+      MeshRenderer: { mesh: { box: {} } }
+    })
+    const budget = await sceneBudget()
+    editing({ '600': box(), '601': box(), '602': box() })
+    const build = (into: string, also: string[] = []) =>
+      browserSceneRequest({ type: 'buildModel', into, code: 'root', also }, new AbortController().signal)
+    buildOnce(budget, -0.05, 0.94)
+    await build('600', ['601'])
+    buildOnce(budget, -0.05, 0.1)
+    await build('602')
+    expect(state.snapshot['602'].Transform).toMatchObject({ position: { y: 0.45 } })
+    for (const id of ['600', '601']) expect(state.snapshot[id].Transform).toMatchObject({ position: { y: 0 } })
+  })
+
+  it('keeps floor-based visual replacements and their copies on the parent floor', async () => {
+    const box = (y: number) => ({
+      Transform: { parent: 613, position: { x: 1, y, z: 2 }, scale: { x: 1, y: 0.9, z: 0.8 } },
+      MeshRenderer: { mesh: { box: {} } }
+    })
+    const budget = await sceneBudget()
+    editing({ '600': box(0.45), '601': box(0.45), '602': box(1.45), '603': box(0.45), '604': box(0.45) })
+    buildOnce(budget, 0)
+    await browserSceneRequest({ type: 'buildModel', into: '600', code: 'root', also: ['601', '602'] }, new AbortController().signal)
+    buildOnce(budget, -0.45)
+    await browserSceneRequest({ type: 'buildModel', into: '603', code: 'root' }, new AbortController().signal)
+    buildOnce(budget, 0)
+    await browserSceneRequest({ type: 'buildModel', into: '604', code: 'root', position: { x: 1, y: 3, z: 2 } }, new AbortController().signal)
+    for (const [id, y] of Object.entries({ 600: 0, 601: 0, 602: 1.45, 603: 0.45, 604: 3 })) {
+      expect(state.snapshot[id].Transform).toMatchObject({ parent: 613, position: { x: 1, y, z: 2 } })
+    }
   })
 
   // the targets the recorded builds copied a built model onto by hand, as the kit places them, and one that cannot take it
@@ -613,16 +707,59 @@ describe('assistant scene requests', () => {
     expect(vi.mocked(buildCodeModel).mock.calls.length).toBe(builds)
   })
 
+  it('places nothing when Play starts while the model builds', async () => {
+    const budget = await sceneBudget()
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    editing({ '512': { Transform: {} } })
+    onTestFinished(() => { state.frozen = true })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    vi.mocked(buildCodeModel).mockImplementationOnce(async () => {
+      state.frozen = false
+      return { bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] }
+    })
+    await expect(browserSceneRequest({ type: 'buildModel', name: 'Crate', into: '512', code: 'make()' }, new AbortController().signal))
+      .rejects.toThrow('Play started')
+    expect(state.snapshot['512'].GltfContainer).toBeUndefined()
+  })
+
   it('rebuilds the saved model script without resending its code', async () => {
     const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));'
     const signal = new AbortController().signal
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode(code))
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script: 'models/src/chair.js' }, signal)).rejects.toThrow('built')
-    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal)
+    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined)
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', code, script: 'models/src/chair.js' }, signal)).rejects.toThrow('not both')
     for (const script of ['src/index.ts', 'models/src/../chair.js', 'models/chair.js']) {
       await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script }, signal)).rejects.toThrow('saved model script')
     }
+  })
+
+  it('starts the first exported clip on new visuals and copies without replacing authored states', async () => {
+    const budget = await sceneBudget()
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    // a creator's stopped state stays, even naming a clip the rebuild dropped
+    const stopped = { states: [{ clip: 'Open', playing: false, loop: false }] }
+    // an earlier build's autoplay names a clip this rebuild no longer has
+    const stale = { states: [{ clip: 'Idle', playing: true, loop: true }] }
+    editing({ '512': { Transform: {}, Animator: stale }, '513': { Transform: {} }, '514': { Transform: {}, Animator: stopped } })
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Wrong'], library: [], warnings: [], notes: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: ['Walk', 'Rest'] } as unknown as ReturnType<typeof inspectModel>)
+    await browserSceneRequest({ type: 'buildModel', name: 'Actor', into: '512', also: ['513', '514'], code: 'make()' }, new AbortController().signal)
+    for (const id of ['512','513']) expect(state.snapshot[id].Animator).toMatchObject({ states: [
+      { clip: 'Walk', playing: true, loop: true }, { clip: 'Rest', playing: false }
+    ] })
+    expect(state.snapshot['514'].Animator).toEqual(stopped)
+  })
+
+  it('rejects empty exported animation channels before changing any project files', async () => {
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Open'], library: [], warnings: [], notes: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], animations: ['Open'],
+      clipDetails: [{ name: 'Open', tracks: 0, keyframes: 0, durationSeconds: null }] } as unknown as ReturnType<typeof inspectModel>)
+    vi.mocked(dataLayerSaveFileBytes).mockClear()
+    await expect(browserSceneRequest({ type: 'buildModel', into: '512', code: 'make()' }, new AbortController().signal))
+      .rejects.toThrow('Open')
+    expect(dataLayerSaveFileBytes).not.toHaveBeenCalled()
   })
 
   it('keeps the source path and reports exported clips rather than worker claims when rebuilding', async () => {
@@ -736,6 +873,15 @@ describe('assistant scene requests', () => {
     expect(uiSaveOverPrefab).toHaveBeenCalledWith('custom/zombie', '513', { validate: true })
     vi.mocked(uiSaveOverPrefab).mockResolvedValueOnce({ ok: false, warnings: [], error: 'missing behavior.ts' })
     await expect(refresh()).rejects.toThrow('missing behavior.ts')
+  })
+
+  it('refuses silent reuse when a visual landed on a child after capture', async () => {
+    state.snapshot['513'] = { 'inspector::CustomAsset': { assetId: 'p-zombie' }, MeshCollider: {} }
+    state.snapshot['514'] = { Transform: { parent: 513 }, GltfContainer: { src: 'models/pilot.glb' } }
+    onTestFinished(() => { delete state.snapshot['513']; delete state.snapshot['514'] })
+    vi.mocked(dataLayerReadFile).mockResolvedValueOnce(JSON.stringify({ version: 1, components: [] }))
+    await expect(browserSceneRequest({ type: 'createPrefab', from: '513' }, new AbortController().signal))
+      .rejects.toThrow(/refresh.*true/)
   })
 
   it('answers the prefab an entity already is instead of making a second one', async () => {
@@ -929,5 +1075,25 @@ describe('a batch that edits many entities', () => {
     expect(answer.results[1]).toEqual({ ok: true, result: { id: '701' } })
     expect(answer.results[45]).toMatchObject({ ok: true, result: { id: '605', position: { z: 4.4 } } })
     vi.mocked(sceneTextures).mockReset()
+  })
+})
+
+
+describe('adjacent prefab placements', () => {
+  it('flushes scripted changes once per run, preserves individual failures and does not truncate after 24', async () => {
+    vi.mocked(flushPendingSave).mockClear()
+    let n = 0
+    vi.mocked(runRequestText).mockImplementation(async (_, __, group) => {
+      if (!group) throw Error('no group')
+      group.needsSave = true
+      if (++n === 2) throw Error('bad placement')
+      return { problems: [], outcomes: [], attached: [] }
+    })
+    const places = Array.from({ length: 32 }, () => ({ type: 'placePrefab', slug: 'trigger-zone' }))
+    const result = await browserSceneRequest({ type: 'batch', requests: places }, new AbortController().signal) as { results: unknown[] }
+    expect(result.results).toHaveLength(32)
+    expect(result.results[1]).toEqual({ ok: false, error: 'bad placement' })
+    expect(result.results[31]).toMatchObject({ ok: true })
+    expect(flushPendingSave).toHaveBeenCalledTimes(1)
   })
 })

@@ -831,6 +831,14 @@ describe('_runtime interact prompt', () => {
     expect(nearestCandidate([near], null)).toBeNull()
   })
 
+  it('keeps an available action usable beside a closer locked task', () => {
+    const from = { x: 0, y: 0, z: 0 }
+    const locked = { position: from, inactive: true, name: 'locked' }
+    expect(nearestCandidate([locked, near], from)).toBe(near)
+    expect(nearestCandidate([near, locked], from)).toBe(near)
+    expect(nearestCandidate([far, locked], from)).toBe(locked)
+  })
+
   it('names the key on desktop and only the verb on a phone', () => {
     const verbs = [{ verb: 'Take Tomato', button: 'primary' as const }, { verb: 'Chop Tomato', button: 'secondary' as const }]
     expect(promptText(verbs, false)).toBe('[E] Take Tomato   [F] Chop Tomato')

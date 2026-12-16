@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { state } from '@scene/state'
 import { captureView, MOBILE_VIEW_TIMEOUT_MS, VIEW_TIMEOUT_MS } from './view'
 
 const engine = vi.hoisted(() => ({ consoleCommand: vi.fn(() => new Promise<string>(() => {})) }))
@@ -41,4 +42,50 @@ it('ends a stuck view as soon as the turn is cancelled', async () => {
   controller.abort(new Error('Turn cancelled'))
   await rejected
   expect(vi.getTimerCount()).toBe(0)
+})
+
+
+it('compares two engine samples only when requested in Play', async () => {
+  const frozen = state.frozen
+  state.frozen = false
+  let shade = 55
+  const close = vi.fn()
+  class Surface {
+    constructor(public width: number, public height: number) {}
+    getContext() {
+      return {
+        drawImage: () => {},
+        getImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4).fill(shade) })
+      }
+    }
+    async convertToBlob() { return new Blob() }
+  }
+  class Reader {
+    result = 'data:image/jpeg;base64,AAAA'
+    onload = () => {}
+    readAsDataURL() { this.onload() }
+  }
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob() }))
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 720, height: 480, close }))
+  vi.stubGlobal('OffscreenCanvas', Surface)
+  vi.stubGlobal('FileReader', Reader)
+  engine.consoleCommand.mockClear()
+  engine.consoleCommand.mockResolvedValue('AAAA')
+  try {
+    const signal = new AbortController().signal
+    const check = captureView({ ...request, compareFrames: true }, signal)
+    await vi.advanceTimersByTimeAsync(200)
+    shade = 123
+    await vi.advanceTimersByTimeAsync(200)
+    expect((await check).comparison).toMatchObject({ changedPercent: [100,100,100], later: { width: 512 } })
+    expect(engine.consoleCommand).toHaveBeenCalledTimes(2)
+    expect(close).toHaveBeenCalledTimes(3)
+    state.frozen = true
+    expect((await captureView({ ...request, compareFrames: true }, signal)).comparison).toBeUndefined()
+    expect(engine.consoleCommand).toHaveBeenCalledTimes(3)
+  } finally {
+    state.frozen = frozen
+    engine.consoleCommand.mockReset()
+  }
 })

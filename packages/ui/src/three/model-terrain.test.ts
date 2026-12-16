@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { terrain, type TerrainArea, type TerrainFeature, type TerrainOptions } from './model-terrain'
+import { terrain, terrainField, type TerrainArea, type TerrainFeature, type TerrainOptions } from './model-terrain'
 import type { TreeKind } from './model-nature'
 
 const materials = {
@@ -17,6 +17,13 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('keeps paving through a junction but clears destination pads', () => {
+    const [first, last] = world().areas!
+    const { sample } = terrainField(world({ areas: [{ ...first, through: true }, last] }))
+    expect(sample(20, 20).onPath).toBeGreaterThan(0)
+    expect(sample(70, 70).onPath).toBeLessThan(0)
+  })
+
   it('keeps each area flat at its height and ramps its paths between them', () => {
     const t = terrain(world(), materials)
     for (const [x, z] of [[20, 20], [24, 17], [15, 22]]) expect(t.heightAt(x, z)).toBeCloseTo(0, 5)
@@ -91,4 +98,106 @@ describe('addons.terrain', () => {
     expect(t.group.getObjectByName('Lava')!.position.y).toBeGreaterThan(sea.position.y + 8)
     expect(() => terrain({ size: [96, 96], edge: 'sea', areas: [{ name: 'Reef', x: 30, z: 48, radius: 6, height: 2.5 }] }, materials)).toThrow(/under the sea/)
   })
+})
+
+it('frames a level clearing with trees inside the rim and leaves the center open', () => {
+  const focus = {name: 'Clearing', x: 32, z: 27, height: 0, radius: 6}
+  const field = terrain({
+    size: [64,64], relief: 0, seed: 804, trees: 10, grove: focus.name,
+    areas:[focus], rim: { height: 6, width: 8 }
+  },materials)
+  const trees=field.group.children.filter(child => child instanceof THREE.Group)
+  expect(trees.length).toBeGreaterThanOrEqual(10)
+  const distances=trees.map(({position:p})=>Math.hypot(p.x-focus.x,p.z-focus.z))
+  expect(Math.min(...distances)).toBeGreaterThan(focus.radius+2.99)
+  expect(distances.filter(d=>d<focus.radius+7.2).length).toBeGreaterThanOrEqual(6)
+})
+
+it('leaves the direct view to a destination open even where the trail bends away', () => {
+  const field = terrain({
+    size: [64,64], seed: 87, trees: 36, base: 2, sightline: ['Entry', 'Gate'],
+    areas: [{name:'Entry',x:32,z:8,height:2,radius:2}, {name:'Gate',x:32,z:54,height:2,radius:5}]
+  }, materials)
+  const trunks = field.group.children.filter(c => c instanceof THREE.Group).map(c => c.position)
+  expect(trunks.length).toBeGreaterThan(15)
+  for(const p of trunks) if(p.z>=8 && p.z<=54) expect(Math.abs(p.x-32)).toBeGreaterThanOrEqual(3.8)
+})
+
+it('frames both sides of a woodland walk while keeping trunks separated', () => {
+  const start = { name: 'Entry', x: 32, z: 9, height: 0, radius: 2 }
+  const end = { name: 'Clearing', x: 32, z: 48, height: 2, radius: 7 }
+  const field = terrain({
+    size: [64, 64], seed: 91, trees: 25, grove: end.name, areas: [start, end],
+    paths: [{ from: start.name, to: end.name, width: 4 }]
+  }, materials)
+  const trunks = field.group.children.filter(c => c instanceof THREE.Group).map(c => c.position)
+  expect(trunks).toHaveLength(25)
+  for (const sign of [-1, 1]) {
+    const flanking = trunks.filter(p => p.z > 9 && p.z < 40 && sign * (p.x - 32) > 5 && sign * (p.x - 32) < 9)
+    expect(flanking.length).toBeGreaterThanOrEqual(4)
+  }
+  for (const p of trunks) for (const q of trunks) {
+    if (p !== q) expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThanOrEqual(3)
+  }
+})
+
+describe('winding trails', () => {
+  const trail = { from: 'West', to: 'East', width: 3 }
+  const areas = [
+    { name: 'West', x: 10, z: 32, radius: 5, height: 3 },
+    { name: 'East', x: 60, z: 32, radius: 5, height: 11 }
+  ]
+  const options = { size: [80, 64], areas, paths: [trail], seed: 42 } satisfies TerrainOptions
+
+  it('bends the paved surface and its ramp together without moving either landing', () => {
+    const { sample } = terrainField({ ...options, paths: [{ ...trail, bend: 6 }] })
+    expect(sample(35, 26).onPath).toBeGreaterThan(1)
+    expect(sample(35, 26).h).toBeCloseTo(7)
+    expect(sample(35, 32).onPath).toBeLessThan(0)
+    expect(sample(15, 32).h).toBe(3)
+    expect(sample(55, 32).h).toBe(11)
+    expect(terrainField(options).sample(35, 32).onPath).toBeGreaterThan(1)
+  })
+
+  it('keeps automatic bends deterministic and avoids the outside of a narrow site', () => {
+    const route = { ...options, winding: true }
+    const bend = terrainField(route).segments[0].bend
+    expect(Math.abs(bend)).toBeGreaterThan(4)
+    expect(terrainField(route).segments[0].bend).toBe(bend)
+    const coast = { ...route, areas: areas.map(a => ({ ...a, z: 6 })) }
+    expect(terrainField(coast).segments[0].bend).toBeLessThan(0)
+    expect(() => terrainField({ ...coast, paths: [{ ...trail, bend: 7 }] })).toThrow(/leaves the terrain/)
+    expect(() => terrainField({ ...route, paths: [{ ...trail, bend: 10 }] })).toThrow(/path bend/)
+  })
+
+  it('preserves texture area on flat shoulders bordering steep rock', () => {
+    const { group } = terrain({ ...options, relief: 0, rim: { width: 8, height: 9 } }, materials)
+    const mesh = group.getObjectByName('Terrain rock')
+    if (!(mesh instanceof THREE.Mesh)) throw Error('missing cliff')
+    const geo: THREE.BufferGeometry = mesh.geometry
+    const uv = geo.getAttribute('uv')
+    const index = geo.getIndex()!
+    let collapsed = 0
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2)
+      const area = (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a)) -
+        (uv.getY(b) - uv.getY(a)) * (uv.getX(c) - uv.getX(a))
+      if (Math.abs(area) < 1e-10) collapsed++
+    }
+    expect(collapsed).toBe(0)
+  })
+})
+
+it('returns the rendered triangle height for scattered props even in partial edge cells', () => {
+  const t = terrain({ size: [103, 85], relief: 3, base: 5, seed: 10, style: 'ridges', trees: 6 }, materials)
+  const probes = [[5.5, 8.2], [50.45, 35.85], [102.28, 84.9], [101.99, 0.2]]
+  for (const tree of t.group.children.filter(child => child instanceof THREE.Group)) {
+    probes.push([tree.position.x, tree.position.z])
+    expect(t.heightAt(tree.position.x, tree.position.z)).toBeCloseTo(tree.position.y + 0.1, 5)
+  }
+  for (const [x, z] of probes) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0))
+    const hit = ray.intersectObject(t.group, true)[0]
+    expect(hit.point.y).toBeCloseTo(t.heightAt(x, z), 4)
+  }
 })

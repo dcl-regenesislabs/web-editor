@@ -20,6 +20,8 @@ export interface PublishPreviewInput {
   realmUrl: string
   projectId: string
   files: ProjectFiles
+  // Scoped to one open project. Invalidate changed buffers before publishing.
+  versions?: WeakMap<Uint8Array, string>
   // bin/index.js and main.crdt; win over a same-named project file
   buildOutputs: ProjectFiles
   sceneJson: SceneJson
@@ -50,7 +52,10 @@ export async function publishPreview(input: PublishPreviewInput): Promise<{ real
   const files = await Promise.all(
     paths.map(async (path) => {
       const bytes = all.get(path) ?? new Uint8Array()
-      return { path, bytes, version: await contentVersion(bytes) }
+      const versions = input.buildOutputs.has(path) ? undefined : input.versions
+      const version = versions?.get(bytes) ?? await contentVersion(bytes)
+      versions?.set(bytes, version)
+      return { path, bytes, version }
     })
   )
 
@@ -68,12 +73,12 @@ export async function publishPreview(input: PublishPreviewInput): Promise<{ real
   })
 
   // contents first, manifest last: a reader never sees an entity whose bytes are missing
-  const live = new Set<string>()
+  const contentsPrefix = previewContentUrl(realmUrl, '')
+  const stale = new Set((await cache.keys()).map(request => request.url).filter(url => url.startsWith(contentsPrefix)))
   await Promise.all(
     entity.content.map(async ({ hash }, index) => {
       const url = previewContentUrl(realmUrl, hash)
-      live.add(new URL(url).href)
-      if ((await cache.match(url)) !== undefined) return
+      if (stale.delete(new URL(url).href)) return
       await cache.put(url, new Response(plainBytes(files[index].bytes), { headers: { 'Content-Type': 'application/octet-stream' } }))
     })
   )
@@ -82,9 +87,6 @@ export async function publishPreview(input: PublishPreviewInput): Promise<{ real
     previewManifestUrl(realmUrl),
     new Response(JSON.stringify(manifest), { headers: { 'Content-Type': 'application/json' } })
   )
-  const contentsPrefix = previewContentUrl(realmUrl, '')
-  for (const request of await cache.keys()) {
-    if (request.url.startsWith(contentsPrefix) && !live.has(request.url)) await cache.delete(request)
-  }
+  for (const url of stale) await cache.delete(url)
   return { realmUrl, entityId: entity.id }
 }

@@ -698,6 +698,15 @@ folder there with a `data.json`). To add one, follow the
 `add-builtin-prefab` skill (`.claude/skills/add-builtin-prefab/SKILL.md`).
 
 - **admin-tools** — the Admin Tools panel (below).
+- **motion-path** moves decorative children on a loop in Play. Place the root at the center
+  with the model at local zero. Set `pattern` to `orbit` or `eight`, then set the full `width`
+  and `depth` in metres. Set `speed` in m/s and `phase` as a fraction of one lap.
+  Positive `lift` adds vertical motion above and below the center. `faceTravel` turns the
+  child's local -Z toward travel. Use level ground and allow clearance for the whole loop.
+  Motion runs locally for decoration. Keep interactions and colliders on separate entities.
+- **ambient-particles** places a local emitter. Choose fireflies, bubbles, sparks, smoke or snow.
+  The source covers a square with sides of `spread` metres. Snow falls from the source, the
+  other effects rise. Adjust `density` and horizontal `drift` independently for each instance.
 - **23 seats** (`wooden-chair`, `classic-bench`, `large-couch`, …, plus two
   model-less spots: `sit-spot` to parent under any imported furniture, and
   `sit-spot-edge` for ledges/pool rims) — ports of the Hub's Seats category,
@@ -915,6 +924,16 @@ project copy filed to the library cannot vanish with it.
   Venetian Hunt scene, the props from the Creator Hub asset packs; `shot.mp3` is
   the editor's CC0 `cannon` sound (rubberduck, OpenGameArt; see
   `packages/ui/src/sounds/CREDITS.md`).
+- **task-point** ("Task Point") — a nearby E or touch action. Independent points
+  can require, consume and grant named resources for one player or the team.
+  Use `after` for a prerequisite name, `choice` for an exclusive group and
+  `finish` for a winning action. The server checks range, cooldown, cost and
+  prior use. The prompt shows missing requirements. Set `replayVerb` on a finish
+  for personal or team replay. Use `afterWin` to unlock a different action on a
+  later run. Round start clears progress and win history. Set `successClip` to play a
+  named animation once on its only direct GLB child. Use the hooks in
+  `runtime-modules/tasks.ts` for HUD and lasting visual changes. See the
+  [guide](../packages/kit/prefabs/task-point/ai.md).
 - **run-progress** ("Run Progress") — independently timed courses, backed by
   server-validated Trigger Area entries. Ordered checkpoints, one pickup per
   collectible, a finish that requires every goal, personal best time and a
@@ -1073,9 +1092,9 @@ project copy filed to the library cannot vanish with it.
   start empties hands and stations. No carry pose: no carry clip ships, and the
   SDK pin has no call to stop a looping emote (the engine has `stopEmote` and
   upper-body masks; a pose needs both reaching the SDK plus a clip).
-  The prompt is `runtime/interactPrompt.ts`: one billboard `TextShape` over the
-  nearest candidate any script offers, "[E] Verb" on desktop and the bare verb
-  on phones, with what a held item can do in the bottom HUD slot. Carry builds
+  For object interactions use native pointer events with hover text and highlighting.
+  For actions usable without aiming, `runtime/interactPrompt.ts` puts the nearest
+  action or held item hint in the bottom HUD. Phones omit key names. Carry builds
   every verb and notice through the lookup a game gives `setWords` (the text as
   given by default, and when the lookup throws), with the verb or line and the
   kind looked up apart (a line whose words leave out "{item}" names no kind), so

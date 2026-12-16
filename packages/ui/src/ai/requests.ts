@@ -14,9 +14,10 @@
 // machinery to get wrong. And every failure is local: an unknown request type or
 // an entity name that doesn't resolve skips that one request and adds a notice
 // line — the rest of the batch still lands.
-import { isReservedEntity } from '@dcl-editor/contract'
+import { isReservedEntity, object } from '@dcl-editor/contract'
 import { isUiEntity, state } from '@scene/state'
-import { entityName } from '@scene/custom-components'
+import { flushPendingSave } from '../core/autosave'
+import { entityName, nameKey } from '@scene/custom-components'
 import { type PrefabPlacement, uiPlaceLibraryPrefab, uiPlacePrefab } from '../actions/prefabs'
 import { uiSyncSpawnSpotFromSnapshot } from '../actions/spawn-spot'
 import { prefabStore, refreshLibrary, refreshPrefabs } from '../panels/prefab-store'
@@ -44,6 +45,8 @@ export interface RequestOutcome {
 }
 
 export interface RequestRun {
+  rootId?: string
+  visualId?: string
   outcomes: RequestOutcome[]
   /** Things that were skipped — surfaced once, as a single notice. */
   problems: string[]
@@ -71,11 +74,23 @@ async function prefabSources(): Promise<{ folders: string[]; refs: string[] }> {
   }
 }
 
+export interface PlacementRun {
+  refs?: string[]
+  parents?: Map<string, string | null>
+  needsSave?: boolean
+}
+
 async function runPlace(
   request: PlacePrefabRequest,
   sources: { folders: string[]; refs: string[] },
-  out: RequestRun
+  out: RequestRun,
+  group: PlacementRun
 ): Promise<void> {
+  // A failed or auto-renamed parent must never attach its children to a pre-existing namesake.
+  const parents = (group.parents ??= new Map<string, string | null>())
+  const requestedName = request.name && nameKey(request.name)
+  const plannedParent = request.parent && parents.get(nameKey(request.parent))
+  if (requestedName) parents.set(requestedName, null)
   const source = resolvePrefabSource(request.slug, sources.folders, sources.refs)
   if (source === null) {
     out.problems.push(`there is no "${request.slug}" prefab, so nothing was placed`)
@@ -83,7 +98,7 @@ async function runPlace(
   }
   let parent: number | undefined
   if (request.parent !== undefined && request.parent !== '0') {
-    const id = resolveEntityRef(state.snapshot, request.parent)
+    const id = plannedParent === undefined ? resolveEntityRef(state.snapshot, request.parent) : plannedParent
     if (id === null || isReservedEntity(id) || isUiEntity(state.snapshot, id)) {
       out.problems.push(`"${request.slug}" was not placed: no editable parent matches "${request.parent}"`)
       return
@@ -91,8 +106,10 @@ async function runPlace(
     parent = Number(id)
   }
   const placement: PrefabPlacement = {
+    deferScriptSave: () => { group.needsSave = true },
     position: request.position,
     scale: request.scale,
+    rotation: request.rotation,
     name: request.name,
     parent,
     problems: []
@@ -106,6 +123,14 @@ async function runPlace(
     out.problems.push(`"${request.slug}" could not be placed${problems.length > 0 ? `: ${problems.join('; ')}` : ''}`)
     return
   }
+  out.rootId = rootId
+  delete out.visualId
+  if (source.kind === 'library' && source.ref === 'builtin:work-station') {
+    const surfaces = Object.entries(state.snapshot).filter(([, child]) =>
+      object(child.Transform) && String(child.Transform.parent) === rootId && object(child.MeshRenderer))
+    if (surfaces.length === 1) out.visualId = surfaces[0][0]
+  }
+  if (requestedName) parents.set(requestedName, rootId)
   for (const problem of problems) out.problems.push(`"${request.slug}" was placed, but ${problem}`)
   out.outcomes.push({ tool: 'Placed', detail: labelOf(rootId) })
   // Read AFTER the placement: a library prefab copies itself into the project on
@@ -172,7 +197,7 @@ async function runSetParams(request: SetParamsRequest, out: RequestRun): Promise
   }
 }
 
-export async function runRequestText(text: string, fallbackTarget: string | null): Promise<RequestRun> {
+export async function runRequestText(text: string, fallbackTarget: string | null, group?: PlacementRun): Promise<RequestRun> {
   const parsed = parseRequests(text)
   const out: RequestRun = { outcomes: [], problems: [...parsed.problems], attached: [] }
   if (parsed.requests.length === 0) return out
@@ -182,12 +207,16 @@ export async function runRequestText(text: string, fallbackTarget: string | null
   // when something is actually being placed.
   const placing = parsed.requests.some((r) => r.type === 'placePrefab')
   const needsPrefabs = placing || parsed.requests.some((r) => r.type === 'setParams')
-  if (needsPrefabs) await refreshPrefabs()
-  const sources = placing ? await prefabSources() : { folders: [], refs: [] }
+  if (needsPrefabs && group?.refs === undefined) await refreshPrefabs()
+  // A new library copy refreshes the project store. Its local folder may be used by the very next placement.
+  const sources = group?.refs !== undefined ? { refs: group.refs, folders: prefabStore.items.map(item => item.folder) }
+    : placing ? await prefabSources() : { folders: [], refs: [] }
+  if (placing && group) group.refs = sources.refs
 
+  const run: PlacementRun = group ?? {}
   for (const request of parsed.requests) {
     try {
-      if (request.type === 'placePrefab') await runPlace(request, sources, out)
+      if (request.type === 'placePrefab') await runPlace(request, sources, out, run)
       else if (request.type === 'setParams') await runSetParams(request, out)
       else await runAttach(request, fallbackTarget, out)
     } catch (e) {
@@ -195,5 +224,8 @@ export async function runRequestText(text: string, fallbackTarget: string | null
       out.problems.push(`one of the assistant's changes failed: ${String(e)}`)
     }
   }
+  // Script defaults are replaced only after placement. Batches flush once in their caller.
+  if (!group && run.needsSave && !(await flushPendingSave()).ok)
+    out.problems.push('Scripted placement applied but the save failed. Check the scene before retrying.')
   return out
 }

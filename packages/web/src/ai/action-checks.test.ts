@@ -1,0 +1,215 @@
+import { readFileSync } from 'node:fs'
+import { expect, it } from 'vitest'
+import { actionChecks } from './action-checks'
+import { motionEvidence } from './motion-evidence'
+
+function scene(...scripts: Array<Record<string, unknown>>) {
+  const data = Object.fromEntries(
+    scripts.map(({ kind = 'task-point', ...values }, i) => {
+      const params = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value }]))
+      const row = { path: 'custom/part/scripts/' + kind + '.ts', layout: JSON.stringify({ params }) }
+      return [512 + i, { json: { value: [row] } }]
+    })
+  )
+  const names = Object.fromEntries(scripts.map((spec, i) => [512 + i, { json: { value: spec.name ?? 'Point ' + i } }]))
+  const doc = {
+    components: [
+      { name: 'asset-packs::Script', data },
+      { name: 'core-schema::Name', data: names }
+    ]
+  }
+  return new Map<string, Uint8Array>([['assets/scene/main.composite', new TextEncoder().encode(JSON.stringify(doc))]])
+}
+
+it('checks each held action against the configured clip, permission and actual tracks', () => {
+  const held = { kind: 'work-station', mode: 'hold to work' }
+  const files = scene({ ...held, workAnimation: 'chop' }, { ...held, mode: 'timed' })
+  const clip = 'custom/part/emotes/Chop_emote.glb'
+  expect(actionChecks(files, false)).toMatchObject({ held: 1, issueCount: 2 })
+  files.set(clip, new Uint8Array(100))
+  expect(actionChecks(files, true)).toMatchObject({ issueCount: 1 })
+  files.set(clip, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  expect(actionChecks(files, true)).toMatchObject({ held: 1, issueCount: 0 })
+  const oriented = scene({ ...held, workAnimation: 'chop', faceWork: true })
+  oriented.set(clip, files.get(clip)!)
+  const permissions = ['ALLOW_TO_TRIGGER_AVATAR_EMOTE']
+  const declare = () => oriented.set('scene.json', new TextEncoder().encode(JSON.stringify({ requiredPermissions: permissions })))
+  expect(motionEvidence(declare()).actions.issues).toEqual([expect.stringContaining('ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE')])
+  permissions.push('ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE')
+  expect(motionEvidence(declare()).actions.issueCount).toBe(0)
+  const disabled = scene(held)
+  disabled.set(clip, files.get(clip)!)
+  expect(actionChecks(disabled, true).issues?.[0]).toContain('no station motion')
+})
+
+it('finds unseeded cycles, insufficient one-time rewards and mismatched owners regardless of placement order', () => {
+  const a = { requires: 'Ink', cost: 2, gives: 'Map' }
+  const b = { requires: 'MAP', gives: 'Ink' }
+  const seed = { gives: 'ink' }
+  const check = (...rows: Array<Record<string, unknown>>) => actionChecks(scene(a, b, ...rows), null).issueCount
+  expect(check()).toBe(2)
+  expect(check(seed)).toBe(2)
+  expect(check(seed, { ...seed, shared: true })).toBe(2)
+  expect(check(seed, seed)).toBe(0)
+  expect(check({ ...seed, once: false })).toBe(0)
+  expect(check({ ...seed, amount: 2 })).toBe(0)
+  expect(check({ ...seed, amount: 0 })).toBe(3)
+})
+
+it('distinguishes mandatory spending from alternative routes and reusable unlocks', () => {
+  const seed = { gives: 'key' }
+  const exchange = { requires: 'key', spend: true, gives: 'stamp', once: false }
+  const finish = { requires: 'stamp', cost: 2 }
+  const check = (...tasks: Record<string, unknown>[]) => actionChecks(scene(...tasks), null)
+  expect(check(seed, exchange, finish).issues).toEqual([expect.stringContaining('#514')])
+  expect(check(seed, seed, exchange, finish).issueCount).toBe(0)
+  expect(check(seed, { ...exchange, spend: false }, finish).issueCount).toBe(0)
+  expect(check(seed, exchange, { ...exchange, gives: 'ticket' }).issueCount).toBe(0)
+})
+
+it('rejects prerequisites across scopes, loops and rewards from incompatible choices', () => {
+  const check = (...points: Record<string, unknown>[]) => actionChecks(scene(...points), null)
+  const start = { name: 'Harbour', once: false }
+  const left = { name: 'Sail', after: ' harbour ', choice: 'Travel', gives: 'Pass' }
+  const right = { name: 'Fly', after: 'Harbour', choice: 'travel', gives: 'Pass' }
+  const goal = { name: 'Enter', requires: 'Pass' }
+  expect(check(goal, left, right, start).issueCount).toBe(0)
+  expect(check(start, left, right, { ...goal, cost: 2 }).issues).toEqual([expect.stringContaining('#515')])
+  expect(check(start, left, { ...right, choice: '' }, { ...goal, cost: 2 }).issueCount).toBe(0)
+  expect(check(start, { ...left, shared: true }).issues?.[0]).toContain('same scope')
+  expect(check({ ...start, after: 'Sail' }, left).issueCount).toBe(2)
+  expect(check(start, { ...start, name: ' harbour ' }).issues?.[0]).toContain('duplicate')
+})
+
+it('finds a stranded choice even when every point is reachable somewhere', () => {
+  const north = { name: 'North', choice: 'direction', gives: 'Key' }
+  const south = { name: 'South', choice: 'direction', gives: 'Lens' }
+  const exit = { name: 'Escape', requires: 'Key', finish: true }
+  const teamWin = { name: 'Team goal', shared: true, finish: true }
+  const check = (...rows: Record<string, unknown>[]) => actionChecks(scene(north, south, teamWin, ...rows), null)
+  expect(check().issueCount).toBe(0)
+  expect(check(exit).issues).toEqual([expect.stringContaining('#513 cannot lead to a finish')])
+  expect(check(exit, { name: 'Signal', after: 'South', finish: true }).issueCount).toBe(0)
+  expect(check(exit, { name: 'Trade', requires: 'Lens', gives: 'Key' }).issueCount).toBe(0)
+})
+
+it('reports the sequence of individually viable decisions that jointly strand the player', () => {
+  const check = (...extra: Record<string, unknown>[]) =>
+    actionChecks(
+      scene(
+        { choice: 'crew', gives: 'Sail' },
+        { choice: 'crew', gives: 'Engine' },
+        { choice: 'power', gives: 'Wind' },
+        { choice: 'power', gives: 'Fuel' },
+        { finish: true, after: 'Point 0', requires: 'Wind' },
+        { finish: true, after: 'Point 1', requires: 'Fuel' },
+        ...extra
+      ),
+      null
+    ).issues
+  expect(check()).toEqual([expect.stringContaining('#512 → #515')])
+  expect(check({ requires: 'Wind', gives: 'Fuel' }, { requires: 'Fuel', gives: 'Wind' })).toEqual([])
+})
+
+it('finds an optional purchase that consumes the only fare and accepts a renewable source', () => {
+  const check = (once: boolean) =>
+    actionChecks(
+      scene({ gives: 'Ticket', once }, { requires: 'Ticket', spend: true }, { finish: true, requires: 'Ticket' }),
+      null
+    ).issues
+  expect(check(true)).toEqual([expect.stringContaining('#512 → #513')])
+  expect(check(false)).toEqual([])
+})
+
+it('separates replay unlocks from post-victory spending', () => {
+  const win = { name: 'Begin', finish: true, requires: 'Token' }
+  const spend = { requires: 'Token', spend: true }
+  const check = (...points: Record<string, unknown>[]) =>
+    actionChecks(scene({ gives: 'Token' }, ...points), null).issues
+  expect(check(win, { ...spend, after: 'Begin' })).toEqual([])
+  expect(check({ ...win, replayVerb: 'Retry' }, { ...spend, afterWin: 'Begin' })).toEqual([
+    expect.stringContaining('#512 → #513 → replay → #512 → #514')
+  ])
+})
+
+it('models the first accessible win and starts each new run with empty pockets', () => {
+  const finish = { name: 'Summit', finish: true, replayVerb: 'Go again', gives: 'Ice' }
+  const detour = { name: 'Cave', afterWin: ' summit ', gives: 'Gem' }
+  const check = (...rows: Record<string, unknown>[]) => actionChecks(scene(...rows), null).issues
+  expect(check(detour, finish, { requires: 'Gem' })).toEqual([])
+  expect(check(detour, finish, { requires: 'Ice' })).toEqual([expect.stringContaining('#514')])
+  expect(check(detour, { ...finish, requires: 'Gem' })).toHaveLength(2)
+  expect(check(detour, { ...finish, shared: true })).toEqual([expect.stringContaining('same scope')])
+  expect(check(detour, { ...finish, replayVerb: '' })).toEqual([expect.stringContaining('replayVerb')])
+  expect(check({ ...finish, finish: false })).toEqual([expect.stringContaining('finish enabled')])
+  expect(check({ ...finish, afterWin: 'Summit' })).toEqual([expect.stringContaining('earlier win')])
+})
+
+it('shows the writer immediate wins, later unlocks and which scopes exceed the search budget', () => {
+  const points = scene(
+    { name: 'Gate', finish: true, replayVerb: 'Replay' },
+    { afterWin: 'Gate', gives: 'Feather' },
+    { requires: 'Feather', finish: true },
+    ...Array.from({ length: 17 }, () => ({ shared: true }))
+  )
+  expect(actionChecks(points, null)).toMatchObject({
+    progress: { endings: ['#512', '#512 → replay → #513 → #514'], limited: ['team'] },
+    issueCount: 0
+  })
+})
+
+it('marks condensed repeatable sources in example routes', () => {
+  const points = scene({ gives: 'Water', once: false }, { requires: 'Water', cost: 3, finish: true })
+  expect(actionChecks(points, null)).toMatchObject({
+    progress: { endings: ['#512 (repeat as needed) → #513'], limited: [] },
+    issueCount: 0
+  })
+})
+
+it('keeps the resource check when a growing balance exceeds the state budget', () => {
+  const points = scene(
+    { gives: 'Seed' },
+    { requires: 'Seed', spend: true, gives: 'Seed', amount: 2, once: false },
+    { requires: 'Missing', finish: true }
+  )
+  expect(actionChecks(points, null)).toMatchObject({
+    progress: { endings: [], limited: ['player'] },
+    issues: [expect.stringContaining('player/missing')]
+  })
+})
+
+it.each([
+  { kind: 'task-point', successClip: 'Chop_Avatar' },
+  { kind: 'work-station', mode: 'timed', workClip: 'Chop_Avatar' }
+])('checks $kind against the exact moving clip on its single direct child', spec => {
+  const files = scene(spec)
+  const path = 'assets/scene/main.composite'
+  const doc = JSON.parse(new TextDecoder().decode(files.get(path)))
+  const check = () => {
+    files.set(path, new TextEncoder().encode(JSON.stringify(doc)))
+    return actionChecks(files, null)
+  }
+  const data: Record<string, unknown> = { 514: { json: { src: 'models/action.glb' } } }
+  doc.components.push({ name: 'core::GltfContainer', data })
+  expect(check().issues?.[0]).toContain('direct GLB child')
+  doc.components.push({
+    name: 'core::Transform',
+    data: { 514: { json: { parent: 512 } }, 515: { json: { parent: 512 } } }
+  })
+  expect(check().issues?.[0]).toContain('moving clip named Chop_Avatar')
+  files.set('models/action.glb', readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  expect(check().issueCount).toBe(0)
+  data[515] = data[514]
+  expect(check().issues?.[0]).toContain('direct GLB child')
+})
+
+it('distinguishes missing equipment motion from a configured avatar emote', () => {
+  const files = scene({ kind: 'work-station', mode: 'hold to work', workAnimation: 'chop' })
+  files.set('custom/part/emotes/Chop_emote.glb', readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  const path = 'assets/scene/main.composite'
+  const doc = JSON.parse(new TextDecoder().decode(files.get(path)))
+  doc.components.push({ name: 'core::GltfContainer', data: { 513: { json: { src: 'models/gear.glb' } } } })
+  doc.components.push({ name: 'core::Transform', data: { 513: { json: { parent: 512 } } } })
+  files.set(path, new TextEncoder().encode(JSON.stringify(doc)))
+  expect(actionChecks(files, true).issues).toEqual([expect.stringContaining('no workClip')])
+})

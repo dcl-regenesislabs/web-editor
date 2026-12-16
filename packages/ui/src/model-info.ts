@@ -1,5 +1,6 @@
 import { object } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { motionReader } from './clip-motion'
 import { measureSkinnedMeshes } from './skinned-bounds'
 
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value)
@@ -22,7 +23,7 @@ function at<T>(items: T[], index: unknown): T {
   return items[index]
 }
 
-function document(bytes: Uint8Array): Record<string, unknown> {
+export function gltfDocument(bytes: Uint8Array): Record<string, unknown> {
   if (bytes.byteLength > 50 * 1024 * 1024) throw new Error('Models must fit the 50 MB file limit.')
   let json = bytes
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -36,7 +37,7 @@ function document(bytes: Uint8Array): Record<string, unknown> {
   return parsed
 }
 
-function binChunk(bytes: Uint8Array): Uint8Array {
+export function binChunk(bytes: Uint8Array): Uint8Array {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (bytes.length < 20 || view.getUint32(0, true) !== 0x46546c67) return new Uint8Array(0)
   const at = 20 + view.getUint32(12, true)
@@ -80,7 +81,7 @@ export function imageSize(image: Uint8Array): { width: number; height: number } 
 }
 
 export function inspectModel(bytes: Uint8Array) {
-  const gltf = document(bytes)
+  const gltf = gltfDocument(bytes)
   const nodes = rows(gltf.nodes), meshes = rows(gltf.meshes), accessors = rows(gltf.accessors)
   const scenes = rows(gltf.scenes)
   const warnings = new Set<string>()
@@ -185,20 +186,26 @@ export function inspectModel(bytes: Uint8Array) {
   const bounds = complete && Number.isFinite(min.x) ? { min, max, size: Vector3.subtract(max, min) } : null
   const resources = [...rows(gltf.images), ...rows(gltf.buffers)]
     .flatMap((item) => typeof item.uri === 'string' && !item.uri.startsWith('data:') ? [item.uri] : [])
+  const changes = motionReader(gltf, bin)
   const clipDetails = rows(gltf.animations).map((clip, i) => {
     const name = typeof clip.name === 'string' ? clip.name : `animation ${i}`
     const channels = rows(clip.channels), samplers = rows(clip.samplers)
     let durationSeconds: number | null = channels.length ? 0 : null
     let keyframes: number | null = 0
+    let changing: boolean | undefined = channels.length ? false : undefined
     for (const channel of channels) {
       const sampler = typeof channel.sampler === 'number' ? samplers[channel.sampler] : undefined
       const times = typeof sampler?.input === 'number' ? accessors[sampler.input] : undefined
       const last = Array.isArray(times?.max) ? times.max[0] : undefined
       durationSeconds = durationSeconds !== null && typeof last === 'number' && Number.isFinite(last) && last >= 0 ? Math.max(durationSeconds, last) : null
       const count = times?.count
+      if (!changing) {
+        const varies = changes(channel, sampler, count)
+        if (varies !== false) changing = varies
+      }
       keyframes = keyframes !== null && typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? keyframes + count : null
     }
-    return { name, tracks: channels.length, keyframes, durationSeconds }
+    return { name, tracks: channels.length, keyframes, durationSeconds, ...(changing === undefined ? {} : { changing }) }
   })
   const animations = clipDetails.map((clip) => clip.name)
   // a caveat about the bounds, not a problem with the model: it must not reach the creator as a warning

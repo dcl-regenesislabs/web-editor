@@ -20,7 +20,7 @@ export async function captureKeyHold(press: () => Promise<void>, durationMs: num
     try {
       await delay(offset)
       requestedAtMs = Date.now()
-      const view = await captureView(viewRequest({ target: 'editor' }), controller.signal)
+      const view = await captureView(viewRequest({ target: 'editor' }), controller.signal, 800)
       return { requestedAtMs, receivedAtMs: Date.now(), view }
     } catch (error) {
       return { requestedAtMs, receivedAtMs: Date.now(), error: error instanceof Error ? error.message : String(error) }

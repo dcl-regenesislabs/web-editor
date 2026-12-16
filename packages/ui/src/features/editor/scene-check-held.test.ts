@@ -71,6 +71,19 @@ describe('a held model that does not sit in the hand', () => {
     expect(heldModels({ '512': node('Rock', ''), '513': plain })).toEqual([])
   })
 
+  it('warns when the supply fixture would be carried, then accepts an explicit look for its kind', () => {
+    const supply = {
+      ...look('Stack', 'stack.glb'),
+      ...entityScripts([scriptRow(PICKUP, { kind: { type: 'string', value: 'plank' }, supply: { type: 'string', value: 'endless' } })])
+    }
+    const heldModelBoxes = { 'stack.glb': crate, 'board.glb': centred }
+    const findings = run(context({ snapshot: { '512': supply }, heldModelBoxes }))
+    expect(findings[0]?.detail).toContain('look only')
+    const snapshot = { '512': supply, '513': look('Loose board', 'board.glb') }
+    expect(heldModels(snapshot).map(entry => entry.src)).toEqual(['board.glb'])
+    expect(run(context({ snapshot, heldModelBoxes }))).toEqual([])
+  })
+
   it('takes a model off centre sideways too', () => {
     expect(heldProblem({ min: [0.1, -0.05, -0.05], max: [0.3, 0.05, 0.05] }, [1, 1, 1])?.offCentre).toBeCloseTo(0.2)
   })

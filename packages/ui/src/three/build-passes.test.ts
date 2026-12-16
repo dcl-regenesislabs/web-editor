@@ -5,7 +5,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
-import { grainUVs, libraryGeometry } from './library-glb'
+import { grainUVs, libraryGeometry, libraryProjection } from './library-glb'
 import { metresPerTile } from './materials'
 import { keepUVs } from './model-geometry'
 
@@ -227,3 +227,26 @@ describe('a model build', () => {
 })
 
 const sidesOf = (mesh: THREE.Mesh): THREE.Side[] => [mesh.material].flat().map((m) => m.side)
+
+it('shares mapped bark across rotated clones but keeps projected grains distinct', () => {
+  const tree = new THREE.Group()
+  const bark = new THREE.MeshStandardMaterial()
+  const limb = keepUVs(new THREE.CylinderGeometry(0.1, 0.2, 2))
+  tree.add(new THREE.Mesh(limb,bark),new THREE.Mesh(limb,bark))
+  tree.children[1].rotation.z = 0.7
+  mergeStatic(tree, [], 2)
+  expect(tree.children).toHaveLength(1)
+  const branch = tree.children[0]
+  if (!(branch instanceof THREE.Mesh)) throw Error('Missing branches')
+  expect(branch.geometry.userData.keepUVs).toBe(true)
+  const project = libraryProjection()
+  const world = new THREE.Matrix4(), turned = world.clone().makeRotationY(0.4).scale(new THREE.Vector3(2, 1.6, 2))
+  const mapped = project(branch.geometry, world, 1)
+  expect(project(branch.geometry, turned, 2)).toBe(mapped)
+  expect(mapped.getAttribute('tangent').count).toBe(mapped.getAttribute('position').count)
+  const box = new THREE.BoxGeometry()
+  const projected = project(box, world, 1)
+  expect(project(box, world.clone().setPosition(3, 0, 1), 1)).toBe(projected)
+  expect(project(box, turned, 1)).not.toBe(projected)
+  expect(project(box, world, 2)).not.toBe(projected)
+})

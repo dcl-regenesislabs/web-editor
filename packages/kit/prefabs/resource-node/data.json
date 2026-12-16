@@ -14,8 +14,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "changelog": [
+    {
+      "version": "1.2.1",
+      "notes": "Clarify how the bottom HUD shows nearby actions without floating labels."
+    },
     {
       "version": "1.2.0",
       "notes": "A real thing to mine: a gold-ore rock that gives Gold Ore, held as a gold lump instead of a box (heldModel). Gathering looks and sounds like work: the player turns to the node with a pickaxe in hand and swings it twice while the bar fills (2.5 s by default), each strike sounds and throws chips, and the item lands with a sound and a pick-up gesture. The model in hand, the tool, the emotes, the sounds and the chip colour are params, for an axe on a tree or a rod at a pond."

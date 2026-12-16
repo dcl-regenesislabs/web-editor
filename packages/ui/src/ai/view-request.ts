@@ -8,6 +8,7 @@ export interface Point {
 export interface ViewRequest {
   target?: 'editor' | 'mobile'
   openIfClosed?: boolean
+  compareFrames?: boolean
   entity: string | null
   // the free camera moved here, in world metres, looking at lookAt (or keeping its aim)
   from: Point | null
@@ -25,6 +26,7 @@ export function viewRequest(args: Record<string, unknown>): ViewRequest {
   return {
     ...(args.target === undefined ? {} : { target: args.target }),
     ...(args.openIfClosed === true ? { openIfClosed: true } : {}),
+    ...(args.compareFrames === true ? { compareFrames: true } : {}),
     entity: typeof args.entity === 'string' && args.entity.trim() !== '' ? args.entity : null,
     from: point(args.from),
     lookAt: point(args.lookAt)

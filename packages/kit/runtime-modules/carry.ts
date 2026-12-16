@@ -7,7 +7,7 @@
 //   import { heldBy, giveItem, takeItem, onStation } from './runtime/carry'
 //
 // Ids are entity Names, matched trimmed and case-insensitively: a Pickup Item's Name is its item id, a Work
-// Station's Name is its station id. A kind is a plain word ("Tomato"); kinds compare the same way.
+// Station's Name is its station id. Item kinds match without regard to case.
 //
 // Either side (on a client the answer already includes this player's pending actions):
 //   heldBy(player)            → { item, kind } | null — what a player holds
@@ -38,6 +38,8 @@
 //   setKindLook(kind, src)    — the model a kind shows in a hand, on a station and on the floor when no Pickup Item of
 //                               that kind gives it one (a Pickup Item's own look always wins). Call it on the client.
 //                               A Resource Node sets it for what it gives; without either, the kind shows as a box.
+//   createItemDisplay(kind, parent, position, scale?) → {root, remove()} or null. Client only, after Pickup Item
+//                               registration. Reuse an authored item GLB for a preview, trophy or custom action.
 // Server only (inside if (isServer()); each returns false/null when it cannot):
 //   giveItem(player, kind)    → boolean — a new item in an empty hand. In a scene with no Pickup Item or Work
 //                               Station, call ensureCarry() on both sides first, or no client draws what it gives.
@@ -68,8 +70,9 @@ import {
   type PBMeshRenderer
 } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { triggerSceneEmote } from '~system/RestrictedActions'
+import { movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
 import { isServer } from '@dcl/sdk/network'
+import { propMotion } from './propMotion'
 import { game, reportProblem, type Player } from './game'
 import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } from './interactPrompt'
 import { localPlayerPosition } from './playerPositions'
@@ -150,10 +153,13 @@ export interface StationSpec {
   putVerb: string
   takeVerb: string
   workVerb: string
+  workEmote?: string
+  workClip?: string
+  faceWork?: boolean
 }
 
 interface Pickup extends PickupSpec { id: string; name: string }
-interface Station extends StationSpec { id: string; name: string }
+interface Station extends StationSpec { id: string; name: string; animate?: ReturnType<typeof propMotion> }
 interface Visual { sig: string; root: Entity; entities: Entity[]; flying: ItemRow | null }
 interface Bar { root: Entity; back: Entity; fill: Entity; shown: number }
 interface Extras { recipes: Record<string, Recipe>; combines: Record<string, string> }
@@ -173,6 +179,11 @@ interface CarryHub {
   bars: Map<string, Bar>
   hidden: Map<Entity, boolean>
   lastSeen: Map<Player, Vec3>
+  workMotion?: string
+  workTarget?: Entity
+  workRevision?: number
+  motionQueue?: Promise<void>
+  playingWork?: boolean
   holdUntil: number
   // the player's InputModifier from before a pick's hold, put back when it ends
   heldInput: PBInputModifier | null
@@ -273,7 +284,9 @@ export function registerStation(spec: StationSpec): void {
     reportProblem(label, `Two ${label}s are named "${name}" — give each its own Name.`)
     return
   }
-  h.stations.set(id, { ...spec, id, name })
+  const clip = spec.workClip?.trim()
+  const animate = clip && !isServer() ? propMotion(spec.entity, clip, 'Work Station', true) : undefined
+  h.stations.set(id, { ...spec, id, name, animate })
   const extras = h.extras.get(id)
   const ms = Math.max(0.1, spec.seconds) * 1000
   h.rules.stations[id] = {
@@ -633,8 +646,13 @@ function releaseHold(h: CarryHub, now: number): void {
 
 function kindSpec(h: CarryHub, kind: string): Pickup | null {
   const wanted = key(kind)
-  for (const pickup of h.pickups.values()) if (key(pickup.kind) === wanted) return pickup
-  return null
+  let look: Pickup | null = null
+  for (const pickup of h.pickups.values()) {
+    if (key(pickup.kind) !== wanted) continue
+    if (pickup.supply !== 'look only') return pickup
+    look ??= pickup
+  }
+  return look
 }
 
 function facing() {
@@ -739,8 +757,14 @@ function setShown(h: CarryHub, entity: Entity, shown: boolean): void {
   VisibilityComponent.createOrReplace(entity, { visible: shown, propagateToChildren: true })
 }
 
-function template(h: CarryHub, kind: string): Entity | null {
-  return kindSpec(h, kind)?.entity ?? null
+function template(h: CarryHub, kind: string): Pickup | null {
+  const source = kindSpec(h, kind)
+  if (source?.supply !== 'endless') return source
+  const wanted = key(kind)
+  for (const pickup of h.pickups.values()) {
+    if (pickup.supply === 'look only' && key(pickup.kind) === wanted) return pickup
+  }
+  return source
 }
 
 function copyVisual(from: Entity, to: Entity): void {
@@ -766,10 +790,10 @@ function copyChildren(from: Entity, to: Entity, out: Entity[], depth: number): v
 
 // What a kind looks like is its Pickup Item's own model (and its children's), copied — never the item itself,
 // so a hand, a station and the floor can each show one.
-function copyLook(h: CarryHub, kind: string, parent: Entity | undefined, position: Vec3, scale: number): Visual {
+function copyLook(h: CarryHub, kind: string, parent: Entity | undefined, position: Vec3, scale: number, look = template(h, kind)): Visual {
   const root = engine.addEntity()
   const entities = [root]
-  const source = template(h, kind)
+  const source = look?.entity ?? null
   const authored = source === null ? null : Transform.getOrNull(source)
   const model = source === null ? h.looks?.get(key(kind)) : undefined
   // a set look is modelled at its real size; the box stands in at a hand's size
@@ -782,6 +806,22 @@ function copyLook(h: CarryHub, kind: string, parent: Entity | undefined, positio
     copyChildren(source, root, entities, 0)
   }
   return { sig: '', root, entities, flying: null }
+}
+
+export function createItemDisplay(kind: string, parent: Entity, position: Vec3, scale = 1) {
+  if (isServer() || !Number.isFinite(scale) || scale <= 0) return null
+  const h = hub()
+  const source = template(h, kind)
+  if (source?.supply === 'endless') return null
+  if (source ? !GltfContainer.getOrNull(source.entity)?.src : !h.looks?.has(key(kind))) return null
+  const visual = copyLook(h, kind, parent, position, scale, source)
+  return {
+    root: visual.root,
+    remove() {
+      removeVisual(visual)
+      visual.entities.length = 0
+    }
+  }
 }
 
 function signature(row: ItemRow): string {
@@ -801,9 +841,9 @@ function createVisual(h: CarryHub, row: ItemRow, now: number): Visual | null {
       avatarId: row.who === myAddress() ? undefined : row.who,
       anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND
     })
-    const spec = kindSpec(h, row.kind)
+    const spec = template(h, row.kind)
     const grip = spec === null && h.looks?.has(key(row.kind)) === true ? PALM_OFFSET : HAND_OFFSET
-    const look = copyLook(h, row.kind, anchor, grip, spec?.heldScale ?? 1)
+    const look = copyLook(h, row.kind, anchor, grip, spec?.heldScale ?? 1, spec)
     return { ...look, root: anchor, entities: [anchor, ...look.entities] }
   }
   if (row.at === 'station' && row.station !== undefined) {
@@ -904,6 +944,47 @@ function createBar(h: CarryHub, station: Station): Bar | null {
   return bar
 }
 
+function updateWorkMotion(h: CarryHub, view: CarryState, now: number): void {
+  const local = myAddress()
+  let src = ''
+  let target: Entity | undefined
+  for (const station of h.stations.values()) {
+    const emote = local && station.mode === 'hold' && station.workEmote
+    if (!station.animate && !emote) continue
+    const task = activityOf(view, h.rules, station.id, now)
+    const active = task?.active && task.progress < 1
+    station.animate?.(active ? 1 : undefined)
+    if (emote && active && task.worker === local) {
+      src = emote
+      if (station.faceWork) target = station.entity
+    }
+  }
+  if (src === (h.workMotion ?? '') && target === h.workTarget) return
+  h.workMotion = src
+  h.workTarget = target
+  const revision = (h.workRevision ?? 0) + 1
+  h.workRevision = revision
+  // A late stop must finish before a rapid resume starts the next clip.
+  h.motionQueue = (h.motionQueue ?? Promise.resolve()).then(async () => {
+    if (h.workRevision !== revision || (!src && !h.playingWork)) return
+    if (target !== undefined) {
+      const feet = localPlayerPosition()
+      const at = worldPosition(target)
+      if (feet && at && Math.hypot(at.x - feet.x, at.z - feet.z) > 0.01) {
+        try {
+          await movePlayerTo({ newRelativePosition: feet, avatarTarget: at })
+        } catch (error) {
+          console.log(`[carry] could not face the station: ${String(error)}`)
+        }
+        if (h.workRevision !== revision) return
+      }
+    }
+    const result = src ? await triggerSceneEmote({ src, loop: true }) : await stopEmote({})
+    if (result.success) h.playingWork = !!src
+    else console.log('[carry] work animation unavailable')
+  }).catch((error: unknown) => console.log(`[carry] work animation failed: ${String(error)}`))
+}
+
 function clientTick(h: CarryHub): void {
   const prediction = h.prediction
   if (prediction === null) return
@@ -918,6 +999,7 @@ function clientTick(h: CarryHub): void {
   h.view = view
   drawItems(h, view, now)
   drawBars(h, view, now)
+  updateWorkMotion(h, view, now)
 }
 
 function startClient(h: CarryHub): void {

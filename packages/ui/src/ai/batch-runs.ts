@@ -43,7 +43,7 @@ function batchResources(item: unknown): { kind: string; keys: string[] } | null 
   if (!object(item)) return null
   if (item.type === 'addSound' && typeof item.name === 'string') return { kind: 'sound', keys: [item.name] }
   if (item.type === 'addIcon' && typeof item.id === 'string') return { kind: 'icon', keys: [item.id] }
-  if (item.type !== 'buildModel' || item.parent !== undefined || item.script !== undefined) return null
+  if (item.type !== 'buildModel' || item.district !== undefined || item.parent !== undefined || item.script !== undefined) return null
   const ref = item.into ?? item.name
   const copies = modelCopies(item.also)
   if (typeof ref !== 'string' || copies === null) return null
