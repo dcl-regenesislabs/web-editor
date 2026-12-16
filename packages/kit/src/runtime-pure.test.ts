@@ -99,6 +99,19 @@ import {
   type HarvestState,
   type NodeRule
 } from '../runtime-modules/pure/harvestRules'
+import {
+  MAX_AMOUNT,
+  MAX_CURRENCIES,
+  addToWallet,
+  balanceIn,
+  canAffordIn,
+  parsePrices,
+  priceOf,
+  readWallet,
+  readWallets,
+  startingWallet,
+  takeFromWallet
+} from '../runtime-modules/pure/walletRules'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -915,6 +928,79 @@ describe('_runtime inventory rules', () => {
     expect(readBag(undefined)).toEqual([])
     expect(readBags({ '0xABC': [{ kind: 'Wood', count: 1 }], '0xdef': 'nope' })).toEqual({ '0xabc': [{ kind: 'Wood', count: 1 }], '0xdef': [] })
     expect(readBags([1, 2])).toEqual({})
+  })
+})
+
+describe('_runtime wallet rules', () => {
+  it('keeps one balance per currency, matched trimmed and case-insensitively', () => {
+    let wallet = addToWallet([], 'Coins', 10).wallet
+    wallet = addToWallet(wallet, ' coins ', 5).wallet
+    wallet = addToWallet(wallet, 'Gems', 2).wallet
+    expect(wallet).toEqual([{ currency: 'Coins', amount: 15 }, { currency: 'Gems', amount: 2 }])
+    expect(balanceIn(wallet, 'COINS')).toBe(15)
+    expect(balanceIn(wallet, 'Tickets')).toBe(0)
+  })
+
+  it('spends exactly that much or nothing, and drops a currency at zero', () => {
+    const wallet = startingWallet('Coins', 100)
+    expect(takeFromWallet(wallet, 'Coins', 101)).toBeNull()
+    expect(takeFromWallet(wallet, 'Gems', 1)).toBeNull()
+    expect(takeFromWallet(wallet, 'Coins', 0)).toBeNull()
+    expect(takeFromWallet(wallet, 'Coins', -5)).toBeNull()
+    expect(takeFromWallet(wallet, 'coins', 40)).toEqual([{ currency: 'Coins', amount: 60 }])
+    expect(takeFromWallet(wallet, 'Coins', 100)).toEqual([])
+    expect(wallet).toEqual([{ currency: 'Coins', amount: 100 }])
+  })
+
+  it('answers whether a price is affordable, and a free price always is', () => {
+    const wallet = startingWallet('Coins', 50)
+    expect(canAffordIn(wallet, 'Coins', 50)).toBe(true)
+    expect(canAffordIn(wallet, 'Coins', 51)).toBe(false)
+    expect(canAffordIn([], 'Coins', 0)).toBe(true)
+    expect(canAffordIn(wallet, 'Coins', -1)).toBe(false)
+    expect(canAffordIn(wallet, 'Coins', Number.NaN)).toBe(false)
+  })
+
+  it('refuses amounts that are not positive whole numbers, and caps a balance', () => {
+    expect(addToWallet([], 'Coins', 0).added).toBe(0)
+    expect(addToWallet([], 'Coins', -3).added).toBe(0)
+    expect(addToWallet([], 'Coins', Number.NaN).added).toBe(0)
+    expect(addToWallet([], 'Coins', Infinity).added).toBe(0)
+    expect(addToWallet([], '  ', 1).added).toBe(0)
+    expect(addToWallet([], 'Coins', 2.9).added).toBe(2)
+    const near = startingWallet('Coins', MAX_AMOUNT - 3)
+    expect(addToWallet(near, 'Coins', 10)).toEqual({ wallet: [{ currency: 'Coins', amount: MAX_AMOUNT }], added: 3 })
+    expect(addToWallet(startingWallet('Coins', MAX_AMOUNT), 'Coins', 1).added).toBe(0)
+    expect(startingWallet('Coins', 0)).toEqual([])
+  })
+
+  it('holds at most as many currencies as storage keeps', () => {
+    const full = Array.from({ length: MAX_CURRENCIES }, (_, i) => ({ currency: `C${i}`, amount: 1 }))
+    expect(addToWallet(full, 'Another', 1).added).toBe(0)
+    expect(addToWallet(full, 'C3', 1).added).toBe(1)
+  })
+
+  it('reads a price list, reporting what it cannot read', () => {
+    const list = parsePrices('Gold Ore > 10, wood>2; Fish > 0\nGold ore > 99, Gem > 1.5, Stone, > 3, Junk > -1, Pearl > 1,, ')
+    expect([...list.prices.values()]).toEqual([
+      { kind: 'Gold Ore', price: 10 }, { kind: 'wood', price: 2 }, { kind: 'Pearl', price: 1 }
+    ])
+    // a 0 price would take what a player hands over for nothing: it is an error card, not a choice
+    expect(list.bad).toEqual(['Fish > 0', 'Gem > 1.5', 'Stone', '> 3', 'Junk > -1'])
+    expect(priceOf(list, ' GOLD ORE ')).toBe(10)
+    expect(priceOf(list, 'Wood')).toBe(2)
+    expect(priceOf(list, 'Iron')).toBeNull()
+    expect(parsePrices('').prices.size).toBe(0)
+  })
+
+  it('repairs a wallet from storage or the wire', () => {
+    expect(readWallet([{ currency: 'Coins', amount: 2.7 }, { currency: 'coins', amount: 4 }, { currency: 'Gems', amount: 0 }, { currency: 3, amount: 1 }, null, { currency: ' Gems ', amount: MAX_AMOUNT * 2 }]))
+      .toEqual([{ currency: 'Coins', amount: 2 }, { currency: 'Gems', amount: MAX_AMOUNT }])
+    expect(readWallet({ Coins: 3 })).toEqual([])
+    expect(readWallet(undefined)).toEqual([])
+    expect(readWallets({ '0xABC': [{ currency: 'Coins', amount: 1 }], '0xdef': 'nope' }))
+      .toEqual({ '0xabc': [{ currency: 'Coins', amount: 1 }], '0xdef': [] })
+    expect(readWallets([1, 2])).toEqual({})
   })
 })
 

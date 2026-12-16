@@ -20,7 +20,8 @@
 //   DclTag({ label })                                                     a small capitals pill (dcl-one's Realm tag)
 //   DclProgressBar({ value, max, width, showValue? })                     a rounded track and its fill, "3/10" after it
 //   DclToast({ message, variant?, width? })                               'info' or 'error'
-//   showDclToast(message, { variant?, seconds? })                         a toast at the top of the screen for a while
+//   showDclToast(message, { variant?, seconds? })                         a toast at the top of the screen for a while,
+//                                                                         as wide as its message up to the top slot's width
 //   DclSwitch({ id, checked, onChange, label? })
 //   DclCheckbox({ id, checked, onChange, label? })
 //   DclTabs({ id, tabs, selected, onSelect, variant? })                   'pill' (default) or 'underline'
@@ -35,10 +36,10 @@ import ReactEcs, { Dropdown, Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { dclColor, dclPalette, type DclColor } from './pure/dclUi'
-import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, dclModalLayout, textWidth, wrappedLines, type DclModalSize, type DclModalSizes } from './pure/dclModalLayout'
+import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, dclModalLayout, textWidth, toastWidth, wrappedLines, type DclModalSize, type DclModalSizes } from './pure/dclModalLayout'
 import { hasSceneUiTheme, sceneUiTheme } from './uiTheme'
 import { actionIcon } from './actionIcons'
-import { addHudItem } from './hudLayout'
+import { HUD_COLUMN_WIDTH, addHudItem } from './hudLayout'
 
 export { DCL_MODAL_WIDTHS, type DclModalSize }
 
@@ -399,7 +400,11 @@ export function showDclToast(message: string, options: { variant?: DclToastVaria
   if (!state.mounted) {
     state.mounted = true
     engine.addSystem((dt) => { state.clock += dt })
-    addHudItem('top', () => state.clock < state.until ? <DclToast message={state.message} variant={state.variant} /> : null, { order: -10 })
+    addHudItem('top', () => {
+      if (state.clock >= state.until) return null
+      const { toast } = dclKitSizes()
+      return <DclToast message={state.message} variant={state.variant} width={toastWidth(state.message, toast.font, toast.padX, HUD_COLUMN_WIDTH)} />
+    }, { order: -10 })
   }
   state.message = message
   state.variant = options.variant ?? 'info'

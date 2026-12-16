@@ -301,6 +301,72 @@ describe('the inventory', () => {
   })
 })
 
+// Every player's money, kept by the server and saved with the player's data; the chip on screen is the Wallet's.
+describe('the wallet', () => {
+  const FOLDER = 'wallet'
+
+  it('runs on the Multiplayer Server, needs no permission, and draws its money with the Decentraland UI kit', () => {
+    const value = data(FOLDER)
+    expect(value.requiresSdk).toBe('auth-server')
+    expect(value.requiredPermissions ?? []).toEqual([])
+    const source = read(`${FOLDER}/scripts/${FOLDER}.ts`)
+    expect(source).toContain("from '~runtime/wallet'")
+    expect(source).toContain("from '~runtime/walletHud'")
+    const hud = read('../runtime-modules/walletHud.tsx')
+    expect(hud).toMatch(/import \{[^}]*\bdclKitPalette\b[^}]*\} from '\.\/dclKit'/)
+    expect(hud).toContain('showDclToast(')
+    expect(hud).toContain("const ID = 'wallet-money'")
+  })
+
+  it('is one entity with no look of its own', () => {
+    const layout = prefabLayout(composite(FOLDER))
+    expect(layout.entities.map((entity) => entity.localId)).toEqual(['0'])
+    expect(composite(FOLDER).components.map((component) => component.name)).toEqual(['core-schema::Name', 'asset-packs::Script'])
+    expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/wallet.ts`)
+  })
+
+  it('exposes the wallet settings its guide is written against', () => {
+    const { params, error } = getScriptParams(read(`${FOLDER}/scripts/wallet.ts`))
+    expect(error).toBeUndefined()
+    expect(Object.keys(params)).toEqual(['currency', 'startingAmount', 'keepBetweenVisits', 'resetEachRound', 'showOnScreen', 'label'])
+    expect(params.currency.value).toBe('Coins')
+    expect(params.startingAmount.value).toBe(0)
+    expect(params.keepBetweenVisits.value).toBe(true)
+    expect(params.resetEachRound.value).toBe(false)
+  })
+})
+
+// A counter that buys the held item: a Work Station in counter mode that empties itself and pays into the Wallet.
+describe('the sell point', () => {
+  const FOLDER = 'sell-point'
+
+  it('runs on the Multiplayer Server, needs no permission, and pays through the wallet', () => {
+    const value = data(FOLDER)
+    expect(value.requiresSdk).toBe('auth-server')
+    expect(value.requiredPermissions ?? []).toEqual([])
+    const source = read(`${FOLDER}/scripts/${FOLDER}.ts`)
+    expect(source).toContain("from '~runtime/carry'")
+    expect(source).toContain("from '~runtime/wallet'")
+    expect(source).toContain("mode: 'counter'")
+  })
+
+  it('is one entity: the stall model and its script', () => {
+    const layout = prefabLayout(composite(FOLDER))
+    expect(layout.entities.map((entity) => entity.localId)).toEqual(['0'])
+    expect(composite(FOLDER).components.map((component) => component.name))
+      .toEqual(['core-schema::Name', 'core::Transform', 'core::GltfContainer', 'asset-packs::Script'])
+    expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/sell-point.ts`)
+  })
+
+  it('exposes the settings its guide is written against, buying gold ore by default', () => {
+    const { params, error } = getScriptParams(read(`${FOLDER}/scripts/sell-point.ts`))
+    expect(error).toBeUndefined()
+    expect(Object.keys(params)).toEqual(['prices', 'currency', 'sellVerb', 'takeVerb', 'range'])
+    expect(params.prices.value).toBe('Gold Ore > 10')
+    expect(params.currency.value).toBe('')
+  })
+})
+
 // A node hands its kind to the carry module, so what it gives is an ordinary
 // carried item a station or a script already knows how to use.
 describe('the resource node', () => {
@@ -440,7 +506,7 @@ describe('the line a placed item says it is driven by', () => {
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
     'run-progress', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station', 'inventory',
-    'resource-node',
+    'resource-node', 'wallet', 'sell-point',
     'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',

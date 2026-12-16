@@ -122,6 +122,12 @@ export function sansFits(text: string, fontSize: number, width: number): boolean
   return sansMeasured(text) && sansTextWidth(text, fontSize) <= width
 }
 
+/** A toast as wide as its message and its padding, never wider than `max`: past that the message wraps. */
+export function toastWidth(message: string, fontSize: number, padX: number, max: number): number {
+  // a glyph of slack past the font's own advances, so the engine's rounding never wraps a line that fits
+  return Math.min(max, sansTextWidth(message, fontSize) + fontSize + 2 * padX)
+}
+
 /** A typed "\n" (backslash, n) breaks a line too: the inspector's text fields are one line. */
 export function paragraphs(text: string): string[] {
   return text.replace(/\\n/g, '\n').split('\n')
