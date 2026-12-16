@@ -376,6 +376,8 @@ The assistant can also draft one new script or up to four independent files with
 when the design is accepted. If a script depends on a catalog lookup the assistant can defer
 it to `write_modules`. When target positions on the current land are known, the same plan can
 start `models` through `build_models` alongside the scripts. Both share the existing writer pool.
+Matching props can [share one animated model](docs/SCENE-GENERATION.md#place-repeated-art-in-the-same-order)
+while keeping separate positions and facing directions in the editor.
 Script attachment and builds wait for pending files. Play also waits for model jobs.
 The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
 assistant and first script drafts when the scene kit is enabled. It leaves model and review effort unchanged.

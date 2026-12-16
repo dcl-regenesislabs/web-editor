@@ -1,4 +1,4 @@
-import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { stationArt } from './station-art.ts'
 import { applyReview } from './craft.ts'
@@ -108,7 +108,31 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type ModelSpec = TargetSpec & { brief: string; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
+type CopyTarget = ModelCopy & { at?: number[]; area?: string; face?: number[] }
+type ModelSpec = TargetSpec & { brief: string; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
+
+function placementTargets(models: ModelSpec[]): TargetSpec[] {
+  const targets: TargetSpec[] = [...models]
+  for (const model of models) {
+    for (const copy of model.also ?? []) {
+      if (typeof copy === 'string') continue
+      const { into, at, area, face } = copy
+      if (at === undefined && area === undefined && face === undefined) continue
+      if (!at || model.script || model.nearSpawn) throw Error('Use at on each new copy. Omit copy placements for revisions and nearSpawn.')
+      targets.push({ into, at, area, face })
+    }
+  }
+  return targets
+}
+
+function resolvedCopies(copies: NonNullable<ModelSpec['also']>, ids: ReadonlyMap<string, string>) {
+  return copies.flatMap<string | ModelCopy>(copy => {
+    if (typeof copy === 'string' || !copy.at) return [copy]
+    const into = ids.get(copy.into)
+    return into ? [{ into, collisions: copy.collisions }] : []
+  })
+}
+
 function clipParam(prefab: TargetSpec['placePrefab']) {
   if (prefab?.slug === 'builtin:task-point') return 'successClip'
   if (prefab?.slug === 'builtin:work-station') return 'workClip'
@@ -545,7 +569,10 @@ export function createModelBuilds(options: {
         referenceImage: Type.Optional(Type.Integer({ minimum: 1, maximum: 4, description: "1-based attachment number in the current creator message. Select only a desired design reference for this asset." })),
         usePreview: Type.Optional(Type.Boolean({ description: "For a correction with script, attach this target's most recent studio export from this creator turn." })),
         collisions: Type.Optional(COLLISIONS),
-        also: Type.Optional(Type.Array(Type.Union([Type.String({ minLength: 1 }), Type.Object({ into: Type.String({ minLength: 1 }), collisions: Type.Optional(COLLISIONS) })]),
+        also: Type.Optional(Type.Array(Type.Union([Type.String({ minLength: 1 }), Type.Object({
+            into: Type.String({ minLength: 1 }), collisions: Type.Optional(COLLISIONS)
+          }, { additionalProperties: !options.composition }),
+          ...(options.composition ? [newModelCopy] : [])]),
           { maxItems: MAX_MODEL_COPIES })) }),
         { minItems: 1, maxItems: MAX_MODEL_BUILDS })
     }),
@@ -617,13 +644,14 @@ export function createModelBuilds(options: {
       for (const target of building) {
         if (named.has(target.trim().toLowerCase())) throw Error(`"${target}" is already building. Wait for its result before revising it.`)
       }
+      const targetsToPlace = options.composition ? placementTargets(models) : models
       const reserved = models.flatMap(targetsOf)
       for (const target of reserved) building.add(target)
       placing++
       let placements: Awaited<ReturnType<typeof createTargets>>
       try {
         placements = options.composition
-          ? await createTargets(models, design, options.call, signal)
+          ? await createTargets(targetsToPlace, design, options.call, signal)
           : { ids: new Map(), failures: new Map(), roots: new Map() }
         signal.throwIfAborted()
       } catch (error) {
@@ -634,16 +662,19 @@ export function createModelBuilds(options: {
       }
       placing--
       const { ids, failures } = placements
-      const layout = layoutNotes(models, ids, design)
+      const layout = layoutNotes(targetsToPlace, ids, design)
+      let count = 0
       for (const { spec, images } of orders) {
         const targets = targetsOf(spec)
         if (failures.has(spec.into)) {
           for (const target of targets) building.delete(target)
           continue
         }
+        count++
+        const order = options.composition && spec.also ? { ...spec, also: resolvedCopies(spec.also, ids) } : spec
         waiting.push(async () => {
           try {
-            const result = await build(spec, style + (layout.get(spec.into) ?? ''), design, signal, images, ids.get(spec.into))
+            const result = await build(order, style + (layout.get(spec.into) ?? ''), design, signal, images, ids.get(spec.into))
             options.logger?.info(`assistant model build into=${JSON.stringify(spec.into)} ok=${result.ok} attempts=${result.attempts} ms=${result.ms}`)
             finished.push(result)
           } finally {
@@ -651,7 +682,6 @@ export function createModelBuilds(options: {
           }
         })
       }
-      const count = models.length - failures.size
       if (count) {
         started = true
         if (palette) shared.palette = palette

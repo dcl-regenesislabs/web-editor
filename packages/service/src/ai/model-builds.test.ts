@@ -572,6 +572,31 @@ it('creates new model targets in one pass and uses the returned IDs for writing 
   expect(builds.takeReport()?.text).toContain('"Bloom": built')
 })
 
+it('places repeated art once by ID and never falls back to the name of a failed copy', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
+  const call = vi.fn(async (_: string, args: Record<string, unknown>) => args.label === 'Placing model targets'
+    ? JSON.stringify({ results: [{ ok: true, result: { id: '700' } }, { ok: true, result: { id: '701' } }, { ok: false, error: 'Occupied' }] })
+    : JSON.stringify({ id: '700', also: [{ into: '701', id: '701' }, { into: 'Existing', id: '720' }] }))
+  const builds = createModelBuilds({ write, call, composition: true,
+    design: () => ({ look: '', place: '', origins: [{ name: 'Pier', x: 20, z: 10, height: 3 }] }) })
+  const models: JsonValue[] = [{ into: 'Lantern', at: [20, 3, 8], brief: 'Copper lantern', also: [
+    { into: 'Left', area: 'Pier', at: [2, 0, -2], face: [0, -2], collisions: 'none' },
+    'Existing', { into: 'Right', at: [18, 3, 8] }
+  ] }]
+  const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'test', name: 'build_models', arguments: { models, style: '' } })
+  const result = await builds.tool.execute('call', args, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining('Started 1 model build') })
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining('"Right":"Occupied"') })
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(write.mock.calls[0][0][0].text).toContain('["Left",2,0,0]')
+  expect(call.mock.calls[0][1].request).toMatchObject({ requests: [{ name: 'Lantern' },
+    { name: 'Left', components: { Transform: { position: { x: 22, y: 3, z: 8 }, rotation: { y: expect.closeTo(Math.SQRT1_2) } } } },
+    { name: 'Right' }] })
+  expect(call.mock.calls[1][1].request).toEqual({ type: 'buildModel', into: '700', code: 'make()', also: [{ into: '701', collisions: 'none' }, 'Existing'] })
+  expect(builds.status().building).toEqual([])
+})
+
 it('places existing behaviors together and builds only confirmed children under the returned IDs', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
   const call = vi.fn(async (_: string, args: Record<string, unknown>) => {
