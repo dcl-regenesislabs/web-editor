@@ -198,3 +198,15 @@ A desktop Play check can now walk, click a named target and check the result in 
 Use a unique name from the outline and a state path from the running game. The browser resolves the name, reads the live hierarchy and camera, then projects the target into the viewport. For a box it tries inset points when the player could obscure the center. It sends one pointer press through the normal canvas. Occlusion, input bindings, player range and server rules still apply. The returned `aimedAt` shows the intended location. The report counts these presses as `projectedClicks` independently of successful state assertions. Use x/y from a current image for a screen button, unnamed object or offset visual.
 
 In a saved ferry replay the center point fell on the avatar. Cargo stayed at zero. An inset point reached the deck and the full pickup, load and reset check ran in 7.95 seconds. A saved bakery replay started the shift, picked up flour and restarted in 9.05 seconds. These are interaction checks on existing projects. Neither measures fresh generation or a complete playthrough.
+
+A fresh “Build a cooperative ferry service.” on `1f9be6cc` used named clicks three times without coaching. The first targeted a second collider. After a repair, Play confirmed pickup, loading and reset. The assistant made 41 calls and spent 28 seconds in Play tools. The first clean build took 103 seconds. Desktop Play took 233 seconds from Send, compared with 347 in the previous trial and 214 on main. The phone capture still showed loading. The cable ran in the wrong direction. No second player joined. These results leave overall speed and quality open.
+
+A closer approach in a subsequent replay hid a small target. If every sampled point falls inside the estimated silhouette, the browser now favors the point with the greatest clearance. Another replay succeeded, with the avatar stopping about 23 cm from the earlier position. This is an aiming aid. It cannot establish which object received the input.
+
+### Avoiding animation repairs
+
+The bakery lid and three ferry mechanisms used scalar Euler rotation tracks that the GLB exporter dropped. The browser now samples the authored axes together in the object's rotation order and converts them to quaternion keys. Subdivision preserves turns that would otherwise collapse to the shortest arc. Fixed poses remain fixed.
+
+All four previously rejected scripts exported without a writer revision in a blank browser fixture. The individual model rebuilds took 640–732 ms, including 13–24 ms of GLB export. The exported Open, Sway, Wind and Spin clips had changing keys. Rest stayed still. The GLB round-trip test samples orientation during two complete turns. These results cover the assets. A game still needs to trigger its animations.
+
+The shared desktop layout now reserves space under the bottom notices. Before and after captures of the saved ferry at one loaded crate show the instruction clearing the editor's Play controls. The smaller desktop slot also reports its reduced height to scripts. Phone spacing is unchanged.
