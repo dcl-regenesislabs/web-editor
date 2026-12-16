@@ -64,10 +64,12 @@ describe('editorToolContent', () => {
     const click = { action: 'click', ok: true, changed: {}, hudChangedAfterMs: null }
     const wait = { action: 'waitFor', ok: false, changed: {} }
     const report = (steps: unknown[]) => editorToolContent('playtest', JSON.stringify({ ok: false, steps }))
-    expect(report([click, wait])).toContainEqual({ type: 'text', text: expect.stringContaining('No HUD change') })
+    expect(report([click, wait])).toContainEqual({ type: 'text', text: expect.stringContaining('requested outcome') })
     expect(report([{ ...click, requests: [{ name: 'start' }] }, wait])).toHaveLength(1)
-    expect(report([{ ...click, hudChangedAfterMs: 0 }, wait])).toHaveLength(1)
-    expect(report([click, { ...wait, changed: { phase: 'paused' } }])).toHaveLength(1)
+    const background = [{ ...click, hudChangedAfterMs: 254 }, { ...wait, changed: { waiting: { before: 2, after: 4 } } }]
+    expect(report(background)).toContainEqual({ type: 'text', text: expect.stringContaining('requested outcome') })
+    expect(report([{ ...click, changed: { phase: 'paused' } }, wait])).toHaveLength(1)
+    expect(report([click, { ...wait, requests: [{ name: 'start' }] }])).toHaveLength(1)
     expect(report([{ ...click, action: 'walk' }, wait])).toHaveLength(1)
   })
 

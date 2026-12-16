@@ -15,7 +15,7 @@ Consider a ferry crossing where a storm changes the safe route.
 
 ### What changes the cost
 
-There is one planning call. Scene Kit requires one to eight concise moments in new plans. Saved older plans still load. Planning adds tokens. Writer guidance comes from one cached, local Markdown document with a maximum of 1,050 characters per script and 640 per asset. No generation or network request is needed for delivery. The coordinator can still read an SDK guide when it needs API details.
+There is one planning call. Scene Kit requires one to eight concise moments in new plans. Saved older plans still load. Planning adds tokens. Writer guidance comes from one cached, local Markdown document with a maximum of 1,050 characters per script and 640 per asset. If the coordinator plans without a script batch, the same selector returns applicable techniques in the plan response. The trace records that delivery separately from a delegated writer and a voluntary skill read. No generation or network request is needed for delivery. The coordinator can still read an SDK guide when it needs API details.
 
 A short request can stay compact. A small mechanic that needs no new art or changes to the land may skip planning. Planning a journey requires thinking about where players can go. A journey, a three-stage economy and a timer are independent design choices. Repeated model instances share art while retaining distinct gameplay placements.
 
@@ -92,8 +92,18 @@ Capture the whole browser as well as the scene. Check for overlays before timing
 
 In fresh sessions with the saved games and no overlay, the original bakery click started a shift and created an order. The original ferry click missed again. The camera had moved after walking. Aiming at the visible stack produced a pickup request and a change to carried cargo. These checks establish two interactions. They leave delivery, shared play and the precise cause of the original bakery miss open.
 
-A failed state check directly after a click with no observed HUD, state or request response now includes a camera image unless the caller disabled images. This uses the existing tool response. It neither sends a second click nor changes the game. Successful checks add no image. The original trial times predate this correction.
+A failed state check directly after a click with no immediate state change or observed request now includes a camera image unless the caller disabled images. This uses the existing tool response. It neither sends a second click nor changes the game. Successful checks add no image. The original trial times predate this correction.
 
 ### Held-out prompt
 
 “Build a desert sanctuary where I can coax shy creatures to follow me.” The branch reached Play in 210 seconds. Approaching a fox changed its state and the release control reset the round. The test did not establish that a fox followed the player home. This single run is excluded from the comparison.
+
+### Fresh runs after the input change
+
+The assistant now uses the camera after walking when a world-space target needs a click. A HUD or keyboard check stays in a single script. The report counts clicks with no immediate state change or observed request followed by a failed check, counts any accompanying camera images and totals time spent on those waits. These waits are included in playtest time.
+
+The original branch bakery spent 28.0 seconds on five such waits. A fresh project spent 3.1 seconds on one. After seeing the miss, the assistant repositioned the bell, started a shift and confirmed an order. It reached Play in 220 seconds versus 255 earlier and 165 on main. Its phone layout measurement passed, but the captured phone image was still loading. Baking, serving and reset remain open.
+
+One fresh ferry reached Play in 224 seconds and demonstrated loading and reset. Its phone runtime was unavailable. It is excluded from comparisons with full validation. Separate runs can generate different mechanics and scenery, so one faster result cannot isolate a change in tool performance.
+
+With the original phone runtime restored, another fresh ferry took 300 seconds versus 479 on the first branch launch and 214 on main. Play confirmed shift start, cargo increasing from zero to one and restart. The phone showed a gear icon where desktop showed the start label. A full crossing and a second player remain unverified. One missed click coincided with unrelated waiting counts changing. The feedback now checks for a failed assertion after a click with no immediate state change or observed request, even when the HUD changes in the meantime.
