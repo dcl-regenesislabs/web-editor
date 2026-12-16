@@ -23,7 +23,7 @@ function at<T>(items: T[], index: unknown): T {
   return items[index]
 }
 
-function document(bytes: Uint8Array): Record<string, unknown> {
+export function gltfDocument(bytes: Uint8Array): Record<string, unknown> {
   if (bytes.byteLength > 50 * 1024 * 1024) throw new Error('Models must fit the 50 MB file limit.')
   let json = bytes
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -37,7 +37,7 @@ function document(bytes: Uint8Array): Record<string, unknown> {
   return parsed
 }
 
-function binChunk(bytes: Uint8Array): Uint8Array {
+export function binChunk(bytes: Uint8Array): Uint8Array {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (bytes.length < 20 || view.getUint32(0, true) !== 0x46546c67) return new Uint8Array(0)
   const at = 20 + view.getUint32(12, true)
@@ -81,7 +81,7 @@ export function imageSize(image: Uint8Array): { width: number; height: number } 
 }
 
 export function inspectModel(bytes: Uint8Array) {
-  const gltf = document(bytes)
+  const gltf = gltfDocument(bytes)
   const nodes = rows(gltf.nodes), meshes = rows(gltf.meshes), accessors = rows(gltf.accessors)
   const scenes = rows(gltf.scenes)
   const warnings = new Set<string>()

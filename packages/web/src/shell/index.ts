@@ -203,7 +203,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
           const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
           await flushPendingSave()
           const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
-          await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings))
+          await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files))
           const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
           const moved = layout(raw) !== before
           const parcels = raw?.scene?.parcels ?? []

@@ -1,6 +1,7 @@
 import { object, planDistrict } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { inspectModel } from '@ui/model-info'
+import { terrainHeight } from '../shell/terrain-height'
 import { COMPOSITE_CANDIDATES, parseSceneJson } from '../shell/scene-json'
 
 function pads(files: ReadonlyMap<string, Uint8Array>) {
@@ -36,11 +37,11 @@ function playerSightline(files: ReadonlyMap<string, Uint8Array>) {
   if (!at || !point.position) return
   const inside = ({ min, max }: Box) => at.x >= min.x && at.x <= max.x && at.z >= min.z && at.z <= max.z &&
     max.y > at.y + 0.45 && min.y < at.y + 1.75
-  if (!aim || !point.cameraTarget) return { inside }
+  if (!aim || !point.cameraTarget) return { at, inside }
   const dx = aim.x - at.x,
     dz = aim.z - at.z,
     length = Math.hypot(dx, dz)
-  if (!length) return { inside }
+  if (!length) return { at, inside }
   const occluded = ({ min, max }: Box) => {
     if (max.y > at.y + 1.65 || min.y < at.y - 0.3) return false
     const x = (max.x + min.x) / 2 - at.x,
@@ -50,7 +51,7 @@ function playerSightline(files: ReadonlyMap<string, Uint8Array>) {
     const half = (Math.abs(dz) * (max.x - min.x) + Math.abs(dx) * (max.z - min.z)) / (2 * length)
     return along > 0 && along < 8 && across + half < 0.3 + along * 0.07
   }
-  return { inside, occluded }
+  return { at, inside, occluded }
 }
 
 function overlap(a: Box, b: Box) {
@@ -163,6 +164,11 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
     const other = boxes.find((b) => overlap(b, box))
     if (other) hints.push('#' + id + ' and #' + other.id + ' overlap deeply')
     boxes.push(box)
+  }
+  if (sightline) {
+    const y = terrainHeight(files, components)?.(sightline.at)
+    if (y !== undefined && sightline.at.y < y - 0.01)
+      hints.unshift('Spawn is below terrain at ' + y.toFixed(2) + ' m. Set sceneSettings spawnPoints above the surface before Play.')
   }
   return {
     checked,
