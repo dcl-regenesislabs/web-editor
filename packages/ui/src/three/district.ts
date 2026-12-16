@@ -14,7 +14,7 @@ type Ground = (
 export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
   const { spec, route, pathWidth, pond, lots } = plan
   const urban = spec.setting === 'city'
-  const routeAreas = route.map((point) => ({ ...point, blend: 1.4, through: urban || point.name !== 'Landmark' }))
+  const routeAreas = route.map((point) => ({ ...point, blend: 1.4, through: urban || spec.approach === 'vista' || point.name !== 'Landmark' }))
   const wet = spec.weather === 'rain'
   const platform = lots.map((l, i) => ({
     name: 'Lot ' + i,

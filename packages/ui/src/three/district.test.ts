@@ -21,6 +21,15 @@ it('frames close city plazas beyond the focal pad without filling a natural land
   }
 })
 
+it('takes long approaches to the landmark and keeps a close clearing unpaved', () => {
+  for (const approach of ['vista', 'near']) {
+    const plan = planDistrict({ setting: 'landscape', layout: 'switchback', approach })
+    const field = terrainField(districtOptions(plan))
+    const focal = plan.route[3]
+    expect(field.sample(focal.x, focal.z).onPath > 0).toBe(approach === 'vista')
+  }
+})
+
 it.each(['avenue', 'switchback', 'crescent'])('keeps the %s approach and landmark clear across seeds', (layout) => {
   for (const seed of [1, 2, 37, 43, 911]) {
     const input = { layout, seed, pond: layout !== 'avenue', rise: 4, theme: 'autumn' }
