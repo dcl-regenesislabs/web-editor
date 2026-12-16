@@ -36,7 +36,7 @@ export const modelMotion = {
 export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
   moments: momentsSchema,
-  retry: Type.Optional(Type.Boolean({ description: 'Only after schema rejection in this turn. Send just corrected fields. Lists replace in full unless modelRows is given.' })),
+  retry: Type.Optional(Type.Boolean({ description: 'Only after a rejected plan before any job starts in this turn. Send just corrected fields. Lists replace in full unless modelRows is given.' })),
   modelRows: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: MAX_MODEL_BUILDS - 1 }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS, uniqueItems: true,
     description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
@@ -89,6 +89,11 @@ export function planDraft(logger?: { info(message: string): void }) {
   let failed: Record<string, unknown> | undefined
   return {
     reset() { failed = undefined },
+    rejectBeforeDispatch(args: unknown, reason: string) {
+      if (!object(args)) return Error(reason)
+      failed = args
+      return Error(reason + '\nRetry plan_game with retry:true and only corrected fields. Replace modules in full if changed. Nothing started.')
+    },
     prepare(input: unknown) {
       if (!object(input)) {
         failed = undefined

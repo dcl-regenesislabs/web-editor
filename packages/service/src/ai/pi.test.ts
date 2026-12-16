@@ -1374,6 +1374,34 @@ it('counts coordinator time before the provider emits the first response event',
   }
 })
 
+it('keeps the design and model jobs when a HUD assignment is refused before dispatch', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const files = [{ path: 'src/scripts/Signal.ts', job: 'Rules' }, { path: 'src/scripts/Panel.tsx', job: 'HUD' }]
+    const modules = { contract: 'export go()', files }
+    const invalid = { ...modules, files: [files[0], { ...files[1], mountHud: 'mountHud' }] }
+    const models = [{ into: 'Dial', at: [12, 0, 10], brief: 'A brass disc' }]
+    const written: unknown[] = []
+    const turn = await gameTurn([...asks([
+      ['plan_game', { ...DESIGN, models, modules: invalid }],
+      ['plan_game', { retry: true, modules }],
+      ['plan_game', { retry: true, modules }],
+      ...VALIDATED_GAME.slice(2)
+    ]), fauxAssistantMessage('Done.')], (tool, args) => {
+      if (args.label === 'Placing model targets') return JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] })
+      if (tool === 'write_file') {
+        written.push(args.path)
+        return JSON.stringify({ path: args.path, created: true, revision: 'one' })
+      }
+      return answered(tool, args)
+    })
+    expect(turn.errors).toEqual([expect.stringMatching(/mountHud.*retry:true/), expect.stringContaining('No rejected plan')])
+    expect(turn.writers).toBe(1)
+    expect(written.sort()).toEqual(files.map(f => f.path).sort())
+    expect(recordedDesign(turn.snapshot)).toMatchObject({ look: DESIGN.look, place: DESIGN.place })
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('repairs only rejected fields before dispatch and restores the complete plan', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {

@@ -401,13 +401,20 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const short = scope ?? outOfReach(args)
           if (short !== undefined) {
             logger?.info('assistant plan rejected reason=' + (scope ? 'scope' : 'score'))
-            throw new Error(short)
+            throw draft?.rejectBeforeDispatch(args, short) ?? new Error(short)
           }
           const planned = designOf(args)
           const jobs = modules && object(args) ? args.modules : undefined
           const models = composition && object(args) ? args.models : undefined
           if ((jobs !== undefined || models !== undefined) && !planned) throw Error('Supply the complete design before starting new files.')
-          if (modules && jobs !== undefined) modules.check(jobs)
+          if (modules && jobs !== undefined) {
+            try {
+              modules.check(jobs)
+            } catch (error) {
+              if (!draft || !(error instanceof Error)) throw error
+              throw draft.rejectBeforeDispatch(args, error.message)
+            }
+          }
           design = planned ?? design
           review.plan(design?.moments)
           revision++
