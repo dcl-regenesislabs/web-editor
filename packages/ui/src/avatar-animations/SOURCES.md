@@ -32,7 +32,8 @@ their scenes, and note where it came from in the commit.
 The first four (`Pickup_Floor`, `Pickup_Table`, `swim`, `tread_water`) are the kit's own prefab clips. The rest were
 collected from `_emote.glb` files across `decentraland/*`, `decentraland-scenes/*` and `dcl-regenesislabs/*`
 (scanned 2026-12-15), keeping one copy per hash and leaving out what Creator Hub's pack or the built-ins already
-cover. A source that is not a public repository is named by its owner. Each was played on an avatar in the editor
+cover. The clips are Decentraland Foundation and RGL work, cleared with them for use in the editor and in the
+scenes creators publish with it. A source that is not a public repository is named by its owner. Each was played on an avatar in the editor
 (2026-12-16) and described from what the body does.
 `Pose_Win` shipped with a second, one-frame `StartingPose_Avatar` animation that the explorer played instead of
 the jump; it was removed from the file, which is why its hash differs from the source repo's.
