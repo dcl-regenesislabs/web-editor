@@ -941,6 +941,9 @@ the lighting evidence, and Electron was not launched.
 
 ## 2026-12-02: validate, don't play (variant under test)
 
+Superseded in part on 2026-12-15: a turn that creates a goal-based game now also plays one restart script, the
+LOOP CHECK. See that section below.
+
 The work recorded above made a game turn prove itself by play. The plan declared four checks (first-loop
 success, rejection, restart and completion of the whole game), each run with real input. A tracker in the
 service cleared that evidence on every edit, held most models back until the first checks passed, appended
@@ -1116,6 +1119,29 @@ so its times there are a minimum. Checklist fails, on the lines both audits test
 main's 2, 2 and 1. One build and one audit per game, and the auditors judged the same symptom differently,
 so the fails read as about even with main, not fewer.
 
+## 2026-12-15: one restart check in the validating play (#203)
+
+Validating without play let restart ship broken. On "Haceme un juego donde tengo que juntar 10 monedas." at
+main, restart or retry was broken after the creation turn in 4 of 5 audit games: the player was not moved and
+re-collected the coin under them, or a client reload kept the server's run. A turn that creates a goal-based
+game with independently replayable runs now offers a mid-run restart and a play-again that reset the run where it
+is kept and move the player to a safe spawn, and checks that once in the play it already starts for the two
+pictures: one `steps` script that makes progress away from spawn, waits for that progress (in `game.state`,
+or HUD text for a run kept on the client), uses the game's own restart, waits 2 s and waits for the start
+values, with the player back within 2 m of spawn. A fix to what it finds is rechecked once. Everything else in
+the section above stands: no other play unless the creator asks.
+
+| Arm | Runs | Restart correct | Turn 1 | Cost |
+| --- | --- | --- | --- | --- |
+| main | 3 | 0/3 | 312–471 s | $2.16–3.43 |
+| main + LOOP CHECK | 4 | 4/4 | 388–454 s | $2.87–3.69 |
+
+A fresh conversation with no history tested restart by play in each game without writing anything, and
+its `playtest` traces were graded: state reset, still reset after a wait, and end position. In three runs the
+agent wrote a correct restart before the check ran; in the fourth the check caught instant re-collection and
+the agent fixed it. One prompt and small samples, graded on the criterion the arm's prompt teaches; the merged
+wording was revised after review and not re-benchmarked.
+
 ## Genre, footprint and model comparisons
 
 Two ordinary text-only requests went through the default coordinator, starting from one parcel. Each run
@@ -1217,3 +1243,41 @@ Other generated versions refilled orders on delivery, so their ceiling cannot be
 interval. The planner can now check each team's supplied schedule and report all impossible targets in
 one reply. The regression exercises the recorded shortfalls for two, three and four players and accepts
 a two-player game with more frequent opportunities.
+
+## 2026-12-16: a complete win condition fixes the scope (#206)
+
+#195 refuses a first plan with fewer than 3 areas, a ground under 96 × 64 m or no `progression`, unless
+`creatorScope` names what the creator's own words fixed. Before #206 the agent applied that floor to every
+first plan, including requests that already say how the game is won: "Haceme un juego donde tengo que
+juntar 10 monedas." became a 24-parcel game with an invented time trial and ranking. #206 lets a complete
+win condition ("juntar 10 monedas", "survive five waves") fix the scope; a genre, a repeatable activity, a
+content count or a milestone on the way still does not.
+
+Two earlier measurements led to the change. Main against a full revert of #195 on the coins prompt (6 runs
+against 3): the floor made every plan exactly 96 × 64 m with an invented progression, at 312–525 s and
+$2.16–4.05 against the revert's 292–387 s and $1.52–2.73; on the zombie prompt (1 run against 2) it gave the
+only plan with progression, at lower cost. Plan-only runs of #206, each stopped at `plan_game`, then exempted
+the coins prompt 3/3 (64 × 64 m, no progression) and held the zombie prompt to the floor 3/3.
+
+The measurement below is separate: full creation with #206 against main, three runs per cell, interleaved,
+same editor build, Opus 5.5 at medium effort, real `pi.ts` on the editor. Costs are the turn's model cost.
+
+| Prompt | Arm | Plan | Median time | Cost (3 runs) |
+| --- | --- | --- | --- | --- |
+| Coins | main (6dff269c) | 96 × 64 m, 3–4 areas, progression 3/3 (magnet, gate, big coin) | 523 s | $9.88 |
+| Coins | #206 (a2484c4e) | 64 × 64 m, 3 areas, no progression 3/3, `creatorScope` quotes the request | 313 s | $6.12 |
+| "Create a zombie wave killer" | main | 96 × 64 m, 3 areas, progression 3/3 | 889 s | $26.17 |
+| "Create a zombie wave killer" | #206 | 96 × 64 m, 3–4 areas, progression 3/3 | 1091 s | $31.96 |
+
+The zombie arms plan alike; the cost gap is one #206 run at $14.37 that also had a plan refused for a
+`place` over 1000 characters, so it reads as noise at n = 3.
+
+A blind static review (GPT Astra, the six coin games' final code with shuffled labels, no play) scored the
+#206 games 7, 9 and 8 and the main games 8, 7 and 7, with 2–3 unrequested rules (timer, records) against 5
+(also magnets, gates, a big coin). It found one serious bug, in a #206 game: a coin request that fails is
+never retried, so the run cannot be won. The restart defects it found appear in both arms. Timers and
+records were added in all six games, so the exemption stops invented progression and land, not those.
+
+Not measured: play by a person or an oracle, other win-condition prompts, and the `quote=` log in
+production. The editor bundle in these runs may have carried #204's HUD kit, the same for both arms.
+

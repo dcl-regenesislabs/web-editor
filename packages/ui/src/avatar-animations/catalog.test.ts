@@ -44,6 +44,8 @@ describe('the avatar animation catalog', () => {
       expect(model.externalResources, clip.filename).toEqual([])
       expect(bytes.length, clip.filename).toBeLessThanOrEqual(5 * 1024 * 1024)
     }
+    const folder = editor.reduce((sum, clip) => sum + fs.statSync(`${SHIPPED}${clip.filename}`).size, 0)
+    expect(folder, 'every deploy carries the whole folder').toBeLessThanOrEqual(20 * 1024 * 1024)
   })
 
   it('names built-ins by the explorer id, the only thing triggerEmote takes', () => {
@@ -63,6 +65,20 @@ describe('searchAnimations', () => {
     expect(top('sword attack')[0]).toBe('avatar:sword_attack')
     expect(top('celebrate win')).toContain('builtin:fistpump')
     expect(top('swim')).toEqual(expect.arrayContaining(['editor:swim', 'editor:tread_water']))
+  })
+
+  it('finds the clips a shooter, a fight and a farm ask for', () => {
+    expect(top('hold rifle')[0]).toBe('editor:hold_rifle')
+    expect(top('shoot gun')[0]).toBe('editor:bubble_shooter')
+    expect(top('sword combo')).toContain('editor:sword_slash_1')
+    expect(top('dodge')).toEqual(expect.arrayContaining(['editor:dive_left', 'editor:dive_right']))
+    expect(top('carry')).toContain('editor:carry_basket')
+    expect(top('victory pose')[0]).toBe('editor:pose_win')
+  })
+
+  it('keeps swimming apart from a goalkeeper dive, and mining apart from being hit', () => {
+    expect(top('swim', 5)).not.toContain('editor:dive_left')
+    expect(top('get hit', 5)).not.toContain('editor:mine')
   })
 
   it('keeps being hit apart from hitting', () => {

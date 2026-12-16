@@ -16,8 +16,8 @@ export function stationSurface(snapshot: Record<string, Record<string, unknown>>
   const t = child.Transform
   const mesh = object(child.MeshRenderer) && child.MeshRenderer.mesh
   if (!object(t) || !object(t.position) || t.position.x !== 0 || t.position.z !== 0) return
-  if (object(child.GltfContainer) && typeof child.GltfContainer.src === 'string' &&
-      /^models\/work-station-top(?:-\d+)?-[a-f0-9]{8}\.glb$/.test(child.GltfContainer.src)) return target
+  // an earlier build already landed here, whatever it was named or optimised to
+  if (object(child.GltfContainer) && typeof child.GltfContainer.src === 'string' && /^models\/[^/]+\.glb$/.test(child.GltfContainer.src)) return target
   if (object(t.scale) && typeof t.scale.y === 'number' && t.scale.y > 0 && t.position.y === t.scale.y / 2 &&
       object(mesh) && object(mesh.box) && !child.GltfContainer) return target
 }
@@ -110,4 +110,25 @@ export function fitModelHeight(bounds: Bounds, height: unknown, position?: unkno
   }
   if (![...Object.values(pose.position), scale].every(Number.isFinite)) throw new Error('The fitted model transform is too large.')
   return pose
+}
+
+export function modelCollisions(value: unknown): Record<string, number> {
+  if (value === undefined) return {}
+  if (value !== 'none' && value !== 'model') throw new Error('collisions is none (visual only) or model (the model meshes).')
+  return { visibleMeshesCollisionMask: value === 'none' ? 0 : 3, invisibleMeshesCollisionMask: value === 'none' ? 0 : 3 }
+}
+
+export function hasPlacementScale(transform: unknown): boolean {
+  const scale = object(transform) && object(transform.scale) ? transform.scale : {}
+  return ['x', 'y', 'z'].some((axis) => scale[axis] !== undefined && scale[axis] !== 1)
+}
+
+// An Animator is replaced when there is none, or when it is an earlier build's autoplay (every clip looping at
+// normal speed, the first one playing) and the rebuilt model has none of its clips. States a creator set stay.
+export function staleAnimator(animator: unknown, clips: string[]): boolean {
+  if (animator == null) return true
+  if (!object(animator) || !Array.isArray(animator.states) || animator.states.length === 0) return false
+  const generated = animator.states.every((s: unknown, i: number) => object(s) && typeof s.clip === 'string' &&
+    s.loop === true && (s.speed ?? 1) === 1 && (s.weight ?? 1) === 1 && (s.playing === true) === (i === 0))
+  return generated && animator.states.every((s: unknown) => object(s) && typeof s.clip === 'string' && !clips.includes(s.clip))
 }

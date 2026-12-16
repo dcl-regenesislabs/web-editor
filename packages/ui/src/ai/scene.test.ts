@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { browserSceneRequest } from './scene'
 import { playChange } from './play-change'
+import { stationSurface } from './model-placement'
 import { state } from '@scene/state'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
 import { inspectModel } from '../model-info'
@@ -546,6 +547,14 @@ describe('assistant scene requests', () => {
     }
   })
 
+  it('keeps building onto the surface after it holds a named or optimised model', () => {
+    const station = { 'asset-packs::Script': { value: [{ path: 'custom/press/scripts/work-station.ts' }] } }
+    const top = (src: string) => ({ Transform: { parent: 610, position: { x: 0, y: 0.45, z: 0 } }, GltfContainer: { src } })
+    for (const src of ['models/anvil-1a2b3c4d.glb', 'models/anvil-optimized-1a2b3c4d.glb']) {
+      expect(stationSurface({ '610': station, '611': top(src) }, '610')).toBe('611')
+    }
+  })
+
   it('checks the station item height in the worker even when a model is built after placement', async () => {
     const layout = JSON.stringify({ params: { itemHeight: { value: 1.15 }, workClip: { value: ' Press ' }, mode: { value: 'hold to work' } } })
     const station = { Transform: {}, 'asset-packs::Script': { value: [{ path: 'custom/press/scripts/work-station.ts', layout }] } }
@@ -698,6 +707,21 @@ describe('assistant scene requests', () => {
     expect(vi.mocked(buildCodeModel).mock.calls.length).toBe(builds)
   })
 
+  it('places nothing when Play starts while the model builds', async () => {
+    const budget = await sceneBudget()
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    editing({ '512': { Transform: {} } })
+    onTestFinished(() => { state.frozen = true })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    vi.mocked(buildCodeModel).mockImplementationOnce(async () => {
+      state.frozen = false
+      return { bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] }
+    })
+    await expect(browserSceneRequest({ type: 'buildModel', name: 'Crate', into: '512', code: 'make()' }, new AbortController().signal))
+      .rejects.toThrow('Play started')
+    expect(state.snapshot['512'].GltfContainer).toBeUndefined()
+  })
+
   it('rebuilds the saved model script without resending its code', async () => {
     const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));'
     const signal = new AbortController().signal
@@ -713,8 +737,11 @@ describe('assistant scene requests', () => {
   it('starts the first exported clip on new visuals and copies without replacing authored states', async () => {
     const budget = await sceneBudget()
     vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
-    const stopped = { states: [{ clip: 'Rest', playing: false, loop: false }] }
-    editing({ '512': { Transform: {} }, '513': { Transform: {} }, '514': { Transform: {}, Animator: stopped } })
+    // a creator's stopped state stays, even naming a clip the rebuild dropped
+    const stopped = { states: [{ clip: 'Open', playing: false, loop: false }] }
+    // an earlier build's autoplay names a clip this rebuild no longer has
+    const stale = { states: [{ clip: 'Idle', playing: true, loop: true }] }
+    editing({ '512': { Transform: {}, Animator: stale }, '513': { Transform: {} }, '514': { Transform: {}, Animator: stopped } })
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Wrong'], library: [], warnings: [], notes: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: ['Walk', 'Rest'] } as unknown as ReturnType<typeof inspectModel>)
     await browserSceneRequest({ type: 'buildModel', name: 'Actor', into: '512', also: ['513', '514'], code: 'make()' }, new AbortController().signal)

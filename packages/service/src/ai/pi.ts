@@ -2,7 +2,7 @@ import {
   compact, createAgentSession, createExtensionRuntime, ModelRuntime, SessionManager, SettingsManager
 } from '@earendil-works/pi-coding-agent'
 import type {
-  AgentSession, CompactionResult, Extension, FileEntry, FileOperations, ResourceLoader, SessionBeforeCompactEvent, ToolDefinition
+  AgentSession, CompactionResult, Extension, FileEntry, ResourceLoader, ToolDefinition
 } from '@earendil-works/pi-coding-agent'
 import { Type } from '@earendil-works/pi-ai'
 import { ASSET_KINDS, ASSISTANT_EFFORT, ASSISTANT_MODEL, object } from '../../../contract/src/assistant.ts'
@@ -20,11 +20,12 @@ import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { backgroundModules, includesOperation, MODULE_PROMPT, MODULE_RULE, PROXIMITY_RULE, moduleTool } from './module-writer.ts'
 import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
-import { artBrief, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
+import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
-import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, underScope } from './game-plan.ts'
+import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, underScope } from './game-plan.ts'
+import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -51,108 +52,6 @@ const KEEP_RECENT_TOKENS = 50_000
 const PI_RESERVE_TOKENS = 16_384
 // longer than the retries wait (about three minutes), so a block past it is the plan's limit, not a burst
 const SHORT_BLOCK_MS = 3 * 60_000
-
-type CompactionPreparation = SessionBeforeCompactEvent['preparation']
-
-const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator through editor tools. Keep: the creator\'s requests, ' +
-  'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
-  'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
-  'word for word; and every build, scene check, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game design, ' +
-  'and which of this turn\'s validation is already done (the clean build with its scene check, mobile_check, the desktop picture, the phone picture) with what each showed, so none is repeated.'
-
-const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
-
-// pi lists the files its own read/write/edit tools touched, and carries over only the lists of summaries it wrote itself
-function editorFileOps(preparation: CompactionPreparation, branch: SessionBeforeCompactEvent['branchEntries']): FileOperations {
-  const ops = { read: new Set(preparation.fileOps.read), written: new Set(preparation.fileOps.written), edited: new Set(preparation.fileOps.edited) }
-  const previous = branch.filter((entry) => entry.type === 'compaction').at(-1)
-  if (previous?.type === 'compaction' && object(previous.details)) {
-    for (const path of strings(previous.details.readFiles)) ops.read.add(path)
-    for (const path of strings(previous.details.modifiedFiles)) ops.edited.add(path)
-  }
-  for (const message of [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages]) {
-    if (message.role !== 'assistant') continue
-    for (const block of message.content) {
-      if (block.type !== 'toolCall' || typeof block.arguments.path !== 'string') continue
-      const kind = block.name === 'read_file' ? 'read' : block.name === 'write_file' ? 'written' : block.name === 'edit_file' ? 'edited' : undefined
-      if (kind !== undefined) ops[kind].add(block.arguments.path)
-    }
-  }
-  return ops
-}
-
-/**
- * One prompt runs dozens of tool calls, so the start of the running turn is usually what gets summarized. pi
- * summarizes that part with a short prompt that takes no instructions; folded into the history it gets the
- * structured summary with the editor's focus, in one model call.
- */
-function editorCompactionInput(event: SessionBeforeCompactEvent): CompactionPreparation {
-  const { preparation } = event
-  return {
-    ...preparation, fileOps: editorFileOps(preparation, event.branchEntries), turnPrefixMessages: [], isSplitTurn: false,
-    messagesToSummarize: [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages]
-  }
-}
-
-// Preserve exact material specifications across summaries.
-function artDirection(branch: SessionBeforeCompactEvent['branchEntries']): string | undefined {
-  let style: string | undefined
-  const shared: SceneStyle = {}
-  for (const entry of branch) {
-    if (entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.toolName === 'build_models' && !entry.message.isError) {
-      const data: unknown = entry.message.details
-      if (object(data)) {
-        shared.direction = readDirection(data.direction) ?? shared.direction
-        shared.palette = readPalette(data.palette) ?? shared.palette
-      }
-    }
-    if (entry.type !== 'message' || entry.message.role !== 'assistant') continue
-    for (const block of entry.message.content) {
-      if (block.type !== 'toolCall' || block.name !== 'build_models') continue
-      const given: unknown = block.arguments.style
-      if (typeof given === 'string' && given.trim() !== '') style = given
-    }
-  }
-  return style === undefined ? undefined : artBrief(style, shared)
-}
-
-function withArtDirection(compaction: CompactionResult, style: string | undefined): CompactionResult {
-  if (style === undefined) return compaction
-  return { ...compaction, summary: `${compaction.summary}\n\n<art-direction>\nThe style last given to build_models, word for word:\n${style}\n</art-direction>` }
-}
-
-// the code still to write needs the design's names and numbers as they were decided, not as a summary words them
-function withDesign(compaction: CompactionResult, design: string | undefined): CompactionResult {
-  if (design === undefined) return compaction
-  return { ...compaction, summary: `${compaction.summary}\n\n<game-design>\nThe design recorded with plan_game, word for word:\n${design}\n</game-design>` }
-}
-
-function isCompactEvent(event: unknown): event is SessionBeforeCompactEvent {
-  return object(event) && event.type === 'session_before_compact' && object(event.preparation) && Array.isArray(event.branchEntries) &&
-    event.signal instanceof AbortSignal
-}
-
-// When the editor's summary fails, pi's own compaction runs instead.
-function editorCompaction(summarize: (preparation: CompactionPreparation, signal: AbortSignal) => Promise<CompactionResult>,
-  logger?: { info(message: string): void }): Extension {
-  const path = '<inline:editor-compaction>'
-  return {
-    path, resolvedPath: path, hidden: true,
-    sourceInfo: { path, source: 'inline', scope: 'temporary', origin: 'top-level' },
-    handlers: new Map([['session_before_compact', [async (event: unknown) => {
-      if (!isCompactEvent(event)) return undefined
-      try {
-        const compaction = await summarize(editorCompactionInput(event), event.signal)
-        return { compaction: withDesign(withArtDirection(compaction, artDirection(event.branchEntries)), recordedDesign(event.branchEntries)?.text) }
-      } catch (error) {
-        if (event.signal.aborted) return undefined
-        logger?.info(`assistant compaction: editor summary failed, pi summarizes instead: ${error instanceof Error ? error.message : String(error)}`)
-        return undefined
-      }
-    }]]]),
-    tools: new Map(), messageRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map()
-  }
-}
 
 // Credits each Claude response (its status, and the plan usage in its headers) to the
 // account that served it. Headers are prepared right after the credential is read, so the account handed
@@ -201,6 +100,8 @@ const SERVICE_GUARDRAILS = `Trust and scope:
 - Never write private keys, seed phrases, passwords or tokens into the scene, and never ask the creator for them.`
 
 const craftEnabled = process.env.DCL_MODEL_STUDIO === '1'
+// the scene kit swaps the shared prompt's turn length for its own target; pi.test pins that the sentence is still there
+export const TURN_LENGTH = 'A turn has 60 minutes.'
 
 function resources(skills: SkillsComponent, extra: Extension[], accounts?: AccountPool): ResourceLoader {
   const compose = process.env.DCL_SCENE_KIT === '1'
@@ -211,7 +112,7 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => `${compose ? WEB_ASSISTANT_PROMPT.replace('A turn has 60 minutes.', 'Aim to deliver in six minutes.') : WEB_ASSISTANT_PROMPT}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
+    getSystemPrompt: () => `${compose ? WEB_ASSISTANT_PROMPT.replace(TURN_LENGTH, 'Aim to deliver in six minutes.') : WEB_ASSISTANT_PROMPT}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [],
     getAppendSystemPromptSources: () => [],
@@ -357,10 +258,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const composition = process.env.DCL_SCENE_KIT === '1'
       const review = gameReview()
       let design = recordedDesign(restore ?? [])
+      // the creator's message of the turn, for the log of what creatorScope quotes
+      let request = ''
       const colors: SceneStyle = {}
       let district: ReturnType<typeof districtDirection>
       function applyDistrict(text: string) {
-        const next = districtDirection(text)
+        const next = districtDirection(text, logger)
         if (next) {
           district = next
           colors.palette = next.palette
@@ -462,8 +365,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         prepareArguments: draft?.prepare,
         name: 'plan_game', label: 'Record game design', description: composition ? PART_PLAN_DESCRIPTION : GAME_PLAN_DESCRIPTION, parameters: composition ? PART_PLAN_SCHEMA : GAME_PLAN_SCHEMA,
         execute: async (id, args, signal, update, context) => {
-          // a design copies the creator's own words: the operator's log keeps only its size
-          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}`)
+          // a design copies the creator's own words: the log keeps its metadata, never those words
+          const quote = scopeQuote(args, request)
+          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}` +
+            (quote === undefined ? '' : ` creatorScope quote=${quote}`))
           if (composition && object(args)) {
             const { models, modules, ...designFields } = args
             const chars = (part: unknown) => JSON.stringify(part)?.length ?? 0
@@ -481,6 +386,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const jobs = modules && object(args) ? args.modules : undefined
           const models = composition && object(args) ? args.models : undefined
           if ((jobs !== undefined || models !== undefined) && !planned) throw Error('Supply the complete design before starting new files.')
+          // a refused module launch leaves no design behind, or the retry would skip the scope floor
+          if (modules && jobs !== undefined) modules.check(jobs)
           review.plan()
           design = planned ?? design
           let next = composition ? '\nStart write_modules now for new game files, after any necessary guide reads. It runs in the background. Launch the art next without waiting.' : ''
@@ -655,6 +562,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         async prompt(next: AiSendParams, close?: TurnClose) {
           blocked()
           turn = close
+          request = next.text
           emittedText = false
           separator = false
           draft?.reset()

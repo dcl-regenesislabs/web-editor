@@ -35,7 +35,7 @@ import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LI
 import { modelStats, optimizePlacedModel } from './optimize-model'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
-import { fitModelHeight, fitNewDisplay, replacementPose, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
+import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
 import { modelScriptExclusion } from './model-scripts'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
@@ -373,6 +373,8 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     return buildDistrict(request.district, {
       terrain: state.snapshot[entity('Terrain')]?.GltfContainer,
       occupied: name => Object.keys(state.snapshot).some(id => nameKey(entityName(state.snapshot, id) ?? '') === nameKey(name)),
+      // a district takes minutes: a layer placed after Play started would be runtime-only and gone on Stop
+      editing: () => state.frozen,
       build: part => buildModel(part, signal, settings, false),
       weather: async spec => {
         const { texture, source, svg } = weatherSource(spec)
@@ -528,17 +530,6 @@ async function catalogTextureCost(info: ReturnType<typeof inspectModel> | null):
     textures: info.textures, materials: info.materials.length, triangles: info.triangles, kb: Math.round(info.bytes / 1024), sceneTexturesLeft: left,
     ...(left < 0 ? { warning: `The scene now uses ${scene.used} of its ${scene.limit} textures. Check performance on the target devices.` } : {})
   }
-}
-
-function modelCollisions(value: unknown): Record<string, number> {
-  if (value === undefined) return {}
-  if (value !== 'none' && value !== 'model') throw new Error('collisions is none (visual only) or model (the model meshes).')
-  return { visibleMeshesCollisionMask: value === 'none' ? 0 : 3, invisibleMeshesCollisionMask: value === 'none' ? 0 : 3 }
-}
-
-function hasPlacementScale(transform: unknown): boolean {
-  const scale = object(transform) && object(transform.scale) ? transform.scale : {}
-  return ['x', 'y', 'z'].some((axis) => scale[axis] !== undefined && scale[axis] !== 1)
 }
 
 function checkModelTarget(request: Record<string, unknown>): void {
@@ -697,24 +688,28 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
       const config: unknown = JSON.parse(await dataLayerReadFile('scene.json'))
       display = fitNewDisplay(config, state.snapshot, into, info.bounds,
         request.showcase === true && info.animations.length === 0 && !copies.length)
-    } catch {
+    } catch (error) {
+      log.warn('display fit failed', error)
       warnings.push('No confirmed space for a larger display. Check the placement and starting camera before finishing.')
     }
     signal.throwIfAborted()
   }
   const displayScale = display?.scale?.x
+  // a build takes seconds to minutes: placed after Play started, the model would be runtime-only and gone on Stop
+  if (!state.frozen) throw new Error(`Play started while ${name} was building. Its files are saved; stop Play, then build it again from its script.`)
   const placed = await placeGltf({ ...request, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held, info.bounds)
   if (info.animations?.length && request.autoplay !== false) {
     const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
     for (const { id } of [placed, ...also]) {
-      if (typeof id !== 'string' || !state.snapshot[id] || state.snapshot[id].Animator != null) continue
+      if (typeof id !== 'string' || !state.snapshot[id] || !staleAnimator(state.snapshot[id].Animator, info.animations)) continue
       try {
-        await setComponent(id, 'Animator', { states }, null, false, () => {
+        await setComponent(id, 'Animator', { states }, state.snapshot[id].Animator ?? null, false, () => {
           const current = state.snapshot[id]?.GltfContainer
           if (!object(current) || current.src !== rel) throw Error('The model changed before playback.')
         })
-      } catch {
+      } catch (error) {
+        log.warn('autoplay Animator not written', id, error)
         warnings.push('Could not start animation on #' + id + '. Check its Animator in Play.')
       }
     }

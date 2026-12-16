@@ -259,9 +259,12 @@ components; see the [service README](../packages/service/README.md).
   how discoveries persist. A race can define its start trigger, recovery and scoring. Each narrative
   field takes 40 to 1,000 characters. Older accepted plans with an `A ROUND` section can still be restored.
   A first plan is refused unless it lists at least three areas, a ground of at least 96 × 64 m and a
-  `progression` (what play earns and buys, a second tool, a reward for playing well), so a one-line request
-  gets a whole game. `creatorScope` lifts that for a creator who fixed a room, a plot, a size or the full
-  rules, or for land that cannot grow; a revision of a recorded design keeps its size.
+  `progression` (what play earns and buys, a second tool, a reward for playing well), so an open-ended request
+  ("a zombie wave killer") gets a whole game. `creatorScope` lifts that for a creator who fixed a room, a plot,
+  a size, the full rules or a complete win condition ("collect 10 coins", "survive five waves"; a genre, a
+  repeatable activity or a milestone on the way does not count), or for land that cannot grow; a revision of a
+  recorded design keeps its size. The service logs whether the words it quotes appear in the creator's message
+  of that turn, and refuses nothing on that ground.
   The receipt returns the planned width and depth. When the current land is flexible and needs to grow,
   `sceneSettings.fitArea` accepts those dimensions and optional local `x` and `z` offsets from the
   base. It adds intersecting parcels while preserving the existing parcel list and base. The usual
@@ -301,16 +304,18 @@ components; see the [service README](../packages/service/README.md).
   preview could not open, or the editor takes none) is not asked for again: the line names it with that
   reason. No tool result carries a status, the runner asks for validation no second time (the model
   writers' reports still arrive as their builds land) and for no review of the look.
-  This tracks that the validation ran, not that the game works: the assistant sends a game no input in
-  the turn that builds it, and its reply says so.
+  This tracks that the validation ran, not that the game works. The one play the prompt asks of a turn
+  that creates a goal-based game, its LOOP CHECK (progress, the game's own restart, the run back at its start
+  values), is not tracked here: the reply says what it showed or why it did not apply.
 - `playtest`: start or stop Play, read the player's position, camera, HUD and runtime errors,
   walk with the movement controller, hold W/A/S/D, Space, Shift, E/F or 1–4 keys, or click
   a viewport position. Input holds and simple waits last at most five seconds. Steps can
   chain up to 20 actions within three minutes, including state/HUD assertions.
   Stop restores the authored scene; actions do not grant progress or teleport the player.
   A playtest's Stop reloads the client only, which can retain multiplayer server progress: restart through the game's own
-  control before a fresh attempt. A turn that builds or changes a game only starts and stops Play for
-  its two pictures; the assistant plays when the creator asks for a test or reports a bug. The tool
+  control before a fresh attempt. A turn that builds or changes a game starts and stops Play for
+  its two pictures, and a turn that creates a goal-based game runs its one LOOP CHECK script in that play;
+  otherwise the assistant plays when the creator asks for a test or reports a bug. The tool
   takes no check name. A playtest image always captures its editor
   viewport, even with a mobile preview open. `platform: 'mobile'` shapes that desktop
   viewport like a phone; use `view` with `target: 'mobile'` for the actual mobile runtime.

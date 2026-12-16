@@ -1749,3 +1749,79 @@ describe('the Inventory and a player who left', () => {
     expect(game.state.inventory).toEqual({})
   })
 })
+
+interface WalletModule {
+  registerWallet(spec: { currency: string; startingAmount: number; keepBetweenVisits: boolean; resetEachRound: boolean }): boolean
+  giveMoney(player: string, amount: number, currency?: string): number
+  spendMoney(player: string, amount: number, currency?: string): boolean
+  moneyOf(player: string, currency?: string): number
+}
+
+describe('the wallet', () => {
+  async function loadWallet(): Promise<{ game: GameModule['game']; wallet: WalletModule }> {
+    delete (globalThis as unknown as Record<string, unknown>).__dclWallet_v1
+    const { game } = await loadGame()
+    const wallet = await vi.importActual<WalletModule>('../runtime-modules/wallet')
+    wallet.registerWallet({ currency: 'Coins', startingAmount: 20, keepBetweenVisits: true, resetEachRound: false })
+    return { game, wallet }
+  }
+
+  async function join(id: number, address: string): Promise<void> {
+    host.identity.create(id, { address })
+    host.tick()
+    await settle()
+  }
+
+  it('gives a first visit the starting amount, and a returning player what they saved, even nothing', async () => {
+    host.setServer(true)
+    host.storage.players.set('0xbob|game', { wallet: [{ currency: 'Coins', amount: 75 }] })
+    host.storage.players.set('0xcat|game', { wallet: [] })
+    const { game, wallet } = await loadWallet()
+    host.tick()
+    await settle() // boot
+
+    await join(700, '0xAda')
+    await join(701, '0xBob')
+    await join(702, '0xCat')
+    expect(wallet.moneyOf('0xada')).toBe(20)
+    expect(wallet.moneyOf('0xBOB')).toBe(75)
+    expect(wallet.moneyOf('0xcat')).toBe(0)
+
+    expect(wallet.spendMoney('0xAda', 25)).toBe(false)
+    expect(wallet.spendMoney('0xAda', 15)).toBe(true)
+    expect(wallet.giveMoney('0xAda', 3, 'Gems')).toBe(3)
+    expect(game.state.wallet).toMatchObject({ '0xada': [{ currency: 'Coins', amount: 5 }, { currency: 'Gems', amount: 3 }] })
+
+    host.identity.values.delete(700) // leaving flushes the save
+    host.tick()
+    await settle()
+    expect(host.storage.players.get('0xada|game')).toEqual({
+      wallet: [{ currency: 'Coins', amount: 5 }, { currency: 'Gems', amount: 3 }]
+    })
+  })
+
+  // A round-end award for someone who logged off: their record is not in memory, so writing it would replace what
+  // they saved with the award alone.
+  it('leaves a departed player\'s saved wallet alone', async () => {
+    host.setServer(true)
+    host.storage.players.set('0xada|game', { wallet: [{ currency: 'Coins', amount: 500 }] })
+    const { game, wallet } = await loadWallet()
+    const inLeave: number[] = []
+    game.onPlayerLeave((player) => void inLeave.push(wallet.giveMoney(player, 10)))
+    host.tick()
+    await settle()
+
+    await join(700, '0xAda')
+    expect(wallet.giveMoney('0xADA', 1)).toBe(1)
+    host.identity.values.delete(700)
+    host.tick()
+    await settle()
+    expect(inLeave).toEqual([0])
+    expect(wallet.giveMoney('0xAda', 5)).toBe(0)
+    expect(wallet.spendMoney('0xAda', 1)).toBe(false)
+    await settle()
+
+    expect(host.storage.players.get('0xada|game')).toEqual({ wallet: [{ currency: 'Coins', amount: 501 }] })
+    expect(game.state.wallet).toEqual({})
+  })
+})

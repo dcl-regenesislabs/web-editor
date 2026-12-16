@@ -11,6 +11,7 @@ function fixture() {
   return {
     terrain: { src: 'models/terrain-f2bddd39.glb' },
     occupied: () => false,
+    editing: vi.fn(() => true),
     weather: vi.fn(async () => ({
       id: '124',
       script: 'src/scripts/DistrictWeather.ts',
@@ -50,6 +51,29 @@ it('reports partial placement without changing spawn when a block fails', async 
   const result = await buildDistrict({}, host, signal)
   expect(result.layers).toHaveLength(1)
   expect(result).toMatchObject({ failed: 'District block 1', spawnApplied: false })
+  expect(host.settings).not.toHaveBeenCalled()
+})
+
+it('stops placing layers once Play starts, so none of them is left runtime-only', async () => {
+  const host = fixture()
+  host.editing.mockReturnValueOnce(true).mockReturnValue(false)
+  const result = await buildDistrict({ weather: 'rain' }, host, signal)
+  expect(host.build).toHaveBeenCalledTimes(1)
+  expect(result).toMatchObject({ failed: 'District block 1', error: expect.stringContaining('Play started'), spawnApplied: false })
+  expect(result.pending).toContain('District weather')
+  expect(host.weather).not.toHaveBeenCalled()
+  expect(host.settings).not.toHaveBeenCalled()
+})
+
+it('hands back the spawn write when Play starts after the last layer', async () => {
+  const host = fixture()
+  const input = { seed: 151, weather: 'clear' }
+  const layers = districtParts(input).parts.length
+  for (let i = 0; i < layers; i++) host.editing.mockReturnValueOnce(true)
+  host.editing.mockReturnValue(false)
+  const result = await buildDistrict(input, host, signal)
+  expect(result).toMatchObject({ spawnApplied: false, retry: [{ type: 'sceneSettings', spawnPoints: [result.spawn] }] })
+  expect(result.error).toContain('spawn')
   expect(host.settings).not.toHaveBeenCalled()
 })
 

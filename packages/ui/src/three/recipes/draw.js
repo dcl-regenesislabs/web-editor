@@ -56,6 +56,13 @@ export function draw(plan, id) {
       Math.abs(speed)
     )
   }
+  // leaves are seen from both sides; the material they share with gears and rods is not
+  const doubled = new Map()
+  const twoSided = (m) => {
+    if (m.side === T.DoubleSide) return m
+    if (!doubled.has(m)) doubled.set(m, Object.assign(m.clone(), { side: T.DoubleSide }))
+    return doubled.get(m)
+  }
   function leaf(p, m, base, tip, width, bend) {
     const [x, y, z] = base,
       [u, v, w] = tip
@@ -85,8 +92,7 @@ export function draw(plan, id) {
     geo.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
     geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
     geo.computeVertexNormals()
-    m.side = T.DoubleSide
-    mesh(p, m, geo)
+    mesh(p, twoSided(m), geo)
   }
   async function finish(seconds = 8) {
     if (tracks.length) {

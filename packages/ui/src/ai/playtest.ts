@@ -6,6 +6,7 @@ import { restartScene } from '../boot/boot'
 import { consoleCommand } from '../engine/console'
 import { cmd } from '../engine/cmd'
 import { dataLayerListFiles } from '../engine/datalayer'
+import { log } from '../log'
 import { hostV1, previewServerLogReader } from '../engine/hosted'
 import { withActiveViewport } from '../engine/viewport-activity'
 import { errorLines, isServerError } from '../features/editor/log-roles'
@@ -436,7 +437,7 @@ function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise<void>
     if (state.frozen) throw new Error(`Play did not start: ${state.saveStatus}`)
     // A standalone scene still gets a short probe for custom runtimes.
     const settle = wait(1200, signal)
-    const paths: string[] = await Promise.race([dataLayerListFiles().catch(() => []), settle.then(() => [])])
+    const paths: string[] = await Promise.race([dataLayerListFiles().catch((error: unknown) => { log.warn('playtest file probe failed', error); return [] }), settle.then(() => [])])
     await settle
     gameSilent = paths.includes('src/index.ts') && !paths.some(path => /(^|\/)game\.[cm]?[jt]sx?$/i.test(path))
   })

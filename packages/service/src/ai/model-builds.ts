@@ -395,7 +395,8 @@ export function createModelBuilds(options: {
             if (edited !== source && edited.trim() && edited.length <= 60_000) code = edited
           } catch (error) {
             signal.throwIfAborted()
-            options.logger?.info('assistant model patch rejected: ' + shortBuildDetail(error))
+            // a reply that is not JSON would put the model's own words in the operator's log
+            options.logger?.info('assistant model patch rejected: ' + (error instanceof SyntaxError ? 'unparseable reply' : shortBuildDetail(error)))
           }
           patchMs += Math.round(performance.now() - writerStart)
           patches++
@@ -545,8 +546,9 @@ export function createModelBuilds(options: {
       'addons.material(name) preserves a scanned surface; smooth manufactured finishes can use MeshStandardMaterial without a coarse texture. ' +
       'Share the palette for a consistent finish. A repeated prop is one model, one file: also lists its other targets (name or id, or ' +
       '{into, collisions} for their own collisions), each placed like into and updated by every rebuild. scene_request check reports the scene\'s budget. ' +
-      `Up to ${MAX_MODEL_BUILDS} models a call. Use it for several pieces or a bespoke ` +
-      'single model. To refine an existing asset, include its returned models/src/<name>.js script path, reuse into, and describe the visible correction and what to preserve in brief. ' +
+      `Up to ${MAX_MODEL_BUILDS} models a call. ` + (options.composition ? 'Use it for several pieces or a bespoke single model. '
+        : 'Use it whenever two or more pieces need a built model; keep buildModel for one model. ') +
+      'To refine an existing asset, include its returned models/src/<name>.js script path, reuse into, and describe the visible correction and what to preserve in brief. ' +
       'The writer reads that source and updates it with a revision check before rebuilding. Do not request an existing piece again without script.',
     parameters: Type.Object({
       style: Type.String(),

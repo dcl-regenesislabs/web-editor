@@ -7,6 +7,7 @@ import { isServer } from '@dcl/sdk/network'
 import { game, reportProblem } from './game'
 import { entityPosition } from './sceneNames'
 import { addInteractions, declareInteractButtons, sayNotice } from './interactPrompt'
+import { inReach } from './pure/interactPick'
 import { applyTask, balance, completed, lastUse, replayTask, taskPrompt, won, type TaskRule, type TaskState } from './pure/taskRules'
 
 interface TaskEvent { name: string; player: string; shared: boolean }
@@ -58,7 +59,8 @@ function use(data: unknown, player: string): string {
   if (!point) return 'Unknown task'
   const from = game.positionOf(player)
   const to = entityPosition(point.entity)
-  if (!from || !to || Math.hypot(from.x - to.x, from.y - to.y, from.z - to.z) > point.range + 1) return 'Move closer'
+  // the same reach the client offers the action with (across the floor, within a storey), plus a metre of lag
+  if (!inReach({ position: to ?? null, range: point.range + 1 }, from ?? null)) return 'Move closer'
   const id = owner(point.shared ? undefined : player)
   const state = all()[id] ?? {}
   const result = replay ? replayTask(state, point, replay.wins) : applyTask(state, point, game.now())
@@ -81,6 +83,12 @@ export function registerTask(point: Point): void {
       const reset = () => game.setState({ [channel]: {} })
       game.onReady(reset)
       game.onRoundStart(reset)
+      // one shared key holds every player's progress: a persistent world with no rounds would otherwise grow it
+      // with each visitor until it no longer fits the state transport
+      game.onPlayerLeave((player) => {
+        const { [owner(player)]: gone, ...rest } = all()
+        if (gone !== undefined) game.setState({ [channel]: rest })
+      })
       game.onRequest(action, use)
     }
     return
@@ -104,7 +112,10 @@ export function registerTask(point: Point): void {
           if (!pressed || pending || prompt.note) return
           pending = true
           const request = 'replay' in prompt ? { replay: key, wins: state.wins } : key
-          game.request<string>(action, request).then(message => sayNotice(message), () => sayNotice('Try again'))
+          game.request<string>(action, request).then(message => sayNotice(message), (error: unknown) => {
+            console.log(`[tasks] ${key} request failed: ${String(error)}`)
+            sayNotice('Try again')
+          })
             .finally(() => { pending = false })
         }
       }]
