@@ -7,6 +7,7 @@ const server = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   use: (_data: unknown, _player: string): unknown => undefined,
   reset: (): void => {},
+  leave: (_player: string): void => {},
   near: true,
   broadcast: vi.fn(),
   counter: 0
@@ -19,6 +20,7 @@ vi.mock('../../runtime-modules/game', () => ({
   game: {
     onReady: (fn: () => void) => fn(),
     onRoundStart: (fn: () => void) => { server.reset = fn },
+    onPlayerLeave: (fn: (player: string) => void) => { server.leave = fn },
     onRequest: (_name: string, fn: typeof server.use) => { server.use = fn },
     positionOf: () => ({ x: server.near ? 4 : 11, y: 0, z: 1 }),
     now: () => ++server.counter * 1000,
@@ -49,6 +51,10 @@ it('checks range and ownership on the server, publishes only accepted events and
   expect(server.use('point 513', 'one')).toBe('Already complete')
   expect(taskBalance('signal')).toBe(1)
   expect(server.broadcast).toHaveBeenCalledTimes(2)
+  server.leave('0xONE')
+  server.leave('one')
+  expect(taskDone('point 512', 'one')).toBe(false)
+  expect(taskBalance('signal')).toBe(1)
   server.reset()
   expect(taskBalance('signal')).toBe(0)
   expect(taskDone('point 512', 'one')).toBe(false)

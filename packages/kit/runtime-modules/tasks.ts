@@ -81,6 +81,12 @@ export function registerTask(point: Point): void {
       const reset = () => game.setState({ [channel]: {} })
       game.onReady(reset)
       game.onRoundStart(reset)
+      // one shared key holds every player's progress: a persistent world with no rounds would otherwise grow it
+      // with each visitor until it no longer fits the state transport
+      game.onPlayerLeave((player) => {
+        const { [owner(player)]: gone, ...rest } = all()
+        if (gone !== undefined) game.setState({ [channel]: rest })
+      })
       game.onRequest(action, use)
     }
     return
