@@ -113,7 +113,7 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => `${compose ? WEB_ASSISTANT_PROMPT.replace(TURN_LENGTH, 'Aim to deliver in six minutes.') : WEB_ASSISTANT_PROMPT}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
+    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT.replace(TURN_LENGTH, 'For planned games aim for Play in six minutes. Tools close at 7m 30s from submission.')}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [],
     getAppendSystemPromptSources: () => [],
