@@ -606,6 +606,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           retryCancelled = true
           queueMicrotask(() => session.abortRetry())
         }
+        if (event.type === 'message_end' && event.message.role === 'toolResult' && event.message.toolName === 'plan_game' && event.message.isError) {
+          const validation = event.message.content.some(part => part.type === 'text' && part.text.includes('Validation failed'))
+          logger?.info('assistant plan error stage=' + (validation ? 'schema' : 'execution'))
+        }
         if (event.type === 'message_end' && event.message.role === 'assistant') {
           if (event.message.stopReason === 'error') logger?.info(`assistant provider error: ${event.message.errorMessage ?? 'unknown'}`)
           if (composition && messageStart !== undefined) {

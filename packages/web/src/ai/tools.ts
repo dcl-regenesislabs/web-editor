@@ -1,5 +1,6 @@
 import { createFileTools, isFileTool, sameBytes, type FileReads } from '@ui/ai/file-tools'
-import { object, type BrowserToolCall } from '@dcl-editor/contract'
+import ts from 'typescript'
+import { ASSISTANT_MAX_FILE_BYTES, object, type BrowserToolCall } from '@dcl-editor/contract'
 import { sceneInspection } from './scene-inspection'
 import { motionEvidence } from './motion-evidence'
 import { runtimeMaster, runtimeMasterPath } from '@ui/prefabs/runtime-masters'
@@ -31,6 +32,24 @@ function parseRequest(text: string): unknown {
   } catch {
     throw new Error('Invalid scene request.')
   }
+}
+
+function newScriptImports(path: string, content: string, existing: ReadonlyMap<string, Uint8Array>): string {
+  if (!/^src\/scripts\/[\w-]+\.tsx?$/.test(path) || !content.includes('../runtime/') || content.length > ASSISTANT_MAX_FILE_BYTES) return content
+  const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest)
+  let result = content
+  for (const statement of [...source.statements].reverse()) {
+    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue
+    const spec = statement.moduleSpecifier
+    if (!spec || !ts.isStringLiteral(spec)) continue
+    const match = /^\.\.\/runtime\/((?:pure\/)?[\w-]+)$/.exec(spec.text)
+    if (!match || runtimeMaster(runtimeMasterPath(match[1] + '.ts')) === null) continue
+    const custom = 'src/runtime/' + match[1]
+    if (['.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js', '/index.jsx'].some(ext => existing.has(custom + ext))) continue
+    const start = spec.getStart(source) + 1
+    if (content.startsWith('../runtime/', start)) result = result.slice(0, start) + result.slice(start + 1)
+  }
+  return result
 }
 
 export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
@@ -90,6 +109,10 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
       const rel = args.path.slice(prefix.length)
       const path = prefix + runtimeMasterPath(rel.includes('.') ? rel : `${rel}.ts`)
       return files(tool, { ...args, path }, signal)
+    }
+    if (tool === 'write_file' && args.revision === null && typeof args.path === 'string' && typeof args.content === 'string') {
+      const content = newScriptImports(args.path, args.content, project.files())
+      return files(tool, { ...args, content }, signal)
     }
     return files(tool, args, signal)
   }

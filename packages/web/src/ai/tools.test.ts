@@ -106,6 +106,26 @@ describe('assistant browser tools', () => {
     expect(new TextDecoder().decode(files.get('src/scripts/Door.ts'))).toBe('merged edit')
   })
 
+  it('repairs misplaced runtime imports only in fresh top-level scripts with an unambiguous kit module', async () => {
+    const { run, files, written, encoder } = setup()
+    files.set('src/runtime/game.ts', encoder.encode('export const game = {}'))
+    const content = [
+      "import { game } from '../runtime/game'",
+      "import { onStation } from '../runtime/carry'",
+      "import { mountCompactHud } from '../runtime/hudKit'",
+      "import { unknown } from '../runtime/unknown'",
+      "const prose = \"import { onStation } from '../runtime/carry'\"",
+      "// import { mountCompactHud } from '../runtime/hudKit'"
+    ].join('\n')
+    const path = 'src/scripts/Orders.tsx'
+    const result = JSON.parse(await run('write_file', { path, revision: null, content }))
+    const corrected = content.replace('../runtime/carry', './runtime/carry').replace('../runtime/hudKit', './runtime/hudKit')
+    expect(written).toHaveBeenCalledWith(path, corrected)
+    expect(new TextDecoder().decode(files.get(path))).toBe(corrected)
+    await run('write_file', { path, revision: result.revision, content })
+    expect(new TextDecoder().decode(files.get(path))).toBe(content)
+  })
+
   it('creates files without replacing existing files and requires a read before overwriting', async () => {
     const { run } = setup()
     await expect(run('write_file', { path: 'src/scripts/Door.ts', revision: null, content: 'replacement' })).rejects.toThrow('changed')
