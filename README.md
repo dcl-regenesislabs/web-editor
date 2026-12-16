@@ -318,6 +318,9 @@ browser can simplify a copy while keeping the editable script and original GLB. 
 reduce an existing generated placement on request. Both GLBs occupy project storage. The result reports
 actual triangle counts, file sizes, exported clips and optimization time. A browser modeling helper can bake
 flat colors sharing a surface finish into a single material while preserving geometry. Browser authoring limits still apply.
+For GLB animation, the browser converts rotation axis keys such as `hinge.rotation[x]` to
+quaternions. It adds intermediate samples to preserve complete spins. Use linear or step
+interpolation consistently across the axes of each object.
 For games, the prompt asks the assistant to build the whole requested game and then validate it once: a
 clean build after the last change, which runs the scene check, the phone layout check, and two
 pictures of the running game, each taken once (the gameplay camera with its HUD on desktop, and the phone
