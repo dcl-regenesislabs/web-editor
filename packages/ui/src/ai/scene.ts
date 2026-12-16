@@ -13,6 +13,7 @@ import { uiAddEntity, uiDeleteEntityRecursive } from '../actions/entities'
 import { uiDeleteComponent, uiSetComponentValue } from '../actions/components'
 import { SPAWNABLES_PATH } from '../prefabs/codegen'
 import { registeredPrefabIds } from '../prefabs/registry-ids'
+import { missingVisual, visualSources } from '../features/editor/scene-check-spawn-visuals'
 import { parsePrefabComposite } from '../prefabs/format'
 import { prefabBodyHeightWarning } from '../prefabs/body-height'
 import { regenerateSpawnables } from '../prefabs/generate'
@@ -449,21 +450,22 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const spawnedOnly = request.spawnedOnly !== false
     const assetId = prefabAssetId(state.snapshot[id])
     const items = assetId === null ? [] : await refreshPrefabs()
-    // a refresh that bailed answers [] or stale items; a second prefab would orphan the first
     const existing = [...items, ...prefabStore.items].find((item) => item.data.id === assetId)
     const name = typeof request.name === 'string' && request.name.trim() ? request.name.trim() : entityName(state.snapshot, id) ?? 'Prefab'
     if (name.length > 100) throw new Error('Choose a prefab name of 1–100 characters.')
-    // the assistant's prefabs serve this scene; the creator's library is theirs to fill
     const refresh = request.refresh === true
+    if (existing && !refresh && spawnedOnly && visualSources(state.snapshot)(id)) {
+      const file = existing.folder + '/composite.json'
+      const issue = missingVisual(parsePrefabComposite(await dataLayerReadFile(file), file), id)
+      if (issue) throw new Error(issue)
+    }
     if (refresh && existing === undefined) throw new Error('Refresh needs an existing project prefab. Use createPrefab without refresh for a new source.')
     const updated = refresh && existing ? await uiSaveOverPrefab(existing.folder, id, { validate: true }) : undefined
     if (updated && !updated.ok) throw new Error(updated.error ?? 'The prefab could not be refreshed.')
     const made = existing !== undefined
       ? { id: existing.data.id, folder: existing.folder, name: existing.data.name, warnings: updated?.warnings ?? [] }
       : await createPrefabFrom([id], name, { spawnedOnly, library: false, validateScripts: true })
-    // also walks a folder's members, and undoes an earlier mark when asked to stay in the game
     await uiSetSpawnedOnly(id, spawnedOnly)
-    // the spawn registry is regenerated on save; a build later this turn must see it
     const saved = await flushPendingSave()
     if (!saved.ok) throw new Error(`${made.folder} exists, but saving the scene failed. Retry with the same source entity.`)
     await confirmPrefabRegistered(made.id, made.folder)

@@ -784,6 +784,15 @@ describe('assistant scene requests', () => {
     await expect(refresh()).rejects.toThrow('missing behavior.ts')
   })
 
+  it('refuses silent reuse when a visual landed on a child after capture', async () => {
+    state.snapshot['513'] = { 'inspector::CustomAsset': { assetId: 'p-zombie' }, MeshCollider: {} }
+    state.snapshot['514'] = { Transform: { parent: 513 }, GltfContainer: { src: 'models/pilot.glb' } }
+    onTestFinished(() => { delete state.snapshot['513']; delete state.snapshot['514'] })
+    vi.mocked(dataLayerReadFile).mockResolvedValueOnce(JSON.stringify({ version: 1, components: [] }))
+    await expect(browserSceneRequest({ type: 'createPrefab', from: '513' }, new AbortController().signal))
+      .rejects.toThrow(/refresh.*true/)
+  })
+
   it('answers the prefab an entity already is instead of making a second one', async () => {
     state.snapshot['513'] = { 'inspector::CustomAsset': { assetId: 'p-zombie' } }
     vi.mocked(createPrefabFrom).mockClear()

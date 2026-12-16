@@ -17,7 +17,7 @@ import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from 
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
-import { backgroundModules, MODULE_PROMPT, MODULE_RULE, PROXIMITY_RULE, moduleTool } from './module-writer.ts'
+import { backgroundModules, includesOperation, MODULE_PROMPT, MODULE_RULE, PROXIMITY_RULE, moduleTool } from './module-writer.ts'
 import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { artBrief, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
@@ -424,7 +424,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (!object(args)) throw new Error('Invalid tool arguments')
           // what looks at the scene sees the models, not the stand-ins their builds are still replacing
           await modules?.before(name, args)
-          if (LOOKS_AT_SCENE.has(name)) await builds.settled()
+          if (LOOKS_AT_SCENE.has(name) || (name === 'scene_request' && includesOperation(args.request, 'createPrefab'))) {
+            await builds.settled()
+            signal?.throwIfAborted()
+          }
           const request = name === 'build' ? {
             ...args, modelBuilds: builds.status(), written: review.written(),
             ...(composition && craftEnabled ? { reviewArt: true } : {}),

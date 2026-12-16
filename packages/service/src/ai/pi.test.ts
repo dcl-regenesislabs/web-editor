@@ -862,6 +862,21 @@ it('takes an edit that failed in the browser for a change still to build, and as
   expect(turn.answer).toBe(`Done.\n\nThe editor is disconnected.\n\nNot done this turn: ${BUILD}.`)
 })
 
+it.each(['direct', 'batch'])('finishes the child model before a %s capture of the parent', async mode => {
+  const capture = { type: 'createPrefab', from: 'Actor' }
+  const request = mode === 'batch' ? { type: 'batch', requests: [{ ...capture, refresh: true }] } : capture
+  const events: string[] = []
+  const model = { style: 'felt', models: [{ into: 'Face', brief: 'A puppet face', triangles: 100 }] }
+  await gameTurn([...asks([['build_models', model], ['scene_request', { request }]]), fauxAssistantMessage('Built.')], async (tool, args) => {
+    if (tool === 'scene_request' && String(args.label).startsWith('Building ')) {
+      await new Promise(resolve => setTimeout(resolve, 25))
+      events.push('model')
+    } else if (tool === 'scene_request') events.push('capture')
+    return answered(tool, args)
+  })
+  expect(events).toEqual(['model', 'capture'])
+})
+
 it('tells each build which stand-ins their model builds are still replacing, so its scene check waits for them', async () => {
   const builds: unknown[] = []
   let land = () => {}

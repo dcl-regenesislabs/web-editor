@@ -109,9 +109,10 @@ export function moduleTool(options: {
   }
 }
 
-function attaches(request: unknown): boolean {
-  return object(request) && (request.type === 'attachScript' ||
-    (request.type === 'batch' && Array.isArray(request.requests) && request.requests.some(attaches)))
+export function includesOperation(request: unknown, operation: string): boolean {
+  const matches = (item: unknown) => object(item) && item.type === operation
+  return object(request) && (matches(request) ||
+    (request.type === 'batch' && Array.isArray(request.requests) && request.requests.some(matches)))
 }
 
 export function backgroundModules(writer: ToolDefinition) {
@@ -140,7 +141,7 @@ export function backgroundModules(writer: ToolDefinition) {
   return {
     tool,
     before(name: string, args: Record<string, unknown>) {
-      if (name === 'build' || name === 'playtest' || name === 'mobile_check' || attaches(args.request) ||
+      if (name === 'build' || name === 'playtest' || name === 'mobile_check' || includesOperation(args.request, 'attachScript') ||
         (typeof args.path === 'string' && pending?.paths.has(args.path))) return pending?.done
     },
     settled: () => pending?.done,

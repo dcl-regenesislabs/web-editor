@@ -308,7 +308,8 @@ scene_request accepts one request:
   to the parent; omitted position means its origin. Omit parent (or use "0") for world placement. An invalid
   parent places nothing. Parent moving hit areas and visuals to their gameplay object so they travel together.
 - {type:"createPrefab",from:"Bot",name?} captures the subtree and returns its id. Only clones appear in play unless
-  spawnedOnly:false. After source edits, pass refresh:true to update future clones.
+  spawnedOnly:false. Finish independent layout first. Capture waits for queued models. Verify the visual child
+  succeeded. After any source edits, pass refresh:true to update future clones.
 - {type:"sceneSettings",permissions:["ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"],spawnPoints:[{name:"Start",position:{x,y,z},
   cameraTarget:{x,y,z}}]} adds scene.json permissions (movePlayerTo needs ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE) and
   replaces its spawn points, in scene metres. parcels:["0,0","1,0"] (and optionally base, one of them) replaces
