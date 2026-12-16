@@ -30,8 +30,9 @@ their scenes, and note where it came from in the commit.
 The first four (`Pickup_Floor`, `Pickup_Table`, `swim`, `tread_water`) are the kit's own prefab clips. The rest were
 collected from `_emote.glb` files across `decentraland/*`, `decentraland-scenes/*` and `dcl-regenesislabs/*`
 (scanned 2026-12-15), keeping one copy per hash and leaving out what Creator Hub's pack or the built-ins already
-cover. Their descriptions and `loop` flags come from the clip's name and the game it was made for; they have not
-been watched one by one yet.
+cover. Each was played on an avatar in the editor (2026-12-16) and described from what the body does.
+`Pose_Win` shipped with a second, one-frame `StartingPose_Avatar` animation that the explorer played instead of
+the jump; it was removed from the file, which is why its hash differs from the source repo's.
 
 | File | Taken from |
 |---|---|
