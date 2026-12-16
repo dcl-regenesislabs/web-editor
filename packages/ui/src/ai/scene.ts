@@ -35,7 +35,7 @@ import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LI
 import { modelStats, optimizePlacedModel } from './optimize-model'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
-import { fitModelHeight, fitNewDisplay, replacementPose, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
+import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
 import { modelScriptExclusion } from './model-scripts'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
@@ -532,17 +532,6 @@ async function catalogTextureCost(info: ReturnType<typeof inspectModel> | null):
   }
 }
 
-function modelCollisions(value: unknown): Record<string, number> {
-  if (value === undefined) return {}
-  if (value !== 'none' && value !== 'model') throw new Error('collisions is none (visual only) or model (the model meshes).')
-  return { visibleMeshesCollisionMask: value === 'none' ? 0 : 3, invisibleMeshesCollisionMask: value === 'none' ? 0 : 3 }
-}
-
-function hasPlacementScale(transform: unknown): boolean {
-  const scale = object(transform) && object(transform.scale) ? transform.scale : {}
-  return ['x', 'y', 'z'].some((axis) => scale[axis] !== undefined && scale[axis] !== 1)
-}
-
 function checkModelTarget(request: Record<string, unknown>): void {
   modelCollisions(request.collisions)
   if (request.into === undefined || object(request.scale) || request.height !== undefined) return
@@ -801,12 +790,4 @@ function creditIcon(index: IconIndex, path: string): Promise<void> {
   }
   crediting = crediting.then(update, update)
   return crediting
-}
-
-// An Animator stays unless it is missing or every clip it names is gone from the rebuilt model: an earlier build's
-// autoplay must not leave a rebuild with new clip names frozen, and states a creator wrote keep their clips.
-function staleAnimator(animator: unknown, clips: string[]): boolean {
-  if (animator == null) return true
-  if (!object(animator) || !Array.isArray(animator.states) || animator.states.length === 0) return false
-  return animator.states.every((s: unknown) => !object(s) || typeof s.clip !== 'string' || !clips.includes(s.clip))
 }

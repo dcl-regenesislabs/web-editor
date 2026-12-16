@@ -111,3 +111,22 @@ export function fitModelHeight(bounds: Bounds, height: unknown, position?: unkno
   if (![...Object.values(pose.position), scale].every(Number.isFinite)) throw new Error('The fitted model transform is too large.')
   return pose
 }
+
+export function modelCollisions(value: unknown): Record<string, number> {
+  if (value === undefined) return {}
+  if (value !== 'none' && value !== 'model') throw new Error('collisions is none (visual only) or model (the model meshes).')
+  return { visibleMeshesCollisionMask: value === 'none' ? 0 : 3, invisibleMeshesCollisionMask: value === 'none' ? 0 : 3 }
+}
+
+export function hasPlacementScale(transform: unknown): boolean {
+  const scale = object(transform) && object(transform.scale) ? transform.scale : {}
+  return ['x', 'y', 'z'].some((axis) => scale[axis] !== undefined && scale[axis] !== 1)
+}
+
+// An Animator stays unless it is missing or every clip it names is gone from the rebuilt model: an earlier build's
+// autoplay must not leave a rebuild with new clip names frozen, and states a creator wrote keep their clips.
+export function staleAnimator(animator: unknown, clips: string[]): boolean {
+  if (animator == null) return true
+  if (!object(animator) || !Array.isArray(animator.states) || animator.states.length === 0) return false
+  return animator.states.every((s: unknown) => !object(s) || typeof s.clip !== 'string' || !clips.includes(s.clip))
+}
