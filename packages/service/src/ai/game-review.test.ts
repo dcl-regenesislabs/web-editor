@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
-import { gameReview } from './game-review.ts'
+import { gameReview, validationPrompt } from './game-review.ts'
 
 const image = { mimeType: 'image/jpeg', image: 'test-image' }
 const BUILD = 'a clean build after the last change'
@@ -9,6 +9,7 @@ const PASS_LAYOUT = 'a passing phone layout check'
 const UPDATED_LAYOUT = 'a phone check of the updated layout'
 const DESKTOP = 'a desktop picture of the running game'
 const PHONE = 'a phone picture of the running game'
+const SCENE = 'a picture of the changed scene'
 const BUILT = { ok: true, run: { errors: [], serverErrors: [] } }
 
 function watched(game = true) {
@@ -176,7 +177,7 @@ it('starts each turn without the phone check and the pictures of the one before,
   review.begin()
   expect(review.missing()).toEqual([])
   saw('scene_request', { request: { type: 'setComponent', to: 'Sign', component: 'Material' } }, { ok: true })
-  expect(review.missing()).toEqual([LAYOUT, DESKTOP, PHONE])
+  expect(review.missing()).toEqual([SCENE])
   saw('edit_file', { path: 'src/scripts/Game.ts' }, { ok: true })
   review.begin()
   saw('scene_request', { request: { type: 'setComponent', to: 'Sign', component: 'TextShape' } }, { ok: true })
@@ -293,4 +294,25 @@ it.each([
   review.begin()
   saw('write_file', { path: 'src/scripts/Hud.tsx' }, { ok: true })
   expect(review.missing()).toEqual([LAYOUT])
+})
+
+it('looks at a turn that changed only the scene, and plays a turn that changed the code', () => {
+  const { review, saw } = validated()
+  review.begin()
+  saw('write_file', { path: 'models/src/terrain.js', content: 'root.clear()' }, { revision: 'r2' })
+  saw('scene_request', { request: { type: 'buildModel', into: 'Terrain', script: 'models/src/terrain.js' } }, { id: '512', model: 'models/terrain-1a.glb' })
+  expect(review.missing()).toEqual([BUILD, SCENE])
+  saw('view', { from: { x: 1, y: 2, z: 3 }, lookAt: { x: 4, y: 1, z: 6 } }, image)
+  saw('build', {}, BUILT)
+  expect(review.missing()).toEqual([])
+  // a picture from before the scene changed again shows none of it
+  saw('scene_request', { request: { type: 'setComponent', to: 'Sign', component: 'Material' } }, { ok: true })
+  expect(review.missing()).toEqual([SCENE])
+  saw('edit_file', { path: 'src/scripts/Game.ts' }, { ok: true })
+  expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP, PHONE])
+})
+
+it('asks a scene-only recovery for no play and no stop', () => {
+  expect(validationPrompt([BUILD, SCENE])).not.toContain('playtest stop')
+  expect(validationPrompt([BUILD, DESKTOP])).toContain('playtest stop')
 })

@@ -12,7 +12,7 @@ import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { designOf, recordedDesign } from './game-plan.ts'
-import { createPiFactory, TURN_LENGTH } from './pi.ts'
+import { createPiFactory, exploring, standInsNote, TURN_LENGTH } from './pi.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
 import type { TurnRecord } from './session-log.ts'
@@ -611,6 +611,7 @@ const VALIDATED_GAME = [
 const HUD = ['write_file', { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }] as const
 const EDIT_GAME = ['edit_file', { path: 'src/scripts/Game.ts', old: 'export {}', new: 'export const changed = true' }] as const
 const [BUILD, LAYOUT, DESKTOP, PHONE] = ['a clean build after the last change', 'the phone layout check', 'a desktop picture of the running game', 'a phone picture of the running game']
+const SCENE = 'a picture of the changed scene'
 const NOT_VALIDATED = `\n\nNot done this turn: ${LAYOUT}; ${DESKTOP}; ${PHONE}.`
 
 // a real picture: the agent drops one it cannot decode from a message it sends
@@ -802,8 +803,8 @@ it.each([
   expect(turn).toMatchObject({ writers: 1, errors: [] })
   expect(turn.briefs).toEqual([look === undefined ? expect.not.stringContaining(BRIEF.style) : expect.stringContaining(look)])
   expect(turn.followUps).toHaveLength(1)
-  // the model that landed is a change still to build
-  expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.\n\nNot done this turn: ${BUILD}; ${LAYOUT}; ${DESKTOP}; ${PHONE}.`)
+  // the model that landed is a change still to build, and art alone is looked at, not played
+  expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.\n\nNot done this turn: ${BUILD}; ${SCENE}.`)
 })
 
 it('keeps the look of the last design it recorded for the writers when a later one is refused', async () => {
@@ -1430,4 +1431,13 @@ it('keeps the gameplay camera for every model in a district', async () => {
       expect(brief).toContain('district landmark')
     }
   } finally { vi.unstubAllEnvs() }
+})
+
+it('lets a look around the scene go on while models build, and keeps a check of the running game waiting', () => {
+  expect(exploring('view', { from: { x: 1, y: 2, z: 3 }, lookAt: { x: 4, y: 1, z: 6 } })).toBe(true)
+  expect(exploring('view', { entity: 'Farmhouse' })).toBe(true)
+  expect(exploring('view', { target: 'editor' })).toBe(false)
+  expect(exploring('view', {})).toBe(false)
+  expect(exploring('playtest', { action: 'start', view: true })).toBe(false)
+  expect(standInsNote(['Farmhouse', 'School Bus'])).toContain('Farmhouse, School Bus')
 })
