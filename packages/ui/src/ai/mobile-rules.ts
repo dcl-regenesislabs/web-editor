@@ -304,16 +304,19 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
     }
   }
   const pressables = measured.filter((node) => (node.pointer?.length ?? 0) > 0)
+  const items = measured.filter(hudItem)
+  const modal = state.startsWith('modal ') && nodes.find(node => node.elementId === state.replace('modal ', 'hud:modal:'))
   for (const below of pressables) {
     for (const above of pressables) {
       if (above === below || (above.order ?? 0) <= (below.order ?? 0)) continue
       if (ancestor(up, above, below) || ancestor(up, below, above)) continue
+      // A blocking kit window deliberately covers HUD controls that the HUD-only pass measures.
+      if (modal && modal.pointer?.length && ancestor(up, above, modal) && items.some(item => ancestor(up, below, item))) continue
       if (intersects(above.rect, below.rect)) {
         issues.push({ rule: 'L5', state, node: label(below), detail: `covered by ${label(above)}, which also takes presses` })
       }
     }
   }
-  const items = measured.filter(hudItem)
   items.forEach((a, i) => {
     for (const b of items.slice(i + 1)) {
       if (intersects(a.rect, b.rect)) issues.push({ rule: 'H1', state, node: label(a), detail: `overlaps ${label(b)}` })

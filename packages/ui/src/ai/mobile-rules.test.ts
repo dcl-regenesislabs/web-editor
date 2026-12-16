@@ -154,6 +154,17 @@ describe("the kit's window", () => {
     expect(issues(kitWindow())).toEqual([])
   })
 
+  it('allows a modal to cover a HUD action but still catches an action drawn over a modal', () => {
+    const under = {
+      ...kitWindow(),
+      '581': { UiTransform: { elementId: 'hud:right:0' }, UiLayoutFeedback: laid(1120, 200, 180, 96, 0) },
+      '582': button(581, 'restart', laid(1120, 200, 180, 96, 0))
+    }
+    expect(issues(under)).toEqual([])
+    const over = { ...under, '582': button(581, 'restart', laid(1120, 200, 180, 96, 11)) }
+    expect(issues(over)).toContain('L5 welcome: covered by restart, which also takes presses')
+  })
+
   it('still flags two of its buttons that overlap each other', () => {
     expect(issues(kitWindow(laid(900, 563, 576, 96, 9)))).toEqual(['L5 welcome-action-0: covered by welcome-action-1, which also takes presses'])
   })
