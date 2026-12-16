@@ -151,6 +151,14 @@ and `stairs` and `balcony` for circulation. `gear` returns a pivot. `chain`, `bo
 build details with adjustable proportions. Keep functional collision and walkable ramps
 separate from decorative parts.
 
+For a street seen through an opening, call
+`addons.architecture({setting:'city',roof:'mansard',facade:'brick'}).frontage(root,[0,0,10],[2,3,1],42)`.
+This places three buildings of two, three and one floors using district materials.
+The sidewalk starts at the local curb center. Reserve 9 m per building along X
+and 11 m into +Z, with flat ground. Rotate the group to face another direction.
+Supply one to seven floor counts of one to six each. The optional seed varies
+setbacks, proportions and fixtures. Use separate walkable geometry for playable areas.
+
 For lighting over an entrance use
 `pendants(parent, frame, glow, ceilingCenter, width, pairs, drop, style, aisle)`.
 One to eight pairs hang from the ceiling along local X. Rotate the returned group

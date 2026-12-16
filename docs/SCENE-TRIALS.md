@@ -612,3 +612,27 @@ The exported composite retained that rotation. The source and both exhibit
 copies had the same rotation in the live player snapshot. All five GLBs
 passed validation. Service tests separately cover aiming two copies toward
 one point and expressing nearby objects in a turned writer's local axes.
+
+### What the player sees outside
+
+In three fresh test projects we built the original pavilion script at
+(32, 0, 32) with the player at the same position looking at (32, 1, 37).
+The second and third runs appended one call to the district architecture
+tool. Both used brick walls, mansard roofs, curb center (0, 0, 10),
+floor counts [3, 2, 1, 3, 2] and seed 42. These were scripted comparisons
+without an assistant call or gameplay.
+
+| View | Triangles | Model build | Request | Peak browser RSS |
+|---|---:|---:|---:|---:|
+| Pavilion overlooking bare hills | 44,732 | 150 ms | 1,202 ms | 4,257 MiB |
+| Five buildings with repeated entrances | 58,568 | 174 ms | 1,004 ms | 4,273 MiB |
+| Same script after varying entrances | 57,788 | 187 ms | 1,065 ms | 4,399 MiB |
+
+The central view now shows a striped canopy, a home with paired lanterns
+and a shop with two window shades. Hills remain visible between buildings.
+All three archives preserved the live model reference. Both GLBs in each
+passed validation. The editor reported one possible UV issue and a model
+budget advisory in all three. The final model added 37 ms to the build
+and 142 MiB to peak browser RSS in this sample. Request time includes
+delivery and excludes Play startup. These single observations do not
+establish a change in end-to-end generation speed.

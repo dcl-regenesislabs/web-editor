@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { districtSpec, type Lot } from '@dcl-editor/contract'
-import { bounded, count, seededRandom } from './model-geometry'
+import { point } from './craft-surfaces'
+import { bounded, count, seededRandom, type Point3 } from './model-geometry'
 import type { LibraryName } from './materials'
 
 export type Surface = (
@@ -204,7 +205,7 @@ export function architecture(input: unknown, surface: Surface) {
       part(g, trim, 0, -0.1 + s * 0.35, -0.27, w, 0.047, 0.065)
     }
   }
-  function building(p: Parent, lot: Lot) {
+  function building(p: Parent, lot: Lot, streetLevel = false) {
     const { x, z, yaw, variant, width: w, depth: d, height } = lot
     const floors = count(lot.floors, 'floors', 1, 12)
     const rng = seededRandom(variant)
@@ -217,7 +218,7 @@ export function architecture(input: unknown, surface: Surface) {
       const wall = new T.CylinderGeometry(radius, radius, h, 8, 1, false, Math.PI / 8)
       const apothem = radius * Math.cos(Math.PI / 8)
       part(g, masonry, 0, h / 2, 0, 1, 1, 1, wall)
-      cylinder(g, stone, 0, -0.94, 0, radius + 0.08, 2.38)
+      cylinder(g, stone, 0, streetLevel ? 0.12 : -0.94, 0, radius + 0.08, streetLevel ? 0.24 : 2.38)
       for (let i = 0; i < floors; i++) {
         const base = i * 3.35
         cylinder(g, trim, 0, base + 0.27, 0, radius + 0.15, 0.16)
@@ -237,9 +238,9 @@ export function architecture(input: unknown, surface: Surface) {
       roof(g, w, d, h, variant)
       return g
     }
-    const nearby = Math.abs(x - spec.width / 2) < 15
+    const nearby = streetLevel || Math.abs(x - spec.width / 2) < 15
     const shop = spec.setting === 'city' && nearby && variant % 4 !== 0
-    part(g, stone, 0, -0.99, 0, w + 0.16, 2.36, d + 0.16)
+    part(g, stone, 0, streetLevel ? 0.09 : -0.99, 0, w + 0.16, streetLevel ? 0.18 : 2.36, d + 0.16)
     part(g, variant % 3 ? masonry : accent, 0, h / 2, 0, w, h, d)
     if (spec.window === 'lattice' || spec.roof === 'swept') {
       for (const side of [-1, 1]) {
@@ -285,8 +286,10 @@ export function architecture(input: unknown, surface: Surface) {
       }
     }
     if (nearby) {
-      if (shop) awning(g, 0, 3.077, front, w * 0.92)
-      else if (variant % 3 === 1) awning(g, 0, 3.077, front, w * 0.73)
+      if (shop && streetLevel && variant % 4 === 1) {
+        for (const side of [-1, 1]) awning(g, side * w * 0.297, 2.94, front, w * 0.3)
+      } else if (shop && (!streetLevel || variant % 4 === 3)) awning(g, 0, 3.077, front, w * 0.92)
+      else if (!streetLevel && variant % 3 === 1) awning(g, 0, 3.077, front, w * 0.73)
       else {
         part(g, trim, 0, 2.93, front - 0.4, 2.85, 0.14, 0.96)
         for (const s of [-1, 1]) lantern(g, s * 1.12, 2.39, front - 0.65, 0.73)
@@ -306,8 +309,31 @@ export function architecture(input: unknown, surface: Surface) {
     } else roof(g, w, d, h, variant)
     return g
   }
+
+  function frontage(parent: Parent, base: Point3, floors: readonly number[], seed = spec.seed) {
+    if (!Array.isArray(floors)) throw Error('Supply one floor count per building.')
+    count(floors.length, 'buildings', 1, 7)
+    for (const n of floors) count(n, 'floors', 1, 6)
+    const rng = seededRandom(seed)
+    const row = group(parent, ...point(base).toArray())
+    const width = floors.length * 9
+    part(row, stone, 0, 0.055, 2, width, 0.11, 4)
+    part(row, trim, 0, 0.06, 0.09, width, 0.12, 0.18)
+    for (const [i, levels] of floors.entries()) {
+      const x = 9 * (i + 0.5) - width / 2
+      const depth = 6 + rng()
+      const z = 2 + rng() + depth / 2
+      const span = spec.roof === 'swept' ? 6 + rng() * 0.28 : 6.4 + rng() * 0.45
+      // Cycle the four entrance styles while retaining seeded variation in the upper floors.
+      const variant = Math.floor(rng() * 16384) * 4 + ((seed + i) & 3)
+      building(row, { x, z, yaw: 0, width: span, depth, height: 0.11, variant, floors: levels }, true)
+    }
+    return row
+  }
+
   return {
     building,
+    frontage,
     windowFrame,
     roof,
     awning,

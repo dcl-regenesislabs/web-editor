@@ -275,3 +275,33 @@ it('breaks up domed city blocks while retaining the round village and landmark p
     expect(shape('village', variant)).toEqual(tower)
   }
 })
+
+it.each(['swept', 'gable', 'mansard', 'dome'])('keeps %s street views past the curb on flat land', roof => {
+  const kit = architecture({ setting: 'city', roof }, () => new T.MeshStandardMaterial())
+  const root = new T.Group()
+  const row = kit.frontage(root, [1, 2, 3], [2, 4, 1], 42)
+  row.updateMatrixWorld(true)
+  const lots = row.children.filter(o => o instanceof T.Group)
+  expect(lots).toHaveLength(3)
+  const boxes = lots.map(g => new T.Box3().setFromObject(g))
+  for (const [i, bounds] of boxes.entries()) {
+    expect(bounds.min.x).toBeGreaterThan(1 - 13.5 + i * 9)
+    expect(bounds.max.x).toBeLessThan(1 - 13.5 + (i + 1) * 9)
+    expect(bounds.min.y).toBeGreaterThanOrEqual(2)
+    expect(bounds.min.z).toBeGreaterThan(3)
+    expect(bounds.max.z).toBeLessThan(14)
+  }
+  expect(boxes[1].max.y).toBeGreaterThan(boxes[0].max.y)
+  expect(boxes[0].max.y).toBeGreaterThan(boxes[2].max.y)
+  expect(() => kit.frontage(root, [0, 0, 0], [3, 0])).toThrow('floors')
+  expect(() => kit.frontage(root, [0, 0, 0], [])).toThrow('buildings')
+  expect(root.children).toHaveLength(1)
+})
+
+it('mixes full awnings, bare entrances and individual window shades across one street', () => {
+  const kit = architecture({ setting: 'city' }, () => new T.MeshStandardMaterial())
+  const row = kit.frontage(new T.Group(), [0, 0, 0], [2, 2, 2, 2], 0)
+  const awnings = row.children.filter(o => o instanceof T.Group).map(lot =>
+    lot.children.filter(o => o.children.some(piece => piece.rotation.x === -0.31)).length)
+  expect(awnings).toEqual([0, 2, 0, 1])
+})
