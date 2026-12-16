@@ -262,3 +262,39 @@ No scene emote was imported or triggered. No successful cooking action was obser
 
 The exported project reproduced the height warning in memory. The proposed height was
 1.18 m. The original scene was left unchanged.
+
+### Repeating the exact prompt in empty projects
+
+These are successive development builds on the same machine. Each started from one
+Send. None received a correction prompt. The timings overlap across writers.
+
+| Build | Assistant | Through Play | Peak RSS | Script wall | Model wall | Both active |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 7ba26d70 | 142.1 s | 148.1 s | 3,897 MiB | 29.6 s | 46.6 s | 28.4 s |
+| 27e3c9c0 | 198.6 s | 204.9 s | 3,876 MiB | 32.5 s | 71.6 s | 31.3 s |
+
+The second game used Pickup Item and Work Station. Player input changed Tomato
+to Chopped Tomato. The model set contained no equipment clips. Eight visual
+children retained their original box's 0.45 m offset above the floor. The next
+build preserves floor contact for foot-origin models on grounded child boxes.
+Combined orders now use existing visual slots on these two built-ins.
+
+The third game had 18 placed GLBs with 305,102 triangles. The six station models
+started at local y = 0. The two boards had Chop clips and the stove had Simmer.
+A native pointer click on the bell started a shift. E picked up a tomato and put it
+on Board A. Holding F produced Chopped Tomato. E took it to the stove, where it
+turned into Tomato Soup. The serving pass awarded 22 points and a 1.5× streak.
+Reopening the untouched ZIP for a separate check showed the avatar leaning during
+two holds, with progress preserved across the release. The hands fell short of
+the food. Active tool contact, a second player and an entire round remain unverified.
+
+| Finding | Next change | What to inspect |
+| --- | --- | --- |
+| Both writers imported from the wrong runtime directory | Resolve known kit imports on new scripts, preserving existing modules | No correction edits for the same imports |
+| The first hint kept asking for produce during processing | Feed the writer station activity and held state guidance | The current task and objective should agree |
+| A bare wall left default scenery exposed | Add reusable paneled and glazed wall sections to the model toolkit | Check enclosure, lighting and sightlines from the player camera |
+| Only one frame during each key hold fit the tool result | Size hold frames separately and sample different phases | Check a pair during work and one after release |
+
+The second and third trials both reached Play within six minutes. The third was
+56.8 seconds slower than the second. These generations differ in design and
+complexity. The samples cannot establish a consistent completion time.
