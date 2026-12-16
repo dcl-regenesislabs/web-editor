@@ -164,7 +164,7 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
   // the server errors below are the new bundle's only if the server restarted on it
   const restarted = flushServerRestart()
   const check = checkBuilt(serviceContext(args))
-  const elapsed = Date.now() - Math.max(restarted, watchingSince ?? Date.now())
+  const elapsed = Date.now() - Math.max(restarted, watchingSince ?? 0)
   if (serverLogs !== undefined && elapsed < SERVER_SETTLE_MS) await sleep(SERVER_SETTLE_MS - Math.max(0, elapsed))
   const errors = errorLines(await cmd.sceneLogs(300).catch(() => ''))
   const serverErrors = serverLogs === undefined ? [] : serverLogs(serverSince).filter(isServerError).map((line) => line.msg)

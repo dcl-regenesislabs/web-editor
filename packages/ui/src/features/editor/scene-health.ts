@@ -220,8 +220,9 @@ function startSession(): void {
   // a rebuild that belonged to a scene that is no longer open
   sceneStale = false
   compositeUnbuilt = false
-  // the next project's server starts on its own bundle
+  // The next project's server starts on its own bundle.
   cancelServerRestart()
+  lastServerRestart = Date.now()
   if (health !== null) set(null)
 }
 

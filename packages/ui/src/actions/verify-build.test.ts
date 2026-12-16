@@ -74,6 +74,29 @@ describe('running a fresh build', () => {
     expect(Date.now() - started).toBe(3000)
   })
 
+  it('does not restart the startup timer for an unchanged, settled preview', async () => {
+    dirty.value = false
+    server.enabled = true
+    const started = Date.now()
+    server.restartedAt = started - 5000
+    const check = runFreshBuild()
+    await vi.runAllTimersAsync()
+    expect((await check).reloaded).toBe(false)
+    expect(Date.now()).toBe(started)
+  })
+
+  it('waits out the remaining server startup on an unchanged client', async () => {
+    dirty.value = false
+    server.enabled = true
+    const started = Date.now()
+    server.restartedAt = started - 2100
+    const check = runFreshBuild()
+    setTimeout(() => server.logs.push({ seq: 1, msg: 'late failure' }), 890)
+    await vi.runAllTimersAsync()
+    expect((await check).serverErrors).toEqual(['late failure'])
+    expect(Date.now() - started).toBe(900)
+  })
+
   it('allows a full watch window after a second server restart during reload', async () => {
     server.enabled = true
     const started = Date.now()
