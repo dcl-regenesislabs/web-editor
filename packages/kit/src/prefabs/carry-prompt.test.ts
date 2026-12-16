@@ -28,6 +28,7 @@ const host = vi.hoisted(() => {
     component,
     stores,
     animator: component(),
+    models: component(),
     name: component(),
     transform: component(),
     textShape: component(),
@@ -64,7 +65,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
   PlayerIdentityData: { getOrNull: (entity: number) => (entity === 1 ? { address: '0xAda' } : null) },
   AvatarAttach: host.component(),
   Billboard: host.component(),
-  GltfContainer: host.component(),
+  GltfContainer: host.models,
   InputModifier: host.component(),
   Material: host.component(),
   MeshRenderer: host.component(),
@@ -280,6 +281,29 @@ describe("a game's words", () => {
     await Promise.resolve()
     expect(host.notice() || host.hint()).toBe('Acércate')
   })
+})
+
+it.each([true, false])('keeps the supply fixture in place and copies the item to hands and stations, look first: %s', lookFirst => {
+  function look() {
+    place(COUNTER, 9, 9, 'Loose fruit')
+    host.models.create(COUNTER, { src: 'fruit.glb' })
+    const item = new PickupItem('', COUNTER, ' tomato ', 'look only')
+    item.heldScale = 0.8
+    item.start()
+  }
+  if (lookFirst) look()
+  kitchen()
+  host.models.create(CRATE, { src: 'fixture.glb' })
+  if (!lookFirst) look()
+  standAt(5.5, 0)
+  const copies = () => [...host.models.values.entries()].filter(([id]) => id >= 900)
+  expect(copies().map(([, model]) => model.src)).toEqual(['fruit.glb'])
+  expect(host.transform.get(copies()[0][0])?.scale).toMatchObject({ x: 0.8 })
+  host.state.carry = { items: { fruit: { kind: 'Tomato', at: 'station', station: 'chopping board' } },
+    stations: { 'chopping board': { item: 'fruit', work: 0 } }, n: 2 }
+  tick()
+  expect(copies().map(([, model]) => model.src)).toEqual(['fruit.glb', 'fruit.glb'])
+  expect(host.models.get(CRATE)?.src).toBe('fixture.glb')
 })
 
 describe('work station avatar motion', () => {

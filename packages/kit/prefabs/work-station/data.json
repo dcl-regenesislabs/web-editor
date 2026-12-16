@@ -16,8 +16,12 @@
     "animation"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "changelog": [
+    {
+      "version": "1.2.1",
+      "notes": "Explain item and recipe bindings without prescribing the scene’s menu."
+    },
     {
       "version": "1.2.0",
       "notes": "Loop a model animation during held or timed work and return to rest on interruption or completion."

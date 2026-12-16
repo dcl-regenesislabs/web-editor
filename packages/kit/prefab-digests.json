@@ -136,8 +136,8 @@
     "digest": "0f36ec0c78f0872992ca6ffe3490443d668c92be69c101dbfa49a808f40a0bbe"
   },
   "pickup-item": {
-    "version": "1.1.3",
-    "digest": "8b888b1748fe04eee4153e2577dc52f6fc607285f12b0fc7c6751a196c84c31d"
+    "version": "1.1.4",
+    "digest": "f6a592a7b85f341c9a92fd3ed98ab8c49ce48590440fb44255328c41d8e37376"
   },
   "prop-hunt": {
     "version": "1.0.2",
@@ -240,7 +240,7 @@
     "digest": "c24ab74a1d1ddad7fd4251ecf28735d3597052b04cb90671b73f3bff0608b9d4"
   },
   "work-station": {
-    "version": "1.2.0",
-    "digest": "35525af30a39c03e5d2b6fccbf9cb4db70e961012281b2912315b42cbeb80343"
+    "version": "1.2.1",
+    "digest": "f2655032375a87f39d0772aaa0837a577ca7391523a268d495c9cce910d00ce2"
   }
 }

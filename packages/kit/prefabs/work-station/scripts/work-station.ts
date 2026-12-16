@@ -9,13 +9,13 @@ export class WorkStation {
     public entity: Entity,
     /** "counter" holds one item; "hold to work" turns it while a player holds F (the phone's second button); "timed" turns it by itself (cooking). */
     public mode: 'counter' | 'hold to work' | 'timed' = 'counter',
-    /** What work turns into what, e.g. "Tomato > Chopped Tomato, Lettuce > Chopped Lettuce". */
+    /** Comma-separated pairs of item names in the form "Input > Output". */
     public turns: string = '',
     /** Seconds of work (or of waiting, when timed) each turn takes. */
     public seconds: number = 3,
     /** Kinds this station takes, comma-separated; empty takes anything. */
     public accepts: string = '',
-    /** Putting one kind on another makes a third, e.g. "Bread + Cheese > Sandwich". */
+    /** Putting one kind on another makes a third, in the form "First + Second > Result". */
     public combines: string = '',
     public putVerb: string = 'Put down',
     public takeVerb: string = 'Take',

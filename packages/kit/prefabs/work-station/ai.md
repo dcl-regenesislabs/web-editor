@@ -20,11 +20,11 @@ Params (set them in the placePrefab request):
   player holds F / the phone's second button and stays near; letting go keeps
   the progress), "timed" (progress runs by itself once the item is down —
   cooking; after one turn it continues into the next recipe, so
-  "Soup > Burnt Soup" burns it).
-- `turns`: recipes, "Tomato > Chopped Tomato, Lettuce > Chopped Lettuce".
+  "Ready > Spoiled" limits the collection window).
+- `turns`: recipes, "Input > Output, Other Input > Other Output".
 - `seconds`: seconds each turn takes.
 - `accepts`: comma-separated kinds it takes; empty takes anything.
-- `combines`: putting one kind on another, "Bread + Cheese > Sandwich" (either
+- `combines`: putting one kind on another, "Part A + Part B > Assembly" (either
   order). Without a combine, an occupied station refuses a second item.
 - `putVerb`, `takeVerb`, `workVerb`: prompt words ("{item}" places the kind),
   in the scene's language. `workVerb` defaults to "Chop": set "Wash", "Knead"…
@@ -49,11 +49,11 @@ current language's words: verbs, kinds and the kit lines that module's header
 lists.
 
 The station's Name is its id. Its look is the "Work Station Top" child: replace
-that box with a model (or put a model on it). A progress bar floats over the
+that box, building from floor y=0. Keep the work surface at itemHeight. A progress bar floats over the
 station while work runs. Every round start empties every station.
 
 Each kind a station makes needs a look: place a Pickup Item with `supply` "look
-only" and that `kind` (e.g. "Chopped Tomato" with its model) anywhere.
+only" and that `kind` with a model anywhere.
 
 Script hooks live in `src/scripts/runtime/carry.ts` (`./runtime/carry`) — read
 the module header there: `onStation(name, fn)` for put/take/combine/done events,
@@ -61,8 +61,8 @@ the module header there: `onStation(name, fn)` for put/take/combine/done events,
 `putOnStation` / `takeFromStation` / `stationItem` / `stationProgress`.
 
 For extra effects use `stationActivity(name)`. Stop when empty (null) or inactive.
-Paused work retains progress. Check `active` instead. For chained recipes like
-Soup → Burnt Soup choose simmer, ready and warning effects from `kind` and
+Paused work retains progress. Check `active` instead. For chained recipes
+choose processing, ready and warning effects from `kind` and
 `output`. Never add a second timer.
 
 ## Do / Don't
@@ -78,7 +78,7 @@ Soup → Burnt Soup choose simmer, ready and warning effects from `kind` and
   it):
 
   ```ts
-  const kind = takeFromStation('Serving Window')
+  const kind = takeFromStation('Dispatch')
   if (kind !== null && event.player !== undefined) {
     giveItem(event.player, kind)
     game.broadcast('announce', { text: `No order wants ${kind}` }, event.player)
@@ -95,12 +95,11 @@ Soup → Burnt Soup choose simmer, ready and warning effects from `kind` and
 
 ## Example
 
-"A co-op cooking game: chop tomatoes and serve them for points". Place:
-Pickup Item "Tomato Crate" (`kind` "Tomato", `supply` "endless"); Pickup Item
-"Chopped Tomato Look" (`kind` "Chopped Tomato", `supply` "look only"); Work
-Station "Chopping Board" (`mode` "hold to work", `turns` "Tomato > Chopped
-Tomato", `seconds` 3); Work Station "Serving Window" (`accepts` "Chopped
-Tomato", `putVerb` "Serve"). Then src/scripts/Serving.ts:
+Choose the items and actions from the scene's setting. Give each input a
+Pickup Item and each output a look. Set the processing station's `turns`,
+`seconds`, `workVerb`, `workAnimation` and `workClip` together. A delivery
+station in counter mode should accept only finished kinds. Here is a handler
+when every accepted item scores immediately.
 
 ```ts
 import { Entity } from '@dcl/sdk/ecs'
@@ -112,9 +111,9 @@ export class Serving {
   constructor(public src: string, public entity: Entity) {}
   start(): void {
     if (!isServer()) return
-    onStation('Serving Window', (event) => {
+    onStation('Dispatch', (event) => {
       if (event.type !== 'put' || event.player === undefined) return
-      takeFromStation('Serving Window')
+      takeFromStation('Dispatch')
       const rows = (Array.isArray(game.state.served) ? game.state.served : []) as Array<{ player: string; score: number }>
       const mine = rows.find((row) => row.player === event.player)
       const others = rows.filter((row) => row !== mine)

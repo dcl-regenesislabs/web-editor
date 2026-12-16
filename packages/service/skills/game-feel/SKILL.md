@@ -54,7 +54,7 @@ cancel out and leave a one-move finish. On a small reversible board, work outwar
 to pick positions at known distances. For larger puzzles, use authored starts with checked solutions.
 Introduce a new rule or clue as the player progresses, and base any advertised move target on a solution.
 
-For cooking, read [the worked brief](cooking-review.md).
+For cooking, read [the interaction checks](cooking-review.md).
 
 Choose the environment light with the visual style, before judging model materials. When the game
 needs a fixed time or controlled day/night changes, read [the lighting review](lighting-review.md)
@@ -75,7 +75,7 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 
 - One verb per button, and the button says the verb: on a phone the touch button shows its action icon; on a
   desktop the hint shows the key and the verb. Never a bare "E" or "F" on a phone (mobile_check fails it).
-- Native hoverText names what pressing does **now**: "Pick up tomato", "Put on board", "Chop", "Serve".
+- Native hoverText names what pressing does **now**: "Collect", "Place", "Operate", "Deliver".
   A thing you cannot use right now shows no prompt.
 - Holding is a verb too: chopping, washing and repairing are hold-to-progress with a progress bar on the
   thing, not a single press. For standard recipes the "work-station" prefab exposes station events. For custom stations

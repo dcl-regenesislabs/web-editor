@@ -13,8 +13,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "changelog": [
+    {
+      "version": "1.1.4",
+      "notes": "Use a same-kind look for items from endless sources in hands and on stations."
+    },
     {
       "version": "1.1.3",
       "notes": "Clarify how the bottom HUD shows nearby actions without floating labels."

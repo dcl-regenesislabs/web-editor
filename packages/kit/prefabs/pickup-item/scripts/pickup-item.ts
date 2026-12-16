@@ -13,7 +13,7 @@ export class PickupItem {
   constructor(
     public src: string,
     public entity: Entity,
-    /** What this is, e.g. "Tomato". Stations, recipes and scripts match items by this word. */
+    /** Item name. Stations, recipes and scripts match items by this word. */
     public kind: string = 'Item',
     /** "one item" is this thing itself; "endless" hands out a new one every time (a crate); "look only" is hidden and only gives the kind its look. */
     public supply: 'one item' | 'endless' | 'look only' = 'one item',

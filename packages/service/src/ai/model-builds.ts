@@ -59,7 +59,7 @@ a separate collider or trigger owns contact. A decorative primitive leaf can sti
 For Work Station build the whole surface from local y=0 to itemHeight. Give the item's contact point and size.
 For held and timed mechanisms set workClip on the station, requiredClips:[same name] and autoplay:false on its model.
 Give the writer the moving part, contact, rest and loop period. Match workAnimation where applicable. Use also for duplicate surfaces.
-Pickup Item copies its own look into the player's hand. Make the item palm-sized, with a separate fixed model for scenery around the supply.
+Pickup Item copies its own look into the player's hand. For an endless dispenser make a separate palm-sized Pickup Item with supply "look only" and the same kind, or keep the scenery separate from the palm-sized source.
 Order the pieces that are ready together, up to ${MAX_MODEL_BUILDS} per call. For a new game's custom kit, brief one focal piece for the planned camera angle and distance.
 Use its returned model preview to judge the silhouette and visible detail. When that export sets the kit's look,
 pass its target name or entity ID as styleFrom on the next batch of related pieces. This works for a text-only request.

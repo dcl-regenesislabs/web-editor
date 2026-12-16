@@ -7,7 +7,7 @@
 //   import { heldBy, giveItem, takeItem, onStation } from './runtime/carry'
 //
 // Ids are entity Names, matched trimmed and case-insensitively: a Pickup Item's Name is its item id, a Work
-// Station's Name is its station id. A kind is a plain word ("Tomato"); kinds compare the same way.
+// Station's Name is its station id. Item kinds match without regard to case.
 //
 // Either side (on a client the answer already includes this player's pending actions):
 //   heldBy(player)            → { item, kind } | null — what a player holds
@@ -636,8 +636,13 @@ function releaseHold(h: CarryHub, now: number): void {
 
 function kindSpec(h: CarryHub, kind: string): Pickup | null {
   const wanted = key(kind)
-  for (const pickup of h.pickups.values()) if (key(pickup.kind) === wanted) return pickup
-  return null
+  let look: Pickup | null = null
+  for (const pickup of h.pickups.values()) {
+    if (key(pickup.kind) !== wanted) continue
+    if (pickup.supply !== 'look only') return pickup
+    look ??= pickup
+  }
+  return look
 }
 
 function facing() {
@@ -742,8 +747,14 @@ function setShown(h: CarryHub, entity: Entity, shown: boolean): void {
   VisibilityComponent.createOrReplace(entity, { visible: shown, propagateToChildren: true })
 }
 
-function template(h: CarryHub, kind: string): Entity | null {
-  return kindSpec(h, kind)?.entity ?? null
+function template(h: CarryHub, kind: string): Pickup | null {
+  const source = kindSpec(h, kind)
+  if (source?.supply !== 'endless') return source
+  const wanted = key(kind)
+  for (const pickup of h.pickups.values()) {
+    if (pickup.supply === 'look only' && key(pickup.kind) === wanted) return pickup
+  }
+  return source
 }
 
 function copyVisual(from: Entity, to: Entity): void {
@@ -769,10 +780,10 @@ function copyChildren(from: Entity, to: Entity, out: Entity[], depth: number): v
 
 // What a kind looks like is its Pickup Item's own model (and its children's), copied — never the item itself,
 // so a hand, a station and the floor can each show one.
-function copyLook(h: CarryHub, kind: string, parent: Entity | undefined, position: Vec3, scale: number): Visual {
+function copyLook(h: CarryHub, kind: string, parent: Entity | undefined, position: Vec3, scale: number, look = template(h, kind)): Visual {
   const root = engine.addEntity()
   const entities = [root]
-  const source = template(h, kind)
+  const source = look?.entity ?? null
   const authored = source === null ? null : Transform.getOrNull(source)
   const model = source === null ? h.looks?.get(key(kind)) : undefined
   // a set look is modelled at its real size; the box stands in at a hand's size
@@ -804,9 +815,9 @@ function createVisual(h: CarryHub, row: ItemRow, now: number): Visual | null {
       avatarId: row.who === myAddress() ? undefined : row.who,
       anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND
     })
-    const spec = kindSpec(h, row.kind)
+    const spec = template(h, row.kind)
     const grip = spec === null && h.looks?.has(key(row.kind)) === true ? PALM_OFFSET : HAND_OFFSET
-    const look = copyLook(h, row.kind, anchor, grip, spec?.heldScale ?? 1)
+    const look = copyLook(h, row.kind, anchor, grip, spec?.heldScale ?? 1, spec)
     return { ...look, root: anchor, entities: [anchor, ...look.entities] }
   }
   if (row.at === 'station' && row.station !== undefined) {

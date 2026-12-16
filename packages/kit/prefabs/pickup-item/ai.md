@@ -25,17 +25,21 @@ placed, read custom/work_station/ai.md.
 
 Params (set them in the placePrefab request):
 
-- `kind`: what it is ("Tomato"). Stations, recipes and scripts match this word,
+- `kind`: what it is. Stations, recipes and scripts match this word,
   trimmed and case-insensitively.
 - `supply`: "one item" (this thing; hidden at home while someone has it),
   "endless" (a crate: each pick makes a new one, the crate stays), "look only"
-  (hidden; only gives its `kind` a look, e.g. the "Chopped Tomato" a station
-  makes — place one anywhere for every kind a station or script creates).
+  (hidden; only gives its `kind` a look. Place one for every new kind a station or script creates).
 - `pickVerb`, `dropVerb`, `throwVerb`: prompt words. "{item}" marks where the
   kind goes ("Coger {item}"), otherwise it follows the verb. Use the scene's language.
 - `throwable`: F (the phone's second button) throws it ~6 m ahead.
 - `range`: metres to pick it up (default 2).
 - `heldScale`: size in the hand relative to the placed size.
+
+For a large endless dispenser, place a separate Pickup Item with the SAME
+kind and supply "look only". That model and its heldScale take priority in the
+hand. The same model appears on stations at its natural size. Without this
+look the player carries a copy of the entire dispenser.
 
 The hand holds a copy by its origin. A "look only" item is never seen standing,
 so build its model centred on its origin (not standing on it), about
