@@ -351,10 +351,15 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             : composition && name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args
           const ranAt = Date.now()
           let text = ''
+          let reached = true
           try {
             text = await observedCall(name, request, signal)
+          } catch (error) {
+            // a closing turn refused it before the editor saw it: no check ran
+            reached = !(error instanceof ToolRefused)
+            throw error
           } finally {
-            timing.ran(name, Date.now() - ranAt, name === 'build' && cleanBuild(text))
+            if (reached) timing.ran(name, Date.now() - ranAt, name === 'build' && cleanBuild(text))
           }
           if (composition && name === 'scene_request' && object(request.request) && request.request.district !== undefined)
             applyDistrict(text)
