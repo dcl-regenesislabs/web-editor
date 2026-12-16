@@ -44,7 +44,7 @@ export function assignMoments(plan: Record<string, unknown>): Moment[] {
   })
 }
 
-interface Job { role: 'art' | 'script'; name: string; animated?: boolean; runtime?: string[] }
+type Job = { role: 'coordinator' } | { role: 'art' | 'script'; name: string; animated?: boolean; runtime?: string[] }
 export type Guidance = (job: Job, moments?: Moment[], route?: boolean) => string
 
 const byModule: Record<string, Topic> = {
@@ -60,18 +60,21 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
     const started = performance.now()
     const art = job.role === 'art'
     const selected = new Set<Topic>()
-    if (!art && job.name.endsWith('.tsx')) selected.add('signals')
+    if (job.role === 'script' && job.name.endsWith('.tsx')) selected.add('signals')
     const cues: string[] = []
     for (const moment of moments) {
-      if (art ? moment.target !== job.name : moment.owner && moment.owner !== job.name && 'src/scripts/' + moment.owner !== job.name) continue
-      if (art) cues.push(moment.outcome)
-      else selected.add(moment.kind)
+      if (art) {
+        if (moment.target === job.name) cues.push(moment.outcome)
+      } else {
+        if (job.role === 'script' && moment.owner && moment.owner !== job.name && 'src/scripts/' + moment.owner !== job.name) continue
+        selected.add(moment.kind)
+      }
     }
     if (art && (job.animated || cues.length)) selected.add('motion')
-    if (!art) {
+    if (job.role === 'script') {
       for (const name of job.runtime ?? []) if (Object.hasOwn(byModule, name)) selected.add(byModule[name])
-      if (route && !job.name.endsWith('.tsx')) selected.add('route')
     }
+    if (route && (job.role === 'coordinator' || (job.role === 'script' && !job.name.endsWith('.tsx')))) selected.add('route')
     if (!selected.size) {
       logger?.info(`assistant gameplay role=${job.role} revision=${revision()} sections=none chars=0`)
       return ''

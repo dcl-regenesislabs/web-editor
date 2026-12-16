@@ -409,6 +409,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           revision++
           logger?.info(`assistant design revision=${revision} moments=${design?.moments?.length ?? 0} elapsed_ms=${Date.now() - startedAt}`)
           let next = composition ? '\nStart write_modules now for new game files, after any necessary guide reads. It runs in the background. Launch the art next without waiting.' : ''
+          if (composition && jobs === undefined && planned?.moments?.length) {
+            const tips = guidance({ role: 'coordinator' }, planned.moments, (planned.origins?.length ?? 0) > 1)
+            if (tips) next += '\n' + tips
+          }
           if (modules && jobs !== undefined) {
             const started = await modules.tool.execute(id, jobs, signal, update, context)
             next = '\n' + started.content.flatMap(item => item.type === 'text' ? [item.text] : []).join(' ') +
