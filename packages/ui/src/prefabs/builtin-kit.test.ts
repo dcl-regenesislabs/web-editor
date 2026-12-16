@@ -350,10 +350,12 @@ describe('the sell point', () => {
     expect(source).toContain("mode: 'counter'")
   })
 
-  it('is a counter with its script on the root', () => {
+  it('is one entity: the stall model and its script', () => {
     const layout = prefabLayout(composite(FOLDER))
-    expect(layout.entities.map((entity) => entity.localId)).toEqual(['512', '513'])
-    expect(scriptPath(FOLDER, '512')).toBe(`${ASSET_PATH_TOKEN}/scripts/sell-point.ts`)
+    expect(layout.entities.map((entity) => entity.localId)).toEqual(['0'])
+    expect(composite(FOLDER).components.map((component) => component.name))
+      .toEqual(['core-schema::Name', 'core::Transform', 'core::GltfContainer', 'asset-packs::Script'])
+    expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/sell-point.ts`)
   })
 
   it('exposes the settings its guide is written against, buying gold ore by default', () => {

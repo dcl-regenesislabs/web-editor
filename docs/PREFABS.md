@@ -1137,7 +1137,9 @@ project copy filed to the library cannot vanish with it.
   player's own earn; both follow a placed UI Theme.
   Params: `currency`, `startingAmount`, `keepBetweenVisits`, `resetEachRound`,
   `showOnScreen`, `label`.
-- **sell-point** ("Sell Point") — a counter that buys the held item, built on
+- **sell-point** ("Sell Point") — a market stall that buys the held item
+  (`models/stall.glb`, made by `scripts/generate-sell-point.mjs`: a counter
+  whose top is at the 1.05 m `itemHeight`, a striped awning, gold coins), built on
   carry's `registerStation` in `counter` mode with `accepts` set to the kinds
   its `prices` list ("Gold Ore > 10, Wood > 2", parsed by `parsePrices` in
   `pure/walletRules.ts`; an unreadable entry, or no price at all, is an error

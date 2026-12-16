@@ -4,7 +4,7 @@ prefab: sell-point
 
 # Sell Point — AI guide
 
-A counter that buys what a player carries: they press E beside it holding Gold
+A market stall that buys what a player carries: they press E beside it holding Gold
 Ore and the Multiplayer Server takes the ore and pays 10 Coins into their
 Wallet. It refuses anything its prices do not list.
 
