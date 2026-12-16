@@ -506,7 +506,7 @@ The script includes a second recipe, a faster phase after 90 seconds and
 a best score. We did not test the entire shift or long-term enjoyment.
 
 Six of the seven trials entered Play in under six minutes. Median time
-across those seven builds was 181.0 seconds. Five had observed scoring
+across those seven builds was 204.9 seconds. Five had observed scoring
 deliveries. The seventh took 25.8 seconds longer than the sixth.
 
 | Finding | Pipeline change after the trial | Verification |
