@@ -1184,3 +1184,23 @@ it('checks actions in interactive districts even without a game plan', async () 
     expect(checks).toEqual([true])
   } finally { vi.unstubAllEnvs() }
 })
+
+it('counts coordinator time before the provider emits the first response event', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  const info = vi.fn<(line: string) => void>()
+  const now = Date.now.bind(Date)
+  const clock = vi.spyOn(Date, 'now')
+  try {
+    await gameTurn([() => {
+      clock.mockImplementation(() => now() + 1300)
+      return fauxAssistantMessage('Ready.')
+    }], answered, [], { info })
+    const calls = info.mock.calls.map(([line]) => line).filter(line => line.startsWith('assistant coordinator'))
+    expect(calls).toHaveLength(1)
+    expect(Number(calls[0].match(/wait_ms=(\d+)/)?.[1])).toBeGreaterThanOrEqual(1300)
+    expect(Number(calls[0].match(/coordinator ms=(\d+)/)?.[1])).toBeGreaterThanOrEqual(1300)
+  } finally {
+    clock.mockRestore()
+    vi.unstubAllEnvs()
+  }
+})

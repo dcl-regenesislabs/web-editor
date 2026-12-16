@@ -561,8 +561,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       let retryCancelled = false
       let separator = false
       let compactingSince = 0
-      let messageStart = 0
+      let turnStart: number | undefined
+      let messageStart: number | undefined
       session.subscribe((event) => {
+        if (event.type === 'turn_start') {
+          turnStart = Date.now()
+          messageStart = undefined
+        }
         if (event.type === 'compaction_start') compactingSince = Date.now()
         if (event.type === 'compaction_end' && !event.aborted) {
           const result = event.result
@@ -584,10 +589,11 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
         if (event.type === 'message_end' && event.message.role === 'assistant') {
           if (event.message.stopReason === 'error') logger?.info(`assistant provider error: ${event.message.errorMessage ?? 'unknown'}`)
-          if (composition && messageStart) {
+          if (composition && messageStart !== undefined) {
+            const start = turnStart ?? messageStart
             const toolsUsed = event.message.content.filter(p => p.type === 'toolCall').length
-            logger?.info(`assistant coordinator ms=${Date.now() - messageStart} output=${event.message.usage.output} tools=${toolsUsed}`)
-            messageStart = 0
+            logger?.info(`assistant coordinator ms=${Date.now() - start} output=${event.message.usage.output} tools=${toolsUsed} wait_ms=${messageStart - start}`)
+            turnStart = messageStart = undefined
           }
           asking++
           calls++
