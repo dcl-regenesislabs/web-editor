@@ -187,10 +187,11 @@ tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
 For a new game it first writes a full design of its own (nine headings, each with a bar to meet, every name
-and number decided; a design you wrote is copied instead) and then builds the whole requested game in one turn. It asks when a consequential choice cannot be inferred. It validates what it built without
-playing it: a clean build, the scene check, the phone layout check, and one desktop and one phone picture
-of the running game. Its reply says the game was not played, so its rules, feel and presentation still
-need a human playthrough. Its playtest tools can walk, click and hold movement, jump and action keys,
+and number decided; a design you wrote is copied instead) and then builds the whole requested game in one turn. It asks when a consequential choice cannot be inferred. It validates what it built: a
+clean build, the scene check, the phone layout check, one desktop and one phone picture of the running game,
+and for a new goal-based game one short scripted check that progress counts and the game's own restart puts
+the run back at its start. Nothing else is played, so its rules, feel and presentation still need a human
+playthrough. Its playtest tools can walk, click and hold movement, jump and action keys,
 then inspect the resulting game state; it uses them when you ask for a test or report a bug.
 Parcel changes load the new preview during the same turn, so it can keep building.
 Its art guidance covers the assembled gameplay view, construction and object contact,
@@ -298,13 +299,15 @@ browser can simplify a copy while keeping the editable script and original GLB. 
 reduce an existing generated placement on request. Both GLBs occupy project storage. The result reports
 actual triangle counts, file sizes, exported clips and optimization time. A browser modeling helper can bake
 flat colors sharing a surface finish into a single material while preserving geometry. Browser authoring limits still apply.
-For games, the prompt asks the assistant to build the whole requested game and then validate it once,
-without playing it: a clean build after the last change, which runs the scene check, the phone layout check, and two
+For games, the prompt asks the assistant to build the whole requested game and then validate it once: a
+clean build after the last change, which runs the scene check, the phone layout check, and two
 pictures of the running game, each taken once (the gameplay camera with its HUD on desktop, and the phone
-runtime). It fixes what those show in one batch and sends the game no input; it plays only when the creator
-asks for a test or reports a bug. It trusts a clean build and clean checks, and never asks the creator to test the game.
+runtime). For a new goal-based game it also runs one LOOP CHECK script in that play: progress away from spawn,
+the game's own restart, and the run back at its start values. It fixes what those show in one batch; otherwise
+it plays only when the creator asks for a test or reports a bug. It trusts a clean build and clean checks, and never asks the creator to test the game.
 Play and visual testing of generated games are moving to an offline benchmark: see the 2026-12-02 section of
-[the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why.
+[the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why, and its 2026-12-15
+section for the LOOP CHECK.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.

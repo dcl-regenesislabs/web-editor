@@ -127,7 +127,7 @@ const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK and THE PLACE go to ev
 export const GAME_PLAN_RULE = `For a single simple mechanic on existing terrain without new models, resizing or
 a substantial redesign, skip plan_game. Decide its owner, input, outcome and reset while implementing it.
 For other new games and substantial redesigns call plan_game once before implementation, even for a one-line
-request. Preserve the creator's design. In both cases build the whole game and follow VALIDATE, DON'T PLAY once.`
+request. Preserve the creator's design. In both cases build the whole game and follow the VALIDATE section once.`
 
 export interface RecordedDesign { look: string; place: string; text: string; footprint?: { width: number; depth: number } }
 

@@ -304,16 +304,18 @@ components; see the [service README](../packages/service/README.md).
   preview could not open, or the editor takes none) is not asked for again: the line names it with that
   reason. No tool result carries a status, the runner asks for validation no second time (the model
   writers' reports still arrive as their builds land) and for no review of the look.
-  This tracks that the validation ran, not that the game works: the assistant sends a game no input in
-  the turn that builds it, and its reply says so.
+  This tracks that the validation ran, not that the game works. The one play the prompt asks of a turn
+  that creates a goal-based game, its LOOP CHECK (progress, the game's own restart, the run back at its start
+  values), is not tracked here: the reply says what it showed or why it did not apply.
 - `playtest`: start or stop Play, read the player's position, camera, HUD and runtime errors,
   walk with the movement controller, hold W/A/S/D, Space, Shift, E/F or 1–4 keys, or click
   a viewport position. Input holds and simple waits last at most five seconds. Steps can
   chain up to 20 actions within three minutes, including state/HUD assertions.
   Stop restores the authored scene; actions do not grant progress or teleport the player.
   A playtest's Stop reloads the client only, which can retain multiplayer server progress: restart through the game's own
-  control before a fresh attempt. A turn that builds or changes a game only starts and stops Play for
-  its two pictures; the assistant plays when the creator asks for a test or reports a bug. The tool
+  control before a fresh attempt. A turn that builds or changes a game starts and stops Play for
+  its two pictures, and a turn that creates a goal-based game runs its one LOOP CHECK script in that play;
+  otherwise the assistant plays when the creator asks for a test or reports a bug. The tool
   takes no check name. A playtest image always captures its editor
   viewport, even with a mobile preview open. `platform: 'mobile'` shapes that desktop
   viewport like a phone; use `view` with `target: 'mobile'` for the actual mobile runtime.
