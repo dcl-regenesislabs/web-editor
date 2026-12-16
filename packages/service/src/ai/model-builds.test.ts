@@ -668,6 +668,8 @@ it.each([
   await builds.tool.execute('job', { style: 'Iron', models }, undefined, undefined, {} as never)
   await builds.settled()
   expect(write.mock.calls[0][0][0].text).toContain(motion)
+  if (station) expect(write.mock.calls[0][0][0].text).toContain('local [0,1.05,0]')
+  else expect(write.mock.calls[0][0][0].text).not.toContain('changing item')
   expect(write.mock.calls[0][0][0].text).toContain('Required animation clips (exact names): Lift')
   expect(write.mock.calls[1][0][2].text).toContain('missing required animation clips: Lift')
   expect(call.mock.calls[station ? 1 : 2][1].request).toMatchObject({ type: 'buildModel', into: '701', autoplay: false })
@@ -684,4 +686,16 @@ it('replaces the pickup box itself without keeping a scaled cube in the hand', a
   await builds.tool.execute('job', { style: 'Paper', models }, undefined, undefined, {} as never)
   await builds.settled()
   expect(call.mock.calls[1][1].request).toMatchObject({ type: 'buildModel', into: '700' })
+})
+
+it('reserves the live item position even for an offset counter without a clip', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700', visualId: '701' } }] }))
+    .mockResolvedValueOnce(JSON.stringify({ clips: [] }))
+  const builds = createModelBuilds({ write, call, composition: true })
+  const placePrefab = { slug: 'builtin:work-station', name: 'Press', offset: [0.1, 0.2, -0.3], params: { itemHeight: 0.9 } }
+  const models = [{ into: 'Surface', brief: 'Press', at: [3, 0, 4], placePrefab }]
+  await builds.tool.execute('job', { style: 'Iron', models }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write.mock.calls[0][0][0].text).toContain('local [-0.1,0.7,0.3]')
 })

@@ -116,6 +116,15 @@ function bindActionClip(spec: ModelSpec): ModelSpec {
   const key = clipParam(spec.placePrefab)
   if (!key) return spec
   const params = spec.placePrefab?.params
+  if (key === 'workClip') {
+    const [x, y, z] = spec.placePrefab?.offset ?? [0, 0, 0]
+    const height = typeof params?.itemHeight === 'number' ? params.itemHeight : 1.05
+    const contact = [-x, height - y, -z].map(n => Number(n.toFixed(4)))
+    const placement = ' Runtime places the changing item at local ' + JSON.stringify(contact) +
+      ' m. Keep that spot empty at rest, supported just below. Never bake the item into the fixture.' +
+      (params?.mode === 'hold to work' ? ' Aim the tool stroke at that point. Keep the front shallow and open for the worker.' : '')
+    spec = { ...spec, brief: spec.brief + placement }
+  }
   const value = params?.[key]
   if (value === undefined || value === '') return spec
   if (typeof value !== 'string' || !value.trim() || value.length > 64) throw Error('Use an exact ' + key + ' name up to 64 characters.')

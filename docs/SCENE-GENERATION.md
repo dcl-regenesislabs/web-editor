@@ -324,6 +324,10 @@ reference image or copies to the regular `build_models` call. Planned models als
 The module timing log gives the job index, wait for references and a slot, writer time,
 output characters and tokens. Concurrent job times overlap.
 
+A newly ordered Work Station visual gets the runtime item position in its brief.
+The target is the station's itemHeight (default 1.05 m) minus the visual child offset.
+Keep it free for whatever item the player places there.
+
 For a moving Work Station, set `placePrefab.slug` to `builtin:work-station` and
 `params.workClip` to a looping clip name. The model order requires motion in that clip
 and disables autoplay. The client plays it during held or timed work, including a
