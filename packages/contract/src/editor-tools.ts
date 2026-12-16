@@ -302,7 +302,7 @@ export function editorToolContent(name: EditorToolName, text: string): EditorToo
     content.push({ type: 'text', text: object(view) ? JSON.stringify(run) : text })
     if (unconfirmedClick(answer)) content.push({
       type: 'text',
-      text: 'The requested outcome was not confirmed. A changing HUD or background activity alone cannot confirm a click. Walking changes the camera. Locate the target in the latest image and check eligibility before retrying. Avoid guessing coordinates or changing working rules. If unconfirmed, report the failed action and leave the cause open.'
+      text: 'The requested outcome was not confirmed. A changing HUD or background activity alone cannot confirm a click. Walking changes the camera. Locate the target in the latest image and check eligibility. For a world target check overlapping colliders and whether the nearest pointer surface owns the handler before retrying. Avoid guessing coordinates or changing working rules. If unconfirmed, report the failed action and leave the cause open.'
     })
     return content
   }
