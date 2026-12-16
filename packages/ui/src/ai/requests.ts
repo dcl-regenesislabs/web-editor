@@ -16,6 +16,7 @@
 // line — the rest of the batch still lands.
 import { isReservedEntity, object } from '@dcl-editor/contract'
 import { isUiEntity, state } from '@scene/state'
+import { flushPendingSave } from '../core/autosave'
 import { entityName, nameKey } from '@scene/custom-components'
 import { type PrefabPlacement, uiPlaceLibraryPrefab, uiPlacePrefab } from '../actions/prefabs'
 import { uiSyncSpawnSpotFromSnapshot } from '../actions/spawn-spot'
@@ -83,13 +84,13 @@ async function runPlace(
   request: PlacePrefabRequest,
   sources: { folders: string[]; refs: string[] },
   out: RequestRun,
-  group?: PlacementRun
+  group: PlacementRun
 ): Promise<void> {
   // A failed or auto-renamed parent must never attach its children to a pre-existing namesake.
-  const parents = group && (group.parents ??= new Map())
+  const parents = (group.parents ??= new Map<string, string | null>())
   const requestedName = request.name && nameKey(request.name)
-  const plannedParent = request.parent && parents?.get(nameKey(request.parent))
-  if (requestedName) parents?.set(requestedName, null)
+  const plannedParent = request.parent && parents.get(nameKey(request.parent))
+  if (requestedName) parents.set(requestedName, null)
   const source = resolvePrefabSource(request.slug, sources.folders, sources.refs)
   if (source === null) {
     out.problems.push(`there is no "${request.slug}" prefab, so nothing was placed`)
@@ -105,7 +106,7 @@ async function runPlace(
     parent = Number(id)
   }
   const placement: PrefabPlacement = {
-    ...(group ? { deferScriptSave: () => { group.needsSave = true } } : {}),
+    deferScriptSave: () => { group.needsSave = true },
     position: request.position,
     scale: request.scale,
     name: request.name,
@@ -121,15 +122,14 @@ async function runPlace(
     out.problems.push(`"${request.slug}" could not be placed${problems.length > 0 ? `: ${problems.join('; ')}` : ''}`)
     return
   }
-  if (group) {
-    out.rootId = rootId
-    if (source.kind === 'library' && source.ref === 'builtin:work-station') {
-      const surfaces = Object.entries(state.snapshot).filter(([, child]) =>
-        object(child.Transform) && String(child.Transform.parent) === rootId && object(child.MeshRenderer))
-      if (surfaces.length === 1) out.visualId = surfaces[0][0]
-    }
+  out.rootId = rootId
+  delete out.visualId
+  if (source.kind === 'library' && source.ref === 'builtin:work-station') {
+    const surfaces = Object.entries(state.snapshot).filter(([, child]) =>
+      object(child.Transform) && String(child.Transform.parent) === rootId && object(child.MeshRenderer))
+    if (surfaces.length === 1) out.visualId = surfaces[0][0]
   }
-  if (requestedName) parents?.set(requestedName, rootId)
+  if (requestedName) parents.set(requestedName, rootId)
   for (const problem of problems) out.problems.push(`"${request.slug}" was placed, but ${problem}`)
   out.outcomes.push({ tool: 'Placed', detail: labelOf(rootId) })
   // Read AFTER the placement: a library prefab copies itself into the project on
@@ -212,9 +212,10 @@ export async function runRequestText(text: string, fallbackTarget: string | null
     : placing ? await prefabSources() : { folders: [], refs: [] }
   if (placing && group) group.refs = sources.refs
 
+  const run: PlacementRun = group ?? {}
   for (const request of parsed.requests) {
     try {
-      if (request.type === 'placePrefab') await runPlace(request, sources, out, group)
+      if (request.type === 'placePrefab') await runPlace(request, sources, out, run)
       else if (request.type === 'setParams') await runSetParams(request, out)
       else await runAttach(request, fallbackTarget, out)
     } catch (e) {
@@ -222,5 +223,8 @@ export async function runRequestText(text: string, fallbackTarget: string | null
       out.problems.push(`one of the assistant's changes failed: ${String(e)}`)
     }
   }
+  // Script defaults are replaced only after placement. Batches flush once in their caller.
+  if (!group && run.needsSave && !(await flushPendingSave()).ok)
+    out.problems.push('Scripted placement applied but the save failed. Check the scene before retrying.')
   return out
 }

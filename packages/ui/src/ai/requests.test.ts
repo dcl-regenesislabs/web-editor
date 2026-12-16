@@ -1,4 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { flushPendingSave } from '../core/autosave'
+import { setScriptParams } from '../script/params'
 import { attachScript } from '../script/attach'
 import { dataLayerReadFile } from '../engine/datalayer'
 import { refreshLibrary, refreshPrefabs } from '../panels/prefab-store'
@@ -19,6 +21,7 @@ vi.mock('../actions/prefabs', () => ({ uiPlaceLibraryPrefab: vi.fn(async () => '
 vi.mock('../actions/spawn-spot', () => ({ uiSyncSpawnSpotFromSnapshot: vi.fn() }))
 vi.mock('../panels/prefab-store', () => ({ prefabStore: store, refreshLibrary: vi.fn(), refreshPrefabs: vi.fn() }))
 vi.mock('../panels/reveal', () => ({ revealInTree: vi.fn() }))
+vi.mock('../core/autosave', () => ({ flushPendingSave: vi.fn() }))
 vi.mock('../script/params', () => ({ setScriptParams: vi.fn() }))
 vi.mock('../script/attach', () => ({ attachScript: vi.fn() }))
 vi.mock('../engine/datalayer', () => ({ dataLayerReadFile: vi.fn() }))
@@ -118,4 +121,25 @@ it('binds children to the new root even when the editor renamed it and skips chi
   expect((await place('trigger-zone', 'Moving Platform')).rootId).toBe('600')
   await place('trigger-zone', 'Child', 'Moving Platform')
   expect(uiPlacePrefab).toHaveBeenLastCalledWith('custom/trigger_zone', 'assistant', expect.objectContaining({ parent: 600 }))
+})
+
+it.each([true, false])('saves a single scripted placement after applying its parameters (ok=%s)', async ok => {
+  const calls: string[] = []
+  store.library = [{ ref: 'builtin:work-station' }]
+  vi.mocked(uiPlaceLibraryPrefab).mockImplementationOnce(async (_, __, placement) => {
+    placement?.deferScriptSave?.()
+    return '600'
+  })
+  vi.mocked(setScriptParams).mockImplementationOnce(async () => {
+    calls.push('params')
+    return ['mode', 'turns']
+  })
+  vi.mocked(flushPendingSave).mockImplementationOnce(async () => {
+    calls.push('save')
+    return { pending: true, ok }
+  })
+  const params = { mode: 'hold to work', turns: 'Clay > Tile' }
+  const result = await runRequestText(JSON.stringify([{ type: 'placePrefab', slug: 'builtin:work-station', params }]), null)
+  expect(calls).toEqual(['params', 'save'])
+  expect(result.problems).toEqual(ok ? [] : [expect.stringContaining('save failed')])
 })
