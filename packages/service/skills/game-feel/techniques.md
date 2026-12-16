@@ -9,6 +9,9 @@ Trigger encounters on any valid approach and allow a response. Compare distance 
 ## weather
 Keep moving weather in view along the route. Sound alone misses it. For traveling rain or snow use Ambient Particles at scene root with followPlayer true and spread 20.
 
+## timing
+Allow travel, work and a decision before expiry. Call taskDeadline once per offer on the server. Queue competing jobs, skip null results and preserve shared clocks on join.
+
 ## work
 Sync hands, parts and sound to work (stationActivity for Work Station). Align contact. Stop loops on release, lost range or restart. Complete exactly once.
 

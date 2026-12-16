@@ -29,6 +29,13 @@ it('sends a reviewed excerpt only to the responsible writer and drops stale dire
   expect(JSON.stringify(log.info.mock.calls)).not.toContain('adjacent wheel')
 })
 
+it('routes scheduling advice only for timed jobs', async () => {
+  const select = writerGuidance(await createSkillsComponent())
+  const job = { role: 'script', name: 'Tasks.ts', side: 'Server' } as const
+  expect(select({ ...job, runtime: ['pure/taskDeadline.ts'] })).toContain('Queue competing jobs')
+  expect(select(job, [{ kind: 'discovery', outcome: 'Open a path' }])).not.toContain('expiry')
+})
+
 it('bounds delivery for unrelated mechanics and deduplicates runtime hints', async () => {
   const select = writerGuidance(await createSkillsComponent())
   const all = readMoments(['route', 'work', 'weather', 'encounter', 'social', 'discovery'].map(kind => ({ kind, outcome: 'a'.repeat(140), target: 'A' })))

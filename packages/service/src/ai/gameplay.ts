@@ -62,7 +62,8 @@ type Job =
   | { role: 'script'; name: string; runtime?: string[]; side?: 'Server' | 'Client' }
 export type Guidance = (job: Job, moments?: Moment[], route?: boolean) => string
 
-const byModule: Record<string, Topic> = {
+const byModule: Record<string, Topic | 'timing'> = {
+  'pure/taskDeadline.ts': 'timing',
   'runs.ts': 'route', 'carry.ts': 'work', 'enemies.ts': 'encounter', 'harm.ts': 'encounter', 'pure/encounter.ts': 'encounter',
   'propMotion.ts': 'motion', 'gameHud.tsx': 'signals',
   'hudKit.tsx': 'signals', 'hudLayout.tsx': 'signals', 'interactPrompt.ts': 'signals'
@@ -74,7 +75,7 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
   return (job, moments = [], route = false) => {
     const started = performance.now()
     const art = job.role === 'art'
-    const selected = new Set<Topic | 'display'>()
+    const selected = new Set<Topic | 'display' | 'timing'>()
     if (job.role === 'script' && job.side) selected.add('social')
     if (job.role === 'script' && job.name.endsWith('.tsx')) selected.add('signals')
     const cues: string[] = []

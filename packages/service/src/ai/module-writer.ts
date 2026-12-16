@@ -22,7 +22,7 @@ export const MODULE_SCHEMA = Type.Object({
     job: Type.String({ minLength: 1 }),
     split: Type.Optional(Type.Boolean({ description: 'Set true on Name.ts when server rules and client motion can run as parallel jobs. Give exact state and request types in contract. Attach only Name.ts. Separate HUD file.' })),
     mountHud: Type.Optional(Type.String({ pattern: '^mount[A-Z]\\w*$', description: 'Requires split:true on the entry file. On a separate HUD file name its exported no-argument function. The entry calls it once. Omit when the client supplies arguments.' })),
-    runtime: Type.Optional(Type.Array(Type.String(), { maxItems: 5, description: 'Relevant runtime filenames like game.ts, hudKit.tsx or pure/encounter.ts (interruptible warning, action and recovery). Sent to this writer by the editor.' }))
+    runtime: Type.Optional(Type.Array(Type.String(), { maxItems: 5, description: 'Relevant runtime files like game.ts, hudKit.tsx, pure/encounter.ts (interruptible warning, action and recovery) or pure/taskDeadline.ts (stagger timed jobs by travel and work).' }))
   }), { minItems: 1, maxItems: 4 })
 })
 

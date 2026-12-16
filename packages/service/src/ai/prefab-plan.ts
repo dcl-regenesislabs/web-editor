@@ -65,7 +65,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   screen: intent('World cues and essential HUD, including touch controls and requested languages.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
   content: intent('Opening action and a later twist that changes strategy. Give actual values and a discovery off the route.'),
-  session: intent('Progress across visits in an open-ended world or across rounds. Include relevant timing, scoring, recovery and retry.'),
+  session: intent('Progress in an open-ended world or across rounds, scoring, recovery and retry. For timed jobs allow travel, work and a decision before expiry. Stagger competing deadlines unless a synchronized rush is intentional.'),
   feedback: intent('Action-specific body motion, prop contact, sound and visible result. Interrupted state and reset.'),
   firstTenSeconds: intent('Visible cue, first choice and response. Put spawn, standing spot and interaction name in the first applicable moment.opening. Account for late joiners.'),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {

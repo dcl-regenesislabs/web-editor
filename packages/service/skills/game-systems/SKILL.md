@@ -25,6 +25,16 @@ clear the record on restart and check eligibility again before committing. A new
 its own warning. Use a fixed phase cycle instead for events independent of the player.
 Leave decorative actors alone. See `npcs/references/behavior-selection.md` for choosing a controller.
 
+## Timed tasks
+
+For work with deadlines, ask the server writer for `pure/taskDeadline.ts`.
+Call `taskDeadline(game.now(), { distanceM, speedMps, workMs, decisionMs }, queued, roundEnd)`
+once when offering a job. Use the full playable route, carrying speed and all required holds.
+Allow time to read cues and retry. Store the returned absolute time. Skip a null result.
+Pass only pending deadlines that compete for the same worker or equipment. Independent
+workers can start together. Keep deliberately synchronized challenges on a shared clock.
+Start a solo tutorial on acceptance. Preserve the existing clock for late arrivals.
+
 ## How to use a reference
 
 These steps work for any prefab too. import_prefab returns its `scripts` and the runtime `modules` they import.
