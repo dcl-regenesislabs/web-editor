@@ -498,4 +498,7 @@ it('ships Task Point as a configurable, server-backed action on a single root', 
   expect(params.shared.value).toBe(false)
   expect(params.once.value).toBe(true)
   expect(params.spend.value).toBe(false)
+  expect(params.after.value).toBe('')
+  expect(params.choice.value).toBe('')
+  expect(params.finish.value).toBe(false)
 })

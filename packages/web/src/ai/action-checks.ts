@@ -4,6 +4,11 @@ import { COMPOSITE_CANDIDATES, parseSceneJson } from '../shell/scene-json'
 
 interface Task {
   id: string
+  scope: string
+  name: string
+  after: string
+  choice: string
+  finish: boolean
   needs: string
   cost: number
   gives: string
@@ -52,25 +57,38 @@ function optimisticLocks(tasks: Task[]): Task[] {
 }
 
 // Follow every affordable choice on small exchanges. Only report a lock if all routes fail.
-function lockedTasks(tasks: Task[]): Task[] {
+function lockedTasks(tasks: Task[], issues: string[]): Task[] {
   const obvious = optimisticLocks(tasks)
-  if (tasks.length > 16 || !tasks.some(t => t.needs && t.spend)) return obvious
-  const keys = [...new Set(tasks.flatMap(t => [t.needs, t.gives]).filter(Boolean))]
-  const rules = tasks.map(t => ({ ...t, from: keys.indexOf(t.needs), to: keys.indexOf(t.gives) }))
+  if (tasks.length > 16 || !tasks.some((t) => (t.needs && t.spend) || t.after || t.choice)) return obvious
+  const keys = [...new Set(tasks.flatMap((t) => [t.needs, t.gives]).filter(Boolean))]
+  const mask = (matches: (t: Task) => boolean) => tasks.reduce((bits, t, i) => (matches(t) ? bits | (1 << i) : bits), 0)
+  const withEndings = tasks.some((t) => t.finish)
+  let unwinnable = withEndings ? mask((t) => !!t.choice) : 0
+  const rules = tasks.map((t) => ({
+    ...t,
+    from: keys.indexOf(t.needs),
+    to: keys.indexOf(t.gives),
+    prior: t.after ? mask((other) => other.name === t.after) : 0,
+    alternatives: t.choice ? mask((other) => other !== t && other.choice === t.choice) : 0,
+    remember: (t.once && !!t.gives) || t.choice !== '' || tasks.some((other) => !!other.after && other.after === t.name)
+  }))
   const unseen = new Set(tasks)
   const queue = [{ used: 0, balances: keys.map(() => 0) }]
   const visited = new Set<string>()
   for (const state of queue) {
     for (const [i, t] of rules.entries()) {
-      if (state.used & (1 << i) || (t.from >= 0 && state.balances[t.from] < t.cost)) continue
+      if (t.once && state.used & (1 << i)) continue
+      if (state.used & t.alternatives || (t.after && !(state.used & t.prior))) continue
+      if (t.from >= 0 && state.balances[t.from] < t.cost) continue
       unseen.delete(tasks[i])
-      if (!unseen.size) return []
-      if (t.to < 0) continue
+      if (t.finish) unwinnable &= ~(state.used | (1 << i))
+      if (!unseen.size && !unwinnable) return []
+      if (t.to < 0 && !t.remember) continue
       const balances = state.balances.slice()
       const spend = t.spend && t.from >= 0
       if (spend) balances[t.from] -= t.cost
-      balances[t.to] = !t.once && !spend ? Infinity : balances[t.to] + t.amount
-      const used = t.once ? state.used | (1 << i) : state.used
+      if (t.to >= 0) balances[t.to] = !t.once && !spend ? Infinity : balances[t.to] + t.amount
+      const used = t.remember ? state.used | (1 << i) : state.used
       const key = [used, ...balances].join(',')
       if (visited.has(key)) continue
       if (visited.size >= 2048) return obvious
@@ -78,15 +96,30 @@ function lockedTasks(tasks: Task[]): Task[] {
       queue.push({ used, balances })
     }
   }
+  tasks.forEach((t, i) => {
+    if (unwinnable & (1 << i) && !unseen.has(t)) {
+      issues.push(
+        '#' + t.id + ' cannot lead to a finish. Check this choice’s rewards, prerequisites or alternate ending.'
+      )
+    }
+  })
   return [...unseen]
 }
 
 export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission: boolean | null) {
-  const path = COMPOSITE_CANDIDATES.find(p => files.has(p))
+  const path = COMPOSITE_CANDIDATES.find((p) => files.has(p))
   const scene = path && parseSceneJson(files.get(path))
   if (!scene || !Array.isArray(scene.components)) return { checked: false }
   const issues: string[] = []
   const tasks: Task[] = []
+  const labels = new Map<string, string>()
+  for (const component of scene.components) {
+    if (!object(component) || component.name !== 'core-schema::Name' || !object(component.data)) continue
+    for (const [id, record] of Object.entries(component.data)) {
+      if (object(record) && object(record.json) && typeof record.json.value === 'string')
+        labels.set(id, record.json.value)
+    }
+  }
   let held = 0
   const clips = new Map<string, boolean>()
   for (const component of scene.components) {
@@ -105,16 +138,34 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
         }
         if (match[2] === 'task-point') {
           const scope = entry(params.shared) === true ? 'team' : 'player'
-          const key = (v: unknown) => typeof v === 'string' && v.trim() ? scope + '/' + v.trim().toLowerCase() : ''
+          const key = (v: unknown) => (typeof v === 'string' && v.trim() ? scope + '/' + v.trim().toLowerCase() : '')
           const cost = entry(params.cost) ?? 1
           const amount = entry(params.amount) ?? 1
-          if (typeof cost !== 'number' || !Number.isSafeInteger(cost) || cost < 1 ||
-            typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) {
+          if (
+            typeof cost !== 'number' ||
+            !Number.isSafeInteger(cost) ||
+            cost < 1 ||
+            typeof amount !== 'number' ||
+            !Number.isSafeInteger(amount) ||
+            amount < 1
+          ) {
             issues.push('#' + id + ' needs a positive whole cost and reward amount')
             continue
           }
-          tasks.push({ id, needs: key(entry(params.requires)), cost, gives: key(entry(params.gives)),
-            amount, once: entry(params.once) !== false, spend: entry(params.spend) === true })
+          tasks.push({
+            id,
+            scope,
+            name: key(labels.get(id)),
+            after: key(entry(params.after)),
+            choice: key(entry(params.choice)),
+            finish: entry(params.finish) === true,
+            needs: key(entry(params.requires)),
+            cost,
+            gives: key(entry(params.gives)),
+            amount,
+            once: entry(params.once) !== false,
+            spend: entry(params.spend) === true
+          })
         } else if (entry(params.mode) === 'hold to work') {
           held++
           const motion = entry(params.workAnimation)
@@ -127,7 +178,7 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
           if (!clips.has(file)) {
             const bytes = files.get(file)
             try {
-              clips.set(file, !!bytes && inspectModel(bytes).clipDetails.some(c => c.tracks > 0 && !!c.keyframes))
+              clips.set(file, !!bytes && inspectModel(bytes).clipDetails.some((c) => c.tracks > 0 && !!c.keyframes))
             } catch {
               clips.set(file, false)
             }
@@ -137,8 +188,31 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
       }
     }
   }
-  for (const t of lockedTasks(tasks)) {
-    issues.push('#' + t.id + ' needs ' + t.cost + ' ' + t.needs + '. Check for a reachable source in the same scope.')
+  const names = new Set<string>()
+  for (const t of tasks) {
+    const label = labels.get(t.id)?.trim().toLowerCase()
+    if (label && names.has(label))
+      issues.push('#' + t.id + ' has a duplicate Task Point name. Give each point a unique name.')
+    if (label) names.add(label)
+  }
+  const blocked = new Set<Task>()
+  for (const scope of ['player', 'team']) {
+    const group = tasks.filter((t) => t.scope === scope)
+    for (const task of lockedTasks(group, issues)) blocked.add(task)
+  }
+  for (const t of tasks) {
+    if (t.after && !tasks.some((other) => other.name === t.after)) {
+      issues.push('#' + t.id + ' needs a prior task named ' + t.after + ' in the same scope.')
+    } else if (blocked.has(t)) {
+      const requirements = [t.after, t.needs && t.cost + ' ' + t.needs].filter(Boolean).join(' and ')
+      issues.push(
+        '#' +
+          t.id +
+          ' needs ' +
+          requirements +
+          '. Check for a reachable source in the same scope and compatible choices.'
+      )
+    }
   }
   return { checked: true, held, tasks: tasks.length, issues: issues.slice(0, 12), issueCount: issues.length }
 }

@@ -182,6 +182,15 @@ server. Keep intentional aiming mechanics and test them with the reticle on the 
 
 For a game, try a locked interaction, earn its requirement, then use it. Check feedback,
 interrupted actions, upgrades, later objectives and reset. Task Point checks distinguish team
-and individual balances. For up to 16 points the editor explores spending choices up to 2,048
-states before falling back to a conservative check. Custom scripts can add rewards outside that
-analysis. A clean build cannot establish that an action is reachable in the world.
+and individual balances. Give every point a unique Name. Use `after` to require a completed
+point even after spending its reward. Give mutually exclusive options the same `choice` group.
+The first successful action selects a branch. Set `finish` on each winning action. Read
+`taskFinished(player)` for individual progress or `taskFinished()` for the team. A win persists
+until round reset. The game controls when to show the ending and offer replay.
+
+For up to 16 points per scope the editor explores spending and prerequisites up to 2,048
+states. If that scope has a finish, it flags choices that cannot lead to any winning action.
+This checks each option separately. It cannot guarantee every combination of decisions wins.
+Past either bound the check only looks for missing resource sources, insufficient supply
+and invalid names. Custom scripts can add rewards outside the analysis. A clean build cannot
+establish that an action is reachable in the world.

@@ -16,7 +16,13 @@ export class TaskPoint {
     public once: boolean = true,
     public cooldown: number = 0.5,
     public shared: boolean = false,
-    public success: string = ''
+    public success: string = '',
+    /** Name of a Task Point that must be completed first, using the same shared setting. */
+    public after: string = '',
+    /** Only the first successful option with this group name remains available this round. */
+    public choice: string = '',
+    /** Count successful use as a win for this player or team until round reset. */
+    public finish: boolean = false
   ) {}
 
   start(): void {

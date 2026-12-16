@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Entity } from '@dcl/sdk/ecs'
 import { TaskPoint } from '../../prefabs/task-point/scripts/task-point'
-import { taskBalance, taskDone } from '../../runtime-modules/tasks'
+import { taskBalance, taskDone, taskFinished } from '../../runtime-modules/tasks'
 
 const server = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
@@ -52,4 +52,22 @@ it('checks range and ownership on the server, publishes only accepted events and
   server.reset()
   expect(taskBalance('signal')).toBe(0)
   expect(taskDone('point 512', 'one')).toBe(false)
+})
+
+it('keeps alternate wins personal and clears the choice and win on replay', () => {
+  for (const id of [514, 515]) {
+    const point = new TaskPoint('', id as Entity)
+    point.choice = 'route'
+    point.finish = true
+    point.start()
+  }
+  expect(server.use('point 514', 'one')).toBe('Done')
+  expect(taskFinished('ONE')).toBe(true)
+  expect(taskFinished('two')).toBe(false)
+  expect(taskFinished()).toBe(false)
+  expect(server.use('point 515', 'one')).toBe('Another option was chosen')
+  expect(server.use('point 515', 'two')).toBe('Done')
+  server.reset()
+  expect(taskFinished('one')).toBe(false)
+  expect(server.use('point 515', 'one')).toBe('Done')
 })

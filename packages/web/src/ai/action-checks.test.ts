@@ -3,12 +3,20 @@ import { expect, it } from 'vitest'
 import { actionChecks } from './action-checks'
 
 function scene(...scripts: Array<Record<string, unknown>>) {
-  const data = Object.fromEntries(scripts.map(({ kind = 'task-point', ...values }, i) => {
-    const params = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value }]))
-    const row = { path: 'custom/part/scripts/' + kind + '.ts', layout: JSON.stringify({ params }) }
-    return [512 + i, { json: { value: [row] } }]
-  }))
-  const doc = { components: [{ name: 'asset-packs::Script', data }] }
+  const data = Object.fromEntries(
+    scripts.map(({ kind = 'task-point', ...values }, i) => {
+      const params = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value }]))
+      const row = { path: 'custom/part/scripts/' + kind + '.ts', layout: JSON.stringify({ params }) }
+      return [512 + i, { json: { value: [row] } }]
+    })
+  )
+  const names = Object.fromEntries(scripts.map((spec, i) => [512 + i, { json: { value: spec.name ?? 'Point ' + i } }]))
+  const doc = {
+    components: [
+      { name: 'asset-packs::Script', data },
+      { name: 'core-schema::Name', data: names }
+    ]
+  }
   return new Map<string, Uint8Array>([['assets/scene/main.composite', new TextEncoder().encode(JSON.stringify(doc))]])
 }
 
@@ -49,4 +57,30 @@ it('distinguishes mandatory spending from alternative routes and reusable unlock
   expect(check(seed, seed, exchange, finish).issueCount).toBe(0)
   expect(check(seed, { ...exchange, spend: false }, finish).issueCount).toBe(0)
   expect(check(seed, exchange, { ...exchange, gives: 'ticket' }).issueCount).toBe(0)
+})
+
+it('rejects prerequisites across scopes, loops and rewards from incompatible choices', () => {
+  const check = (...points: Record<string, unknown>[]) => actionChecks(scene(...points), null)
+  const start = { name: 'Harbour', once: false }
+  const left = { name: 'Sail', after: ' harbour ', choice: 'Travel', gives: 'Pass' }
+  const right = { name: 'Fly', after: 'Harbour', choice: 'travel', gives: 'Pass' }
+  const goal = { name: 'Enter', requires: 'Pass' }
+  expect(check(goal, left, right, start).issueCount).toBe(0)
+  expect(check(start, left, right, { ...goal, cost: 2 }).issues).toEqual([expect.stringContaining('#515')])
+  expect(check(start, left, { ...right, choice: '' }, { ...goal, cost: 2 }).issueCount).toBe(0)
+  expect(check(start, { ...left, shared: true }).issues?.[0]).toContain('same scope')
+  expect(check({ ...start, after: 'Sail' }, left).issueCount).toBe(2)
+  expect(check(start, { ...start, name: ' harbour ' }).issues?.[0]).toContain('duplicate')
+})
+
+it('finds a stranded choice even when every point is reachable somewhere', () => {
+  const north = { name: 'North', choice: 'direction', gives: 'Key' }
+  const south = { name: 'South', choice: 'direction', gives: 'Lens' }
+  const exit = { name: 'Escape', requires: 'Key', finish: true }
+  const teamWin = { name: 'Team goal', shared: true, finish: true }
+  const check = (...rows: Record<string, unknown>[]) => actionChecks(scene(north, south, teamWin, ...rows), null)
+  expect(check().issueCount).toBe(0)
+  expect(check(exit).issues).toEqual([expect.stringContaining('#513 cannot lead to a finish')])
+  expect(check(exit, { name: 'Signal', after: 'South', finish: true }).issueCount).toBe(0)
+  expect(check(exit, { name: 'Trade', requires: 'Lens', gives: 'Key' }).issueCount).toBe(0)
 })

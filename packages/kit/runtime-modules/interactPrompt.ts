@@ -51,6 +51,7 @@ export interface PromptCandidate {
   position: Vec3 | null
   range?: number
   height?: number
+  inactive?: boolean
   actions: PromptAction[]
 }
 

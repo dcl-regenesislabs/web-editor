@@ -25,6 +25,23 @@ Default `once` is true. For repeatable actions turn it off and choose
 Set it true on every linked point for a shared team balance. Balances and
 uses reset with each new round and on server restart.
 
+Set `after` to another point's exact Name to require its completion even if its
+reward was spent. Combine it with a cost to gate a later action. The prompt
+shows the prerequisite or current resource progress. Completed single-use
+actions disappear from the nearby prompts.
+
+Use the same nonempty `choice` group on mutually exclusive points. The first
+successful selection closes the other options for this round. A failed attempt
+does not commit. A repeatable winner can still be used. Give every alternative
+a path to the goal. To rejoin branches, have each choice give the same resource
+and require that resource at the shared destination. Keep the same `shared`
+setting along the entire path.
+
+Mark a winning point with `finish`. Alternate endings may each have their own
+finish. Use `taskFinished(player)` for a personal victory or `taskFinished()`
+for team victory. This persists until round reset. Show a win and provide a
+replay action in the game's rules. The flag does not stop the round.
+
 Read the module header in src/scripts/runtime/tasks.ts for the hooks.
 
 ## Do / Don't

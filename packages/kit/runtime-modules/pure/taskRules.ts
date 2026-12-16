@@ -8,6 +8,9 @@ export interface TaskRule {
   amount: number
   once: boolean
   cooldown: number
+  after?: string
+  choice?: string
+  finish?: boolean
 }
 
 export type TaskState = Record<string, number>
@@ -15,6 +18,7 @@ export type TaskResult = { ok: false; message: string } | { ok: true; next: Task
 
 const key = (s: string) => s.trim().toLowerCase()
 const resource = (name: string) => 'resource:' + key(name)
+const chosen = (group: string) => 'choice:' + key(group)
 const used = (name: string) => 'used:' + key(name)
 
 export function balance(state: TaskState, name: string): number {
@@ -25,10 +29,35 @@ export function completed(state: TaskState, name: string): boolean {
   return state[used(name)] !== undefined
 }
 
+export function taskPrompt(state: TaskState, rule: TaskRule, verb: string, now: number) {
+  const last = state[used(rule.name)]
+  if (last !== undefined && rule.once) return null
+  const choice = rule.choice?.trim()
+  if (choice && state[chosen(choice)] !== undefined && last === undefined) return null
+  const after = rule.after?.trim()
+  if (after && !completed(state, after)) return { verb: 'First: ' + after, note: true }
+  if (last !== undefined) {
+    const seconds = Math.ceil((last + rule.cooldown * 1000 - now) / 1000)
+    if (seconds > 0) return { verb: `${verb} · ${seconds}s`, note: true }
+  }
+  if (key(rule.requires)) {
+    const have = balance(state, rule.requires)
+    if (have < rule.cost) return { verb: `${rule.requires} ${have}/${rule.cost}`, note: true }
+    if (rule.spend) verb += ` · ${rule.cost} ${rule.requires}`
+  }
+  return { verb, note: false }
+}
+
 export function applyTask(state: TaskState, rule: TaskRule, now: number): TaskResult {
   if (!key(rule.name) || !Number.isSafeInteger(rule.cost) || rule.cost < 1 ||
     !Number.isSafeInteger(rule.amount) || rule.amount < 1 || !Number.isFinite(rule.cooldown) || rule.cooldown < 0) {
     return { ok: false, message: 'Check the task settings' }
+  }
+  const after = rule.after?.trim()
+  if (after && !completed(state, after)) return { ok: false, message: 'First: ' + after }
+  const choice = rule.choice?.trim()
+  if (choice && state[chosen(choice)] !== undefined && !completed(state, rule.name)) {
+    return { ok: false, message: 'Another option was chosen' }
   }
   const last = state[used(rule.name)]
   if (last !== undefined && rule.once) return { ok: false, message: 'Already complete' }
@@ -44,5 +73,7 @@ export function applyTask(state: TaskState, rule: TaskRule, now: number): TaskRe
     if (!Number.isSafeInteger(total)) return { ok: false, message: 'Balance full' }
     next[resource(rule.gives)] = total
   }
+  if (choice) next[chosen(choice)] = now
+  if (rule.finish) next.finished = 1
   return { ok: true, next }
 }
