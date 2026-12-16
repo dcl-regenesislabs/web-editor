@@ -37,7 +37,7 @@ Run the editor scene export once after building the scene. Build the web bundle 
 `DCL_SCENE_KIT=1 DCL_MODEL_STUDIO=1 DCL_FAST_MODELS=1`. In a shell that launches the whole stack,
 set those variables before launching it. Reload the editor after changing the bundle.
 Leave `DCL_FAST_COORDINATOR` unset for the normal coordinator. With Scene Kit enabled,
-`DCL_FAST_COORDINATOR=1` selects low reasoning effort for the coordinator. Record this choice
+`DCL_FAST_COORDINATOR=1` selects low reasoning effort for the coordinator and first drafts of game modules. Record this choice
 alongside the provider and model for each trial.
 
 - Model Studio adds construction guidance and a review of eligible generated previews. A review
@@ -298,13 +298,34 @@ On planned outdoor terrain, omitting paths joins successive areas with seeded ge
 Use `winding: false` for straight approaches, or supply explicit paths. See the
 [terrain guide](../packages/service/skills/world-building/SKILL.md) for offsets and heights.
 
+After building a planned terrain at the scene origin, set the spawn points using
+`sceneSettings`. The editor raises an assistant-supplied point below that generated
+mesh to just above the exported triangle. Build inspection also reports a buried default
+spawn when the terrain arrives later. Custom scripts, transformed terrain, manual edits
+and raised platforms still need a Play check.
+
+For games played within one camera frame, set `singleView:true`, omit route areas and keep
+progression. Size the play space for the camera and reuse the current land when it fits.
+Journey plans keep the usual area and travel requirements.
+
 For a new game, include `modules` in `plan_game` only when the new files and their interfaces
 are already decided. For independent artwork on confirmed land, include `models` in the same
 plan. This starts the usual `build_models` jobs with the planned look and camera and sends the
 target names, positions and clip names to the script writers. Both fields cause real writes.
 Omit both for planning only. A placement failure leaves the other jobs running. Inspect the
 returned IDs and retry only missing targets. Defer art that needs a resize, a parent, a
-reference image, copies or a behavior to the regular `build_models` call.
+reference image or copies to the regular `build_models` call. Planned models also accept
+`placePrefab` with the same arguments as `build_models`. Use a unique name for each root.
+The module timing log gives the job index, wait for references and a slot, writer time,
+output characters and tokens. Concurrent job times overlap.
+
+For a moving Work Station, set `placePrefab.slug` to `builtin:work-station` and
+`params.workClip` to a looping clip name. The model order requires motion in that clip
+and disables autoplay. The client plays it during held or timed work, including a
+teammate's work. Release, interruption and completion return the prop to rest.
+For held work, `workAnimation` controls the local avatar separately and requires
+`ALLOW_TO_TRIGGER_AVATAR_EMOTE`. The build checks the named prop clip on one direct
+GLB child. Check reach, alignment and visible contact in Play.
 
 For example, a plan for a market can include the following field when the stall already fits.
 

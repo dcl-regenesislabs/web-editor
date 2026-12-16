@@ -229,3 +229,36 @@ The route was legible but the forest was sparse and a floating action label
 clipped through the mailbox. The race predates the dense forest changes, the
 native pointer guidance and the early return on a failed publication. The older
 trace cannot isolate publication time or show how much this game would save.
+
+## One-line kitchen test
+
+On `e1c5923d`, the prompt “make an overcooked game” produced an original game,
+Harbor Rush Kitchen. One empty project, one Send, low coordinator effort, Model Studio
+and Scene Kit enabled. No scene edits or follow-up prompts. Timed in headless Chrome
+on an Apple M4 Pro using the editor and local project service.
+
+| Measurement | First trial |
+| --- | ---: |
+| Send to assistant completion | 417.6 s |
+| Send through project export, build and Play start | 422.0 s |
+| Peak summed browser RSS | 3,625 MiB |
+| Two plan calls | 82.3 s |
+| Two script writers in parallel | 255.2 s |
+| Ten model jobs nested inside the script window | 44.2 s |
+| Script time after the last model | 173.0 s |
+
+**Failed the six-minute and playability targets.** The default spawn was 0.50 m high on
+a path at 1.075 m. Two walks towards the opening bell stopped near spawn. The kitchen
+stayed idle. The model set contained a moving bell, static equipment, two kinds of
+produce crates and a distant garden. The scripts defined a preparation timer and steam.
+No scene emote was imported or triggered. No successful cooking action was observed.
+
+| Finding | Pipeline change | Proof to require |
+| --- | --- | --- |
+| The kitchen occupied 24 parcels and started far from the bell | Allow camera-sized games with progression and no forced journey | A readable, reachable first action |
+| The assistant wrote 1,038 lines in the main script | Start independent scripts and models together, share behaviors, measure every writer | Lower elapsed time and correctly connected modules |
+| Held and timed equipment stayed static | Bind an active-work clip on a Work Station and validate actual keys | Observe work, release and completion in Play |
+| The avatar spawned below the path | Sample exported terrain when writing assistant spawns and report low existing points at build | Walk from spawn in a fresh project |
+
+The exported project reproduced the height warning in memory. The proposed height was
+1.18 m. The original scene was left unchanged.
