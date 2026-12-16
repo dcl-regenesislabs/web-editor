@@ -36,3 +36,26 @@ For the spyglass, the specialist writer took 12.5 s and review took 4.9 s. Brows
 export took 263 ms across both exports. The 35.2 s total also includes coordinator work,
 preview, placement and startup. Subsequent changes to direct drafting, sightlines and
 automatic placement need their own measurements. Do not attribute these results to them.
+
+## Follow-up on prop drafting and gameplay
+
+These were fresh projects on a later development build, before the planner could start
+script writers directly and before the primary hold fix. The game trials have no paired
+main results. Their different prompts make them unsuitable for calculating a speedup.
+
+| Trial | Assistant | Send to Play | Peak browser RSS | Observation |
+|---|---:|---:|---:|---|
+| Same spyglass prompt | 22.2 s | 30.7 s | 3581 MiB | Direct draft. Review took 8.0 s, model exports 205 ms. Small in the opening view. |
+| Lighthouse rescue | 186.9 s | 195.4 s | 3682 MiB | Two route boards and progress visible. The starting camera faced away from the lighthouse. |
+| Earlier treasure hunt | 435.4 s | 445.4 s | 3747 MiB | Missed the six-minute target. About 291 s of coordinator work ran without overlapping tools or model generation. |
+
+The lighthouse prompt was “Build a replayable lighthouse rescue game on a rocky island where
+I can either repair a signal beacon or train a messenger gull to save a stranded crew. Make
+my choice matter, show my progress and let me try the other route on the next run.”
+
+The earlier prompt was “Make a pirate treasure hunt on a tropical island. Hide three clues,
+give me a treasure chest to unlock and let me play again.”
+
+The rescue project used a custom script, which took 58 s to write. It referenced ten models
+with four animation clips in total. The timings include reaching Play. They do not establish
+a completed rescue, replay, use of Task Point, or whether players enjoyed either route.
