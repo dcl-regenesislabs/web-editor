@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readPurchase, settlePurchase, shopLayout, type PurchaseSteps } from '../runtime-modules/pure/shopRules'
+import { parseLooks, readPurchase, settlePurchase, shopLayout, type PurchaseSteps } from '../runtime-modules/pure/shopRules'
 import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS } from '../runtime-modules/pure/dclModalLayout'
 
 function counter(options: { money?: number; wallet?: boolean; bag?: boolean; hand?: boolean; deliverFails?: boolean } = {}) {
@@ -101,5 +101,14 @@ describe('the Shop window', () => {
       expect(layout.columns.name + layout.columns.price + layout.columns.buy + sizes.gap).toBeLessThanOrEqual(inner)
       expect(layout.columns.name).toBeGreaterThan(phone ? 150 : 120)
     }
+  })
+})
+
+describe('what a Shop\'s items look like in a hand', () => {
+  it('reads "Kind > model" entries and reports anything else', () => {
+    expect(parseLooks('Torch > models/torch.glb; Gem>assets/gem.GLTF\nIron Pickaxe > models/pickaxe.glb, , Rope, Lamp > lamp.png, > x.glb')).toEqual({
+      looks: [{ kind: 'Torch', model: 'models/torch.glb' }, { kind: 'Gem', model: 'assets/gem.GLTF' }, { kind: 'Iron Pickaxe', model: 'models/pickaxe.glb' }],
+      bad: ['Rope', 'Lamp > lamp.png', '> x.glb']
+    })
   })
 })

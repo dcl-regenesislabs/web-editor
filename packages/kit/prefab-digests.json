@@ -56,8 +56,8 @@
     "digest": "56d761754ad3f2d9b201c65b6cac6f0f319a6c9690007c8e39905df8b447b56a"
   },
   "inventory": {
-    "version": "1.0.3",
-    "digest": "13574aeb85132681917ca67bc3db810170bcf8218ca4f56ce99da79fe0549642"
+    "version": "1.0.4",
+    "digest": "b58932c6efca04e091bfe855f3f2494500006511a7a74dadddfa03132fd15084"
   },
   "island": {
     "version": "1.0.0",
@@ -173,7 +173,7 @@
   },
   "shop": {
     "version": "1.0.0",
-    "digest": "50afae530348b81dd53b91170bf0daa9e253159ea383bf3d36a3d83044e13e2c"
+    "digest": "38bc701de1f891d82a01c51121071b2a13b86e89d6f74154a54b371a901281c4"
   },
   "simple-chair": {
     "version": "1.2.0",

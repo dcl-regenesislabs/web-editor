@@ -1,7 +1,9 @@
 import { Name, type Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
+import { setKindLook } from '~runtime/carry'
 import { reportProblem } from '~runtime/game'
 import { declareInteractButtons } from '~runtime/interactPrompt'
+import { parseLooks } from '~runtime/pure/shopRules'
 import { parsePrices } from '~runtime/pure/walletRules'
 import { registerShop } from '~runtime/shop'
 import { mountShopHud } from '~runtime/shopHud'
@@ -9,12 +11,21 @@ import { mountShopHud } from '~runtime/shopHud'
 // over the stand's awning (models/shop.glb tops out at 2.38 m), where the label is not hidden under it
 const PROMPT_HEIGHT = 2.75
 
+// a project path is kept; anything else is a file in this prefab's folder (src is its scripts/ directory)
+function fileIn(src: string, path: string): string {
+  const trimmed = path.trim()
+  if (trimmed.startsWith('assets/')) return trimmed
+  return `${src.replace(/\/scripts\/?$/, '')}/${trimmed}`
+}
+
 export class Shop {
   constructor(
     public src: string,
     public entity: Entity,
     /** What it sells and for how much, e.g. "Iron Pickaxe > 50, Torch > 5". */
     public items: string = 'Iron Pickaxe > 50, Torch > 5',
+    /** What each item looks like in a hand, e.g. "Torch > models/torch.glb". An item not listed shows as a box, unless a Pickup Item of that kind gives it a look. */
+    public models: string = 'Torch > models/torch.glb, Iron Pickaxe > models/pickaxe.glb',
     /** The currency it charges in; empty charges in the Wallet's currency. */
     public currency: string = '',
     /** The window's title. */
@@ -46,6 +57,11 @@ export class Shop {
       return
     }
     if (!registerShop({ entity: this.entity, name, items: list, currency: this.currency, range: this.range }) || isServer()) return
+    const looks = parseLooks(this.models)
+    if (looks.bad.length > 0) {
+      reportProblem('Shop', `"${name}" cannot read ${looks.bad.map((entry) => `"${entry}"`).join(', ')} in its models. Write each as "Kind > models/file.glb".`)
+    }
+    for (const look of looks.looks) setKindLook(look.kind, fileIn(this.src, look.model))
     declareInteractButtons()
     mountShopHud({
       entity: this.entity,

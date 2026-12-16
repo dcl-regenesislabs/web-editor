@@ -17,7 +17,7 @@
   "changelog": [
     {
       "version": "1.0.0",
-      "notes": "Initial release: a shop stand (a wooden counter under a blue striped awning, with a shelf of goods) that sells the items its list gives (\"Iron Pickaxe > 50, Torch > 5\") for the Wallet's money, in a window drawn with Decentraland's UI kit. A purchase is all or nothing, and the item goes into the bag or an empty hand."
+      "notes": "Initial release: a shop stand (a wooden counter under a blue striped awning, with a shelf of goods) that sells the items its list gives (\"Iron Pickaxe > 50, Torch > 5\") for the Wallet's money, in a window drawn with Decentraland's UI kit. A purchase is all or nothing, and the item goes into the bag or an empty hand. Its models param gives items their look in a hand; a torch and a pickaxe come with it."
     }
   ],
   "origin": {

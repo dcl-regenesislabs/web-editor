@@ -28,6 +28,10 @@ Params (set them in the placePrefab request):
 
 - `items`: what it sells and for how much, "Iron Pickaxe > 50, Torch > 5": a
   kind, ">", a whole price of 1 or more. An entry it cannot read is reported.
+- `models`: what each item looks like in a hand, "Torch > models/torch.glb".
+  The Shop ships models/torch.glb and models/pickaxe.glb; another item needs
+  its own .glb (in assets/) or shows as a box, unless a Pickup Item of that
+  kind gives it a look.
 - `currency`: what it charges in; empty charges in the Wallet's `currency`.
 - `title`: the window's title.
 - `openVerb`: the prompt word beside the stand.

@@ -1106,10 +1106,13 @@ project copy filed to the library cannot vanish with it.
   `readBag` keeps from storage. Every bag rides the one `inventory` state key,
   so it grows with the room: about 4 KB, the dev warning's threshold, at 16
   players with full 8-kind bags, and every bag change shares that key's
-  publish budget. The HUD (`runtime/inventoryHud.tsx`) is a Bag button with
-  the total in the right column and the shared `UiWindow` in the layout's
-  modal slot, fitted with `contentHeight`; scene UI does not scroll, so it
-  shows 4 kinds a page on a phone and 8 on desktop with arrows to the rest. Desktop captures
+  publish budget. The HUD (`runtime/inventoryHud.tsx`) is drawn with the
+  Decentraland UI kit (`dclKit.tsx`), like the Wallet: a pill in the right
+  column (`inventory-button`: the bag icon, the total, the title and, on
+  desktop, the 1 key) and the kit's `DclModal` in the layout's modal slot, a row
+  per kind with a Take out button, fitted with `contentHeight`; scene UI does
+  not scroll, so it shows 3 kinds a page on a phone and 8 on desktop with
+  arrows to the rest. Desktop captures
   the cursor for the camera and scene UI can't be clicked while it is, so the
   bag opens with the 1 key (`IA_ACTION_3`, declared as a touch button with the
   `bag` action icon on phones), frees the cursor through `PointerLock` while
@@ -1165,8 +1168,10 @@ project copy filed to the library cannot vanish with it.
   has the whole price and somewhere to put it (the bag when an Inventory is
   placed and has room, else an empty hand), and only then spends and hands
   over, giving the money back if the hand-over fails. `onPurchase` tells server
-  scripts. `requiresSdk: "auth-server"`, self-driving, needs a Wallet. Params:
-  `items`, `currency`, `title`, `openVerb`, `buyVerb`, `notEnoughText`,
+  scripts. Its `models` ("Torch > models/torch.glb", read by `parseLooks`) set
+  each item's look in a hand with carry's `setKindLook`; `torch.glb` and
+  `pickaxe.glb` come from the same generator, centred on their grip. `requiresSdk: "auth-server"`, self-driving, needs a Wallet. Params:
+  `items`, `models`, `currency`, `title`, `openVerb`, `buyVerb`, `notEnoughText`,
   `fullText`, `range`.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so

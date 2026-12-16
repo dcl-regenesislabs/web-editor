@@ -264,12 +264,13 @@ describe('the inventory', () => {
     expect(hud).toContain('isPointerLocked: false')
   })
 
-  // The shared window draws a fitted panel on desktop only when told its height, and scene UI does not scroll.
-  it('draws the bag in the shared window, fitted, with pages for what does not fit', () => {
+  // The kit's modal draws its children only in the height it is told, and scene UI does not scroll.
+  it('draws the bag in the kit\'s modal, fitted, with pages for what does not fit', () => {
     const hud = read('../runtime-modules/inventoryHud.tsx')
-    expect(hud).toMatch(/<UiWindow id="inventory".*contentHeight=\{layout\.content\}/)
+    expect(hud).toMatch(/<DclModal id="inventory".*contentHeight=\{layout\.content\}/)
+    expect(hud).toContain("from './dclKit'")
     expect(hud).toContain('bagPage(')
-    expect(hud).toContain("elementId: 'inventory-next'")
+    expect(hud).toContain('id="inventory-next"')
   })
 
   // Take puts an item in the hand through carry; a scene with only an Inventory places nothing else that starts it.
@@ -393,7 +394,8 @@ describe('the shop', () => {
   it('exposes the settings its guide is written against, selling a pickaxe and a torch by default', () => {
     const { params, error } = getScriptParams(read(`${FOLDER}/scripts/shop.ts`))
     expect(error).toBeUndefined()
-    expect(Object.keys(params)).toEqual(['items', 'currency', 'title', 'openVerb', 'buyVerb', 'notEnoughText', 'fullText', 'range'])
+    expect(Object.keys(params)).toEqual(['items', 'models', 'currency', 'title', 'openVerb', 'buyVerb', 'notEnoughText', 'fullText', 'range'])
+    expect(params.models.value).toBe('Torch > models/torch.glb, Iron Pickaxe > models/pickaxe.glb')
     expect(params.items.value).toBe('Iron Pickaxe > 50, Torch > 5')
     expect(params.currency.value).toBe('')
   })

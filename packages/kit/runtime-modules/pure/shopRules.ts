@@ -72,3 +72,19 @@ export function shopLayout(count: number, page: number, phone: boolean, sizes: S
   const name = sizes.inner - sizes.buyWidth - price - sizes.gap
   return { perPage, page: at, pages, first, shown, row, list, pager, content: list + pager, columns: { name, price, buy: sizes.buyWidth } }
 }
+
+/** Reads "Torch > models/torch.glb, Gem > assets/gem.glb": a kind, ">", the model it shows in a hand. */
+export function parseLooks(text: string): { looks: Array<{ kind: string; model: string }>; bad: string[] } {
+  const looks: Array<{ kind: string; model: string }> = []
+  const bad: string[] = []
+  for (const part of text.split(/[,;\n]/)) {
+    const entry = part.trim()
+    if (entry === '') continue
+    const at = entry.lastIndexOf('>')
+    const kind = at < 0 ? '' : entry.slice(0, at).trim()
+    const model = at < 0 ? '' : entry.slice(at + 1).trim()
+    if (kind === '' || !/\.(glb|gltf)$/i.test(model)) bad.push(entry)
+    else looks.push({ kind, model })
+  }
+  return { looks, bad }
+}

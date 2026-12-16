@@ -66,7 +66,7 @@ Rules for modules in this folder:
 | `roundEnd` | `endRound(text)` from any server code; Game Flow is the one receiver, shows the text as the round's result and takes its break |
 | `harm` | `harmPlayer(player, amount)` from any server code; Health & Respawn is the one receiver and owns the hit points |
 | `inventory` | each player's bag: a count per kind kept by the server, saved in `game.playerData` under `inventory`, limits on kinds and stack size, store from and take into the hand through `carry`, and the script API (`countOf`, `bagOf`, `roomFor`, `onInventory`, `addItems`, `removeItems`); the Inventory registers into it |
-| `inventoryHud` | the Inventory's Bag button and window: opened with the 1 key or a phone touch button, the desktop cursor freed while it is open; `.tsx` |
+| `inventoryHud` | the Inventory's Bag pill and window, drawn with `dclKit` like the Wallet's: opened with the 1 key or a phone touch button, the desktop cursor freed while it is open; `.tsx` |
 | `pure/inventoryRules` | the bag rules: add what fits, remove all or nothing, slots, stacks, accepted kinds, and repair of what storage or the wire returns |
 | `wallet` | each player's in-game money: a whole amount per currency kept by the server, saved in `game.playerData` under `wallet`, a starting amount for a first visit, an optional reset each round, and the script API (`moneyOf`, `walletOf`, `canAfford`, `mainCurrency`, `onWallet`, `giveMoney`, `spendMoney`); the Wallet registers into it |
 | `walletHud` | the Wallet's money pill in the right HUD column and its "+10 Coins" toast, drawn with `dclKit`; `.tsx` |

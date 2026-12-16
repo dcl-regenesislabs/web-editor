@@ -1,11 +1,14 @@
-// Builds the built-in Shop's model: a shop stand, the Sell Point's sibling. The same wooden counter with a gold coin
-// on its front for "money here", under a blue striped awning instead of a red one, with a shelf of goods behind it
-// and two crates on the counter, so a player tells the place to buy from the place to sell at.
+// Builds the built-in Shop's models: the shop stand, and what its default items look like in a hand.
+// - shop.glb: the Sell Point's sibling. The same wooden counter with a gold coin on its front for "money here", under
+//   a blue striped awning instead of a red one, with a shelf of goods behind it and two crates on the counter, so a
+//   player tells the place to buy from the place to sell at. It stands on its origin; the customer side faces -z.
+// - torch.glb and pickaxe.glb: held items, centred on their grip. Carry holds a look in the curled fingers with no
+//   turn of its own, where the axis through the fist is z: so the handle runs along z, the flame or the head at +z.
 //
-//   node scripts/generate-shop.mjs   writes packages/kit/prefabs/shop/models/shop.glb
+//   node scripts/generate-shop.mjs   writes packages/kit/prefabs/shop/models/{shop,torch,pickaxe}.glb
 //
-// The output is deterministic: scripts/generate-shop.test.mjs regenerates it and checks the committed file is
-// byte-identical. The stand stands on its origin; the customer side faces -z.
+// The output is deterministic: scripts/generate-shop.test.mjs regenerates them and checks the committed files are
+// byte-identical.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +16,10 @@ import { Mesh, writeGlb } from './generate-leaderboard.mjs'
 import { AWNING_TOP, COUNTER, COUNTER_TOP, box, cylinder, facingFront, hexahedron, material } from './generate-sell-point.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const SHOP_GLB = path.join(ROOT, 'packages/kit/prefabs/shop/models/shop.glb')
+const MODELS = path.join(ROOT, 'packages/kit/prefabs/shop/models')
+export const SHOP_GLB = path.join(MODELS, 'shop.glb')
+export const TORCH_GLB = path.join(MODELS, 'torch.glb')
+export const PICKAXE_GLB = path.join(MODELS, 'pickaxe.glb')
 const GENERATOR = 'dcl-editor scripts/generate-shop.mjs'
 
 /** The shelf of goods behind the counter: its top board, and how far it stands behind the counter's back. */
@@ -92,9 +98,90 @@ export function shopGlb() {
   return writeGlb(SHOP_PARTS.map((name, material) => ({ name, mesh: parts[name], material })), MATERIALS, GENERATOR)
 }
 
+// a quarter turn about x: the cylinder's y axis comes to point along +z, the axis through a fist
+const alongGrip = ([x, y, z]) => [x, -z, y]
+
+/** A cone along y from a ring of `radius` at 0 to a point at `height`, turned by `turn`, then moved to `at`. */
+function cone(mesh, at, radius, height, turn, segments = 10) {
+  const place = (p) => turn(p).map((v, i) => v + at[i])
+  const ring = Array.from({ length: segments }, (_, i) => {
+    const a = (i / segments) * Math.PI * 2
+    return [Math.cos(a) * radius, 0, Math.sin(a) * radius]
+  })
+  for (let i = 0; i < segments; i++) {
+    const j = (i + 1) % segments
+    mesh.triangle(place(ring[i]), place([0, height, 0]), place(ring[j]))
+    mesh.triangle(place([0, 0, 0]), place(ring[j]), place(ring[i]))
+  }
+}
+
+/** The torch, metres along the grip: the handle runs from HANDLE_START to the head, and the flame tops it. */
+export const TORCH = { handleStart: -0.16, head: 0.24, flameTop: 0.54 }
+export const TORCH_PARTS = ['handle', 'wrap', 'flame', 'flame-core']
+
+function torch() {
+  const parts = Object.fromEntries(TORCH_PARTS.map((name) => [name, new Mesh()]))
+  const along = (z) => [0, 0, z]
+  cylinder(parts.handle, along(TORCH.handleStart), 0.022, TORCH.head - TORCH.handleStart, alongGrip, 10)
+  cylinder(parts.wrap, along(TORCH.head - 0.02), 0.04, 0.08, alongGrip, 10)
+  // a teardrop of flame: a short cone down into the wrap and a tall one up to the tip, meeting at its widest ring
+  const widest = TORCH.head + 0.12
+  const flip = (p) => alongGrip([p[0], -p[1], -p[2]])
+  cone(parts.flame, along(widest), 0.07, TORCH.flameTop - widest, alongGrip, 10)
+  cone(parts.flame, along(widest), 0.07, 0.08, flip, 10)
+  cone(parts['flame-core'], along(widest + 0.01), 0.045, (TORCH.flameTop - widest) * 0.75, alongGrip, 8)
+  cone(parts['flame-core'], along(widest + 0.01), 0.045, 0.06, flip, 8)
+  return parts
+}
+
+const TORCH_MATERIALS = [
+  material('handle', 0x7a4b2a, { roughness: 0.9 }),
+  material('wrap', 0x5a3a22, { roughness: 1 }),
+  material('flame', 0xff7a1a, { roughness: 1, glow: 1 }),
+  material('flame-core', 0xffe066, { roughness: 1, glow: 1 })
+]
+
+export function torchGlb() {
+  const parts = torch()
+  return writeGlb(TORCH_PARTS.map((name, material) => ({ name, mesh: parts[name], material })), TORCH_MATERIALS, GENERATOR)
+}
+
+/** The pickaxe, metres along the grip: the handle, and the head across it at the top. */
+export const PICKAXE = { handleStart: -0.14, head: 0.42 }
+export const PICKAXE_PARTS = ['handle', 'head']
+
+function pickaxe() {
+  const parts = Object.fromEntries(PICKAXE_PARTS.map((name) => [name, new Mesh()]))
+  cylinder(parts.handle, [0, 0, PICKAXE.handleStart], 0.02, PICKAXE.head + 0.03 - PICKAXE.handleStart, alongGrip, 10)
+  // the head: a thick middle round the handle and two blades tapering out along y, curving a little towards the grip
+  box(parts.head, [-0.03, -0.04, PICKAXE.head - 0.035], [0.03, 0.04, PICKAXE.head + 0.035])
+  for (const side of [-1, 1]) {
+    hexahedron(parts.head, (x, y, z) => {
+      const out = y ? 0.21 : 0.04
+      const half = y ? 0.006 : 0.025
+      const drop = y ? -0.05 : 0
+      // the far blade is mirrored in y, so it is mirrored in x as well: two mirrors keep the faces' winding
+      const across = (x ? half : -half) * side
+      return [across, side * out, PICKAXE.head + drop + (z ? half : -half)]
+    })
+  }
+  return parts
+}
+
+const PICKAXE_MATERIALS = [
+  material('handle', 0x7a4b2a, { roughness: 0.9 }),
+  material('head', 0xb8c0c8, { roughness: 0.45, metallic: 0.3 })
+]
+
+export function pickaxeGlb() {
+  const parts = pickaxe()
+  return writeGlb(PICKAXE_PARTS.map((name, material) => ({ name, mesh: parts[name], material })), PICKAXE_MATERIALS, GENERATOR)
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  fs.mkdirSync(path.dirname(SHOP_GLB), { recursive: true })
-  const glb = shopGlb()
-  fs.writeFileSync(SHOP_GLB, glb)
-  console.log(`shop/models/shop.glb: ${(glb.length / 1024).toFixed(1)} KB`)
+  fs.mkdirSync(MODELS, { recursive: true })
+  for (const [file, glb] of [[SHOP_GLB, shopGlb()], [TORCH_GLB, torchGlb()], [PICKAXE_GLB, pickaxeGlb()]]) {
+    fs.writeFileSync(file, glb)
+    console.log(`shop/models/${path.basename(file)}: ${(glb.length / 1024).toFixed(1)} KB`)
+  }
 }
