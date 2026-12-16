@@ -68,7 +68,8 @@ it('keeps the measured layout across unrelated or unsuccessful edits', () => {
 it.each([
   ['a fall check', { old: '    if (!this.fallen', new: '    if (!this.armed) { if (t.position.y > this.fallHeight + 1) this.armed = true; return }\n    if (!this.fallen' }],
   ['a teleport on restart', { old: "      void game.request('reiniciar')", new: "      void movePlayerTo({ newRelativePosition: Vector3.create(32, 0.1, 12) })\n      void game.request('reiniciar')" }],
-  ['an import', { old: "import { isMobile } from '@dcl/sdk/platform'", new: "import { isMobile } from '@dcl/sdk/platform'\nimport { Vector3 } from '@dcl/sdk/math'" }]
+  ['an import', { old: "import { isMobile } from '@dcl/sdk/platform'", new: "import { isMobile } from '@dcl/sdk/platform'\nimport { Vector3 } from '@dcl/sdk/math'" }],
+  ['a reset method', { old: '  private armed = false', new: '  private armed = false\n  private reset() { this.armed = false; this.fallen = false }' }]
 ])('keeps the measured layout across a logic edit in a .tsx file: %s', (_name, edit) => {
   const { review, saw } = validated()
   saw('edit_file', { path: 'src/scripts/Parkour.tsx', ...edit }, { revision: 'r2' })
@@ -94,7 +95,9 @@ it.each([
   ['an early return added', { old: '  render() {', new: '  render() {\n    if (!this.showHud) return null' }],
   ['an early return removed', { old: '    if (!this.showHud) return null\n', new: '' }],
   ['a guard per platform added', { old: '  panel() {', new: '  panel() {\n    if (isMobile()) return null' }],
-  ['a render helper deleted', { old: '  bar() {\n    return panel(this.n)\n  }\n', new: '' }]
+  ['a render helper deleted', { old: '  bar() {\n    return panel(this.n)\n  }\n', new: '' }],
+  ['an early return\'s condition changed', { old: 'if (show) return null', new: 'if (show && ready) return null' }],
+  ['a return of a piece added', { old: '  render() {', new: '  render() {\n    if (paused) return panel(this.n)' }]
 ])('checks the updated phone layout after a UI edit in a .tsx file: %s', (_name, edit) => {
   const { review, saw } = validated()
   saw('edit_file', { path: 'src/scripts/Hud.tsx', ...edit }, { revision: 'r2' })
