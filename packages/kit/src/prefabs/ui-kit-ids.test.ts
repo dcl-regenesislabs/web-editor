@@ -4,11 +4,12 @@ import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
 import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
 import { mountStatusHud } from '../../runtime-modules/statusHud'
+import { mountCompactHud } from '../../runtime-modules/hudKit'
 import { mountInteractHint } from '../../runtime-modules/interactHint'
 import { createUiTheme } from '../../runtime-modules/pure/uiTheme'
 import { UiChoiceGrid, UiWindow, UiWindowActions, UiWindowText, uiChoiceGridHeight } from '../../runtime-modules/uiWindow'
 
-const host = vi.hoisted(() => ({ items: [] as Array<() => unknown>, phone: true }))
+const host = vi.hoisted(() => ({ items: [] as Array<() => unknown>, phone: true, systems: new Set<() => void>() }))
 vi.mock('@dcl/sdk/react-ecs', () => ({
   default: {
     createElement: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }),
@@ -17,14 +18,24 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
   UiEntity: (props: unknown) => ({ type: 'entity', props }),
   Label: (props: unknown) => ({ type: 'label', props })
 }))
-vi.mock('@dcl/sdk/ecs', () => ({}))
+vi.mock('@dcl/sdk/ecs', () => ({ engine: {
+  addSystem: (tick: () => void) => host.systems.add(tick),
+  removeSystem: (tick: () => void) => host.systems.delete(tick)
+} }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.phone }))
 vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), bindUiTheme: () => {} }))
-vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
+vi.mock('~runtime/hudLayout', () => ({
+  HUD_NOTICE_WIDTH: 440, HUD_COLUMN_WIDTH: 340,
+  addHudItem: (_slot: string, render: () => unknown) => {
+    host.items.push(render)
+    return () => { host.items = host.items.filter(item => item !== render) }
+  }
+}))
 
 afterEach(() => {
   host.phone = true
   host.items.length = 0
+  host.systems.clear()
 })
 
 interface Drawn { id?: string; text?: string; image?: string; height?: number; pressable: boolean }
@@ -53,6 +64,26 @@ function checked(node: unknown, out: Drawn[] = []): Drawn[] {
 }
 const unnamed = (node: unknown) => checked(node).filter((drawn) => drawn.id === undefined && drawn.image === undefined)
 const ids = (node: unknown) => checked(node).filter((drawn) => drawn.image === undefined).map((drawn) => drawn.id)
+
+it.each([true, false])('measures a compact action and removes it between rounds (phone %s)', phone => {
+  host.phone = phone
+  let label = 'Start'
+  const remove = mountCompactHud(() => ({ action: label ? { label, onClick: vi.fn() } : null }))
+  const draw = () => checked(host.items.map(render => render()))
+  expect(draw()).toMatchObject([
+    { id: 'hud-action', height: phone ? 80 : 48, pressable: true },
+    { id: 'hud-action-label', text: 'Start', pressable: false }
+  ])
+  label = ''
+  host.systems.forEach(tick => tick())
+  expect(draw()).toEqual([])
+  label = 'Replay'
+  host.systems.forEach(tick => tick())
+  expect(draw()[1].text).toBe('Replay')
+  remove()
+  expect(draw()).toEqual([])
+  expect(host.systems.size).toBe(0)
+})
 
 // the engine measures only nodes with an elementId, and the phone check reports the rest as unchecked (U1)
 it('names every text and button of a window, so the phone check measures them', () => {

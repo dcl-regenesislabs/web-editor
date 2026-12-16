@@ -37,7 +37,7 @@ function picture(value: unknown): value is { image: string; mimeType: string; fr
 export function heldByPlay(result: unknown): boolean {
   return object(result) && object(result.run) && object(result.run.check) && result.run.check.playing === true
 }
-const UI_CALLS = /addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/
+const UI_CALLS = /mountCompactHud|addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/
 // JSX, a JSX attribute, the kit's UI pieces, or a UI style or compact HUD field
 const TSX_UI = new RegExp([
   /<\/?[A-Za-z][\w.]*(?=[\s/>])/.source,

@@ -167,12 +167,19 @@ wrappers at all. Never both: an area inside an inset renderer applies the inset 
 
 **Decentraland Studio projects** already have this decision made, and ship the two surfaces ready-made:
 the compact HUD set in `./runtime/hudKit` and windows in `./runtime/uiWindow` (their headers are the API).
-A HUD with a timer, an objective, the score and a status line, under 5% of a phone screen:
+Mount once on the client in the gameplay script. A single short action fits below the score.
+Return null for the action during play. Omit fields the game doesn't need.
 
-```tsx
+```ts
 import { mountCompactHud } from './runtime/hudKit'
 
-mountCompactHud(() => ({ timer: secondsLeft(), objective: 'Deliver the soup', score: myScore(), status: holding() }))
+mountCompactHud(() => ({
+  timer: playing ? secondsLeft() : null,
+  objective: playing ? 'Deliver the soup' : 'Ready to cook?',
+  score: myScore(),
+  status: holding(),
+  action: playing ? null : { label: 'Start', onClick: startShift }
+}))
 ```
 
 For messages, rules, results or up to three choices you can place the built-in Window

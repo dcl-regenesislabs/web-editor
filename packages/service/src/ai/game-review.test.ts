@@ -104,6 +104,12 @@ it.each([
   expect(review.missing()).toEqual([BUILD, UPDATED_LAYOUT])
 })
 
+it('checks the phone layout after mounting a compact action in an ordinary game script', () => {
+  const { review, saw } = validated()
+  saw('write_file', { path: 'src/scripts/Game.ts', content: "mountCompactHud(() => ({ action: { label: 'Go', onClick: start } }))" }, { ok: true })
+  expect(review.missing()).toContain(UPDATED_LAYOUT)
+})
+
 it('counts a whole .tsx write as UI, whatever its text', () => {
   const { review, saw } = validated()
   saw('write_file', { path: 'src/scripts/Parkour.tsx', content: 'export class Parkour { private armed = false }' }, { ok: true })

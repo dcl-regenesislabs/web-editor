@@ -10,11 +10,12 @@
 // - objective: one line under the timer, what to do now (short: about 30 characters fit on a phone);
 // - score: the player's score in the right column, `scoreLabel` beside it (default 'Score') and optional `scoreIcon` image;
 // - status: one short line in the left column (what you hold, lives, round 2/3), tinted by `tone`.
+// - action: one short button below the score, e.g. action: ready ? { label: 'Start', onClick: start } : null.
 // The pieces, to place yourself with addHudItem:
 //   <HudChip label="Coins" value="12" icon={actionIcon('pick-up')} tone="good" id="hud-coins" />
 //   <HudTimer seconds={42} />  <HudObjective text="Reach the tower" />  <HudStatus text="Holding: tomato" />
 //   <HudIconButton icon={actionIcon('use')} label="Menu" onClick={openMenu} id="hud-menu" />
-// Each has a fixed height from uiSizes('hud') (./uiComponents), so a whole compact HUD covers under 5% of a phone
+// Each has a fixed height from uiSizes('hud') (./uiComponents), so the readouts cover under 5% of a phone
 // screen. HudIconButton is for rare actions (menu, mute, language): put it in the right column or the top corners,
 // never under the right thumb, where the phone's own action buttons are. `id` becomes the uiTransform elementId of
 // the text (and `<id>-label` of a chip's label), so the editor's mobile check measures it.
@@ -26,7 +27,7 @@ import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight, sansFits } from './pure/dclModalLayout'
 import { hudChipWidth } from './pure/hudChip'
 import { sceneUiTheme } from './uiTheme'
-import { ThemedEntity, UiText, uiSizes } from './uiComponents'
+import { ThemedEntity, UiButton, UiText, uiSizes } from './uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from './hudLayout'
 import type { UiColor, UiTheme } from './pure/uiTheme'
 
@@ -117,6 +118,7 @@ export interface CompactHudState {
   scoreIcon?: string
   status?: string | null
   tone?: HudTone
+  action?: { label: string; onClick(): void; disabled?: boolean } | null
 }
 
 const shown = <T,>(value: T | null | undefined): value is T => value !== undefined && value !== null && value !== ''
@@ -129,7 +131,14 @@ export function mountCompactHud(read: () => CompactHudState): () => void {
     addHudItem('top', () => shown(hud.timer) ? <HudTimer seconds={hud.timer} warnBelow={hud.warnBelow} /> : null, { order: -50 }),
     addHudItem('top', () => shown(hud.objective) ? <HudObjective text={hud.objective} /> : null, { order: -40 }),
     addHudItem('right', () => shown(hud.score) ? <HudChip label={hud.scoreLabel ?? 'Score'} icon={hud.scoreIcon} value={String(hud.score)} id="hud-score" /> : null, { order: -50 }),
-    addHudItem('left', () => shown(hud.status) ? <HudStatus text={hud.status} tone={hud.tone} /> : null, { order: -50 })
+    addHudItem('left', () => shown(hud.status) ? <HudStatus text={hud.status} tone={hud.tone} /> : null, { order: -50 }),
+    addHudItem('right', () => {
+      const action = hud.action
+      if (!action?.label.trim()) return null
+      const width = sansFits(action.label, uiSizes('window').text, 172) ? 200 : HUD_COLUMN_WIDTH
+      return <UiButton theme={sceneUiTheme()} label={action.label} disabled={action.disabled} onClick={action.onClick}
+        uiTransform={{ elementId: 'hud-action', width, height: uiSizes('hud').button }} />
+    }, { order: -40 })
   ]
   return () => {
     engine.removeSystem(refresh)

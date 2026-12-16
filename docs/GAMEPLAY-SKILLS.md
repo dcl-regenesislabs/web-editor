@@ -253,3 +253,11 @@ A fresh run of “Build a cooperative ferry service.” at `bf7ba844` took 251 s
 The first attempt reached the goods but a walk to the dock stopped early. The second started a shift, picked up goods, loaded them, scheduled a crossing and reset the cargo. No arrival, delivery or second player was demonstrated. The game used four projected clicks and Play returned no pointer warnings.
 
 The coordinator now sees which planned owners have no script job at plan time. It receives HUD guidance when it handles named scripts directly and guidance about item copies for work mechanics, within the existing excerpt budget. A test checks the plan response with and without delegated writing. This change followed the run and needs a fresh comparison.
+
+### A single action in the compact HUD
+
+A client script can expose a Start or Retry button through `mountCompactHud` in `./runtime/hudKit`.
+The button uses the scene theme and sits below the score. Its shared layout supplies measurement IDs for both the button and its label.
+Return `null` for the action while a round runs, or set `disabled: true` while waiting for confirmation.
+The [scene UI example](../packages/service/skills/scene-ui/SKILL.md) shows the callback.
+A script edit that adds or removes the mount prompts a fresh layout check even in plain TypeScript.

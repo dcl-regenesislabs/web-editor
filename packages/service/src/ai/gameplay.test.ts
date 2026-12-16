@@ -41,6 +41,8 @@ it('bounds delivery for unrelated mechanics and deduplicates runtime hints', asy
 it('delivers shared layout and phone registration to HUD writers without a separate skill read', async () => {
   const select = writerGuidance(await createSkillsComponent())
   const hud = select({ role: 'script', name: 'Score.tsx' })
+  expect(hud).toContain('mountCompactHud')
+  expect(hud).toContain('onClick:start')
   expect(hud).toContain('addHudItem')
   expect(hud).toContain('declareTouchButtons')
   expect(hud).toContain('IA_JUMP')
@@ -71,7 +73,7 @@ it('keeps route and work advice alongside HUD and display guidance for a single 
   const select = writerGuidance(await createSkillsComponent())
   const work = { kind: 'work' as const, owner: 'Counter.ts', outcome: 'Fill an order' }
   const guide = select({ role: 'coordinator' }, [work], true)
-  for (const term of ['glide', 'stationActivity', 'uiTransform.elementId', 'createItemDisplay']) expect(guide).toContain(term)
+  for (const term of ['glide', 'stationActivity', 'mountCompactHud', 'uiTransform.elementId', 'createItemDisplay']) expect(guide).toContain(term)
   expect(guide.length).toBeLessThanOrEqual(1050)
   expect(select({ role: 'coordinator' }, [{ ...work, kind: 'puzzle' }])).not.toContain('createItemDisplay')
   expect(select({ role: 'coordinator' }, [{ ...work, owner: undefined }])).not.toContain('addHudItem')

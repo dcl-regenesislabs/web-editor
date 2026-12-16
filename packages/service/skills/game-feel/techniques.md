@@ -28,4 +28,4 @@ Share progress and feedback. Give late arrivals a useful action. Release abandon
 Place pivots at the point of contact. Separate moving parts, keep named clips and make idle and active poses readable from the gameplay camera. Parent visible parts to the animated root.
 
 ## signals
-For HUD use addHudItem('top'|'right'|'bottom', render) from ./runtime/hudLayout, or 'modal' with {open:()=>visible}. Never replace the renderer. Give each text and button a unique uiTransform.elementId, width and height. Phone text ≥20, buttons ≥80 both ways. Avoid emoji and left chat strip. Call declareTouchButtons for controls read, [InputAction.IA_JUMP] for movement and pointer only. Use native pointer feedback.
+In .ts use ./runtime/hudKit mountCompactHud(()=>({score,objective,action:active?null:{label:'Start',onClick:start}})) once on client. Custom UI via ./runtime/hudLayout addHudItem, never replace renderer. Each text/button needs unique uiTransform.elementId, width, height. Phone text ≥20, buttons ≥80 both ways. Call hudLayout declareTouchButtons for controls read, [InputAction.IA_JUMP] for movement and pointer only. Use native pointer feedback.
