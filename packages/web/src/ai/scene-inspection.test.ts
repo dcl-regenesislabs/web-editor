@@ -86,3 +86,16 @@ it('warns about small props behind the player, including rotated arrival views',
   expect(spawn(0)).toContain('#514')
   expect(spawn(2)).toBeUndefined()
 })
+
+it('warns when a transformed model spans the player start even without a camera target', () => {
+  const files = sample()
+  const { x, z, height } = planDistrict({ setting: 'landscape', rise: 2, seed: 35 }).route[3]
+  const warnings = (y: number) => {
+    files.set('scene.json', bytes({ spawnPoints: [{ position: { x, z, y } }] }))
+    const result = sceneInspection(files)
+    if (!('hints' in result)) throw Error('Expected inspection')
+    return result.hints.filter(h => h.includes('surround player spawn'))
+  }
+  expect(warnings(height + 1.4)).toHaveLength(2)
+  expect(warnings(height + 4)).toHaveLength(0)
+})
