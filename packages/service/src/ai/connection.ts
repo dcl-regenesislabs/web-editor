@@ -26,6 +26,18 @@ export function sceneTiming(request: unknown): string {
   return typeof request.type === 'string' && sceneOperations.has(request.type) ? request.type : 'other'
 }
 
+function scriptFailure(text: string): string {
+  if (text.includes('Model build timed out')) return 'timeout'
+  if (!text.includes('The model script failed:')) return 'other'
+  if (/Unexpected token|Unexpected identifier|already been declared|missing \)|Unexpected end of input/.test(text)) return 'syntax'
+  if (/is not defined|before initialization/.test(text)) return 'reference'
+  if (/is not a function|is not a constructor/.test(text)) return 'call'
+  if (/Unknown finish|unknown shared material/i.test(text)) return 'material'
+  if (/must be between|must be an integer|positive dimensions|must have length/.test(text)) return 'dimensions'
+  if (/animation target|values per key|Duplicate axis/.test(text)) return 'animation'
+  return 'script'
+}
+
 export function modelTiming(request: unknown, ok: boolean, text: string): string {
   if (!object(request) || request.type !== 'buildModel') return ''
   if (!ok) {
@@ -34,7 +46,7 @@ export function modelTiming(request: unknown, ok: boolean, text: string): string
       : text.includes('exceeds the authoring limits') ? 'size'
       : text.includes('outside the terrain') || text.includes('outside the land') ? 'bounds'
       : text.includes('unknown area') || text.includes('leaves the terrain') ? 'path'
-      : 'other'
+      : scriptFailure(text)
     return ' model_failure=' + reason
   }
   let value: unknown

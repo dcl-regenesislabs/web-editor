@@ -285,7 +285,10 @@ With Scene Kit, each coordinator duration runs from turn start to the end of its
 message. It includes request preparation and waiting for the provider. The `wait_ms` field
 measures the portion before the first assistant message event, which can include a buffered
 reply. Older logs without that field start at the message event and can undercount the
-coordinator. This logging change does not affect Send to Play timings.
+coordinator. The service records character counts for the design, models and
+modules. Contract characters are a subset of the modules count. Failed model
+scripts have fixed categories such as syntax, reference, call or material.
+These timing fields omit the script and error text.
 
 Use the following prompts on each build in addition to the isolated model and game tests.
 
@@ -344,7 +347,9 @@ validation discards the failed draft. An execution error may mean jobs have star
 For a new game, include `modules` in `plan_game` only when the new files and their interfaces
 are already decided. For independent artwork on confirmed land, include `models` in the same
 plan. This starts the usual `build_models` jobs with the planned look and camera and sends the
-target names, positions and clip names to the script writers. Both fields cause real writes.
+target names, positions, clips and planned prefab root names and parameters
+to the script writers. Use the root name for behavior. Keep only missing facts
+and shared interfaces in the module contract. Both fields cause real writes.
 Omit both for planning only. A placement failure leaves the other jobs running. Inspect the
 returned IDs and retry only missing targets. Defer art that needs a resize, a parent, a
 reference image or copies to the regular `build_models` call. Planned models also accept

@@ -33,6 +33,16 @@ describe('assistant tool bridge', () => {
     expect(modelTiming({ type: 'inspect' }, false, 'private text')).toBe('')
   })
 
+  it.each([
+    ['Unexpected token', 'syntax'], ['privateName is not defined', 'reference'],
+    ['privateName is not a function', 'call'], ['Unknown finish privateName', 'material'],
+    ['length must be between 1 and 9', 'dimensions'], ['Missing animation target: privateName', 'animation'],
+    ['privateName', 'script']
+  ])('reports the category of a rejected script without echoing %s', (error, category) => {
+    expect(modelTiming({ type: 'buildModel' }, false, 'The model script failed: Model script line 4, column 2. ' + error))
+      .toBe(' model_failure=' + category)
+  })
+
   it('logs only known scene operations and batch sizes', () => {
     expect(sceneTiming({ type: 'placePrefab', slug: 'private-name' })).toBe('placePrefab')
     expect(sceneTiming({ type: 'batch', requests: [{ type: 'private-name' }] })).toBe('batch size=1')
