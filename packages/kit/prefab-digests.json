@@ -171,6 +171,10 @@
     "version": "1.2.0",
     "digest": "0d7c89fa1cb4ef8d6450852a24d06db8242034942ba2a02ac2ae2a5d6fce11a0"
   },
+  "shop": {
+    "version": "1.0.0",
+    "digest": "50afae530348b81dd53b91170bf0daa9e253159ea383bf3d36a3d83044e13e2c"
+  },
   "simple-chair": {
     "version": "1.2.0",
     "digest": "84ef086b4591d683866f4db5f298c8f1c817613cd189e47a70b73ee88c91d15d"

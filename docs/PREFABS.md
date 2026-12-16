@@ -1152,6 +1152,22 @@ project copy filed to the library cannot vanish with it.
   says why. A price must be 1 or more. Carry's station error cards say "Sell
   Point" (`StationSpec.label`). `requiresSdk: "auth-server"`, self-driving,
   needs a Wallet. Params: `prices`, `currency`, `sellVerb`, `takeVerb`, `range`.
+- **shop** ("Shop") — a shop stand where players spend the Wallet's money
+  (`models/shop.glb`, made by `scripts/generate-shop.mjs`: the Sell Point's
+  counter under a blue awning, with a shelf of goods), built on
+  `runtime/shop.ts` over `game`, `wallet`, `inventory` and `carry`. Its `items`
+  are a price list read by `parsePrices`. E beside it opens its window
+  (`runtime/shopHud.tsx`, `dclKit`'s modal: a row per item with a coin, its
+  price and a Buy button faded while the player cannot afford it; 3 a page on a
+  phone, 5 on desktop). Buy sends one `shop.buy` request; the server checks the
+  player is present and in range, then settles it with `settlePurchase`
+  (`pure/shopRules.ts`): the item is for sale, a Wallet is placed, the player
+  has the whole price and somewhere to put it (the bag when an Inventory is
+  placed and has room, else an empty hand), and only then spends and hands
+  over, giving the money back if the hand-over fails. `onPurchase` tells server
+  scripts. `requiresSdk: "auth-server"`, self-driving, needs a Wallet. Params:
+  `items`, `currency`, `title`, `openVerb`, `buyVerb`, `notEnoughText`,
+  `fullText`, `range`.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and

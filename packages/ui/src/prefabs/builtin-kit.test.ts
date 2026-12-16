@@ -367,6 +367,38 @@ describe('the sell point', () => {
   })
 })
 
+// A stand that sells items for the Wallet's money, in a window drawn with the Decentraland UI kit.
+describe('the shop', () => {
+  const FOLDER = 'shop'
+
+  it('runs on the Multiplayer Server, needs no permission, and sells through the shop module', () => {
+    const value = data(FOLDER)
+    expect(value.requiresSdk).toBe('auth-server')
+    expect(value.requiredPermissions ?? []).toEqual([])
+    const source = read(`${FOLDER}/scripts/${FOLDER}.ts`)
+    expect(source).toContain("from '~runtime/shop'")
+    expect(source).toContain("from '~runtime/shopHud'")
+    expect(source).toContain('declareInteractButtons(')
+    expect(read('../runtime-modules/shopHud.tsx')).toContain("from './dclKit'")
+  })
+
+  it('is one entity: the stand model and its script', () => {
+    const layout = prefabLayout(composite(FOLDER))
+    expect(layout.entities.map((entity) => entity.localId)).toEqual(['0'])
+    expect(composite(FOLDER).components.map((component) => component.name))
+      .toEqual(['core-schema::Name', 'core::Transform', 'core::GltfContainer', 'asset-packs::Script'])
+    expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/shop.ts`)
+  })
+
+  it('exposes the settings its guide is written against, selling a pickaxe and a torch by default', () => {
+    const { params, error } = getScriptParams(read(`${FOLDER}/scripts/shop.ts`))
+    expect(error).toBeUndefined()
+    expect(Object.keys(params)).toEqual(['items', 'currency', 'title', 'openVerb', 'buyVerb', 'notEnoughText', 'fullText', 'range'])
+    expect(params.items.value).toBe('Iron Pickaxe > 50, Torch > 5')
+    expect(params.currency.value).toBe('')
+  })
+})
+
 // A node hands its kind to the carry module, so what it gives is an ordinary
 // carried item a station or a script already knows how to use.
 describe('the resource node', () => {
@@ -506,7 +538,7 @@ describe('the line a placed item says it is driven by', () => {
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
     'run-progress', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station', 'inventory',
-    'resource-node', 'wallet', 'sell-point',
+    'resource-node', 'wallet', 'sell-point', 'shop',
     'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',

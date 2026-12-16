@@ -13,6 +13,7 @@
 //   countOf(player, kind)     → number — how many of that kind the player has
 //   bagOf(player)             → { kind, count }[] — the whole bag, in the order kinds first went in
 //   roomFor(player, kind)     → number — how many more fit (Infinity when nothing limits it; 0 with no Inventory).
+//   hasInventory()            → boolean — whether an Inventory is placed (registered) in the scene
 //                               A bag holds at most 64 kinds, also with slots 0.
 //   onInventory(fn)           → remover. fn(event) for every change: on the server as it happens, on each client when
 //                               the server tells it. event = { type, player, kind, count }, type 'add' (a script put
@@ -126,6 +127,10 @@ export function registerInventory(spec: InventorySpec): boolean {
 
 function bagIn(h: InventoryHub, player: Player): Bag {
   return h.side === 'server' ? h.bags.get(key(player)) ?? [] : h.view[key(player)] ?? []
+}
+
+export function hasInventory(): boolean {
+  return hub().spec !== null
 }
 
 export function bagOf(player: Player): Bag {
