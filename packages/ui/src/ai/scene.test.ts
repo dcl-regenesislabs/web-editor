@@ -722,7 +722,8 @@ describe('assistant scene requests', () => {
   it('starts the first exported clip on new visuals and copies without replacing authored states', async () => {
     const budget = await sceneBudget()
     vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
-    const stopped = { states: [{ clip: 'Rest', playing: false, loop: false }] }
+    // a creator's stopped state stays, even naming a clip the rebuild dropped
+    const stopped = { states: [{ clip: 'Open', playing: false, loop: false }] }
     // an earlier build's autoplay names a clip this rebuild no longer has
     const stale = { states: [{ clip: 'Idle', playing: true, loop: true }] }
     editing({ '512': { Transform: {}, Animator: stale }, '513': { Transform: {} }, '514': { Transform: {}, Animator: stopped } })

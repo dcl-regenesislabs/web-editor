@@ -123,10 +123,12 @@ export function hasPlacementScale(transform: unknown): boolean {
   return ['x', 'y', 'z'].some((axis) => scale[axis] !== undefined && scale[axis] !== 1)
 }
 
-// An Animator stays unless it is missing or every clip it names is gone from the rebuilt model: an earlier build's
-// autoplay must not leave a rebuild with new clip names frozen, and states a creator wrote keep their clips.
+// An Animator is replaced when there is none, or when it is an earlier build's autoplay (every clip looping at
+// normal speed, the first one playing) and the rebuilt model has none of its clips. States a creator set stay.
 export function staleAnimator(animator: unknown, clips: string[]): boolean {
   if (animator == null) return true
   if (!object(animator) || !Array.isArray(animator.states) || animator.states.length === 0) return false
-  return animator.states.every((s: unknown) => !object(s) || typeof s.clip !== 'string' || !clips.includes(s.clip))
+  const generated = animator.states.every((s: unknown, i: number) => object(s) && typeof s.clip === 'string' &&
+    s.loop === true && (s.speed ?? 1) === 1 && (s.weight ?? 1) === 1 && (s.playing === true) === (i === 0))
+  return generated && animator.states.every((s: unknown) => object(s) && typeof s.clip === 'string' && !clips.includes(s.clip))
 }
