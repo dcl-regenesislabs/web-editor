@@ -1131,8 +1131,10 @@ project copy filed to the library cannot vanish with it.
   `spendMoney` takes all or nothing; both touch only a present player, so an
   award to one who left never replaces what they saved. The rules are
   `pure/walletRules.ts`. `wallet.event` tells clients about every earn, spend
-  and reset; the HUD (`runtime/walletHud.tsx`) is a `HudChip` in the right
-  column (`wallet-money`) and a "+10 Coins" notice on the player's own earn.
+  and reset; the HUD (`runtime/walletHud.tsx`) is drawn with the Decentraland UI kit
+  (`dclKit.tsx`): a brand pill in the right column (`wallet-money`) with a
+  coin, the amount and the currency, and a `showDclToast` "+10 Coins" on the
+  player's own earn; both follow a placed UI Theme.
   Params: `currency`, `startingAmount`, `keepBetweenVisits`, `resetEachRound`,
   `showOnScreen`, `label`.
 - **sell-point** ("Sell Point") — a counter that buys the held item, built on

@@ -305,14 +305,17 @@ describe('the inventory', () => {
 describe('the wallet', () => {
   const FOLDER = 'wallet'
 
-  it('runs on the Multiplayer Server, needs no permission, and mounts its chip from the HUD module', () => {
+  it('runs on the Multiplayer Server, needs no permission, and draws its money with the Decentraland UI kit', () => {
     const value = data(FOLDER)
     expect(value.requiresSdk).toBe('auth-server')
     expect(value.requiredPermissions ?? []).toEqual([])
     const source = read(`${FOLDER}/scripts/${FOLDER}.ts`)
     expect(source).toContain("from '~runtime/wallet'")
     expect(source).toContain("from '~runtime/walletHud'")
-    expect(read('../runtime-modules/walletHud.tsx')).toContain('id="wallet-money"')
+    const hud = read('../runtime-modules/walletHud.tsx')
+    expect(hud).toMatch(/import \{[^}]*\bdclKitPalette\b[^}]*\} from '\.\/dclKit'/)
+    expect(hud).toContain('showDclToast(')
+    expect(hud).toContain("const ID = 'wallet-money'")
   })
 
   it('is one entity with no look of its own', () => {

@@ -9,8 +9,8 @@ claims-messages: wallet.event
 
 Every player's in-game money ("Coins 120") that the Multiplayer Server keeps
 and, by default, saves with the player's data, so it is still there on their
-next visit. A chip in the right HUD column shows it, and a "+10 Coins" notice
-says when the player earns some.
+next visit. A Decentraland-style pill in the right HUD column shows it, and a
+"+10 Coins" toast says when the player earns some.
 
 The project copy is normally custom/wallet/ — check what is on disk. Place ONE
 per scene: a second one is refused.
@@ -34,7 +34,7 @@ Params (set them in the placePrefab request):
   again.
 - `resetEachRound`: true puts every player back to `startingAmount` when a round
   starts.
-- `showOnScreen`: false hides the chip and notices.
+- `showOnScreen`: false hides the pill and toasts.
 - `label`: the word beside the amount; empty shows `currency`. Use the scene's
   language.
 

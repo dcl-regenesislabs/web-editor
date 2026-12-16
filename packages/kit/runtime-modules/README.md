@@ -69,7 +69,7 @@ Rules for modules in this folder:
 | `inventoryHud` | the Inventory's Bag button and window: opened with the 1 key or a phone touch button, the desktop cursor freed while it is open; `.tsx` |
 | `pure/inventoryRules` | the bag rules: add what fits, remove all or nothing, slots, stacks, accepted kinds, and repair of what storage or the wire returns |
 | `wallet` | each player's in-game money: a whole amount per currency kept by the server, saved in `game.playerData` under `wallet`, a starting amount for a first visit, an optional reset each round, and the script API (`moneyOf`, `walletOf`, `canAfford`, `mainCurrency`, `onWallet`, `giveMoney`, `spendMoney`); the Wallet registers into it |
-| `walletHud` | the Wallet's money chip in the right HUD column and its "+10 Coins" notice; `.tsx` |
+| `walletHud` | the Wallet's money pill in the right HUD column and its "+10 Coins" toast, drawn with `dclKit`; `.tsx` |
 | `pure/walletRules` | the wallet rules: earn up to a ceiling, spend all or nothing, repair of what storage or the wire returns, and the Sell Point's price list |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |
 | `runs` | validated starts, ordered checkpoints, pickups, timed finishes and personal restarts |
