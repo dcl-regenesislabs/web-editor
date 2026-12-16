@@ -122,6 +122,7 @@ export function planDraft(logger?: { info(message: string): void }) {
 
 export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Join the foreground, stations and backdrop with continuous surfaces, connected groups of props and landmarks above head height. Describe the surrounding world from the player's eye level, including behind the starting camera. For interiors group fixtures within a few steps. Use wallBay, portal, filled shelf runs, overhead fixtures and a furnished view through openings. For street views place a frontage outside on flat land. Give rooms depth behind the play area. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. Give a group varied poses, silhouettes or clothing where it benefits recognition. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
+For simple surfaces and hitboxes prefer {type:"createEntity",name:"Step",at:[8,1,8],box:[2,0.3,2],rgb:[0.35,0.55,1],collider:true}. Omit rgb for invisible collision, omit collider for decoration, use collider:"pointer" for clicks only. Repeat createEntity with copies:[{name,at,parent?},...] instead of repeating components. Each copy is editable. Keep detailed props as models.
 For matching props order one model with also:[{into,at,area?,face?,collisions?},...]. These are independent targets sharing the same animated GLB. Use a separate brief for a distinct silhouette. Only the main target gets placePrefab.
 For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and the returned target ID for art. Pickup Item uses its own root. Work Station replaces the existing surface. No separate placement or duplicate input script. Use parent instead for a root that already exists.
 For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.
@@ -144,8 +145,9 @@ export async function partMatches(plan: unknown, call: BrowserCall, signal?: Abo
 }
 
 type Entry = Record<string, unknown>
+const boxFields = ['box', 'rgb', 'collider']
 const isLayout = (r: unknown): r is Entry => object(r) && (r.type === 'placePrefab' || r.type === 'createEntity') &&
-  ['area', 'at', 'face', 'copies', 'children'].some(k => k in r)
+  (['area', 'at', 'face', 'copies', 'children'].some(k => k in r) || (r.type === 'createEntity' && boxFields.some(k => k in r)))
 const key = (name: string) => name.trim().toLowerCase()
 
 function position(entry: Entry, design: Pick<RecordedDesign, 'origins'> | undefined) {
@@ -177,6 +179,27 @@ function orientation(at: unknown, face: unknown) {
   return { rotation: { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) } }
 }
 
+function expandBox(entry: Entry): Entry {
+  const { box, rgb, collider, ...base } = entry
+  if (base.components !== undefined) throw Error('Choose either box or explicit components.')
+  if (!Array.isArray(box) || box.length !== 3 || !box.every(n => Number.isFinite(n) && n > 0))
+    throw Error('box needs three positive dimensions in metres.')
+  if (collider !== undefined && typeof collider !== 'boolean' && collider !== 'pointer')
+    throw Error('Use true, false or "pointer" for collider.')
+  if (!collider && rgb === undefined) throw Error('A box needs rgb or a collider.')
+  const [x, y, z] = box
+  const components: Entry = { Transform: { scale: { x, y, z } } }
+  if (rgb !== undefined) {
+    if (!Array.isArray(rgb) || rgb.length !== 3 || !rgb.every(n => Number.isFinite(n) && n >= 0 && n <= 1))
+      throw Error('rgb needs three channels from 0 to 1.')
+    const [r, g, b] = rgb
+    components.MeshRenderer = { mesh: { box: {} } }
+    components.Material = { material: { pbr: { albedoColor: { r, g, b, a: 1 }, metallic: 0, roughness: 1 } } }
+  }
+  if (collider) components.MeshCollider = { mesh: { box: {} }, ...(collider === 'pointer' ? { collisionMask: 1 } : {}) }
+  return { ...base, components }
+}
+
 export function expandLayout(request: unknown, design?: RecordedDesign): unknown {
   if (!object(request)) return request
   if (request.type === 'buildModel' && request.terrain !== undefined) return plannedTerrain(request, design)
@@ -187,19 +210,23 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
   const names = new Set<string>()
   function add(entry: Entry, depth = 0): void {
     if (depth > 12 || requests.length >= 200) throw Error('Split this layout across smaller batches.')
-    const { at, area, face, copies, children, ...base } = entry
+    const { at, area, face, copies, children, ...common } = entry
     if (copies !== undefined) {
-      if (entry.type !== 'placePrefab' || !Array.isArray(copies) || copies.length === 0) throw Error('Give placePrefab at least one copy.')
+      if (!Array.isArray(copies) || copies.length === 0) throw Error('Give at least one copy.')
+      const entity = entry.type === 'createEntity'
+      const allowed = ['name', 'at', 'area', 'face', ...entity ? ['parent', ...boxFields] : ['params', 'scale']]
       for (const copy of copies) {
         if (!object(copy) || typeof copy.name !== 'string' || !copy.name.trim() ||
-          Object.keys(copy).some(k => !['name', 'at', 'area', 'face', 'params', 'scale'].includes(k))) {
-          throw Error('Each copy needs a unique name and accepts at, area, face, scale or params.')
+          Object.keys(copy).some(k => !allowed.includes(k))) {
+          throw Error('Each copy needs a unique name. Allowed fields are ' + allowed.join(', ') + '.')
         }
-        const params = { ...(object(entry.params) ? entry.params : {}), ...(object(copy.params) ? copy.params : {}) }
-        add({ ...base, at, area, face, children, ...copy, params }, depth)
+        const item = { ...common, at, area, face, children, ...copy }
+        if (entity) add(item, depth)
+        else add({ ...item, params: { ...(object(entry.params) ? entry.params : {}), ...(object(copy.params) ? copy.params : {}) } }, depth)
       }
       return
     }
+    const base = entry.type === 'createEntity' && boxFields.some(k => k in common) ? expandBox(common) : common
     const name = typeof entry.name === 'string' ? entry.name.trim() : ''
     if (name) {
       if (name.length > 100 || names.has(key(name))) throw Error('Use distinct layout names of at most 100 characters.')

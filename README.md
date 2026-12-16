@@ -304,6 +304,8 @@ for scene scripting, interactions, UI, animation and other SDK features. The ser
 reviewed browser-compatible sections. With Scene Kit enabled, the game plan assigns player-visible
 outcomes to scripts and models. Writers receive short relevant excerpts locally. Builds report
 configured effects and course settings separately from what Play demonstrates.
+Repeated supports and hitboxes can share dimensions and material in one Scene Kit request.
+The editor still saves separate entities with ordinary editable components.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md).
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
 an individual asset a triangle target when the scene needs one. If the export exceeds that target, the

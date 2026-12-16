@@ -7,6 +7,52 @@ const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
 const design = { text: '', look: '', place: '', origins: [ridge] }
 
 describe('planned placements', () => {
+  it('expands shared geometry into editable components with local overrides', () => {
+    const input = {
+      type: 'createEntity', parent: 'Deck', box: [2, 0.2, 3], collider: true,
+      copies: [
+        { name: 'Pad', at: [0, 1, 0], rgb: [0.5, 0, 1], collider: false },
+        { name: 'Handle', parent: 'Gate', at: [1, 2, 3], collider: 'pointer' },
+        { name: 'Floor', at: [0, 0, 0] }
+      ]
+    }
+    const original = structuredClone(input)
+    const scale = { x: 2, y: 0.2, z: 3 }
+    expect(expandLayout(input)).toStrictEqual({ type: 'batch', requests: [
+      { type: 'createEntity', name: 'Pad', parent: 'Deck', components: {
+        Transform: { position: { x: 0, y: 1, z: 0 }, scale },
+        MeshRenderer: { mesh: { box: {} } },
+        Material: { material: { pbr: { albedoColor: { r: 0.5, g: 0, b: 1, a: 1 }, metallic: 0, roughness: 1 } } }
+      } },
+      { type: 'createEntity', name: 'Handle', parent: 'Gate', components: {
+        Transform: { position: { x: 1, y: 2, z: 3 }, scale }, MeshCollider: { mesh: { box: {} }, collisionMask: 1 }
+      } },
+      { type: 'createEntity', name: 'Floor', parent: 'Deck', components: {
+        Transform: { position: { x: 0, y: 0, z: 0 }, scale }, MeshCollider: { mesh: { box: {} } }
+      } }
+    ] })
+    expect(input).toEqual(original)
+  })
+
+  it('keeps ordinary components on repeated targets at planned heights', () => {
+    const components = { VisibilityComponent: { visible: false } }
+    expect(expandLayout({ type: 'createEntity', components, area: 'Ridge', copies: [
+      { name: 'Left', at: [-1, 0, 0] }, { name: 'Right', at: [1, 0, 0] }
+    ] }, design)).toEqual({ type: 'batch', requests: [
+      { type: 'createEntity', name: 'Left', components: { ...components, Transform: { position: { x: 29, y: 6, z: 8 } } } },
+      { type: 'createEntity', name: 'Right', components: { ...components, Transform: { position: { x: 31, y: 6, z: 8 } } } }
+    ] })
+  })
+
+  it('rejects invalid boxes and conflicting copy fields before dispatch', () => {
+    const item = { type: 'createEntity', box: [1, 2, 3], collider: true }
+    for (const patch of [
+      { box: [1, 0, 2] }, { box: [1, 1] }, { box: [1, Infinity, 1] }, { components: {} },
+      { rgb: [0, 100, 0] }, { rgb: [1, '1', 1] }, { collider: false }, { collider: 'yes' },
+      { copies: [{ name: 'A' }, { name: 'B', type: 'deleteEntity' }] }, { copies: [{ name: 'A', params: {} }] }
+    ]) expect(() => expandLayout({ ...item, ...patch })).toThrow()
+  })
+
   it('uses area coordinates once, leaves child offsets local and applies instance overrides', () => {
     const result = expandLayout({
       ...place, area: 'ridge', params: { who: 'this player', exitDelay: 2 },
