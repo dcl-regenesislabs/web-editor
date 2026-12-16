@@ -105,6 +105,69 @@ const split = { ...files[0], split: true }
 const server = 'src/scripts/RulesServer.ts'
 const client = 'src/scripts/RulesClient.ts'
 
+const hud = { path: 'src/scripts/ShiftHud.tsx', job: 'Current shift', mountHud: 'mountShiftHud' }
+
+it.each([true, false])('reports missing integration in the original split batch (connected %s)', async connected => {
+  const { run } = setup(async turns => {
+    const { writeOnly } = JSON.parse(turns[0].text)
+    const start = connected ? 'game.onPlayerJoin(player => { players[player] = {} })' : ''
+    const text = writeOnly === server
+      ? `export function startServer() {
+          ${start}
+          game.every(1, () => Object.keys(players).forEach(player => game.positionOf(player)))
+          return () => {}
+        }`
+      : writeOnly === client
+        ? `export function startClient() { ${connected ? 'mountShiftHud()' : ''} return () => {} }`
+        : 'export function mountShiftHud() {}'
+    return { text, usage }
+  })
+  const result = await run([split, { ...hud, mountHud: undefined }])
+  const report = JSON.stringify(result.content)
+  expect(report.includes('Position loop without game.onPlayerJoin')).toBe(!connected)
+  expect(report.includes('No direct client reference to mountShiftHud')).toBe(!connected)
+})
+
+it('connects a separate HUD to the client side without an extra writer or a second attachment', async () => {
+  const write = vi.fn<ModelWriter>(async turns => {
+    const { writeOnly, assignment } = JSON.parse(turns[0].text)
+    if (writeOnly === hud.path) {
+      expect(assignment).toContain('mountShiftHud()')
+      return { text: 'export function mountShiftHud(): void {}', usage }
+    }
+    if (writeOnly === client) expect(assignment).toContain('Do not mount it yourself')
+    if (writeOnly === server) expect(assignment).toContain('game.onPlayerJoin')
+    return { text: 'export function start' + (writeOnly === server ? 'Server' : 'Client') + '() { return () => {} }', usage }
+  })
+  const { project, run } = setup(write)
+  await run([split, hud])
+  expect(write).toHaveBeenCalledTimes(3)
+  const entry = project.get(split.path)
+  expect(entry).toContain("import { mountShiftHud as mountGameHud } from './ShiftHud'")
+  expect(entry).toMatch(/return\s*}\s*this.tick = startClient\(this.entity\)\s*mountGameHud\(\)/)
+  expect(entry?.match(/mountGameHud\(\)/g)).toHaveLength(1)
+})
+
+it('rejects ambiguous HUD ownership before writing and omits the entry when its HUD cannot be called', async () => {
+  const write = vi.fn<ModelWriter>(async turns => {
+    const { writeOnly } = JSON.parse(turns[0].text)
+    if (writeOnly === hud.path) return { text: 'export function mountShiftHud(onPlay: () => void) {}', usage }
+    return { text: 'export function start' + (writeOnly === server ? 'Server' : 'Client') + '() { return () => {} }', usage }
+  })
+  const { project, run } = setup(write)
+  await expect(run([hud])).rejects.toThrow(/separate HUD/)
+  await expect(run([{ ...split, mountHud: 'mountShiftHud' }])).rejects.toThrow(/separate HUD/)
+  await expect(run([split, hud, { ...hud, path: 'src/scripts/Other.ts' }])).rejects.toThrow(/separate HUD/)
+  await expect(run([split, { ...hud, mountHud: 'mountShiftHud()' }])).rejects.toThrow(/contract/)
+  await expect(run([split, { ...hud, path: 'src/scripts/Effects.ts' }])).rejects.toThrow(/free path/)
+  expect(write).not.toHaveBeenCalled()
+  const result = await run([split, hud])
+  expect(JSON.stringify(result.content)).toContain('mountShiftHud() with no arguments')
+  expect(project.has(split.path)).toBe(false)
+  expect(project.has(server)).toBe(true)
+  expect(project.has(client)).toBe(true)
+})
+
 it('starts both sides together, reserves all three paths and waits to expose the entry', async () => {
   const latch = deferred()
   const calls: string[] = []
