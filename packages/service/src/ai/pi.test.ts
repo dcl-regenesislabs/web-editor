@@ -11,7 +11,7 @@ import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
-import { recordedDesign } from './game-plan.ts'
+import { designOf, recordedDesign } from './game-plan.ts'
 import { createPiFactory } from './pi.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
 import type { TurnRecord } from './session-log.ts'
@@ -1202,6 +1202,14 @@ it.each(['single', 'plan', 'separate'])('sends %s module writes through the ordi
   } finally { vi.unstubAllEnvs() }
 })
 
+it('gives script writers the gameplay root and placement settings without repeating model briefs', () => {
+  const root = { name: 'East Press', slug: 'builtin:work-station', params: { workClip: 'Stamp', itemHeight: 1.14 } }
+  const model = { into: 'Brass art', at: [12, 0, 10], brief: 'Fine brass tooling', placePrefab: { ...root, offset: [0, 1, 0] } }
+  const design = designOf({ ...DESIGN, models: [model] })
+  expect(design?.text).toContain(JSON.stringify({ into: model.into, at: model.at, root }))
+  expect(design?.text).not.toContain(model.brief)
+})
+
 it('starts planned visuals without waiting for the script to finish', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   let landed = () => {}
@@ -1209,6 +1217,7 @@ it('starts planned visuals without waiting for the script to finish', async () =
   const events: string[] = []
   try {
     const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+    const info = vi.fn<(line: string) => void>()
     const models = [{ into: 'Bell', at: [12, 0, 10], brief: 'A tarnished brass market bell' }]
     const turn = await gameTurn([
       ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
@@ -1228,7 +1237,11 @@ it('starts planned visuals without waiting for the script to finish', async () =
       }
       if (tool === 'build') events.push('build')
       return answered(tool, args)
-    })
+    }, [], { info })
+    const sizes = info.mock.calls.map(([line]) => line).find(line => line.startsWith('assistant plan sections'))
+    expect(sizes).toBe('assistant plan sections design=' + JSON.stringify(DESIGN).length +
+      ' models=' + JSON.stringify(models).length + ' modules=' + JSON.stringify(modules).length +
+      ' contract=' + JSON.stringify(modules.contract).length)
     expect(turn.errors).toEqual([])
     expect(turn.writers).toBe(1)
     expect(turn.briefs[0]).toContain(DESIGN.look)

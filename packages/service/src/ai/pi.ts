@@ -457,6 +457,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         execute: async (id, args, signal, update, context) => {
           // a design copies the creator's own words: the operator's log keeps only its size
           logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}`)
+          if (composition && object(args)) {
+            const { models, modules, ...designFields } = args
+            const chars = (part: unknown) => JSON.stringify(part)?.length ?? 0
+            logger?.info('assistant plan sections design=' + chars(designFields) + ' models=' + chars(models) +
+              ' modules=' + chars(modules) + ' contract=' + (object(modules) ? chars(modules.contract) : 0))
+          }
           // a revision keeps the size of the game it revises
           const scope = design === undefined ? underScope(args, composition) : undefined
           const short = scope ?? outOfReach(args)
