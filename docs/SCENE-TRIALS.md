@@ -39,22 +39,35 @@ automatic placement need their own measurements. Do not attribute these results 
 
 ## Follow-up on prop drafting and gameplay
 
-These were fresh projects on a later development build, before the planner could start
-script writers directly and before the primary hold fix. The game trials have no paired
-main results. Their different prompts make them unsuitable for calculating a speedup.
+These fresh projects span multiple later development builds. The spyglass, rescue and
+earlier hunt predate the planner launching script writers directly and the primary hold fix.
+The game trials have no paired main results. Their different prompts make them unsuitable for calculating a speedup.
 
 | Trial | Assistant | Send to Play | Peak browser RSS | Observation |
 |---|---:|---:|---:|---|
 | Same spyglass prompt | 22.2 s | 30.7 s | 3581 MiB | Direct draft. Review took 8.0 s, model exports 205 ms. Small in the opening view. |
+| Same green lantern prompt | 16.9 s | 24.2 s | 3847 MiB | Direct draft. One 52 ms model export, 5.3 s review. Tiny at spawn. |
 | Lighthouse rescue | 186.9 s | 195.4 s | 3682 MiB | Two route boards and progress visible. The starting camera faced away from the lighthouse. |
+| Fresh treasure hunt | 91.7 s | 95.9 s | 4507 MiB | 16 parcels and seven placements. The bright red terrain beyond the shoreline remained visible. |
 | Earlier treasure hunt | 435.4 s | 445.4 s | 3747 MiB | Missed the six-minute target. About 291 s of coordinator work ran without overlapping tools or model generation. |
+
+The lantern's separate project export, build and Play startup took 0.39 s, 3.21 s and 2.34 s.
+The other 1.34 s after assistant completion includes harness work. Only one of these two
+prop runs met the 30 s target. Neither used the later terrain changes.
 
 The lighthouse prompt was “Build a replayable lighthouse rescue game on a rocky island where
 I can either repair a signal beacon or train a messenger gull to save a stranded crew. Make
 my choice matter, show my progress and let me try the other route on the next run.”
 
-The earlier prompt was “Make a pirate treasure hunt on a tropical island. Hide three clues,
+Both treasure hunts used “Make a pirate treasure hunt on a tropical island. Hide three clues,
 give me a treasure chest to unlock and let me play again.”
+
+The fresh hunt used a single script and a smaller site than the earlier one (36 parcels and
+23 placements). One clue writer exhausted both attempts before a later edit supplied the model.
+All nine GLBs in the ZIP passed Khronos validation. After import, the player read three scrolls,
+unlocked the chest and reset progress to 0/3. Two walks stopped short before the next move
+reached the second clue. The first prompt appeared in the bottom HUD, clear of the avatar.
+This run preceded winding trails. It cannot establish a speedup from parallel script writing.
 
 The rescue project used a custom script, which took 58 s to write. It referenced ten models
 with four animation clips in total. The timings end at Play.
