@@ -58,7 +58,8 @@ const shape = (text: string): string => text.replace(/\b\d+(?:\.\d+)?\b/g, '0').
 // text changed (a caption can be a string in a const), and no return with a value in it. A tuned value (a width in a const, a flag) may be read by
 // the UI out of view, so it counts as UI, as does anything else there, a whole-file write included.
 function logicOnly(old: string, replacement: string): boolean {
-  const text = `${old}\n${replacement}`
+  // A typed request such as game.request<Result>(...) looks like an opening JSX tag.
+  const text = `${old}\n${replacement}`.replace(/\bgame\.request<[\w.]+>(?=\s*\()/g, 'game.request')
   return CODE.test(text) && !TSX_UI.test(text) && !VALUE_RETURN.test(text) && quoted(old) === quoted(replacement) &&
     shape(old) !== shape(replacement)
 }

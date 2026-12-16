@@ -56,6 +56,10 @@ async function summarize(turn, folder) {
   const completed = calls.flatMap(actions).filter(({ result }) => result.ok !== false)
   const keys = [...new Set(completed.flatMap(({ args }) => args.action === 'input' ? args.keys ?? [] : []))]
   const asserted = ({ args, result }) => args.action === 'waitFor' && typeof args.path === 'string' && result.ok === true
+  const observations = completed.filter(asserted).map(({ args, result }) => {
+    if (typeof result.changedFromBaseline === 'boolean') return result.changedFromBaseline
+    return args.changes === true ? true : null
+  })
   return {
     run: path.basename(path.resolve(folder)), prompt: turn.prompt, model: turn.model, effort: turn.effort,
     assistantFailure: turn.failure ?? null,
@@ -114,7 +118,10 @@ async function summarize(turn, folder) {
       projectedClicks: completed.filter(({ args, result }) => args.action === 'click' && result.aimedAt?.entity === args.entity && typeof args.entity === 'string').length,
       unconfirmedClickImages: misses.filter(call => call.result.view?.image).length,
       failedStepRuns: calls.filter((call) => call.name === 'playtest' && call.args.action === 'steps' && call.result?.ok === false).length,
-      passedStateAssertions: completed.filter(asserted).length,
+      passedStateAssertions: observations.length,
+      changedStateAssertions: observations.filter(value => value === true).length,
+      unchangedStateAssertions: observations.filter(value => value === false).length,
+      unknownStateAssertions: observations.filter(value => value === null).length,
       passedMobileLayoutChecks: calls.filter((call) => call.name === 'mobile_check' && call.result?.passed === true).length,
       mobileRuntimeImages: calls.filter((call) => call.name === 'view' && call.result?.framed === 'mobile preview' && call.result.image).length
     },

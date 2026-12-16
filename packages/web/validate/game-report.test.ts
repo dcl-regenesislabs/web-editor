@@ -82,3 +82,22 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('separates changed state from a satisfied condition and incomplete older evidence', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'game-observations-'))
+  try {
+    const args = [{ equals: 1 }, { equals: 0 }, { equals: 0 }, { changes: true }, { changes: true }]
+    const steps = args.map(condition => ({ action: 'waitFor', path: 'score', ...condition }))
+    const outcomes = [true, false, undefined, undefined, undefined].map((changedFromBaseline, index) =>
+      ({ action: 'waitFor', ok: index !== 4, changedFromBaseline }))
+    const tools = [{ name: 'playtest', args: { action: 'steps', steps }, result: { ok: false, steps: outcomes } }]
+    await writeFile(join(folder, 'turn.json'), JSON.stringify({ kind: 'game', tools, totalMs: 10000 }))
+    const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
+    const { runs } = JSON.parse(execFileSync(process.execPath, [script, folder], { encoding: 'utf8' }))
+    expect(runs[0].counts).toMatchObject({
+      passedStateAssertions: 4, changedStateAssertions: 2, unchangedStateAssertions: 1, unknownStateAssertions: 1
+    })
+  } finally {
+    await rm(folder, { recursive: true, force: true })
+  }
+})

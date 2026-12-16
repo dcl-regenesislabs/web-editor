@@ -22,6 +22,13 @@ it('defaults both the coordinator and script writer to native interaction feedba
 })
 
 const usage = { cost: 0.02, input: 10, output: 100, cacheRead: 1, cacheWrite: 0 }
+
+it('assigns restart movement to one client writer and uses public player imports', () => {
+  expect(MODULE_PROMPT).toContain('@dcl/sdk/players')
+  expect(MODULE_PROMPT).toContain('movePlayerTo')
+  expect(MODULE_PROMPT).toContain('~system/RestrictedActions')
+  expect(MODULE_PROMPT).toContain('accepted restart')
+})
 const files = ['Rules', 'Effects', 'Screen'].map(name => ({
   path: 'src/scripts/' + name + '.ts', job: name, runtime: ['game.ts']
 }))

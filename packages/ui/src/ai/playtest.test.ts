@@ -515,11 +515,24 @@ describe('a playtest run as steps', () => {
     setTimeout(() => { mock.game = kitchen(null, 5) }, 2000)
     const done = await run({ steps: [{ action: 'waitFor', path: 'game.state.score', equals: 5 }] })
     expect(done.ok).toBe(true)
-    expect(done.steps[0]).toMatchObject({ ok: true, path: 'game.state.score', value: 5, changed: { score: { before: 0, after: 5 } } })
+    expect(done.steps[0]).toMatchObject({ ok: true, path: 'game.state.score', value: 5, changedFromBaseline: true, changed: { score: { before: 0, after: 5 } } })
     expect(done.steps[0].waitedMs).toBeGreaterThanOrEqual(1900)
 
     const late = await run({ steps: [{ action: 'waitFor', path: 'score', changes: true, timeoutMs: 1000 }, { action: 'wait' }] })
     expect(late).toMatchObject({ ok: false, failedStep: 1, skipped: 1, error: 'game.state.score did not change within 1 s: it is 5.' })
+  })
+
+  it('distinguishes a valid starting condition from changed progress without extra probes', async () => {
+    mock.game = kitchen(null, 0)
+    const result = await run({ steps: [
+      { action: 'waitFor', path: 'score', equals: 0 },
+      { action: 'waitFor', path: 'score', exists: true }
+    ] })
+    expect(result.steps).toMatchObject([
+      { ok: true, changedFromBaseline: false },
+      { ok: true, changedFromBaseline: false }
+    ])
+    expect(mock.probe).toHaveBeenCalledTimes(3)
   })
 
   it('aims after walking using the current hierarchy and still requires earned progress', async () => {
@@ -641,7 +654,7 @@ describe('a playtest run as steps', () => {
     const served = await run({ steps })
     expect(served).toMatchObject({ ok: true, steps: [
       { ok: true, changed: { 'kitchen.served': { before: 0, after: 1 } } },
-      { ok: true, before: 0, value: 1 }
+      { ok: true, before: 0, value: 1, changedFromBaseline: true }
     ] })
 
     canvas.removeEventListener('keydown', serve)

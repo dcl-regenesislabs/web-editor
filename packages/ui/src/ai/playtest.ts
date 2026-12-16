@@ -527,8 +527,14 @@ async function untilState(path: string, want: StateCondition, ms: number, steps:
     if (answer !== null) {
       steps.record(answer)
       value = statePath(answer.state, path)
-      if (!baseline && 'changes' in want) start = value
-      else if (holds(want, value, start)) return { path, ...('changes' in want && start !== undefined ? { before: bounded(start).value } : {}), value: bounded(value).value, waitedMs: Date.now() - started }
+      if ((baseline || !('changes' in want)) && holds(want, value, start)) {
+        return {
+          path, changedFromBaseline: baseline ? holds({ changes: true }, value, start) : null,
+          ...('changes' in want && start !== undefined ? { before: bounded(start).value } : {}),
+          value: bounded(value).value, waitedMs: Date.now() - started
+        }
+      }
+      if (!baseline) start = value
       baseline = true
     } else if (!gameAnswered) {
       throw new Error(`waitFor reads game.state, and there is none. ${NO_GAME} Wait for HUD text with hud instead.`)

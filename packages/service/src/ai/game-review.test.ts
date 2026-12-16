@@ -68,6 +68,7 @@ it('keeps the measured layout across unrelated or unsuccessful edits', () => {
 it.each([
   ['a fall check', { old: '    if (!this.fallen', new: '    if (!this.armed) { if (t.position.y > this.fallHeight + 1) this.armed = true; return }\n    if (!this.fallen' }],
   ['a teleport on restart', { old: "      void game.request('reiniciar')", new: "      void movePlayerTo({ newRelativePosition: Vector3.create(32, 0.1, 12) })\n      void game.request('reiniciar')" }],
+  ['a position reset after a typed request', { old: "void game.request<unknown>('start', {})\n}", new: "void game.request<unknown>('start', {})\nvoid movePlayerTo({ newRelativePosition: { x: 32, y: 0, z: 27 } })\n}" }],
   ['an import', { old: "import { isMobile } from '@dcl/sdk/platform'", new: "import { isMobile } from '@dcl/sdk/platform'\nimport { Vector3 } from '@dcl/sdk/math'" }],
   ['a reset method', { old: '  private armed = false', new: '  private armed = false\n  private reset() { this.armed = false; this.fallen = false }' }]
 ])('keeps the measured layout across a logic edit in a .tsx file: %s', (_name, edit) => {
@@ -78,6 +79,7 @@ it.each([
 
 it.each([
   ['JSX', { old: '<HudChip label="Coins" value={n} />', new: '<HudChip label="Monedas" value={n} />' }],
+  ['JSX after a typed request', { old: 'void game.request<Result>(name, {})', new: 'void game.request<Result>(name, {})\nconst item = <Box>{title}</Box>' }],
   ['a label attribute', { old: 'label="Click or E: shoot"', new: 'label="Shoot (or click)"' }],
   ['a compact HUD field removed', { old: "      scoreLabel: 'Monedas',\n", new: '' }],
   ['a style value', { old: 'margin: { top: 8 }', new: 'margin: { top: 16 }' }],

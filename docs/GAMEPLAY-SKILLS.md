@@ -261,3 +261,14 @@ The button uses the scene theme and sits below the score. Its shared layout supp
 Return `null` for the action while a round runs, or set `disabled: true` while waiting for confirmation.
 The [scene UI example](../packages/service/skills/scene-ui/SKILL.md) shows the callback.
 A script edit that adds or removes the mount prompts a fresh layout check even in plain TypeScript.
+
+### What a state check proves
+
+A successful `waitFor` can mean the expected value was already there. Follow a press immediately with a check of the affected path.
+The editor reports `changedFromBaseline` against the value before that press, or the last observation for other checks.
+A missing earlier observation gives `null`. Checking a zero score twice provides no evidence of earning or losing points.
+Try a path that changes and returns to its initial value, such as a carried item on pickup and restart.
+
+The game report separates changed, unchanged and unknown results in the passed state checks.
+For older recordings only a successful `changes: true` proves a difference without replay.
+An observed difference can also come from a timer or another player. Assess what caused the change separately.
