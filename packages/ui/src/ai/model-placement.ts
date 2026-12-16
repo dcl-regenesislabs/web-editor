@@ -16,8 +16,8 @@ export function stationSurface(snapshot: Record<string, Record<string, unknown>>
   const t = child.Transform
   const mesh = object(child.MeshRenderer) && child.MeshRenderer.mesh
   if (!object(t) || !object(t.position) || t.position.x !== 0 || t.position.z !== 0) return
-  if (object(child.GltfContainer) && typeof child.GltfContainer.src === 'string' &&
-      /^models\/work-station-top(?:-\d+)?-[a-f0-9]{8}\.glb$/.test(child.GltfContainer.src)) return target
+  // an earlier build already landed here, whatever it was named or optimised to
+  if (object(child.GltfContainer) && typeof child.GltfContainer.src === 'string' && /^models\/[^/]+\.glb$/.test(child.GltfContainer.src)) return target
   if (object(t.scale) && typeof t.scale.y === 'number' && t.scale.y > 0 && t.position.y === t.scale.y / 2 &&
       object(mesh) && object(mesh.box) && !child.GltfContainer) return target
 }

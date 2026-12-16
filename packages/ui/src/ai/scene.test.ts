@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { browserSceneRequest } from './scene'
 import { playChange } from './play-change'
+import { stationSurface } from './model-placement'
 import { state } from '@scene/state'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
 import { inspectModel } from '../model-info'
@@ -543,6 +544,14 @@ describe('assistant scene requests', () => {
     for (const id of ['611', '613']) {
       expect(state.snapshot[id].GltfContainer).toBeDefined()
       expect(state.snapshot[id].MeshRenderer).toBeUndefined()
+    }
+  })
+
+  it('keeps building onto the surface after it holds a named or optimised model', () => {
+    const station = { 'asset-packs::Script': { value: [{ path: 'custom/press/scripts/work-station.ts' }] } }
+    const top = (src: string) => ({ Transform: { parent: 610, position: { x: 0, y: 0.45, z: 0 } }, GltfContainer: { src } })
+    for (const src of ['models/anvil-1a2b3c4d.glb', 'models/anvil-optimized-1a2b3c4d.glb']) {
+      expect(stationSurface({ '610': station, '611': top(src) }, '610')).toBe('611')
     }
   })
 
