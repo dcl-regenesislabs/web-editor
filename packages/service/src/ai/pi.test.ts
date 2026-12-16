@@ -683,7 +683,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     })
     const errors = (snapshot as FileEntry[]).slice(restore.length).flatMap(entry =>
       entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.isError ? [JSON.stringify(entry.message.content)] : [])
-    return { answer, followUps, writers, briefs, errors, snapshot, unasked: responses.length }
+    return { answer, followUps, writers, briefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
   } finally { agent.dispose() }
 }
 
@@ -827,6 +827,9 @@ it('sends a game known only by its design back once when it replied without vali
   expect(followUp.indexOf('playtest stop')).toBeGreaterThan(-1)
   expect(followUp.indexOf('playtest stop')).toBeLessThan(followUp.indexOf('batch'))
   expect(turn).toMatchObject({ unasked: 0, answer: `Finished.\n\nNothing to add.${NOT_VALIDATED}` })
+  // the first build came back clean, after the plan and the write; the recovery message counts as asked
+  expect(turn.timing).toMatchObject({ firstCleanBuildMs: expect.any(Number), followUps: 1, sentBack: 1, checks: { build: { count: 1 } },
+    coordinator: { calls: 5 }, beforeCleanBuild: { calls: 3 } })
 })
 
 it.each([
