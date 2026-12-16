@@ -4,6 +4,23 @@ import type { inspectModel } from '../model-info'
 
 type Bounds = ReturnType<typeof inspectModel>['bounds']
 
+export function stationSurface(snapshot: Record<string, Record<string, unknown>>, id: string): string | undefined {
+  const root = snapshot[id]
+  const scripts = root?.['asset-packs::Script']
+  if (root?.GltfContainer || !object(scripts) || !Array.isArray(scripts.value) ||
+      !scripts.value.some((s: unknown) => object(s) && typeof s.path === 'string' && /^custom\/[^/]+\/scripts\/work-station\.ts$/.test(s.path))) return
+  const children = Object.entries(snapshot).filter(([, child]) => object(child.Transform) && String(child.Transform.parent) === id)
+  if (children.length !== 1) return
+  const [target, child] = children[0]
+  const t = child.Transform
+  const mesh = object(child.MeshRenderer) && child.MeshRenderer.mesh
+  if (!object(t) || !object(t.position) || t.position.x !== 0 || t.position.z !== 0) return
+  if (object(child.GltfContainer) && typeof child.GltfContainer.src === 'string' &&
+      /^models\/work-station-top(?:-\d+)?-[a-f0-9]{8}\.glb$/.test(child.GltfContainer.src)) return target
+  if (object(t.scale) && typeof t.scale.y === 'number' && t.scale.y > 0 && t.position.y === t.scale.y / 2 &&
+      object(mesh) && object(mesh.box) && !child.GltfContainer) return target
+}
+
 export function replacementPose(target: Record<string, unknown>, pose: Record<string, unknown>, baseY?: number) {
   const reset = { scale: { x: 1, y: 1, z: 1 }, ...pose }
   if (baseY === undefined || Math.abs(baseY) > 0.01 || Object.keys(pose).length) return reset

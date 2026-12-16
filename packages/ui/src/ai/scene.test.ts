@@ -529,6 +529,23 @@ describe('assistant scene requests', () => {
     expect(importCatalogFile).not.toHaveBeenCalled()
   })
 
+  it('uses the surface when a later model order names a freshly placed station root', async () => {
+    const station = { 'asset-packs::Script': { value: [{ path: 'custom/press/scripts/work-station.ts' }] } }
+    const top = (parent: number) => ({
+      Transform: { parent, position: { x: 0, y: 0.45, z: 0 }, scale: { x: 1, y: 0.9, z: 0.8 } },
+      MeshRenderer: { mesh: { box: {} } }
+    })
+    const budget = await sceneBudget()
+    editing({ '610': station, '611': top(610), '612': station, '613': top(612) })
+    buildOnce(budget, 0)
+    await browserSceneRequest({ type: 'buildModel', into: '610', code: 'root', also: ['612'] }, new AbortController().signal)
+    for (const id of ['610', '612']) expect(state.snapshot[id]).toEqual(station)
+    for (const id of ['611', '613']) {
+      expect(state.snapshot[id].GltfContainer).toBeDefined()
+      expect(state.snapshot[id].MeshRenderer).toBeUndefined()
+    }
+  })
+
   it('keeps floor-based visual replacements and their copies on the parent floor', async () => {
     const box = (y: number) => ({
       Transform: { parent: 613, position: { x: 1, y, z: 2 }, scale: { x: 1, y: 0.9, z: 0.8 } },

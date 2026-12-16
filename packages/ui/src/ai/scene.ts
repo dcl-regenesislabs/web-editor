@@ -35,7 +35,7 @@ import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LI
 import { modelStats, optimizePlacedModel } from './optimize-model'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
-import { fitModelHeight, fitNewDisplay, replacementPose } from './model-placement'
+import { fitModelHeight, fitNewDisplay, replacementPose, stationSurface } from './model-placement'
 import { modelScriptExclusion } from './model-scripts'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
@@ -490,7 +490,6 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
   return runRequestText(JSON.stringify({ version: 1, requests: [request] }), state.activeEntity)
 }
 
-// The entity and everything under it, parents first: what the Delete key takes.
 function subtree(id: string): string[] {
   const out = [id]
   for (let i = 0; i < out.length; i++) {
@@ -501,7 +500,6 @@ function subtree(id: string): string[] {
   return out
 }
 
-// The Delete key's path, so it is one undo step and autosaves like a hand delete, children included.
 async function deleteEntity(ref: unknown): Promise<unknown> {
   const id = entity(ref)
   const name = entityName(state.snapshot, id) ?? null
@@ -617,14 +615,17 @@ async function placeOn(id: string, rel: string, collision: Record<string, number
   }
 }
 
-// Runs a model script in the worker, saves the model, its script and shared materials, and places it.
 export async function buildModel(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor, withPreview = true): Promise<Record<string, unknown>> {
+  if (typeof request.into === 'string' && !request.position && !request.scale && !request.rotation && !request.reviewOf) {
+    const surface = stationSurface(state.snapshot, entity(request.into))
+    if (surface) request = { ...request, into: surface }
+  }
   checkModelTarget(request)
   const copies = modelCopies(request.also)
   if (copies === null) throw new Error(`also lists up to ${MAX_MODEL_COPIES} other targets of the model: names or ids, or {into, collisions}.`)
+  for (const copy of copies) copy.into = stationSurface(state.snapshot, resolveEntityRef(state.snapshot, copy.into) ?? '') ?? copy.into
   const target = request.into === undefined ? undefined : entity(request.into)
   if (target !== undefined && modelTargetsInFlight.has(target)) throw new Error(`${MODEL_TARGET_IN_FLIGHT} Wait for it to finish, then build again.`)
-  // a copy another build holds is refused when it is placed, like any copy that cannot take the model
   const held = new Set([target, ...copies.map((copy) => resolveEntityRef(state.snapshot, copy.into))]
     .filter((id): id is string => typeof id === 'string' && !modelTargetsInFlight.has(id)))
   for (const id of held) modelTargetsInFlight.add(id)
@@ -637,7 +638,6 @@ export async function buildModel(request: Record<string, unknown>, signal: Abort
 
 async function buildHeldModel(request: Record<string, unknown>, copies: ModelCopy[], held: ReadonlySet<string>, signal: AbortSignal,
   settings: SceneSettingsEditor | undefined, withPreview: boolean): Promise<Record<string, unknown>> {
-  // building into a stand-in may leave out the name: the stand-in's own name is the model's
   const name = typeof request.name === 'string' && request.name.trim() !== '' ? request.name
     : request.into === undefined ? '' : entityName(state.snapshot, entity(request.into)) ?? String(request.into)
   const slug = modelSlug(name)
