@@ -40,7 +40,7 @@ function indexed(entry: AvatarAnimation): Indexed {
 }
 
 // Whole words with their synonyms, ranked by how many of the query's words a clip answers: a query with a word
-// nothing has ("shoot gun") still finds what fits the rest. No usable word lists the catalog as it is.
+// nothing has ("reload gun") still finds what fits the rest. No usable word lists the catalog as it is.
 export function searchAnimations(entries: readonly AvatarAnimation[], query: string): AvatarAnimation[] {
   const wanted = [...new Set(searchWords(query).filter((word) => word.length > 1 && !STOP.has(word)))]
   if (wanted.length === 0) return [...entries]

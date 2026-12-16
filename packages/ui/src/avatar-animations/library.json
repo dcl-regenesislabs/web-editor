@@ -78,12 +78,12 @@
   },
   {
     "ref": "editor:rifle_idle",
-    "name": "Rifle idle (with rifle)",
+    "name": "Rifle idle (pose only)",
     "category": "combat",
     "seconds": 1,
     "loop": true,
     "description": "Stands with both hands together under the chin, as if holding a rifle upright. A still pose. The clip carries a rifle prop, but it did not show when tested.",
-    "tags": ["rifle", "gun", "weapon", "hold", "idle", "shooter", "prop"],
+    "tags": ["rifle", "gun", "weapon", "hold", "idle", "shooter", "pose"],
     "filename": "Rifle_Idle_emote.glb",
     "sha256": "d4c7c73d3bed74f43d42f6854d50854d02f4a9b8bc2f1087dda07ad56efd47f2"
   },

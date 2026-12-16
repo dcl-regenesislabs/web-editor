@@ -44,6 +44,8 @@ describe('the avatar animation catalog', () => {
       expect(model.externalResources, clip.filename).toEqual([])
       expect(bytes.length, clip.filename).toBeLessThanOrEqual(5 * 1024 * 1024)
     }
+    const folder = editor.reduce((sum, clip) => sum + fs.statSync(`${SHIPPED}${clip.filename}`).size, 0)
+    expect(folder, 'every deploy carries the whole folder').toBeLessThanOrEqual(20 * 1024 * 1024)
   })
 
   it('names built-ins by the explorer id, the only thing triggerEmote takes', () => {
