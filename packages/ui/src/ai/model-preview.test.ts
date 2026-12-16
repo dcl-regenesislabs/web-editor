@@ -19,11 +19,19 @@ describe('model preview lifecycle', () => {
 
   it('sends shared textures and returns the preview, then terminates the worker', async () => {
     const signal = new AbortController().signal
-    const result = previewCodeModel(bytes, ['materials/wood.jpg'], signal)
+    const texture = new Uint8Array([4, 5])
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValue(texture)
+    const result = previewCodeModel(bytes.subarray(1), ['materials/wood.jpg', 'materials/wood.jpg'], signal)
     await vi.advanceTimersByTimeAsync(0)
     expect(startThreeWorker).toHaveBeenCalledWith('view', signal)
     expect(dataLayerReadFileBytes).toHaveBeenCalledWith('models/materials/wood.jpg')
-    expect(worker.postMessage).toHaveBeenCalledWith({ kind: 'preview', bytes: bytes.buffer, files: { 'materials/wood.jpg': new Uint8Array([4, 5]).buffer } })
+    expect(dataLayerReadFileBytes).toHaveBeenCalledOnce()
+    const [message, transfer] = vi.mocked(worker.postMessage).mock.calls[0]
+    const copy = structuredClone(message, { transfer })
+    expect(copy).toEqual({ kind: 'preview', bytes: new Uint8Array([2, 3]).buffer, files: { 'materials/wood.jpg': texture.buffer } })
+    expect(transfer).toHaveLength(2)
+    expect(transfer).toMatchObject([{ byteLength: 0 }, { byteLength: 0 }])
+    expect([...bytes, ...texture]).toEqual([1, 2, 3, 4, 5])
     const preview = { mimeType: 'image/jpeg' as const, image: 'AAAA', width: 1152, height: 384 }
     worker.onmessage?.({ data: { kind: 'previewed', preview } } as MessageEvent)
     await expect(result).resolves.toEqual(preview)

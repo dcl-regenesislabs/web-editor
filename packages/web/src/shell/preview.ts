@@ -173,6 +173,7 @@ export function createPreviews(options: {
   function open(id: string, files: Map<string, Uint8Array>, realmId = id): Preview {
     const realmUrl = previewRealmUrl(options.pageDir, realmId)
     const dirty = new Set<string>()
+    const versions = new WeakMap<Uint8Array, string>()
     // files whose build failed: the editor reloads the scene only for files a build names, so the next build names them
     // again. Only a flush or a change starts that build: retried on their own, a compile error would loop.
     const unbuilt = new Set<string>()
@@ -227,7 +228,12 @@ export function createPreviews(options: {
         }
         const sceneJson = parseSceneJson(snapshot.get('scene.json'))
         if (sceneJson === null) return fail('scene.json is missing or is not valid JSON')
+        for (const path of changed) {
+          const bytes = snapshot.get(path)
+          if (bytes) versions.delete(bytes)
+        }
         await publishPreview({
+          versions,
           realmUrl,
           projectId: realmId,
           files: snapshot,
