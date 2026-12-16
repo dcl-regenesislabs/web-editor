@@ -26,7 +26,7 @@ export async function connectPreview(endpoint, framePath) {
   const send = (method, params = {}, sessionId, timeoutMs = 20000) => new Promise((resolve, reject) => {
     if (socket.readyState !== WebSocket.OPEN) { reject(new Error('Preview connection closed')); return }
     const id = ++sequence
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`${method} timed out`)) }, timeoutMs)
+    const timer = timeoutMs === 0 ? undefined : setTimeout(() => { pending.delete(id); reject(new Error(`${method} timed out`)) }, timeoutMs)
     pending.set(id, { resolve, reject, timer })
     socket.send(JSON.stringify({ id, method, params, sessionId }))
   })

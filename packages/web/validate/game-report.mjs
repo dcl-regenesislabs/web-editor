@@ -14,9 +14,36 @@ function actions(tool) {
   }))
 }
 
-function summarize(turn, folder) {
+async function optional(folder, file) {
+  try {
+    return await fs.readFile(path.join(folder, file), 'utf8')
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    return null
+  }
+}
+
+async function summarize(turn, folder) {
+  const capture = JSON.parse(await optional(folder, 'summary.json') ?? 'null')
+  const samples = (await optional(folder, 'memory.tsv') ?? '').trim().split('\n')
+    .map(row => Number(row.split(/\s+/)[1])).filter(Number.isFinite)
+  const play = capture?.play
+  const elapsed = capture?.sendToPlayMs
+  const launched = !turn.failure && !capture?.failed && capture?.assistantMs === turn.totalMs && play?.playing === true &&
+    play.errors?.length === 0 && play.serverErrors?.length === 0 && Number.isFinite(elapsed) && elapsed >= turn.totalMs
+  const trace = await optional(folder, 'metrics.log') ?? ''
+  const deliveries = [...trace.matchAll(/assistant gameplay role=(\w+) revision=(\d+)(?: skill=(\S+) ms=([\d.]+))? sections=([\w,]*) chars=(\d+)/g)]
+  const plans = [...trace.matchAll(/assistant design revision=(\d+) moments=(\d+) elapsed_ms=(\d+)/g)]
+  const coordinatorReads = [...trace.matchAll(/assistant skill read path=(\S+) role=coordinator revision=(\d+) chars=(\d+)/g)]
+  const elapsedTotal = pattern => {
+    const values = [...trace.matchAll(pattern)]
+    return values.length ? values.reduce((total, match) => total + Number(match[1]), 0) : null
+  }
+  const models = [...trace.matchAll(/assistant generation .*?writer=(\d+) export=(\d+) previews=(\d+) ms=(\d+) review=(\d+).*?attempts=(\d+).*?geometry=(\d+) surfaces=(\d+) glb=(\d+)/g)]
+  const sum = index => models.reduce((total, row) => total + Number(row[index]), 0)
   if (turn.kind !== 'game' || !Array.isArray(turn.tools)) throw new Error(`${folder} is not a recorded game trial`)
   const calls = turn.tools
+  const toolsMs = names => calls.reduce((sum, call) => sum + (names.includes(call.name) ? call.durationMs ?? 0 : 0), 0)
   const first = (predicate, returned = false) => {
     const call = calls.find(predicate)
     return call ? (call.startedMs + (returned ? call.durationMs ?? 0 : 0)) / 1000 : null
@@ -27,6 +54,28 @@ function summarize(turn, folder) {
   return {
     run: path.basename(path.resolve(folder)), prompt: turn.prompt, model: turn.model, effort: turn.effort,
     assistantFailure: turn.failure ?? null,
+    arm: turn.variant,
+    postTurnPlay: capture ? {
+      launched, seconds: Number.isFinite(elapsed) ? elapsed / 1000 : null,
+      underSixMinutes: launched && elapsed < 360000, withinEightMinutes: launched && elapsed <= 480000
+    } : null,
+    memory: samples.length ? { samples: samples.length, peakBrowserRssMB: Math.max(...samples) } : null,
+    usage: { calls: turn.usage?.calls, tokens: turn.usage?.tokens, cost: turn.usage?.cost },
+    plans: plans.map(([, revision, moments, elapsed]) => ({ revision: Number(revision), moments: Number(moments), elapsedMs: Number(elapsed) })),
+    coordinatorReads: coordinatorReads.map(([, path, revision, chars]) => ({ path, revision: Number(revision), chars: Number(chars) })),
+    deliveries: deliveries.map(([, role, revision, skill, ms, sections, chars]) => ({
+      role, revision: Number(revision), skill, sections, chars: Number(chars), ms: ms === undefined ? null : Number(ms)
+    })),
+    activityMs: {
+      coordinator: elapsedTotal(/assistant coordinator ms=(\d+)/g),
+      scriptBatches: elapsedTotal(/assistant modules .*? ms=(\d+)/g),
+      build: toolsMs(['build']), playtest: toolsMs(['playtest']), views: toolsMs(['view']),
+      phone: toolsMs(['mobile_check']), sceneRequests: toolsMs(['scene_request'])
+    },
+    modelWorkerTotals: models.length ? {
+      jobs: models.length, attempts: sum(6), writerMs: sum(1), exportMs: sum(2), previewsMs: sum(3),
+      reviewMs: sum(5), geometryMs: sum(7), surfacesMs: sum(8), glbMs: sum(9)
+    } : null,
     seconds: {
       total: turn.totalMs / 1000, firstModel: turn.firstModelMs === undefined ? null : turn.firstModelMs / 1000,
       firstCleanBuild: first((call) => call.name === 'build' && !call.error && cleanBuild(JSON.stringify(call.result)), true),
@@ -55,6 +104,6 @@ function summarize(turn, folder) {
 const runs = await Promise.all(folders.map(async (folder) => summarize(JSON.parse(await fs.readFile(path.join(folder, 'turn.json'), 'utf8')), folder)))
 console.log(JSON.stringify({
   scope: 'Browser-tool trials, not chat UI or physical-device tests. Compare repeated runs with the same prompt, model, effort and runtime.',
-  interpretation: 'Completed input means the tool returned, not that movement occurred. Assertions and captures need semantic and visual review; an image can show an error. These counts do not certify a working loop, polish or fun.',
+  interpretation: 'Worker times overlap. A clean post-turn launch cannot establish playability. Missing post-turn evidence is unverified. Completed input means the tool returned, not that movement occurred. Assertions and captures need semantic and visual review; an image can show an error. These counts do not certify a working loop, polish or fun.',
   runs
 }, null, 2))

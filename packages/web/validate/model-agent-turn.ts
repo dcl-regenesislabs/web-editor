@@ -10,7 +10,8 @@ import { createToolQueue } from '../../contract/src/assistant-queue.ts'
 
 const [configPath] = process.argv.slice(2)
 const config = JSON.parse(await fs.readFile(configPath, 'utf8')) as {
-  auth: string; cdp?: string; url?: string; out: string; prompt: string; variant: string; source?: string; referenceJpeg?: string; timeoutMs: number; frame?: string; kind?: 'model' | 'game'; devtools?: { cli: string; pageId: string; canvasUid: string }
+  verifyPlay?: boolean
+  auth: string; cdp?: string; url?: string; out: string; prompt: string; variant: string; source?: string; referenceJpeg?: string; timeoutMs?: number; frame?: string; kind?: 'model' | 'game'; devtools?: { cli: string; pageId: string; canvasUid: string }
 }
 if (!config.devtools && (!config.cdp || !(config.frame ?? config.url))) throw new Error('Set devtools or cdp and frame/url for the open benchmark scene.')
 const frame: PreviewConnection = config.devtools ? connectDevtoolsCli(config.devtools) : await connectPreview(config.cdp!, (config.frame ?? config.url)!)
@@ -54,17 +55,18 @@ const runBrowser = async (name: BrowserToolName, args: Record<string, unknown>, 
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     signal?.throwIfAborted()
-    if (call.startedMs >= config.timeoutMs) throw new Error('The benchmark deadline expired before this browser tool started.')
-    const result = await Promise.race([
-      frame.evaluate(async ({ name, args }) => {
-        const automation = (window as unknown as { __dclEditorAutomation?: { tool(name: string, args: Record<string, unknown>): Promise<string> } }).__dclEditorAutomation
-        if (automation !== undefined) return automation.tool(name, args)
-        const probe = (window as unknown as { __modelProbe: { run(name: string, args: Record<string, unknown>): Promise<string> } }).__modelProbe
-        return probe.run(name, args)
-      // Let the editor finish or cancel its own batch before the agent tries another edit.
-      }, { name, args }, config.timeoutMs - call.startedMs),
+    const remaining = config.timeoutMs === undefined ? undefined : config.timeoutMs - call.startedMs
+    if (remaining !== undefined && remaining <= 0) throw new Error('The benchmark deadline expired before this browser tool started.')
+    const operation = frame.evaluate(async ({ name, args }) => {
+      const automation = (window as unknown as { __dclEditorAutomation?: { tool(name: string, args: Record<string, unknown>): Promise<string> } }).__dclEditorAutomation
+      if (automation !== undefined) return automation.tool(name, args)
+      const probe = (window as unknown as { __modelProbe: { run(name: string, args: Record<string, unknown>): Promise<string> } }).__modelProbe
+      return probe.run(name, args)
+    }, { name, args }, remaining ?? 0)
+    const result = remaining === undefined ? await operation : await Promise.race([
+      operation,
       new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => reject(new Error('The benchmark turn deadline expired during a browser tool.')), Math.max(1, config.timeoutMs - call.startedMs))
+        timeout = setTimeout(() => reject(new Error('The benchmark turn deadline expired during a browser tool.')), remaining)
       })
     ])
     call.durationMs = performance.now() - started - call.startedMs
@@ -97,7 +99,7 @@ const runBrowser = async (name: BrowserToolName, args: Record<string, unknown>, 
 // Match the service connection: searches may overlap, but project edits run in order.
 const browserCalls = createToolQueue()
 const agent = await factory.create(params, (name, args, signal) => browserCalls.run(isCatalogSearch(name, args), () => runBrowser(name, args, signal)), (event) => { answer += event.text })
-const timer = setTimeout(() => { void agent.abort() }, config.timeoutMs)
+const timer = config.timeoutMs === undefined ? undefined : setTimeout(() => { void agent.abort() }, config.timeoutMs)
 let failure: string | undefined
 try {
   await agent.prompt(params)
@@ -127,6 +129,22 @@ try {
     usage: agent.takeUsage(), answer, tools: await stripImages(tools) }
   await fs.writeFile(path.join(config.out, 'turn.json'), JSON.stringify(report, null, 2))
   await fs.writeFile(path.join(config.out, 'session.json'), JSON.stringify(await stripImages(agent.snapshot()), null, 2))
+  if (config.kind === 'game' && config.verifyPlay && !failure) {
+    const playtest = (action: 'start' | 'stop') => frame.evaluate(async (step) => {
+      const automation = (window as unknown as { __dclEditorAutomation: { tool(name: string, args: Record<string, unknown>): Promise<string> } }).__dclEditorAutomation
+      return automation.tool('playtest', { action: step, label: 'Measure launch' })
+    }, action, 0)
+    try {
+      const play: unknown = JSON.parse(await playtest('start'))
+      const sendToPlayMs = performance.now() - started
+      await fs.writeFile(path.join(config.out, 'summary.json'), JSON.stringify({ assistantMs: totalMs, sendToPlayMs, play }))
+    } catch {
+      await fs.writeFile(path.join(config.out, 'summary.json'), JSON.stringify({ assistantMs: totalMs, failed: true }))
+      process.exitCode = 1
+    } finally {
+      await playtest('stop').catch(() => { process.exitCode = 1 })
+    }
+  }
   agent.dispose()
   frame.close()
   console.log(JSON.stringify({ totalMs, firstModelMs, calls: tools.length, errors: tools.filter((call) => call.error).length, failure }))
