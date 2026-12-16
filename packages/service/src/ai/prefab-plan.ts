@@ -29,7 +29,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   retry: Type.Optional(Type.Boolean({ description: 'Only after schema rejection in this turn. Set true and send just the corrected top-level fields. Replace lists in full.' })),
   singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Omit route areas. Include progression.' })),
   footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
-    description: 'Metres along X and Z. Fit singleView games on existing land when possible. For journeys allow 96 by 64 m or more unless the creator fixes the size.'
+    description: 'Width along X and depth along Z in metres. Fit singleView games on existing land when possible. For journeys allow 96 by 64 m or more unless the creator fixes the size.'
   }),
   modules: Type.Optional(MODULE_SCHEMA),
   models: Type.Optional(Type.Array(Type.Object({

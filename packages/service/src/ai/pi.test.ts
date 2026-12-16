@@ -21,6 +21,7 @@ import type { AssistantAgent, CompactionStep } from './types.ts'
 const directories: string[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true })
 })
 
@@ -914,7 +915,8 @@ it('asks a validated game for one more build when a model lands after its last o
   expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nBuilt with the door in.' })
 })
 
-it('offers a measurable footprint and a play structure that accommodates open-ended games', async () => {
+it.each(['0', '1'])('offers a measurable footprint and open-ended play with Scene Kit %s', async (mode) => {
+  vi.stubEnv('DCL_SCENE_KIT', mode)
   const faux = registerTestModel()
   let offered: Record<string, unknown> = {}
   let described: Record<string, string> = {}
