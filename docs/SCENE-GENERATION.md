@@ -45,11 +45,20 @@ the original transform is unchanged. Check the new position for obstacles. Pass 
 includes the completed model report. A rejected draft can include a source line and column
 when the browser supplies a script location.
 
+For a small decorative prop without a requested scale, `showcase: true` on that
+model can enlarge the new display instance uniformly. The editor uses the exported
+bounds, aiming for a longest side of 1.65 m with up to 8× magnification. The GLB
+retains its authored size. Set the instance scale back to 1 to use it at that size.
+Omit this field for real-scale requests, copies, characters, game items or animations.
+
 With all three generation features enabled (Scene Kit, Model Studio and Fast Models),
 `build_models` accepts a first JavaScript `draft` of up to 6,000 characters for one new
 static display prop with `nearSpawn`. This lets the coordinator write a small piece directly.
 The browser runs the same sandbox, export and review workflow. A rejection still goes to
-the repair writer. Count the first draft in coordinator time. Leave the field out for
+the repair writer. A first draft with no clips or visual warnings uses low reasoning effort
+for its visual review. Cost advice remains visible. Repairs, visual warnings and animated
+work retain medium review effort.
+Count the first draft in coordinator time. Leave the field out for
 animations, references, revisions, batches and gameplay assets.
 
 Edit the generated script in `models/src/` to revise a mesh. The deployed GLB uses a hash in
@@ -91,6 +100,10 @@ The writer can compose `addons.craft(root, clips)` operations in any model scrip
 and `stairs` and `balcony` for circulation. `gear` returns a pivot. `chain`, `bough` and `bloom`
 build details with adjustable proportions. Keep functional collision and walkable ramps
 separate from decorative parts.
+
+Generated tiling finishes on `rod`, `ring` and `turn` use whole repeats around the
+circumference. The axial mapping follows the dimensions of the part. Authored materials
+keep the original UVs. For a placement at true scale, omit `showcase`.
 
 Use `gait` in place of `paws` to skin the legs of a `trunk`. It returns a pose function for
 `loop`. Its second argument blends from rest at 0 to full stride at 1. A lead of 0 pairs
@@ -159,7 +172,6 @@ the difference and repeat on equal land before crediting a speedup. For example
 
 - Make a Bernese Mountain Dog with a fluffy coat and a gently wagging tail. I'd like to see it up close.
 - Build a rainy Victorian steampunk city with a working astronomical observatory.
-- Create a traditional Japanese mountain village in falling snow.
 - Make a pirate treasure hunt on a tropical island. Hide three clues, give me a treasure chest to unlock and let me play again.
 
 Start the timer at Send. Record assistant completion, build, and Play separately. Note ZIP
@@ -170,11 +182,18 @@ Geometry time includes remaining script and preparation work. The worker timings
 diagnostic values, rounded to milliseconds. Worker startup and message transfer add overhead
 to browser export. Multiple model jobs can overlap. Summing them overstates elapsed time.
 
+With Scene Kit, each coordinator duration runs from turn start to the end of its assistant
+message. It includes request preparation and waiting for the provider. The `wait_ms` field
+measures the portion before the first assistant message event, which can include a buffered
+reply. Older logs without that field start at the message event and can undercount the
+coordinator. This logging change does not affect Send to Play timings.
+
 Use the following prompts on each build in addition to the isolated model and game tests.
 
 - Make a garden with a Bernese Mountain Dog playing in it.
 - Make a rainy city street with a vintage convertible parked under the lamps.
 - Create an enchanted forest with a giant treehouse and a winding path up to its door.
+- Create a traditional Japanese mountain village in falling snow.
 - Build a steampunk observatory with working machinery.
 - Build an underwater civilization with swimming creatures and glowing coral gardens.
 - Make a weathered brass spyglass with a leather grip.

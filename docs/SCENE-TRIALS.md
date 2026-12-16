@@ -131,3 +131,27 @@ child. E lifted the orb from the dial. A second E started a replay and preserved
 Stopping the clip with a reset flag left the orb above the dial in the player. Holding the
 first frame at zero speed put the orb back in the dial. Both projects had identical
 geometry, keyframes and player input. This is a runtime check outside the timing sample.
+
+## Standalone display follow-up
+
+Two fresh 16-parcel projects on 16 December 2026 used the editor's normal prompt entry
+and the four experimental flags. Both entered Play without runtime errors and had no
+missing files or Khronos errors or warnings. These are additional branch observations.
+
+| Prompt | Assistant | Visual review within assistant | Send to Play | Peak browser RSS |
+|---|---:|---:|---:|---:|
+| Make a weathered brass spyglass with a leather grip. | 21.97 s | 9.14 s | 28.67 s | 3,494 MiB |
+| Make a red enamel twin-bell alarm clock with a brass handle and a cream dial. | 18.93 s | 4.43 s | 26.38 s | 3,322 MiB |
+
+The spyglass display used a 3.39× instance scale. The leather grip and stepped barrel
+were visible from spawn. One end crowded the avatar. Compared with the earlier 30.75 s
+trial, the assistant saved just 0.24 s. Most of the difference was outside the assistant.
+Review used medium effort and edited the export.
+
+The clock used a later build with additional space for wide displays, updated mapping on
+curved surfaces and low review effort for static drafts with no visual warnings. It used
+an 8× instance scale. The hands and brass handle were legible. The red finish was hard to
+see from the front. Review made no edits. ZIP export took 0.39 s, build took 3.22 s and
+Play startup took 2.31 s. Prompt differences preclude a speedup claim. The clock is the
+first run whose coordinator spans include waiting for the first response event. Previous
+traces can attribute that wait to other time. Send to Play always includes the wait.
