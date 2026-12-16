@@ -676,8 +676,8 @@
     "category": "actions",
     "seconds": 7.97,
     "loop": true,
-    "description": "Stands holding a stick over a campfire, roasting. Loops; the stick comes with the clip.",
-    "tags": ["roast", "cook", "campfire", "fire", "fish", "survival", "prop"],
+    "description": "Stands with both hands together low in front, as if holding a stick over a campfire. Very little movement; loops. The stick is not included.",
+    "tags": ["roast", "cook", "campfire", "fire", "fish", "survival", "hold"],
     "filename": "RoastFish_Stand_emote.glb",
     "sha256": "43de613552e4f855055026a07cff8340d85aae438c94f3238798c0cb176dfa9b"
   },
@@ -687,7 +687,7 @@
     "category": "actions",
     "seconds": 1.46,
     "loop": true,
-    "description": "Stands ready with a hammer. Loops.",
+    "description": "Stands with feet wide and both hands low at the hip, gripping a hammer, ready to strike. Loops; the hammer is not included.",
     "tags": ["hammer", "craft", "build", "tool", "hold", "idle"],
     "filename": "Hammer_Idle_emote.glb",
     "sha256": "7e34785e9bf0e11b6db5239c57c0029b807841c5ffa7f65e13810c6e7ee9bf8b"
@@ -698,7 +698,7 @@
     "category": "movement",
     "seconds": 2,
     "loop": true,
-    "description": "Shambles like a zombie with the arms out in front. Loops.",
+    "description": "Stands with both arms stretched out in front and the wrists hanging limp, swaying like a zombie. Stays in place; loops.",
     "tags": ["zombie", "undead", "monster", "halloween", "shamble", "walk", "horror"],
     "filename": "Zombie_emote.glb",
     "sha256": "e2b9c794161b13133200ca237cb55a4760a2deccd56fcc0b434157fd0b259abb"
@@ -709,7 +709,7 @@
     "category": "social",
     "seconds": 2.5,
     "loop": false,
-    "description": "Eats a slice of party cake; the cake comes with the clip.",
+    "description": "Lifts a slice of cake to the mouth and takes a bite, then wipes the mouth with the back of the hand; the slice comes with the clip.",
     "tags": ["cake", "eat", "food", "party", "birthday", "celebrate", "prop"],
     "filename": "Cake_emote.glb",
     "sha256": "13f82c081c2747dee66d8474522d0623e76c4b5c32097784f6780b5f2688fe11"
@@ -720,7 +720,7 @@
     "category": "actions",
     "seconds": 9.97,
     "loop": false,
-    "description": "Steps forward and rolls a bowling ball down the lane, then watches it.",
+    "description": "Holds the ball at the chest, steps in and swings it low to release, then stays crouched with the arms out, following the roll.",
     "tags": ["bowl", "bowling", "roll", "ball", "sport", "throw"],
     "filename": "Bowl_emote.glb",
     "sha256": "6e51702ba46bab3dfec17a5753cf28ba79f9600298f82f257ecd9c6c93922ab1"
@@ -731,8 +731,8 @@
     "category": "expressions",
     "seconds": 4.43,
     "loop": false,
-    "description": "Crouches and powers up with fists clenched, as when charging a super move.",
-    "tags": ["power up", "charge", "super", "transform", "energy", "boost"],
+    "description": "Crouches with fists clenched at the sides, then launches straight up off the ground, out of a close camera shot, and lands back in place.",
+    "tags": ["power up", "charge", "super", "transform", "energy", "boost", "jump", "launch"],
     "filename": "Super_Power_Up_emote.glb",
     "sha256": "4a06d3f6de229c348dd1c846c86c2182ea8dcb1c7b9419524015e02e4a922250"
   }

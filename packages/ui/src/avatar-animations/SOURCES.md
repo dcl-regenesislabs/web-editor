@@ -102,8 +102,9 @@ the jump; it was removed from the file, which is why its hash differs from the s
 
 A rescan of the same orgs that also matched `_Emote.glb` and other spellings found 216 distinct clips; these 6 are
 the ones a game would use that the library, Creator Hub's pack and the built-ins did not already have (fishing,
-potion effects, pick-up and the hammer whack were already in Creator Hub's pack). Their descriptions come from the clip's name and the
-game it was made for, until each is watched on an avatar.
+potion effects, pick-up and the hammer whack were already in Creator Hub's pack). Each was played on an avatar in
+the editor and described from what the body does; `RoastFish_Stand` and `Hammer_Idle` animate a prop node but ship no
+prop mesh.
 
 | File | Taken from |
 |---|---|
