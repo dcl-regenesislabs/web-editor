@@ -1,6 +1,7 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
 import { gameplayEvidence, type Moment } from './gameplay.ts'
+import { firstOpening, openingEvidence } from './opening.ts'
 
 const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
 // A build runs nothing new after one of these is set or removed: only the entity's look changes. A model landing is
@@ -101,6 +102,7 @@ export function gameReview() {
   // screen UI or player input changed this turn, in a game or not
   let moments: Moment[] = []
   let findings: string[] = []
+  let interaction = ''
   let ui = false
   // code or behaviour changed since the last clean build, in this turn or an earlier one
   let unbuilt = false
@@ -117,6 +119,7 @@ export function gameReview() {
   let noPhonePicture: string | undefined
   return {
     begin(): void {
+      interaction = ''
       moments = []
       findings = []
       changed = ui = desktop = mobile = playing = false
@@ -128,6 +131,7 @@ export function gameReview() {
     },
     skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
     plan(next: Moment[] = []): void {
+      interaction = ''
       game = true
       moments = next
       findings = []
@@ -137,8 +141,10 @@ export function gameReview() {
       return findings.join('\n') + '\nCompare with the original request and existing checks. Settings alone cannot prove play. ' +
         'In the normal fix batch correct only confirmed defects, then recheck. Report unresolved requests. No extra playthrough.'
     },
+    interaction: () => interaction,
     /** `failure` is what a call that failed answered. */
     saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void {
+      interaction = ''
       let result: unknown
       try { result = JSON.parse(text) } catch { result = undefined }
       const stillUnbuilt = tool === 'build' && unbuilt && heldByPlay(result)
@@ -171,6 +177,8 @@ export function gameReview() {
       if (stillUnbuilt) unbuilt = true
       if (tool === 'build' && !unbuilt) unbuiltWrites.clear()
       if (tool === 'playtest') {
+        const opening = firstOpening(moments)
+        if (opening && !unbuilt && !failure) interaction = openingEvidence(opening, args, result)
         playing = result.playing === true
         platform = typeof result.platform === 'string' ? result.platform : ''
         if (playing && platform === 'desktop' && picture(result.view) && result.view.framed !== 'mobile preview') desktop = true

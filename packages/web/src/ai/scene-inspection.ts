@@ -63,7 +63,37 @@ function overlap(a: Box, b: Box) {
   })
 }
 
-export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
+function coordinate(value: unknown) {
+  if (Array.isArray(value) && value.length === 3 && value.every(Number.isFinite))
+    return Vector3.create(value[0], value[1], value[2])
+}
+
+// Sweep an approximate upright player through the three pairs of faces of a transformed unit box.
+function crossesBox(from: Vector3.MutableVector3, to: Vector3.MutableVector3, transform: Matrix.ReadonlyMatrix) {
+  const center = Vector3.transformCoordinates(Vector3.create(0, 0, 0), transform)
+  const axes = [Vector3.create(1, 0, 0), Vector3.create(0, 1, 0), Vector3.create(0, 0, 1)]
+    .map(axis => Vector3.subtract(Vector3.transformCoordinates(axis, transform), center))
+  let enter = 0, leave = 1
+  for (let i = 0; i < 3; i++) {
+    const n = Vector3.cross(axes[(i + 1) % 3], axes[(i + 2) % 3])
+    const extent = Math.abs(Vector3.dot(n, axes[i])) / 2
+    if (extent < 1e-8) return false
+    const reach = extent + 0.32 * Math.hypot(n.x, n.z) + 0.7 * Math.abs(n.y)
+    const offset = Vector3.dot(n, Vector3.subtract(from, center)) + n.y
+    const delta = Vector3.dot(n, Vector3.subtract(to, from))
+    if (Math.abs(delta) < 1e-8) {
+      if (Math.abs(offset) > reach) return false
+      continue
+    }
+    const a = (-reach - offset) / delta, b = (reach - offset) / delta
+    enter = Math.max(enter, Math.min(a, b))
+    leave = Math.min(leave, Math.max(a, b))
+    if (enter > leave) return false
+  }
+  return true
+}
+
+export function sceneInspection(files: ReadonlyMap<string, Uint8Array>, opening?: unknown) {
   const path = COMPOSITE_CANDIDATES.find((p) => files.has(p))
   const scene = path && parseSceneJson(files.get(path))
   if (!scene || !Array.isArray(scene.components)) return { checked: false }
@@ -94,6 +124,23 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
   const cache = new Map<string, ReturnType<typeof inspectModel>>()
   const ground = pads(files)
   const sightline = playerSightline(files)
+  if (sightline && object(opening)) {
+    const spawn = coordinate(opening.spawn), stand = coordinate(opening.stand)
+    if (spawn && stand) {
+      if (Vector3.distance(sightline.at, spawn) > 0.5)
+        hints.push('Saved spawn differs from the planned opening. Check the approach from the saved spawn.')
+      for (const [id, row] of Object.entries(records('MeshCollider'))) {
+        if (!object(row) || !object(row.json)) continue
+        const { mesh, collisionMask } = row.json
+        if (!object(mesh) || !object(mesh.box) || (typeof collisionMask === 'number' && !(collisionMask & 2))) continue
+        const matrix = world(id)
+        if (matrix && crossesBox(sightline.at, stand, matrix)) {
+          hints.push('#' + id + ' physics box may cross the straight walk from spawn to the first action. Check clearance in Play before moving it.')
+          if (hints.length >= 3) break
+        }
+      }
+    }
+  }
   let checked = 0,
     animated = 0,
     skipped = 0

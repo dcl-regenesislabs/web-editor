@@ -115,3 +115,25 @@ it('warns when a transformed model spans the player start even without a camera 
   expect(warnings(height + 1.4)).toHaveLength(2)
   expect(warnings(height + 4)).toHaveLength(0)
 })
+
+it('checks the saved approach against rotated solid boxes without treating pointer controls as walls', () => {
+  const files = sample()
+  files.set('scene.json', bytes({ spawnPoints: [{ position: { x: 10, y: 0, z: 5 } }] }))
+  const check = (x: number, y: number, mask: number, angle: number) => {
+    const transform = { position: { x, y, z: 9 }, scale: { x: 3, y: 1, z: 0.2 },
+      rotation: { x: 0, y: Math.sin(angle / 2), z: 0, w: Math.cos(angle / 2) } }
+    files.set('assets/scene/main.composite', bytes({ components: [
+      { name: 'core::Transform', data: { 513: { json: transform } } },
+      { name: 'core::MeshCollider', data: { 513: { json: { mesh: { box: {} }, collisionMask: mask } } } }
+    ] }))
+    const result = sceneInspection(files, { spawn: [20, 0, 5], stand: [10, 0, 12] })
+    if (!('hints' in result)) throw Error('No report')
+    expect(result.hints[0]).toContain('Saved spawn differs')
+    return result.hints.some(t => t.includes('physics box'))
+  }
+  expect(check(11, 0.5, 2, 0)).toBe(true)
+  expect(check(11, 0.5, 2, Math.PI / 2)).toBe(false)
+  expect(check(10, 0.5, 1, 0)).toBe(false)
+  expect(check(10, -0.5, 2, 0)).toBe(false)
+  expect(check(10, 3, 2, 0)).toBe(false)
+})

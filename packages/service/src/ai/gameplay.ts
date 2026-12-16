@@ -1,6 +1,7 @@
 import { Type } from '@earendil-works/pi-ai'
 import { object } from '../../../contract/src/assistant.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
+import { openingSchema, validOpening, type Opening } from './opening.ts'
 
 const topics = ['route', 'encounter', 'weather', 'work', 'puzzle', 'discovery', 'social', 'motion', 'signals'] as const
 type Topic = typeof topics[number]
@@ -10,6 +11,7 @@ export const momentsSchema = Type.Array(Type.Object({
   kind: Type.Union(topics.map(name => Type.Literal(name))),
   outcome: Type.String({ minLength: 3, maxLength: 140, description: 'Trigger and perceptible result.' }),
   requested: Type.Boolean({ description: 'True for an explicit creator request. False for a design choice.' }),
+  opening: Type.Optional(openingSchema),
   particles: Type.Optional(Type.Union([Type.Literal('rain'), Type.Literal('snow')], {
     description: 'For weather using Ambient Particles, name the intended effect. Omit for custom effects.'
   })),
@@ -19,7 +21,7 @@ export const momentsSchema = Type.Array(Type.Object({
   minItems: 1, maxItems: 8, description: 'Cover each requested mechanic and effect. Use social for cooperation or competition. Naming an owner only routes advice. Start new scripts via modules in this plan.'
 })
 
-export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow' }
+export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; opening?: Opening }
 
 export function readMoments(value: unknown): Moment[] {
   if (!Array.isArray(value)) return []
@@ -27,7 +29,12 @@ export function readMoments(value: unknown): Moment[] {
     row.outcome.length <= 140 && (row.owner === undefined || typeof row.owner === 'string' && row.owner.length <= 100) &&
     (row.target === undefined || typeof row.target === 'string' && row.target.length <= 100) &&
     (row.particles === undefined || row.particles === 'rain' || row.particles === 'snow') &&
-    (row.requested === undefined || typeof row.requested === 'boolean')).slice(0, 8)
+    (row.requested === undefined || typeof row.requested === 'boolean')).slice(0, 8).map(row => {
+      if (row.opening === undefined || validOpening(row.opening)) return row
+      const copy = { ...row }
+      delete copy.opening
+      return copy
+    })
 }
 
 export function assignMoments(plan: Record<string, unknown>): Moment[] {

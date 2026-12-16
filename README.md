@@ -333,6 +333,9 @@ For a single Start or Retry button, return `action: { label: 'Start', onClick: s
 from the client’s `mountCompactHud` callback. Return `action: null` to hide it.
 The compact HUD expands the objective and status panels for wrapped text. Keep hints short
 so they leave room for the play area and touch controls.
+An optional opening interaction shares spawn and a standing spot with the scenery writer.
+Build checks flag solid boxes across that approach. For a named click, the assistant can
+check the server request and the expected change to a specific game state field in Play.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md).
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
 an individual asset a triangle target when the scene needs one. If the export exceeds that target, the

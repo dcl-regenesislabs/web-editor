@@ -28,6 +28,7 @@ import { gameReview, validationPrompt } from './game-review.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, inconsistentLayout } from './game-plan.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
+import { firstOpening, openingAdvice } from './opening.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
 const PROVIDERS = { claude: 'anthropic', codex: 'openai-codex' } as const
@@ -344,9 +345,11 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             await builds.settled()
             signal?.throwIfAborted()
           }
+          const opening = composition && name === 'build' ? firstOpening(design?.moments) : undefined
           const request = name === 'build' ? {
             ...args, modelBuilds: builds.status(), written: review.written(),
-            ...(composition && craftEnabled ? { reviewArt: true } : {}),
+            ...(opening ? { opening: { spawn: opening.spawn, stand: opening.stand } } : {}),
+            ...(composition && (craftEnabled || opening) ? { reviewArt: true } : {}),
             ...(composition && (design || district) ? { reviewMotion: true } : {})
           } : composition && craftEnabled && name === 'view' ? { ...args, compareFrames: true }
             : composition && name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args
@@ -363,6 +366,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             const evidence = review.evidence()
             if (evidence) content.push({ type: 'text', text: evidence })
           }
+          if (composition && name === 'playtest' && review.interaction())
+            content.push({ type: 'text', text: review.interaction() })
           if (composition && name === 'mobile_check') content.push({
             type: 'text', text: 'Phone check leaves Play active. Before editing, stop in a separate call. Batch any repairs after both pictures.'
           })
@@ -451,6 +456,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               matches = '\nCatalog lookup failed. Use search_prefabs to retry.'
             }
           }
+          if (composition) next += openingAdvice(firstOpening(planned?.moments))
           const details = object(args) && args.retry === true && composition ? { resolvedPlan: args } : {}
           return { content: [{ type: 'text', text: gamePlanReceipt(design) + matches + next }], details }
         }

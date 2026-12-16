@@ -238,6 +238,8 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
 
 export function inconsistentLayout(plan: unknown, composition = false): string | undefined {
   if (!object(plan)) return undefined
+  if (composition && Array.isArray(plan.moments) && plan.moments.filter(m => object(m) && m.opening).length > 1)
+    return 'Keep opening on the first interaction only. Keep the other moments and their outcomes.'
   if (composition && plan.singleView === true && Array.isArray(plan.areas) && plan.areas.length > 1)
     return 'A singleView plan uses the shared place field for its layout. Use at most one outdoor clearing or choose a journey.'
   return undefined

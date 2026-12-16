@@ -1246,6 +1246,35 @@ it('finds the turn length the scene kit replaces in the shared prompt', () => {
   expect(WEB_ASSISTANT_PROMPT).toContain(TURN_LENGTH + ' ')
 })
 
+it('carries one opening through the existing plan, build and Play calls', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const opening = { spawn: [9, 0, 1], stand: [10, 0, 4], entity: 'Bell',
+      check: { request: 'ring', path: 'rung', equals: true } }
+    const plan = { ...DESIGN, moments: [{ ...DESIGN.moments[0], opening }] }
+    const steps: Array<Record<string, string | boolean>> = [
+      { action: 'click', entity: 'Bell' }, { action: 'waitFor', path: 'rung', equals: true }
+    ]
+    const builds: unknown[] = []
+    const turn = await gameTurn([...asks([
+      ['plan_game', plan], ...VALIDATED_GAME.slice(1, -1), ['playtest', { action: 'steps', steps }], ['playtest', { action: 'stop' }]
+    ]), fauxAssistantMessage('Done.')], (tool, args) => {
+      if (tool === 'build') builds.push(args.opening)
+      if (tool === 'playtest' && args.action === 'steps' && !args.view) return JSON.stringify({
+        ok: true, playing: true, platform: 'desktop', steps: [
+          { action: 'click', ok: true, aimedAt: { entity: 'Bell' }, requests: [{ name: 'ring' }] },
+          { action: 'waitFor', ok: true, path: 'rung', value: true, changedFromBaseline: true }
+        ]
+      })
+      return answered(tool, args)
+    })
+    expect(turn.errors).toEqual([])
+    expect(builds).toEqual([{ spawn: opening.spawn, stand: opening.stand }])
+    expect(recordedDesign(turn.snapshot)?.moments?.[0].opening).toEqual(opening)
+    expect(JSON.stringify(turn.snapshot)).toContain('changed to the planned value')
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('gives script writers the gameplay root and placement settings without repeating model briefs', () => {
   const root = { name: 'East Press', slug: 'builtin:work-station', params: { workClip: 'Stamp', itemHeight: 1.14 } }
   const model = { into: 'Brass art', at: [12, 0, 10], brief: 'Fine brass tooling', placePrefab: { ...root, offset: [0, 1, 0] } }

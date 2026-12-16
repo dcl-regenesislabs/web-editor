@@ -92,7 +92,7 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
         return JSON.stringify({
           ...result,
           ...(args.reviewMotion === true ? { avatarMotion: motionEvidence(snapshot) } : {}),
-          ...(args.reviewArt === true ? { art: sceneInspection(snapshot) } : {})
+          ...(args.reviewArt === true ? { art: sceneInspection(snapshot, args.opening) } : {})
         })
       }
       return JSON.stringify(result)

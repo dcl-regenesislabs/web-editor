@@ -4,6 +4,7 @@ import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { momentsSchema } from './gameplay.ts'
+import { firstOpening } from './opening.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -66,7 +67,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   content: intent('Opening action and a later twist that changes strategy. Give actual values and a discovery off the route.'),
   session: intent('Progress across visits in an open-ended world or across rounds. Include relevant timing, scoring, recovery and retry.'),
   feedback: intent('Action-specific body motion, prop contact, sound and visible result. Interrupted state and reset.'),
-  firstTenSeconds: intent('Visible goal, usable first action and response. Account for late joiners in a shared game.'),
+  firstTenSeconds: intent('Visible cue, first choice and response. Put spawn, standing spot and interaction name in the first applicable moment.opening. Account for late joiners.'),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
     minItems: 1, maxItems: 24,
     description: 'Search terms for individual behaviors and visual parts. Use short words. The plan returns matching prefab refs in one lookup.'
@@ -371,7 +372,8 @@ export function placementTargets(models: (TargetSpec & { also?: Array<string | C
   return targets
 }
 
-export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>) {
+export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins' | 'moments'>) {
+  const opening = firstOpening(design?.moments)
   const points = models.flatMap(model => {
     if (!model.at || !placed.has(model.into) || model.placePrefab?.params?.supply === 'look only') return []
     const at = position({ ...model }, design)
@@ -379,16 +381,18 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
     const yaw = facing(model.at, model.face)
     const c = Math.cos(yaw), s = Math.sin(yaw)
-    return [{ name: model.into, setSize: model.setSize, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
+    return [{ name: model.into, root: model.placePrefab?.name, setSize: model.setSize, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
       x: at.x + c * x + s * z, y: at.y + y, z: at.z - s * x + c * z }]
   })
   const notes = new Map<string, string>()
+  const target = opening && points.find(p => p.parent === '0' && (p.name === opening.entity || p.root === opening.entity))
   for (const origin of points) {
+    const local = ([x, y, z]: number[]) => [
+      origin.c * (x - origin.x) - origin.s * (z - origin.z), y - origin.y,
+      origin.s * (x - origin.x) + origin.c * (z - origin.z)
+    ].map(n => Number(n.toFixed(3)))
     const nearest = points.filter(p => p !== origin && p.parent === origin.parent && p.copyOf !== origin.name)
-      .map(p => {
-        const x = p.x - origin.x, z = p.z - origin.z
-        return { name: p.name, delta: [origin.c * x - origin.s * z, p.y - origin.y, origin.s * x + origin.c * z] }
-      })
+      .map(p => ({ name: p.name, delta: local([p.x, p.y, p.z]) }))
       .filter(({ delta: [x, , z] }) => !origin.setSize ||
         (Math.abs(x) <= origin.setSize[0] / 2 && Math.abs(z) <= origin.setSize[1] / 2))
       .sort((a, b) => Math.hypot(...a.delta) - Math.hypot(...b.delta))
@@ -399,13 +403,25 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
         ' m deep. Ground is y=0. Tie the separate props together with themed paths or flooring just above grade. ' +
         'Frame the approach with clusters at different heights and a distinct landmark. Keep walking lanes, entrances and sightlines clear.'
       : ''
-    const direction = setting + (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
+    let approach = ''
+    if (opening && origin.parent === '0') {
+      if (origin.setSize) {
+        const lane = { spawn: local(opening.spawn), stand: local(opening.stand),
+          target: target && local([target.x, target.y, target.z]) }
+        approach = '\nOpening in your local metres ' + JSON.stringify(lane) +
+          '. Keep a 1.5 m wide walking lane from spawn to stand, with a clear view and reach to the target. Put furniture beside the lane.'
+      } else if (origin === target || target?.copyOf === origin.name) {
+        const point = origin === target ? ' from local ' + JSON.stringify(local(opening.stand)) : ' on every copy'
+        approach = '\nThe player acts here first. Make the moving or touchable part distinct and reachable' + point + '.'
+      }
+    }
+    const direction = setting + approach + (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
       (copies ? `\nThe editor also places ${copies} ${copies === 1 ? 'copy' : 'copies'} of this piece. Build one.` : '')
     if (!nearest.length) {
       if (direction) notes.set(origin.name, direction)
       continue
     }
-    const offsets = nearest.map(p => [p.name, ...p.delta.map(n => Number(n.toFixed(3)))])
+    const offsets = nearest.map(p => [p.name, ...p.delta])
     notes.set(origin.name, direction + '\nOther pieces ordered separately [name,dx,dy,dz] in metres from your origin: ' +
       JSON.stringify(offsets) + '. Leave room for them and their approaches. Build only your piece.')
   }
