@@ -6,6 +6,7 @@ import { restartScene } from '../boot/boot'
 import { consoleCommand } from '../engine/console'
 import { cmd } from '../engine/cmd'
 import { aimAtEntity, pointerWarnings } from './play-aim'
+import { aimAtButton } from './play-button'
 import { dataLayerListFiles } from '../engine/datalayer'
 import { log } from '../log'
 import { hostV1, previewServerLogReader } from '../engine/hosted'
@@ -363,10 +364,10 @@ function clickAction(x: unknown, y: unknown, signal: AbortSignal, measure: boole
   }
 }
 
-function clickEntity(name: string, signal: AbortSignal, measure: boolean): PlayerAction {
+function clickTarget(aim: () => Promise<{ x: number; y: number }>, signal: AbortSignal, measure: boolean): PlayerAction {
   return {
     run: async (budgetMs) => {
-      const aimedAt = await aimAtEntity(state.snapshot, name)
+      const aimedAt = await aim()
       signal.throwIfAborted()
       const detail = await clickAction(aimedAt.x, aimedAt.y, signal, measure).run(budgetMs)
       return { ...detail, aimedAt }
@@ -396,11 +397,17 @@ function playerAction(request: Record<string, unknown>, signal: AbortSignal, mea
       if (within < 0.5) throw new Error('within must be at least 0.5 m.')
       return walkToEntity(request.entity, within, duration(request.timeoutMs, WALK_TO_ENTITY_MS, MAX_WALK_MS, 'timeoutMs'))
     }
-    case 'click':
-      if (request.entity === undefined) return clickAction(request.x, request.y, signal, measure)
-      if (typeof request.entity !== 'string' || !request.entity.trim() || request.x !== undefined || request.y !== undefined)
-        throw Error('click takes one entity name or x/y coordinates.')
-      return clickEntity(request.entity, signal, measure)
+    case 'click': {
+      const { entity, button, x, y } = request
+      if (entity === undefined && button === undefined) return clickAction(x, y, signal, measure)
+      if (x === undefined && y === undefined) {
+        if (typeof button === 'string' && button.trim() && entity === undefined)
+          return clickTarget(async () => aimAtButton(await cmd.crdtSnapshot(), button.trim()), signal, measure)
+        if (typeof entity === 'string' && entity.trim() && button === undefined)
+          return clickTarget(() => aimAtEntity(state.snapshot, entity), signal, measure)
+      }
+      throw Error('click takes one entity name, button label or ID, or x/y coordinates.')
+    }
     default: throw new Error('Unknown playtest action.')
   }
 }

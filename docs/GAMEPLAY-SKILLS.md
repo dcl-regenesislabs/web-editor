@@ -272,3 +272,11 @@ Try a path that changes and returns to its initial value, such as a carried item
 The game report separates changed, unchanged and unknown results in the passed state checks.
 For older recordings only a successful `changes: true` proves a difference without replay.
 An observed difference can also come from a timer or another player. Assess what caused the change separately.
+
+### Click a HUD button that appears during play
+
+Use `{ "action": "click", "button": "Restart" }` with a unique button label or element ID
+in a desktop Playtest sequence. The editor reads the current HUD layout at that step,
+follows the label to its button and presses the center through the same canvas input as a coordinate click.
+If a measured target is missing, ambiguous, clipped or covered at its center, inspect `ui_layout` before retrying.
+Follow the click with a check of the expected change. Phone runtime taps use the separate touch action.

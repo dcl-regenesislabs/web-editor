@@ -563,6 +563,22 @@ describe('a playtest run as steps', () => {
     expect(result).toMatchObject({ ok: false, failedStep: 3, view: { image: 'editor-image' } })
   })
 
+  it('clicks a measured HUD button by its current label, without guessing screen coordinates', async () => {
+    const pressed = vi.fn()
+    document.querySelector('canvas')!.addEventListener('pointerdown', pressed)
+    mock.snapshot.mockResolvedValueOnce({
+      '0': { UiCanvasInformation: { width: 1440, height: 763 } },
+      '582': { UiTransform: { elementId: 'restart' }, PointerEvents: {}, UiLayoutFeedback: { visible: true, rect: { x: 664, y: 17, width: 114, height: 56 } } },
+      '581': { UiTransform: { elementId: 'restart-label', parent: 582 }, UiText: { value: 'Restart' }, UiLayoutFeedback: { visible: true, rect: {} } }
+    })
+    const result = await run({ steps: [{ action: 'click', button: 'Restart' }] })
+    expect(result.steps[0]).toMatchObject({ ok: true, aimedAt: { button: 'Restart', elementId: 'restart', x: 721 / 1440, y: 45 / 763 } })
+    expect(pressed).toHaveBeenCalledTimes(1)
+    const missing = await run({ steps: [{ action: 'click', button: 'Restart' }] })
+    expect(missing.ok).toBe(false)
+    expect(pressed).toHaveBeenCalledTimes(1)
+  })
+
   it('avoids the player on a wide box and never presses for an ambiguous or offscreen target', async () => {
     const target = { [NAME_COMPONENT]: { value: 'Counter' } }
     mock.state.snapshot = { '651': target, '652': target }

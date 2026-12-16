@@ -304,6 +304,8 @@ for scene scripting, interactions, UI, animation and other SDK features. The ser
 reviewed browser-compatible sections. With Scene Kit enabled, the game plan assigns player-visible
 outcomes to scripts and models. Writers receive short relevant excerpts locally. Builds report
 configured effects and course settings separately from what Play demonstrates.
+A Playtest click can target a HUD button by its exact label or element ID, even if it
+only appears during play. The editor measures its current position before pressing.
 Playtest state checks report whether the value changed from the previous observation.
 After an input or click, the next check compares against the value before the press.
 Repeated supports and hitboxes can share dimensions and material in one Scene Kit request.

@@ -349,7 +349,7 @@ VALIDATE, PLAY ONLY THE LOOP CHECK. Once everything the turn was asked for is bu
    a hidden or missing station, a HUD over the action and props that do not read.
    LOOP CHECK for new goal games with independent replayable runs. In this play use one steps script
    without start or stop. Walk to the first target. For a named world hitbox use {action:"click",entity:"its name"}
-   after walking. For UI or unnamed targets use x/y from the view. Use waitFor on earned progress, then restart
+   after walking. For UI click with button:"Restart" (exact label or elementId). For unnamed targets use x/y. Use waitFor on earned progress, then restart
    (or play-again, say which) and waitFor that same path to reset. Check changedFromBaseline on both.
    An unchanged score proves neither. For client-only games use stable HUD text. Wait 2000 to confirm reset. Compare game.round if present. Reset must
    hold and a walker must end within 2 m of spawn. Report shared rounds or missing controls. Preserve
