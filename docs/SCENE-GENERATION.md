@@ -73,8 +73,25 @@ retain their authored weather and layout.
 
 For open ground choose `setting: "landscape"`. Use `approach: "near"` for a shorter route and a spawn
 beside a small focal subject,
-`canopy` for a tree count from 0 to 40 and `border` for flowers, ferns, fans or crystals. Density
-controls the number of clusters. Change the original seed to explore another arrangement.
+`canopy` for a requested tree count from 0 to 96 and `border` for flowers, ferns, fans or crystals.
+Density controls the number of clusters. The border follows both sides of the path and the
+clearing. Flower and fern borders add grass outside cities and snow. The planner keeps gaps
+around paths, lots and ponds. Change the seed to explore another arrangement.
+
+For a wooded game plan try about one tree per 100 square metres. Set `trees` on planned terrain.
+Meadow, autumn, spooky and snow plans with a positive tree count use the last named area as
+the grove unless you set `grove` explicitly. Dense stands reduce branch and foliage geometry
+according to the triangles left after the ground and rocks. Variants share bark mapping and
+broadleaf cards carry clusters of small leaves. For custom art use
+`grass(parent, material, base, radius, height, blades = 24, seed = 1)` on the craft kit or
+`addons.leafMaterial(color, 'sprig')` for a cutout spray of leaves.
+
+A model response can include `delivery` timings. `saveMs` covers file writes, `mapMs` measures
+the wait for the preview to serve the files and `placementMs` measures placement. If a build
+that includes a required path fails, the editor stops waiting for that build to publish.
+When `mapped` is false, fix the compile error and check the preview after the next build
+before retrying the model. A timeout or unrelated file issue can also leave the map incomplete.
+
 For a focal prop in a city the planner can frame the plaza with a second row of buildings.
 Shopfronts use recessed panes, trim and awnings. Set `roof: "dome"` to build round towers with
 ribbed shells. Their windows and surfaces use the district palette. Landscapes place some
@@ -241,16 +258,15 @@ same angle and distance. For weather, capture two views before any input and rep
 Stop and Play. Check motion away from the avatar and confirm it follows the player. Reimport
 the ZIP to check that saved sources, materials and scripts survive.
 
-For an interaction, walk into range and press the advertised E or touch control. Confirm a change
-in game state or HUD. The build can flag source files in `avatarMotion.aimedActions` that appear
-to bind the primary action to a pointer hit alone. A player standing nearby can miss an aimed
-collider. For proximity controls use the shared `interactPrompt` runtime and check range on the
-server. Keep intentional aiming mechanics and test them with the reticle on the target.
+For a custom object interaction, use `pointerEventsSystem.onPointerDown` on the entity with a
+`CL_POINTER` collider. Set a short `hoverText`, the appropriate button and range, and enable
+feedback and highlighting. Point at it in Play, then press or tap and check the state change.
+`avatarMotion.aimedActions` lists scripts that appear to require aiming the primary action.
+For actions that work without aiming use the shared `interactPrompt` runtime. It shows a
+bottom HUD hint and a separate confirmation. Validate range on the server in both cases.
 
 The editor passes the authored camera target through to Play, including scenes on a nonzero
 base parcel. Aim toward the first usable action and keep a recognizable landmark in view.
-The shared interaction prompt moves to the bottom HUD when the avatar would obscure it or
-the target falls outside the central camera view.
 
 On planned outdoor terrain, omitting paths joins successive areas with seeded gentle bends.
 Use `winding: false` for straight approaches, or supply explicit paths. See the

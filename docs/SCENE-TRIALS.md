@@ -175,3 +175,57 @@ platform and use a custom circular deck with a complete rail of radius 3.5 m at 
 height. Only the complete ring triggered a landing obstruction warning. Both models
 reported a texture count advisory. This check exercised the audit and platform added
 after the trial. The forest project remains unchanged.
+
+## Planted trails and dense canopy
+
+Two direct requests in fresh editor projects used the same meadow, seed 761340,
+64 × 64 m, switchback, 2 m rise, 9 m clearing, pond, 34 trees, fern border,
+density 0.9 and clear weather. The first bend had bare ground on both sides.
+With the planting and UV changes, grass and ferns framed the path from the
+first turn and the leaf clusters had finer edges. The hillsides still looked open.
+
+| Measure | Earlier | Planted |
+|---|---:|---:|
+| Ground and detail builds | 389 ms | 337 ms |
+| Full district request | 1,897 ms | 1,992 ms |
+| Triangles in both layers | 155,284 | 157,104 |
+| Both layers in KiB | 7,612 | 7,986 |
+
+All three GLBs in each project passed validation. The total request took 95 ms
+longer in this pair. Direct requests omit the assistant and Play startup.
+
+## Failed preview publication
+
+In a disposable blank project, append an incomplete declaration to the entry
+script, confirm compilation fails, then build a small box model. Restore the
+script and rebuild. Run this once per version. The browser receipt for the same
+model path took 10,506 ms before and 711 ms after the change. Both runs warned
+that the preview was pending. Both compiled after repair. The respective model
+builds took 32 and 30 ms. The new run spent 337 ms waiting for the content map.
+
+In the repaired project, repeat the trail settings above with autumn, falling
+leaves and 96 requested trees. The request took 2,799 ms. Ground and details
+took 152 and 86 ms to build. Both appeared in the content map and Play showed
+the winding path framed by trees. The four GLBs passed validation. This run
+preceded extraction of the file saving helper into its own module.
+
+## Courier race
+
+“Build a replayable courier race through an autumn forest at sunset, with a safe
+trail and a risky shortcut to a clock tower, medals and a personal best to beat.”
+
+The first run took 269.74 s from Send to Play on 36 parcels. The assistant took
+263.46 s, ZIP export 1.17 s, build 0.46 s and Play startup 2.10 s. Peak browser
+RSS was 4,246 MiB. Nine model jobs occupied 73.19 s of wall time including
+overlap with the coordinator and one retry. All 18 GLBs passed validation.
+
+Walk to the red mailbox, press E and pass it on the left. Follow the lanterns
+past the mill and ridge to the tower. Two checks on the unchanged ZIP recorded
+a three-second fall penalty with respawn and a 30.134 s gold finish with a new
+best. Neither check counted toward generation. Finishing the shortcut, keeping
+the best time across sessions and player enjoyment remain unverified.
+
+The route was legible but the forest was sparse and a floating action label
+clipped through the mailbox. The race predates the dense forest changes, the
+native pointer guidance and the early return on a failed publication. The older
+trace cannot isolate publication time or show how much this game would save.
