@@ -41,7 +41,7 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
     await writeFile(join(folders[0], 'metrics.log'), [
       'assistant design revision=2 moments=3 elapsed_ms=14000',
       'assistant skill read path=game-feel/SKILL.md role=coordinator revision=1 chars=300',
-      'assistant gameplay role=script revision=2 skill=game-feel/techniques.md ms=0.13 sections=work,social chars=340',
+      'assistant gameplay role=script revision=2 skill=game-feel/techniques.md ms=0.13 sections=work,social chars=340 compact=social',
       'assistant gameplay role=art revision=2 sections=none chars=0',
       'assistant module index=1 wait_ms=3 writer_ms=500 chars=420 output=100 side=Client',
       'assistant module index=0 wait_ms=5 writer_ms=700 chars=800 output=202 side=Server',
@@ -74,7 +74,7 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
       { index: 0, side: 'whole', waitMs: 1, writerMs: 30, characters: 22, outputTokens: 11 }
     ])
     expect(runs[1].scriptWriters).toEqual([])
-    expect(runs[0].deliveries[0]).toMatchObject({ role: 'script', sections: 'work,social', revision: 2, ms: 0.13 })
+    expect(runs[0].deliveries[0]).toMatchObject({ role: 'script', sections: 'work,social', compact: 'social', revision: 2, ms: 0.13 })
     expect(runs[0].deliveries[1]).toMatchObject({ role: 'art', chars: 0 })
     expect(runs[1].postTurnPlay).toBeNull()
     for (const run of runs.slice(2)) expect(run.postTurnPlay.launched).toBe(false)
@@ -100,6 +100,50 @@ it('distinguishes early builds with pending models from completed builds and lat
     expect(runs[0].counts.cleanBuildsWithPendingModels).toBe(1)
   } finally {
     await rm(folder, { recursive: true, force: true })
+  }
+})
+
+it('keeps failures and refuses to pool unpaired attempts, changed settings or mixed revisions', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'game-pairs-'))
+  try {
+    const trial = async (variant: string, pair: string, elapsed?: number) => {
+      const folder = join(root, variant + pair)
+      await mkdir(folder)
+      const steps = [{ action: 'waitFor', path: 'score', equals: 0 }, { action: 'wait' }]
+      const results = [{ ok: true, returnedToBeforeStep: 1 }, { ok: true, stillAtBaseline: false }]
+      const tools = [{ name: 'playtest', args: { action: 'steps', steps }, result: { ok: true, steps: results } }]
+      const turn = { kind: 'game', variant, model: 'model', effort: 'medium', totalMs: 1000, prompt: 'Plan a crossing', tools,
+        failure: elapsed ? undefined : 'Interrupted', usage: { calls: 4, tokens: { input: 50 } } }
+      await writeFile(join(folder, 'turn.json'), JSON.stringify(turn))
+      await writeFile(join(folder, 'trial.json'), JSON.stringify({ pair, runtime: 'desktop', revision: variant }))
+      if (elapsed) await writeFile(join(folder, 'summary.json'), JSON.stringify({
+        assistantMs: 1000, sendToPlayMs: elapsed, play: { playing: true, errors: [], serverErrors: [] }
+      }))
+      return folder
+    }
+    const folders = await Promise.all([trial('B', 'one'), trial('A', 'one', 2000), trial('A', 'two', 4000), trial('B', 'two', 5000)])
+    const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
+    const report = (paths: string[] = folders) => JSON.parse(execFileSync(process.execPath, [script, ...paths], { encoding: 'utf8' }))
+    const { comparison, runs } = report()
+    expect(comparison.arms).toMatchObject([
+      { arm: 'A', medianLaunchSeconds: 3, attempts: 2, launched: 2 },
+      { arm: 'B', medianLaunchSeconds: 5, attempts: 2, launched: 1, calls: 8, inputTokens: 100 }
+    ])
+    expect(comparison.pairs[0].seconds).toEqual([2, null])
+    expect(runs[0].counts).toMatchObject({ observedReturns: 1, returnsRechecked: 1, returnsLost: 1 })
+    expect(report(folders.slice(1)).comparison.issue).toContain('Missing')
+    const change = async (runtime: string, revision: string) => {
+      await writeFile(join(folders[0], 'trial.json'), JSON.stringify({ pair: 'one', runtime, revision }))
+      return report().comparison.issue
+    }
+    expect(await change('mobile', 'B')).toContain('settings differ')
+    expect(await change('desktop', 'C')).toContain('Multiple revisions')
+    await writeFile(join(folders[0], 'turn.json'), JSON.stringify({
+      kind: 'game', tools: [], variant: 'B', model: 'model', effort: 'medium', prompt: 'Different game', totalMs: 500
+    }))
+    expect(await change('desktop', 'B')).toContain('identical text-only prompts')
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
 

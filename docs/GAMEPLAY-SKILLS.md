@@ -9,9 +9,13 @@ Consider a ferry crossing where a storm changes the safe route.
 1. The coordinator reads relevant skills and uses the existing `plan_game` call. It marks the storm and crossing as requested. A timed flood is its own proposal. Each moment has a trigger and a perceptible result. An owner names the script. A target names the model.
 2. The route estimate compares ground distance through the planned areas with the straight line between the endpoints. At 10 m/s a 120 m route is only 12 seconds of uninterrupted running. A 20 m descent could allow about 120 m of forward glide with the assumed defaults. These estimates ignore terrain, gates, changes to movement and time spent making decisions.
 3. The script writer for the crossing receives the shared design and a short passage about meaningful distance. A model writer for the ramp gets the moment of contact and guidance about the pivot. The HUD writer sees guidance about signals. The assignments run alongside each other. They share the tide clock through the existing interface.
-4. The coordinator can place one Ambient Particles emitter at the scene root. Set effect to rain, spread to 20 and followPlayer to true. Each client tracks its avatar. Already emitted particles keep falling in world space. A stationary fountain can keep its original fixed emitter.
+4. For rain using Ambient Particles, set `particles: "rain"` on the weather moment. The coordinator can place one emitter at the scene root. Set effect to rain, spread to 20 and followPlayer to true. Each client tracks its avatar. Already emitted particles keep falling in world space. A stationary fountain can keep its original fixed emitter.
 5. The existing build inspects configured effects, script assignments and Run Progress markers. A missing assigned script contradicts the assignment. Moving the behavior to another file may be valid. An enabled emitter with a texture establishes configuration. Visibility, coverage and timing remain unknown until seen. Keep any confirmed correction inside the existing repair batch.
 6. Use the existing desktop and phone views and, when applicable, the restart check. Wait for an earned value in game.state. A clock changing on its own cannot show that the passenger boarded. Report which requested outcomes the evidence leaves open.
+
+The build compares the chosen particle type with the distinct configurations in the scene.
+Snow cannot satisfy a rain check. Disabled or untextured emitters contradict the planned setup.
+If a custom script draws the storm, leave `particles` out. Its visual result remains unknown until observed.
 
 ### What changes the cost
 
@@ -24,6 +28,9 @@ When writers ask for game, carry or HUD layout references, the service reads eac
 Replaying full runtime reads from the 17-model bakery reduced reference text from 116,757 to 54,131 characters. The report's `runtimeReferences` counts text once per cached file per batch. These counts exclude other prompt text and do not measure tokens or elapsed time.
 
 There is one planning call. Scene Kit requires one to eight concise moments in new plans. Saved older plans still load. Planning adds tokens. Writer guidance comes from one cached, local Markdown document with a maximum of 1,050 characters per script and 640 per asset. If the coordinator plans without a script batch, the same selector returns applicable techniques in the plan response. The trace records that delivery separately from a delegated writer and a voluntary skill read. No generation or network request is needed for delivery. The coordinator can still read an SDK guide when it needs API details.
+
+Each relevant technique gets its first sentence before the writer receives longer examples.
+Keep that sentence useful on its own. The delivery trace lists shortened sections in `compact`.
 
 A short request can stay compact. A small mechanic that needs no new art or changes to the land may skip planning. Planning a journey requires thinking about where players can go. A journey, a three-stage economy and a timer are independent design choices. Repeated model instances share art while retaining distinct gameplay placements.
 
@@ -77,6 +84,14 @@ post-turn measurement starts Play once, records summary.json and stops the trial
 and local configuration private.
 
 Use fresh blank projects, the same editor flags, model and effort and one muted headless client. Save each turn, exported project and player views separately. Run `node packages/web/validate/game-report.mjs RUN_DIR ...`. Optional sibling files are `summary.json` with assistantMs matching the turn, sendToPlayMs and the post-turn play result, `memory.tsv` with timestamp, browser RSS in MB and CPU percent, and `metrics.log` with the assistant's timing counters. Parallel writer totals overlap. Do not add them to elapsed time.
+
+For a comparison, save a `trial.json` alongside every turn. For example,
+`{"pair":"crossing-01","revision":"<commit>","runtime":"<client version and editor flags>"}`.
+Use a fresh pair ID per repetition and the same ID for both variants. Supply the exact tested revisions
+and runtime yourself. The report checks the recorded metadata, requires one revision per variant
+and compares identical text prompts. It lists each pair's launch seconds in the order of the two arms.
+Failed and unverified launches have null times and count toward attempts. Medians include successful
+launches only. An unmatched retry or incompatible settings leave the individual rows available with an issue.
 
 Reviewers should hide version labels and vary order. Ask what the player tried first, what changed the next decision, what felt unfair and which experience they would continue. Keep ties, failures and inconclusive results. Runtime checks do not establish enjoyment.
 
@@ -283,6 +298,12 @@ A successful `waitFor` can mean the expected value was already there. Follow a p
 The editor reports `changedFromBaseline` against the value before that action, or the last observation for other checks.
 A missing earlier observation gives `null`. Checking a zero score twice provides no evidence of earning or losing points.
 Try a path that changes and returns to its initial value, such as a carried item on pickup and restart.
+
+Within a single steps call, a later action that restores the same path reports `returnedToBeforeStep`
+with the first action's number. The immediately following observed wait returns `stillAtBaseline`
+from its final sample. These checks reuse the full probe values, even when the printed value is shortened.
+A missing field in an oversized, omitted state entry cannot establish a return.
+The report counts observed returns, rechecks and lost returns. A value can change between samples.
 
 The game report separates changed, unchanged and unknown results in the passed state checks.
 For older recordings only a successful `changes: true` proves a difference without replay.

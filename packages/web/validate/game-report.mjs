@@ -26,6 +26,7 @@ async function optional(folder, file) {
 
 async function summarize(turn, folder) {
   const capture = JSON.parse(await optional(folder, 'summary.json') ?? 'null')
+  const trial = JSON.parse(await optional(folder, 'trial.json') ?? 'null')
   const samples = (await optional(folder, 'memory.tsv') ?? '').trim().split('\n')
     .map(row => Number(row.split(/\s+/)[1])).filter(Number.isFinite)
   const play = capture?.play
@@ -33,7 +34,7 @@ async function summarize(turn, folder) {
   const launched = !turn.failure && !capture?.failed && capture?.assistantMs === turn.totalMs && play?.playing === true &&
     play.errors?.length === 0 && play.serverErrors?.length === 0 && Number.isFinite(elapsed) && elapsed >= turn.totalMs
   const trace = await optional(folder, 'metrics.log') ?? ''
-  const deliveries = [...trace.matchAll(/assistant gameplay role=(\w+) revision=(\d+)(?: skill=(\S+) ms=([\d.]+))? sections=([\w,]*) chars=(\d+)/g)]
+  const deliveries = [...trace.matchAll(/assistant gameplay role=(\w+) revision=(\d+)(?: skill=(\S+) ms=([\d.]+))? sections=([\w,]*) chars=(\d+)(?: compact=([\w,]+))?/g)]
   const plans = [...trace.matchAll(/assistant design revision=(\d+) moments=(\d+) elapsed_ms=(\d+)/g)]
   const writers = [...trace.matchAll(/assistant module index=(\d+) wait_ms=(\d+) writer_ms=(\d+) chars=(\d+) output=(\d+)(?: side=(Server|Client|whole))?/g)]
   const coordinatorReads = [...trace.matchAll(/assistant skill read path=(\S+) role=coordinator revision=(\d+) chars=(\d+)/g)]
@@ -68,6 +69,8 @@ async function summarize(turn, folder) {
     run: path.basename(path.resolve(folder)), prompt: turn.prompt, model: turn.model, effort: turn.effort,
     assistantFailure: turn.failure ?? null,
     arm: turn.variant,
+    trial: trial ? { pair: trial.pair, revision: trial.revision, runtime: trial.runtime, timeoutMs: turn.timeoutMs ?? null,
+      source: turn.source, reference: turn.reference, toolOrdering: turn.toolOrdering } : undefined,
     postTurnPlay: capture ? {
       launched, seconds: Number.isFinite(elapsed) ? elapsed / 1000 : null,
       underSixMinutes: launched && elapsed < 360000, withinEightMinutes: launched && elapsed <= 480000
@@ -80,8 +83,8 @@ async function summarize(turn, folder) {
       index: Number(index), side: side ?? 'whole', waitMs: Number(wait), writerMs: Number(write),
       characters: Number(chars), outputTokens: Number(tokens)
     })),
-    deliveries: deliveries.map(([, role, revision, skill, ms, sections, chars]) => ({
-      role, revision: Number(revision), skill, sections, chars: Number(chars), ms: ms === undefined ? null : Number(ms)
+    deliveries: deliveries.map(([, role, revision, skill, ms, sections, chars, compact]) => ({
+      role, revision: Number(revision), skill, sections, compact, chars: Number(chars), ms: ms === undefined ? null : Number(ms)
     })),
     activityMs: {
       coordinator: elapsedTotal(/assistant coordinator ms=(\d+)/g),
@@ -129,6 +132,9 @@ async function summarize(turn, folder) {
       changedStateAssertions: observations.filter(value => value === true).length,
       unchangedStateAssertions: observations.filter(value => value === false).length,
       unknownStateAssertions: observations.filter(value => value === null).length,
+      observedReturns: completed.filter(pair => asserted(pair) && Number.isInteger(pair.result.returnedToBeforeStep)).length,
+      returnsRechecked: completed.filter(({ args, result }) => args.action === 'wait' && typeof result.stillAtBaseline === 'boolean').length,
+      returnsLost: completed.filter(({ args, result }) => args.action === 'wait' && result.stillAtBaseline === false).length,
       passedMobileLayoutChecks: calls.filter((call) => call.name === 'mobile_check' && call.result?.passed === true).length,
       mobileRuntimeImages: calls.filter((call) => call.name === 'view' && call.result?.framed === 'mobile preview' && call.result.image).length
     },
@@ -137,9 +143,49 @@ async function summarize(turn, folder) {
   }
 }
 
+function armStats(arm, runs) {
+  const times = runs.filter(row => row.postTurnPlay?.launched).map(row => row.postTurnPlay.seconds).sort((a, b) => a - b)
+  const middle = Math.floor(times.length / 2)
+  const total = field => runs.every(row => Number.isFinite(field(row))) ? runs.reduce((n, row) => n + field(row), 0) : null
+  return {
+    arm, revision: runs[0].trial.revision, attempts: runs.length, launched: times.length,
+    underSixMinutes: times.filter(t => t < 360).length,
+    medianLaunchSeconds: times.length ? (times[middle] + times[Math.floor((times.length - 1) / 2)]) / 2 : null,
+    slowestLaunchSeconds: times.at(-1) ?? null,
+    calls: total(row => row.usage.calls), inputTokens: total(row => row.usage.tokens?.input),
+    peakBrowserRssMB: runs.every(row => row.memory) ? Math.max(...runs.map(row => row.memory.peakBrowserRssMB)) : null
+  }
+}
+
+function compare(runs) {
+  if (!runs.some(row => row.trial)) return undefined
+  const present = value => typeof value === 'string' && value.trim().length > 0
+  if (runs.some(row => ![row.arm, row.model, row.effort, row.prompt, row.trial?.pair, row.trial?.revision, row.trial?.runtime].every(present)))
+    return { issue: 'Every run needs a prompt, model, effort, variant and trial.json with pair, revision and runtime.' }
+  const arms = [...new Set(runs.map(row => row.arm))].sort()
+  if (arms.length !== 2) return { issue: 'Expected two variants.' }
+  for (const arm of arms) {
+    const revisions = runs.filter(row => row.arm === arm).map(row => row.trial.revision)
+    if (new Set(revisions).size !== 1) return { issue: 'Multiple revisions for ' + arm }
+  }
+  const settings = runs.map(({ model, effort, trial }) =>
+    JSON.stringify([model, effort, trial.runtime, trial.timeoutMs, trial.source, trial.toolOrdering]))
+  if (new Set(settings).size !== 1) return { issue: 'Model, effort, runtime or trial settings differ.' }
+  const pairs = []
+  for (const pair of new Set(runs.map(row => row.trial.pair))) {
+    const rows = runs.filter(row => row.trial.pair === pair)
+    if (rows.length !== 2 || rows[0].arm === rows[1].arm) return { issue: 'Missing or duplicate variant for ' + pair }
+    if (rows[0].prompt !== rows[1].prompt || rows.some(row => row.trial.reference))
+      return { issue: 'Expected identical text-only prompts for ' + pair }
+    const launches = arms.map(arm => rows.find(row => row.arm === arm).postTurnPlay)
+    pairs.push({ pair, prompt: rows[0].prompt, seconds: launches.map(play => play?.launched ? play.seconds : null) })
+  }
+  return { arms: arms.map(arm => armStats(arm, runs.filter(row => row.arm === arm))), pairs }
+}
+
 const runs = await Promise.all(folders.map(async (folder) => summarize(JSON.parse(await fs.readFile(path.join(folder, 'turn.json'), 'utf8')), folder)))
 console.log(JSON.stringify({
   scope: 'Browser-tool trials, not chat UI or physical-device tests. Compare repeated runs with the same prompt, model, effort and runtime.',
   interpretation: 'Worker times overlap. A clean post-turn launch cannot establish playability. Missing post-turn evidence is unverified. Completed input means the tool returned, not that movement occurred. Assertions and captures need semantic and visual review; an image can show an error. These counts do not certify a working loop, polish or fun.',
-  runs
+  comparison: compare(runs), runs
 }, null, 2))
