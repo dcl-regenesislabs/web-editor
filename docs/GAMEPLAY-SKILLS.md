@@ -164,3 +164,18 @@ The bakery used existing station behaviors, separate ordinary writers for gamepl
 Both first builds were close to main. Both final launches were slower. Different scenes, repairs and model counts prevent attributing the timing differences to parallelism alone. The ferry needed corrections for a reserved state field, an independent HUD renderer and touch controls. Writers received more specific runtime guidance after these trials. Its effect on new games is unmeasured.
 
 In one ferry replay the assistant clicked at 64% of the width and 37% of the height. That pointed above the target. A second click at the same horizontal position and 69% of the height registered a pickup. The playtest response had discarded the image dimensions. Camera images returned after walking or clicking now include a short guide to both axes. The original clicks remain in the measurements.
+
+### Same-revision retests
+
+Both prompts ran again on `3b8255d0` from fresh projects. The first clean build took almost the same time in both. What happened after it accounted for most of the difference.
+
+| Prompt | Script batch | First clean build | Remaining time | Desktop Play | Main Play |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Busy bakery | 27 s | 108 s | 86 s | 194 s | 165 s |
+| Cooperative ferry | 48 s | 109 s | 238 s | 347 s | 214 s |
+
+The bakery writers received 57,039 of 119,665 runtime reference characters. The assistant made 16 models, including a crate that needed a second attempt. The first bell click started a shift. Play confirmed flour pickup and restart. Baking and serving remain unverified. The phone image was dark. A different design and fewer retries prevent isolating the effect of shorter references on time.
+
+The ferry recorded no runtime reference reads by script writers. Four failed loading attempts spent 41 seconds waiting for cargo to change, within 89 seconds of Play tools. Two overlapping boxes covered the same deck. After binding input to the existing deck collider and repairing restart, Play confirmed pickup, loading and reset. A crossing and two-player play remain unverified.
+
+Two guidance changes followed these measurements. Split helpers now receive advice on late arrivals and abandoned roles even when the plan omits a social moment. The server skips the HUD excerpt. For a solid clickable surface, the assistant now prefers one collider for physics and pointer input. The missed-click response suggests checking overlapping targets. Tests cover delivery of these instructions. Their effect on generation time and player experience remains open.
