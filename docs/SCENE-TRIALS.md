@@ -19,6 +19,10 @@ flags. Both used the same local player and muted headless browser, one project a
 
 For the last row use “Make a green enamel camping lantern with a curved brass handle.”
 
+| Garden on main | Garden on the candidate |
+|---|---|
+| ![Player outside the garden gate on main](scene-trials/garden-before.jpg) | ![Player facing the dog and a ball on the candidate](scene-trials/garden-after.jpg) |
+
 The timer starts at Send and ends when Play reports success. It includes up to two seconds
 between checks for assistant completion, screenshot capture, saving, a project ZIP export,
 build and player startup. The assistant alone had a 720 s cutoff. Main finished the forest
@@ -94,6 +98,10 @@ text clipped through the first dial. In the revised build it appeared in the HUD
 the confirmation. The [reproduction steps](SCENE-GENERATION.md) use ordinary prefab
 settings. These were scripted checks of the editor and runtime, excluded from generation
 timings.
+
+| Prompt obscured by the dial | Prompt in the HUD |
+|---|---|
+| ![Dial hiding the replay prompt](scene-trials/task-before.jpg) | ![Replay prompt below the completion message](scene-trials/task-after.jpg) |
 
 ## Moonlit greenhouse
 
@@ -637,6 +645,10 @@ and 142 MiB to peak browser RSS in this sample. Request time includes
 delivery and excludes Play startup. These single observations do not
 establish a change in end-to-end generation speed.
 
+| Bare hills | Five buildings |
+|---|---|
+| ![Hills behind an empty pavilion](scene-trials/street-before.jpg) | ![Shops and homes visible from the pavilion](scene-trials/street-after.jpg) |
+
 ## A clock shop in a district
 
 On `13c88165` send “Make a clock repair game where I fix clocks for
@@ -674,4 +686,21 @@ approach in every model brief. A later fix keeps both, limits the default
 approach to the landmark and prioritizes the planned view for individual
 pieces. Run `npm test -- packages/service/src/ai/pi.test.ts` to check that
 two writers receive the same camera and palette. The original project
-remains unchanged. Another generation is needed to assess real adoption.
+remains unchanged.
+
+### Fresh run after the camera fix
+
+On `b879fe85` the same prompt in an empty project took 219.81 s for the
+assistant and 224.82 s from Send through Play. Peak browser RSS was
+3,477 MiB. All 12 exported GLBs passed Khronos validation without
+warnings. Play reported no runtime errors during the opening check.
+
+| Before the fix, 13c88165 | After the fix, b879fe85 |
+|---|---|
+| ![Clock backs at the counter](scene-trials/clock-before.jpg) | ![Clock face above the stall at spawn](scene-trials/clock-after.jpg) |
+
+The new stall faces the player. The HUD directs the player to a customer.
+The new layout differs and took 5.10 s longer. These two runs cannot
+isolate the effect of the camera change on speed or composition. The
+upgrade loop was not tested. All four image pairs in this report were
+captured in Play on an Apple M4 Pro using headless Chromium with Metal.
