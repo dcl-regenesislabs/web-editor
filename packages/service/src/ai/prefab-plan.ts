@@ -191,7 +191,7 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
     return { model: m, index, frame: { position: position({ at: offset ?? [0, 0, 0] }, undefined) } }
   })
   const used = new Set<string>()
-  const placed = await placeBatch(parents, 'placePrefab', call, signal, used)
+  const placed = parents.length ? await placeBatch(parents, 'placePrefab', call, signal, used) : []
   const children: (Entry & { name: string })[] = []
   for (const { model, frame, index } of prepared) {
     let parent = model.parent
