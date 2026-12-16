@@ -18,12 +18,19 @@ function pageOf<T>(matches: T[], request: Record<string, unknown>) {
 
 function page<T>(entries: T[], request: Record<string, unknown>, searchable: (entry: T) => string) {
   const query = typeof request.query === 'string' ? request.query.toLowerCase() : ''
-  const alternatives = query.split('|').map(group => group.trim()).filter(Boolean).map(group => group.split(/\s+/))
+  const alternatives = query.split(/[|,;]/).map(group => group.trim()).filter(Boolean).map(group => group.split(/\s+/))
   if (alternatives.length === 0) return pageOf(entries, request)
-  return pageOf(entries.filter(entry => {
+  const matches = entries.filter(entry => {
     const text = searchable(entry).toLowerCase()
     return alternatives.some(words => words.every(word => text.includes(word)))
-  }), request)
+  })
+  if (matches.length || alternatives.length !== 1 || alternatives[0].length < 2) return pageOf(matches, request)
+  const words = [...new Set(alternatives[0].filter(word => word.length >= 3))]
+  const scored = entries.map(entry => {
+    const tokens = new Set(searchable(entry).toLowerCase().split(/[^\p{L}\p{N}]+/u))
+    return { entry, score: words.filter(word => tokens.has(word)).length }
+  }).filter(item => item.score).sort((a, b) => b.score - a.score)
+  return { ...pageOf(scored.map(item => item.entry), request), partial: true }
 }
 
 // A built-in plays by id and is imported by nobody; a clip is imported first and played by its path.

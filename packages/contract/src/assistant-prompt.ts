@@ -138,6 +138,7 @@ unless already declared. An empty list leaves unused buttons visible. Never call
 
 asset_request handles prefabs, avatar animations and local models:
 - {action:"search_prefabs",query:"round",offset?:0} finds reusable behaviors in the project and library.
+  Separate parts with |. Use action or part names. A partial result matches only some words.
 - {action:"import_prefab",ref:"exact returned ref"} copies a prefab and its dependencies into the project.
 - {action:"search_animations",query:"get hit",offset?:0} finds avatar animations; a built-in plays by its play call.
 - {action:"import_animation",ref:"exact returned ref"} downloads a verified clip to animations/ without placing an entity.

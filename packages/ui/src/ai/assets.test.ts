@@ -46,6 +46,15 @@ describe('assistant asset workflow', () => {
     expect(write).not.toHaveBeenCalled()
   })
 
+  it('handles lists of independent parts and marks ranked fallback matches for mixed queries', async () => {
+    const { run } = setup()
+    const results = [{ ref: 'builtin:leaderboard' }, { ref: 'builtin:trigger-zone' }]
+    expect(await run({ action: 'search_prefabs', query: 'leaderboard, trigger zone' })).toMatchObject({ results })
+    expect(await run({ action: 'search_prefabs', query: 'trigger area leaderboard' })).toMatchObject({
+      partial: true, results: [...results].reverse()
+    })
+  })
+
   it('does not match the library scope as a keyword', async () => {
     const { run } = setup()
     expect(await run({ action: 'search_prefabs', query: 'builtin' })).toMatchObject({ total: 0 })
