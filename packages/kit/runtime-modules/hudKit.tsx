@@ -54,7 +54,7 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
   const size = uiSizes('hud')
   const height = hudChipHeight()
   const iconSize = height - 2 * size.pad
-  const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, size, iconSize, HUD_COLUMN_WIDTH)
+  const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, size, iconSize, props.width ?? HUD_COLUMN_WIDTH)
   return <ThemedEntity uiTransform={{ width: props.width ?? fit.width, height, flexDirection: 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
     borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}

@@ -18,5 +18,6 @@ export function hudChipWidth(chip: HudChipContent, size: HudChipSizes, iconSize:
     (chip.label === undefined ? 0 : size.gap)
   const label = chip.label === undefined ? 0 : textWidth(chip.label, size.small)
   const width = Math.min(max, Math.max(HUD_CHIP_MIN_WIDTH, rest + label))
-  return { width, label: Math.max(0, Math.min(label, width - rest)) }
+  // Give proportional glyphs room beyond the average without crowding out the value.
+  return { width, label: label ? Math.max(0, Math.min(label + size.small, width - rest)) : 0 }
 }

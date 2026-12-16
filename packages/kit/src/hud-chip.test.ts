@@ -12,8 +12,15 @@ const COLUMN = 340
 describe('a HUD chip', () => {
   it.each(Object.entries(DEVICES))('gives a short label its whole width, so "Treasure" stays on one line (%s)', (_device, { size, icon }) => {
     const fit = hudChipWidth({ label: 'Treasure', value: '0', icon: true }, size, icon, COLUMN)
-    expect(fit.label).toBe(textWidth('Treasure', size.small))
+    expect(fit.label).toBeGreaterThanOrEqual(textWidth('Treasure', size.small))
     expect(fit.width).toBeGreaterThanOrEqual(3 * size.pad + icon + 2 * size.gap + fit.label + Math.ceil(size.text * 0.6))
+  })
+
+  it.each(Object.entries(DEVICES))('uses spare space for a short progress label beside a fraction (%s)', (_device, { size, icon }) => {
+    const fit = hudChipWidth({ label: 'Done', value: '0/2', icon: false }, size, icon, COLUMN)
+    expect(fit.width).toBe(HUD_CHIP_MIN_WIDTH)
+    expect(fit.label).toBeGreaterThan(textWidth('Done', size.small))
+    expect(fit.label + Math.ceil(3 * size.text * 0.6) + size.gap + 3 * size.pad).toBeLessThanOrEqual(fit.width)
   })
 
   it('stays as wide as it always was with neither label nor icon', () => {
