@@ -203,6 +203,22 @@ A fresh “Build a cooperative ferry service.” on `1f9be6cc` used named clicks
 
 A closer approach in a subsequent replay hid a small target. If every sampled point falls inside the estimated silhouette, the browser now favors the point with the greatest clearance. Another replay succeeded, with the avatar stopping about 23 cm from the earlier position. This is an aiming aid. It cannot establish which object received the input.
 
+### Reuse one object in the world and in a hand
+
+A supply pile in the latest ferry had modeled planks and ropes, but the script drew a solid box when the player took one. For a custom game, order one detailed unit and place the rest with `also`. Keep the shelf or pallet separate. The client can pass one placed unit’s Entity directly to the existing display helper.
+
+```ts
+import { createItemDisplay } from './runtime/carry'
+
+const display = createItemDisplay(unit, handAnchor, { x: -0.1, y: 0.09, z: 0 }, 0.52)
+// On release or reset
+display?.remove()
+```
+
+This copies the source GLB at the requested local position and scale. The source stays in place. Its world transform, child entities, inputs and collision masks stay behind. A missing model returns null. Registered item kinds still work, and ordinary pickups manage their own visuals.
+
+In an isolated browser fixture, a single extracted unit from the generated model supplied two ground placements and the right-hand copy. One press displayed it and another removed it. A 0.8 scale copy at the wrist intersected the leg. The position above fit that particular model better. These values depend on the model and anchor. The test used a manually written script and establishes no change in prompt-to-Play time.
+
 ### When an invisible box takes the click
 
 The plan now asks for the precise name of each custom interaction target. Play checks its existing snapshot for named, invisible child boxes with pointer collision and no events whose world bounds cover a parent’s origin. If that parent has pointer events, `pointerWarnings` identifies the pair. This is a hint. Rotated boxes can leave empty space in their bounds, and custom scripts can route input differently. No entities are changed.

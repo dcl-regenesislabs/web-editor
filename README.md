@@ -313,6 +313,8 @@ in parallel. One attached script starts the correct helper on each side. The ent
 helpers are editable in the project.
 Script writers receive the public APIs and usage notes from large shared runtime files.
 The full files remain available in the project.
+Custom interactions can reuse a placed model in a hand or display slot. Pass its entity
+to `createItemDisplay` in `./runtime/carry`. Each copy uses the same GLB without collisions.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md).
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
 an individual asset a triangle target when the scene needs one. If the export exceeds that target, the

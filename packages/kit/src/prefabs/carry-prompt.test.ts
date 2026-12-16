@@ -162,6 +162,25 @@ beforeEach(() => {
 })
 
 describe('decorative copies of item models', () => {
+  it('reuses a single placed GLB without registering inventory or copying its assembly', () => {
+    const position = { x: 0, y: 0.2, z: 0 }
+    const display = () => createItemDisplay(BOARD, COUNTER, position, 0.45)
+    expect(display()).toBeNull()
+    place(BOARD, 20, 10, 'Pot')
+    host.transform.create(CRATE, { parent: BOARD })
+    host.models.create(CRATE, { src: 'models/stand.glb' })
+    host.models.create(BOARD, { src: 'models/pot.glb', visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 })
+    expect(createItemDisplay(BOARD, COUNTER, position, NaN)).toBeNull()
+    const copy = display()!
+    expect(host.models.get(copy.root)).toEqual({ src: 'models/pot.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    expect(host.transform.get(copy.root)).toMatchObject({ parent: COUNTER, position, scale: { x: 0.45, y: 0.45, z: 0.45 } })
+    expect(host.models.values.size).toBe(3)
+    expect(host.requests).toEqual([])
+    copy.remove()
+    copy.remove()
+    expect(host.remove.mock.calls).toEqual([[copy.root]])
+  })
+
   it('can show a custom result without copying a dispenser or adding gameplay', () => {
     place(CRATE, 0, -6, 'Supply')
     host.models.create(CRATE, { src: 'models/crate.glb' })

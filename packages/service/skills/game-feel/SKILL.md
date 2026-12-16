@@ -91,6 +91,12 @@ The relevant sections of `techniques.md` go directly to writers. Do not restate 
   implement timing and cancellation on the server with immediate visual feedback on the client.
 - Select spawned targets through the system that owns them: the game's own enemy registry, or the entity under the pointer. A module-local list kept by a captured script can stay empty while opponents show. Check that the real input changes the selected target or the authoritative score.
 - Default to native pointer events with highlight and hover feedback for world objects. Avoid floating action labels.
+- For custom game rules, build one unit and arrange copies with `also`. On the client use
+  `createItemDisplay(unitEntity, parent, position, scale)` from `./runtime/carry` for a hand or slot.
+  The copy uses the GLB at its original size times scale, without the placed transform, children or collision.
+  Reuse it until the item changes, then call its `remove()`. Keep ordinary Pickup Item visuals under prefab control.
+  For the right-hand anchor with the arm down, local +Y points along the fingers and +X toward the thigh.
+  Check the model pivot, leave room beside the leg and confirm pickup and release in Play.
 - Size the target for the player's camera before detailing its mesh. A thin lever or knob needs a usable
   pointer collider; visual geometry alone may be hard to click or tap. Read the SDK's player-distance and
   camera-distance options rather than assuming they mean the same thing.
