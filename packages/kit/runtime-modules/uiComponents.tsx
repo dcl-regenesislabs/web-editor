@@ -62,10 +62,11 @@ export function ThemedEntity(props: Parameters<typeof UiEntity>[0]) {
 
 export function UiText(props: {
   value: string; color: UiColor; size?: number; height?: number; align?: 'middle-left' | 'middle-center' | 'middle-right'
-  mono?: boolean; uiTransform?: UiTransformProps
+  mono?: boolean; nowrap?: boolean; uiTransform?: UiTransformProps
 }) {
   return themedElement(Label({ value: props.value, fontSize: props.size ?? 20, color: props.color,
     textAlign: props.align ?? 'middle-left', font: props.mono ? 'monospace' : 'sans-serif',
+    ...(props.nowrap === true ? { textWrap: 'nowrap' as const } : {}),
     uiTransform: { width: '100%', height: props.height ?? labelHeight(1, props.size ?? 20, BODY_LINE), flexShrink: 0, pointerFilter: 'none', ...props.uiTransform }
   }), { text: themeColorBinding(props.color) })
 }
