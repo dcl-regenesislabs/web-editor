@@ -10,19 +10,23 @@ export const momentsSchema = Type.Array(Type.Object({
   kind: Type.Union(topics.map(name => Type.Literal(name))),
   outcome: Type.String({ minLength: 3, maxLength: 140, description: 'Trigger and perceptible result.' }),
   requested: Type.Boolean({ description: 'True for an explicit creator request. False for a design choice.' }),
+  particles: Type.Optional(Type.Union([Type.Literal('rain'), Type.Literal('snow')], {
+    description: 'For weather using Ambient Particles, name the intended effect. Omit for custom effects.'
+  })),
   owner: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: 'Responsible script filename.' })),
   target: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: 'Exact planned model name if needed.' }))
 }, { additionalProperties: false }), {
   minItems: 1, maxItems: 8, description: 'Cover each requested mechanic and effect. Use social for cooperation or competition. Naming an owner only routes advice. Start new scripts via modules in this plan.'
 })
 
-export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean }
+export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow' }
 
 export function readMoments(value: unknown): Moment[] {
   if (!Array.isArray(value)) return []
   return value.filter((row): row is Moment => object(row) && isTopic(row.kind) && typeof row.outcome === 'string' && row.outcome.trim().length >= 3 &&
     row.outcome.length <= 140 && (row.owner === undefined || typeof row.owner === 'string' && row.owner.length <= 100) &&
     (row.target === undefined || typeof row.target === 'string' && row.target.length <= 100) &&
+    (row.particles === undefined || row.particles === 'rain' || row.particles === 'snow') &&
     (row.requested === undefined || typeof row.requested === 'boolean')).slice(0, 8)
 }
 
@@ -94,17 +98,28 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
       if (!object(page) || typeof page.content !== 'string' || page.nextOffset !== null) throw Error('Invalid gameplay reference')
       library = new Map([...page.content.matchAll(/^## (\w+)\n([^\n]+)/gm)].map(([, id, text]) => [id, text]))
     }
-    const sent: string[] = []
     const budget = art ? 640 : 1050
-    let guidance = cues.join(' ').slice(0, 260)
-    for (const topic of selected) {
-      const text = library.get(topic)
-      if (!text || guidance.length + text.length + 1 > budget) continue
-      guidance += '\n' + text
-      sent.push(topic)
-    }
-    logger?.info(`assistant gameplay role=${job.role} revision=${revision()} skill=${path} ms=${(performance.now() - started).toFixed(2)} sections=${sent.join(',')} chars=${guidance.length}`)
-    return guidance.trim()
+    const cue = cues.join(' ').slice(0, 260)
+    const excerpts = [...selected].map(topic => {
+      const text = library?.get(topic)
+      if (!text) throw Error('Missing gameplay technique: ' + topic)
+      const end = text.indexOf('. ')
+      return { topic, text, lead: end < 0 ? text : text.slice(0, end + 1) }
+    })
+    // Reserve the first sentence of every technique before spending space on the details.
+    let room = budget - cue.length - excerpts.reduce((size, entry) => size + entry.lead.length + 1, 0)
+    const compact: string[] = []
+    const lines = excerpts.map(({ topic, text, lead }) => {
+      if (text.length - lead.length > room) {
+        compact.push(topic)
+        return lead
+      }
+      room -= text.length - lead.length
+      return text
+    })
+    const guidance = [cue, ...lines].filter(Boolean).join('\n').slice(0, budget)
+    logger?.info(`assistant gameplay role=${job.role} revision=${revision()} skill=${path} ms=${(performance.now() - started).toFixed(2)} sections=${[...selected].join(',')} chars=${guidance.length} compact=${compact.join(',') || 'none'}`)
+    return guidance
   }
 }
 
@@ -136,9 +151,22 @@ export function gameplayEvidence(moments: Moment[], result: unknown) {
       }
     }
     if (object(actions) && actions.checked === true) {
-      if (kind === 'weather' && Array.isArray(actions.weather)) {
-        facts.push('Observed particle settings ' + JSON.stringify(actions.weather) + '. Visibility and movement unknown for ' + claim)
-        continue
+      if (kind === 'weather') {
+        const effect = moment.particles
+        const weather = Array.isArray(actions.weather) ? actions.weather.filter(object) : []
+        const matches = weather.filter(row => !effect || row.effect === effect)
+        if (effect && !matches.length) {
+          facts.push('Unknown in Play: ' + claim + '. Build found no ' + effect + ' emitter. Check for custom visuals. Sound alone cannot show weather.')
+          continue
+        }
+        if (matches.length) {
+          const ready = matches.find(row => row.enabled === true && row.texture === true)
+          const unavailable = effect && matches.every(row => row.enabled === false || row.texture === false)
+          const detail = unavailable ? 'Contradicted ' + effect + ' setup. Matching emitters are disabled or missing textures' :
+            'Observed particle settings ' + JSON.stringify(ready ?? matches[0])
+          facts.push(detail + '. Visibility and movement unknown for ' + claim)
+          continue
+        }
       }
       if (kind === 'route' && Array.isArray(actions.courses)) {
         facts.push('Observed course settings ' + JSON.stringify(actions.courses) + '. Shortcut behavior unknown for ' + claim)

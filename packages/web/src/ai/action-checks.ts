@@ -252,8 +252,11 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
           if (effect !== 'rain' && effect !== 'snow') continue
           const density = entry(params.density) ?? 1
           const texture = files.has(match[1] + (effect === 'rain' ? '/rain.png' : '/glow.png'))
-          const enabled = typeof density === 'number' && density > 0
-          weather.push({ effect, follows: entry(params.followPlayer) === true, enabled, texture })
+          const enabled = typeof density === 'number' && density > 0 &&
+            [density, entry(params.spread) ?? 3, entry(params.drift) ?? 0.055].every(Number.isFinite)
+          const follows = entry(params.followPlayer) === true
+          if (!weather.some(w => w.effect === effect && w.follows === follows && w.enabled === enabled && w.texture === texture))
+            weather.push({ effect, follows, enabled, texture })
           if (enabled && !texture) issues.push('#' + id + ' lacks the ' + effect + ' particle texture.')
           continue
         }
@@ -367,7 +370,7 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
   }
   return {
     checked: true,
-    weather: weather.length ? weather.slice(0, 8) : undefined,
+    weather: weather.length ? weather : undefined,
     courses: courses.length ? courses.slice(0, 8) : undefined,
     held,
     tasks: tasks.length,

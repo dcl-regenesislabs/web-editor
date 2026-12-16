@@ -38,6 +38,19 @@ it('bounds delivery for unrelated mechanics and deduplicates runtime hints', asy
   expect(select({ role: 'art', name: 'A' }, all).length).toBeLessThanOrEqual(640)
 })
 
+it('reserves a useful instruction for every applicable mechanic even when the HUD and work share a writer', async () => {
+  const log = { info: vi.fn() }
+  const select = writerGuidance(await createSkillsComponent(), log)
+  const moments = readMoments(['work', 'motion', 'social', 'discovery', 'puzzle', 'encounter', 'weather', 'route']
+    .map(kind => ({ kind, outcome: 'A visible response', owner: 'Main.tsx' })))
+  const guide = select({ role: 'coordinator' }, moments)
+  for (const term of ['stationActivity', 'pivots', 'late arrivals', 'destination', 'reachable starts', 'any valid approach',
+    'moving weather', 'jump and glide', 'mountCompactHud', 'createItemDisplay']) expect(guide).toContain(term)
+  expect(guide.length).toBeLessThanOrEqual(1050)
+  expect(log.info).toHaveBeenCalledWith(expect.stringMatching(/compact=.*signals/))
+  expect(select({ role: 'script', name: 'Main.tsx' }, moments)).toContain('moving weather')
+})
+
 it('delivers shared layout and phone registration to HUD writers without a separate skill read', async () => {
   const select = writerGuidance(await createSkillsComponent())
   const hud = select({ role: 'script', name: 'Score.tsx' })
@@ -109,6 +122,30 @@ it('distinguishes a missing owner, configured weather and unknown custom behavio
   review.plan([])
   build([])
   expect(review.evidence()).toBe('')
+})
+
+it('checks the planned precipitation independently of audio or unrelated effects', () => {
+  const review = gameReview()
+  const moment = { kind: 'weather', outcome: 'Rain follows the player', particles: 'rain', requested: true }
+  review.plan(readMoments([moment]))
+  const check = (...weather: unknown[]) => {
+    review.saw('build', {}, JSON.stringify({
+      ok: true, avatarMotion: { scripts: ['src/scripts/RainAudio.ts'], actions: { checked: true, weather } }
+    }))
+    return review.evidence()
+  }
+  const snow = { effect: 'snow', enabled: true, texture: true }
+  const rain = { ...snow, effect: 'rain', follows: true }
+  expect(check()).toContain('Sound alone')
+  expect(check(snow)).toContain('no rain emitter')
+  expect(check(snow, { ...rain, enabled: false }, { ...rain, texture: false })).toContain('Contradicted rain setup')
+  expect(check(snow, { ...rain, enabled: false }, rain)).toContain(JSON.stringify(rain))
+  expect(review.evidence()).toContain('Visibility and movement unknown')
+  review.saw('asset_request', { action: 'import_prefab' }, '{}')
+  expect(review.evidence()).toBe('')
+  review.plan(readMoments([{ ...moment, particles: undefined }]))
+  expect(check()).toContain('Unknown in Play')
+  expect(check()).not.toContain('no rain emitter')
 })
 
 it('keeps phone measurement guidance even for a busy mixed-purpose entry file', async () => {

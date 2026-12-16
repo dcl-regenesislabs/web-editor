@@ -152,7 +152,7 @@ export function gameReview() {
         ui = true
         if (layoutChecks > 0) layoutNeeded = UPDATED_LAYOUT
       }
-      if (effect === 'behaviour') findings = []
+      if (unbuilt) findings = []
       if (tool === 'build') {
         unbuilt = !cleanBuild(text)
         findings = unbuilt ? [] : gameplayEvidence(moments, result)

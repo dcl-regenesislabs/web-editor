@@ -228,6 +228,16 @@ it('distinguishes disabled or untextured local weather from a configured traveli
   })
 })
 
+it('keeps distinct weather setups after a large group of identical emitters', () => {
+  const kind = 'ambient-particles'
+  const files = scene(...Array(10).fill({ kind, effect: 'snow' }), { kind, effect: 'rain', drift: 'invalid' },
+    { kind, effect: 'rain', followPlayer: true })
+  files.set('custom/part/rain.png', new Uint8Array([1]))
+  expect(actionChecks(files, false).weather).toMatchObject([
+    { effect: 'snow' }, { effect: 'rain', enabled: false }, { effect: 'rain', enabled: true, follows: true }
+  ])
+})
+
 it('finds mismatched recovery markers without forbidding a circuit or a direct race', () => {
   const kind = 'run-progress'
   const course = { kind, startArea: 'Gate', finishArea: 'Gate', checkpointAreas: 'A, B', checkpointMarkers: '1' }
