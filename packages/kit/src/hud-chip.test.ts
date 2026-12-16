@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sansTextWidth, textWidth } from '../runtime-modules/pure/dclModalLayout'
+import { sansFits, sansMeasured, sansTextWidth, textWidth } from '../runtime-modules/pure/dclModalLayout'
 import { HUD_CHIP_MIN_WIDTH, hudChipWidth } from '../runtime-modules/pure/hudChip'
 
 // uiSizes('hud') and the icon a chip of that size holds (hudChipHeight() less its padding), and HUD_COLUMN_WIDTH
@@ -47,6 +47,17 @@ describe('a HUD chip', () => {
     expect(hudChipWidth({ label, value: '3', icon: true }, size, icon, exact - 1).oneLine).toBe(false)
   })
 
+  it.each(['Монеты', 'Время', 'Χρόνος', '漢字'])('keeps wrapping a label the font table does not measure: %s', (label) => {
+    const { size, icon } = DEVICES.phone
+    expect(hudChipWidth({ label, value: '3', icon: true }, size, icon, COLUMN).oneLine).toBe(false)
+  })
+
+  it('keeps wrapping a value outside the monospace table', () => {
+    const { size, icon } = DEVICES.phone
+    expect(hudChipWidth({ label: 'Score', value: '3★', icon: true }, size, icon, COLUMN).valueFits).toBe(false)
+    expect(hudChipWidth({ label: 'Score', value: '3/10 · 0:12', icon: true }, size, icon, COLUMN).valueFits).toBe(true)
+  })
+
   it('lets a value too long for the column wrap', () => {
     const { size, icon } = DEVICES.phone
     const fit = hudChipWidth({ label: 'Score', value: '1'.repeat(30), icon: true }, size, icon, COLUMN)
@@ -65,5 +76,17 @@ describe('the width of a line of sans-serif text', () => {
     for (const text of ['Vidas', 'iiiiii', 'Ingredientes por entregar hoy', '漢字', '']) {
       expect(sansTextWidth(text, 16)).toBe(textWidth(text, 16))
     }
+  })
+})
+
+describe('a line measured to fit', () => {
+  it('holds only text the table measures, within its width', () => {
+    expect(sansMeasured('Récord 0:54')).toBe(true)
+    expect(sansMeasured('Время')).toBe(false)
+    expect(sansMeasured('a\u0085b')).toBe(false)
+    const width = sansTextWidth('Juntá las 10 monedas', 16)
+    expect(sansFits('Juntá las 10 monedas', 16, width)).toBe(true)
+    expect(sansFits('Juntá las 10 monedas', 16, width - 1)).toBe(false)
+    expect(sansFits('Время', 16, 1000)).toBe(false)
   })
 })

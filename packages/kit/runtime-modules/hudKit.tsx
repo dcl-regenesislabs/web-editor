@@ -23,7 +23,7 @@
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
-import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
+import { BODY_LINE, labelHeight, sansFits } from './pure/dclModalLayout'
 import { hudChipWidth } from './pure/hudChip'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiText, uiSizes } from './uiComponents'
@@ -75,9 +75,11 @@ export function HudObjective(props: { text: string; width?: number; id?: string;
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
   const height = labelHeight(1, size.small, BODY_LINE) + size.pad
-  return <ThemedEntity uiTransform={{ width: props.width ?? HUD_COLUMN_WIDTH, height, padding: { left: size.pad, right: size.pad }, borderRadius: theme.radius,
+  const width = props.width ?? HUD_COLUMN_WIDTH
+  return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad, right: size.pad }, borderRadius: theme.radius,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.tint }}>
-    <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" uiTransform={{ elementId: props.id ?? 'hud-objective' }} />
+    <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" nowrap={sansFits(props.text, size.small, width - 2 * size.pad)}
+      uiTransform={{ elementId: props.id ?? 'hud-objective' }} />
   </ThemedEntity>
 }
 
@@ -85,9 +87,11 @@ export function HudStatus(props: { text: string; tone?: HudTone; width?: number;
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
   const height = labelHeight(1, size.small, BODY_LINE) + size.pad
-  return <ThemedEntity uiTransform={{ width: props.width ?? 260, height, padding: { left: size.pad * 1.5, right: size.pad }, borderRadius: theme.radius,
+  const width = props.width ?? 260
+  return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad * 1.5, right: size.pad }, borderRadius: theme.radius,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
-    <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} uiTransform={{ elementId: props.id ?? 'hud-status' }} />
+    <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} nowrap={sansFits(props.text, size.small, width - 2.5 * size.pad)}
+      uiTransform={{ elementId: props.id ?? 'hud-status' }} />
   </ThemedEntity>
 }
 

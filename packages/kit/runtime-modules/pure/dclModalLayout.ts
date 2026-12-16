@@ -95,8 +95,18 @@ export function textWidth(text: string, fontSize: number): number {
   return Math.ceil(text.length * fontSize * GLYPH_EM)
 }
 
+/** Whether sansTextWidth measured every character from the font's own advances rather than estimating any. */
+export function sansMeasured(text: string): boolean {
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0
+    if (code < 0x20 || code > 0xff || SANS_ADVANCES[code - 0x20] === 0) return false
+  }
+  return true
+}
+
 /** The width one line of sans-serif text takes: never less than textWidth, and never less than the font's own
- *  advances for the Latin-1 letters it has. A box this wide holds the line without the renderer cutting it. */
+ *  advances for the Latin-1 letters it has. When sansMeasured holds, a box this wide holds the line without the
+ *  renderer cutting it; other scripts are only estimated. */
 export function sansTextWidth(text: string, fontSize: number): number {
   let advances = 0
   for (const char of text) {
@@ -104,6 +114,12 @@ export function sansTextWidth(text: string, fontSize: number): number {
     advances += code >= 0x20 && code <= 0xff ? SANS_ADVANCES[code - 0x20] / 1000 : GLYPH_EM
   }
   return Math.ceil(Math.max(text.length * GLYPH_EM, advances) * fontSize)
+}
+
+/** Whether a line of sans-serif text is measured to fit this width: the engine wraps text that fits, so such a
+ *  line can be drawn without wrapping. */
+export function sansFits(text: string, fontSize: number, width: number): boolean {
+  return sansMeasured(text) && sansTextWidth(text, fontSize) <= width
 }
 
 /** A typed "\n" (backslash, n) breaks a line too: the inspector's text fields are one line. */
