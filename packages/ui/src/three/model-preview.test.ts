@@ -106,3 +106,30 @@ it('shows the first animated clip from one fixed camera at three different times
   expect(new Set(motion.map((f) => f.y)).size).toBe(3)
   expect(motion.every((f) => f.camera.equals(motion[0]!.camera))).toBe(true)
 })
+
+it('frames a subtle resting motion and the full transformation together without leaking poses', async () => {
+  const model = new THREE.Group()
+  const child = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+  child.name = 'Body'
+  model.add(child)
+  const animations = [
+    new THREE.AnimationClip('Sleep', 1, [new THREE.NumberKeyframeTrack('Body.position[y]', [0, 1], [0, 0.1])]),
+    new THREE.AnimationClip('Unfold', 2, [new THREE.NumberKeyframeTrack('Body.scale[x]', [0, 2], [1, 6])])
+  ]
+  vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockResolvedValue({
+    scene: model, animations
+  } as unknown as Awaited<ReturnType<GLTFLoader['parseAsync']>>)
+  const frames: Array<{ y: number; x: number; camera: THREE.Vector3 }> = []
+  render.mockImplementation((_scene, camera) => {
+    frames.push({ y: child.position.y, x: child.scale.x, camera: camera.position.clone() })
+  })
+  const preview = await renderModelPreview(new ArrayBuffer(0), {})
+  expect(preview).toMatchObject({ width: 1536, height: 648 })
+  const poses = frames.slice(4)
+  expect(poses).toHaveLength(6)
+  expect(poses[2].y).toBeCloseTo(0.098)
+  expect(poses[5].x).toBeCloseTo(5.9)
+  expect(poses[5].y).toBe(0)
+  expect(poses.every(f => f.camera.equals(poses[0].camera))).toBe(true)
+  expect(child.scale.x).toBe(1)
+})

@@ -189,3 +189,22 @@ it('combines shared materials, foliage, fittings and a rotating hub without inva
       expect(node.geometry.getAttribute(key).array.every(Number.isFinite)).toBe(true)
   })
 })
+
+it('animates oval scale relative to the authored dimensions without expanding to a unit sphere', () => {
+  const root = new T.Group()
+  const { oval } = craft(root, [])
+  const core = oval(root, '#ffaa33', [0, 0, 0], [0.22, 0.45, 0.12])
+  core.name = 'Core'
+  expect(core.scale.toArray()).toEqual([1, 1, 1])
+  const clip = new T.AnimationClip('Grow', 1, [
+    new T.VectorKeyframeTrack('Core.scale', [0, 1], [0.2, 0.2, 0.2, 1, 1, 1])
+  ])
+  const mixer = new T.AnimationMixer(root)
+  mixer.clipAction(clip).play()
+  for (const t of [0, 0.5, 0.99]) {
+    mixer.setTime(t)
+    const size = new T.Box3().setFromObject(root).getSize(new T.Vector3())
+    const expected = new T.Vector3(0.44, 0.9, 0.24).multiplyScalar(0.2 + 0.8 * t)
+    expect(size.distanceTo(expected)).toBeLessThan(1e-5)
+  }
+})

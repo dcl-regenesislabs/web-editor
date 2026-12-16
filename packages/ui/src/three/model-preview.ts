@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { varies } from './geometry-audit'
 import { modelStudio } from './model-studio'
 
 import type { ModelPreview } from '@dcl-editor/contract'
 
 const TILE = 384
 const POSE_TILE = 240
-const POSE_TIMES = [0.15, 0.5, 0.85]
+const POSE_TIMES = [0.15, 0.5, 0.98]
 
 function frame(camera: THREE.PerspectiveCamera, bounds: THREE.Box3, yaw: number, elevation: number): void {
   const center = bounds.getCenter(new THREE.Vector3())
@@ -29,40 +30,48 @@ function drawPoses(
   scene: THREE.Scene,
   model: THREE.Object3D,
   camera: THREE.PerspectiveCamera,
-  clip: THREE.AnimationClip,
+  clips: THREE.AnimationClip[],
   canvas: OffscreenCanvas
 ): void {
   const mixer = new THREE.AnimationMixer(model)
-  mixer.clipAction(clip).play()
+  const stride = clips.length === 1 ? TILE : (4 * TILE) / (2 * POSE_TIMES.length)
+  function sample(visit: (clip: THREE.AnimationClip, fraction: number, index: number) => void) {
+    let index = 0
+    for (const clip of clips) {
+      const action = mixer.clipAction(clip).reset().play()
+      for (const fraction of POSE_TIMES) {
+        mixer.setTime(clip.duration * fraction)
+        visit(clip, fraction, index++)
+      }
+      action.stop()
+    }
+  }
   try {
-    // Frame all samples together so a moving root stays visible and its travel reads across the row.
     const bounds = new THREE.Box3()
-    for (const fraction of POSE_TIMES) {
-      mixer.setTime(clip.duration * fraction)
+    sample(() => {
       model.updateWorldMatrix(true, true)
       model.traverse((node) => {
         if (node instanceof THREE.SkinnedMesh) node.computeBoundingBox()
       })
       bounds.expandByObject(model)
-    }
+    })
     frame(camera, bounds, 225, 17)
     ctx.fillStyle = '#d6d9dc'
-    ctx.fillRect(0, TILE, 3 * TILE, POSE_TILE + 24)
+    ctx.fillRect(0, TILE, 4 * TILE, POSE_TILE + 24)
     ctx.fillStyle = '#272a30'
     ctx.font = '16px sans-serif'
     ctx.textAlign = 'center'
-    for (const [i, fraction] of POSE_TIMES.entries()) {
-      mixer.setTime(clip.duration * fraction)
+    sample((clip, fraction, i) => {
       renderer.render(scene, camera)
-      const middle = (i + 0.5) * TILE
+      const middle = (i + 0.5) * stride
       ctx.drawImage(canvas, middle - POSE_TILE / 2, TILE, POSE_TILE, POSE_TILE)
       ctx.fillText(
         `${clip.name || 'Animation'} · ${Math.round(100 * fraction)}%`,
         middle,
         TILE + POSE_TILE + 17,
-        TILE - 12
+        stride - 12
       )
-    }
+    })
   } finally {
     mixer.stopAllAction()
     mixer.uncacheRoot(model)
@@ -99,10 +108,16 @@ export async function renderModelPreview(
     const clips = animations.filter(
       (clip) => clip.duration > 0 && Number.isFinite(clip.duration) && clip.tracks.length > 0
     )
-    const clip = clips.find((clip) => !/^(idle|rest|bind[ _.-]?pose)(?:[ _.0-9-]|$)/i.test(clip.name)) ?? clips[0]
+    const active = clips.filter((clip) => clip.tracks.some(varies))
+    const poses = active.length ? active : clips.slice(0, 1)
+    if (poses.length > 2) {
+      const rest = (clip: THREE.AnimationClip) => /^(idle|rest|sleep|bind[ _.-]?pose)(?:[ _.0-9-]|$)/i.test(clip.name)
+      poses.sort((a, b) => Number(rest(a)) - Number(rest(b)) || b.tracks.length - a.tracks.length)
+      poses.length = 2
+    }
     const camera = new THREE.PerspectiveCamera(38, 1)
     const width = 4 * TILE
-    const height = clip ? TILE + POSE_TILE + 24 : TILE
+    const height = poses.length ? TILE + POSE_TILE + 24 : TILE
     const sheet = new OffscreenCanvas(width, height)
     const ctx = sheet.getContext('2d')
     if (ctx === null) throw new Error('The model preview could not be drawn.')
@@ -126,10 +141,8 @@ export async function renderModelPreview(
     renderer.render(scene, camera)
     ctx.drawImage(canvas, TILE * 3, 0)
     camera.zoom = 1
-    if (clip) {
-      drawPoses(ctx, renderer, scene, model, camera, clip, canvas)
-      ctx.fillStyle = '#d6d9dc'
-      ctx.fillRect(3 * TILE, TILE, TILE, height - TILE)
+    if (poses.length) drawPoses(ctx, renderer, scene, model, camera, poses, canvas)
+    if (poses.length === 1) {
       frame(camera, bounds, 90, 3)
       renderer.render(scene, camera)
       ctx.drawImage(canvas, TILE * 3 + (TILE - POSE_TILE) / 2, TILE, POSE_TILE, POSE_TILE)

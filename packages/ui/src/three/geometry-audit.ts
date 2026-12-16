@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { boxProjectUVs } from './library-glb'
 
-function varies(track: T.KeyframeTrack) {
+export function varies(track: T.KeyframeTrack) {
   const n = track.getValueSize(),
     v = track.values
   const rotation = track instanceof T.QuaternionKeyframeTrack

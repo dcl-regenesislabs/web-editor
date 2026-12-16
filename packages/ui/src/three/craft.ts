@@ -45,9 +45,8 @@ export function basics(root: T.Group, clips: unknown[]) {
   function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {
     const r = typeof radii === 'number' ? new T.Vector3().setScalar(radii) : point(radii)
     const n = Math.max(...r.toArray()) < 0.07 ? 8 : 20
-    const part = mesh(p, m, new T.SphereGeometry(1, n, n * 0.5), at, rot)
-    part.scale.copy(r)
-    return part
+    // Animation tracks replace node scale, so keep the authored radii in the mesh.
+    return mesh(p, m, new T.SphereGeometry(1, n, n * 0.5).scale(r.x, r.y, r.z), at, rot)
   }
   function eye(parent: Node, at: Point3, radius: number, iris: T.ColorRepresentation = '#ad6c28', rot: Point3 = zero) {
     const frame = group(parent, at, rot)
