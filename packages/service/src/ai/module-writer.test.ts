@@ -157,3 +157,16 @@ it('keeps a writer running when an optional runtime reference does not exist', a
   await run([files[0]])
   expect(project.get(files[0].path)).toContain('start')
 })
+
+it('keeps a single wrapped source without a repeat writer call and refuses ambiguous fragments', async () => {
+  const source = 'export const value = 1'
+  const block = '```typescriptreact\n' + source + '\n```'
+  const write = vi.fn().mockResolvedValueOnce({ text: 'Rules.ts\n' + block, usage })
+    .mockResolvedValueOnce({ text: block + '\n' + block, usage })
+  const { run, project } = setup(write)
+  await run([files[0]])
+  await run([files[2]])
+  expect(project.get(files[0].path)).toBe(source)
+  expect(project.has(files[2].path)).toBe(false)
+  expect(write).toHaveBeenCalledTimes(2)
+})

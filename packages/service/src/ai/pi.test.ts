@@ -586,6 +586,7 @@ const asks = (steps: readonly Asked[]) => steps.map(([name, args]) => fauxAssist
 
 /** The design the creator wrote for Build B ("Mercado Rush"), word for word, with the two headings it leaves out decided. */
 const DESIGN = {
+  moments: [{ kind: 'work', requested: true, outcome: 'Make a dish at the station.' }],
   game: '"Mercado Rush": a street-food stall in a covered market at midday, run by 1 to 4 cooks. Everything is built from market things: counters are stacked fruit crates with a painted plank on top, stoves are cut oil drums with a grill, the sink is an enamel basin on a crate, the serving window is a striped awning with a brass bell.',
   look: 'Three colours and nothing else: chili red, market teal, cream. One material: hand-painted wood with a lighter stripe along every top edge. Every station is one family: same crate base, same plank top, same stripe, and a painted sign on its front with an icon of what it does. Stations are 2.4 m wide and 1.1 m tall so they read from the game camera; food on a counter is 0.5 m or larger. No text lying on the floor: words live on the signs and on the screen.',
   place: 'A covered market hall: a chequered red and cream tile floor, teal fruit stalls closing every side, striped red and cream awnings with hanging lamps overhead. The camera looks down from the south and frames the whole stall.',
@@ -712,7 +713,7 @@ it('takes the design the creator wrote for Mercado Rush under its nine headings,
   expect(turn.errors[0]).toContain('- place: ')
 })
 
-it('refuses a first design that is one small room unless the creator fixed its scope, and lets a revision keep its size', async () => {
+it('allows compact first designs, full journeys and compact revisions without resending the plan', async () => {
   const { creatorScope: _scope, ...open } = DESIGN
   const area = (name: string, x: number, height: number) =>
     ({ name, x, z: 48, radius: 12, height, landmark: 'A lit clock tower', introduces: 'A second stove', gate: '', mood: 'Lamps and chatter' })
@@ -726,7 +727,7 @@ it('refuses a first design that is one small room unless the creator fixed its s
     }
   }
   const turn = await gameTurn([...asks([['plan_game', open], ['plan_game', whole], ['plan_game', open]]), fauxAssistantMessage('Planned.')])
-  expect(turn.errors).toEqual([expect.stringMatching(/areas lists 0.*footprint is 28 × 20 m.*progression is missing/)])
+  expect(turn.errors).toEqual([])
 })
 
 it.each([
@@ -779,7 +780,7 @@ const CHECKED = { ...BRIEF, coreModels: ['Key'], setting: ['Cell Floor'], checks
 
 it.each([
   { saved: 'its design', plan: DESIGN, result: undefined, look: DESIGN.look },
-  { saved: 'a design recorded before footprints and open-ended sessions', plan: { ...DESIGN, session: undefined, footprint: undefined, round: DESIGN.session }, result: undefined, look: DESIGN.look },
+  { saved: 'a design recorded before footprints and open-ended sessions', plan: { ...DESIGN, session: undefined, moments: undefined, footprint: undefined, round: DESIGN.session }, result: undefined, look: DESIGN.look },
   // an older plan has no look: its style sentence was only that conversation's first style, which later ones replaced
   { saved: 'the brief of five sentences an earlier service took', plan: BRIEF, result: undefined, look: undefined },
   // as that service answered it: the plan inside its checkpoint status
@@ -943,6 +944,7 @@ it.each(['0', '1'])('offers a measurable footprint and open-ended play with Scen
     expect(offered.playtest).toMatchObject({ properties: { action: expect.anything(), steps: expect.anything() } })
     expect(offered.playtest).not.toHaveProperty('properties.check')
     const { properties, required } = offered.plan_game as { properties: Record<string, { description?: string }>; required: string[] }
+    expect(required.includes('moments')).toBe(mode === '1')
     expect(required).toEqual(expect.arrayContaining(['footprint', 'session', 'place', 'loop', 'content']))
     expect(properties.look.description).toMatch(/silhouette.*gameplay camera.*finish/)
     expect(properties.loop.description).toMatch(/decision.*alternatives.*payoff.*co-op/i)
@@ -1153,7 +1155,7 @@ it('accepts focused play on existing land with progression and no forced terrain
     const focused = { ...open, singleView: true }
     const progression = { earn: 'Buy a second wheel with gems.', tool: 'Place a diverter near a wheel.', mastery: 'Chain matches to unlock a bonus.' }
     const turn = await gameTurn([...asks([['plan_game', focused], ['plan_game', { ...focused, progression }]]), fauxAssistantMessage('Ready.')])
-    expect(turn.errors).toEqual([expect.stringContaining('Keep progression')])
+    expect(turn.errors).toEqual([])
     expect(JSON.stringify(turn.snapshot)).toContain('Planned ground: 28 × 20 m')
     expect(JSON.stringify(turn.snapshot)).not.toContain('Build the ground from the AREAS')
   } finally { vi.unstubAllEnvs() }
@@ -1211,13 +1213,12 @@ it.each(['single', 'plan', 'separate'])('sends %s module writes through the ordi
   } finally { vi.unstubAllEnvs() }
 })
 
-it('records no design when the modules it starts are refused, so the retry still meets the scope floor', async () => {
+it('refuses standalone module jobs after a plan with invalid jobs', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {
-    const { creatorScope: _scope, ...open } = DESIGN
     const whole = { ...DESIGN, modules: { contract: 'export go()', files: [{ path: 'src/index.ts', job: 'Rules' }] } }
-    const turn = await gameTurn([...asks([['plan_game', whole], ['plan_game', open]]), fauxAssistantMessage('Planned.')])
-    expect(turn.errors).toEqual([expect.stringContaining('1–4 new script files'), expect.stringContaining('Design not recorded')])
+    const turn = await gameTurn([...asks([['plan_game', whole], ['write_modules', { ...whole.modules, files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }]]), fauxAssistantMessage('Planned.')])
+    expect(turn.errors).toEqual([expect.stringContaining('1–4 new script files'), expect.stringContaining('Record the game design before writing modules')])
   } finally { vi.unstubAllEnvs() }
 })
 

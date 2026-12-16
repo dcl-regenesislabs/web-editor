@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { designOf } from './game-plan.ts'
 import { createTargets, expandLayout, layoutNotes, planDraft } from './prefab-plan.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
@@ -87,7 +88,7 @@ it('discards failed plans at the start of the next prompt and on replacement', (
   draft.reset()
   expect(() => draft.prepare({ retry: true, game: 'new game' })).toThrow('No rejected plan')
   expect(() => draft.prepare({ game: 'a'.repeat(50) })).toThrow('retry:true')
-  expect(() => draft.prepare({ look: 'b'.repeat(50) })).toThrow('game:')
+  expect(() => draft.prepare({ look: 'b'.repeat(50), moments: [{ kind: 'work', outcome: 'Finish the task', requested: true }] })).toThrow('game:')
   expect(() => draft.prepare({ retry: true, screen: 'c'.repeat(50) })).toThrow('game:')
 })
 
@@ -107,7 +108,7 @@ it('corrects individual model rows without dropping their siblings or dispatchin
   const draft = planDraft()
   const prose = 'A dark glass stage with lanterns at the entrance.'
   const fields = ['game', 'look', 'place', 'screen', 'loop', 'content', 'session', 'feedback', 'firstTenSeconds']
-  const design = { ...Object.fromEntries(fields.map(field => [field, prose])), footprint: { width: 24, depth: 24 } }
+  const design = { moments: [{ kind: 'signals', requested: true, outcome: prose }], ...Object.fromEntries(fields.map(field => [field, prose])), footprint: { width: 24, depth: 24 } }
   const models = Array.from({ length: 12 }, (_, i) => ({ into: 'Panel ' + i, brief: prose, at: [i, 0, 8] }))
   const broken = models.map((model, i) => i === 2 || i === 9 ? { ...model, at: [i] } : model)
   expect(() => draft.prepare({ ...design, models: broken })).toThrow('modelRows')
@@ -155,4 +156,20 @@ it('turns each copy independently and rejects ambiguous facing', () => {
   expect(() => expandLayout({ ...place, at: [1, 3, 2], face: [1, 2] })).toThrow(/away/)
   expect(() => expandLayout({ type: 'createEntity', at: [0, 0, 0], face: [2, 0],
     components: { Transform: { rotation: {} } } })).toThrow(/either/)
+})
+
+it('allows a single outdoor workspace with themed ground and no implicit route', () => {
+  const words = 'A compact courtyard with a lit stage at its center.'
+  const design = {
+    game: words, look: words, place: words, screen: words, loop: words, content: words, session: words,
+    feedback: words, firstTenSeconds: words, footprint: { width: 32, depth: 32 }, singleView: true,
+    moments: [{ kind: 'puzzle', outcome: words, requested: true }],
+    areas: [{ name: 'Stage', x: 16, z: 16, radius: 10, height: 0, landmark: words, introduces: words, gate: '', mood: words }]
+  }
+  expect(planDraft().prepare(design)).toEqual(design)
+  const planned = designOf(design)
+  const result = expandLayout({ type: 'buildModel', into: 'Terrain', terrain: { theme: 'desert' } }, planned) as { code: string }
+  expect(result.code).toContain('desert')
+  expect(result.code).toContain('Stage')
+  expect(result.code).not.toContain('from')
 })

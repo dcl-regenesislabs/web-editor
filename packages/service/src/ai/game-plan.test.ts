@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scopeQuote, underScope } from './game-plan.ts'
+import { scopeQuote, inconsistentLayout } from './game-plan.ts'
 
 describe('what creatorScope quotes', () => {
   const request = 'Haceme un juego donde tengo que juntar 10 monedas.'
@@ -29,8 +29,9 @@ describe('what creatorScope quotes', () => {
 })
 
 describe('a first plan', () => {
-  it('needs the whole-game minimums unless creatorScope applies', () => {
-    expect(underScope({ footprint: { width: 64, depth: 64 } })).toMatch(/areas lists 0.*footprint is 64 × 64 m.*progression is missing.*complete win condition/)
-    expect(underScope({ footprint: { width: 64, depth: 64 }, creatorScope: 'The creator fixed the win condition: "juntar 10 monedas".' })).toBeUndefined()
+  it('allows a compact game without a mandatory economy or route', () => {
+    expect(inconsistentLayout({ singleView: true, areas: [{}, {}] }, true)).toContain('singleView')
+    expect(inconsistentLayout({ footprint: { width: 64, depth: 64 } })).toBeUndefined()
+    expect(inconsistentLayout({ footprint: { width: 64, depth: 64 }, creatorScope: 'The creator fixed the win condition: "juntar 10 monedas".' })).toBeUndefined()
   })
 })

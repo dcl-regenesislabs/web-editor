@@ -138,3 +138,9 @@ play('coin', 0.95 + Math.random() * 0.1) // repeated sounds vary their pitch a l
 One line for all events: `coin pickup → coin (pitch varied) · gold coin → gem · last 5 s → countdown-tick ·
 time up → time-up · button → click`. Then what could only be judged by ear: the mix and whether a sound
 fits. That is for the creator to try in Preview.
+
+## Timing
+
+Use the state that starts the action to trigger its local sound. When work ends or is interrupted, stop the loop
+and moving part together. For weather, pair ambience with a visible effect covering the player's route.
+A soundtrack alone can be appropriate for an audio-only request. See `audio-video/references/ambience-design.md`.

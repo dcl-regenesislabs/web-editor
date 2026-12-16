@@ -3,10 +3,11 @@ import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
+import { momentsSchema } from './gameplay.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
-export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Keep progression. Use areas for journeys. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
+export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Use one area for a compact outdoor clearing or several for a journey. Start with moments. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
 
@@ -33,14 +34,15 @@ export const modelMotion = {
 
 export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
+  moments: momentsSchema,
   retry: Type.Optional(Type.Boolean({ description: 'Only after schema rejection in this turn. Send just corrected fields. Lists replace in full unless modelRows is given.' })),
   modelRows: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: MAX_MODEL_BUILDS - 1 }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS, uniqueItems: true,
     description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
   })),
-  singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Omit route areas. Include progression.' })),
+  singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Use at most one outdoor area.' })),
   footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
-    description: 'Width along X and depth along Z in metres. Fit singleView games on existing land when possible. For journeys allow 96 by 64 m or more unless the creator fixes the size.'
+    description: 'Width along X and depth along Z in metres. Fit singleView games on existing land when possible. Size journeys from desired pace at 10 m/s with double jump and glide. Include decisions and recovery.'
   }),
   modules: Type.Optional(MODULE_SCHEMA),
   models: Type.Optional(Type.Array(Type.Object({
@@ -54,7 +56,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   })),
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
-  place: intent('Camera, spatial composition and approach. Enter inside a world with depth, enclosure and a reveal. Area details below.'),
+  place: intent('Camera, spatial composition, approach and ground. For fresh settings frame the first action with nearby set dressing and a backdrop, including small games. Enter inside a world with depth, enclosure and a reveal. Area details below.'),
   screen: intent('World cues and essential HUD, including touch controls and requested languages.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
   content: intent('Opening action and a later twist that changes strategy. Give actual values and a discovery off the route.'),

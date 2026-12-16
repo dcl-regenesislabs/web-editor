@@ -11,27 +11,25 @@ then build the ground for exactly that layout.
 
 ## 1. Design the route before the ground
 
-Write the areas down from the plan, in the order the player meets them. For each area decide:
+For a new outdoor setting, even a compact one, design the ground where the action happens.
+One named area is enough for a clearing. Match surface, edge and vegetation to the setting.
+Group nearby scenery around the approach, leaving the camera and action clear. A distant rim
+around isolated pickups leaves the middle empty. Preserve the creator's existing landscape.
 
-- **Name and identity**: what makes it different from the last one. A different height, enclosure, surface,
-  light, sound and landmark, not only more enemies.
-- **Height**: put areas on at least three height bands. Climbing to a new area is progress the player sees.
-- **What it asks**: the new threat, tool, puzzle or route it introduces. With levels, each level is an area.
-- **Landmark**: one tall, lit, distinct object visible from the previous area that pulls the player on.
-- **Gate**: what keeps it closed until it is earned (a barrier, a door, a bridge that rises) and the reveal
-  when it opens.
+Choose a layout from the desired pace. A compact workshop needs legible stations and short handoffs.
+A hub suits return trips. Branching paths invite exploration. A course needs distinguishable crossings
+and safe recoveries. Size each space for the avatar, camera and actual interactions. Use elevation,
+enclosure, lighting, landmarks and sound where they help orientation.
 
-Lay the route as a line with one loop or branch, not a hub with spokes. Alternate tight places (a gully, a
-ruin, a forest path) with open ones (a plateau, a clearing). The arrival area is small and calm, and
-looks out at the first landmark.
+For a journey compare time via the planned route with a direct crossing. Start with 10 m/s running
+and consider double jump, glide and boosts. An area list describes locations, not enforced progress.
+Keep intended shortcuts. Tie mandatory steps to earned state and explain a premature finish.
+For a long journey budget time separately for travel, decisions and encounters. Change what each
+section asks of the player. Avoid padding time with empty ground or locks. For specific doubts consult
+`dcl-prototype/references/level-design-playbook.md`.
 
-A game played in one place (a kitchen, an arena, a shop) is one area: flat at its play height, with the
-building or floor on it, and the terrain still gives it a coast, hills or a forest edge around it. Fit at least
-48 m per side so that edge has room to read (a sea needs 12 m or more of water). Don't place a landscape
-prefab instead.
-
-Size: give each area 8–16 m of radius for play, and 10–25 m of path between areas. Three to five areas need
-64–128 m per side. Fit the land first with sceneSettings fitArea, then build.
+Fit land with sceneSettings fitArea when needed. Align positions and dimensions with the area table.
+A compact indoor game can stay on its existing footprint.
 
 ## 2. Build the ground with addons.terrain
 

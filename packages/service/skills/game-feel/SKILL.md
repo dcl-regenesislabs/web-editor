@@ -61,6 +61,15 @@ needs a fixed time or controlled day/night changes, read [the lighting review](l
 before the first build. A scene.json time alone did not control the tested mobile renderer; keep one
 explicit owner for scene lighting. Inspect it from the gameplay camera in both runtimes.
 
+Choose a question appropriate to the experience. In a race, can players trade safety for time?
+For survival, how does preparation change the next risk? In management, can players prioritize or
+batch work? In cooperation, who can take over an interrupted task? For discovery, which clue changes
+a later choice? Give players a chance to learn before combining skills. Avoid mandatory economies.
+Read only for unresolved design questions: `dcl-gdd/references/challenge-experiments.md`,
+`dcl-gdd/references/social-design.md`, `dcl-gdd/references/core-loop-and-ftue.md`.
+Use plan_game moments for explicit mechanics and effects. Keep the trigger and result together.
+The relevant sections of `techniques.md` go directly to writers. Do not restate them in the contract.
+
 ## 2. Camera (F1)
 
 - A game that travels through a world keeps the player's own camera. A single-screen game where the whole area matters gets a **fixed camera** that frames all of it, on a phone too (a phone
@@ -164,7 +173,7 @@ measures them; this is the look:
 
 The system prompt's VALIDATE section is the whole of it: a clean build with its scene check, `mobile_check`,
 two pictures taken and looked at once, on desktop and on the phone runtime, and the LOOP CHECK of a new
-goal-based game. Nothing else is played: the other rules are read in the code.
+goal-based game. Prefer an observed game.state path to a timer string for the reset check. Nothing else is played: the other rules are read in the code.
 
 - In the two pictures, look for what a player would run into first: every required station and the held
   item's place readable from the gameplay camera, no core control hidden or covered by the HUD, the play

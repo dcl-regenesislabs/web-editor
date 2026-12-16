@@ -1,3 +1,4 @@
+import type { Guidance } from './gameplay.ts'
 import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { stationArt } from './station-art.ts'
@@ -184,10 +185,7 @@ export interface ModelBuilds {
   takeUsage(): WriterUsage & { calls: number }
   /** Stops the writers; builds already sent to the editor finish there. */
   abort(): void
-  /**
-   * A writer's place for another request of the model: given before any build still waiting, once fewer than the
-   * builds' limit run, with how many builds run then. It rejects when `signal` aborts first; settled() never waits for it.
-   */
+  /** A follow-up request takes priority over queued builds. */
   slot(signal: AbortSignal): Promise<{ release(): void; writers: number }>
 }
 
@@ -223,7 +221,8 @@ export function createModelBuilds(options: {
   canStart?: () => boolean
   composition?: boolean
   colors?: SceneStyle
-  design?: () => Pick<RecordedDesign, 'look' | 'place' | 'origins'> | undefined
+  guidance?: Guidance
+  design?: () => Pick<RecordedDesign, 'look' | 'place' | 'origins' | 'moments'> | undefined
 }): ModelBuilds {
   const displayDraft = options.displayDraft && options.composition && options.review !== undefined
   const shared: SceneStyle = options.colors ?? {}
@@ -329,12 +328,13 @@ export function createModelBuilds(options: {
   }
 
   async function build({ into, brief, placePrefab, actionClip, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
-    design: Pick<RecordedDesign, 'look' | 'place'> | undefined,
+    design: Pick<RecordedDesign, 'look' | 'place' | 'moments'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
     const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n`
     const motion = requiredClips.length === 0 ? '' : `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.`
-    const turns: WriterTurn[] = [imageTurn(`${art}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}`, images)]
+    const cue = options.guidance?.({ role: 'art', name: into, animated: !!requiredClips.length }, design?.moments)
+    const turns: WriterTurn[] = [imageTurn(`${art}${cue ? cue + '\n' : ''}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}`, images)]
     let revision: string | undefined
     let original: string | undefined
     const retry = !script && !draft && into === target ? rejectedSources.get(target) : undefined

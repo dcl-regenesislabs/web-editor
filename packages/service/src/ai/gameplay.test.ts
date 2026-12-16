@@ -1,0 +1,91 @@
+import { expect, it, vi } from 'vitest'
+import { createSkillsComponent } from '../adapters/skills.ts'
+import { gameReview } from './game-review.ts'
+import { assignMoments, readMoments, routeEstimate, writerGuidance, type Moment } from './gameplay.ts'
+
+it('sends a reviewed excerpt only to the responsible writer and drops stale directions', async () => {
+  const library = await createSkillsComponent()
+  const read = vi.spyOn(library, 'read')
+  const log = { info: vi.fn() }
+  const select = writerGuidance(library, log, () => 3)
+  const moments = readMoments([
+    { kind: 'puzzle', outcome: 'One turn also moves the adjacent wheel', owner: 'Rules.ts', target: 'Wheel' },
+    { kind: 'weather', outcome: 'Visible rain', owner: 'Clouds.ts' },
+    { kind: 'route', outcome: 'ignored', requested: 'no' },
+    { kind: 'bogus' }
+  ])
+  expect(moments).toHaveLength(2)
+  library.read('game-feel/movement.md')
+  const job = { role: 'script', name: 'src/scripts/Rules.ts' } as const
+  expect(select(job)).toBe('')
+  expect(log.info).toHaveBeenCalledWith(expect.stringContaining('revision=3 sections=none'))
+  const text = select(job, moments)
+  expect(text).toContain('reachable starts')
+  expect(text).not.toMatch(/glide|weather/)
+  expect(select({ role: 'art', name: 'Wheel' }, moments)).toContain('adjacent wheel')
+  expect(select({ role: 'art', name: 'Door' }, moments)).toBe('')
+  expect(select(job, moments.slice(1))).toBe('')
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(JSON.stringify(log.info.mock.calls)).not.toContain('adjacent wheel')
+})
+
+it('bounds delivery for unrelated mechanics and deduplicates runtime hints', async () => {
+  const select = writerGuidance(await createSkillsComponent())
+  const all = readMoments(['route', 'work', 'weather', 'encounter', 'social', 'discovery'].map(kind => ({ kind, outcome: 'a'.repeat(140), target: 'A' })))
+  const script = select({ role: 'script', name: 'A.ts', runtime: ['runs.ts', 'carry.ts'] }, all, true)
+  expect(script.length).toBeLessThanOrEqual(1050)
+  expect(script.match(/glide/g)).toHaveLength(1)
+  expect(select({ role: 'art', name: 'A' }, all).length).toBeLessThanOrEqual(640)
+})
+
+it('compares travel with a direct descent without pretending either was traversed', () => {
+  expect(routeEstimate([])).toBe('')
+  const route = routeEstimate([{ x: 0, z: 0, height: 20 }, { x: 30, z: 0, height: 12 }, { x: 30, z: 40, height: 0 }])
+  expect(route).toContain('70 m via areas (~7.0 s), 50 m direct (~5.0 s)')
+  expect(route).toContain('120 m')
+})
+
+it('distinguishes a missing owner, configured weather and unknown custom behavior, invalidating stale results', () => {
+  const review = gameReview()
+  review.begin()
+  const moments: Moment[] = [
+    { kind: 'weather', outcome: 'moving snow', requested: true },
+    { kind: 'encounter', owner: 'Actors.ts', outcome: 'react to a visitor' }
+  ]
+  review.plan(moments)
+  const build = (scripts: string[], weather?: unknown[]) => review.saw('build', {}, JSON.stringify({
+    ok: true, avatarMotion: { scripts, actions: { checked: true, weather } }
+  }))
+  build(['src/scripts/Audio.ts'])
+  expect(review.evidence()).toContain('Unknown in Play: requested weather')
+  expect(review.evidence()).toContain('Contradicted assignment')
+  review.saw('edit_file', { path: 'src/scripts/Actors.ts' }, '{}')
+  expect(review.evidence()).toBe('')
+  build(['src/scripts/Actors.ts'], [{ effect: 'snow', enabled: true }])
+  expect(review.evidence()).toContain('Observed particle settings')
+  expect(review.evidence()).toContain('Visibility and movement unknown')
+  expect(review.evidence()).not.toContain('Contradicted')
+  review.plan([])
+  build([])
+  expect(review.evidence()).toBe('')
+})
+
+it('keeps phone measurement guidance even for a busy mixed-purpose entry file', async () => {
+  const select = writerGuidance(await createSkillsComponent())
+  const moments = readMoments(['weather', 'route', 'encounter', 'puzzle'].map(kind => ({ kind, outcome: 'Change the route' })))
+  const text = select({ name: 'Game.tsx', role: 'script' }, moments)
+  expect(text).toContain('uiTransform.elementId')
+  expect(text.length).toBeLessThanOrEqual(1050)
+})
+
+it('resolves a unique behavior or visual alias without guessing between two matching pieces', () => {
+  const moment = { kind: 'signals', outcome: 'Show the deposit', owner: 'Ledger', target: 'Desk' }
+  const plan = {
+    moments: [moment], modules: { files: [{ path: 'src/scripts/Ledger.ts' }] },
+    models: [{ into: 'Desk Visual' }]
+  }
+  expect(assignMoments(plan)[0]).toMatchObject({ owner: 'src/scripts/Ledger.ts', target: 'Desk Visual' })
+  const paired = { into: 'Wood', placePrefab: { name: 'Desk' } }
+  expect(assignMoments({ ...plan, models: [paired] })[0].target).toBe('Wood')
+  expect(assignMoments({ ...plan, models: [paired, ...plan.models] })[0].target).toBe('Desk')
+})

@@ -23,8 +23,9 @@ import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter 
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
+import { writerGuidance } from './gameplay.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
-import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, underScope } from './game-plan.ts'
+import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, inconsistentLayout } from './game-plan.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
@@ -81,7 +82,7 @@ For an environment aim for three minutes from Send to Play. Start the batch whil
 1. Resolve skills and catalog together. For a compact shared workspace or board use singleView:true, skip terrain routes and start writers in the plan. Spend one short clause per design field and keep the plan numerical. The brief, area table and design are shared automatically.
 2. In plan_game include modules for new scripts and models for independent new art at known positions on confirmed land. Omit both for planning only. If blocked on prefab APIs, launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
 3. Start build_models immediately for the remaining art as soon as land and parents are ready. Never resubmit started models. Write distinct briefs for all needed assets in the same batch. Keep the shared look, scenery, layering, textured materials, articulated animation and focal detail. Light a readable foreground at spawn.
-4. During both jobs, place parts, terrain, sounds and guidance. For local animated atmosphere place builtin:ambient-particles with params effect (fireflies, bubbles, smoke, sparks or snow), spread, drift, density at the source. Then attach scripts, review bindings and validate. For avatarMotion.aimedActions point at the object in range before pressing its control. For nearby controls walk within range. Confirm the intended state or HUD change. Inspect the returned exports. Repair only failures.
+4. During both jobs, place parts, terrain, sounds and guidance. For local animated atmosphere place builtin:ambient-particles with params effect (fireflies, bubbles, smoke, sparks, rain or snow), spread, drift, density. For traveling weather place one at the scene root with followPlayer:true, spread:20. Avoid duplicating district weather. Match the Sky lighting to the event. The snow preset is bright daylight. For a storm use cool dim ambient light, readable paths and moving precipitation. Then attach scripts, review bindings and validate. For avatarMotion.aimedActions point at the object in range before pressing its control. For nearby controls walk within range. Confirm the intended state or HUD change. Inspect the returned exports. Repair only failures.
 ${MODULE_RULE}
 Compose original games from independent parts. Use the editor's prefab catalog for both visuals and reusable behaviors.
 Budget roughly 2,000 characters for an open plan. Use terse plan_game fields. For an open brief aim for one compact sentence per section, with coordinates, landmarks, gates and atmosphere in the area table only. Preserve every named detail and rule. Use the shared look and place to brief the artists once. Give each decision a concrete consequence in play.
@@ -257,6 +258,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const composition = process.env.DCL_SCENE_KIT === '1'
       const review = gameReview()
+      let startedAt = 0
+      let revision = 0
+      let reminded = false
       let design = recordedDesign(restore ?? [])
       // the creator's message of the turn, for the log of what creatorScope quotes
       let request = ''
@@ -309,7 +313,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }
       let current: AgentSession | undefined
       let acceptingBuilds = false
+      const guidance = writerGuidance(skillLibrary, logger, () => revision)
       const builds = createModelBuilds({
+        guidance,
         composition, colors, displayDraft: craftEnabled && process.env.DCL_FAST_MODELS === '1',
         write: sessionWriter(runtime, model, () => current, craftEnabled ? MODEL_WRITER_PROMPT + '\n\n' + CRAFT_API : MODEL_WRITER_PROMPT,
           craftEnabled && process.env.DCL_FAST_MODELS === '1' ? 'low' : ASSISTANT_EFFORT),
@@ -325,7 +331,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         } : design
       })
       const modules = composition ? backgroundModules(moduleTool({
-        design: () => design, call: observedCall, slot: builds.slot, charge: builds.charge, logger,
+        guidance, design: () => design, call: observedCall, slot: builds.slot, charge: builds.charge, logger,
         write: sessionWriter(runtime, model, () => current, MODULE_PROMPT,
           process.env.DCL_FAST_COORDINATOR === '1' ? 'low' : ASSISTANT_EFFORT)
       })) : undefined
@@ -350,6 +356,18 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             applyDistrict(text)
           if (name === 'scene_request') builds.observeExport(request.request, text)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
+          if (composition && name === 'build') {
+            const evidence = review.evidence()
+            if (evidence) content.push({ type: 'text', text: evidence })
+          }
+          if (composition && name === 'mobile_check') content.push({
+            type: 'text', text: 'Phone check leaves Play active. Before editing, stop in a separate call. Batch any repairs after both pictures.'
+          })
+          const elapsed = Math.floor((Date.now() - startedAt) / 1000)
+          if (composition && revision && !reminded && elapsed >= 240) {
+            reminded = true
+            content.push({ type: 'text', text: elapsed + 's elapsed. Aim for Play by 360s, maximum 480s. Integrate now, batch outstanding requests and validate. Avoid repeated reads and speculative changes.' })
+          }
           const report = builds.takeReport(content)
           const written = modules?.takeReport()
           if (written) content.push({ type: 'text', text: written })
@@ -359,7 +377,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
       }))
       tools.push(builds.tool)
-      if (modules) tools.push(modules.tool)
+      if (modules) tools.push({
+        ...modules.tool,
+        execute: (...args) => {
+          if (!design) throw Error('Record the game design before writing modules.')
+          return modules.tool.execute(...args)
+        }
+      })
       const draft = composition ? planDraft(logger) : undefined
       tools.push({
         prepareArguments: draft?.prepare,
@@ -375,8 +399,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             logger?.info('assistant plan sections design=' + chars(designFields) + ' models=' + chars(models) +
               ' modules=' + chars(modules) + ' contract=' + (object(modules) ? chars(modules.contract) : 0))
           }
-          // a revision keeps the size of the game it revises
-          const scope = design === undefined ? underScope(args, composition) : undefined
+          const scope = inconsistentLayout(args, composition)
           const short = scope ?? outOfReach(args)
           if (short !== undefined) {
             logger?.info('assistant plan rejected reason=' + (scope ? 'scope' : 'score'))
@@ -386,10 +409,11 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const jobs = modules && object(args) ? args.modules : undefined
           const models = composition && object(args) ? args.models : undefined
           if ((jobs !== undefined || models !== undefined) && !planned) throw Error('Supply the complete design before starting new files.')
-          // a refused module launch leaves no design behind, or the retry would skip the scope floor
           if (modules && jobs !== undefined) modules.check(jobs)
-          review.plan()
           design = planned ?? design
+          review.plan(design?.moments)
+          revision++
+          logger?.info(`assistant design revision=${revision} moments=${design?.moments?.length ?? 0} elapsed_ms=${Date.now() - startedAt}`)
           let next = composition ? '\nStart write_modules now for new game files, after any necessary guide reads. It runs in the background. Launch the art next without waiting.' : ''
           if (modules && jobs !== undefined) {
             const started = await modules.tool.execute(id, jobs, signal, update, context)
@@ -428,8 +452,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             (args.offset !== undefined && typeof args.offset !== 'number') ||
             (args.query !== undefined && typeof args.query !== 'string')) throw new Error('Invalid skill arguments')
           // the browser steps are logged by the connection; this one never reaches the browser
-          logger?.info(`assistant skill read path=${args.path}${args.query === undefined ? '' : ` query=${JSON.stringify(args.query)}`}`)
           const text = skillLibrary.read(args.path, args.offset, args.query)
+          logger?.info(`assistant skill read path=${args.path} role=coordinator revision=${revision} chars=${text.length}`)
           review.skill(args.path)
           return { content: [{ type: 'text', text }], details: {} }
         }
@@ -566,6 +590,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           emittedText = false
           separator = false
           draft?.reset()
+          startedAt = Date.now()
+          reminded = false
+          revision = 0
           review.begin()
           codeReview.begin(close?.signal)
           const images = next.images?.map((image) => {

@@ -11,6 +11,20 @@ three prefabs play the same. Each reference below is complete, server-authoritat
 from `game.now()`, late joiners reading the same state, client visuals derived from that state. Copy what
 solves those problems and change everything that should feel specific to this game.
 
+## Encounters that respond to the player
+
+Separate eligibility, approach, warning, effect and recovery. For a moving gate, show a signal while the
+exit is still reachable, then close the gate and allow a safe retry. For a startled animal, trigger the
+response by distance on either approach and let backing away calm it. Compare an ordinary approach,
+a shortcut and an interruption. Avoid gating an essential encounter on an unrelated checkpoint.
+For an interruptible event with a single target, ask the writer for `pure/encounter.ts`.
+On the server call `advanceEncounter(previous, eligibleIdOrNull, game.now(), timing)` with
+`{warningMs, activeMs, recoveryMs}`. Keep the returned record in shared state. Clients read
+`encounterPhase(record, game.now())`. Apply one-time consequences only on entry to active,
+clear the record on restart and check eligibility again before committing. A new target gets
+its own warning. Use a fixed phase cycle instead for events independent of the player.
+Leave decorative actors alone. See `npcs/references/behavior-selection.md` for choosing a controller.
+
 ## How to use a reference
 
 These steps work for any prefab too. import_prefab returns its `scripts` and the runtime `modules` they import.

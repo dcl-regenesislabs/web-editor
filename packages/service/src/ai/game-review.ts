@@ -1,5 +1,6 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
+import { gameplayEvidence, type Moment } from './gameplay.ts'
 
 const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
 // A build runs nothing new after one of these is set or removed: only the entity's look changes. A model landing is
@@ -97,6 +98,8 @@ export function gameReview() {
   let game = false
   let changed = false
   // screen UI or player input changed this turn, in a game or not
+  let moments: Moment[] = []
+  let findings: string[] = []
   let ui = false
   // code or behaviour changed since the last clean build, in this turn or an earlier one
   let unbuilt = false
@@ -113,6 +116,8 @@ export function gameReview() {
   let noPhonePicture: string | undefined
   return {
     begin(): void {
+      moments = []
+      findings = []
       changed = ui = desktop = mobile = playing = false
       layoutNeeded = PHONE_LAYOUT
       layoutChecks = 0
@@ -121,7 +126,16 @@ export function gameReview() {
       turnWrites.clear()
     },
     skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
-    plan(): void { game = true },
+    plan(next: Moment[] = []): void {
+      game = true
+      moments = next
+      findings = []
+    },
+    evidence(): string {
+      if (!findings.length) return ''
+      return findings.join('\n') + '\nCompare with the original request and existing checks. Settings alone cannot prove play. ' +
+        'In the normal fix batch correct only confirmed defects, then recheck. Report unresolved requests. No extra playthrough.'
+    },
     /** `failure` is what a call that failed answered. */
     saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void {
       let result: unknown
@@ -137,7 +151,11 @@ export function gameReview() {
         ui = true
         if (layoutChecks > 0) layoutNeeded = UPDATED_LAYOUT
       }
-      if (tool === 'build') unbuilt = !cleanBuild(text)
+      if (effect === 'behaviour') findings = []
+      if (tool === 'build') {
+        unbuilt = !cleanBuild(text)
+        findings = unbuilt ? [] : gameplayEvidence(moments, result)
+      }
       if (tool === 'view' && failure !== undefined) noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? noPhonePicture
       if (tool === 'mobile_check') {
         layoutChecks++

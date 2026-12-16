@@ -349,8 +349,9 @@ VALIDATE, PLAY ONLY THE LOOP CHECK. Once everything the turn was asked for is bu
    a hidden or missing station, a HUD over the action and props that do not read.
    LOOP CHECK, for a goal-based game this turn created with independently replayable runs: in that play, ONE playtest
    steps script with no start or stop: progress away from spawn (walk to the first target), waitFor the run's
-   progress (game.state, or hud text for a client-side run), the game's own mid-run restart (or its only
-   play-again; say which), wait 2000, waitFor the run's start values. The reset must hold, and a walking player end
+   progress (a game.state path observed at start, or a stable changed HUD value on a client-only run).
+   Never wait for a guessed timer string. Use the game's own mid-run restart (or its only
+   play-again; say which), wait 2000, waitFor the run's start values. Compare game.round if present. The reset must hold, and a walking player end
    within 2 m of the spawn start returned. A game with no such control or a shared round says so; never change the
    rules to test. Then, LOOP CHECK or not, playtest stop alone.
 3. Fix what the checks, the pictures, the LOOP CHECK and the errors playtest start answered show in ONE batch, then build until
