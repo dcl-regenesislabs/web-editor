@@ -6,7 +6,7 @@ import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
-export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Supply areas and progression unless creatorScope applies. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
+export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Keep progression. Use areas for journeys. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
 
@@ -14,6 +14,11 @@ export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
 export const modelPosition = Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })
 export const modelArea = Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' }))
+export const modelBehavior = Type.Optional(Type.Object({
+  slug: Type.String({ minLength: 1 }), name: Type.String({ minLength: 1, maxLength: 100 }),
+  params: Type.Optional(Type.Object({}, { additionalProperties: true })),
+  offset: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3 }))
+}, { additionalProperties: false, description: 'For a new interactive model, place a catalog behavior at the given coordinates and build its visual child at a local offset (default zero). Use a distinct root name and guide params. Never repeat on revisions.' }))
 export const modelMotion = {
   autoplay: Type.Optional(Type.Boolean({ description: 'Set false for script-controlled actions. Otherwise the first clip loops on new targets.' })),
   requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true }))
@@ -21,10 +26,14 @@ export const modelMotion = {
 
 export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
+  singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Omit route areas. Include progression.' })),
+  footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
+    description: 'Metres along X and Z. Fit singleView games on existing land when possible. For journeys allow 96 by 64 m or more unless the creator fixes the size.'
+  }),
   modules: Type.Optional(MODULE_SCHEMA),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
-    at: modelPosition, area: modelArea, collisions: Type.Optional(COLLISIONS), ...modelMotion
+    at: modelPosition, area: modelArea, placePrefab: modelBehavior, collisions: Type.Optional(COLLISIONS), ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
     description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Omit for planning only, edits, repeated copies, prefab children or pending land changes.'
@@ -44,7 +53,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   }))
 })
 
-export const PLACEMENT_RULE = `Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
+export const PLACEMENT_RULE = `For games played in one view set singleView:true and frame an active foreground, midground and background. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
 For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and into for the art. No separate placement or duplicate input script. Use parent instead for a root that already exists.
 For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.

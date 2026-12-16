@@ -1,4 +1,4 @@
-import { COLLISIONS, createTargets, MAX_MODEL_BUILDS, modelArea, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { applyReview } from './craft.ts'
 import { normalizeContext, Type, uuidv7 } from '@earendil-works/pi-ai'
@@ -104,16 +104,26 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
 type ModelSpec = TargetSpec & { brief: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
-function bindTaskClip(spec: ModelSpec): ModelSpec {
-  if (spec.placePrefab?.slug !== 'builtin:task-point') return spec
-  const value = spec.placePrefab.params?.successClip
+function clipParam(prefab: TargetSpec['placePrefab']) {
+  if (prefab?.slug === 'builtin:task-point') return 'successClip'
+  if (prefab?.slug === 'builtin:work-station') return 'workClip'
+}
+
+function bindActionClip(spec: ModelSpec): ModelSpec {
+  const key = clipParam(spec.placePrefab)
+  if (!key) return spec
+  const params = spec.placePrefab?.params
+  const value = params?.[key]
   if (value === undefined || value === '') return spec
-  if (typeof value !== 'string' || !value.trim() || value.length > 64) throw Error('Use an exact successClip name up to 64 characters.')
+  if (typeof value !== 'string' || !value.trim() || value.length > 64) throw Error('Use an exact ' + key + ' name up to 64 characters.')
   const clip = value.trim()
   const requiredClips = [...new Set([...(spec.requiredClips ?? []), clip])]
-  if (requiredClips.length > 16) throw Error('Include successClip in the 16 required clips.')
-  return { ...spec, autoplay: false, requiredClips,
-    brief: spec.brief + ' On success play ' + JSON.stringify(clip) + ' once, moving visibly from the authored resting pose to a distinct final pose.' }
+  if (requiredClips.length > 16) throw Error('Include ' + key + ' in the 16 required clips.')
+  const period = params?.workAnimation === 'chop' ? '0.6 s' : params?.workAnimation === 'stir' ? '1 s' : 'seamless'
+  const motion = key === 'workClip'
+    ? ' While working play ' + JSON.stringify(clip) + ' as a ' + period + ' loop, with visible contact and a return to rest.'
+    : ' On success play ' + JSON.stringify(clip) + ' once, moving visibly from the authored resting pose to a distinct final pose.'
+  return { ...spec, autoplay: false, requiredClips, brief: spec.brief + motion }
 }
 
 type FocalExport = { into: string; preview: ModelPreview }
@@ -281,8 +291,9 @@ export function createModelBuilds(options: {
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
     const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n`
-    const clip = placePrefab?.slug === 'builtin:task-point' ? placePrefab.params?.successClip : undefined
-    const successClip = typeof clip === 'string' ? clip.trim() : undefined
+    const key = clipParam(placePrefab)
+    const clip = key && placePrefab?.params?.[key]
+    const actionClip = typeof clip === 'string' ? clip.trim() : undefined
     const motion = requiredClips.length === 0 ? '' : `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.`
     const turns: WriterTurn[] = [imageTurn(`${art}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}`, images)]
     let revision: string | undefined
@@ -382,7 +393,7 @@ export function createModelBuilds(options: {
         const parsed: unknown = JSON.parse(result)
         copied = object(parsed) ? shortBuildDetail(copiesOf(parsed, sent)) : ''
         recordExport(parsed)
-        const missing = missingRequiredClips(parsed, requiredClips, successClip)
+        const missing = missingRequiredClips(parsed, requiredClips, actionClip)
         if (missing.length > 0) {
           const preview = remember(into, parsed, false)
           rejectedDraft = code
@@ -510,11 +521,7 @@ export function createModelBuilds(options: {
           nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
           at: Type.Optional(modelPosition), area: modelArea,
           parent: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this existing entity.' })),
-          placePrefab: Type.Optional(Type.Object({
-            slug: Type.String({ minLength: 1 }), name: Type.String({ minLength: 1, maxLength: 100 }),
-            params: Type.Optional(Type.Object({}, { additionalProperties: true })),
-            offset: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3 }))
-          }, { additionalProperties: false, description: 'For a new interactive model, place a catalog behavior at the given coordinates and build its visual child at a local offset (default zero). Use a distinct root name and guide params. Never repeat on revisions.' }))
+          placePrefab: modelBehavior
         } : {}),
         triangles: Type.Optional(Type.Integer({ minimum: 50, maximum: MODEL_LIMITS.triangles,
           description: 'Optional allocation for a known scene constraint. Omit on a first-pass playable or focal piece unless the creator specified a limit.' })),
@@ -546,7 +553,7 @@ export function createModelBuilds(options: {
         modelCopies(item.also) !== null)
       if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}.`)
-      const models = validated.map(bindTaskClip)
+      const models = validated.map(bindActionClip)
       if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
         (m.showcase && (!m.nearSpawn || m.requiredClips?.length || m.also?.length || options.design?.()))))) {
         throw Error('Use showcase only for a standalone static nearSpawn prop.')

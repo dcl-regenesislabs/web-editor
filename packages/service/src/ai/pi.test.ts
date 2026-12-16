@@ -1134,6 +1134,19 @@ it('pauses a turn that goes on asking for tools after its 15 minutes of checking
   })
 })
 
+it('accepts focused play on existing land with progression and no forced terrain route', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const { creatorScope: _scope, ...open } = DESIGN
+    const focused = { ...open, singleView: true }
+    const progression = { earn: 'Buy a second wheel with gems.', tool: 'Place a diverter near a wheel.', mastery: 'Chain matches to unlock a bonus.' }
+    const turn = await gameTurn([...asks([['plan_game', focused], ['plan_game', { ...focused, progression }]]), fauxAssistantMessage('Ready.')])
+    expect(turn.errors).toEqual([expect.stringContaining('Keep progression')])
+    expect(JSON.stringify(turn.snapshot)).toContain('Planned ground: 28 × 20 m')
+    expect(JSON.stringify(turn.snapshot)).not.toContain('Build the ground from the AREAS')
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('discovers planned parts once and sends the native editor a flat batch after restoring the design', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {

@@ -159,6 +159,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key][0]
     sections.push(`${heading}. ${value}`)
   }
+  if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
     for (const area of plan.areas.filter(object)) {
@@ -211,10 +212,15 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
 }
 
 /** A first plan the creator did not size themselves must be a whole world: what it lacks, or undefined. */
-export function underScope(plan: unknown): string | undefined {
+export function underScope(plan: unknown, composition = false): string | undefined {
   if (!object(plan) || (typeof plan.creatorScope === 'string' && plan.creatorScope.trim() !== '')) return undefined
   const lacks: string[] = []
   const areas = Array.isArray(plan.areas) ? plan.areas.length : 0
+  if (composition && plan.singleView === true) {
+    if (areas) return 'A singleView plan uses the shared place field for its layout. Omit route areas or choose a journey.'
+    if (!object(plan.progression)) return 'Keep progression in a single view. Include earn, tool and mastery.'
+    return undefined
+  }
   if (areas < MIN_AREAS) {
     lacks.push(`areas lists ${areas}: give at least ${MIN_AREAS}, each with its landmark, what it introduces, its gate and its mood.`)
   }
