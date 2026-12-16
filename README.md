@@ -63,6 +63,7 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **Run Progress** | A built-in course manager: pick start and finish Trigger Areas, then add and reorder checkpoints, safe spawn markers and collectible visuals in the inspector. Each player gets their own timer, progress, HUD, results and restart button; its **HUD** setting picks the full panel, one big centred timer, or none for a custom HUD. The shared HUD names its text and press targets for mobile layout checks and sizes its results panel for the device’s replay button. Pickups and HUD progress react locally, then reconcile server validation. Pair it with Health & Respawn to return fallen players to their latest checkpoint. Platforms and decorations remain ordinary editable entities. |
 | **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind and make it an endless source. A separate **look only** Pickup Item of the same kind supplies the model for hands and stations, so the fixture stays in place. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). Set **workClip** to loop a matching animation on its single direct GLB child during work. Enable **faceWork** with `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE` to turn the worker in place before a held emote. The HUD shows the nearest action in the scene’s language. Scripts can reuse the item model for rewards with [createItemDisplay](docs/SCENE-GENERATION.md#show-a-crafted-object). |
 | **Inventory** | Every player's bag: a count per kind ("Wood ×7, Stone ×3"). Press 1 (a bag button on phones) to open it, store what you carry or take one out into your hand to bring it to a Work Station. Set how many kinds fit and how many of each, which kinds it takes, and whether it is kept between visits (on by default) or emptied every round. Scripts add and spend items. The Multiplayer Server decides. |
+| **Wallet & Sell Point** | Money players earn and spend. A **Wallet** gives every player an amount of the scene's currency ("Coins") shown on screen, kept between visits (on by default) or reset every round, with a starting amount for a first visit. A **Sell Point** is a market stall that buys what a player carries: press E holding Gold Ore and get 10 Coins. Its prices say what it buys and for how much. Scripts give and spend money. The Multiplayer Server decides. |
 | **Resource Node** | A rock, tree or fishing spot players gather from. Press E (or the phone's main button) with empty hands, stay beside it while the bar fills, and what it gives ("Wood") lands in your hand as a carried item, ready for a Work Station. It runs out after a few uses and shows a countdown ("Back in 0:24") until it comes back, or disappears if you prefer. The Multiplayer Server decides, so two players never get the same one. |
 | **Terrain** | A new Blank scene is 4×4 parcels (64 m, a 160,000-triangle budget) and opens on a meadow already built, with a spawn point on its flat middle. Ground for the whole scene in one click. Open the **Terrain** group in the built-in Prefabs, pick a theme (meadow, tropical, autumn, desert, canyon, snow, volcanic, spooky, alien), and the editor builds hills, a coast or dunes over every parcel, replacing the terrain it built before, with trees and rocks that fit the theme and a new shape each time. A coast gets the **Sea** over its water, deep enough to swim. The **Sky** prefab sets the time of day and the light's mood (golden, dusk, snow, spooky, alien…) for the whole scene. The ground is a model script in `models/src/terrain.js`: edit it, or ask the assistant to add areas and paths, and build it again; once edited, the card leaves it alone. The assistant builds its ground the same way. The older landscape prefabs, the Ocean and the Island are no longer offered; scenes that placed them keep them. |
 | **UI Theme** | Place one from the library and choose an accent color and Dark or Light. Changes preview while paused without advancing gameplay; enable the scene UI toolbar toggle if the HUD is hidden. Run Progress, Announcer, and the 2D displays of Game Flow, Server Clock and Leaderboard share the same palette, including progress, buttons and results. These HUDs respect the Explorer sidebar and other reserved screen margins. Constructor parameters typed as `ColorHex`, `EntityName(s)` or `ZoneName(s)` get color or ordered entity pickers; custom UI can reuse the scene theme and components in `src/scripts/runtime/`. |
@@ -194,10 +195,11 @@ tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
 For a new game it first writes a full design of its own (nine headings, each with a bar to meet, every name
-and number decided; a design you wrote is copied instead) and then builds the whole requested game in one turn. It asks when a consequential choice cannot be inferred. It validates what it built without
-playing it: a clean build, the scene check, the phone layout check, and one desktop and one phone picture
-of the running game. Its reply says the game was not played, so its rules, feel and presentation still
-need a human playthrough. Its playtest tools can walk, click and hold movement, jump and action keys,
+and number decided; a design you wrote is copied instead) and then builds the whole requested game in one turn. It asks when a consequential choice cannot be inferred. It validates what it built: a
+clean build, the scene check, the phone layout check, one desktop and one phone picture of the running game,
+and for a new goal-based game one short scripted check that progress counts and the game's own restart puts
+the run back at its start. Nothing else is played, so its rules, feel and presentation still need a human
+playthrough. Its playtest tools can walk, click and hold movement, jump and action keys,
 then inspect the resulting game state; it uses them when you ask for a test or report a bug.
 Parcel changes load the new preview during the same turn, so it can keep building.
 Its art guidance covers the assembled gameplay view, construction and object contact,
@@ -305,13 +307,15 @@ browser can simplify a copy while keeping the editable script and original GLB. 
 reduce an existing generated placement on request. Both GLBs occupy project storage. The result reports
 actual triangle counts, file sizes, exported clips and optimization time. A browser modeling helper can bake
 flat colors sharing a surface finish into a single material while preserving geometry. Browser authoring limits still apply.
-For games, the prompt asks the assistant to build the whole requested game and then validate it once,
-without playing it: a clean build after the last change, which runs the scene check, the phone layout check, and two
+For games, the prompt asks the assistant to build the whole requested game and then validate it once: a
+clean build after the last change, which runs the scene check, the phone layout check, and two
 pictures of the running game, each taken once (the gameplay camera with its HUD on desktop, and the phone
-runtime). It fixes what those show in one batch and sends the game no input; it plays only when the creator
-asks for a test or reports a bug. It trusts a clean build and clean checks, and never asks the creator to test the game.
+runtime). For a new goal-based game it also runs one LOOP CHECK script in that play: progress away from spawn,
+the game's own restart, and the run back at its start values. It fixes what those show in one batch; otherwise
+it plays only when the creator asks for a test or reports a bug. It trusts a clean build and clean checks, and never asks the creator to test the game.
 Play and visual testing of generated games are moving to an offline benchmark: see the 2026-12-02 section of
-[the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why.
+[the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why, and its 2026-12-15
+section for the LOOP CHECK.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.
@@ -401,8 +405,9 @@ It keeps fixed and changing time under one explicit scene controller; builds do 
 For new games and substantial redesigns, the assistant records the player's decisions, the setting and
 viewpoint, how play develops, feedback and the first action in `plan_game`. It chooses a play structure
 suited to the request, including untimed and persistent experiences. The plan includes the ground
-footprint in metres. Unless the creator fixed the scope, a new game's plan has at least three areas,
-96 × 64 m of ground and a progression, however short the request. When more land serves the route and the creator has left the layout flexible,
+footprint in metres. Unless the creator fixed the scope (a room, a size, the full rules, or how the game is won,
+such as "collect 10 coins"), a new game's plan has at least three areas, 96 × 64 m of ground and a progression,
+however short the request. When more land serves the route and the creator has left the layout flexible,
 `sceneSettings.fitArea` adds the intersecting parcels and keeps the existing land and base. For scored
 rounds, the assistant checks targets against the supplied opportunities and payouts for each team size.
 Every model writer receives the recorded art direction, setting and gameplay camera.

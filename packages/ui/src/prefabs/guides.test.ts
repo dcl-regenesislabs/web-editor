@@ -28,8 +28,9 @@ const GUIDE_FILE = 'ai.md'
 const MAX_GUIDE_BYTES = 6144
 // The cap exists to catch RE-GROWTH, not to fight ordinary edits — the vocabulary
 // lint below is what keeps per-prefab content out. Raise deliberately for a new
-// editor CAPABILITY, never as part of adding a prefab.
-const MAX_PROMPT_CHARS = 37500
+// editor CAPABILITY, never as part of adding a prefab. Raised from 37500 for VALIDATE's LOOP CHECK: it has to
+// be in the prompt, since agents rarely read past the first page of game-feel/SKILL.md, where it would not fit.
+const MAX_PROMPT_CHARS = 38200
 
 function hasGuide(folder: string): boolean {
   return existsSync(fileURLToPath(new URL(`${folder}/${GUIDE_FILE}`, PREFABS_ROOT)))
@@ -150,11 +151,13 @@ describe('per-prefab AI guides', () => {
       'prop-hunt',
       'resource-node',
       'run-progress',
+      'sell-point',
       'server-clock',
       'spawner',
       'task-point',
       'trigger-zone',
       'ui-theme',
+      'wallet',
       'window',
       'work-station'
     ])

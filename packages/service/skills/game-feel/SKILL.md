@@ -162,17 +162,17 @@ measures them; this is the look:
 
 ## 8. Before you reply
 
-The system prompt's VALIDATE, DON'T PLAY is the whole of it: a clean build with its scene check, `mobile_check`,
-and two pictures taken and looked at once, on desktop and on the phone runtime. A turn that builds a game
-sends it no input: its rules are read in the code, not played.
+The system prompt's VALIDATE section is the whole of it: a clean build with its scene check, `mobile_check`,
+two pictures taken and looked at once, on desktop and on the phone runtime, and the LOOP CHECK of a new
+goal-based game. Nothing else is played: the other rules are read in the code.
 
 - In the two pictures, look for what a player would run into first: every required station and the held
   item's place readable from the gameplay camera, no core control hidden or covered by the HUD, the play
   area inside the frame on the phone's wider and shorter screen, materials and silhouettes that read at
   that distance. `mobile_check` passing is layout evidence, not a judgment of fun or art.
 - When the game opens under a window (one the creator asked for, or an existing game's), judge what shows
-  around it, say in the reply that the pictures were taken under it, and do not press it away.
-- Fix what the checks and the pictures show in one batch, the art included and with any errors
+  around it, say in the reply that the pictures were taken under it, and do not press it away for them.
+- Fix what the checks, the pictures and the LOOP CHECK show in one batch, the art included and with any errors
   `playtest start` answered, then build clean. Use techniques the target runtime supports; adding a Three.js
   post-processing pass to a model script cannot change DCL rendering.
 - Read the action contract against the code: input acknowledged, visible active work, completed model,

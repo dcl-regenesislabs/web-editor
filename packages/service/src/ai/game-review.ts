@@ -36,13 +36,39 @@ function picture(value: unknown): value is { image: string; mimeType: string; fr
 export function heldByPlay(result: unknown): boolean {
   return object(result) && object(result.run) && object(result.run.check) && result.run.check.playing === true
 }
+const UI_CALLS = /addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/
+// JSX, a JSX attribute, the kit's UI pieces, or a UI style or compact HUD field
+const TSX_UI = new RegExp([
+  /<\/?[A-Za-z][\w.]*(?=[\s/>])/.source,
+  /\b[\w-]+\s*=\s*[{"']/.source,
+  /\b(?:uiTransform|uiBackground|uiText|fontSize|textAlign|textWrap|elementId|pointerFilter|mountCompactHud)\b/.source,
+  /\b(?:Hud|Ui|Dcl)[A-Z]\w*/.source,
+  /['"]?\b(?:width|height|minWidth|maxWidth|minHeight|maxHeight|margin|padding|position|positionType|display|overflow|opacity|flexDirection|flexWrap|flexGrow|flexShrink|flexBasis|justifyContent|alignItems|alignSelf|alignContent|borderRadius|borderWidth|borderColor|color|top|left|right|bottom|visible|timer|warnBelow|objective|score|scoreLabel|scoreIcon|status|tone)['"]?\s*:/.source
+].join('|'))
+const CODE = /\b(?:if|else|return|const|let|this|await|void|function|private|public|import|for|while|switch|case|throw|new)\b|=>|;/
+// A component shows, hides or draws a piece through what it returns (return null, return panel(...)), with no UI
+// token in the edit: in a .tsx, an edit that touches a return with a value counts as UI. A bare return does not.
+const VALUE_RETURN = /\breturn[ \t]+(?![;}\s])/
+const QUOTED = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g
+const quoted = (text: string): string => text.split('\n').filter((line) => !line.trimStart().startsWith('import ')).join('\n').match(QUOTED)?.join('\n') ?? ''
+// the code with its numbers, booleans and negations taken out: equal shapes mean only a value was tuned
+const shape = (text: string): string => text.replace(/\b\d+(?:\.\d+)?\b/g, '0').replace(/\b(?:true|false)\b/g, 'b').replace(/!/g, '').replace(/\s+/g, ' ').trim()
+// A .tsx edit changes no layout only when it is plainly logic: code whose shape changed, no UI in it, no quoted
+// text changed (a caption can be a string in a const), and no return with a value in it. A tuned value (a width in a const, a flag) may be read by
+// the UI out of view, so it counts as UI, as does anything else there, a whole-file write included.
+function logicOnly(old: string, replacement: string): boolean {
+  const text = `${old}\n${replacement}`
+  return CODE.test(text) && !TSX_UI.test(text) && !VALUE_RETURN.test(text) && quoted(old) === quoted(replacement) &&
+    shape(old) !== shape(replacement)
+}
 function changedUi(args: Record<string, unknown>, result: unknown): boolean {
   if (!object(result) || result.error || result.ok === false || (result.ok !== true && typeof result.revision !== 'string')) return false
   if (typeof args.old === 'string' && args.old === args.new) return false
   const path = typeof args.path === 'string' ? args.path : ''
   if (!/^(src|custom)\//.test(path) || /(^|\/)runtime\//.test(path)) return false
   const text = [args.content, args.old, args.new].filter((value): value is string => typeof value === 'string').join('\n')
-  return path.endsWith('.tsx') || /addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/.test(text)
+  if (UI_CALLS.test(text)) return true
+  return path.endsWith('.tsx') && !(typeof args.old === 'string' && typeof args.new === 'string' && logicOnly(args.old, args.new))
 }
 
 const PHONE_LAYOUT = 'the phone layout check' as const
@@ -65,7 +91,7 @@ const NO_PHONE_PICTURE = [
   [MOBILE_VIEW_UNSUPPORTED, 'this editor takes no mobile preview pictures']
 ] as const
 
-/** What a turn's changes were validated with: machine checks and two pictures, never play. */
+/** What a turn's changes were validated with: machine checks and two pictures. The prompt's LOOP CHECK is not tracked here. */
 export function gameReview() {
   // a game is being built: its skill was read or its brief recorded
   let game = false
@@ -157,8 +183,9 @@ export function gameReview() {
 
 export function validationPrompt(missing: Unvalidated[]): string {
   return `Still missing for this turn's changes: ${missing.map(name => `${name} (${HOW[name]})`).join('; ')}. ` +
-    'Do only that now, once each, and send the game no input: this is not play. Then stop the game (playtest stop) in a message of its own, ' +
+    'Do only that now, once each, and send the game no input: this is validation recovery, not play, so do not start or repeat a LOOP CHECK. ' +
+    'Then stop the game (playtest stop) in a message of its own, ' +
     'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
     (missing.includes(PHONE_LAYOUT) ? 'recheck the phone layout once if it failed, ' : '') +
-    'and reply. Nothing asks again: what is still missing is named to the creator as not done.'
+    'stop the game again after any recheck, and reply. Nothing asks again: what is still missing is named to the creator as not done.'
 }

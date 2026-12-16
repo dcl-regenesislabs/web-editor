@@ -745,8 +745,16 @@ it.each([
 it('logs a recorded design by its size, never the creator\'s words it copies', async () => {
   const info = vi.fn()
   await gameTurn([...asks([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')], answered, [], { info })
-  expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant game plan chars=\d+ reach$/))
+  expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant game plan chars=\d+ reach creatorScope quote=none$/))
   expect(info.mock.calls.map(([line]) => String(line)).join('\n')).not.toContain(DESIGN.loop)
+})
+
+it('records a scoped design whose quote is not in the request, and logs that it is missing', async () => {
+  const info = vi.fn()
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, creatorScope: 'The creator fixed the win: "juntar 10 monedas".' }]]),
+    fauxAssistantMessage('Planned.')], answered, [], { info })
+  expect(turn.errors).toEqual([])
+  expect(info).toHaveBeenCalledWith(expect.stringMatching(/creatorScope quote=missing$/))
 })
 
 it('reports every impossible team reward before recording a scored game', async () => {

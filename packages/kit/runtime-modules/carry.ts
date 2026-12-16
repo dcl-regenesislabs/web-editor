@@ -146,6 +146,10 @@ export interface StationSpec {
   seconds: number
   range: number
   itemHeight: number
+  /** where the E / F label floats above the station's origin; itemHeight + 0.7 when left out */
+  promptHeight?: number
+  /** what a creator calls this station in error cards; 'Work Station' when left out */
+  label?: string
   putVerb: string
   takeVerb: string
   workVerb: string
@@ -271,12 +275,13 @@ export function registerStation(spec: StationSpec): void {
   const h = hub()
   const name = nameOf(spec.entity)
   const id = key(name)
+  const label = spec.label ?? 'Work Station'
   if (id === '') {
-    reportProblem('Work Station', 'A Work Station needs a Name — it is the id scripts use.')
+    reportProblem(label, `A ${label} needs a Name — it is the id scripts use.`)
     return
   }
   if (h.stations.has(id)) {
-    reportProblem('Work Station', `Two Work Stations are named "${name}" — give each its own Name.`)
+    reportProblem(label, `Two ${label}s are named "${name}" — give each its own Name.`)
     return
   }
   const clip = spec.workClip?.trim()
@@ -740,7 +745,7 @@ function candidates(h: CarryHub): PromptCandidate[] {
         actions.push(...heldActions(h, mine.kind).filter((action) => action.button === 'secondary'))
       }
     }
-    out.push({ key: `station:${station.id}`, position, range: station.range, actions })
+    out.push({ key: `station:${station.id}`, position, range: station.range, height: station.promptHeight ?? station.itemHeight + 0.7, actions })
   }
   if (mine !== null) out.push({ key: 'held', position: null, actions: heldActions(h, mine.kind) })
   return out
