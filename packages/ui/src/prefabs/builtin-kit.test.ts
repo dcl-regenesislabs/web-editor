@@ -398,7 +398,9 @@ describe('the shop', () => {
   it('exposes the settings its guide is written against, selling a pickaxe and a torch by default', () => {
     const { params, error } = getScriptParams(read(`${FOLDER}/scripts/shop.ts`))
     expect(error).toBeUndefined()
-    expect(Object.keys(params)).toEqual(['items', 'models', 'currency', 'title', 'openVerb', 'buyVerb', 'notEnoughText', 'fullText', 'cannotBuyText', 'range'])
+    expect(Object.keys(params)).toEqual(['items', 'models', 'upgrades', 'currency', 'title', 'openVerb', 'buyVerb', 'upgradeVerb', 'notEnoughText', 'fullText',
+      'cannotBuyText', 'maxText', 'range'])
+    expect(params.upgrades.value).toBe('')
     expect(params.models.value).toBe('Torch > models/torch.glb, Iron Pickaxe > models/pickaxe.glb')
     expect(params.items.value).toBe('Iron Pickaxe > 50, Torch > 5')
     expect(params.currency.value).toBe('')
@@ -448,8 +450,9 @@ describe('the resource node', () => {
     expect(error).toBeUndefined()
     expect(Object.keys(params)).toEqual([
       'kind', 'gatherVerb', 'seconds', 'uses', 'respawnSeconds', 'whenEmpty', 'emptyText', 'emptyRoundText', 'range', 'barHeight',
-      'heldModel', 'tool', 'swingEmote', 'takeEmote', 'hitSound', 'doneSound', 'chipColor'
+      'heldModel', 'tool', 'swingEmote', 'takeEmote', 'hitSound', 'doneSound', 'chipColor', 'fasterWith', 'fasterPercent'
     ])
+    expect(params.fasterWith.value).toBe('')
     expect(params.kind.value).toBe('Gold Ore')
     expect(params.gatherVerb.value).toBe('Mine')
     expect(params.uses.value).toBe(3)

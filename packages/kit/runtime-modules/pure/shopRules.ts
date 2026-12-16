@@ -5,6 +5,7 @@
 // taken, the money goes back. A Shop's catalog is a price list, "Iron Pickaxe > 50, Torch > 5", read by
 // ./walletRules' parsePrices.
 import { sansTextWidth } from './dclModalLayout'
+import { nextPrice, type UpgradeDef } from './upgradeRules'
 
 export type PurchaseRefusal = 'unknown' | 'no-wallet' | 'short' | 'no-room'
 
@@ -63,14 +64,38 @@ export function shopCoin(font: number): { size: number; space: number } {
   return { size: Math.round(font * 0.9), space: 8 }
 }
 
-/** The widths the Shop's name and price columns need for this catalog, the price with its coin and currency word. */
-export function shopColumnNeeds(items: ReadonlyArray<{ kind: string; price: number }>, currency: string, font: number): { name: number; price: number } {
+/** One row of the Shop's window: an item, or an upgrade with the player's level and its next level's price. */
+export interface ShopRowView {
+  /** what buyFrom is asked for */
+  kind: string
+  /** "Torch", or "Better Pickaxe 1/3" */
+  label: string
+  /** the item's price, the next level's, or null at an upgrade's last level */
+  price: number | null
+  upgrade: boolean
+}
+
+/** The window's rows: the items in catalog order, then the upgrades at the player's levels. */
+export function shopRows(items: ReadonlyArray<{ kind: string; price: number }>, upgrades: ReadonlyArray<UpgradeDef>,
+  level: (name: string) => number): ShopRowView[] {
+  const rows: ShopRowView[] = items.map((item) => ({ kind: item.kind, label: item.kind, price: item.price, upgrade: false }))
+  for (const def of upgrades) {
+    const at = Math.min(def.prices.length, level(def.name))
+    rows.push({ kind: def.name, label: `${def.name} ${at}/${def.prices.length}`, price: nextPrice(def, at), upgrade: true })
+  }
+  return rows
+}
+
+/** The widths the Shop's name and price columns need for these rows, the price with its coin and currency word;
+ *  `maxText` is what a row at its last level shows for a price. */
+export function shopColumnNeeds(rows: ReadonlyArray<{ label: string; price: number | null }>, currency: string, maxText: string,
+  font: number): { name: number; price: number } {
   const coin = shopCoin(font)
   let name = 0
   let price = 0
-  for (const item of items) {
-    name = Math.max(name, sansTextWidth(item.kind, font))
-    price = Math.max(price, sansTextWidth(shopPriceText(item.price, currency), font))
+  for (const row of rows) {
+    name = Math.max(name, sansTextWidth(row.label, font))
+    price = Math.max(price, sansTextWidth(row.price === null ? maxText : shopPriceText(row.price, currency), font))
   }
   return { name, price: price + coin.size + coin.space }
 }

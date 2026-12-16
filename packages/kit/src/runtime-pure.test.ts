@@ -1046,6 +1046,18 @@ describe('_runtime harvest rules', () => {
     expect(startGather(freshHarvest(), 'nowhere', 'a', undefined, 0, true).accepted).toBe(false)
   })
 
+  // an upgrade's gatherer carries their own, shorter length; the bar and the hand-over both follow it
+  it('times a faster gatherer by their own length', () => {
+    const fast = startGather(freshHarvest(), 'tree', 'a', rules.tree, 0, true, 1000)
+    expect(fast.state.nodes.tree).toEqual({ left: 2, by: 'a', since: 0, ms: 1000 })
+    expect(gatherProgress(fast.state.nodes.tree, rules.tree, 500)).toBe(0.5)
+    expect(readHarvest(JSON.parse(JSON.stringify(fast.state))).nodes.tree.ms).toBe(1000)
+    const tick = tickHarvest(fast.state, rules, 1000, always, () => true)
+    expect(tick.events.map((event) => event.type)).toEqual(['gather'])
+    expect(tick.state.nodes.tree).toEqual({ left: 1 })
+    expect(startGather(freshHarvest(), 'tree', 'a', rules.tree, 0, true, 2000).state.nodes.tree).toEqual({ left: 2, by: 'a', since: 0 })
+  })
+
   it('gives one node at a time to a gatherer', () => {
     const atTree = start(freshHarvest(), 'tree').state
     expect(startGather(atTree, 'rock', 'a', rules.rock, 0, true)).toMatchObject({ accepted: false, message: 'You are already gathering' })

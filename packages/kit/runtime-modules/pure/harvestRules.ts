@@ -3,8 +3,9 @@
 // for a few seconds, runs out after a number of uses and comes back later. The Multiplayer Server decides; the
 // clients draw what it published. SDK-free, so the server and the tests run the same code.
 
-/** `left` counts the uses remaining (ignored when the rule's `uses` is 0); `by`/`since` are the one gatherer. */
-export interface NodeRow { left: number; by?: string; since?: number; backAt?: number }
+/** `left` counts the uses remaining (ignored when the rule's `uses` is 0); `by`/`since` are the one gatherer, and
+ *  `ms` their gather's own length when it is not the rule's (an upgrade makes it faster). */
+export interface NodeRow { left: number; by?: string; since?: number; ms?: number; backAt?: number }
 
 export interface HarvestState { nodes: Record<string, NodeRow> }
 
@@ -52,6 +53,8 @@ export function readHarvest(raw: unknown): HarvestState {
     if (typeof row.by === 'string' && since !== undefined) {
       read.by = row.by
       read.since = since
+      const ms = finite(row.ms)
+      if (ms !== undefined && ms >= 0) read.ms = ms
     }
     const backAt = finite(row.backAt)
     if (backAt !== undefined) read.backAt = backAt
@@ -72,8 +75,9 @@ export function isEmpty(row: NodeRow, rule: NodeRule): boolean {
 /** 0..1 of the current gather, 0 when nobody is gathering. */
 export function gatherProgress(row: NodeRow | undefined, rule: NodeRule, now: number): number {
   if (row?.since === undefined) return 0
-  if (rule.ms <= 0) return 1
-  return Math.min(1, Math.max(0, (now - row.since) / rule.ms))
+  const ms = row.ms ?? rule.ms
+  if (ms <= 0) return 1
+  return Math.min(1, Math.max(0, (now - row.since) / ms))
 }
 
 /** "m:ss" until it comes back, rounded up so it never reads 0:00 while still empty. */
@@ -103,9 +107,10 @@ function idle(row: NodeRow): NodeRow {
   return next
 }
 
-/** A player starts gathering. `handsFree` is the carry module's answer: the item lands in an empty hand. */
+/** A player starts gathering. `handsFree` is the carry module's answer: the item lands in an empty hand. `ms` is
+ *  this player's gather length when it is not the rule's. */
 export function startGather(
-  state: HarvestState, id: string, player: string, rule: NodeRule | undefined, now: number, handsFree: boolean
+  state: HarvestState, id: string, player: string, rule: NodeRule | undefined, now: number, handsFree: boolean, ms?: number
 ): StartResult {
   if (rule === undefined) return { accepted: false, state }
   const row = nodeRow(state, id, rule)
@@ -116,7 +121,9 @@ export function startGather(
   for (const [other, held] of Object.entries(state.nodes)) {
     if (other !== id && held.by === player) return { accepted: false, state, message: 'You are already gathering' }
   }
-  return { accepted: true, state: withRow(state, id, { ...idle(row), by: player, since: now }) }
+  const started: NodeRow = { ...idle(row), by: player, since: now }
+  if (ms !== undefined && ms !== rule.ms) started.ms = ms
+  return { accepted: true, state: withRow(state, id, started) }
 }
 
 /** The gatherer left the scene: their gather stops, nothing is used. */
@@ -158,7 +165,7 @@ export function tickHarvest(
       changed = true
       continue
     }
-    if (now - row.since < rule.ms) continue
+    if (now - row.since < (row.ms ?? rule.ms)) continue
     changed = true
     if (!give(player, rule.kind)) {
       next = withRow(next, id, idle(row))

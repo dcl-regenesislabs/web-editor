@@ -144,8 +144,8 @@
     "digest": "02b5ef1f7d798ec12d1ca9066463d28e6dfe358affeb5619fdb61a0dfff9052b"
   },
   "resource-node": {
-    "version": "1.2.1",
-    "digest": "39d24d1e1444eb145f0e23deb264bd60d1e9599ee015edeeefe0bee3218b8ad1"
+    "version": "1.3.0",
+    "digest": "b30818e37c24a04df15b2017d87a20ce03f7a7a0a4965f5de9503841ec953bfb"
   },
   "run-progress": {
     "version": "1.5.3",
@@ -180,8 +180,8 @@
     "digest": "0d7c89fa1cb4ef8d6450852a24d06db8242034942ba2a02ac2ae2a5d6fce11a0"
   },
   "shop": {
-    "version": "1.0.0",
-    "digest": "27ae72f66cf693bf4c21b455be2b4847909cdce5195cf13a54ab6c5236f0cfa3"
+    "version": "1.1.0",
+    "digest": "f5eaaf0b883a18665aaf3baf51ecfe2296513b8f37409511868220318a5fa5c9"
   },
   "simple-chair": {
     "version": "1.2.0",

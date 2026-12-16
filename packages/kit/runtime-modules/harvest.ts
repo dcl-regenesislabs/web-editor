@@ -22,6 +22,8 @@
 //   refillNode(node)      → boolean — back to full at once (an event, a purchase, a quest step); a gather in
 //                           progress there carries on
 //
+// A node with `faster` reads the gatherer's level of that upgrade (./upgrades) when they start: each level makes
+// their gather that many percent faster, so level 2 at 25% takes 1/1.5 of the time.
 // Every round start refills every node. What the kind looks like in the hand comes from a Pickup Item with that
 // kind (supply "look only" is enough); without one, from the node's held model; without either, a plain box.
 // Wire names: game.state.harvest, the game request 'harvest.act' and the broadcast 'harvest.event'.
@@ -51,6 +53,8 @@ import { addInteractions, sayNotice, type PromptCandidate } from './interactProm
 import { entityWorld } from './sceneNames'
 import { verbWith } from './pure/interactPick'
 import { zoneKey } from './pure/zoneRegistry'
+import { fasterMs } from './pure/upgradeRules'
+import { ensureUpgrades, levelOf } from './upgrades'
 import {
   HARVEST_EVENT_TYPES,
   emptyLine,
@@ -89,6 +93,8 @@ export interface NodeSpec {
   heldModel?: string
   /** The tool, emotes, sounds and chips while gathering; see gatherFeel.ts. Absent: none of it. */
   feel?: FeelSpec
+  /** An upgrade that makes a player gather here faster: `percent`% faster for each of its levels. */
+  faster?: { upgrade: string; percent: number }
 }
 
 interface Node extends NodeSpec { id: string; name: string }
@@ -170,6 +176,8 @@ export function registerNode(spec: NodeSpec): void {
     respawnMs: Math.max(0, spec.respawnSeconds) * 1000
   }
   start(h)
+  // the server reads the gatherer's level, so the levels must be loaded as players join
+  if (spec.faster !== undefined) ensureUpgrades()
   if (h.side === 'client' && spec.heldModel !== undefined && spec.heldModel !== '') setKindLook(spec.kind.trim(), spec.heldModel)
   // A node hands its item to the player's hand: without this, a scene with no Pickup Item or Work Station never
   // starts carrying on the client, and the player holds an item they can neither see nor drop.
@@ -274,7 +282,9 @@ function serverAct(h: HarvestHub, data: unknown, player: Player): { ok: boolean;
   const id = readNode(data)
   if (id === null || h.rules[id] === undefined) return { ok: false }
   if (!near(h, player, id)) return { ok: false, message: 'Move closer' }
-  const result = startGather(h.state, id, player.toLowerCase(), h.rules[id], game.now(), heldBy(player) === null)
+  const faster = h.nodes.get(id)?.faster
+  const ms = faster === undefined ? undefined : fasterMs(h.rules[id].ms, levelOf(player, faster.upgrade), faster.percent)
+  const result = startGather(h.state, id, player.toLowerCase(), h.rules[id], game.now(), heldBy(player) === null, ms)
   if (!result.accepted) return { ok: false, message: result.message }
   if (result.state !== h.state) {
     h.state = result.state

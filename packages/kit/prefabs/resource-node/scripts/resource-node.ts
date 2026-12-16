@@ -49,7 +49,11 @@ export class ResourceNode {
     /** Sound as the item lands in the hand; empty for none. */
     public doneSound: string = 'sounds/pop.mp3',
     /** Colour of the chips that fly off it on each strike. */
-    public chipColor: ColorHex = '#8C847A'
+    public chipColor: ColorHex = '#8C847A',
+    /** An upgrade a Shop sells that makes players gather here faster, e.g. "Better Pickaxe"; empty for none. */
+    public fasterWith: string = '',
+    /** How much faster each level of that upgrade makes gathering, in percent: 25 makes level 2 take 1/1.5 of the time. */
+    public fasterPercent: number = 25
   ) {}
 
   start(): void {
@@ -73,7 +77,8 @@ export class ResourceNode {
         hitSound: fileIn(this.src, this.hitSound),
         doneSound: fileIn(this.src, this.doneSound),
         chips: Color4.fromHexString(this.chipColor)
-      }
+      },
+      faster: this.fasterWith.trim() === '' ? undefined : { upgrade: this.fasterWith.trim(), percent: this.fasterPercent }
     })
     if (isServer()) return
     declareInteractButtons()

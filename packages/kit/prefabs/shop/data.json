@@ -13,8 +13,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "changelog": [
+    {
+      "version": "1.1.0",
+      "notes": "Sells upgrades too: list them in upgrades with a price per level (\"Better Pickaxe > 50 / 120 / 300\"). The window shows each with the player's level, the next level's price and an Upgrade button, \"Max\" at the last level. Levels are each player's and kept between visits; a Resource Node naming the upgrade in fasterWith gathers faster for them. New params: upgrades, upgradeVerb, maxText."
+    },
     {
       "version": "1.0.0",
       "notes": "Initial release: a shop stand (a wooden counter under a blue striped awning, with a shelf of goods) that sells the items its list gives (\"Iron Pickaxe > 50, Torch > 5\") for the Wallet's money, in a window drawn with Decentraland's UI kit. A purchase is all or nothing, and the item goes into the bag or an empty hand. Its models param gives items their look in a hand; a torch and a pickaxe come with it."

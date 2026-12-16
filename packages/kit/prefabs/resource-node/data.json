@@ -14,8 +14,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "changelog": [
+    {
+      "version": "1.3.0",
+      "notes": "Upgrades make players gather faster: name an upgrade a Shop sells in fasterWith (\"Better Pickaxe\") and each level a player buys makes their gathering fasterPercent faster (25 by default)."
+    },
     {
       "version": "1.2.1",
       "notes": "Clarify how the bottom HUD shows nearby actions without floating labels."

@@ -23,13 +23,10 @@ berries. Place ONE per node; its Name is its id. What it gives is an ordinary
 carried item, so Work Station recipes ("Wood > Plank") and the carry API work on
 it unchanged; if placed, read custom/work_station/ai.md and
 custom/pickup_item/ai.md. Never hand-roll a gather timer, a charges counter, a
-respawn timer or a gather prompt. The prefab handles the HUD hint on desktop and phones.
+respawn timer or a gather prompt.
 
-What it ships with is an example for gold ore: the rock, the gold lump in the
-hand, the pickaxe, the mining swing, the strike sounds and the grey chips. For
-any other node replace every one of them (see "How gathering feels" below); the
-scene checks warn of a node that gives something else but still looks like the
-gold rock.
+It ships as an example for gold ore (rock, gold lump, pickaxe, swing, sounds,
+grey chips): for any other node replace every one (see "How gathering feels").
 
 ## API
 
@@ -50,6 +47,9 @@ Params (set them in the placePrefab request):
 - `range`: metres to start gathering; walking further away cancels it.
 - `barHeight`: where the progress bar and the countdown float above the node's
   origin.
+- `fasterWith`: an upgrade a Shop sells (its `upgrades` param, read
+  custom/shop/ai.md), e.g. "Better Pickaxe"; "" for none. Each level a player
+  has makes their gathering `fasterPercent` faster (25: level 2 takes 1/1.5).
 
 The look is the node entity's own GltfContainer: it ships as a gold-ore rock
 (models/rock.glb, standing on its origin) that gives "Gold Ore", shown in the
