@@ -6,16 +6,7 @@
 //
 // Signed in, on a page with a project service, the projects are also copied to
 // the account (sync/engine.ts). Nothing here waits for that copy.
-import type {
-  EditorShell,
-  HostState,
-  ProjectImportReport,
-  ProjectInfo,
-  ProjectPackages,
-  SceneBuildEvent,
-  SceneSettings,
-  ServersReady
-} from '@dcl-editor/contract'
+import type { EditorShell, HostState, ProjectImportReport, ProjectInfo, ProjectPackages, SceneBuildEvent, SceneSettings, ServersReady } from '@dcl-editor/contract'
 import { TRASH_DAYS, copySuffix, object } from '@dcl-editor/contract'
 import { contentCid } from '@dcl-editor/contract/cid'
 import { LOCK_FILE, PREVIEW_CACHE_NAME, PREVIEW_STORAGE_CACHE_NAME, assetPacksStubUpgrades, fetchVerified, lockedKey, parseLock, previewEntityId } from '@dcl-editor/scene-compiler'
@@ -33,7 +24,7 @@ import { createAssetRequests } from '@ui/ai/assets'
 import { animationBytes, iconBlockBytes, iconIndexBytes, materialBytes, setLibraryBase, soundBytes } from '../ai/library-files'
 import { setLibraryBytes } from '@ui/ai/library-bytes'
 import { runFreshBuild, saveBeforeBuild } from '@ui/actions/verify-build'
-import { flushPendingSave } from '@ui/core/autosave'
+import { autoSaveStatus, flushPendingSave, hasPendingSave } from '@ui/core/autosave'
 import { ensureScriptRuntime } from '@ui/prefabs/generate'
 import { updateSpawnPoints } from '@ui/spawn-points'
 import { leavePhone, playtest, stopPlay } from '@ui/ai/playtest'
@@ -48,6 +39,7 @@ import { createPrefabsApi, createProjectsApi } from '../sync/api'
 import { createSyncEngine } from '../sync/engine'
 import { canPickFolder, downloadZip, importProject, pickFile } from './archive'
 import { createBuildTool } from './build-tool'
+import { prepareProjectCopy } from './project-copy'
 import { createSharing } from './share'
 import { createAssistantOffer } from './assistant-offer'
 import { webBuiltinPrefabs } from './builtin-prefabs'
@@ -357,7 +349,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       return copy
     }
   })
-  const sharing = services?.services.projects == null ? null : createSharing({ base: services.services.projects, signedFetch: (url, init) => services.signedFetch(url, init), store, sync, wallet, install: (id, files) => previews.install(id, files) })
+  const prepareCopy = prepareProjectCopy({
+    current: () => current, writes: () => fileWrites, flushPendingSave, hasPendingSave, autoSaveStatus
+  })
+  const sharing = services?.services.projects == null ? null : createSharing({ base: services.services.projects, signedFetch: (url, init) => services.signedFetch(url, init), store, sync, wallet, prepareCopy, install: (id, files) => previews.install(id, files) })
   const assistantOffer = createAssistantOffer({ wallet, providers: () => assistant.shell.aiProviders(), changed: notify })
   void assistantOffer.probe()
   // signing in or out changes whose copy the projects are compared with
@@ -654,7 +649,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     },
     onSyncStatus: (listener) => sync.subscribe(listener),
     resolveSyncConflict: (id, choice) => sync.resolve(id, choice),
-    exportProject: async (id) => downloadZip(await title(id), await projects.files(id)),
+    exportProject: async (id) => {
+      await prepareCopy(id)
+      return downloadZip(await title(id), await projects.files(id))
+    },
     importProject: async (kind) => {
       const result = await importProject(kind, async (name, files) => {
         const record = await store.create(name, files, { taken: sync.remoteIds() })
@@ -690,7 +688,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     canImportFolder: canPickFolder(),
     ...(sharing?.shell ?? {}),
     renameProject: (id, title) => editSceneJson(id, (raw) => ({ ...raw, display: { ...(raw.display ?? {}), title: title.trim() } })),
-    duplicateProject: (id) => duplicate(id, 'copy'),
+    duplicateProject: (id) => prepareCopy(id).then(() => duplicate(id, 'copy')),
     createScene: async (name) => {
       const files = await newSceneFiles()
       const scene = parseSceneJson(files.get('scene.json'))

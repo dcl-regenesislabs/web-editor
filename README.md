@@ -36,7 +36,8 @@ uses WebGPU).
    everything back the way you authored it.
 4. Your scene is a normal Decentraland scene project. Signed in, it syncs to
    your account; as a guest it stays in this browser. Export it as a `.zip` to
-   open it in other Decentraland tools.
+   open it in other Decentraland tools. Export, Duplicate and enabling a share
+   link wait for the open scene's pending edits to save.
 
 ## Editing a scene
 

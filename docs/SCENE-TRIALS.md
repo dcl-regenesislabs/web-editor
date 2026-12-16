@@ -524,3 +524,25 @@ but both still pointed to the placeholder in the saved composite. Checking
 the model files alone missed this export race.
 The first and reviewed model builds totaled 127 ms before the change
 and 129 ms afterward. These times exclude AI, placement and Play.
+
+### Copy while a model edit is still pending
+
+In an empty project, place a Work Station with a 1.05 m item height.
+Use two consecutive buildModel requests on its visual child. Export as
+soon as the second one resolves, before Play. Check the child in
+`assets/scene/main.composite` for the second model's path and no
+MeshRenderer, then import into a fresh browser profile and press Play.
+
+Before this change all three immediate bench exports contained the model
+files and kept the box. Both repeat exports now referenced the final
+model on entity 514 at local y = 0. Importing the first repeat into an
+empty project showed the same path on entity 514 in the running player.
+The export itself took 486 and 481 ms, up from 441 and 440 ms. Combined
+export, build and Play startup took 6.19 and 6.20 s, previously 6.57 and
+6.65 s. These are two scripted comparisons, outside the prompt trials.
+
+We compared GLB paths by entity ID in 64 earlier ZIPs against the projects
+saved by the local service. The two lighting fixtures and isolated flower
+test lost one placement each. All six environment pairs and seven cooking
+trials matched. This check covers bindings in the main composite, not the
+placement of dynamic objects by scripts.

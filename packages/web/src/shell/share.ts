@@ -37,6 +37,7 @@ export function createSharing(deps: {
   store: ProjectStore
   sync: Pick<SyncEngine, 'flush' | 'remoteIds' | 'touched'>
   wallet: () => string | null
+  prepareCopy: (id: string) => Promise<void>
   install: (id: string, files: Map<string, Uint8Array>) => Promise<void>
   page?: () => string
 }): { shell: Pick<EditorShell, 'projectShareLink' | 'setProjectShared'>; copyShared: (token: string) => Promise<{ id: string; created: boolean }> } {
@@ -49,7 +50,10 @@ export function createSharing(deps: {
       setProjectShared: async (id, shared) => {
         if (wallet() === null) throw new Error('Sign in to share a scene.')
         // what is waiting to be sent is what the link should open
-        if (shared) await sync.flush(id)
+        if (shared) {
+          await deps.prepareCopy(id)
+          await sync.flush(id)
+        }
         return link(await api.setShared(id, shared))
       }
     },
