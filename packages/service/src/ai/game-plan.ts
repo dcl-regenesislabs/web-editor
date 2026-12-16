@@ -223,8 +223,9 @@ export function underScope(plan: unknown): string | undefined {
 const figure = (value: number): string => String(Math.round(value * 100) / 100)
 
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
-/** Whether every passage creatorScope quotes is in the creator's message: 'none' when it quotes nothing. Logged only:
- *  a paraphrase, a translation or a request made in an earlier turn would fail it. */
+/** Whether every passage creatorScope quotes is in the creator's message. Logged only: a paraphrase, a translation
+ *  or a request made in an earlier turn would fail it. 'none' means it quoted nothing the matcher recognises, which
+ *  includes a passage under three characters and a single-quoted passage with an apostrophe inside. */
 export function scopeQuote(plan: unknown, request: string): 'found' | 'missing' | 'none' | undefined {
   if (!object(plan) || typeof plan.creatorScope !== 'string' || plan.creatorScope.trim() === '') return undefined
   // a single quote counts only outside a word, so the apostrophes of "creator's" and "don't" quote nothing
