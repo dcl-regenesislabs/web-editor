@@ -9,6 +9,7 @@ const server = vi.hoisted(() => ({
   reset: (): void => {},
   leave: (_player: string): void => {},
   near: true,
+  above: 0,
   broadcast: vi.fn(),
   counter: 0
 }))
@@ -22,7 +23,7 @@ vi.mock('../../runtime-modules/game', () => ({
     onRoundStart: (fn: () => void) => { server.reset = fn },
     onPlayerLeave: (fn: (player: string) => void) => { server.leave = fn },
     onRequest: (_name: string, fn: typeof server.use) => { server.use = fn },
-    positionOf: () => ({ x: server.near ? 4 : 11, y: 0, z: 1 }),
+    positionOf: () => ({ x: server.near ? 4 : 11, y: -server.above, z: 1 }),
     now: () => ++server.counter * 1000,
     broadcast: server.broadcast,
     state: server.state,
@@ -43,6 +44,9 @@ it('checks range and ownership on the server, publishes only accepted events and
   expect(server.use('point 512', 'one')).toBe('Move closer')
   expect(server.use({ player: 'two', name: 'point 512' }, 'one')).toBe('Unknown task')
   server.near = true
+  server.above = 3
+  expect(server.use('point 512', 'one')).toBe('Move closer')
+  server.above = 0
   expect(server.use('point 512', 'one')).toBe('+1 Signal')
   expect(taskBalance('signal', 'ONE')).toBe(1)
   expect(taskBalance('signal', 'two')).toBe(0)
@@ -118,4 +122,15 @@ it('offers replay only at the winning point and never resets a different player 
   expect(taskWins('one')).toBe(0)
   expect(taskWins()).toBe(0)
   expect(taskWon('Point 516', 'one')).toBe(false)
+})
+
+it('accepts a use the client offers from straight below a raised point', () => {
+  const point = new TaskPoint('', 530 as Entity)
+  point.range = 1
+  point.gives = 'Signal'
+  point.start()
+  server.near = true
+  server.above = 2.3
+  expect(server.use('point 530', 'low')).toBe('+1 Signal')
+  server.above = 0
 })

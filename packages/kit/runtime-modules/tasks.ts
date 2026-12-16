@@ -7,6 +7,7 @@ import { isServer } from '@dcl/sdk/network'
 import { game, reportProblem } from './game'
 import { entityPosition } from './sceneNames'
 import { addInteractions, declareInteractButtons, sayNotice } from './interactPrompt'
+import { inReach } from './pure/interactPick'
 import { applyTask, balance, completed, lastUse, replayTask, taskPrompt, won, type TaskRule, type TaskState } from './pure/taskRules'
 
 interface TaskEvent { name: string; player: string; shared: boolean }
@@ -58,7 +59,8 @@ function use(data: unknown, player: string): string {
   if (!point) return 'Unknown task'
   const from = game.positionOf(player)
   const to = entityPosition(point.entity)
-  if (!from || !to || Math.hypot(from.x - to.x, from.y - to.y, from.z - to.z) > point.range + 1) return 'Move closer'
+  // the same reach the client offers the action with (across the floor, within a storey), plus a metre of lag
+  if (!inReach({ position: to ?? null, range: point.range + 1 }, from ?? null)) return 'Move closer'
   const id = owner(point.shared ? undefined : player)
   const state = all()[id] ?? {}
   const result = replay ? replayTask(state, point, replay.wins) : applyTask(state, point, game.now())
