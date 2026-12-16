@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseLooks, readPurchase, settlePurchase, shopLayout, type PurchaseSteps } from '../runtime-modules/pure/shopRules'
-import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS } from '../runtime-modules/pure/dclModalLayout'
+import { parseLooks, readPurchase, settlePurchase, shopCoin, shopColumnNeeds, shopLayout, shopPriceText, type PurchaseSteps } from '../runtime-modules/pure/shopRules'
+import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, sansTextWidth } from '../runtime-modules/pure/dclModalLayout'
 
 function counter(options: { money?: number; wallet?: boolean; bag?: boolean; hand?: boolean; deliverFails?: boolean } = {}) {
   const log: string[] = []
@@ -78,10 +78,14 @@ describe('what a client asks the Shop', () => {
 })
 
 describe('the Shop window', () => {
-  const sizesFor = (phone: boolean) => {
+  const DEFAULT_ITEMS = [{ kind: 'Iron Pickaxe', price: 50 }, { kind: 'Torch', price: 5 }]
+  // buyWidth: a "Buy" button, the kit's narrowest (two button heights), or at most 36% of the row as the window caps it
+  const sizesFor = (phone: boolean, items = DEFAULT_ITEMS, currency = 'Coins', buy: 'Buy' | 'widest' = 'widest') => {
     const modal = DCL_MODAL_SIZES[phone ? 'phone' : 'desktop']
     const inner = DCL_MODAL_WIDTHS.medium[phone ? 'phone' : 'desktop'] - 2 * modal.pad
-    return { modal, inner, sizes: { button: modal.button, gap: phone ? 12 : 10, inner, buyWidth: Math.round(inner * 0.36) } }
+    const needs = shopColumnNeeds(items, currency, modal.body)
+    const buyWidth = buy === 'Buy' ? 2 * modal.button : Math.round(inner * 0.36)
+    return { modal, inner, sizes: { button: modal.button, gap: phone ? 12 : 10, inner, buyWidth, nameNeed: needs.name, priceNeed: needs.price } }
   }
 
   it('shows 3 items a page on a phone and 5 on desktop, with arrows past that', () => {
@@ -99,7 +103,22 @@ describe('the Shop window', () => {
       const layout = shopLayout(20, 0, phone, sizes)
       expect(2 * modal.pad + 60 + modal.section + layout.content).toBeLessThanOrEqual(modal.maxHeight)
       expect(layout.columns.name + layout.columns.price + layout.columns.buy + sizes.gap).toBeLessThanOrEqual(inner)
-      expect(layout.columns.name).toBeGreaterThan(phone ? 150 : 120)
+      expect(layout.columns.name + layout.columns.price + layout.columns.buy + sizes.gap).toBe(inner)
+    }
+  })
+
+  // the price is what a player decides on: its number and currency word always show whole. "Iron Pickaxe" shows
+  // whole beside them too, except on a phone beside a wide word (Monedas, Doubloons), where the name is cut instead
+  it('gives the price column the room its words need', () => {
+    for (const phone of [true, false]) {
+      for (const [price, currency] of [[1500, 'Coins'], [50, 'Credits'], [50, 'Monedas'], [5, 'Doubloons']] as const) {
+        const items = [{ kind: 'Iron Pickaxe', price }, { kind: 'Torch', price: 5 }]
+        const { modal, sizes } = sizesFor(phone, items, currency, 'Buy')
+        const layout = shopLayout(items.length, 0, phone, sizes)
+        const coin = shopCoin(modal.body)
+        expect(sansTextWidth(shopPriceText(price, currency), modal.body)).toBeLessThanOrEqual(layout.columns.price - coin.size - coin.space)
+        if (!phone || currency === 'Coins' || currency === 'Credits') expect(sansTextWidth('Iron Pickaxe', modal.body)).toBeLessThanOrEqual(layout.columns.name)
+      }
     }
   })
 })

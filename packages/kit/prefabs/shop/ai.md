@@ -39,6 +39,8 @@ Params (set them in the placePrefab request):
 - `notEnoughText`: shown when the player cannot pay.
 - `fullText`: shown when their bag is full (or there is none) and their hands are
   full.
+- `cannotBuyText`: shown when a purchase fails for any other reason (no answer from
+  the server, no Wallet placed).
 - `range`: metres a player can be from it.
 
 Write every text in the scene's language.

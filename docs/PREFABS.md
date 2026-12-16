@@ -1191,7 +1191,7 @@ project copy filed to the library cannot vanish with it.
   each item's look in a hand with carry's `setKindLook`; `torch.glb` and
   `pickaxe.glb` come from the same generator, centred on their grip. `requiresSdk: "auth-server"`, self-driving, needs a Wallet. Params:
   `items`, `models`, `currency`, `title`, `openVerb`, `buyVerb`, `notEnoughText`,
-  `fullText`, `range`.
+  `fullText`, `cannotBuyText`, `range`.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and

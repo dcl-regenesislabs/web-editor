@@ -38,6 +38,8 @@ export class Shop {
     public notEnoughText: string = 'Not enough money',
     /** Shown when their bag and hands are full. */
     public fullText: string = 'Your hands are full',
+    /** Shown when the purchase fails for any other reason: no answer from the server, or no Wallet in the scene. */
+    public cannotBuyText: string = 'You cannot buy that right now',
     /** Metres a player can be from it to shop. */
     public range: number = 2
   ) {}
@@ -72,7 +74,8 @@ export class Shop {
       range: this.range,
       promptHeight: PROMPT_HEIGHT,
       notEnoughText: this.notEnoughText,
-      fullText: this.fullText
+      fullText: this.fullText,
+      cannotBuyText: this.cannotBuyText
     })
   }
 }

@@ -4,6 +4,7 @@
 // else an empty hand), then takes the money and hands the item over. When the hand-over fails after the money was
 // taken, the money goes back. A Shop's catalog is a price list, "Iron Pickaxe > 50, Torch > 5", read by
 // ./walletRules' parsePrices.
+import { sansTextWidth } from './dclModalLayout'
 
 export type PurchaseRefusal = 'unknown' | 'no-wallet' | 'short' | 'no-room'
 
@@ -54,7 +55,30 @@ export function readPurchase(data: unknown): { shop: string; kind: string } | nu
 
 // ---------------------------------------------------------------- the window's layout
 
-export interface ShopLayoutSizes { button: number; gap: number; buyWidth: number; inner: number }
+/** `nameNeed` and `priceNeed`: the widths the longest item name and the widest price (with its coin) take. */
+export interface ShopLayoutSizes { button: number; gap: number; buyWidth: number; inner: number; nameNeed: number; priceNeed: number }
+
+/** A price row's coin: its size at this font, and the space after it. */
+export function shopCoin(font: number): { size: number; space: number } {
+  return { size: Math.round(font * 0.9), space: 8 }
+}
+
+/** The widths the Shop's name and price columns need for this catalog, the price with its coin and currency word. */
+export function shopColumnNeeds(items: ReadonlyArray<{ kind: string; price: number }>, currency: string, font: number): { name: number; price: number } {
+  const coin = shopCoin(font)
+  let name = 0
+  let price = 0
+  for (const item of items) {
+    name = Math.max(name, sansTextWidth(item.kind, font))
+    price = Math.max(price, sansTextWidth(shopPriceText(item.price, currency), font))
+  }
+  return { name, price: price + coin.size + coin.space }
+}
+
+/** A row's price, as the window writes it: "50 COINS". */
+export function shopPriceText(price: number, currency: string): string {
+  return `${price} ${currency.toUpperCase()}`.trim()
+}
 
 /** Rows per page (scene UI does not scroll: the rest is reached with the arrows), the page shown, and every height the
  *  window needs up front: the renderer does not grow a panel around its children. */
@@ -68,8 +92,11 @@ export function shopLayout(count: number, page: number, phone: boolean, sizes: S
   const slots = Math.max(1, Math.min(count, perPage))
   const list = slots * row + (slots - 1) * sizes.gap
   const pager = pages > 1 ? sizes.gap + sizes.button : 0
-  const price = Math.round((sizes.inner - sizes.buyWidth) * 0.4)
-  const name = sizes.inner - sizes.buyWidth - price - sizes.gap
+  // both columns get what they need when it fits, the price keeping the slack; else the price, which the player
+  // decides on, keeps its need up to 60% of the row and the name is cut
+  const room = sizes.inner - sizes.buyWidth - sizes.gap
+  const price = sizes.nameNeed + sizes.priceNeed <= room ? room - sizes.nameNeed : Math.min(sizes.priceNeed, Math.round(room * 0.6))
+  const name = room - price
   return { perPage, page: at, pages, first, shown, row, list, pager, content: list + pager, columns: { name, price, buy: sizes.buyWidth } }
 }
 

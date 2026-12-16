@@ -16,7 +16,7 @@ import { heldBy } from './carry'
 import { addHudItem, declareTouchButtons } from './hudLayout'
 import { sayNotice } from './interactPrompt'
 import { askInventory, bagOf, myWallet, onInventory, roomFor, type InventoryAct } from './inventory'
-import { bagPage, bagTotal } from './pure/inventoryRules'
+import { bagTotal, bagWindowLayout } from './pure/inventoryRules'
 import { DclButton, DclModal, DclText, dclButtonWidth, dclKitPalette, dclKitSizes, dclModalSize, dclModalSizes, dclTextWidth } from './dclKit'
 import { fitText } from './pure/dclModalLayout'
 import { mountWindow } from './uiWindow'
@@ -91,21 +91,10 @@ function BagButton(props: { text: InventoryHudText; state: HudState }) {
   </UiEntity>
 }
 
-// A page of rows at a time: scene UI does not scroll, so every kind past the first page is reached with the arrows.
-// The kit's modal needs every height up front: the renderer does not grow a panel around its children.
-const ROWS_PER_PAGE = { phone: 3, desktop: 8 }
-
 function windowLayout(rows: number, page: number) {
   const phone = isMobile()
   const sizes = dclModalSizes(phone)
-  const view = bagPage(rows, phone ? ROWS_PER_PAGE.phone : ROWS_PER_PAGE.desktop, page)
-  const row = phone ? 80 : sizes.button
-  const gap = 10
-  const slots = Math.max(1, Math.min(rows, phone ? ROWS_PER_PAGE.phone : ROWS_PER_PAGE.desktop))
-  const list = slots * row + (slots - 1) * gap
-  const pager = view.pages > 1 ? gap + row : 0
-  const content = list + pager + gap + sizes.button
-  return { sizes, row, gap, list, pager, content, ...view }
+  return { sizes, ...bagWindowLayout(rows, page, phone, sizes.button) }
 }
 
 function BagRow(props: { id: string; kind: string; count: number; verb: string; disabled: boolean; height: number; width: number; onPress(): void }) {

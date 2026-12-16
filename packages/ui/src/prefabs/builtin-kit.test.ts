@@ -273,7 +273,7 @@ describe('the inventory', () => {
     const hud = read('../runtime-modules/inventoryHud.tsx')
     expect(hud).toMatch(/<DclModal id="inventory".*contentHeight=\{layout\.content\}/)
     expect(hud).toContain("from './dclKit'")
-    expect(hud).toContain('bagPage(')
+    expect(hud).toContain('bagWindowLayout(')
     expect(hud).toContain('id="inventory-next"')
   })
 
@@ -398,7 +398,7 @@ describe('the shop', () => {
   it('exposes the settings its guide is written against, selling a pickaxe and a torch by default', () => {
     const { params, error } = getScriptParams(read(`${FOLDER}/scripts/shop.ts`))
     expect(error).toBeUndefined()
-    expect(Object.keys(params)).toEqual(['items', 'models', 'currency', 'title', 'openVerb', 'buyVerb', 'notEnoughText', 'fullText', 'range'])
+    expect(Object.keys(params)).toEqual(['items', 'models', 'currency', 'title', 'openVerb', 'buyVerb', 'notEnoughText', 'fullText', 'cannotBuyText', 'range'])
     expect(params.models.value).toBe('Torch > models/torch.glb, Iron Pickaxe > models/pickaxe.glb')
     expect(params.items.value).toBe('Iron Pickaxe > 50, Torch > 5')
     expect(params.currency.value).toBe('')
