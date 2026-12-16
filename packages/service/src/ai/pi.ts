@@ -19,7 +19,7 @@ import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, sessionWriter } from './model-builds.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
-import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, underScope } from './game-plan.ts'
+import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, underScope } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
 
@@ -53,7 +53,8 @@ const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator 
   'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
   'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
   'word for word; and every build, scene check, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game design, ' +
-  'and which of this turn\'s validation is already done (the clean build with its scene check, mobile_check, the desktop picture, the phone picture) with what each showed, so none is repeated.'
+  'and which of this turn\'s validation is already done (the clean build with its scene check, mobile_check, the desktop picture, the phone picture, the LOOP CHECK and whether it applied) with what each showed, ' +
+  'any fix still owed, and whether the game is still playing, so none is repeated.'
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
@@ -328,6 +329,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const review = gameReview()
       let design = recordedDesign(restore ?? [])
+      // the creator's message of the turn, for the log of what creatorScope quotes
+      let request = ''
       for (const entry of restore ?? []) {
         if (!object(entry) || !object(entry.message)) continue
         const message = entry.message
@@ -381,8 +384,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       tools.push({
         name: 'plan_game', label: 'Record game design', description: GAME_PLAN_DESCRIPTION, parameters: GAME_PLAN_SCHEMA,
         execute: async (_id, args) => {
-          // a design copies the creator's own words: the operator's log keeps only its size
-          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}`)
+          // a design copies the creator's own words: the log keeps its metadata, never those words
+          const quote = scopeQuote(args, request)
+          logger?.info(`assistant game plan chars=${JSON.stringify(args).length}${object(args) && args.reach !== undefined ? ' reach' : ''}` +
+            (quote === undefined ? '' : ` creatorScope quote=${quote}`))
           // a revision keeps the size of the game it revises
           const short = (design === undefined ? underScope(args) : undefined) ?? outOfReach(args)
           if (short !== undefined) throw new Error(short)
@@ -515,6 +520,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         async prompt(next: AiSendParams, close?: TurnClose) {
           blocked()
           turn = close
+          request = next.text
           emittedText = false
           separator = false
           review.begin()
