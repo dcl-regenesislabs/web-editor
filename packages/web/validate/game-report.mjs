@@ -35,6 +35,7 @@ async function summarize(turn, folder) {
   const trace = await optional(folder, 'metrics.log') ?? ''
   const deliveries = [...trace.matchAll(/assistant gameplay role=(\w+) revision=(\d+)(?: skill=(\S+) ms=([\d.]+))? sections=([\w,]*) chars=(\d+)/g)]
   const plans = [...trace.matchAll(/assistant design revision=(\d+) moments=(\d+) elapsed_ms=(\d+)/g)]
+  const writers = [...trace.matchAll(/assistant module index=(\d+) wait_ms=(\d+) writer_ms=(\d+) chars=(\d+) output=(\d+)(?: side=(Server|Client|whole))?/g)]
   const coordinatorReads = [...trace.matchAll(/assistant skill read path=(\S+) role=coordinator revision=(\d+) chars=(\d+)/g)]
   const elapsedTotal = pattern => {
     const values = [...trace.matchAll(pattern)]
@@ -65,6 +66,10 @@ async function summarize(turn, folder) {
     usage: { calls: turn.usage?.calls, tokens: turn.usage?.tokens, cost: turn.usage?.cost },
     plans: plans.map(([, revision, moments, elapsed]) => ({ revision: Number(revision), moments: Number(moments), elapsedMs: Number(elapsed) })),
     coordinatorReads: coordinatorReads.map(([, path, revision, chars]) => ({ path, revision: Number(revision), chars: Number(chars) })),
+    scriptWriters: writers.map(([, index, wait, write, chars, tokens, side]) => ({
+      index: Number(index), side: side ?? 'whole', waitMs: Number(wait), writerMs: Number(write),
+      characters: Number(chars), outputTokens: Number(tokens)
+    })),
     deliveries: deliveries.map(([, role, revision, skill, ms, sections, chars]) => ({
       role, revision: Number(revision), skill, sections, chars: Number(chars), ms: ms === undefined ? null : Number(ms)
     })),
@@ -92,6 +97,7 @@ async function summarize(turn, folder) {
       mobileLayoutChecks: calls.filter((call) => call.name === 'mobile_check').length,
       prefabImports: calls.filter((call) => call.name === 'asset_request' && call.args.action === 'import_prefab').length,
       scriptWrites: calls.filter((call) => ['write_file', 'edit_file'].includes(call.name) && call.args.path?.startsWith('src/scripts/')).length,
+      failedScriptJobs: [...trace.matchAll(/assistant module index=\d+ failed=true/g)].length,
       browserCalls: calls.length, modelPlacements: turn.placements?.length ?? 0,
       toolErrors: calls.filter((call) => call.error).length,
       unconfirmedClicks: misses.length,

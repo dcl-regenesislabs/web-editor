@@ -38,6 +38,11 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
       'assistant skill read path=game-feel/SKILL.md role=coordinator revision=1 chars=300',
       'assistant gameplay role=script revision=2 skill=game-feel/techniques.md ms=0.13 sections=work,social chars=340',
       'assistant gameplay role=art revision=2 sections=none chars=0',
+      'assistant module index=1 wait_ms=3 writer_ms=500 chars=420 output=100 side=Client',
+      'assistant module index=0 wait_ms=5 writer_ms=700 chars=800 output=202 side=Server',
+      'assistant module index=2 failed=true elapsed_ms=398',
+      'assistant modules chars=250 count=4 created=3 ms=735',
+      'assistant module index=0 wait_ms=1 writer_ms=30 chars=22 output=11',
       'assistant coordinator ms=5100 output=400 tools=1 wait_ms=1000',
       'assistant coordinator ms=700 output=30 tools=0 wait_ms=600'
     ].join('\n'))
@@ -49,6 +54,14 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
     expect(runs[0].plans).toEqual([{ revision: 2, moments: 3, elapsedMs: 14000 }])
     expect(runs[0].coordinatorReads).toHaveLength(1)
     expect(runs[0].activityMs.coordinator).toBe(5800)
+    expect(runs[0].activityMs.scriptBatches).toBe(735)
+    expect(runs[0].counts.failedScriptJobs).toBe(1)
+    expect(runs[0].scriptWriters).toEqual([
+      { index: 1, side: 'Client', waitMs: 3, writerMs: 500, characters: 420, outputTokens: 100 },
+      { index: 0, side: 'Server', waitMs: 5, writerMs: 700, characters: 800, outputTokens: 202 },
+      { index: 0, side: 'whole', waitMs: 1, writerMs: 30, characters: 22, outputTokens: 11 }
+    ])
+    expect(runs[1].scriptWriters).toEqual([])
     expect(runs[0].deliveries[0]).toMatchObject({ role: 'script', sections: 'work,social', revision: 2, ms: 0.13 })
     expect(runs[0].deliveries[1]).toMatchObject({ role: 'art', chars: 0 })
     expect(runs[1].postTurnPlay).toBeNull()

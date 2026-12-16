@@ -15,6 +15,10 @@ Consider a ferry crossing where a storm changes the safe route.
 
 ### What changes the cost
 
+For a substantial shared game, set `split: true` on the main `Name.ts` job in `plan_game.modules.files` or `write_modules`. Describe both roles once and share state fields, request names, payloads and results in `contract`. The existing worker pool writes `NameServer.ts` and `NameClient.ts` at the same time. Both inherit the planned moments of `Name.ts`. Each exports a start function that returns an update function. The editor supplies the side dispatch in `Name.ts`. Attach that script once. Independent HUD jobs still use the ordinary interface.
+
+This uses one extra writer call in exchange for overlapping work. Keep a single writer for a small mechanic or custom constructor inputs. The editor checks the three new file paths before starting, creates files without overwriting existing work, and omits the entry if a helper fails. A successful sibling stays editable for a focused repair.
+
 There is one planning call. Scene Kit requires one to eight concise moments in new plans. Saved older plans still load. Planning adds tokens. Writer guidance comes from one cached, local Markdown document with a maximum of 1,050 characters per script and 640 per asset. If the coordinator plans without a script batch, the same selector returns applicable techniques in the plan response. The trace records that delivery separately from a delegated writer and a voluntary skill read. No generation or network request is needed for delivery. The coordinator can still read an SDK guide when it needs API details.
 
 A short request can stay compact. A small mechanic that needs no new art or changes to the land may skip planning. Planning a journey requires thinking about where players can go. A journey, a three-stage economy and a timer are independent design choices. Repeated model instances share art while retaining distinct gameplay placements.
@@ -66,6 +70,8 @@ and local configuration private.
 Use fresh blank projects, the same editor flags, model and effort and one muted headless client. Save each turn, exported project and player views separately. Run `node packages/web/validate/game-report.mjs RUN_DIR ...`. Optional sibling files are `summary.json` with assistantMs matching the turn, sendToPlayMs and the post-turn play result, `memory.tsv` with timestamp, browser RSS in MB and CPU percent, and `metrics.log` with the assistant's timing counters. Parallel writer totals overlap. Do not add them to elapsed time.
 
 Reviewers should hide version labels and vary order. Ask what the player tried first, what changed the next decision, what felt unfair and which experience they would continue. Keep ties, failures and inconclusive results. Runtime checks do not establish enjoyment.
+
+The report lists each script writer's queue time, writing time and output tokens. The batch measurement includes the overlap between concurrent jobs. Use that elapsed time when comparing the cost of script generation. A failed save can have a completed writer measurement and a failed job.
 
 ## Development pilot
 
@@ -133,3 +139,22 @@ The next fresh ferry took 353 seconds of assistant time and 356 seconds through 
 That run exposed two avoidable repairs. A server-only request handler ran on the client, and a moving parent scaled its children's geometry and offsets with its deck collider. Script writers now receive the server registration rule. A placement batch that attaches children to a newly created collider with uneven scale gets an advisory. Keep the parent at unit scale and size a separate collider child. The warning uses the submitted batch, so it cannot establish the saved hierarchy.
 
 Three runs also omitted the animation helper from a model script. For a new model, the service can now bind a missing toolkit function when the editor reports the unbound name at a direct call. It retries through the usual exporter and clip checks. A separate browser fixture reproduced the failure and exported a two-second clip with 41 keyframes after repair. These corrections postdate the recorded times.
+
+### Parallel writing trials
+
+Two fresh projects used the original prompts without extra instructions. Times are seconds since Send, except for the script column, which measures the elapsed batch. A first clean build can precede the last model export or gameplay repair.
+
+| Prompt and version | Script batch | First clean build | Desktop Play | AI calls | Peak browser RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ferry, main | Unrecorded | 111 | 214 | 31 | 4.3 GiB |
+| Ferry, prior attempt | 117 | 202 | 356 | 48 | 6.8 GiB |
+| Ferry, parallel helpers | 45 | 114 | 296 | 39 | 6.5 GiB |
+| Bakery, main | Unrecorded | 99 | 165 | 49 | 7.3 GiB |
+| Bakery, earlier click repair | 68 | 111 | 220 | 42 | 6.5 GiB |
+| Bakery, ordinary writers | 35 | 108 | 249 | 60 | 6.5 GiB |
+
+The ferry planner selected a split entry. Server and client helpers each took 45 seconds, overlapping the HUD's 26 seconds. The model exporter recovered from a missing animation helper without a writer patch. The first interaction missed. Later Play checks showed pickup, loading, motion and restart. Hand and winch placement changed after that check. Delivery and two-player operation remain unverified.
+
+The bakery used existing station behaviors, separate ordinary writers for gameplay and HUD, and 17 model jobs. Those jobs spent 3.9 seconds on export in total. The assistant enlarged a bell after missing it and verified starting and resetting the shift. Kneading, baking and serving remain open.
+
+Both first builds were close to main. Both final launches were slower. Different scenes, repairs and model counts prevent attributing the timing differences to parallelism alone. The ferry needed corrections for a reserved state field, an independent HUD renderer and touch controls. Writers received more specific runtime guidance after these trials. Its effect on new games is unmeasured.
