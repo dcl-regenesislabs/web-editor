@@ -707,6 +707,21 @@ describe('assistant scene requests', () => {
     expect(vi.mocked(buildCodeModel).mock.calls.length).toBe(builds)
   })
 
+  it('places nothing when Play starts while the model builds', async () => {
+    const budget = await sceneBudget()
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    editing({ '512': { Transform: {} } })
+    onTestFinished(() => { state.frozen = true })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    vi.mocked(buildCodeModel).mockImplementationOnce(async () => {
+      state.frozen = false
+      return { bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] }
+    })
+    await expect(browserSceneRequest({ type: 'buildModel', name: 'Crate', into: '512', code: 'make()' }, new AbortController().signal))
+      .rejects.toThrow('Play started')
+    expect(state.snapshot['512'].GltfContainer).toBeUndefined()
+  })
+
   it('rebuilds the saved model script without resending its code', async () => {
     const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));'
     const signal = new AbortController().signal

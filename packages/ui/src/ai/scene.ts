@@ -695,6 +695,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     signal.throwIfAborted()
   }
   const displayScale = display?.scale?.x
+  // a build takes seconds to minutes: placed after Play started, the model would be runtime-only and gone on Stop
+  if (!state.frozen) throw new Error(`Play started while ${name} was building. Its files are saved; stop Play, then build it again from its script.`)
   const placed = await placeGltf({ ...request, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held, info.bounds)
   if (info.animations?.length && request.autoplay !== false) {
