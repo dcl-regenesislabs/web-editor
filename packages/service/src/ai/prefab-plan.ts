@@ -1,4 +1,4 @@
-import { MODEL_COLLISION_MODES } from '../../../contract/src/model-placement.ts'
+import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES } from '../../../contract/src/model-placement.ts'
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
@@ -17,6 +17,10 @@ export const modelFace = Type.Optional(Type.Array(Type.Number(), {
   minItems: 2, maxItems: 2, description: 'Turn local -Z toward [x,z] in the same frame as at. Omit for an existing target.'
 }))
 export const modelArea = Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' }))
+export const newModelCopy = Type.Object({
+  into: Type.String({ minLength: 1, maxLength: 100 }), at: modelPosition, area: modelArea, face: modelFace,
+  collisions: Type.Optional(COLLISIONS)
+}, { additionalProperties: false, description: 'New visual instance of the same GLB. Give each its own name, at and optional area and facing. No behavior is copied.' })
 export const modelBehavior = Type.Optional(Type.Object({
   slug: Type.String({ minLength: 1 }), name: Type.String({ minLength: 1, maxLength: 100 }),
   params: Type.Optional(Type.Object({}, { additionalProperties: true })),
@@ -41,10 +45,12 @@ export const PART_PLAN_SCHEMA = Type.Object({
   modules: Type.Optional(MODULE_SCHEMA),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
-    at: modelPosition, area: modelArea, face: modelFace, placePrefab: modelBehavior, collisions: Type.Optional(COLLISIONS), ...modelMotion
+    at: modelPosition, area: modelArea, face: modelFace, placePrefab: modelBehavior,
+    also: Type.Optional(Type.Array(newModelCopy, { maxItems: MAX_MODEL_COPIES })),
+    collisions: Type.Optional(COLLISIONS), ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
-    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Omit for edits, repeats or pending land changes.'
+    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Put repeated visuals in also on one model. At most 200 new targets in all, copies included. Omit for edits or pending land changes.'
   })),
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
@@ -114,6 +120,7 @@ export function planDraft(logger?: { info(message: string): void }) {
 
 export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Join the foreground, stations and backdrop with continuous surfaces, connected groups of props and landmarks above head height. Describe the surrounding world from the player's eye level, including behind the starting camera. For interiors group fixtures within a few steps. Use wallBay, portal, filled shelf runs, overhead fixtures and a furnished view through openings. For street views place a frontage outside on flat land. Give rooms depth behind the play area. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. Give a group varied poses, silhouettes or clothing where it benefits recognition. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
+For matching props order one model with also:[{into,at,area?,face?,collisions?},...]. These are independent targets sharing the same animated GLB. Use a separate brief for a distinct silhouette. Only the main target gets placePrefab.
 For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and the returned target ID for art. Pickup Item uses its own root. Work Station replaces the existing surface. No separate placement or duplicate input script. Use parent instead for a root that already exists.
 For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.
 Resolve build avatarMotion.actions.issues in the normal repair pass. Use actions.progress.endings as example Task Point paths by entity ID. Look for an unintended first-action victory. A stranded sequence needs a way back, such as a renewable input or a different reward. Check custom scripts before changing a flagged binding. Limited scopes have incomplete search results. These static checks cannot prove visible motion or a complete progression.
@@ -261,6 +268,8 @@ export interface TargetSpec {
   area?: string
   parent?: string
   script?: string
+  /** A placed copy of this model: it shares the model's file, so the model's writer is not told to leave room for it. */
+  copyOf?: string
 }
 
 export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>) {
@@ -271,18 +280,21 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
     const yaw = facing(model.at, model.face)
     const c = Math.cos(yaw), s = Math.sin(yaw)
-    return [{ name: model.into, parent: model.parent ?? '0', c, s, oriented: !!model.face,
+    return [{ name: model.into, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
       x: at.x + c * x + s * z, y: at.y + y, z: at.z - s * x + c * z }]
   })
   const notes = new Map<string, string>()
   for (const origin of points) {
-    const nearest = points.filter(p => p !== origin && p.parent === origin.parent)
+    // past six copies a model's own instances would crowd out the neighbours it has to fit between
+    const nearest = points.filter(p => p !== origin && p.parent === origin.parent && p.copyOf !== origin.name)
       .map(p => {
         const x = p.x - origin.x, z = p.z - origin.z
         return { name: p.name, delta: [origin.c * x - origin.s * z, p.y - origin.y, origin.s * x + origin.c * z] }
       })
       .sort((a, b) => Math.hypot(...a.delta) - Math.hypot(...b.delta)).slice(0, 6)
-    const direction = origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : ''
+    const copies = points.filter(p => p.copyOf === origin.name).length
+    const direction = (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
+      (copies ? `\nThe editor also places ${copies} ${copies === 1 ? 'copy' : 'copies'} of this piece. Build one.` : '')
     if (!nearest.length) {
       if (direction) notes.set(origin.name, direction)
       continue
@@ -306,6 +318,7 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
   const failures = new Map<string, string>()
   const roots = new Map<string, string>()
   if (!targets.length) return { ids, failures, roots }
+  if (targets.length > 200) throw Error('Split this layout across smaller batches of at most 200 new targets.')
   const names = new Set(models.map(m => key(m.into)))
   const parents: Entry[] = []
   const slugs = new Set<string>()

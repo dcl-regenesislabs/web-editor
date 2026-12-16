@@ -389,10 +389,36 @@ to the script writers. Use the root name for behavior. Keep only missing facts
 and shared interfaces in the module contract. Both fields cause real writes.
 Omit both for planning only. A placement failure leaves the other jobs running. Inspect the
 returned IDs and retry only missing targets. Defer art that needs a resize, a parent, a
-reference image or copies to the regular `build_models` call. Planned models also accept
+reference image to the regular `build_models` call. Planned models also accept
 `placePrefab` with the same arguments as `build_models`. Use a unique name for each root.
 The module timing log gives the job index, wait for references and a slot, writer time,
 output characters and tokens. Concurrent job times overlap.
+
+### Place repeated art in the same order
+
+In `plan_game.models` or `build_models`, put matching visuals in `also` on one model.
+One writer builds the GLB and its clips. Each placement has an editable transform.
+Script writers receive the full list of planned positions. For example, this order
+puts three bells around a courtyard facing the same point.
+
+```json
+{
+  "into": "North bell", "at": [32, 0, 36], "face": [32, 32],
+  "brief": "A suspended brass bell with a swinging clapper.",
+  "requiredClips": ["Ring"],
+  "also": [
+    { "into": "East bell", "at": [36, 0, 32], "face": [32, 32] },
+    { "into": "West bell", "at": [28, 0, 32], "face": [32, 32] }
+  ]
+}
+```
+
+Each new copy accepts its own `area` and `collisions`. A behavior on the first
+target stays there. Use separate prefab roots for independent interactions.
+For later edits use `build_models` with the saved script and the returned IDs
+in `also`, omitting coordinates. Inspect any failed placements before retrying.
+
+### Work Station visuals
 
 A newly ordered Work Station visual gets the runtime item position in its brief.
 The target is the station's itemHeight (default 1.05 m) minus the visual child offset.
