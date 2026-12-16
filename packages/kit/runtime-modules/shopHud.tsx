@@ -2,9 +2,10 @@
 // A Shop's on-screen part, client only, drawn with Decentraland's own UI kit (./dclKit). Beside the Shop the player
 // sees "E Shop"; pressing it opens the kit's modal with one row per item: its name, its price with a coin, and a Buy
 // button, faded while they cannot afford it. 3 rows a page on a phone and 5 on desktop, with arrows to the rest.
-// A purchase shows a "+1 Iron Pickaxe" toast; a refusal shows why. Walking away closes it. On desktop the cursor is
-// captured for the camera and scene UI cannot be clicked while it is, so the window frees it while open and captures
-// it again on close if it was. The Shop prefab mounts it; the rules and the script API live in ./shop.
+// A purchase into the hand shows a "+1 Iron Pickaxe" toast (into the bag, the Inventory's own notice says it); a
+// refusal shows why. Walking away closes it. On desktop the cursor is captured for the camera and scene UI cannot be
+// clicked while it is, so the window frees it while open and captures it again on close if it was. The Shop prefab
+// mounts it; the rules and the script API live in ./shop.
 //
 //   mountShopHud({ entity, name: 'Shop', title: 'Shop', openVerb: 'Shop', buyVerb: 'Buy', range: 2, promptHeight: 2.75,
 //     notEnoughText: 'Not enough money', fullText: 'Your hands are full' })
@@ -69,7 +70,7 @@ function buy(spec: ShopHudSpec, state: HudState, kind: string): void {
   state.busy = true
   void buyFrom(spec.name, kind).then((answer) => {
     state.busy = false
-    if (answer.ok) showDclToast(`+1 ${answer.kind}`, { seconds: 2 })
+    if (answer.ok && answer.to !== 'bag') showDclToast(`+1 ${answer.kind}`, { seconds: 2 })
     else if (answer.reason !== 'far') showDclToast(refusal(spec, answer.reason), { variant: 'error', seconds: 2.5 })
   })
 }

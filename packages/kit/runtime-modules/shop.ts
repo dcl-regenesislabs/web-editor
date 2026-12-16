@@ -14,7 +14,8 @@
 //   shopItems(shop)       → { kind, price }[] — what it sells, in the order its catalog lists them ([] with no such Shop)
 //   shopCurrency(shop)    → string — what it charges in: its own currency, else the Wallet's main one
 // Client:
-//   buyFrom(shop, kind)   → Promise<{ ok, kind, reason? }> — asks the server to buy one. reason, when ok is false:
+//   buyFrom(shop, kind)   → Promise<{ ok, kind, to?, reason? }> — asks the server to buy one; to is 'bag' or 'hand'.
+//                           reason, when ok is false:
 //                           'unknown' (not for sale) | 'no-wallet' | 'short' (not enough money) | 'no-room' (bag full
 //                           and hands full) | 'far' | 'error' (no answer)
 // Server only (inside if (isServer())):
@@ -51,7 +52,7 @@ export interface PurchaseEvent { shop: string; player: Player; kind: string; pri
 
 export type BuyReason = PurchaseRefusal | 'far' | 'error'
 
-export interface BuyAnswer { ok: boolean; kind: string; reason?: BuyReason }
+export interface BuyAnswer { ok: boolean; kind: string; to?: 'bag' | 'hand'; reason?: BuyReason }
 
 interface ShopHub {
   shops: Map<string, ShopSpec>
@@ -155,7 +156,7 @@ function serverBuy(h: ShopHub, data: unknown, player: Player): BuyAnswer {
       console.error('[shop] an onPurchase listener failed:', e)
     }
   }
-  return { ok: true, kind: outcome.kind }
+  return { ok: true, kind: outcome.kind, to: outcome.to }
 }
 
 // ---------------------------------------------------------------- client
@@ -166,7 +167,7 @@ function readAnswer(reply: unknown, kind: string): BuyAnswer {
   if (typeof reply !== 'object' || reply === null) return { ok: false, kind, reason: 'error' }
   const raw = reply as Record<string, unknown>
   const named = typeof raw.kind === 'string' && raw.kind !== '' ? raw.kind : kind
-  if (raw.ok === true) return { ok: true, kind: named }
+  if (raw.ok === true) return { ok: true, kind: named, to: raw.to === 'bag' ? 'bag' : 'hand' }
   const reason = REASONS.find((known) => known === raw.reason) ?? 'error'
   return { ok: false, kind: named, reason }
 }
