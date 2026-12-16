@@ -657,9 +657,11 @@ it.each([
 ])('reserves the $slug animation for interaction and repairs constant motion', async ({ slug, params, motion }) => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
   const model = (changing: boolean) => JSON.stringify({ clips: ['Lift'], clipDetails: [{ name: 'Lift', tracks: 1, keyframes: 3, changing }] })
-  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700' } }] }))
-    .mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '701' } }] }))
-    .mockResolvedValueOnce(model(false)).mockResolvedValueOnce(model(true))
+  const station = slug === 'builtin:work-station'
+  const result = station ? { rootId: '700', visualId: '701' } : { rootId: '700' }
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result }] }))
+  if (!station) call.mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '701' } }] }))
+  call.mockResolvedValueOnce(model(false)).mockResolvedValueOnce(model(true))
   const builds = createModelBuilds({ write, call, composition: true })
   const placePrefab = { slug, name: 'Operate', params }
   const models = [{ into: 'Gate', brief: 'A sluice', at: [3, 0, 4], placePrefab }]
@@ -668,6 +670,18 @@ it.each([
   expect(write.mock.calls[0][0][0].text).toContain(motion)
   expect(write.mock.calls[0][0][0].text).toContain('Required animation clips (exact names): Lift')
   expect(write.mock.calls[1][0][2].text).toContain('missing required animation clips: Lift')
-  expect(call.mock.calls[2][1].request).toMatchObject({ type: 'buildModel', into: '701', autoplay: false })
+  expect(call.mock.calls[station ? 1 : 2][1].request).toMatchObject({ type: 'buildModel', into: '701', autoplay: false })
   expect(builds.takeReport()?.text).toContain('clips: Lift')
+})
+
+it('replaces the pickup box itself without keeping a scaled cube in the hand', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700' } }] }))
+    .mockResolvedValueOnce(JSON.stringify({ clips: [] }))
+  const builds = createModelBuilds({ write, call, composition: true })
+  const placePrefab = { slug: 'builtin:pickup-item', name: 'Parcel' }
+  const models = [{ into: 'Gift', brief: 'Folded paper', at: [3, 1, 4], placePrefab }]
+  await builds.tool.execute('job', { style: 'Paper', models }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call.mock.calls[1][1].request).toMatchObject({ type: 'buildModel', into: '700' })
 })

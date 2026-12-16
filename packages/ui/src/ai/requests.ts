@@ -14,7 +14,7 @@
 // machinery to get wrong. And every failure is local: an unknown request type or
 // an entity name that doesn't resolve skips that one request and adds a notice
 // line — the rest of the batch still lands.
-import { isReservedEntity } from '@dcl-editor/contract'
+import { isReservedEntity, object } from '@dcl-editor/contract'
 import { isUiEntity, state } from '@scene/state'
 import { entityName, nameKey } from '@scene/custom-components'
 import { type PrefabPlacement, uiPlaceLibraryPrefab, uiPlacePrefab } from '../actions/prefabs'
@@ -45,6 +45,7 @@ export interface RequestOutcome {
 
 export interface RequestRun {
   rootId?: string
+  visualId?: string
   outcomes: RequestOutcome[]
   /** Things that were skipped — surfaced once, as a single notice. */
   problems: string[]
@@ -120,7 +121,14 @@ async function runPlace(
     out.problems.push(`"${request.slug}" could not be placed${problems.length > 0 ? `: ${problems.join('; ')}` : ''}`)
     return
   }
-  if (group) out.rootId = rootId
+  if (group) {
+    out.rootId = rootId
+    if (source.kind === 'library' && source.ref === 'builtin:work-station') {
+      const surfaces = Object.entries(state.snapshot).filter(([, child]) =>
+        object(child.Transform) && String(child.Transform.parent) === rootId && object(child.MeshRenderer))
+      if (surfaces.length === 1) out.visualId = surfaces[0][0]
+    }
+  }
   if (requestedName) parents?.set(requestedName, rootId)
   for (const problem of problems) out.problems.push(`"${request.slug}" was placed, but ${problem}`)
   out.outcomes.push({ tool: 'Placed', detail: labelOf(rootId) })

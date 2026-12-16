@@ -56,7 +56,10 @@ behaviour and collision on a stable root, with an empty visual child for the mod
 if a parent is already scaled, the visual child's compensating scale is preserved. Temporary primitives can
 be separate children; remove their renderers after the model arrives. Use collisions:"none" for visuals when
 a separate collider or trigger owns contact. A decorative primitive leaf can still be replaced directly.
-When a station acts on an item, include the item's attachment position in model-local metres and its size in the brief.
+For Work Station build the whole surface from local y=0 to itemHeight. Give the item's contact point and size.
+For held and timed mechanisms set workClip on the station, requiredClips:[same name] and autoplay:false on its model.
+Give the writer the moving part, contact, rest and loop period. Match workAnimation where applicable. Use also for duplicate surfaces.
+Pickup Item copies its own look into the player's hand. Make the item palm-sized, with a separate fixed model for scenery around the supply.
 Order the pieces that are ready together, up to ${MAX_MODEL_BUILDS} per call. For a new game's custom kit, brief one focal piece for the planned camera angle and distance.
 Use its returned model preview to judge the silhouette and visible detail. When that export sets the kit's look,
 pass its target name or entity ID as styleFrom on the next batch of related pieces. This works for a text-only request.
@@ -387,7 +390,9 @@ export function createModelBuilds(options: {
         }
       }
       try {
-        const request = { type: 'buildModel', into: target, ...(nearSpawn ? { nearSpawn: true } : {}), ...(showcase ? { showcase: true } : {}), ...(autoplay === false ? { autoplay } : {}), ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
+        const offset = placePrefab?.slug === 'builtin:work-station' ? placePrefab.offset : undefined
+        const request = { type: 'buildModel', into: target,
+          ...(offset ? { position: { x: offset[0], y: offset[1], z: offset[2] } } : {}), ...(nearSpawn ? { nearSpawn: true } : {}), ...(showcase ? { showcase: true } : {}), ...(autoplay === false ? { autoplay } : {}), ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
         const result = await options.call('scene_request', { request, label: `Building ${into}`.slice(0, 80) }, signal, WRITER_ONLY)
         placed = true
         const parsed: unknown = JSON.parse(result)

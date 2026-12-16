@@ -368,7 +368,7 @@ it to `write_modules`. When target positions on the current land are known, the 
 start `models` through `build_models` alongside the scripts. Both share the existing writer pool.
 Script attachment and builds wait for pending files. Play also waits for model jobs.
 The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
-assistant only when the scene kit is enabled. Model, module and review writers retain their usual effort.
+assistant and first script drafts when the scene kit is enabled. It leaves model and review effort unchanged.
 These calls use the existing writer pool
 and subscription. All writes use the editor's normal file tools and run through build review.
 Planned games also get static build feedback on held Work Station
@@ -445,7 +445,9 @@ track and key counts when available, and the saved source for gameplay wiring. R
 its scale, collision settings and separate collider; empty visual targets also preserve their authored
 transforms on first placement. Game guidance separates visuals from the gameplay root and proxy colliders.
 The assistant can explicitly disable model mesh collision, and an implicit scale reset of a primitive
-with children is refused. Explicit placement overrides still apply. Workstation scripts can use
+with children is refused. A floor-based generated model replacing a child box that rests on its
+parent's floor retains that floor contact, including copies. Explicit placement overrides still apply.
+For combined model and prefab placement, Pickup Item uses its root and Work Station uses the existing surface. Workstation scripts can use
 `stationActivity(name)` from the carry runtime to drive active, paused and completed effects without
 a second progress clock. Generation quality is evaluated across genres with fresh, unassisted builds;
 see [the generation review](docs/GAME-GENERATION-QUALITY.md) and

@@ -255,6 +255,10 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
           else if (!moving(children[0]).has(clip.trim()))
             issues.push('#' + id + ' needs a moving clip named ' + clip.trim() + ' in ' + children[0])
         }
+        if (action === 'workClip' && !String(clip ?? '').trim() && models.has(id) &&
+            ['hold to work', 'timed'].includes(String(entry(params.mode)))) {
+          issues.push('#' + id + ' has no workClip on its equipment. Check for custom motion or bind a matching loop for moving parts.')
+        }
         if (match[2] === 'task-point') {
           const scope = entry(params.shared) === true ? 'team' : 'player'
           const key = (v: unknown) => (typeof v === 'string' && v.trim() ? scope + '/' + v.trim().toLowerCase() : '')

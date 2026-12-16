@@ -36,7 +36,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     at: modelPosition, area: modelArea, placePrefab: modelBehavior, collisions: Type.Optional(COLLISIONS), ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
-    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Omit for planning only, edits, repeated copies, prefab children or pending land changes.'
+    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Omit for edits, repeats or pending land changes.'
   })),
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
@@ -53,9 +53,9 @@ export const PART_PLAN_SCHEMA = Type.Object({
   }))
 })
 
-export const PLACEMENT_RULE = `For games played in one view set singleView:true and frame an active foreground, midground and background. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
+export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Join the foreground, stations and backdrop with continuous surfaces, connected groups of props and landmarks above head height. Describe the surrounding world from the player's eye level, including behind the starting camera. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
-For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and into for the art. No separate placement or duplicate input script. Use parent instead for a root that already exists.
+For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and the returned target ID for art. Pickup Item uses its own root. Work Station replaces the existing surface. No separate placement or duplicate input script. Use parent instead for a root that already exists.
 For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.
 Resolve build avatarMotion.actions.issues in the normal repair pass. Use actions.progress.endings as example Task Point paths by entity ID. Look for an unintended first-action victory. A stranded sequence needs a way back, such as a renewable input or a different reward. Check custom scripts before changing a flagged binding. Limited scopes have incomplete search results. These static checks cannot prove visible motion or a complete progression.
 For repeated assemblies use a single placePrefab with copies:[{name,at,area?,params?},...] and children:[{slug,name,at,params?,scale?},...]. Copies inherit common params and scale. Child names become "parent name / child name". Children use local offsets and can have children. The result lists ordinary placements parent first, with a separate outcome for each. Repair failed items only.`
@@ -215,6 +215,7 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
       typeof ref !== 'string' || !ref.trim() || (params !== undefined && !object(params))) {
       throw Error('Give each placePrefab a distinct root name, a catalog slug and optional params object.')
     }
+    if (ref === 'builtin:pickup-item' && offset?.some(v => v !== 0)) throw Error('Center pickup art on its root. Omit the offset.')
     names.add(key(name))
     const index = parents.push({ type: 'placePrefab', name, slug: ref, params, parent: m.parent, position: frame.position }) - 1
     return { model: m, index, frame: { position: position({ at: offset ?? [0, 0, 0] }, undefined) } }
@@ -225,10 +226,20 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
   for (const { model, frame, index } of prepared) {
     let parent = model.parent
     if (index !== undefined && model.placePrefab) {
-      const { id, error } = placed[index]
+      const { id, visualId, error } = placed[index]
       if (id) roots.set(model.placePrefab.name, id)
       if (error !== undefined || !id) {
         failures.set(model.into, error || 'Inspect the prefab before retrying.')
+        continue
+      }
+      const slug = model.placePrefab.slug
+      if (slug === 'builtin:pickup-item') {
+        ids.set(model.into, id)
+        continue
+      }
+      if (slug === 'builtin:work-station') {
+        if (visualId) ids.set(model.into, visualId)
+        else failures.set(model.into, 'Inspect the placed station. Build into its existing surface by ID.')
         continue
       }
       parent = id
@@ -268,6 +279,9 @@ async function placeBatch(requests: Entry[], type: 'createEntity' | 'placePrefab
     const error = object(row) && typeof row.error === 'string' ? row.error.slice(0, 200)
       : Array.isArray(problems) && problems.length ? problems.join(', ').slice(0, 200)
       : id ? undefined : 'Inspect the target and its Transform before retrying.'
-    return { id, error }
+    const visualId = id && prefab && typeof data.visualId === 'string' && /^[1-9]\d*$/.test(data.visualId) &&
+      !used.has(data.visualId) ? data.visualId : undefined
+    if (visualId) used.add(visualId)
+    return { id, error, visualId }
   })
 }

@@ -3,6 +3,16 @@
 Use this example for a cooking game; adapt the workflow to the requested genre. The creator supplies the
 intent and style. The assistant owns these design decisions without requiring a long questionnaire.
 
+## Shared parts
+
+Choose original dishes, layout and setting for each request. For carrying, processing and handoffs,
+look up Pickup Item and Work Station together before writing scripts. Use their guides. Reserve new
+code for rules, progression, game-specific feedback and UI. Give every transformation a distinct
+carryable look. Put permanent fixtures in the room model. Keep the interaction itself easy to recognize
+from across the room. Coordinate itemHeight, the local surface and the tool's contact point.
+For held and timed tool motion, bind workClip and the matching requiredClips entry in the first
+model order. Check body and equipment motion separately.
+
 ## Example first request
 
 Build a browser cooking game with a polished dockside kitchen. Use believable wood, enamel and steel,

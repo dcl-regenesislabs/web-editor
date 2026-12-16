@@ -194,3 +194,14 @@ it.each([
   data[515] = data[514]
   expect(check().issues?.[0]).toContain('direct GLB child')
 })
+
+it('distinguishes missing equipment motion from a configured avatar emote', () => {
+  const files = scene({ kind: 'work-station', mode: 'hold to work', workAnimation: 'chop' })
+  files.set('custom/part/emotes/Chop_emote.glb', readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  const path = 'assets/scene/main.composite'
+  const doc = JSON.parse(new TextDecoder().decode(files.get(path)))
+  doc.components.push({ name: 'core::GltfContainer', data: { 513: { json: { src: 'models/gear.glb' } } } })
+  doc.components.push({ name: 'core::Transform', data: { 513: { json: { parent: 512 } } } })
+  files.set(path, new TextEncoder().encode(JSON.stringify(doc)))
+  expect(actionChecks(files, true).issues).toEqual([expect.stringContaining('no workClip')])
+})

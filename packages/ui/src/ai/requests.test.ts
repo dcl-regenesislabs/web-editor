@@ -74,6 +74,21 @@ it('leaves an unreadable entry unattached and reports the requested path', async
 })
 
 
+it('identifies the station surface for replacement without adding overlapping geometry', async () => {
+  const place = () => runRequestText(JSON.stringify([{ type: 'placePrefab', slug: 'builtin:work-station' }]), null, {})
+  store.library = [{ ref: 'builtin:work-station' }]
+  const surface = { Transform: { parent: 600 }, MeshRenderer: { mesh: { box: {} } } }
+  try {
+    Object.assign(state.snapshot, { 601: surface })
+    expect(await place()).toMatchObject({ rootId: '600', visualId: '601' })
+    Object.assign(state.snapshot, { 602: surface })
+    expect((await place()).visualId).toBeUndefined()
+  } finally {
+    Reflect.deleteProperty(state.snapshot, '601')
+    Reflect.deleteProperty(state.snapshot, '602')
+  }
+})
+
 it('reads the catalog once across a run while keeping new local copies available', async () => {
   const group = {}
   const place = (slug: string) => runRequestText(JSON.stringify([{ type: 'placePrefab', slug }]), null, group)
