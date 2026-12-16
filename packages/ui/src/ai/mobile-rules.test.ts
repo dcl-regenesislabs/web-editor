@@ -154,6 +154,14 @@ describe("the kit's window", () => {
     expect(issues(kitWindow())).toEqual([])
   })
 
+  it('lets the open window cover a HUD button, which it blocks while open', () => {
+    const hud = {
+      '590': { UiTransform: { parent: 0, elementId: 'hud:right:0' }, UiLayoutFeedback: laid(1300, 100, 140, 96, 0) },
+      '591': button(590, 'hud-restart', laid(1300, 100, 140, 96, 0))
+    }
+    expect(issues({ ...kitWindow(), ...hud })).toEqual([])
+  })
+
   it('still flags two of its buttons that overlap each other', () => {
     expect(issues(kitWindow(laid(900, 563, 576, 96, 9)))).toEqual(['L5 welcome-action-0: covered by welcome-action-1, which also takes presses'])
   })

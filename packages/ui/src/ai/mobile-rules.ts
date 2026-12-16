@@ -304,10 +304,14 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
     }
   }
   const pressables = measured.filter((node) => (node.pointer?.length ?? 0) > 0)
+  const windows = nodes.filter(windowBox)
+  const inWindow = (node: MeasuredNode): boolean => windows.some((box) => ancestor(up, node, box))
   for (const below of pressables) {
     for (const above of pressables) {
       if (above === below || (above.order ?? 0) <= (below.order ?? 0)) continue
       if (ancestor(up, above, below) || ancestor(up, below, above)) continue
+      // an open window takes the presses meant for the HUD under it: that is what a window is for
+      if (inWindow(above) && !inWindow(below)) continue
       if (intersects(above.rect, below.rect)) {
         issues.push({ rule: 'L5', state, node: label(below), detail: `covered by ${label(above)}, which also takes presses` })
       }
