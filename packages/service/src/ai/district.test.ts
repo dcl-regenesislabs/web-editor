@@ -10,3 +10,12 @@ it('hands only validated art and layout fields from a complete district to model
   expect(districtDirection(JSON.stringify({ ...result, spawnApplied: false }))).toBeUndefined()
   expect(districtDirection(JSON.stringify({ ...result, art: { wall: 'invalid' } }))).toBeUndefined()
 })
+
+it('shares the entry from the saved plan and ignores unverified coordinates', () => {
+  const district = { art: { alignedEntry: true, setting: 'landscape', radius: 8, rise: 2 }, spawnApplied: true }
+  const art = districtDirection(JSON.stringify({ ...district, entryLocal: [100, 400, -900] }))
+  expect(art?.place).toContain('LOCAL [0,0,-8]')
+  expect(art?.place).not.toContain('-900')
+  const legacy = districtDirection(JSON.stringify({ ...district, art: { setting: 'landscape' } }))
+  expect(legacy?.place).not.toContain('LOCAL')
+})

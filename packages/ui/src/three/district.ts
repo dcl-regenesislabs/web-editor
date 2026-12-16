@@ -14,7 +14,12 @@ type Ground = (
 export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
   const { spec, route, pathWidth, pond, lots } = plan
   const urban = spec.setting === 'city'
-  const routeAreas = route.map((point) => ({ ...point, blend: 1.4, through: urban || spec.approach === 'vista' || point.name !== 'Landmark' }))
+  const routeAreas = route.map((point) => ({
+    ...point,
+    blend: 1.4,
+    through: urban || spec.approach === 'vista' || point.name !== 'Landmark',
+    ...(point.name === 'Entry' ? { footprint: { width: pathWidth + 2, depth: 4 } } : {})
+  }))
   const wet = spec.weather === 'rain'
   const platform = lots.map((l, i) => ({
     name: 'Lot ' + i,
@@ -32,7 +37,7 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
     seed: spec.seed,
     size: [spec.width, spec.depth],
     relief,
-    sightline: [route[0].name, route[3].name],
+    sightline: [route[0].name, route[route.length - 1].name],
     ...(spec.setting === 'landscape' ? { grove: 'Landmark', cliff: 1.2 } : {}),
     edge: urban ? 'open' : 'rim',
     ...(urban
@@ -223,5 +228,5 @@ export function generateDistrict(
     const { building } = architecture(plan.spec, surface)
     for (const lot of plan.lots.slice(layer * 8, layer * 8 + 8)) building(root, lot)
   } else throw Error('Use ground, street, a block index or a requested weather layer')
-  return { lots: plan.lots.length, landmark: plan.route[3], arrival: plan.arrival, palette: plan.spec }
+  return { lots: plan.lots.length, landmark: plan.route[plan.route.length - 1], arrival: plan.arrival, palette: plan.spec }
 }

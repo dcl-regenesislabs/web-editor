@@ -230,3 +230,22 @@ it.each(['flowers', 'ferns', 'fans', 'crystals'])(
     expect(triangles).toBeLessThanOrEqual(MODEL_LIMITS.triangles)
   }
 )
+
+it.each(['switchback', 'avenue', 'crescent'])('brings the %s path straight across the level entrance', layout => {
+  for (const [width, depth, radius] of [[48, 56, 8], [64, 64, 9], [192, 192, 14]]) {
+    for (const setting of ['city', 'landscape', 'village']) {
+      const plan = planDistrict({ layout, setting, alignedEntry: true, width, depth, radius, rise: Math.min(10, depth * .08), seed: 34 })
+      expect(planDistrict(plan.spec)).toEqual(plan)
+      const field = terrainField(districtOptions(plan))
+      expect(field.steepestPath).toBeLessThanOrEqual(.6)
+      const { x, y, z } = plan.entry!
+      for (let d = 0; d <= radius; d += .25) {
+        expect(districtSample(plan.route, z+d)).toEqual({ x, z: z+d, height: y })
+        for (const offset of [-.75, 0, .75]) {
+          expect(field.sample(x+offset,z+d).onPath).toBeGreaterThan(0)
+          expect(field.heightAt(x + offset, z + d)).toBeCloseTo(y, 3)
+        }
+      }
+    }
+  }
+})

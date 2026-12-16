@@ -1,11 +1,13 @@
-import { modelSlug, planDistrict, type DistrictLayer, type DistrictSpec } from '@dcl-editor/contract'
+import { object, modelSlug, planDistrict, type DistrictLayer, type DistrictSpec } from '@dcl-editor/contract'
 import { cardTerrain, cardTerrainModel, TERRAIN_SCRIPT } from '../actions/terrain-ground'
 import { dataLayerListFiles, dataLayerReadFileBytes } from '../engine/datalayer'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import type { SceneSettingsEditor } from './scene'
 
 export function districtParts(input: unknown) {
-  const { spec, lots, route, pond, pathWidth, arrival, cameraTarget } = planDistrict(input)
+  const { spec, lots, route, pond, pathWidth, arrival, cameraTarget, entry } = planDistrict(
+    object(input) ? { ...input, alignedEntry: true } : input
+  )
   const layers: Array<[string, DistrictLayer]> = [['Terrain', 'ground']]
   for (let i = 0; i < lots.length; i += 8) layers.push(['District block ' + (1 + i / 8), i / 8])
   layers.push(['District streets', 'street'])
@@ -20,12 +22,13 @@ export function districtParts(input: unknown) {
       '))'
   }))
   const a = arrival,
-    b = route[3]
+    b = route[route.length - 1]
   return {
     parts,
     art: spec,
     buildings: lots.length,
     landmark: [b.x, b.height, b.z],
+    ...(entry ? { entry, entryLocal: [0, 0, -b.radius] } : {}),
     route,
     ...(spec.approach === 'near'
       ? {

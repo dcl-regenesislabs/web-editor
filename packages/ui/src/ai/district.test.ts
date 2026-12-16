@@ -112,3 +112,12 @@ it.each(['landscape', 'village', 'city'])('frames a nearby subject beside the pl
     expect(cameraTarget.z).toBe(z)
   }
 })
+
+it('gives the writer the level entrance in world and local coordinates on new vistas only', () => {
+  const result = districtParts({ layout: 'switchback', setting: 'landscape', radius: 8 })
+  const [x, y, z] = result.landmark
+  expect(result.entry).toEqual({ x, y, z: z - 8 })
+  expect(result.entryLocal).toEqual([0, 0, -8])
+  expect(result.parts.every(part => part.code.includes('"alignedEntry":true'))).toBe(true)
+  expect(districtParts({ approach: 'near' }).entry).toBeUndefined()
+})

@@ -81,17 +81,18 @@ export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: numbe
   const bud = new T.OctahedronGeometry(1)
   const taper = new T.CylinderGeometry(0.45, 1, 1, 5, 1, fan).translate(0, 0.5, 0)
   const tip = new T.ConeGeometry(1, 1, 5).translate(0, 0.5, 0)
-  const stop = route[3].z
+  const focal = route[route.length - 1]
+  const stop = focal.z
   const rate = fan || gem ? 1.4 : 5.4
-  const ring = Math.round(route[3].radius * density * rate * 4)
+  const ring = Math.round(focal.radius * density * rate * 4)
   const count = ring + Math.round((stop - route[0].z + 6) * density * rate)
   for (let i = 0; i < Math.min(count, border === 'ferns' ? 105 : 200); i++) {
     const a = Math.floor(i / 5) * 2.4 + rng() * 0.43
-    const d = route[3].radius + 0.6 + rng() * 1.9
+    const d = focal.radius + 0.6 + rng() * 1.9
     const z = i < ring ? stop + Math.cos(a) * d : route[0].z - 2 + (stop - route[0].z + 2) * rng()
     const x =
       i < ring
-        ? route[3].x + Math.sin(a) * d
+        ? focal.x + Math.sin(a) * d
         : districtSample(route, z).x + (i % 2 ? 1 : -1) * (plan.pathWidth * 0.5 + 0.5 + 5 * rng() ** 2)
     const size = (0.65 + rng() * 0.8) * (fan || gem ? 1 : 0.69)
     const r = size * 0.73

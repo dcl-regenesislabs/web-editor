@@ -69,6 +69,7 @@ export function districtSpec(input: unknown) {
     layout,
     setting,
     approach,
+    ...(approach === 'vista' && o.alignedEntry === true ? { alignedEntry: true } : {}),
     border,
     ...(o.canopy === undefined ? {} : { canopy: Math.round(field(o.canopy, 0, 0, 40, 'canopy')) }),
     facade,
@@ -121,6 +122,7 @@ export function planDistrict(input: unknown) {
         radius: 1
       })
     }
+    if (spec.alignedEntry) route.push({ name: 'Entry', x: mid, z: end - 1.5, height: rise, radius: 1 })
     route.push({ name: 'Landmark', x: mid, z: finish, height: rise, radius })
     const pond = spec.pond
       ? { name: 'Pond', x: mid - side * w * 0.29, z: d * 0.31, radius: Math.min(5, w * 0.09), height: 1.3, lake: true }
@@ -210,7 +212,8 @@ export function planDistrict(input: unknown) {
   const candidates = Array.from({ length: 6 }, (_, i) => candidate(i))
   const best = candidates.reduce((a, b) => (a.score >= b.score ? a : b))
   best.lots.sort((a, b) => a.x - b.x || a.z - b.z)
-  const focal = best.route[3]
+  const focal = best.route[best.route.length - 1]
+  const entry = spec.alignedEntry ? { x: focal.x, y: focal.height, z: focal.z - radius } : undefined
   const close = spec.approach === 'near'
   const distance = Math.min(spec.radius - 1.3, setting === 'landscape' ? 3.2 : 4.3)
   const arrival = close
@@ -219,7 +222,7 @@ export function planDistrict(input: unknown) {
   const cameraTarget = close
     ? { x: arrival.x, y: focal.height + 1.25, z: focal.z }
     : { x: focal.x, y: focal.height + 3, z: focal.z }
-  return { spec, pathWidth, ...best, arrival, cameraTarget }
+  return { spec, pathWidth, ...best, arrival, cameraTarget, entry }
 }
 export type DistrictPlan = ReturnType<typeof planDistrict>
 
