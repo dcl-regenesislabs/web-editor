@@ -107,3 +107,29 @@ The original branch bakery spent 28.0 seconds on five such waits. A fresh projec
 One fresh ferry reached Play in 224 seconds and demonstrated loading and reset. Its phone runtime was unavailable. It is excluded from comparisons with full validation. Separate runs can generate different mechanics and scenery, so one faster result cannot isolate a change in tool performance.
 
 With the original phone runtime restored, another fresh ferry took 300 seconds versus 479 on the first branch launch and 214 on main. Play confirmed shift start, cargo increasing from zero to one and restart. The phone showed a gear icon where desktop showed the start label. A full crossing and a second player remain unverified. One missed click coincided with unrelated waiting counts changing. The feedback now checks for a failed assertion after a click with no immediate state change or observed request, even when the HUD changes in the meantime.
+
+### Placement and script costs
+
+Scene Kit can repeat named entities with `copies` and expand simple boxes into ordinary editable components. For example, this batch creates separate supports on the same platform.
+
+```json
+{
+  "type": "createEntity",
+  "parent": "Platform",
+  "box": [0.4, 1, 0.4],
+  "rgb": [0.4, 0.3, 0.2],
+  "collider": true,
+  "copies": [
+    { "name": "Left support", "at": [-1, 0.5, 0] },
+    { "name": "Right support", "at": [1, 0.5, 0] }
+  ]
+}
+```
+
+Omit `rgb` for invisible collision. Use `collider: "pointer"` for an interaction target or omit the collider on decoration. Rewriting the saved placement batches from the 300-second run reduced JSON from 8,125 to 2,483 bytes. Expansion reproduced all 26 original entities exactly. This measures the encoding alone.
+
+The next fresh ferry took 353 seconds of assistant time and 356 seconds through desktop Play. Its plan arrived at 46 seconds. The longest script took 117 seconds while six models were built. The first clean build arrived at 202 seconds. Three Play sequences failed. After repairs, the test picked up a crate, loaded the deck and reset it. Neither delivery nor two-player play was established. The scene and work differed between attempts. Shorter requests have yet to demonstrate a consistent end-to-end win.
+
+That run exposed two avoidable repairs. A server-only request handler ran on the client, and a moving parent scaled its children's geometry and offsets with its deck collider. Script writers now receive the server registration rule. A placement batch that attaches children to a newly created collider with uneven scale gets an advisory. Keep the parent at unit scale and size a separate collider child. The warning uses the submitted batch, so it cannot establish the saved hierarchy.
+
+Three runs also omitted the animation helper from a model script. For a new model, the service can now bind a missing toolkit function when the editor reports the unbound name at a direct call. It retries through the usual exporter and clip checks. A separate browser fixture reproduced the failure and exported a two-second clip with 41 keyframes after repair. These corrections postdate the recorded times.

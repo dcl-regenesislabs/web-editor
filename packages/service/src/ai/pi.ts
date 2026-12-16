@@ -22,7 +22,7 @@ import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
-import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
+import { expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
 import { writerGuidance } from './gameplay.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, inconsistentLayout } from './game-plan.ts'
@@ -354,6 +354,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             applyDistrict(text)
           if (name === 'scene_request') builds.observeExport(request.request, text)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
+          if (composition && name === 'scene_request') {
+            const warning = layoutWarning(request.request)
+            if (warning) content.push({ type: 'text', text: warning })
+          }
           if (composition && name === 'build') {
             const evidence = review.evidence()
             if (evidence) content.push({ type: 'text', text: evidence })

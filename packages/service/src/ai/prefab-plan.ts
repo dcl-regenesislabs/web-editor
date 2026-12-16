@@ -122,7 +122,7 @@ export function planDraft(logger?: { info(message: string): void }) {
 
 export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Join the foreground, stations and backdrop with continuous surfaces, connected groups of props and landmarks above head height. Describe the surrounding world from the player's eye level, including behind the starting camera. For interiors group fixtures within a few steps. Use wallBay, portal, filled shelf runs, overhead fixtures and a furnished view through openings. For street views place a frontage outside on flat land. Give rooms depth behind the play area. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. Give a group varied poses, silhouettes or clothing where it benefits recognition. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
-For simple surfaces and hitboxes prefer {type:"createEntity",name:"Step",at:[8,1,8],box:[2,0.3,2],rgb:[0.35,0.55,1],collider:true}. Omit rgb for invisible collision, omit collider for decoration, use collider:"pointer" for clicks only. Repeat createEntity with copies:[{name,at,parent?},...] instead of repeating components. Each copy is editable. Keep detailed props as models.
+For simple surfaces and hitboxes prefer {type:"createEntity",name:"Step",at:[8,1,8],box:[2,0.3,2],rgb:[0.35,0.55,1],collider:true}. Omit rgb for invisible collision, omit collider for decoration, use collider:"pointer" for clicks only. Repeat createEntity with copies:[{name,at,parent?},...] instead of repeating components. For moving assemblies keep a unit-scale parent. Put the scaled collider and detailed model on separate children.
 For matching props order one model with also:[{into,at,area?,face?,collisions?},...]. These are independent targets sharing the same animated GLB. Use a separate brief for a distinct silhouette. Only the main target gets placePrefab.
 For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and the returned target ID for art. Pickup Item uses its own root. Work Station replaces the existing surface. No separate placement or duplicate input script. Use parent instead for a root that already exists.
 For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.
@@ -258,6 +258,24 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
   }
   if (requests.length > 200) throw Error('Split this layout across smaller batches.')
   return { type: 'batch', requests }
+}
+
+export function layoutWarning(request: unknown): string | undefined {
+  if (!object(request) || request.type !== 'batch' || !Array.isArray(request.requests)) return
+  const parents = new Set<string>()
+  for (const item of request.requests) {
+    if (!object(item)) continue
+    const parent = item.type === 'setComponent' && item.component === 'Transform' && object(item.patch)
+      ? item.patch.parent : item.parent
+    if (typeof parent === 'string' && parents.has(parent)) {
+      return 'This batch uses ' + JSON.stringify(parent) + ' as a parent with uneven collider scale. Children inherit it on geometry and offsets. For metre units, use a unit-scale root with a separate collider child.'
+    }
+    if (item.type !== 'createEntity' || typeof item.name !== 'string' || !object(item.components)) continue
+    const { MeshCollider, Transform } = item.components
+    if (!object(MeshCollider) || !object(Transform) || !object(Transform.scale)) continue
+    const { x, y, z } = Transform.scale
+    if ([x, y, z].every(Number.isFinite) && (x !== y || y !== z)) parents.add(item.name)
+  }
 }
 
 function plannedTerrain(request: Entry, design?: RecordedDesign) {

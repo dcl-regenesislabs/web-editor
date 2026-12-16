@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
-import { createTargets, expandLayout, layoutNotes, planDraft } from './prefab-plan.ts'
+import { createTargets, expandLayout, layoutNotes, layoutWarning, planDraft } from './prefab-plan.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
 const design = { text: '', look: '', place: '', origins: [ridge] }
 
 describe('planned placements', () => {
+  it('flags child distortion on a scaled collider without changing the placement', () => {
+    const platform = { type: 'createEntity', name: 'Lift', box: [5, 0.2, 3], collider: true }
+    const control = { type: 'createEntity', name: 'Control', parent: 'Lift', at: [0, 1, 1] }
+    const attach = { type: 'setComponent', to: 'Panel', component: 'Transform', patch: { parent: 'Lift' } }
+    const check = (...requests: unknown[]) => layoutWarning(expandLayout({ type: 'batch', requests }))
+    expect(check(platform, control)).toMatch(/scale/)
+    expect(check(platform, attach)).toMatch(/scale/)
+    expect(check(platform)).toBeUndefined()
+    expect(check({ ...platform, box: [2, 2, 2] }, control)).toBeUndefined()
+    expect(check({ type: 'createEntity', name: 'Lift' }, { ...platform, name: 'Deck', parent: 'Lift' }, control)).toBeUndefined()
+  })
+
   it('expands shared geometry into editable components with local overrides', () => {
     const input = {
       type: 'createEntity', parent: 'Deck', box: [2, 0.2, 3], collider: true,
