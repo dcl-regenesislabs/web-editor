@@ -76,6 +76,7 @@ import {
   addToBag,
   bagPage,
   bagTotal,
+  bagWindowLayout,
   countIn,
   kindLimit,
   normalLimits,
@@ -85,6 +86,7 @@ import {
   roomFor,
   type Bag
 } from '../runtime-modules/pure/inventoryRules'
+import { DCL_MODAL_SIZES } from '../runtime-modules/pure/dclModalLayout'
 import {
   emptyLine,
   freshHarvest,
@@ -900,6 +902,17 @@ describe('_runtime inventory rules', () => {
     expect(bagPage(9, 4, 7)).toEqual({ page: 2, pages: 3, first: 8, shown: 1 })
     expect(bagPage(3, 4, 1)).toEqual({ page: 0, pages: 1, first: 0, shown: 3 })
     expect(bagPage(5, 4, -1).page).toBe(0)
+  })
+
+  // a full page, its arrows, the store button, the title and the close button stay inside the tallest modal
+  it('fits a full page of the window inside the modal, on a phone and on desktop', () => {
+    for (const phone of [true, false]) {
+      const modal = DCL_MODAL_SIZES[phone ? 'phone' : 'desktop']
+      const layout = bagWindowLayout(20, 0, phone, modal.button)
+      expect(layout.shown).toBe(phone ? 3 : 8)
+      expect(layout.pager).toBeGreaterThan(0)
+      expect(2 * modal.pad + 60 + modal.section + layout.content).toBeLessThanOrEqual(modal.maxHeight)
+    }
   })
 
   it('takes only the kinds it accepts', () => {

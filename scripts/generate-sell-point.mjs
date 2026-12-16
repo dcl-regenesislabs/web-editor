@@ -25,7 +25,7 @@ export const AWNING_TOP = 2.3
 export const STALL_PARTS = ['wood', 'counter-top', 'awning-red', 'awning-cream', 'gold']
 
 /** Six faces through eight corners, corner(ix, iy, iz) with each index 0 or 1; any sheared box keeps its winding. */
-function hexahedron(mesh, corner) {
+export function hexahedron(mesh, corner) {
   const c = (x, y, z) => corner(x, y, z)
   mesh.quad(c(0, 1, 0), c(0, 1, 1), c(1, 1, 1), c(1, 1, 0))
   mesh.quad(c(0, 0, 0), c(1, 0, 0), c(1, 0, 1), c(0, 0, 1))
@@ -35,12 +35,12 @@ function hexahedron(mesh, corner) {
   mesh.quad(c(0, 0, 0), c(0, 1, 0), c(1, 1, 0), c(1, 0, 0))
 }
 
-function box(mesh, min, max) {
+export function box(mesh, min, max) {
   hexahedron(mesh, (x, y, z) => [x ? max[0] : min[0], y ? max[1] : min[1], z ? max[2] : min[2]])
 }
 
 /** A coin or a disc: a cylinder along y from 0 to `height`, turned by `turn`, then moved to `at`. */
-function cylinder(mesh, at, radius, height, turn = (p) => p, segments = 20) {
+export function cylinder(mesh, at, radius, height, turn = (p) => p, segments = 20) {
   const place = (p) => turn(p).map((v, i) => v + at[i])
   const ring = (y) => Array.from({ length: segments }, (_, i) => {
     const a = (i / segments) * Math.PI * 2
@@ -56,7 +56,7 @@ function cylinder(mesh, at, radius, height, turn = (p) => p, segments = 20) {
 }
 
 // a quarter turn about x: the cylinder's y axis comes to point at -z, out of the counter's front
-const facingFront = ([x, y, z]) => [x, z, -y]
+export const facingFront = ([x, y, z]) => [x, z, -y]
 
 function stall() {
   const parts = Object.fromEntries(STALL_PARTS.map((name) => [name, new Mesh()]))
@@ -98,10 +98,10 @@ function stall() {
   return parts
 }
 
-const srgbToLinear = (c) => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+export const srgbToLinear = (c) => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
 const hex = (n) => [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255)
 
-function material(name, color, { roughness, metallic = 0, glow = 0 }) {
+export function material(name, color, { roughness, metallic = 0, glow = 0 }) {
   const linear = srgbToLinear(hex(color))
   return {
     name,

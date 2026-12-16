@@ -13,8 +13,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "changelog": [
+    {
+      "version": "1.0.4",
+      "notes": "The Bag is drawn with Decentraland's UI kit, like the Wallet: a pill in the right HUD column with the bag icon, the count and the 1 key, and a kit modal with a row per kind and a Take out button (3 a page on a phone, 8 on desktop)."
+    },
     {
       "version": "1.0.3",
       "notes": "The Bag window pages its kinds (4 on a phone, 8 on desktop) so every kind can be taken out, and uses the kit's shared window. A bag keeps at most 64 kinds, also with slots 0. Storing into a full bag gives the item back."
