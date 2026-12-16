@@ -105,6 +105,38 @@ Generated tiling finishes on `rod`, `ring` and `turn` use whole repeats around t
 circumference. The axial mapping follows the dimensions of the part. Authored materials
 keep the original UVs. For a placement at true scale, omit `showcase`.
 
+### Connect an elevated entrance
+
+New vista plans share a level approach with the model writer. Place the landmark at
+`landmark` with its front toward −Z. The path crosses `entry` in world space, or
+`entryLocal` at `[0, 0, -radius]` relative to the landmark, and continues along +Z.
+Keep that line clear to the foot of the ramp. Earlier saved plans retain their routes.
+
+For an inclined bridge use `ramp(parent, deck, trim, foot, width, rise, run, rails)`.
+It rises along +Z. Allow at least twice the rise for the run. For a circular tower,
+set `collisions: "model"` on the request and try this model script in a clearing
+with at least a 6 m radius.
+
+```js
+const { mat, spiralRamp } = addons.craft(root, clips)
+const deck = mat('#976037', 'wood')
+const trim = mat('#d9ac49', 'brass')
+spiralRamp(root, deck, trim, [0, 0, 0], 4.6, 6, 2.4, 1, true)
+```
+
+The ramp starts at `[0, 0, -4.6]` and reaches `[0, 6, -4.6]` after one turn.
+A negative turn count reverses the winding. Allow at least 3 m of rise per turn.
+The last argument adds the central platform with an opening in its rail. Omit it
+for a custom floor. Leave space to step inward from the top landing.
+
+The export audit samples visible static geometry at the ends of the first four ramps
+in a model. It tests an 80 cm lane with a budget of 24,000 candidate triangles per
+ramp. It cannot assess separate entities, animated obstacles or the full route.
+Inspection also flags models whose bounds contain the spawn. Hollow buildings can
+trigger this warning. Check the opening view and access in Play.
+
+### Animate travel
+
 Use `gait` in place of `paws` to skin the legs of a `trunk`. It returns a pose function for
 `loop`. Its second argument blends from rest at 0 to full stride at 1. A lead of 0 pairs
 opposite diagonal legs. A lead of 0.25 staggers all four. Match travel in the scene script to

@@ -341,6 +341,9 @@ on untouched card terrain. Settlements score six alternatives for the approach, 
 and balance. A landscape leaves the lots open and supports planted borders and a shorter approach.
 Both reserve a clearing for a separately authored landmark and set the starting camera after placement.
 Use the near approach to start beside a small subject and the vista approach to see a building from the path.
+New vista plans give writers a level entrance on the last stretch of the trail. Use `ramp` or
+`spiralRamp` from the existing craft tools for raised entrances. The model audit flags geometry
+across ramp openings. Scene inspection warns when a model's bounds surround the spawn.
 A failed decorative street layer is reported separately so weather and spawn can still be applied.
 Choose city or village streets independently of the avenue, switchback
 or crescent route. Buildings have level foundations. Mix roof, window,

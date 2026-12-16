@@ -155,3 +155,23 @@ see from the front. Review made no edits. ZIP export took 0.39 s, build took 3.2
 Play startup took 2.31 s. Prompt differences preclude a speedup claim. The clock is the
 first run whose coordinator spans include waiting for the first response event. Previous
 traces can attribute that wait to other time. Send to Play always includes the wait.
+
+## Trail and landing
+
+A fresh run of the giant treehouse prompt with aligned entrances took 81.29 s from
+Send to Play on 16 parcels. The assistant took 72.37 s, ZIP export 0.91 s, build
+3.30 s and startup 2.30 s. Peak browser RSS was 3,664 MiB. The five GLBs passed
+Khronos validation. The camera cropped the crown. Layout and geometry differed
+from the 94.1 s trial.
+
+The player followed the trail to the level approach at 2 m. After importing the
+unchanged ZIP, a walk through 26 waypoints from spawn finished on the porch at
+7.98 m. The door was decorative and a continuous rail crossed it. Reimport and
+walking are outside the generation time.
+
+A separate editor check used the example in the [generation guide](SCENE-GENERATION.md)
+with a 2 m wide ramp and the optional platform. For the obstructed version, omit the
+platform and use a custom circular deck with a complete rail of radius 3.5 m at 7 m
+height. Only the complete ring triggered a landing obstruction warning. Both models
+reported a texture count advisory. This check exercised the audit and platform added
+after the trial. The forest project remains unchanged.
