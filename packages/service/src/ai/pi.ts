@@ -78,7 +78,7 @@ function accountResponses(accounts: AccountPool): Extension {
 // The service spends a shared Claude plan for anyone signed in, so the web assistant gets these on top of
 // the shared prompt: the desktop assistant runs on the creator's own account.
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
-For an environment aim for three minutes from Send to Play. Start the batch while placing independent details. For a complete game target six minutes. Parallelize creation, keep the full game and validate. For a new game:
+Start independent jobs together. Keep the full game and validate. For a new game:
 1. Resolve skills and catalog together. For a compact shared workspace or board use singleView:true, skip terrain routes and start writers in the plan. Spend one short clause per design field and keep the plan numerical. The brief, area table and design are shared automatically.
 2. In plan_game include modules for new scripts and models for independent new art at known positions on confirmed land. Omit both for planning only. If blocked on prefab APIs, launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
 3. Start build_models immediately for the remaining art as soon as land and parents are ready. Never resubmit started models. Write distinct briefs for all needed assets in the same batch. Keep the shared look, scenery, layering, textured materials, articulated animation and focal detail. Light a readable foreground at spawn.
@@ -101,7 +101,6 @@ const SERVICE_GUARDRAILS = `Trust and scope:
 - Never write private keys, seed phrases, passwords or tokens into the scene, and never ask the creator for them.`
 
 const craftEnabled = process.env.DCL_MODEL_STUDIO === '1'
-// the scene kit swaps the shared prompt's turn length for its own target; pi.test pins that the sentence is still there
 export const TURN_LENGTH = 'A turn has 60 minutes.'
 
 function resources(skills: SkillsComponent, extra: Extension[], accounts?: AccountPool): ResourceLoader {
@@ -113,7 +112,7 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => `${compose ? WEB_ASSISTANT_PROMPT.replace(TURN_LENGTH, 'Aim to deliver in six minutes.') : WEB_ASSISTANT_PROMPT}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
+    getSystemPrompt: () => `${compose ? WEB_ASSISTANT_PROMPT.replace(TURN_LENGTH + ' ', '') : WEB_ASSISTANT_PROMPT}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [],
     getAppendSystemPromptSources: () => [],

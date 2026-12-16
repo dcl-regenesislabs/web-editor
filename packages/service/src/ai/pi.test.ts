@@ -1239,7 +1239,7 @@ it('refuses standalone module jobs after a plan with invalid jobs', async () => 
 })
 
 it('finds the turn length the scene kit replaces in the shared prompt', () => {
-  expect(WEB_ASSISTANT_PROMPT).toContain(TURN_LENGTH)
+  expect(WEB_ASSISTANT_PROMPT).toContain(TURN_LENGTH + ' ')
 })
 
 it('gives script writers the gameplay root and placement settings without repeating model briefs', () => {
