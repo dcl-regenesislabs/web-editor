@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { applyReview } from './craft.ts'
+import { applyReview, bindMissingHelper } from './craft.ts'
 import { createModelBuilds, type WriterTurn } from './model-builds.ts'
 
 it('requires exact unambiguous disjoint corrections and applies them against the original', () => {
@@ -10,6 +10,28 @@ it('requires exact unambiguous disjoint corrections and applies them against the
   expect(() => fix(['one two', 'new'], ['two two', 'later'])).toThrow(/Overlapping/)
 })
 const usage = { cost: 0, input: 7, output: 4, cacheRead: 0, cacheWrite: 0 }
+
+it('retries a reported unbound animation helper without another writer call', async () => {
+  const text = "const {group}=addons.craft(root,clips)\nconst arm=group(root)\nloop('Swing',1,t=>{arm.rotation.x=Math.sin(t)})"
+  const failure = 'The model script failed: Model script line 3, column 1. loop is not defined'
+  const call = vi.fn(async (..._args: unknown[]) => JSON.stringify({ id: '512', clips: ['Swing'] }))
+  call.mockRejectedValueOnce(Error(failure))
+  const revise = vi.fn(async () => ({ text: '', usage }))
+  const builds = createModelBuilds({ call, revise, write: async () => ({ text, usage }) })
+  await builds.tool.execute('call', {
+    style: 'Painted wood', models: [{ into: 'Arm', brief: 'A swinging arm' }]
+  }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call.mock.calls[1][1]).toMatchObject({ request: { code: text.replace('{group}', '{loop,group}') } })
+  expect(revise).not.toHaveBeenCalled()
+  expect(builds.takeUsage().calls).toBe(1)
+  expect(builds.takeReport()?.text).toContain('All model builds are done')
+  expect(bindMissingHelper(text, failure.replace('line 3', 'line 2'))).toBe('')
+  expect(bindMissingHelper(text.replace('{group}', '{loop,group}'), failure)).toBe('')
+  expect(bindMissingHelper(text.replace('loop', 'other'), failure.replace('loop', 'other'))).toBe('')
+  expect(bindMissingHelper(text.replace('addons.craft', 'factory'), failure)).toBe('')
+})
+
 const preview = { mimeType: 'image/jpeg', width: 40, height: 40, image: 'AAAA' }
 
 it.each([true, false])(

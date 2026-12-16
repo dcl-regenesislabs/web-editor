@@ -2,7 +2,7 @@ import type { Guidance } from './gameplay.ts'
 import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { stationArt } from './station-art.ts'
-import { applyReview } from './craft.ts'
+import { applyReview, bindMissingHelper } from './craft.ts'
 import { normalizeContext, Type, uuidv7 } from '@earendil-works/pi-ai'
 import type { Api, ImageContent, Model } from '@earendil-works/pi-ai'
 import type { AgentSession, ModelRuntime, ToolDefinition } from '@earendil-works/pi-coding-agent'
@@ -387,7 +387,8 @@ export function createModelBuilds(options: {
         code = attempt === 1 && draft ? scriptOf(draft) : ''
         if (code) options.logger?.info('assistant model draft from coordinator')
         const source = attempt === 1 && original ? original : rejectedDraft
-        if (source && options.revise) {
+        if (source && !script && !code) code = bindMissingHelper(source, detail)
+        if (source && !code && options.revise) {
           const correction = attempt === 1 && original ? 'Saved source' : `Fix the editor rejection: ${detail}\nRejected source`
           try {
             const patch = await options.revise([turns[0], { role: 'user', text: correction + ':\n' + source }], signal)
@@ -397,7 +398,6 @@ export function createModelBuilds(options: {
             if (edited !== source && edited.trim() && edited.length <= 60_000) code = edited
           } catch (error) {
             signal.throwIfAborted()
-            // a reply that is not JSON would put the model's own words in the operator's log
             options.logger?.info('assistant model patch rejected: ' + (error instanceof SyntaxError ? 'unparseable reply' : shortBuildDetail(error)))
           }
           patchMs += Math.round(performance.now() - writerStart)
