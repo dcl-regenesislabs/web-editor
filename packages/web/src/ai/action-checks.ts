@@ -213,6 +213,8 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
       models.set(parent, group)
     }
   }
+  const weather: { effect: string; follows: boolean; enabled: boolean; texture: boolean }[] = []
+  const courses: { id: string; checkpoints: number; start: string; finish: string }[] = []
   let held = 0
   const clips = new Map<string, Set<string>>()
   function moving(file: string) {
@@ -238,11 +240,33 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
       if (!Array.isArray(rows)) continue
       for (const row of rows) {
         if (!object(row) || typeof row.path !== 'string') continue
-        const match = /^(custom\/[^/]+)\/scripts\/(work-station|task-point)\.ts$/.exec(row.path)
+        const match = /^(custom\/[^/]+)\/scripts\/(work-station|task-point|ambient-particles|run-progress)\.tsx?$/.exec(row.path)
         if (!match) continue
         const params = parameters(row.layout)
         if (!params) {
           issues.push('#' + id + ' has unreadable script settings')
+          continue
+        }
+        if (match[2] === 'ambient-particles') {
+          const effect = entry(params.effect)
+          if (effect !== 'rain' && effect !== 'snow') continue
+          const density = entry(params.density) ?? 1
+          const texture = files.has(match[1] + (effect === 'rain' ? '/rain.png' : '/glow.png'))
+          const enabled = typeof density === 'number' && density > 0
+          weather.push({ effect, follows: entry(params.followPlayer) === true, enabled, texture })
+          if (enabled && !texture) issues.push('#' + id + ' lacks the ' + effect + ' particle texture.')
+          continue
+        }
+        if (match[2] === 'run-progress') {
+          const list = (key: string, fallback: string) =>
+            String(entry(params[key]) ?? fallback).split(',').map(s => s.trim()).filter(Boolean)
+          const start = String(entry(params.startArea) ?? 'Start')
+          const finish = String(entry(params.finishArea) ?? 'Finish')
+          const points = list('checkpointAreas', 'Checkpoint 1, Checkpoint 2, Checkpoint 3')
+          const markers = list('checkpointMarkers', 'Spawn 1, Spawn 2, Spawn 3')
+          if (points.length !== markers.length)
+            issues.push('#' + id + ' needs one spawn marker per checkpoint in order.')
+          courses.push({ id, checkpoints: points.length, start, finish })
           continue
         }
         const action = match[2] === 'task-point' ? 'successClip' : 'workClip'
@@ -343,6 +367,8 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
   }
   return {
     checked: true,
+    weather: weather.length ? weather.slice(0, 8) : undefined,
+    courses: courses.length ? courses.slice(0, 8) : undefined,
     held,
     tasks: tasks.length,
     progress: tasks.length ? progress : undefined,

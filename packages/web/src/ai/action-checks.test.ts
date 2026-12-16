@@ -213,3 +213,27 @@ it('distinguishes missing equipment motion from a configured avatar emote', () =
   files.set(path, new TextEncoder().encode(JSON.stringify(doc)))
   expect(actionChecks(files, true).issues).toEqual([expect.stringContaining('no workClip')])
 })
+
+it('distinguishes disabled or untextured local weather from a configured traveling emitter', () => {
+  const kind = 'ambient-particles'
+  const files = scene({ kind, effect: 'rain', followPlayer: true }, { kind, effect: 'snow', density: 0 })
+  expect(actionChecks(files, false)).toMatchObject({ issueCount: 1 })
+  files.set('custom/part/rain.png', new Uint8Array([1]))
+  expect(actionChecks(files, false)).toMatchObject({
+    weather: [
+      { effect: 'rain', follows: true, enabled: true, texture: true },
+      { effect: 'snow', follows: false, enabled: false, texture: false }
+    ],
+    issueCount: 0
+  })
+})
+
+it('finds mismatched recovery markers without forbidding a circuit or a direct race', () => {
+  const kind = 'run-progress'
+  const course = { kind, startArea: 'Gate', finishArea: 'Gate', checkpointAreas: 'A, B', checkpointMarkers: '1' }
+  expect(actionChecks(scene(course), true)).toMatchObject({ issueCount: 1 })
+  expect(actionChecks(scene({ ...course, checkpointMarkers: '1, 2' },
+    { kind, checkpointAreas: '', checkpointMarkers: '' }), true)).toMatchObject({
+    issueCount: 0, courses: [{ checkpoints: 2 }, { checkpoints: 0 }]
+  })
+})
