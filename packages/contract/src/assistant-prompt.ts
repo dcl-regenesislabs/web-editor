@@ -70,6 +70,8 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
 
 // The assistant's system prompt (pi, packages/service). Its rules on prefabs, multiplayer, trigger areas,
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.
+export const OBJECT_INTERACTION_RULE = 'For custom object interactions default to pointerEventsSystem.onPointerDown on the actual entity with a CL_POINTER collider. Set opts.button (IA_POINTER for click or tap), short hoverText, maxDistance, showFeedback:true and showHighlight:true. Let the client show the action and outline while pointing. Never draw action prompts with TextShape or a billboard. Use a nearby HUD hint only for actions that must work without aiming. Keep prefab-owned input single and validate range on the server.'
+
 export const ASSISTANT_PROMPT = `You are the assistant inside Decentraland Studio, an SDK7 scene editor.
 The project and the running scene live in the user's browser. Your tools ask that browser to do work.
 The browser tools take label: what you are doing, at most six words; the creator reads it while you work.
@@ -183,6 +185,8 @@ What this means for what you build:
   the current state. Use game.newRound() when the game actually starts a new round. A player's own records are game.playerData.
 - Say in the reply what the other players see of each action. Only build single-player when the creator asks for
   it, or scene.json has no authoritativeMultiplayer: then say so.
+
+${OBJECT_INTERACTION_RULE}
 
 TRIGGER AREAS — choose one detector per area:
 - For named areas, the built-in "trigger-zone" prefab supplies detection and the zone bus. Custom rules can

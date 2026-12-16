@@ -71,7 +71,7 @@ import {
   type CarryState
 } from '../runtime-modules/pure/carryRules'
 import { CarryPrediction } from '../runtime-modules/pure/carryPrediction'
-import { nearestCandidate, needsHudHint, promptText, verbWith } from '../runtime-modules/pure/interactPick'
+import { nearestCandidate, promptText, verbWith } from '../runtime-modules/pure/interactPick'
 import {
   addToBag,
   bagPage,
@@ -824,19 +824,6 @@ describe('_runtime interact prompt', () => {
     expect(nearestCandidate([locked, near], from)).toBe(near)
     expect(nearestCandidate([near, locked], from)).toBe(near)
     expect(nearestCandidate([far, locked], from)).toBe(locked)
-  })
-
-  it('moves obscured and off-axis prompts to the HUD without hiding clear world labels', () => {
-    const feet = { x: 10, y: 3, z: -10 }
-    const camera = { x: 10, y: 5, z: -15 }
-    const forward = { x: 0, y: 0, z: 1 }
-    const label = { x: 10, y: 4, z: -9 }
-    expect(needsHudHint(label, feet, camera, forward)).toBe(true)
-    expect(needsHudHint({ ...label, x: 12 }, feet, camera, forward)).toBe(false)
-    expect(needsHudHint({ ...label, y: 6 }, feet, camera, forward)).toBe(false)
-    expect(needsHudHint({ ...label, z: -13 }, feet, camera, forward)).toBe(false)
-    expect(needsHudHint({ ...label, z: -16 }, feet, camera, forward)).toBe(true)
-    expect(needsHudHint(label, feet, { ...feet, y: 4 }, forward)).toBe(false)
   })
 
   it('names the key on desktop and only the verb on a phone', () => {

@@ -1092,9 +1092,9 @@ project copy filed to the library cannot vanish with it.
   start empties hands and stations. No carry pose: no carry clip ships, and the
   SDK pin has no call to stop a looping emote (the engine has `stopEmote` and
   upper-body masks; a pose needs both reaching the SDK plus a clip).
-  The prompt is `runtime/interactPrompt.ts`: one billboard `TextShape` over the
-  nearest candidate any script offers, "[E] Verb" on desktop and the bare verb
-  on phones, with what a held item can do in the bottom HUD slot. Carry builds
+  For object interactions use native pointer events with hover text and highlighting.
+  For actions usable without aiming, `runtime/interactPrompt.ts` puts the nearest
+  action or held item hint in the bottom HUD. Phones omit key names. Carry builds
   every verb and notice through the lookup a game gives `setWords` (the text as
   given by default, and when the lookup throws), with the verb or line and the
   kind looked up apart (a line whose words leave out "{item}" names no kind), so

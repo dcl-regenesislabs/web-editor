@@ -47,8 +47,8 @@ it.each(['primary', 'secondary'] as const)('cancels %s work on release, lost foc
   }
 })
 
-it('keeps a reachable action above scene geometry and visible during a confirmation', () => {
-  const item: PromptCandidate = { key: 'dial', position: { x: 0, y: 0, z: 1 }, hud: true,
+it('shows a nearby action in the HUD without creating a world label and keeps the confirmation separate', () => {
+  const item: PromptCandidate = { key: 'dial', position: { x: 0, y: 0, z: 1 },
     actions: [{ button: 'primary', verb: 'Another run', run: vi.fn() }] }
   const remove = addInteractions(() => [item])
   input.frame()

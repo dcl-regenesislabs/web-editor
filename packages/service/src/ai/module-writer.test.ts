@@ -1,6 +1,16 @@
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds, type ModelWriter } from './model-builds.ts'
-import { backgroundModules, moduleTool } from './module-writer.ts'
+import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
+import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
+
+it('defaults both the coordinator and script writer to native interaction feedback', () => {
+  for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
+    expect(prompt).toContain('pointerEventsSystem.onPointerDown')
+    expect(prompt).toContain('showHighlight:true')
+    expect(prompt).toContain('Never draw action prompts with TextShape')
+    expect(prompt).not.toContain('only for deliberate aiming')
+  }
+})
 
 const usage = { cost: 0.02, input: 10, output: 100, cacheRead: 1, cacheWrite: 0 }
 const files = ['Rules', 'Effects', 'Screen'].map(name => ({

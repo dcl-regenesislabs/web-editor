@@ -135,7 +135,7 @@ export function registerTask(point: Point): void {
     const position = entityPosition(point.entity)
     if (!position) return []
     return [{
-      key: 'task:' + key, position, range: point.range, hud: true, inactive: prompt.note,
+      key: 'task:' + key, position, range: point.range, inactive: prompt.note,
       actions: [{
         button: 'primary', ...prompt,
         run(pressed) {

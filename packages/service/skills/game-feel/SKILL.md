@@ -75,13 +75,13 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 
 - One verb per button, and the button says the verb: on a phone the touch button shows its action icon; on a
   desktop the hint shows the key and the verb. Never a bare "E" or "F" on a phone (mobile_check fails it).
-- The prompt over a thing names what pressing does **now**: "Pick up tomato", "Put on board", "Chop", "Serve".
+- Native hoverText names what pressing does **now**: "Pick up tomato", "Put on board", "Chop", "Serve".
   A thing you cannot use right now shows no prompt.
 - Holding is a verb too: chopping, washing and repairing are hold-to-progress with a progress bar on the
   thing, not a single press. For standard recipes the "work-station" prefab exposes station events. For custom stations
   implement timing and cancellation on the server with immediate visual feedback on the client.
 - Select spawned targets through the system that owns them: the game's own enemy registry, or the entity under the pointer. A module-local list kept by a captured script can stay empty while opponents show. Check that the real input changes the selected target or the authoritative score.
-- Tap targets on the world (IA_POINTER on an object) work on both platforms; prefer them for anything rare.
+- Default to native pointer events with highlight and hover feedback for world objects. Avoid floating action labels.
 - Size the target for the player's camera before detailing its mesh. A thin lever or knob needs a usable
   pointer collider; visual geometry alone may be hard to click or tap. Read the SDK's player-distance and
   camera-distance options rather than assuming they mean the same thing.

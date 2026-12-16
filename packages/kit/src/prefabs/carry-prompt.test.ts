@@ -39,6 +39,7 @@ const host = vi.hoisted(() => {
     answer: (_reply: unknown): void => {},
     state: {} as Record<string, unknown>,
     hint: (): string => '',
+    notice: (): string => '',
     addEntity: () => next++
   }
 })
@@ -95,6 +96,7 @@ vi.mock('../../runtime-modules/game', () => ({
 vi.mock('../../runtime-modules/interactHint', () => ({
   mountInteractHint: (read: () => string, id = 'interact-hint') => {
     if (id === 'interact-hint') host.hint = read
+    else host.notice = read
     return () => {}
   }
 }))
@@ -128,7 +130,7 @@ function tick(): void {
   host.pressed = false
 }
 
-// one frame for carry's view of the synced state, one for the prompt drawn over it
+// one frame for carry's view of the synced state, one for the HUD hint
 function standAt(x: number, z: number): void {
   place(1, x, z)
   tick()
@@ -138,13 +140,6 @@ function standAt(x: number, z: number): void {
 function pressE(): void {
   host.pressed = true
   tick()
-}
-
-function label(): string {
-  for (const [entity, shape] of host.textShape.values) {
-    if (host.visibility.get(entity)?.visible === true) return String(shape.text)
-  }
-  return ''
 }
 
 beforeEach(() => {
@@ -164,17 +159,17 @@ describe('E at a station that refuses the held item', () => {
     kitchen()
     // 1 m from the window, 1.2 m from the board
     standAt(4.6, -0.8)
-    expect(label()).toBe('[E] Put down Tomato')
+    expect(host.hint()).toBe('[E] Put down Tomato')
     pressE()
     expect(host.requests).toEqual([{ name: 'carry.act', data: { type: 'put', station: 'chopping board' } }])
-    expect(host.hint()).toBe('')
+    expect(host.textShape.values.size).toBe(0)
   })
 
   it('keeps the item in hand and says why when no station in reach takes it', () => {
     kitchen()
     // only the window is in reach
     standAt(2.5, -0.8)
-    expect(label()).toBe('Tomato does not go here')
+    expect(host.hint()).toBe('Tomato does not go here')
     pressE()
     expect(host.hint()).toBe('Tomato does not go here')
     expect(host.requests).toEqual([])
@@ -198,9 +193,9 @@ describe('E at a station that refuses the held item', () => {
     }
     // 0.8 m from the board, which holds a Tomato, and 1.5 m from the counter
     standAt(4.9, -0.5)
-    expect(label()).toBe('[F] Chop Tomato   Something is already here')
+    expect(host.hint()).toBe('[F] Chop Tomato   Something is already here')
     pressE()
-    expect(host.hint()).toBe('Something is already here')
+    expect(host.notice()).toBe('Something is already here')
     expect(host.requests).toEqual([])
   })
 })
@@ -226,13 +221,13 @@ describe("a game's words", () => {
     kitchen()
     // only the board is in reach
     standAt(6.5, 0)
-    expect(label()).toBe('[E] Dejar Tomate aquí')
+    expect(host.hint()).toBe('[E] Dejar Tomate aquí')
     host.state.carry = { items: {}, stations: {}, n: 1 }
     standAt(0, -5)
-    expect(label()).toBe('[E] Coger Tomate')
+    expect(host.hint()).toBe('[E] Coger Tomate')
     language = 'en'
     tick()
-    expect(label()).toBe('[E] Pick up Tomato')
+    expect(host.hint()).toBe('[E] Pick up Tomato')
   })
 
   it('says a refusal in those words, and keeps the given ones for recipes, requests and reads', () => {
@@ -248,7 +243,7 @@ describe("a game's words", () => {
     expect(host.requests).toEqual([{ name: 'carry.act', data: { type: 'put', station: 'chopping board' } }])
     tick()
     // the board offers its work only because its recipe matched the given kind
-    expect(label()).toBe('[E] Tomar Tomate   [F] Picar Tomate')
+    expect(host.hint()).toBe('[E] Tomar Tomate   [F] Picar Tomate')
   })
 
   it('says a line whose words leave out {item} without the kind', () => {
@@ -269,7 +264,7 @@ describe("a game's words", () => {
     kitchen()
     standAt(6.5, 0)
     tick()
-    expect(label()).toBe('[E] Dejar Tomato aquí')
+    expect(host.hint()).toBe('[E] Dejar Tomato aquí')
     expect(logged).toHaveBeenCalledTimes(1)
     logged.mockRestore()
   })
@@ -281,7 +276,7 @@ describe("a game's words", () => {
     pressE()
     host.answer({ ok: false, message: 'Move closer' })
     await Promise.resolve()
-    expect(host.hint()).toBe('Acércate')
+    expect(host.notice() || host.hint()).toBe('Acércate')
   })
 })
 
