@@ -102,6 +102,13 @@ export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[]) {
     stretched = 0
   const messages: string[] = []
   root.updateMatrixWorld(true)
+  const moving = new Set<string>()
+  for (const clip of clips) {
+    for (const track of clip.tracks) {
+      if (track.name.endsWith('.quaternion') && varies(track)) moving.add(T.PropertyBinding.parseTrackName(track.name).nodeName)
+    }
+  }
+  const rods = new Set<T.Object3D>()
   let ramps = 0
   root.traverse((node) => {
     if (ramps < 4 && rampOpenings.has(node)) {
@@ -116,7 +123,12 @@ export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[]) {
         )
       ramps++
     }
-    if (!(node instanceof T.Mesh) || Array.isArray(node.material) || remaining <= 0) return
+    if (!(node instanceof T.Mesh)) return
+    if (node.parent && node.geometry instanceof T.CylinderGeometry && moving.has(node.parent.name)) {
+      const { height, radiusBottom, radiusTop } = node.geometry.parameters
+      if (height > 3 * Math.max(radiusBottom, radiusTop)) rods.add(node.parent)
+    }
+    if (Array.isArray(node.material) || remaining <= 0) return
     const map = node.material.map ?? node.material.normalMap ?? node.material.roughnessMap
     if (!(map instanceof T.Texture)) return
     const count = Math.min(
@@ -130,6 +142,10 @@ export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[]) {
     if (issue === 'missing') missing++
     if (issue === 'stretch') stretched++
   })
+  const chains = [...rods].filter(pivot => pivot.parent && rods.has(pivot.parent))
+  if (chains.length >= 2) messages.push(
+    'Repeated animated joints use plain cylinders. For organic figures check the silhouette and use segment in place of limb rods. Keep intentional mechanical links.'
+  )
   if (missing) messages.push('Missing or incomplete texture coordinates on ' + missing + ' sampled meshes.')
   if (stretched)
     messages.push('Possible stretched or collapsed UVs on ' + stretched + ' sampled meshes. Check against the preview.')

@@ -13,6 +13,7 @@ import { ramps } from './craft-ramp'
 import { structure } from './craft-structure'
 import { growth } from './craft-growth'
 import { parts } from './craft-parts'
+import { figure } from './craft-figure'
 import { anatomy } from './craft-anatomy'
 import { finishes, wrapFinish } from './craft-material'
 
@@ -23,7 +24,7 @@ const zero: Point3 = [0, 0, 0]
 const crafted = new WeakSet<T.Group>()
 export function craft(root: T.Group, clips: unknown[]) {
   const tools = basics(root, clips)
-  return { ...tools, ...parts(tools), ...structure(tools), ...ramps(tools), ...growth(tools), ...anatomy(root, tools) }
+  return { ...tools, ...parts(tools), ...structure(tools), ...ramps(tools), ...growth(tools), ...anatomy(root, tools), ...figure(tools) }
 }
 
 export function basics(root: T.Group, clips: unknown[]) {
