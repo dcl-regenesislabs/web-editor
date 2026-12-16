@@ -34,7 +34,8 @@ export function assignMoments(plan: Record<string, unknown>): Moment[] {
     const { owner, target } = moment
     const writers = owner ? jobs.filter(j => typeof j.path === 'string' && script(j.path) === script(owner)) : []
     const visuals = target && !models.some(m => m.into === target) ? models.filter(m =>
-      (object(m.placePrefab) && m.placePrefab.name === target) || m.into === target + ' Visual'
+      (object(m.placePrefab) && m.placePrefab.name === target) || m.into === target + ' Visual' ||
+      (Array.isArray(m.also) && m.also.some(copy => object(copy) && (copy.into === target || copy.rootName === target)))
     ) : []
     return {
       ...moment,

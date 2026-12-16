@@ -178,10 +178,10 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const targets = plan.models.filter(object).map(({ into, area, at, face, requiredClips, autoplay, placePrefab, also }) => {
       const root = object(placePrefab) ? { name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params } : undefined
       // the design goes to every writer: copies keep where they stand, the first 12 of a row, and how many there are
-      const copies = Array.isArray(also) ? also.filter(object).map(({ into, area, at }) => ({ into, area, at })) : undefined
+      const copies = Array.isArray(also) ? also.filter(object).map(({ into, area, at, rootName }) => ({ into, area, at, rootName })) : undefined
       return { into, area, at, face, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }
     })
-    if (targets.length) sections.push('Planned targets. Use root.name for behavior, into for art. ' +
+    if (targets.length) sections.push('Planned targets. Use root.name for behavior, into for art. Only copies with rootName repeat that behavior. ' +
       'At is relative to area when named. Check placement before relying on a target. ' + JSON.stringify(targets))
   }
   const progression = plan.progression

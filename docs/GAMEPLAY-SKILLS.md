@@ -262,6 +262,16 @@ Return `null` for the action while a round runs, or set `disabled: true` while w
 The [scene UI example](../packages/service/skills/scene-ui/SKILL.md) shows the callback.
 A script edit that adds or removes the mount prompts a fresh layout check even in plain TypeScript.
 
+### Repeat an interaction with its model
+
+In a new model order, set `placePrefab` on the main model. A copy such as
+`{ "into": "East art", "at": [6, 0, 2], "rootName": "East press" }` creates an independently named
+prefab with the same settings. A copy without `rootName` only receives the visual.
+Use distinct root names so scripts can address each instance. The model writer receives
+the relevant cues for all copies and produces one GLB. Work Station copies use the existing
+surface on each root. Build from the floor without a custom surface offset for those copies.
+Place separate stations for different recipes or offsets.
+
 ### What a state check proves
 
 A successful `waitFor` can mean the expected value was already there. Follow a press immediately with a check of the affected path.

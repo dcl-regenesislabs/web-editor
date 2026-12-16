@@ -1,4 +1,4 @@
-import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES } from '../../../contract/src/model-placement.ts'
+import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
@@ -19,6 +19,7 @@ export const modelFace = Type.Optional(Type.Array(Type.Number(), {
 }))
 export const modelArea = Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' }))
 export const newModelCopy = Type.Object({
+  rootName: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: 'For another working instance, name its new prefab root here. Reuses the main placePrefab and params. Omit for art only.' })),
   into: Type.String({ minLength: 1, maxLength: 100 }), at: modelPosition, area: modelArea, face: modelFace,
   collisions: Type.Optional(COLLISIONS)
 }, { additionalProperties: false, description: 'New visual instance of the same GLB. Give each its own name, at and optional area and facing. No behavior is copied.' })
@@ -123,7 +124,7 @@ export function planDraft(logger?: { info(message: string): void }) {
 export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Join the foreground, stations and backdrop with continuous surfaces, connected groups of props and landmarks above head height. Describe the surrounding world from the player's eye level, including behind the starting camera. For interiors group fixtures within a few steps. Use wallBay, portal, filled shelf runs, overhead fixtures and a furnished view through openings. For street views place a frontage outside on flat land. Give rooms depth behind the play area. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. Give a group varied poses, silhouettes or clothing where it benefits recognition. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
 For simple surfaces and hitboxes prefer {type:"createEntity",name:"Step",at:[8,1,8],box:[2,0.3,2],rgb:[0.35,0.55,1],collider:true}. Omit rgb for invisible collision. Use collider:true for solid + clicks, "pointer" for clicks only, "physics" for solid only when another entity handles clicks. Omit for decoration. Repeat createEntity with copies:[{name,at,parent?},...] instead of repeating components. For moving assemblies keep a unit-scale parent. If a child box owns clicks, name that child in modules.contract, place it under that exact name and use collisions:"none" on the visual.
-For matching props order one model with also:[{into,at,area?,face?,collisions?},...]. These are independent targets sharing the same animated GLB. Use a separate brief for a distinct silhouette. Only the main target gets placePrefab.
+For matching props order one model with also:[{into,at,area?,face?,collisions?,rootName?},...]. Every copy shares the GLB. For repeated interactions set placePrefab on the main model and give EACH working copy a distinct rootName to repeat that behavior and its params. Omit rootName for decoration. Author repeated work stations from the floor with no offset. Use separate models for different silhouettes.
 For custom rules moving goods between a pile, hand and slots, build ONE detailed unit. Arrange the pile with also. Name the unit in modules.contract so createItemDisplay can reuse it in motion. Keep the support separate.
 For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and the returned target ID for art. Pickup Item uses its own root. Work Station replaces the existing surface. No separate placement or duplicate input script. Use parent instead for a root that already exists.
 For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.
@@ -318,6 +319,32 @@ export interface TargetSpec {
   script?: string
   /** A placed copy of this model: it shares the model's file, so the model's writer is not told to leave room for it. */
   copyOf?: string
+}
+
+export type CopyTarget = ModelCopy & { at?: number[]; area?: string; face?: number[]; rootName?: string }
+
+export function placementTargets(models: (TargetSpec & { also?: Array<string | CopyTarget> })[]): TargetSpec[] {
+  const targets: TargetSpec[] = [...models]
+  for (const model of models) {
+    for (const copy of model.also ?? []) {
+      if (typeof copy === 'string') continue
+      const { into, at, area, face, rootName } = copy
+      let placePrefab: TargetSpec['placePrefab']
+      if (rootName !== undefined) {
+        if (!at || !model.placePrefab || typeof rootName !== 'string' || !rootName.trim())
+          throw Error('A copy with rootName needs at and a main model with placePrefab.')
+        if (model.placePrefab.slug === 'builtin:work-station' && model.placePrefab.offset?.some(v => v !== 0))
+          throw Error('Use floor-based station art for repeated stations. Omit the custom surface offset or place each separately.')
+        placePrefab = { ...model.placePrefab, name: rootName }
+      }
+      if (at === undefined && area === undefined && face === undefined) continue
+      if (!at || model.script || model.nearSpawn) throw Error('Use at on each new copy. Omit copy placements for revisions and nearSpawn.')
+      if (/^\d+$/.test(into)) throw Error(`Omit at for the existing target ${into}: a placed copy is a new entity with its own name.`)
+      // a copy sits in the same frame as its model: under a parent, at is local to it
+      targets.push({ into, at, area, face, placePrefab, parent: model.parent, copyOf: model.into })
+    }
+  }
+  return targets
 }
 
 export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>) {

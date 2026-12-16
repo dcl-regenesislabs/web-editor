@@ -1,5 +1,5 @@
 import type { Guidance } from './gameplay.ts'
-import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, placementTargets, type CopyTarget, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { stationArt } from './station-art.ts'
 import { applyReview, bindMissingHelper } from './craft.ts'
@@ -109,24 +109,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type CopyTarget = ModelCopy & { at?: number[]; area?: string; face?: number[] }
 type ModelSpec = TargetSpec & { brief: string; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
-
-function placementTargets(models: ModelSpec[]): TargetSpec[] {
-  const targets: TargetSpec[] = [...models]
-  for (const model of models) {
-    for (const copy of model.also ?? []) {
-      if (typeof copy === 'string') continue
-      const { into, at, area, face } = copy
-      if (at === undefined && area === undefined && face === undefined) continue
-      if (!at || model.script || model.nearSpawn) throw Error('Use at on each new copy. Omit copy placements for revisions and nearSpawn.')
-      if (/^\d+$/.test(into)) throw Error(`Omit at for the existing target ${into}: a placed copy is a new entity with its own name.`)
-      // a copy sits in the same frame as its model: under a parent, at is local to it
-      targets.push({ into, at, area, face, parent: model.parent, copyOf: model.into })
-    }
-  }
-  return targets
-}
 
 function resolvedCopies(copies: NonNullable<ModelSpec['also']>, ids: ReadonlyMap<string, string>) {
   return copies.flatMap<string | ModelCopy>(copy => {
@@ -547,7 +530,7 @@ export function createModelBuilds(options: {
       'Give exact material code where matching across assets matters; otherwise let writers choose construction-driven finish variants within the palette. ' +
       'addons.material(name) preserves a scanned surface; smooth manufactured finishes can use MeshStandardMaterial without a coarse texture. ' +
       'Share the palette for a consistent finish. A repeated prop is one model, one file: also lists its other targets (name or id, or ' +
-      '{into, collisions} for their own collisions' + (options.composition ? ', or {into, at, area?, face?, collisions?} for a new copy it places' : '') +
+      '{into, collisions} for their own collisions' + (options.composition ? ', or {into, at, rootName?, area?, face?, collisions?} for a new copy it places' : '') +
       '), each placed like into and updated by every rebuild. scene_request check reports the scene\'s budget. ' +
       `Up to ${MAX_MODEL_BUILDS} models a call. ` + (options.composition ? 'Use it for several pieces or a bespoke single model. '
         : 'Use it whenever two or more pieces need a built model; keep buildModel for one model. ') +

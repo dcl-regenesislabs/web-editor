@@ -318,6 +318,8 @@ helpers are editable in the project.
 Script writers receive the public APIs and usage notes from large shared runtime files.
 The full files remain available in the project.
 A Pickup Item can use the same name for its root and model because it draws the GLB on the root.
+With Scene Kit, a new model copy in `also` can specify `rootName` to repeat the main
+prefab’s behavior and settings. Omit it for a decorative copy. Both share the GLB.
 Custom interactions can reuse a placed model in a hand or display slot. Pass its entity
 to `createItemDisplay` in `./runtime/carry`. Each copy uses the same GLB without collisions.
 For a single Start or Retry button, return `action: { label: 'Start', onClick: start }`
