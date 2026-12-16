@@ -70,7 +70,7 @@ export interface ViewCapture {
 }
 
 // The creator's camera comes back where it was once the picture is taken.
-export async function captureView(request: ViewRequest, signal: AbortSignal): Promise<ViewCapture> {
+export async function captureView(request: ViewRequest, signal: AbortSignal, maxSide = MAX_SIDE): Promise<ViewCapture> {
   const phone = window.editorShell?.phonePreviewState?.()
   const mobile = request.target === 'mobile' || (request.target === undefined && phone?.mode === 'embedded' && request.from === null && request.entity === null && request.lookAt === null)
   if (mobile) {
@@ -85,13 +85,13 @@ export async function captureView(request: ViewRequest, signal: AbortSignal): Pr
   try {
     return await withDeadline(signal, VIEW_TIMEOUT_MS,
       `The engine did not give a picture within ${VIEW_TIMEOUT_MS / 1000} s; the scene may still be reloading. Retry, or carry on without it.`,
-      (inner) => captureFrame(request, inner))
+      (inner) => captureFrame(request, inner, maxSide))
   } finally {
     if (moving) await uiReleaseCamera()
   }
 }
 
-async function captureFrame({ entity, from, lookAt, compareFrames }: ViewRequest, signal: AbortSignal): Promise<ViewCapture> {
+async function captureFrame({ entity, from, lookAt, compareFrames }: ViewRequest, signal: AbortSignal, maxSide: number): Promise<ViewCapture> {
   let framed: string | null = null
   if (from !== null) {
     await uiPoseCamera(from, lookAt)
@@ -117,7 +117,7 @@ async function captureFrame({ entity, from, lookAt, compareFrames }: ViewRequest
     bitmap = await frame(signal)
   }
   const firstAt = performance.now()
-  const canvas = scaled(bitmap, MAX_SIDE)
+  const canvas = scaled(bitmap, maxSide)
   const result: ViewCapture = { ...await encode(canvas), framed }
   if (!compareFrames || state.frozen) return result
 
@@ -131,7 +131,7 @@ async function captureFrame({ entity, from, lookAt, compareFrames }: ViewRequest
     second.close()
     return result
   }
-  const later = scaled(second, MAX_SIDE)
+  const later = scaled(second, maxSide)
   const last = sampleFrame(later)
   if (last) {
     result.comparison = { elapsedMs, changedPercent: frameChanges(first, last) }
