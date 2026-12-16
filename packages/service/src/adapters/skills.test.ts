@@ -92,3 +92,26 @@ describe('packaged SDK skills', () => {
     expect(long.nextOffset).toBe(16_000)
   })
 })
+
+describe('browser capability selection', () => {
+  it('keeps design guidance without installing the standalone workflows', () => {
+    for (const path of ['dcl-gdd/SKILL.md', 'dcl-prototype/SKILL.md', 'add-3d-models/references/blender-authoring.md',
+      'npc-navigation/SKILL.md', 'htn-npcs/SKILL.md', 'script-components/../composites/SKILL.md']) {
+      expect(() => skills.read(path)).toThrow('Unknown SDK skill document')
+    }
+    expect(JSON.parse(skills.read('dcl-gdd/references/challenge-experiments.md')).content).toContain('novice')
+    expect(JSON.parse(skills.read('dcl-prototype/references/level-design-playbook.md')).content).toContain('movement')
+  })
+
+  it('filters descriptions, direct reads, paged search and model catalog commands together', () => {
+    expect(skills.catalog).not.toMatch(/Blender|npm install|creator-hub-mcp/i)
+    expect(JSON.parse(skills.read('script-components/SKILL.md')).content).toContain('src/scripts/')
+    for (const [path, query] of [
+      ['script-components/SKILL.md', 'assets/scripts/'],
+      ['authoritative-server/SKILL.md', 'npm install'],
+      ['add-3d-models/references/model-catalog.md', 'curl -o']
+    ]) {
+      expect(JSON.parse(skills.read(path, 0, query)).total).toBe(0)
+    }
+  })
+})

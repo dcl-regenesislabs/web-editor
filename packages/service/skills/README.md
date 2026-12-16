@@ -2,29 +2,32 @@
 
 `sdk-skills.json` is generated from the Apache-2.0 licensed
 [Decentraland SDK skills](https://github.com/decentraland/sdk-skills) repository.
-Its metadata records the source commit and archive SHA-256; `LICENSE` is the upstream license.
+Its metadata records the source commit and archive SHA-256. `LICENSE` is the upstream license.
 The checked-in snapshot ships inside the service image. Startup needs no download.
 
-To update, change the pinned revision in `../scripts/bundle-skills.mjs`, run
-`node packages/service/scripts/bundle-skills.mjs` from the repository root, review
-the content changes and re-apply the local edits listed below. Then run `npm run validate`
-and the service Docker smoke test.
+To update, review upstream changes and set the revision and verified archive digest in
+`../scripts/bundle-skills.mjs`. Run `node packages/service/scripts/bundle-skills.mjs`
+from the repository root. An optional archive path supports offline regeneration.
+Save the prior bundle before updating. Run
+`node packages/service/scripts/compare-skills.mjs PREVIOUS_BUNDLE` to list changed catalog
+descriptions and Markdown sections. A rename appears as a removal and an addition.
+Review the generated diff, run `npm run validate` and the service Docker smoke test.
 
-The bundle contains Markdown guidance and references only, without executable scripts
-or symlinks. Scaffolding, deployment, migration, desktop MCP, issue submission, avatar
-and wearable authoring, the standalone scene workflow, marketing kits (`promote-scene`),
-session retrospectives (`scene-retro`), playtest surveys (`scene-feedback`, installed by
-copying a module from GitHub) and design records (`dcl-gdd` and `dcl-prototype`, which keep
-them under `design/`, a path the assistant cannot write) are excluded from the skill catalog:
-those workflows need tools this assistant does not have, files it cannot write, or conflict
-with the editor. An excluded skill's references stay in the bundle only while a catalogued or
-editor skill links into them (`{baseDir}/../sdk-scenes/references/…`); the rest are dropped.
+`../scripts/browser-skills.mjs` selects supported entry points, sections and references.
+Unlisted guides and reference files stay out of the bundle, including desktop tools,
+manual deployment, dependency installation and new upstream workflows. Keep the
+portable level, challenge and social design references from dcl-prototype and dcl-gdd
+without requiring an interview or writing design files. The scene UI guide uses the
+SDK component reference. The editor resolves catalog assets through findModels.
 
 `read_skill` reads only documents in this bundle, with bounded paging and literal search.
 An empty search includes a guide page (at most 16,000 characters) and explains the
 literal matching, so a mistaken search pattern does not hide the guidance.
 It cannot read arbitrary service files, download assets or access project storage.
 The web system prompt adapts examples to `src/scripts/`, browser tools and editor actions.
+
+The [gameplay review](../../../docs/GAMEPLAY-SKILLS.md) lists capability decisions and the
+source of the shorter writer instructions. Recheck editor replacements when updating upstream.
 
 ## Editor skills
 
@@ -66,26 +69,6 @@ code reviewer (`src/ai/code-review.ts`), a second model request that reads the s
 that turn, game or not, sends each rule's id, title, ask and look, and each `leaveToMachines` entry's `what`. The `from`
 fields record the recording a rule came from and are never sent. Its `extend` notes say how a retro adds,
 narrows or retires a rule.
-
-## Local edits to the bundle
-
-`sdk-skills.json` carries seven sentences changed in this repository. Upstream they send the reader into
-the running scene to test or walk what was just built; the web assistant validates a game with checks and two
-pictures, and plays only one restart script (the LOOP CHECK) for a new goal-based game
-(`docs/GAME-GENERATION-QUALITY.md`, 2026-12-02 and 2026-12-15), so each now states the same caution as a fact or a
-constraint.
-Regenerating the bundle restores the upstream wording: re-apply these as exact replacements in the JSON
-text, without re-serialising the file. The desktop app downloads the upstream skills and never sees them.
-
-| Document | Upstream sentence | Here |
-| --- | --- | --- |
-| `add-3d-models/SKILL.md` | "Walk the route in `third_person` and screenshot from there (**unity-explorer-mcp**)." | "A `third_person` picture from inside the route shows it." |
-| `add-3d-models/SKILL.md` | "**Walk every opening before detail work.** Export the greybox and walk the avatar through each doorway with production collider settings: …" | "**Size every opening before detail work.** Each doorway has to pass the avatar with production collider settings: …" |
-| `camera-control/SKILL.md` | "Size the area to the full … play space (…), then test every transition in-world: spawn, …" | "…, so that it covers every transition: spawn, …" |
-| `camera-control/SKILL.md` | "Then verify the handback in-world (`get_player_state` → `camera.mode` back to a retail mode), including …" | "The handback (`camera.mode` back to a retail mode), including …, shows only in-world …" |
-| `npcs/SKILL.md` | "… walk up to the NPC in the Explorer and check it patrols, notices and gives up as designed." | "… whether the NPC patrols, notices and gives up as designed shows only when a player walks up to it in the Explorer." |
-| `npcs/references/avatar-shape-npcs.md` | "Verify the seam in-world; the retrigger has not been checked for visible snapping." | "The seam is unverified: the retrigger has not been checked for visible snapping." |
-| `npcs/references/avatar-shape-npcs.md` | "Owner reports, not source-verified. Confirm in-world before designing around them." | "Owner reports, not source-verified: treat them as unconfirmed when designing around them." |
 
 ## Visual workflow
 
