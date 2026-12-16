@@ -46,16 +46,22 @@ const TSX_UI = new RegExp([
   /['"]?\b(?:width|height|minWidth|maxWidth|minHeight|maxHeight|margin|padding|position|positionType|display|overflow|opacity|flexDirection|flexWrap|flexGrow|flexShrink|flexBasis|justifyContent|alignItems|alignSelf|alignContent|borderRadius|borderWidth|borderColor|color|top|left|right|bottom|visible|timer|warnBelow|objective|score|scoreLabel|scoreIcon|status|tone)['"]?\s*:/.source
 ].join('|'))
 const CODE = /\b(?:if|else|return|const|let|this|await|void|function|private|public|import|for|while|switch|case|throw|new)\b|=>|;/
+// A component hides a piece by returning nothing, and draws one through a method: adding or removing either changes
+// the layout with no UI token in the edit.
+const RENDER_RETURN = /\breturn\s*(?:null|undefined|false|<|\()/g
+const METHOD = /^\s*(?:(?:private|public|protected|static|async)\s+)*(?!(?:if|for|while|switch|catch|return)\b)[A-Za-z_$][\w$]*\s*\([^)\n]*\)\s*(?::[^{=\n]+)?\{/gm
+const count = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0
 const QUOTED = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g
 const quoted = (text: string): string => text.split('\n').filter((line) => !line.trimStart().startsWith('import ')).join('\n').match(QUOTED)?.join('\n') ?? ''
 // the code with its numbers, booleans and negations taken out: equal shapes mean only a value was tuned
 const shape = (text: string): string => text.replace(/\b\d+(?:\.\d+)?\b/g, '0').replace(/\b(?:true|false)\b/g, 'b').replace(/!/g, '').replace(/\s+/g, ' ').trim()
-// A .tsx edit changes no layout only when it is plainly logic: code whose shape changed, no UI in it, and no quoted
-// text changed (a caption can be a string in a const). A tuned value (a width in a const, a flag) may be read by
+// A .tsx edit changes no layout only when it is plainly logic: code whose shape changed, no UI in it, no quoted
+// text changed (a caption can be a string in a const), and no early return or method added or removed. A tuned value (a width in a const, a flag) may be read by
 // the UI out of view, so it counts as UI, as does anything else there, a whole-file write included.
 function logicOnly(old: string, replacement: string): boolean {
   const text = `${old}\n${replacement}`
-  return CODE.test(text) && !TSX_UI.test(text) && quoted(old) === quoted(replacement) && shape(old) !== shape(replacement)
+  return CODE.test(text) && !TSX_UI.test(text) && quoted(old) === quoted(replacement) && shape(old) !== shape(replacement) &&
+    [RENDER_RETURN, METHOD].every((pattern) => count(old, pattern) === count(replacement, pattern))
 }
 function changedUi(args: Record<string, unknown>, result: unknown): boolean {
   if (!object(result) || result.error || result.ok === false || (result.ok !== true && typeof result.revision !== 'string')) return false

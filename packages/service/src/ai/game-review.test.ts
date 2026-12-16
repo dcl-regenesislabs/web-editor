@@ -90,7 +90,11 @@ it.each([
   ['a size per platform', { old: 'return isMobile ? 12 : 24', new: 'return isMobile ? 32 : 48' }],
   ['a field', { old: 'this.width = 120', new: 'this.width = 320' }],
   ['a negated early return', { old: 'if (showPanel) return null', new: 'if (!showPanel) return null' }],
-  ['two captions swapped', { old: "const a = 'Start'; const b = 'Stop'", new: "const a = 'Stop'; const b = 'Start'" }]
+  ['two captions swapped', { old: "const a = 'Start'; const b = 'Stop'", new: "const a = 'Stop'; const b = 'Start'" }],
+  ['an early return added', { old: '  render() {', new: '  render() {\n    if (!this.showHud) return null' }],
+  ['an early return removed', { old: '    if (!this.showHud) return null\n', new: '' }],
+  ['a guard per platform added', { old: '  panel() {', new: '  panel() {\n    if (isMobile()) return null' }],
+  ['a render helper deleted', { old: '  bar() {\n    return panel(this.n)\n  }\n', new: '' }]
 ])('checks the updated phone layout after a UI edit in a .tsx file: %s', (_name, edit) => {
   const { review, saw } = validated()
   saw('edit_file', { path: 'src/scripts/Hud.tsx', ...edit }, { revision: 'r2' })
