@@ -1210,6 +1210,16 @@ it.each(['single', 'plan', 'separate'])('sends %s module writes through the ordi
   } finally { vi.unstubAllEnvs() }
 })
 
+it('records no design when the modules it starts are refused, so the retry still meets the scope floor', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const { creatorScope: _scope, ...open } = DESIGN
+    const whole = { ...DESIGN, modules: { contract: 'export go()', files: [{ path: 'src/index.ts', job: 'Rules' }] } }
+    const turn = await gameTurn([...asks([['plan_game', whole], ['plan_game', open]]), fauxAssistantMessage('Planned.')])
+    expect(turn.errors).toEqual([expect.stringContaining('1–4 new script files'), expect.stringContaining('Design not recorded')])
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('gives script writers the gameplay root and placement settings without repeating model briefs', () => {
   const root = { name: 'East Press', slug: 'builtin:work-station', params: { workClip: 'Stamp', itemHeight: 1.14 } }
   const model = { into: 'Brass art', at: [12, 0, 10], brief: 'Fine brass tooling', placePrefab: { ...root, offset: [0, 1, 0] } }

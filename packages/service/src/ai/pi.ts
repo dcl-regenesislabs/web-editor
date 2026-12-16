@@ -384,6 +384,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const jobs = modules && object(args) ? args.modules : undefined
           const models = composition && object(args) ? args.models : undefined
           if ((jobs !== undefined || models !== undefined) && !planned) throw Error('Supply the complete design before starting new files.')
+          // a refused module launch leaves no design behind, or the retry would skip the scope floor
+          if (modules && jobs !== undefined) modules.check(jobs)
           review.plan()
           design = planned ?? design
           let next = composition ? '\nStart write_modules now for new game files, after any necessary guide reads. It runs in the background. Launch the art next without waiting.' : ''
