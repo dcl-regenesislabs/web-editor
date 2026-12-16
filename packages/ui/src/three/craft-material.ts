@@ -94,6 +94,10 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
 
 const tiled = new WeakSet<T.Material>()
 
+export function tiledFinish(material: T.Material) {
+  return tiled.has(material)
+}
+
 export function wrapFinish(geometry: T.BufferGeometry, material: T.Material, circumference: number) {
   if (!(circumference > 0) || !tiled.has(material)) return
   const uv = geometry.getAttribute('uv')

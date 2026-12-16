@@ -43,8 +43,21 @@ function topology() {
 }
 
 const { signs, normals, indices } = topology()
-export function bevelBox(w: number, h: number, d: number, r: number) {
-  if (!(r > 0)) return new BoxGeometry(w, h, d)
+export function bevelBox(w: number, h: number, d: number, r: number, tiled = false) {
+  if (!(r > 0)) {
+    const box = new BoxGeometry(w, h, d)
+    if (!tiled) return box
+    const uv = box.getAttribute('uv')
+    const longest = Math.max(w, h, d)
+    if (!(longest > 0)) return box
+    // BoxGeometry emits the two X faces, then Y, then Z, four UVs per face.
+    for (let i = 0; i < uv.count; i++) {
+      const u = i < 8 ? d : w
+      const v = i >= 8 && i < 16 ? d : h
+      uv.setXY(i, uv.getX(i) * u / longest, uv.getY(i) * v / longest)
+    }
+    return box
+  }
   if (r > Math.min(w, h, d) * 0.24) return new RoundedBoxGeometry(w, h, d, 1, r)
   const inside = [w / 2 - r, h / 2 - r, d / 2 - r]
   const positions = signs.map((s, i) => s * inside[i % 3] + normals[i] * r)

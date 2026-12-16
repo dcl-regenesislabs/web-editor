@@ -45,3 +45,19 @@ it('isolates geometry edits between parts', () => {
   expect(other.index!.getX(0)).toBe(0)
   expect(other.getAttribute('normal').getY(8)).toBe(-1)
 })
+
+it('keeps texel density on narrow sharp trim without changing full-face artwork', () => {
+  const strip = bevelBox(0.004, 0.001, 0.6, 0, true)
+  const position = strip.getAttribute('position')
+  const uv = strip.getAttribute('uv')
+  for (let i = 0; i < position.count; i += 4) {
+    const a = new Vector3().fromBufferAttribute(position, i)
+    const u = new Vector2(uv.getX(i), uv.getY(i))
+    for (const j of [i + 1, i + 2]) {
+      const length = a.distanceTo(new Vector3().fromBufferAttribute(position, j))
+      expect(u.distanceTo(new Vector2(uv.getX(j), uv.getY(j))) * 0.6).toBeCloseTo(length, 6)
+    }
+  }
+  const print = bevelBox(0.004, 0.001, 0.6, 0)
+  expect(Array.from(print.getAttribute('uv').array)).toEqual(Array.from(new BoxGeometry().getAttribute('uv').array))
+})

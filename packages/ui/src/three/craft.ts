@@ -15,7 +15,7 @@ import { growth } from './craft-growth'
 import { parts } from './craft-parts'
 import { figure } from './craft-figure'
 import { anatomy } from './craft-anatomy'
-import { finishes, wrapFinish } from './craft-material'
+import { finishes, tiledFinish, wrapFinish } from './craft-material'
 
 type Paint = T.Material | T.ColorRepresentation
 type Node = T.Object3D
@@ -42,7 +42,7 @@ export function basics(root: T.Group, clips: unknown[]) {
   const group = (p: Node, at: Point3 = zero, rot: Point3 = zero) => add(p, new T.Group(), at, rot)
   function box(p: Node, m: Paint, at: Point3, size: Point3, bevel = 0.016, rot: Point3 = zero) {
     const [w, h, d] = size
-    return mesh(p, m, bevelBox(w, h, d, bevel), at, rot)
+    return mesh(p, m, bevelBox(w, h, d, bevel, m instanceof T.Material && tiledFinish(m)), at, rot)
   }
   function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {
     const r = typeof radii === 'number' ? new T.Vector3().setScalar(radii) : point(radii)
