@@ -78,7 +78,7 @@ describe('searchAnimations', () => {
 
   it('finds the clips a crafting, survival and party game ask for', () => {
     expect(top('hold hammer')).toContain('editor:hammer_idle')
-    expect(top('roast campfire')[0]).toBe('editor:roast_fish')
+    expect(top('roast campfire')[0]).toBe('avatar:marshmallow_standing')
     expect(top('zombie')[0]).toBe('editor:zombie')
     expect(top('eat cake')[0]).toBe('editor:eat_cake')
     expect(top('power up')[0]).toBe('editor:power_up')
