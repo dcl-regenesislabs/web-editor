@@ -322,12 +322,15 @@ Use the gait blend to move from rest to a walk or trot. Writers can share finish
 batches, then vary details such as branch forks, gear teeth, doorway offsets and roof courses.
 With scene composition enabled, a single new model on level ground can use `nearSpawn: true`
 in place of coordinates. This uses the default spawn height and heading and checks the target parcel.
+For a small decorative model without size constraints, `showcase: true` with `nearSpawn`
+can enlarge the display instance. Reset its scale to 1 to restore the GLB's original size.
 Use explicit coordinates for sloped terrain, existing objects and groups. Selected finishes include normal and packed
 occlusion, roughness and metalness maps. The preview includes a magnified front view and
 three samples per clip for up to two moving clips. Generated models default to looping the first clip
 when the entity has no Animator. Set `autoplay: false` for script-controlled actions. With the studio enabled, `DCL_FAST_MODELS=1` uses
-low reasoning effort for the first text-only model draft. Reference images, revisions, retries and
-visual reviews keep medium effort. Fast mode asks for up to three unique replacements on
+low reasoning effort for the first text-only model draft and for visual review of a simple
+inline prop that exports without visual warnings or animation on the first try. Other visual reviews,
+reference images, revisions and retries keep medium effort. Fast mode asks for up to three unique replacements on
 saved scripts and rejected model drafts. An explicit retry on the reported entity ID
 can still patch a failed draft during the same turn. When the requested change needs a full script or the patch is
 ambiguous, it uses the full writer. These settings are independent of the scene coordinator.

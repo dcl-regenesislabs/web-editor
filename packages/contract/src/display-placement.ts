@@ -2,7 +2,7 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function displayPlacement(scene: unknown, radius = 0, height = 0) {
+export function displayPlacement(scene: unknown, radius = 0, height = 0, side = 1.2) {
   const spawns = object(scene) && Array.isArray(scene.spawnPoints) ? scene.spawnPoints.filter(object) : []
   const spawn = spawns.find((s) => s.default === true) ?? spawns[0]
   const origin = spawn?.position
@@ -34,7 +34,7 @@ export function displayPlacement(scene: unknown, radius = 0, height = 0) {
       }
       const gap = radius + Math.max(1.6, height * 1.18, radius * 0.92)
       for (const forward of radius === 0 ? [2.5, 1.75] : [Math.max(2.5, gap), radius + 1.6])
-        for (const offset of [-1.2, 1.2]) {
+        for (const offset of [-side, side]) {
           const x = Number(origin.x) + (forward * dx + offset * dz) / length
           const z = Number(origin.z) + (forward * dz - offset * dx) / length
           if (!fits(x, z)) continue
@@ -47,10 +47,12 @@ export function displayPlacement(scene: unknown, radius = 0, height = 0) {
 }
 
 type Point = { x: number; y: number; z: number }
-export function fitDisplay(scene: unknown, transform: unknown, bounds: { min: Point; max: Point }) {
+export function fitDisplay(scene: unknown, transform: unknown, bounds: { min: Point; max: Point }, showcase = false):
+  (ReturnType<typeof displayPlacement> & { scale?: Point }) | undefined {
   const { min, max } = bounds
   const radius = Math.hypot(Math.max(Math.abs(min.x), Math.abs(max.x)), Math.max(Math.abs(min.z), Math.abs(max.z)))
-  if (radius <= 0.9 && max.y <= 1.4) return
+  const small = radius <= 0.9 && max.y <= 1.4
+  if (small && !showcase) return
   if (
     !object(transform) ||
     !object(transform.position) ||
@@ -64,5 +66,14 @@ export function fitDisplay(scene: unknown, transform: unknown, bounds: { min: Po
   if (!same(transform.position, expected.position) || !same(transform.rotation, expected.rotation)) return
   if (transform.scale !== undefined && (!object(transform.scale) || !same(transform.scale, { x: 1, y: 1, z: 1 })))
     return
+  if (small) {
+    const span = Math.max(max.x - min.x, max.y - min.y, max.z - min.z)
+    if (!(span > 0) || Math.abs(min.y) > 0.1 * span) return
+    const factor = Math.floor(100 * Math.min(8, 1.65 / span, 1.1 / radius)) / 100
+    if (!(factor > 1)) return
+    const view = displayPlacement(scene, radius * factor, (max.y - min.y) * factor, Math.max(1.2, radius * factor + 0.85))
+    return { ...view, position: { ...view.position, y: view.position.y - min.y * factor },
+      scale: { x: factor, y: factor, z: factor } }
+  }
   return displayPlacement(scene, radius, max.y)
 }

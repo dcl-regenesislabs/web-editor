@@ -6,7 +6,7 @@ const usage = { cost: 0, input: 7, output: 4, cacheRead: 0, cacheWrite: 0 }
 const preview = { mimeType: 'image/jpeg', width: 40, height: 40, image: 'AAAA' }
 const spec = { into: 'Pot', brief: 'Enamel with a raised rim', draft: 'rim()', nearSpawn: true }
 
-function display(enabled = true, refuse = false) {
+function display(enabled = true, refuse = false, overrides = {}) {
   const scene = {
     scene: { base: '0,0', parcels: ['0,0'] },
     spawnPoints: [{ position: { x: 8, y: 0, z: 4 }, cameraTarget: { x: 8, y: 1, z: 10 } }]
@@ -19,14 +19,14 @@ function display(enabled = true, refuse = false) {
       sourceHash: 'new',
       clips: [],
       preview,
-      modelBuildMs: 74
+      modelBuildMs: 74, ...overrides
     })
   )
   call.mockResolvedValueOnce(JSON.stringify({ content: JSON.stringify(scene) }))
   call.mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '533' } }] }))
   if (refuse) call.mockRejectedValueOnce(Error('Missing argument'))
   const write = vi.fn(async (_turns: WriterTurn[]) => ({ text: 'rim(2)', usage }))
-  const review = vi.fn(async (_turns: WriterTurn[]) => ({
+  const review = vi.fn(async (_turns: WriterTurn[], _signal: AbortSignal, _effort?: string) => ({
     text: JSON.stringify({ finding: 'Small lip', edits: [['rim', 'flange']] }),
     usage
   }))
@@ -50,6 +50,7 @@ it.each([false, true])('keeps inline props on the reviewed export path, refusal 
   expect(call.mock.calls[2][1]).toMatchObject({ request: { type: 'buildModel', into: '533', code: 'rim()' } })
   expect(write).toHaveBeenCalledTimes(refuse ? 1 : 0)
   if (refuse) expect(write.mock.calls[0][0].at(-1)?.text).toContain('Missing argument')
+  expect(review.mock.calls[0][2]).toBe(refuse ? 'medium' : 'low')
   const turn = review.mock.calls[0][0][0]
   expect(turn.text).toContain('Gloss enamel')
   expect(turn).toMatchObject({ role: 'user', images: [{ data: preview.image }] })
@@ -63,6 +64,7 @@ it('refuses unsupported inline orders before placing any targets', async () => {
   const { execute, call } = display()
   for (const fields of [
     { nearSpawn: false },
+    { showcase: 'yes' },
     { draft: ' ' },
     { draft: 'a'.repeat(6001) },
     { requiredClips: ['Idle'] },
@@ -77,4 +79,28 @@ it('refuses unsupported inline orders before placing any targets', async () => {
   const off = display(false)
   await expect(off.execute([spec])).rejects.toThrow()
   expect(off.call).not.toHaveBeenCalled()
+})
+
+it.each([{ warnings: ['floating pieces'] }, { clips: ['Spin'] }])('retains full review for a draft with %j', async overrides => {
+  const { builds, execute, review } = display(true, false, overrides)
+  await execute([spec])
+  await builds.settled()
+  expect(review.mock.calls[0][2]).toBe('medium')
+})
+
+it('reports the actual instance scale after a visual correction', async () => {
+  const { builds, execute, call } = display(true, false, { displayScale: 3.2 })
+  await execute([{ ...spec, showcase: true }])
+  await builds.settled()
+  expect(call.mock.calls[2][1]).toMatchObject({ request: { nearSpawn: true, showcase: true } })
+  expect(builds.takeReport()?.text).toContain('display instance 3.2×')
+})
+
+it('keeps budget advice visible without escalating a simple visual review', async () => {
+  const { builds, execute, review } = display(true, false, { budgetOnly: true, warnings: ['High texture count'] })
+  await execute([spec])
+  await builds.settled()
+  expect(review.mock.calls[0][0][0].text).toContain('High texture count')
+  expect(review.mock.calls[0][2]).toBe('low')
+  expect(builds.takeReport()?.text).toContain('High texture count')
 })

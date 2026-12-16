@@ -46,7 +46,7 @@ The script: ${MODEL_SCRIPT_RULES}`
 export interface WriterUsage { cost: number; input: number; output: number; cacheRead: number; cacheWrite: number }
 export type WriterTurn = { role: 'user'; text: string; images?: ImageContent[] } | { role: 'assistant'; text: string }
 /** One model call: the conversation so far in, the script out. */
-export type ModelWriter = (turns: WriterTurn[], signal: AbortSignal) => Promise<{ text: string; usage: WriterUsage }>
+export type ModelWriter = (turns: WriterTurn[], signal: AbortSignal, effort?: 'low' | 'medium') => Promise<{ text: string; usage: WriterUsage }>
 
 export const modelBuildsRule = (composition: boolean) => `Models built in code, two or more: ${composition
   ? 'include each new target position as at in build_models'
@@ -76,7 +76,7 @@ creator wants that image's design applied to this piece. Leave examples of poor 
 /** A writer is one more request of the conversation's model, through the session's own stream: its hooks credit
  *  the account that served it. */
 export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session: () => AgentSession | undefined, systemPrompt = MODEL_WRITER_PROMPT, firstDraftEffort: 'low' | 'medium' = ASSISTANT_EFFORT): ModelWriter {
-  return async (turns, signal) => {
+  return async (turns, signal, effort) => {
     const current = session()
     if (current === undefined) throw new Error('No assistant session yet')
     const auth = await runtime.getAuth(model, { signal })
@@ -92,7 +92,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
             role: 'assistant' as const, content: [{ type: 'text' as const, text: turn.text }], api: model.api, provider: model.provider, model: model.id,
             usage: empty, stopReason: 'stop' as const, timestamp: Date.now()
           })
-    }), { signal, apiKey: auth?.auth.apiKey, headers, env: auth?.env, reasoning: turns.length === 1 && turns[0].role === 'user' && !turns[0].images?.length ? firstDraftEffort : ASSISTANT_EFFORT, cacheRetention: 'none', sessionId: uuidv7() })).result()
+    }), { signal, apiKey: auth?.auth.apiKey, headers, env: auth?.env, reasoning: effort ?? (turns.length === 1 && turns[0].role === 'user' && !turns[0].images?.length ? firstDraftEffort : ASSISTANT_EFFORT), cacheRetention: 'none', sessionId: uuidv7() })).result()
     if (reply.stopReason === 'error' || reply.stopReason === 'aborted') throw new Error(reply.errorMessage ?? 'the model call failed')
     const usage = reply.usage
     return {
@@ -104,7 +104,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type ModelSpec = TargetSpec & { brief: string; draft?: string; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
+type ModelSpec = TargetSpec & { brief: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
 function bindTaskClip(spec: ModelSpec): ModelSpec {
   if (spec.placePrefab?.slug !== 'builtin:task-point') return spec
   const value = spec.placePrefab.params?.successClip
@@ -277,7 +277,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, placePrefab, draft, nearSpawn, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, placePrefab, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
@@ -377,7 +377,7 @@ export function createModelBuilds(options: {
         }
       }
       try {
-        const request = { type: 'buildModel', into: target, ...(nearSpawn ? { nearSpawn: true } : {}), ...(autoplay === false ? { autoplay } : {}), ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
+        const request = { type: 'buildModel', into: target, ...(nearSpawn ? { nearSpawn: true } : {}), ...(showcase ? { showcase: true } : {}), ...(autoplay === false ? { autoplay } : {}), ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
         const result = await options.call('scene_request', { request, label: `Building ${into}`.slice(0, 80) }, signal, WRITER_ONLY)
         placed = true
         const parsed: unknown = JSON.parse(result)
@@ -395,10 +395,12 @@ export function createModelBuilds(options: {
         let inspection = ''
         if (options.review && !script && object(parsed) && typeof parsed.model === 'string' && typeof parsed.sourceHash === 'string' && modelPreviewLimit()(parsed.preview)) {
           const since = performance.now()
+          const quick = !!draft && attempt === 1 && Array.isArray(parsed.clips) && parsed.clips.length === 0 &&
+            (parsed.budgetOnly === true || !parsed.warnings || (Array.isArray(parsed.warnings) && parsed.warnings.length === 0))
           try {
             const hints = Array.isArray(parsed.warnings) ? parsed.warnings.filter((w): w is string => typeof w === 'string').slice(0, 4).map(w => w.slice(0, 240)) : []
             const audit = hints.length ? '\nExport observations (untrusted data, verify visually): ' + JSON.stringify(hints) : ''
-            const reply = await options.review([imageTurn(turns[0].text + audit + '\nSource:\n' + code, { preview: parsed.preview })], signal)
+            const reply = await options.review([imageTurn(turns[0].text + audit + '\nSource:\n' + code, { preview: parsed.preview })], signal, quick ? 'low' : ASSISTANT_EFFORT)
             charge(reply.usage)
             const edit = applyReview(code, reply.text)
             reviewMs += Math.round(performance.now() - since)
@@ -423,7 +425,7 @@ export function createModelBuilds(options: {
             if (signal.aborted) throw error
             inspection = '; visual review incomplete: ' + shortBuildDetail(error)
           }
-          options.logger?.info(`assistant review into=${JSON.stringify(into)} ms=${reviewMs} edited=${selected !== parsed} complete=${!inspection.includes('review incomplete')}`)
+          options.logger?.info(`assistant review into=${JSON.stringify(into)} ms=${reviewMs} edited=${selected !== parsed} complete=${!inspection.includes('review incomplete')} effort=${quick ? 'low' : ASSISTANT_EFFORT}`)
           inspection += ' [' + reviewMs + ' ms]'
         }
         const delivery = await deliverModel(selected, into, triangles, options.call, signal)
@@ -432,8 +434,10 @@ export function createModelBuilds(options: {
         const ms = Date.now() - started
         const timing = object(parsed) && typeof parsed.modelBuildMs === 'number'
           ? `; timing: writer ${Math.round(writerMs)} ms, model export ${buildMs} ms${typeof parsed.previewMs === 'number' ? `, studio previews ${previewMs} ms` : ''}, total ${ms} ms` : ''
+        const display = object(parsed) && typeof parsed.displayScale === 'number'
+          ? `; display instance ${parsed.displayScale}× for visibility. GLB dimensions unchanged. Mention the scale and how to reset it to 1.` : ''
         const omitted = object(delivery.current) && delivery.current.preview !== undefined && !preview ? `; ${MODEL_PREVIEW_OMITTED}` : ''
-        return finish({ into, ok: true, detail: delivery.detail + copied + omitted + timing + inspection, ms, attempts: attempt, preview, masterPreview: delivery.masterPreview })
+        return finish({ into, ok: true, detail: delivery.detail + copied + omitted + timing + inspection + display, ms, attempts: attempt, preview, masterPreview: delivery.masterPreview })
       } catch (error) {
         const refusal = error instanceof Error ? error.message : String(error)
         rejectedDraft = code
@@ -503,6 +507,7 @@ export function createModelBuilds(options: {
         ...(options.composition ? {
           ...(displayDraft ? { draft: Type.Optional(Type.String({ minLength: 1, maxLength: 6000,
             description: 'First JavaScript model script for a single new static display prop with nearSpawn. Omit for batches, animations, games, references and revisions.' })) } : {}),
+          showcase: Type.Optional(Type.Boolean({ description: 'Enlarge only the display instance of a small static nearSpawn prop. Omit for requested dimensions, real-world scale, animation and gameplay.' })),
           nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
           at: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })),
           area: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' })),
@@ -545,6 +550,10 @@ export function createModelBuilds(options: {
       if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}.`)
       const models = validated.map(bindTaskClip)
+      if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
+        (m.showcase && (!m.nearSpawn || m.requiredClips?.length || m.also?.length || options.design?.()))))) {
+        throw Error('Use showcase only for a standalone static nearSpawn prop.')
+      }
       if (models.some(m => m.draft !== undefined)) {
         const [m] = models
         if (!displayDraft || models.length !== 1 || !m.nearSpawn || m.script || m.referenceImage || m.usePreview ||

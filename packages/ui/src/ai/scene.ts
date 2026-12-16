@@ -3,7 +3,7 @@ import { buildDistrict } from './district'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
 import { readOptionalProjectFile } from '../engine/read-project-file'
-import { fitDisplay, isModelScriptPath, isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
+import { isModelScriptPath, isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -34,7 +34,7 @@ import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LI
 import { modelStats, optimizePlacedModel } from './optimize-model'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
-import { fitModelHeight } from './model-placement'
+import { fitModelHeight, fitNewDisplay } from './model-placement'
 import { modelScriptExclusion } from './model-scripts'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
@@ -661,7 +661,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const stats = modelStats(info)
   const over = overBudget(stats, info.textureProblems)
   if (over.length > 0) throw new Error(`The model exceeds the authoring limits (${over.join(', ')}); simplify it and build again.`)
-  warnings.push(...modelBudgetWarnings(stats))
+  const advice = modelBudgetWarnings(stats)
   // a rebuild gets a new path, so the engine loads it instead of a cached copy
   const rel = `models/${slug}-${(await sha256Hex(bytes)).slice(0, 8)}.glb`
   await ignoreModelScripts()
@@ -697,13 +697,14 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (request.nearSpawn === true && into && info.bounds && !request.reviewOf && !request.script) {
     try {
       const config: unknown = JSON.parse(await dataLayerReadFile('scene.json'))
-      const target = state.snapshot[into]
-      if (target && !target.GltfContainer && !target.MeshRenderer) display = fitDisplay(config, target.Transform, info.bounds)
+      display = fitNewDisplay(config, state.snapshot, into, info.bounds,
+        request.showcase === true && info.animations.length === 0 && !copies.length)
     } catch {
       warnings.push('No confirmed space for a larger display. Check the placement and starting camera before finishing.')
     }
     signal.throwIfAborted()
   }
+  const displayScale = display?.scale?.x
   const placed = await placeGltf({ ...request, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held)
   if (info.animations?.length && request.autoplay !== false) {
@@ -735,12 +736,14 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const previewMs = Math.round(performance.now() - previewStarted)
   const scene = await sceneBudget()
   if (scene.used.textures > scene.limits.textures && scene.used.textures > before.used.textures) {
-    warnings.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
+    advice.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
       'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
   }
   const overMaterials = materialsGrowthWarning(before, scene)
-  if (overMaterials !== null) warnings.push(overMaterials)
-  return { ...placed, ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
+  if (overMaterials !== null) advice.push(overMaterials)
+  const budgetOnly = !warnings.length && advice.length > 0
+  warnings.push(...advice)
+  return { ...placed, ...(budgetOnly ? { budgetOnly } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.

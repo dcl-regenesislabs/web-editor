@@ -1,8 +1,16 @@
-import { object } from '@dcl-editor/contract'
+import { fitDisplay, object } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
 import type { inspectModel } from '../model-info'
 
 type Bounds = ReturnType<typeof inspectModel>['bounds']
+
+export function fitNewDisplay(config: unknown, snapshot: Record<string, Record<string, unknown>>, id: string,
+  bounds: NonNullable<Bounds>, showcase: boolean) {
+  const target = snapshot[id]
+  if (!target || target.GltfContainer || target.MeshRenderer) return
+  const attached = showcase && Object.values(snapshot).some(child => object(child.Transform) && String(child.Transform.parent) === id)
+  return fitDisplay(config, target.Transform, bounds, showcase && !attached)
+}
 
 function coordinate(value: unknown, fallback: number): number {
   if (value === undefined) return fallback
