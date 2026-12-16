@@ -75,8 +75,10 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **`outside` badge** | The entity sits beyond the scene's parcels, where Decentraland won't render it in-world. |
 | **Overlays** | The ⋯ menu toggles the invisible collision and trigger shapes, and the scene's spawn points (from `scene.json`). |
 
-Stop/Play reloads the client scene. A multiplayer server can retain game progress;
-use the game's restart control when you need a fresh attempt.
+On first Play and after Stop, the editor uses the default spawn's camera target when one
+is set. Pause and resume keep your position. Stop reloads the client scene. A multiplayer
+server can retain progress, so use the game's restart control for a fresh attempt.
+Nearby interactions use the bottom HUD when the player would obscure the floating label.
 
 **Shortcuts:** ⌘/Ctrl+**Q W E R** switch between the Select / Move / Rotate /
 Scale tools, ⌘/Ctrl+**F** focuses the selection, **Del** deletes it — it asks
@@ -347,7 +349,7 @@ and custom geometry for existing layouts. Omit the seed to get a new layout. The
 source records the seed used for that layout.
 
 With `DCL_SCENE_KIT=1`, the assistant can use the planned footprint and area table for terrain,
-create custom model targets directly in `build_models`, and draft two to four independent new
+bend paths around other planned areas, create custom model targets directly in `build_models`, and draft two to four independent new
 script files with a shared interface. Including `modules` in `plan_game` starts those writes
 when the design is accepted. If a script depends on a catalog lookup the assistant can defer
 it to `write_modules`. Both use the same pool while the assistant places parts and commissions artwork. Script attachment, builds and Play wait for pending files.

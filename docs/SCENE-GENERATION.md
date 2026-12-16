@@ -180,6 +180,15 @@ to bind the primary action to a pointer hit alone. A player standing nearby can 
 collider. For proximity controls use the shared `interactPrompt` runtime and check range on the
 server. Keep intentional aiming mechanics and test them with the reticle on the target.
 
+The editor passes the authored camera target through to Play, including scenes on a nonzero
+base parcel. Aim toward the first usable action and keep a recognizable landmark in view.
+The shared interaction prompt moves to the bottom HUD when the avatar would obscure it or
+the target falls outside the central camera view.
+
+On planned outdoor terrain, omitting paths joins successive areas with seeded gentle bends.
+Use `winding: false` for straight approaches, or supply explicit paths. See the
+[terrain guide](../packages/service/skills/world-building/SKILL.md) for offsets and heights.
+
 For a new game, include `modules` in `plan_game` only when the new files and their interfaces
 are already decided. This issues real writes. Omit it to plan without creating files. When the
 API of a selected part is still unknown, look up the guide and use `write_modules` later.

@@ -72,6 +72,12 @@ error to see a value. The terrain refuses a
 path that climbs more than 0.4 m per metre of gap between two areas' edges, an island area less than 0.3 m
 above the sea, and a lake lower than 1.2 m: plan the heights so the first build passes.
 
+For a winding trail, set `winding: true` or set a signed `bend` in metres on an individual
+path. Positive values bend right from the starting area toward the destination. The midpoint
+offset can be up to 20% of the clear gap, capped at 12 m. Use `bend: 0` for a straight path.
+Auto bends follow the seed and try the other side if blocked. Check intersections separately.
+`heightAt` interpolates the exported triangles, including the last partial cells along the edge.
+
 ### Start from a theme
 
 `theme` sets the place's look in one word: its scanned surfaces and tints, the kind of tree `trees` scatters,

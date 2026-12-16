@@ -140,3 +140,64 @@ it('frames both sides of a woodland walk while keeping trunks separated', () => 
     if (p !== q) expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThanOrEqual(3)
   }
 })
+
+describe('winding trails', () => {
+  const trail = { from: 'West', to: 'East', width: 3 }
+  const areas = [
+    { name: 'West', x: 10, z: 32, radius: 5, height: 3 },
+    { name: 'East', x: 60, z: 32, radius: 5, height: 11 }
+  ]
+  const options = { size: [80, 64], areas, paths: [trail], seed: 42 } satisfies TerrainOptions
+
+  it('bends the paved surface and its ramp together without moving either landing', () => {
+    const { sample } = terrainField({ ...options, paths: [{ ...trail, bend: 6 }] })
+    expect(sample(35, 26).onPath).toBeGreaterThan(1)
+    expect(sample(35, 26).h).toBeCloseTo(7)
+    expect(sample(35, 32).onPath).toBeLessThan(0)
+    expect(sample(15, 32).h).toBe(3)
+    expect(sample(55, 32).h).toBe(11)
+    expect(terrainField(options).sample(35, 32).onPath).toBeGreaterThan(1)
+  })
+
+  it('keeps automatic bends deterministic and avoids the outside of a narrow site', () => {
+    const route = { ...options, winding: true }
+    const bend = terrainField(route).segments[0].bend
+    expect(Math.abs(bend)).toBeGreaterThan(4)
+    expect(terrainField(route).segments[0].bend).toBe(bend)
+    const coast = { ...route, areas: areas.map(a => ({ ...a, z: 6 })) }
+    expect(terrainField(coast).segments[0].bend).toBeLessThan(0)
+    expect(() => terrainField({ ...coast, paths: [{ ...trail, bend: 7 }] })).toThrow(/leaves the terrain/)
+    expect(() => terrainField({ ...route, paths: [{ ...trail, bend: 10 }] })).toThrow(/path bend/)
+  })
+
+  it('preserves texture area on flat shoulders bordering steep rock', () => {
+    const { group } = terrain({ ...options, relief: 0, rim: { width: 8, height: 9 } }, materials)
+    const mesh = group.getObjectByName('Terrain rock')
+    if (!(mesh instanceof THREE.Mesh)) throw Error('missing cliff')
+    const geo: THREE.BufferGeometry = mesh.geometry
+    const uv = geo.getAttribute('uv')
+    const index = geo.getIndex()!
+    let collapsed = 0
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2)
+      const area = (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a)) -
+        (uv.getY(b) - uv.getY(a)) * (uv.getX(c) - uv.getX(a))
+      if (Math.abs(area) < 1e-10) collapsed++
+    }
+    expect(collapsed).toBe(0)
+  })
+})
+
+it('returns the rendered triangle height for scattered props even in partial edge cells', () => {
+  const t = terrain({ size: [103, 85], relief: 3, base: 5, seed: 10, style: 'ridges', trees: 6 }, materials)
+  const probes = [[5.5, 8.2], [50.45, 35.85], [102.28, 84.9], [101.99, 0.2]]
+  for (const tree of t.group.children.filter(child => child instanceof THREE.Group)) {
+    probes.push([tree.position.x, tree.position.z])
+    expect(t.heightAt(tree.position.x, tree.position.z)).toBeCloseTo(tree.position.y + 0.1, 5)
+  }
+  for (const [x, z] of probes) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0))
+    const hit = ray.intersectObject(t.group, true)[0]
+    expect(hit.point.y).toBeCloseTo(t.heightAt(x, z), 4)
+  }
+})

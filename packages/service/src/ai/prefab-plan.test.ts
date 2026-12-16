@@ -50,7 +50,7 @@ it('uses planned terrain sizes, heights and paths in a normal editable model scr
   const result = expandLayout(ground, world) as { code: string }
   expect(result).toMatchObject({ name: ground.name, position: { x: 0, y: 0, z: 0 } })
   expect(result.code).toContain(JSON.stringify(JSON.stringify({
-    paths: [{ from: 'Ridge', to: 'Lake' }], ...ground.terrain, size: [90, 60], areas: origins
+    paths: [{ from: 'Ridge', to: 'Lake' }], winding: true, ...ground.terrain, size: [90, 60], areas: origins
   })))
   expect(expandLayout({ type: 'batch', requests: [ground, place] }, world)).toEqual({ type: 'batch', requests: [result, place] })
   expect(() => expandLayout(ground, design)).toThrow(/footprint/)

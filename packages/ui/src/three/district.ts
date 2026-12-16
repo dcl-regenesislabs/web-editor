@@ -53,20 +53,7 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
 }
 
 function street(g: T.Group, plan: DistrictPlan, surface: Surface) {
-  const { sample } = terrainField(districtOptions(plan))
-  // Follow the actual terrain triangles, including where smooth ramps cross cell edges.
-  const step = Math.max(1, Math.ceil(Math.max(plan.spec.width, plan.spec.depth) / 96))
-  function height(x: number, z: number) {
-    const a = Math.floor(x / step) * step,
-      b = Math.floor(z / step) * step
-    const u = (x - a) / step,
-      v = (z - b) / step
-    const left = sample(a, b + step).h,
-      right = sample(a + step, b).h
-    return u + v <= 1
-      ? (1 - u - v) * sample(a, b).h + u * right + v * left
-      : (u + v - 1) * sample(a + step, b + step).h + (1 - u) * left + (1 - v) * right
-  }
+  const { heightAt: height } = terrainField(districtOptions(plan))
   const { spec, route, pathWidth } = plan
   const { part, group, lantern, finial, cylinder, metal, trim, stone, wood } = architecture(spec, surface)
   const urban = spec.setting === 'city'
