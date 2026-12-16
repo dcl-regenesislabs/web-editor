@@ -343,3 +343,59 @@ Script jobs occupied 21.6 s, model jobs 65.2 s and they overlapped for 18.1 s.
 The coordinator ran alone for 120.2 s. These figures overlap and should not be
 added to estimate wall time. A successful first order does not establish the
 difficulty or variety of the later rounds.
+
+### Noodle Rush
+
+On `418d87e6` the same prompt produced an original noodle shop in 176.2 s.
+Send through Play took 181.0 s. Peak browser RSS was 3,942 MiB. Script jobs
+occupied 37.9 s, including 35.7 s concurrent with model jobs. Model jobs took
+66.3 s. The coordinator ran alone for 96.5 s. Build took 0.49 s and Play
+startup took 2.10 s. There were 20 placements of 18 distinct GLBs. The ZIP
+contained 34 GLBs including revisions and emotes, all with zero Khronos
+errors and warnings.
+
+A schema error followed a 56.3 s plan call. The next call passed after 12.5 s.
+Both calls together took 68.8 s, compared with 74.0 s in the previous trial.
+The plans differed. We did not log raw tool arguments. These times cannot
+isolate how much the repair path saved.
+
+The player started a shift, placed a bowl, boiled noodles for seven seconds,
+combined them with the bowl and delivered the order for 20 points. Holding F
+turned a scallion into a sliced scallion. Both the arm pose and tool changed.
+The board was clear of ingredients before placement. Two filled shelves used
+the new helper. A large foreground lamp obscured part of the entry view. After
+approaching from the side the avatar worked facing across the counter.
+
+The first of six trials missed six minutes. The five later trials took 148.1,
+204.9, 152.7, 211.5 and 181.0 seconds to reach Play. Four had observed scoring
+deliveries. The trials span different commits, menus and project sizes. These
+figures describe the sample. They do not establish a stable production rate.
+
+### Save and reopen a single scripted placement
+
+In a blank project add the movement and avatar emote permissions. Place a
+Pickup Item named Material at (32, 0, 27) with kind Clay and endless supply.
+Send a separate `placePrefab` request for a Work Station named Bench at
+(35, 0, 27) with `mode` set to “hold to work”, `turns` set to “Clay > Tile”,
+`seconds` set to 3, `workAnimation` set to “chop” and `faceWork` enabled.
+Export immediately after the request and reimport the ZIP. Approach the
+supply and press E. Walk sideways to the bench, press E, hold F for more
+than three seconds and press E again.
+
+Before the save fix the live bench had the right settings, but entity 514
+in the exported composite was a counter with an empty recipe. The imported
+bench offered only Take. The scripted placement had saved before applying
+the settings. The fixed export kept the recipe and motion settings. The
+original bench test and the subsequent checks are outside assistant timings.
+A separate comparison of script paths and parameter values on all 82
+script-bearing entities in the six cooking ZIPs found no differences from
+their respective saved projects.
+
+After reimport the player turned to face the bench on F, completed the
+recipe and took the tile. The recorded feet remained at (35.07146, 0,
+26.191952) before, during and after work. This verifies facing in the
+local player. Hand contact at arbitrary distances remains unverified.
+
+The facing option, save correction and relative neighbor positions for
+writers arrived after the sixth timed trial. Its timing does not measure
+their costs or benefits.
