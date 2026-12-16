@@ -102,3 +102,22 @@ it('shares nearby targets in the same coordinate frame without listing hidden te
   expect([...notes.keys()]).toEqual(['A', 'B'])
   expect(notes.get('A')).toContain('[["B",1,0,0]]')
 })
+
+it('corrects individual model rows without dropping their siblings or dispatching an invalid plan', () => {
+  const draft = planDraft()
+  const prose = 'A dark glass stage with lanterns at the entrance.'
+  const fields = ['game', 'look', 'place', 'screen', 'loop', 'content', 'session', 'feedback', 'firstTenSeconds']
+  const design = { ...Object.fromEntries(fields.map(field => [field, prose])), footprint: { width: 24, depth: 24 } }
+  const models = Array.from({ length: 12 }, (_, i) => ({ into: 'Panel ' + i, brief: prose, at: [i, 0, 8] }))
+  const broken = models.map((model, i) => i === 2 || i === 9 ? { ...model, at: [i] } : model)
+  expect(() => draft.prepare({ ...design, models: broken })).toThrow('modelRows')
+  const patch = (modelRows: number[]) => draft.prepare({ retry: true, modelRows, models: [models[2]] })
+  expect(() => patch([-1])).toThrow('modelRows')
+  expect(() => patch([12])).toThrow('modelRows')
+  expect(() => patch([2, 9])).toThrow('modelRows')
+  expect(() => draft.prepare({ retry: true, modelRows: [2, 2], models: models.slice(2, 4) })).toThrow('modelRows')
+  expect(() => patch([2])).toThrow('models.9.at')
+  const fixed = draft.prepare({ retry: true, modelRows: [9], models: [models[9]] })
+  expect(fixed).toEqual({ ...design, retry: true, models })
+  expect(() => patch([9])).toThrow('No rejected plan')
+})

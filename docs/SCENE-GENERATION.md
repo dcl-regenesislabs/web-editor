@@ -329,7 +329,11 @@ progression. Size the play space for the camera and reuse the current land when 
 Journey plans keep the usual area and travel requirements.
 
 If the tool reports a plan schema error, send `retry: true` and the corrected top-level
-fields in the same turn. Replace arrays and objects in full. The assistant checks the
+fields in the same turn. Replace arrays and objects in full unless fixing individual
+model rows. For an error at `models.2.at`, use `modelRows: [2]` and a `models` array
+containing just the corrected third model. Indices are zero-based and distinct.
+Other rows retain their order. The rejection log lists schema field names and
+the number of models, excluding brief text and values. The assistant checks the
 entire plan before starting work. A new turn, a full replacement or passing schema
 validation discards the failed draft. An execution error may mean jobs have started.
 

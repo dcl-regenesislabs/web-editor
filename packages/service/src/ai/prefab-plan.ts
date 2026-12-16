@@ -26,7 +26,11 @@ export const modelMotion = {
 
 export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
-  retry: Type.Optional(Type.Boolean({ description: 'Only after schema rejection in this turn. Set true and send just the corrected top-level fields. Replace lists in full.' })),
+  retry: Type.Optional(Type.Boolean({ description: 'Only after schema rejection in this turn. Send just corrected fields. Lists replace in full unless modelRows is given.' })),
+  modelRows: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: MAX_MODEL_BUILDS - 1 }), {
+    minItems: 1, maxItems: MAX_MODEL_BUILDS, uniqueItems: true,
+    description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
+  })),
   singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Omit route areas. Include progression.' })),
   footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
     description: 'Width along X and depth along Z in metres. Fit singleView games on existing land when possible. For journeys allow 96 by 64 m or more unless the creator fixes the size.'
@@ -54,7 +58,21 @@ export const PART_PLAN_SCHEMA = Type.Object({
   }))
 })
 
-export function planDraft() {
+function patchModels(failed: Record<string, unknown> | undefined, input: Record<string, unknown>) {
+  const { modelRows, models, ...fields } = input
+  const previous = failed?.models
+  if (input.retry !== true || !Array.isArray(previous) || previous.length > MAX_MODEL_BUILDS ||
+    !Array.isArray(modelRows) || !modelRows.length || !Array.isArray(models) || models.length !== modelRows.length ||
+    new Set(modelRows).size !== modelRows.length ||
+    !modelRows.every(i => Number.isInteger(i) && i >= 0 && i < previous.length)) {
+    throw Error('Use retry:true with distinct zero-based modelRows and one replacement model per index. Otherwise omit modelRows.')
+  }
+  const next = previous.slice()
+  modelRows.forEach((index, i) => { next[index] = models[i] })
+  return { ...failed, ...fields, models: next }
+}
+
+export function planDraft(logger?: { info(message: string): void }) {
   const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
   let failed: Record<string, unknown> | undefined
   return {
@@ -65,7 +83,8 @@ export function planDraft() {
         return input
       }
       if (input.retry === true && !failed) throw Error('No rejected plan in this turn. Send a full plan without retry.')
-      const candidate = input.retry === true ? { ...failed, ...input } : input
+      const candidate = input.modelRows !== undefined ? patchModels(failed, input)
+        : input.retry === true ? { ...failed, ...input } : input
       failed = undefined
       // Check before dispatch so a rejected draft can be repaired without echoing it back.
       try {
@@ -73,8 +92,17 @@ export function planDraft() {
       } catch (error) {
         if (!(error instanceof Error) || !error.message.startsWith('Validation failed')) throw error
         failed = candidate
-        throw Error(error.message.split('\n\nReceived arguments:')[0] +
-          '\nRetry plan_game with retry:true and only corrected top-level fields. Replace lists in full. Nothing started.')
+        const reason = error.message.split('\n\nReceived arguments:')[0]
+        const fields = new Set<string>()
+        for (const [, field] of reason.matchAll(/^  - (\w+)[.:]/gm)) {
+          if (Object.hasOwn(PART_PLAN_SCHEMA.properties, field)) fields.add(field)
+        }
+        const rows = Array.isArray(candidate.models) ? candidate.models.length : 0
+        logger?.info('assistant rejected plan fields=' + [...fields].join(',') + ' models=' + rows)
+        const patch = rows <= MAX_MODEL_BUILDS && /^  - models\.\d+[.:]/m.test(reason)
+          ? ' For models.N errors send modelRows:[N] with models:[corrected row] for just that index. Use zero-based indices.'
+          : ''
+        throw Error(reason + '\nRetry plan_game with retry:true and only corrected fields. Replace lists in full.' + patch + ' Nothing started.')
       }
       return candidate
     }

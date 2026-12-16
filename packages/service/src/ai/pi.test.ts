@@ -1314,3 +1314,28 @@ it('repairs only rejected fields before dispatch and restores the complete plan'
     expect(recordedDesign(turn.snapshot)).toMatchObject({ look: DESIGN.look, place: DESIGN.place })
   } finally { vi.unstubAllEnvs() }
 })
+
+it('dispatches all planned writers once after repairing one model and logs only the failed field name and count', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  const info = vi.fn<(line: string) => void>()
+  const models = Array.from({ length: 3 }, (_, i) => ({ into: 'Arch ' + i, at: [10 + i, 0, 10], brief: 'A glazed arch of height ' + (i + 2) }))
+  const invalid = models.map((item, i) => i === 1 ? { ...item, at: [11] } : item)
+  const placed: unknown[] = []
+  const turn = await gameTurn([...asks([
+    ['plan_game', { ...DESIGN, models: invalid }],
+    ['plan_game', { retry: true, modelRows: [1], models: [models[1]] }],
+    ...VALIDATED_GAME.slice(2)
+  ]), fauxAssistantMessage('Done.')], (tool, args) => {
+    if (args.label !== 'Placing model targets') return answered(tool, args)
+    placed.push(args.request)
+    return JSON.stringify({ results: models.map((_, i) => ({ ok: true, result: { id: String(512 + i) } })) })
+  }, [], { info })
+  expect(turn.errors).toHaveLength(1)
+  expect(turn.errors[0]).toContain('models.1.at')
+  expect(placed).toHaveLength(1)
+  expect(placed[0]).toMatchObject({ requests: models.map(({ into, at: [x, y, z] }) => ({
+    name: into, components: { Transform: { position: { x, y, z } } }
+  })) })
+  expect(turn.writers).toBe(3)
+  expect(info.mock.calls.filter(([s]) => s.includes('rejected plan'))).toEqual([['assistant rejected plan fields=models models=3']])
+})

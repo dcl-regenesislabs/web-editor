@@ -368,7 +368,7 @@ bend paths around other planned areas and create model targets directly in `buil
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a Scene Kit plan fails schema validation, the assistant can retry just the
-invalid fields in that turn. The complete plan must pass before any jobs start.
+invalid fields or individual model rows in that turn. The complete plan must pass before any jobs start.
 The assistant can also draft one new script or up to four independent files with a shared interface. Including `modules` in `plan_game` starts those writes
 when the design is accepted. If a script depends on a catalog lookup the assistant can defer
 it to `write_modules`. When target positions on the current land are known, the same plan can

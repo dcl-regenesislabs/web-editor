@@ -450,7 +450,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }))
       tools.push(builds.tool)
       if (modules) tools.push(modules.tool)
-      const draft = composition ? planDraft() : undefined
+      const draft = composition ? planDraft(logger) : undefined
       tools.push({
         prepareArguments: draft?.prepare,
         name: 'plan_game', label: 'Record game design', description: composition ? PART_PLAN_DESCRIPTION : GAME_PLAN_DESCRIPTION, parameters: composition ? PART_PLAN_SCHEMA : GAME_PLAN_SCHEMA,
