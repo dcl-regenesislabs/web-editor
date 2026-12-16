@@ -28,7 +28,11 @@ export class TaskPoint {
     /** Name of a replayable finish the player or team must win on an earlier run. */
     public afterWin: string = '',
     /** Exact name of the one-shot animation on the direct GLB child. */
-    public successClip: string = ''
+    public successClip: string = '',
+    /** Loop on the child model while this action is available. */
+    public readyClip: string = '',
+    /** Short clue after the resource count when the player needs more. */
+    public needHint: string = ''
   ) {}
 
   start(): void {

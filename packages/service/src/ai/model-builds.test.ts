@@ -728,6 +728,7 @@ it.each([
 
 it.each([
   { slug: 'builtin:task-point', params: { successClip: 'Lift' }, motion: 'On success' },
+  { slug: 'builtin:task-point', params: { readyClip: 'Lift' }, motion: 'While available loop' },
   { slug: 'builtin:work-station', params: { mode: 'hold to work', workClip: 'Lift', workAnimation: 'chop' }, motion: '0.6 s loop' }
 ])('reserves the $slug animation for interaction and repairs constant motion', async ({ slug, params, motion }) => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))

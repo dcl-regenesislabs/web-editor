@@ -180,6 +180,7 @@ it('keeps the resource check when a growing balance exceeds the state budget', (
 
 it.each([
   { kind: 'task-point', successClip: 'Chop_Avatar' },
+  { kind: 'task-point', readyClip: 'Chop_Avatar' },
   { kind: 'work-station', mode: 'timed', workClip: 'Chop_Avatar' }
 ])('checks $kind against the exact moving clip on its single direct child', spec => {
   const files = scene(spec)

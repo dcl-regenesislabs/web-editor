@@ -1,5 +1,6 @@
+import { bindActionClips, type ModelSpec } from './model-actions.ts'
 import type { Guidance } from './gameplay.ts'
-import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, placementTargets, setSize, type CopyTarget, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, placementTargets, setSize } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { stationArt } from './station-art.ts'
 import { applyReview, bindMissingHelper } from './craft.ts'
@@ -10,7 +11,7 @@ import { ASSISTANT_EFFORT, isModelScriptPath, object } from '../../../contract/s
 import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
 import { MODEL_LIMITS } from '../../../contract/src/model-budget.ts'
-import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
+import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
@@ -109,45 +110,12 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type ModelSpec = TargetSpec & { brief: string; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
-
 function resolvedCopies(copies: NonNullable<ModelSpec['also']>, ids: ReadonlyMap<string, string>) {
   return copies.flatMap<string | ModelCopy>(copy => {
     if (typeof copy === 'string' || !copy.at) return [copy]
     const into = ids.get(copy.into)
     return into ? [{ into, collisions: copy.collisions }] : []
   })
-}
-
-function clipParam(prefab: TargetSpec['placePrefab']) {
-  if (prefab?.slug === 'builtin:task-point') return 'successClip'
-  if (prefab?.slug === 'builtin:work-station') return 'workClip'
-}
-
-function bindActionClip(spec: ModelSpec, prefab: TargetSpec['placePrefab']): ModelSpec {
-  const key = clipParam(prefab)
-  if (!key) return spec
-  const params = prefab?.params
-  if (key === 'workClip') {
-    const [x, y, z] = prefab?.offset ?? [0, 0, 0]
-    const height = typeof params?.itemHeight === 'number' ? params.itemHeight : 1.05
-    const contact = [-x, height - y, -z].map(n => Number(n.toFixed(4)))
-    const placement = ' Runtime places the changing item at local ' + JSON.stringify(contact) +
-      ' m. Keep that spot empty at rest, supported just below. Never bake the item into the fixture.' +
-      (params?.mode === 'hold to work' ? ' Aim the tool stroke at that point. Keep the front shallow and open for the worker.' : '')
-    spec = { ...spec, brief: spec.brief + placement }
-  }
-  const value = params?.[key]
-  if (value === undefined || value === '') return spec
-  if (typeof value !== 'string' || !value.trim() || value.length > 64) throw Error('Use an exact ' + key + ' name up to 64 characters.')
-  const clip = value.trim()
-  const requiredClips = [...new Set([...(spec.requiredClips ?? []), clip])]
-  if (requiredClips.length > 16) throw Error('Include ' + key + ' in the 16 required clips.')
-  const period = params?.workAnimation === 'chop' ? '0.6 s' : params?.workAnimation === 'stir' ? '1 s' : 'seamless'
-  const motion = key === 'workClip'
-    ? ' While working play ' + JSON.stringify(clip) + ' as a ' + period + ' loop, with visible contact and a return to rest.'
-    : ' On success play ' + JSON.stringify(clip) + ' once, moving visibly from the authored resting pose to a distinct final pose.'
-  return { ...spec, actionClip: clip, autoplay: false, requiredClips, brief: spec.brief + motion }
 }
 
 type FocalExport = { into: string; preview: ModelPreview }
@@ -310,7 +278,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, placePrefab, actionClip, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, placePrefab, actionClips, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place' | 'moments'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
@@ -418,7 +386,7 @@ export function createModelBuilds(options: {
         const parsed: unknown = JSON.parse(result)
         copied = object(parsed) ? shortBuildDetail(copiesOf(parsed, sent)) : ''
         recordExport(parsed)
-        const missing = missingRequiredClips(parsed, requiredClips, actionClip)
+        const missing = missingRequiredClips(parsed, requiredClips, actionClips)
         if (missing.length > 0) {
           const preview = remember(into, parsed, false)
           rejectedDraft = code
@@ -584,7 +552,7 @@ export function createModelBuilds(options: {
       if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}` +
         (options.composition ? ', or {into, at, area?, face?, collisions?} for a new copy.' : '.'))
-      const models = validated.map(spec => bindActionClip({ ...spec, actionClip: undefined }, stations.forModel(spec)))
+      const models = validated.map(spec => bindActionClips({ ...spec, actionClips: undefined }, stations.forModel(spec)))
       for (const model of models) {
         const size = model.setSize
         if (size === undefined) continue

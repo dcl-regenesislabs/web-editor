@@ -272,9 +272,11 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
           courses.push({ id, checkpoints: points.length, start, finish })
           continue
         }
-        const action = match[2] === 'task-point' ? 'successClip' : 'workClip'
-        const clip = entry(params[action])
-        if (typeof clip === 'string' && clip.trim()) {
+        const task = match[2] === 'task-point'
+        const clips = task ? ['successClip', 'readyClip'] : ['workClip']
+        for (const action of clips) {
+          const clip = entry(params[action])
+          if (typeof clip !== 'string' || !clip.trim()) continue
           const children = models.get(id) ?? []
           if (action === 'workClip' && !['hold to work', 'timed'].includes(String(entry(params.mode))))
             issues.push('#' + id + ' needs held or timed work to trigger workClip.')
@@ -282,11 +284,16 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
           else if (!moving(children[0]).has(clip.trim()))
             issues.push('#' + id + ' needs a moving clip named ' + clip.trim() + ' in ' + children[0])
         }
-        if (action === 'workClip' && !String(clip ?? '').trim() && models.has(id) &&
+        if (!task && !String(entry(params.workClip) ?? '').trim() && models.has(id) &&
             ['hold to work', 'timed'].includes(String(entry(params.mode)))) {
           issues.push('#' + id + ' has no workClip on its equipment. Check for custom motion or bind a matching loop for moving parts.')
         }
-        if (match[2] === 'task-point') {
+        if (task) {
+          const ready = String(entry(params.readyClip) ?? '').trim()
+          const success = String(entry(params.successClip) ?? '').trim()
+          if (ready && success && ready === success) issues.push('#' + id + ' needs distinct readyClip and successClip names.')
+          if (ready && success && entry(params.once) === false && entry(params.cooldown) === 0)
+            issues.push('#' + id + ' needs time for successClip before readyClip resumes. Set a cooldown or use only one clip.')
           const scope = entry(params.shared) === true ? 'team' : 'player'
           const key = (v: unknown) => (typeof v === 'string' && v.trim() ? scope + '/' + v.trim().toLowerCase() : '')
           const cost = entry(params.cost) ?? 1

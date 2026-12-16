@@ -3,16 +3,19 @@
 import { Animator, engine, GltfContainer, Transform, type Entity } from '@dcl/sdk/ecs'
 import { reportProblem } from './game'
 
-export function propMotion(parent: Entity, clip: string, owner: string, loop = false) {
+export function propMotion(parent: Entity, clip: string, owner: string, loop = false, readyClip = '') {
   let visual: Entity | undefined
   let initialized = false
   let previous: number | string | undefined
   let restart = false
   let restoreIdle = false
+  let showingReady = false
   let idle: ReturnType<typeof Animator.getMutable> | undefined
   // Stopped clips have zero weight, so they cannot put the animated nodes back at frame zero.
-  const rest = { states: [{ clip, playing: true, speed: 0, loop: false, shouldReset: true }] }
-  return (stamp: number | string | undefined) => {
+  const rest = { states: [{ clip: clip || readyClip, playing: true, speed: 0, loop: false, shouldReset: true }] }
+  return (stamp: number | string | undefined, available = false) => {
+    const ready = !!readyClip && available
+    if (!clip || ready) stamp = undefined
     if (!initialized) {
       initialized = true
       const children = [...engine.getEntitiesWith(Transform, GltfContainer)].filter(([, t]) => t.parent === parent)
@@ -21,11 +24,21 @@ export function propMotion(parent: Entity, clip: string, owner: string, loop = f
         return
       }
       visual = children[0][0]
-      const states = Animator.getOrNull(visual)?.states.filter(s => s.clip !== clip) ?? []
+      const states = Animator.getOrNull(visual)?.states.filter(s => s.clip !== clip && s.clip !== readyClip) ?? []
       if (states.some(s => s.playing)) idle = { states }
-      if (stamp === undefined) Animator.createOrReplace(visual, idle ?? rest)
+      if (!ready && stamp === undefined) Animator.createOrReplace(visual, idle ?? rest)
     }
     if (visual === undefined) return
+    if (ready !== showingReady) {
+      showingReady = ready
+      restart = restoreIdle = false
+      previous = undefined
+      if (ready) {
+        Animator.createOrReplace(visual, { states: [{ clip: readyClip, playing: true, speed: 1, loop: true, shouldReset: true }] })
+        return
+      }
+      if (stamp === undefined) Animator.createOrReplace(visual, idle ?? rest)
+    }
     if (!restart && previous === stamp) {
       if (restoreIdle && idle) Animator.createOrReplace(visual, idle)
       restoreIdle = false

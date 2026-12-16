@@ -91,3 +91,17 @@ it('keeps earned endings while clearing choices, resources, prerequisites and ti
   expect(replayTask(again, finish, 1).ok).toBe(false)
   expect(replayTask(again, finish, 2).ok).toBe(true)
 })
+
+it('gives a resource clue without committing the choice and accepts a retry exactly once', () => {
+  const gate = { ...source, name: 'Mirror', choice: 'Route', requires: 'Light', cost: 2, spend: true, gives: 'Path', needHint: '  Try the reeds  ' }
+  const first = use({}, {})
+  expect(taskPrompt(first, gate, 'Reflect', 0)).toEqual({ note: true, verb: 'Light 1/2 · Try the reeds' })
+  expect(applyTask(first, gate, 0).ok).toBe(false)
+  expect(taskHint(first, { ...gate, name: 'Sail', cost: 1 }, 'Sail')).toBe('Sail · 1 Light')
+  const second = use(first, { name: 'Reeds' })
+  expect(taskHint(second, gate, 'Reflect')).toBe('Reflect · 2 Light')
+  const opened = use(second, gate)
+  expect(applyTask(opened, gate, 0).ok).toBe(false)
+  expect(balance(opened, 'Path')).toBe(1)
+  expect(balance(opened, 'Light')).toBe(0)
+})

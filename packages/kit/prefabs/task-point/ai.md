@@ -30,6 +30,18 @@ reward was spent. Combine it with a cost to gate a later action. The prompt
 shows the prerequisite or current resource progress. Completed single-use
 actions disappear from the nearby prompts.
 
+For a missing resource, `needHint` adds a short clue to the count, e.g. “Try the reeds”.
+Leave it empty when finding the source is the puzzle. Use the verb to signal a trade-off
+before a player commits to a choice. Keep the prompt short enough for a phone.
+
+Use `readyClip` to make a newly available action visible from the decision point.
+For example, let a wind vane spin when the player can sail. It loops on one direct
+GLB child only while the action is eligible, even outside interaction range. A choice
+closes the other options and stops their loops. A replay can reveal a new route via
+`afterWin`. Keep deliberate secrets still. If using both clips, give them distinct
+names, the same moving parts and a common starting pose. For repeatable actions
+allow enough cooldown to see the success clip before the ready loop returns.
+
 Use the same nonempty `choice` group on mutually exclusive points. The first
 successful selection closes the other options for this round. A failed attempt
 does not commit. A repeatable winner can still be used. Give every alternative

@@ -61,3 +61,43 @@ it('drives personal and shared animation from accepted uses, restarts on repeats
   expect(client.replace.mock.calls).toEqual([[610, active], [610, rest], [610, active], [610, rest], [610, idle]])
   expect(client.report).toHaveBeenCalledOnce()
 })
+
+it('shows the unlocked route on replay and stops the other option when a player commits', () => {
+  client.children.push([620, { parent: 520 }])
+  const point = new TaskPoint('', 520 as Entity)
+  Object.assign(point, { readyClip: 'Flutter', successClip: 'Open', afterWin: 'Dock', choice: 'Route' })
+  point.start()
+  const provider = client.providers.at(-1)!
+  const frame = (state: Record<string, number>) => {
+    client.replace.mockClear()
+    client.state['player:local'] = state
+    provider()
+    return client.replace.mock.calls.map(([, animation]) => animation.states[0])
+  }
+  const win = { 'won:dock': 1, wins: 1 }
+  expect(frame({ replay: 1, ...win })).toEqual([{ clip: 'Idle', playing: true }])
+  expect(frame(win)).toMatchObject([{ clip: 'Flutter', loop: true }])
+  expect(frame(win)).toEqual([])
+  expect(frame({ ...win, 'choice:route': 100 })).toEqual([{ clip: 'Idle', playing: true }])
+  expect(frame(win)).toMatchObject([{ clip: 'Flutter', loop: true }])
+  expect(frame({ ...win, 'used:point 520': 200 })).toMatchObject([{ clip: 'Open', loop: false }])
+  expect(frame({ ...win, 'used:point 520': 200 })).toEqual([])
+  expect(frame({})).toMatchObject([{ clip: 'Open', speed: 0 }])
+})
+
+it('stops a shared availability loop after a debit even with no success clip', () => {
+  client.children.push([621, { parent: 521 }])
+  const point = new TaskPoint('', 521 as Entity)
+  Object.assign(point, { shared: true, requires: 'Water', readyClip: 'Pour' })
+  point.start()
+  const provider = client.providers.at(-1)!
+  client.replace.mockClear()
+  client.state.team = { 'resource:water': 1 }
+  provider()
+  provider()
+  expect(client.replace).toHaveBeenCalledOnce()
+  expect(client.replace).toHaveBeenCalledWith(621, { states: [expect.objectContaining({ clip: 'Pour', loop: true })] })
+  client.state.team = { 'used:point 521': 20 }
+  provider()
+  expect(client.replace).toHaveBeenLastCalledWith(621, { states: [expect.objectContaining({ clip: 'Idle' }), expect.objectContaining({ clip: 'Open' })] })
+})

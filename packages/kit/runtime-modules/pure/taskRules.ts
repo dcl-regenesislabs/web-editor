@@ -13,6 +13,7 @@ export interface TaskRule {
   finish?: boolean
   replayVerb?: string
   afterWin?: string
+  needHint?: string
 }
 
 export type TaskState = Record<string, number>
@@ -68,7 +69,10 @@ export function taskPrompt(state: TaskState, rule: TaskRule, verb: string, now: 
   }
   if (key(rule.requires)) {
     const have = balance(state, rule.requires)
-    if (have < rule.cost) return { verb: `${rule.requires} ${have}/${rule.cost}`, note: true }
+    if (have < rule.cost) {
+      const hint = rule.needHint?.trim()
+      return { verb: `${rule.requires} ${have}/${rule.cost}` + (hint ? ' · ' + hint : ''), note: true }
+    }
     if (rule.spend) verb += ` · ${rule.cost} ${rule.requires}`
   }
   return { verb, note: false }

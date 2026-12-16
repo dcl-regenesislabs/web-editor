@@ -11,7 +11,7 @@ import { inReach } from './pure/interactPick'
 import { applyTask, balance, completed, lastUse, replayTask, taskPrompt, won, type TaskRule, type TaskState } from './pure/taskRules'
 
 interface TaskEvent { name: string; player: string; shared: boolean }
-interface Point extends TaskRule { entity: Entity; range: number; verb: string; shared: boolean; success: string; successClip?: string }
+interface Point extends TaskRule { entity: Entity; range: number; verb: string; shared: boolean; success: string; successClip?: string; readyClip?: string }
 const points = new Map<string, Point>()
 const action = 'tasks.use'
 const event = 'tasks.completed'
@@ -94,13 +94,20 @@ export function registerTask(point: Point): void {
     return
   }
   if (points.size === 1) declareInteractButtons()
-  const animate = point.successClip?.trim() ? propMotion(point.entity, point.successClip.trim(), 'Task Point') : undefined
+  const success = point.successClip?.trim() ?? ''
+  const ready = point.readyClip?.trim() ?? ''
+  const animate = success || ready ? propMotion(point.entity, success, 'Task Point', false, ready) : undefined
   let pending = false
   addInteractions(() => {
     const player = point.shared ? undefined : PlayerIdentityData.getOrNull(engine.PlayerEntity)?.address
     const state = !point.shared && !player ? {} : all()[owner(player)] ?? {}
-    if (animate) animate(lastUse(state, key))
-    const prompt = taskPrompt(state, point, point.verb, game.now())
+    const now = game.now()
+    const prompt = taskPrompt(state, point, point.verb, now)
+    if (animate) {
+      const last = lastUse(state, key)
+      const expired = ready && !point.once && last !== undefined && now - last >= point.cooldown * 1000
+      animate(expired ? undefined : last, !!(point.shared || player) && !!prompt && !prompt.note && !('replay' in prompt))
+    }
     if (!prompt) return []
     const position = entityPosition(point.entity)
     if (!position) return []
