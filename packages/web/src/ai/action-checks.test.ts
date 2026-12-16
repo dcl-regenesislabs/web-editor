@@ -84,3 +84,16 @@ it('finds a stranded choice even when every point is reachable somewhere', () =>
   expect(check(exit, { name: 'Signal', after: 'South', finish: true }).issueCount).toBe(0)
   expect(check(exit, { name: 'Trade', requires: 'Lens', gives: 'Key' }).issueCount).toBe(0)
 })
+
+it('models the first accessible win and starts each new run with empty pockets', () => {
+  const finish = { name: 'Summit', finish: true, replayVerb: 'Go again', gives: 'Ice' }
+  const detour = { name: 'Cave', afterWin: ' summit ', gives: 'Gem' }
+  const check = (...rows: Record<string, unknown>[]) => actionChecks(scene(...rows), null).issues
+  expect(check(detour, finish, { requires: 'Gem' })).toEqual([])
+  expect(check(detour, finish, { requires: 'Ice' })).toEqual([expect.stringContaining('#514')])
+  expect(check(detour, { ...finish, requires: 'Gem' })).toHaveLength(2)
+  expect(check(detour, { ...finish, shared: true })).toEqual([expect.stringContaining('same scope')])
+  expect(check(detour, { ...finish, replayVerb: '' })).toEqual([expect.stringContaining('replayVerb')])
+  expect(check({ ...finish, finish: false })).toEqual([expect.stringContaining('finish enabled')])
+  expect(check({ ...finish, afterWin: 'Summit' })).toEqual([expect.stringContaining('earlier win')])
+})

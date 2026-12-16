@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Entity } from '@dcl/sdk/ecs'
 import { TaskPoint } from '../../prefabs/task-point/scripts/task-point'
-import { taskBalance, taskDone, taskFinished } from '../../runtime-modules/tasks'
+import { taskBalance, taskDone, taskFinished, taskWon, taskWins } from '../../runtime-modules/tasks'
 
 const server = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
@@ -70,4 +70,46 @@ it('keeps alternate wins personal and clears the choice and win on replay', () =
   server.reset()
   expect(taskFinished('one')).toBe(false)
   expect(server.use('point 515', 'one')).toBe('Done')
+})
+
+it('offers replay only at the winning point and never resets a different player or team', () => {
+  server.reset()
+  const finish = new TaskPoint('', 516 as Entity)
+  finish.finish = true
+  finish.replayVerb = 'Try another path'
+  finish.start()
+  const next = new TaskPoint('', 517 as Entity)
+  next.afterWin = 'Point 516'
+  next.start()
+  const shared = new TaskPoint('', 518 as Entity)
+  shared.finish = true
+  shared.shared = true
+  shared.replayVerb = 'Play together again'
+  shared.start()
+  const replay = { replay: 'point 516', wins: 1 }
+  expect(server.use('point 517', 'one')).toBe('Win first: Point 516')
+  expect(server.use(replay, 'one')).toBe('Replay unavailable')
+  for (const player of ['one', 'two']) expect(server.use('point 516', player)).toBe('Done')
+  expect(server.use('point 518', 'one')).toBe('Done')
+  expect(server.use('point 516', 'one')).toBe('Run complete')
+  server.near = false
+  expect(server.use(replay, 'one')).toBe('Move closer')
+  server.near = true
+  expect(server.use(replay, 'one')).toBe('Try another path')
+  expect(server.broadcast).toHaveBeenLastCalledWith('tasks.replayed', { name: 'Point 516', player: 'one', shared: false })
+  expect(server.use(replay, 'one')).toBe('Replay unavailable')
+  expect(taskFinished('one')).toBe(false)
+  expect(taskWon('Point 516', 'ONE')).toBe(true)
+  expect(taskWins('one')).toBe(1)
+  expect(taskFinished('two')).toBe(true)
+  expect(taskFinished()).toBe(true)
+  expect(server.use('point 517', 'one')).toBe('Done')
+  expect(server.use({ replay: 'point 518', wins: 1 }, 'two')).toBe('Play together again')
+  expect(taskFinished()).toBe(false)
+  expect(taskWins()).toBe(1)
+  expect(taskDone('Point 517', 'one')).toBe(true)
+  server.reset()
+  expect(taskWins('one')).toBe(0)
+  expect(taskWins()).toBe(0)
+  expect(taskWon('Point 516', 'one')).toBe(false)
 })

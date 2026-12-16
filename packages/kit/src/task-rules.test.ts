@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { applyTask, balance, completed, taskPrompt, type TaskRule, type TaskState } from '../runtime-modules/pure/taskRules'
+import { applyTask, balance, completed, replayTask, taskPrompt, won, type TaskRule, type TaskState } from '../runtime-modules/pure/taskRules'
 
 function taskHint(state: TaskState, rule: TaskRule, verb: string) {
   return taskPrompt(state, rule, verb, 1000)?.verb ?? null
@@ -65,4 +65,29 @@ it('locks a branch only after success, remembers the decision after spending, an
   const flown = use(use({}, {}), fly)
   expect(balance(use(flown, fly, 500), 'Pass')).toBe(2)
   expect(() => use(flown, goal)).toThrow(/First/)
+})
+
+it('keeps earned endings while clearing choices, resources, prerequisites and timers between runs', () => {
+  const sail = { ...source, choice: 'Route', once: false, cooldown: 60 }
+  const finish = { ...source, name: 'Dock', requires: 'Light', finish: true, replayVerb: 'Race again' }
+  const unlock = { ...source, name: 'Fly', choice: 'Route', afterWin: ' DOCK ' }
+  expect(taskHint({}, unlock, 'Fly')).toBe('Win first: DOCK')
+  expect(() => use({}, unlock)).toThrow('Win first')
+  expect(replayTask({}, finish, 0).ok).toBe(false)
+  const victory = use(use({}, sail), finish)
+  expect(taskHint(victory, finish, 'Land')).toBe('Race again')
+  expect(taskHint(victory, unlock, 'Fly')).toBeNull()
+  expect(() => use(victory, finish)).toThrow('Run complete')
+  expect(replayTask(victory, { ...finish, name: 'Other' }, 1).ok).toBe(false)
+  const replay = replayTask(victory, finish, 1)
+  if (!replay.ok) throw Error(replay.message)
+  expect(won(replay.next, 'dock')).toBe(true)
+  expect(completed(replay.next, 'Dock')).toBe(false)
+  expect(balance(replay.next, 'light')).toBe(0)
+  expect(taskHint(replay.next, unlock, 'Fly')).toBe('Fly')
+  expect(taskHint(replay.next, sail, 'Sail')).toBe('Sail')
+  const again = use(use(replay.next, unlock), finish)
+  expect(again.wins).toBe(2)
+  expect(replayTask(again, finish, 1).ok).toBe(false)
+  expect(replayTask(again, finish, 2).ok).toBe(true)
 })

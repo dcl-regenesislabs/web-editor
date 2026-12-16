@@ -93,8 +93,8 @@ vi.mock('../../runtime-modules/game', () => ({
   }
 }))
 vi.mock('../../runtime-modules/interactHint', () => ({
-  mountInteractHint: (read: () => string) => {
-    host.hint = read
+  mountInteractHint: (read: () => string, id = 'interact-hint') => {
+    if (id === 'interact-hint') host.hint = read
     return () => {}
   }
 }))

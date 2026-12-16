@@ -9,6 +9,8 @@ interface Task {
   after: string
   choice: string
   finish: boolean
+  replay: boolean
+  afterWin: string
   needs: string
   cost: number
   gives: string
@@ -59,7 +61,7 @@ function optimisticLocks(tasks: Task[]): Task[] {
 // Follow every affordable choice on small exchanges. Only report a lock if all routes fail.
 function lockedTasks(tasks: Task[], issues: string[]): Task[] {
   const obvious = optimisticLocks(tasks)
-  if (tasks.length > 16 || !tasks.some((t) => (t.needs && t.spend) || t.after || t.choice)) return obvious
+  if (tasks.length > 16 || !tasks.some((t) => (t.needs && t.spend) || t.after || t.choice || t.afterWin || t.replay)) return obvious
   const keys = [...new Set(tasks.flatMap((t) => [t.needs, t.gives]).filter(Boolean))]
   const mask = (matches: (t: Task) => boolean) => tasks.reduce((bits, t, i) => (matches(t) ? bits | (1 << i) : bits), 0)
   const withEndings = tasks.some((t) => t.finish)
@@ -68,32 +70,44 @@ function lockedTasks(tasks: Task[], issues: string[]): Task[] {
     ...t,
     from: keys.indexOf(t.needs),
     to: keys.indexOf(t.gives),
+    unlock: t.afterWin ? mask((other) => other.name === t.afterWin && other.replay) : 0,
     prior: t.after ? mask((other) => other.name === t.after) : 0,
     alternatives: t.choice ? mask((other) => other !== t && other.choice === t.choice) : 0,
     remember: (t.once && !!t.gives) || t.choice !== '' || tasks.some((other) => !!other.after && other.after === t.name)
   }))
   const unseen = new Set(tasks)
-  const queue = [{ used: 0, balances: keys.map(() => 0) }]
+  const unlocks = rules.reduce((all, rule) => all | rule.unlock, 0)
+  const start = (wins: number) => ({ used: 0, wins, balances: keys.map(() => 0) })
+  const queue = [start(0)]
   const visited = new Set<string>()
   for (const state of queue) {
     for (const [i, t] of rules.entries()) {
+      if (t.afterWin && !(state.wins & t.unlock)) continue
       if (t.once && state.used & (1 << i)) continue
       if (state.used & t.alternatives || (t.after && !(state.used & t.prior))) continue
       if (t.from >= 0 && state.balances[t.from] < t.cost) continue
       unseen.delete(tasks[i])
       if (t.finish) unwinnable &= ~(state.used | (1 << i))
       if (!unseen.size && !unwinnable) return []
+      if (t.replay) {
+        const wins = state.wins | ((1 << i) & unlocks)
+        if (wins === state.wins || visited.has('win:' + wins)) continue
+        if (visited.size >= 2048) return obvious
+        visited.add('win:' + wins)
+        queue.push(start(wins))
+        continue
+      }
       if (t.to < 0 && !t.remember) continue
       const balances = state.balances.slice()
       const spend = t.spend && t.from >= 0
       if (spend) balances[t.from] -= t.cost
       if (t.to >= 0) balances[t.to] = !t.once && !spend ? Infinity : balances[t.to] + t.amount
       const used = t.remember ? state.used | (1 << i) : state.used
-      const key = [used, ...balances].join(',')
+      const key = [state.wins, used, ...balances].join(',')
       if (visited.has(key)) continue
       if (visited.size >= 2048) return obvious
       visited.add(key)
-      queue.push({ used, balances })
+      queue.push({ used, balances, wins: state.wins })
     }
   }
   tasks.forEach((t, i) => {
@@ -152,13 +166,18 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
             issues.push('#' + id + ' needs a positive whole cost and reward amount')
             continue
           }
+          const finish = entry(params.finish) === true
+          const replay = !!key(entry(params.replayVerb))
+          if (replay && !finish) issues.push('#' + id + ' needs finish enabled to offer a replay.')
           tasks.push({
             id,
             scope,
             name: key(labels.get(id)),
             after: key(entry(params.after)),
             choice: key(entry(params.choice)),
-            finish: entry(params.finish) === true,
+            finish,
+            replay: finish && replay,
+            afterWin: key(entry(params.afterWin)),
             needs: key(entry(params.requires)),
             cost,
             gives: key(entry(params.gives)),
@@ -203,8 +222,10 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
   for (const t of tasks) {
     if (t.after && !tasks.some((other) => other.name === t.after)) {
       issues.push('#' + t.id + ' needs a prior task named ' + t.after + ' in the same scope.')
+    } else if (t.afterWin && !tasks.some((other) => other.name === t.afterWin && other.replay)) {
+      issues.push('#' + t.id + ' needs a finish with replayVerb named ' + t.afterWin + ' in the same scope.')
     } else if (blocked.has(t)) {
-      const requirements = [t.after, t.needs && t.cost + ' ' + t.needs].filter(Boolean).join(' and ')
+      const requirements = [t.after, t.afterWin && 'an earlier win at ' + t.afterWin, t.needs && t.cost + ' ' + t.needs].filter(Boolean).join(' and ')
       issues.push(
         '#' +
           t.id +

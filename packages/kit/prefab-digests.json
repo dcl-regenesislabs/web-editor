@@ -212,8 +212,8 @@
     "digest": "44c02833c4cbb500c76fe73cde9646bcb4269df542d6ee73c75eb0b13dca67e2"
   },
   "task-point": {
-    "version": "1.1.0",
-    "digest": "189771e81af4d695c99e6dba3c172c389707732a083c99af8516aaa19390be93"
+    "version": "1.2.0",
+    "digest": "4fcccd5388284fabb1ce667669365e559fda57b6feabb54f2f1c09da06279b2f"
   },
   "trigger-zone": {
     "version": "1.1.2",

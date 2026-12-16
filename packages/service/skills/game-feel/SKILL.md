@@ -33,6 +33,12 @@ Name the genre the request implies and what defines it. Answer each row before b
 Use original code wherever it fits better. Search `asset_request search_prefabs` when a reusable part
 would simplify the mechanic. Read each chosen guide and wire its dependencies. The examples below are optional.
 
+When replay is part of the game, name a decision the player can make differently on the next run.
+Show what changed in the world and why it matters. A new approach can trade a safer path for
+a higher reward, or make an earlier obstacle a useful tool. Keep the first run winnable. For
+Task Point endings, use `finish` and `replayVerb` to let that player or team start again.
+An action with `afterWin` can require a previous ending. Read the prefab guide for reset scope.
+
 Choose the visual style from the request. For each core verb, specify valid input, immediate response,
 visible motion during work, completion, interruption and rejection. Brief the model writer on the moving
 parts, pivots, clip names and states those actions need. Match the presentation to the genre. A puzzle

@@ -40,7 +40,21 @@ setting along the entire path.
 Mark a winning point with `finish`. Alternate endings may each have their own
 finish. Use `taskFinished(player)` for a personal victory or `taskFinished()`
 for team victory. This persists until round reset. Show a win and provide a
-replay action in the game's rules. The flag does not stop the round.
+replay action in the game's rules or set `replayVerb` on the finish.
+
+With `replayVerb`, winning pauses Task Points for that player or team and
+offers that verb at the winning point. Replay clears their balances, choices
+and completed actions together. The win history lasts until Game Flow starts
+a new round or the server restarts. Leave it blank for custom resets.
+Do not combine this with a separate restart handler.
+
+Set `afterWin` to the exact name of a finish with a replay verb to open a new
+route on a later run. Keep the same `shared` setting. Give the player at least
+one reachable finish on their first run. `taskWon(name, player?)` remembers
+that ending and `taskWins(player?)` counts replayable wins, including repeats.
+Omit the player for team state. Use `onTaskReplay(fn)` for immediate visual
+resets. Read current state for late joiners. Other scripts, props and player
+positions do not reset automatically.
 
 Read the module header in src/scripts/runtime/tasks.ts for the hooks.
 

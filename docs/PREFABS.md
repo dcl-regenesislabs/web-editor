@@ -928,8 +928,9 @@ project copy filed to the library cannot vanish with it.
   can require, consume and grant named resources for one player or the team.
   Use `after` for a prerequisite name, `choice` for an exclusive group and
   `finish` for a winning action. The server checks range, cooldown, cost and
-  prior use. The prompt shows missing requirements. Round start clears
-  progress and victory. Place a model beneath the point and use the hooks in
+  prior use. The prompt shows missing requirements. Set `replayVerb` on a finish
+  for personal or team replay. Use `afterWin` to unlock a different action on a
+  later run. Round start clears progress and win history. Place a model beneath the point and use the hooks in
   `runtime-modules/tasks.ts` for HUD and lasting visual changes. See the
   [guide](../packages/kit/prefabs/task-point/ai.md).
 - **run-progress** ("Run Progress") — independently timed courses, backed by

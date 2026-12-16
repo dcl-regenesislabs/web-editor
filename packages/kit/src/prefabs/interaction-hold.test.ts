@@ -1,8 +1,10 @@
 import { expect, it, vi } from 'vitest'
-import { addInteractions, type PromptCandidate } from '../../runtime-modules/interactPrompt'
+import { addInteractions, sayNotice, type PromptCandidate } from '../../runtime-modules/interactPrompt'
 
 const input = vi.hoisted(() => ({
   frame: () => {},
+  hint: (): string => '',
+  notice: (): string => '',
   down: '',
   held: '',
   up: ''
@@ -19,8 +21,11 @@ vi.mock('@dcl/sdk/ecs', () => ({
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => false }))
 vi.mock('../../runtime-modules/actionIcons', () => ({}))
 vi.mock('../../runtime-modules/hudLayout', () => ({}))
-vi.mock('../../runtime-modules/playerPositions', () => ({ localPlayerPosition: () => null }))
-vi.mock('../../runtime-modules/interactHint', () => ({ mountInteractHint: () => {} }))
+vi.mock('../../runtime-modules/playerPositions', () => ({ localPlayerPosition: () => ({ x: 0, y: 0, z: 0 }) }))
+vi.mock('../../runtime-modules/interactHint', () => ({ mountInteractHint: (read: () => string, id = 'interact-hint') => {
+  if (id === 'interact-hint') input.hint = read
+  else input.notice = read
+} }))
 
 it.each(['primary', 'secondary'] as const)('cancels %s work on release, lost focus and leaving range', button => {
   const run = vi.fn()
@@ -40,4 +45,19 @@ it.each(['primary', 'secondary'] as const)('cancels %s work on release, lost foc
     expect(run.mock.calls).toEqual([[true], [false]])
     run.mockClear()
   }
+})
+
+it('keeps a reachable action above scene geometry and visible during a confirmation', () => {
+  const item: PromptCandidate = { key: 'dial', position: { x: 0, y: 0, z: 1 }, hud: true,
+    actions: [{ button: 'primary', verb: 'Another run', run: vi.fn() }] }
+  const remove = addInteractions(() => [item])
+  input.frame()
+  expect(input.hint()).toBe('[E] Another run')
+  sayNotice('Finished')
+  expect(input.notice()).toBe('Finished')
+  expect(input.hint()).toBe('[E] Another run')
+  remove()
+  input.frame()
+  expect(input.hint()).toBe('Finished')
+  expect(input.notice()).toBe('')
 })

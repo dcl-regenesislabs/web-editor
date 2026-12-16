@@ -6,13 +6,14 @@ import { isServer } from '@dcl/sdk/network'
 import { game, reportProblem } from './game'
 import { entityPosition } from './sceneNames'
 import { addInteractions, declareInteractButtons, sayNotice } from './interactPrompt'
-import { applyTask, balance, completed, taskPrompt, type TaskRule, type TaskState } from './pure/taskRules'
+import { applyTask, balance, completed, replayTask, taskPrompt, won, type TaskRule, type TaskState } from './pure/taskRules'
 
 interface TaskEvent { name: string; player: string; shared: boolean }
 interface Point extends TaskRule { entity: Entity; range: number; verb: string; shared: boolean; success: string }
 const points = new Map<string, Point>()
 const action = 'tasks.use'
 const event = 'tasks.completed'
+const replayEvent = 'tasks.replayed'
 const channel = 'taskBalances'
 const owner = (player?: string) => player ? 'player:' + player.toLowerCase() : 'team'
 
@@ -32,21 +33,38 @@ export function taskFinished(player?: string): boolean {
   return all()[owner(player)]?.finished === 1
 }
 
+export function taskWon(name: string, player?: string): boolean {
+  return won(all()[owner(player)] ?? {}, name)
+}
+
+export function taskWins(player?: string): number {
+  return all()[owner(player)]?.wins ?? 0
+}
+
+export function onTaskReplay(fn: (event: TaskEvent) => void): () => void {
+  return game.onBroadcast(replayEvent, fn)
+}
+
 export function onTask(fn: (event: TaskEvent) => void): () => void {
   return game.onBroadcast(event, fn)
 }
 
-function use(name: unknown, player: string): string {
+function use(data: unknown, player: string): string {
+  const replay = data && typeof data === 'object' && 'replay' in data && 'wins' in data && typeof data.wins === 'number'
+    ? { name: data.replay, wins: data.wins } : undefined
+  const name = replay ? replay.name : data
   const point = typeof name === 'string' ? points.get(name) : undefined
   if (!point) return 'Unknown task'
   const from = game.positionOf(player)
   const to = entityPosition(point.entity)
   if (!from || !to || Math.hypot(from.x - to.x, from.y - to.y, from.z - to.z) > point.range + 1) return 'Move closer'
   const id = owner(point.shared ? undefined : player)
-  const result = applyTask(all()[id] ?? {}, point, game.now())
+  const state = all()[id] ?? {}
+  const result = replay ? replayTask(state, point, replay.wins) : applyTask(state, point, game.now())
   if (!result.ok) return result.message
   game.setState({ [channel]: { ...all(), [id]: result.next } })
-  game.broadcast(event, { name: point.name, shared: point.shared, player })
+  game.broadcast(replay ? replayEvent : event, { name: point.name, shared: point.shared, player })
+  if (replay) return point.replayVerb!.trim()
   return point.success.trim() || (point.gives ? `+${point.amount} ${point.gives}` : 'Done')
 }
 
@@ -76,13 +94,14 @@ export function registerTask(point: Point): void {
     const position = entityPosition(point.entity)
     if (!position) return []
     return [{
-      key: 'task:' + key, position, range: point.range, inactive: prompt.note,
+      key: 'task:' + key, position, range: point.range, hud: true, inactive: prompt.note,
       actions: [{
         button: 'primary', ...prompt,
         run(pressed) {
           if (!pressed || pending || prompt.note) return
           pending = true
-          game.request<string>(action, key).then(message => sayNotice(message), () => sayNotice('Try again'))
+          const request = 'replay' in prompt ? { replay: key, wins: state.wins } : key
+          game.request<string>(action, request).then(message => sayNotice(message), () => sayNotice('Try again'))
             .finally(() => { pending = false })
         }
       }]

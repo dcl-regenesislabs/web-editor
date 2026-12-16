@@ -22,7 +22,11 @@ export class TaskPoint {
     /** Only the first successful option with this group name remains available this round. */
     public choice: string = '',
     /** Count successful use as a win for this player or team until round reset. */
-    public finish: boolean = false
+    public finish: boolean = false,
+    /** On a finish, offer this action to restart just this player or team while keeping wins. */
+    public replayVerb: string = '',
+    /** Name of a replayable finish the player or team must win on an earlier run. */
+    public afterWin: string = ''
   ) {}
 
   start(): void {

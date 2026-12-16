@@ -11,6 +11,8 @@ export interface TaskRule {
   after?: string
   choice?: string
   finish?: boolean
+  replayVerb?: string
+  afterWin?: string
 }
 
 export type TaskState = Record<string, number>
@@ -29,7 +31,27 @@ export function completed(state: TaskState, name: string): boolean {
   return state[used(name)] !== undefined
 }
 
+const win = (name: string) => 'won:' + key(name)
+
+export function won(state: TaskState, name: string): boolean {
+  return state[win(name)] !== undefined
+}
+
+function replayHere(state: TaskState, rule: TaskRule): boolean {
+  return !!rule.finish && !!rule.replayVerb?.trim() && state.replay === 1 && state[win(rule.name)] === state.wins
+}
+
+export function replayTask(state: TaskState, rule: TaskRule, wins: number): TaskResult {
+  if (!replayHere(state, rule) || wins !== state.wins) return { ok: false, message: 'Replay unavailable' }
+  const next: TaskState = { wins }
+  for (const name of Object.keys(state)) if (name.startsWith('won:')) next[name] = state[name]
+  return { ok: true, next }
+}
+
 export function taskPrompt(state: TaskState, rule: TaskRule, verb: string, now: number) {
+  if (state.replay) return replayHere(state, rule) ? { verb: rule.replayVerb!.trim(), note: false, replay: true } : null
+  const unlock = rule.afterWin?.trim()
+  if (unlock && !won(state, unlock)) return { verb: 'Win first: ' + unlock, note: true }
   const last = state[used(rule.name)]
   if (last !== undefined && rule.once) return null
   const choice = rule.choice?.trim()
@@ -53,6 +75,9 @@ export function applyTask(state: TaskState, rule: TaskRule, now: number): TaskRe
     !Number.isSafeInteger(rule.amount) || rule.amount < 1 || !Number.isFinite(rule.cooldown) || rule.cooldown < 0) {
     return { ok: false, message: 'Check the task settings' }
   }
+  if (state.replay) return { ok: false, message: 'Run complete' }
+  const unlock = rule.afterWin?.trim()
+  if (unlock && !won(state, unlock)) return { ok: false, message: 'Win first: ' + unlock }
   const after = rule.after?.trim()
   if (after && !completed(state, after)) return { ok: false, message: 'First: ' + after }
   const choice = rule.choice?.trim()
@@ -74,6 +99,13 @@ export function applyTask(state: TaskState, rule: TaskRule, now: number): TaskRe
     next[resource(rule.gives)] = total
   }
   if (choice) next[chosen(choice)] = now
-  if (rule.finish) next.finished = 1
+  if (rule.finish) {
+    next.finished = 1
+    if (rule.replayVerb?.trim()) {
+      next.replay = 1
+      next.wins = (state.wins ?? 0) + 1
+      next[win(rule.name)] = next.wins
+    }
+  }
   return { ok: true, next }
 }

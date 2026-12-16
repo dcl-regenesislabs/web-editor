@@ -8,7 +8,7 @@
 //   candidate within its `range` (metres across the floor, default 2) that has actions gets the label, drawn
 //   `height` metres (default 0.8) above its position: "[E] Pull" on desktop, just "Pull" on a phone. A candidate
 //   with `position: null` is the fallback used when nothing is near (what to do with a held item): its line
-//   shows in the bottom HUD slot, as do prompts obscured by the avatar or outside the camera view.
+//   shows in the bottom HUD slot. Use hud:true on a nearby action when the visual covers the prompt anchor.
 // button 'primary' is E (the phone's main action button), 'secondary' is F (its second button). An action with
 //   `hold: true` gets run(true) when the button goes down and run(false) when it is released or the player walks
 //   away; any other action gets run(true) on press only.
@@ -52,6 +52,7 @@ export interface PromptCandidate {
   position: Vec3 | null
   range?: number
   height?: number
+  hud?: boolean
   inactive?: boolean
   actions: PromptAction[]
 }
@@ -90,7 +91,9 @@ function prompt(): PromptState {
 function mount(state: PromptState): void {
   if (state.mounted) return
   state.mounted = true
-  mountInteractHint(() => (Date.now() < state.noticeUntil ? state.notice : state.hint))
+  const notice = () => Date.now() < state.noticeUntil ? state.notice : ''
+  mountInteractHint(() => state.hint || notice())
+  mountInteractHint(() => state.hint && state.hint !== state.notice ? notice() : '', 'interact-notice')
   engine.addSystem(promptSystem, undefined, 'runtime-interact-prompt')
 }
 
@@ -158,9 +161,9 @@ function promptSystem(): void {
   const target = near ?? usable.find((candidate) => candidate.position === null) ?? null
   const phone = isMobile()
   const text = target === null ? '' : promptText(target.actions, phone)
-  const camera = near?.position && feet ? Transform.getOrNull(engine.CameraEntity) : null
+  const camera = !near?.hud && near?.position && feet ? Transform.getOrNull(engine.CameraEntity) : null
   const at = near?.position
-  const onScreen = at && feet && camera && needsHudHint(
+  const onScreen = near?.hud || at && feet && camera && needsHudHint(
     { x: at.x, y: at.y + (near?.height ?? LABEL_HEIGHT), z: at.z },
     feet, camera.position, Vector3.rotate(Vector3.Forward(), camera.rotation)
   )
