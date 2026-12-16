@@ -13,7 +13,7 @@ export const momentsSchema = Type.Array(Type.Object({
   owner: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: 'Responsible script filename.' })),
   target: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: 'Exact planned model name if needed.' }))
 }, { additionalProperties: false }), {
-  minItems: 1, maxItems: 8, description: 'Key playable moments. Cover each explicit mechanic and effect once. Keep terse. Writers receive these automatically.'
+  minItems: 1, maxItems: 8, description: 'Cover each requested mechanic and effect. Use social for cooperation or competition. Naming an owner only routes advice. Start new scripts via modules in this plan.'
 })
 
 export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean }
@@ -62,7 +62,7 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
   return (job, moments = [], route = false) => {
     const started = performance.now()
     const art = job.role === 'art'
-    const selected = new Set<Topic>()
+    const selected = new Set<Topic | 'display'>()
     if (job.role === 'script' && job.side) selected.add('social')
     if (job.role === 'script' && job.name.endsWith('.tsx')) selected.add('signals')
     const cues: string[] = []
@@ -79,6 +79,10 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
       for (const name of job.runtime ?? []) if (Object.hasOwn(byModule, name)) selected.add(byModule[name])
     }
     if (route && (job.role === 'coordinator' || (job.role === 'script' && !job.name.endsWith('.tsx')))) selected.add('route')
+    if (job.role === 'coordinator' && moments.some(m => m.owner)) {
+      selected.add('signals')
+      if (selected.has('work')) selected.add('display')
+    }
     if (job.role === 'script' && job.side === 'Server') selected.delete('signals')
     if (!selected.size) {
       logger?.info(`assistant gameplay role=${job.role} revision=${revision()} sections=none chars=0`)

@@ -12,6 +12,9 @@ Visible weather needs moving particles or geometry in the player camera througho
 ## work
 Drive hands, moving parts and sound from one activity. Use stationActivity for a Work Station. Align contact. Stop loops on release, lost range or restart. Complete exactly once.
 
+## display
+For custom cargo use createItemDisplay(unitEntity, parent, position, scale) from ./runtime/carry on the client. Reuse one unit, never a pile. Call remove() on release.
+
 ## puzzle
 Choose reachable starts by solving backwards. Shuffle length can overstate difficulty. Teach one relationship, then change what a familiar action affects. Keep clues available and allow recovery.
 
@@ -25,4 +28,4 @@ Share progress and feedback. Give late arrivals a useful action. Release abandon
 Place pivots at the point of contact. Separate moving parts, keep named clips and make idle and active poses readable from the gameplay camera. Parent visible parts to the animated root.
 
 ## signals
-Register panels with addHudItem('top'|'right'|'bottom', render) from ./runtime/hudLayout. Never replace the shared renderer. Use 'modal' with {open:()=>visible}. Give elements unique uiTransform.elementId values, width and height. On phones use text ≥20, presses ≥80, no emoji or left chat strip. Call declareTouchButtons from that module for controls read, [InputAction.IA_JUMP] for movement and pointer only. Use native pointer feedback.
+For HUD use addHudItem('top'|'right'|'bottom', render) from ./runtime/hudLayout, or 'modal' with {open:()=>visible}. Never replace the renderer. Give each text and button a unique uiTransform.elementId, width and height. Phone text ≥20, buttons ≥80 both ways. Avoid emoji and left chat strip. Call declareTouchButtons for controls read, [InputAction.IA_JUMP] for movement and pointer only. Use native pointer feedback.

@@ -413,6 +413,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           logger?.info(`assistant design revision=${revision} moments=${design?.moments?.length ?? 0} elapsed_ms=${Date.now() - startedAt}`)
           let next = composition ? '\nStart write_modules now for new game files, after any necessary guide reads. It runs in the background. Launch the art next without waiting.' : ''
           if (composition && jobs === undefined && planned?.moments?.length) {
+            const owners = [...new Set(planned.moments.map(m => m.owner).filter(Boolean))]
+            if (owners.length) next = '\nNo script writers started for ' + JSON.stringify(owners) +
+              '. When implementing new files, call write_modules now with the gameplay entry and a separate HUD job as needed. Use split:true for a substantial shared entry. Edit existing files directly.'
             const tips = guidance({ role: 'coordinator' }, planned.moments, (planned.origins?.length ?? 0) > 1)
             if (tips) next += '\n' + tips
           }

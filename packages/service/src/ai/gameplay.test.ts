@@ -62,8 +62,19 @@ it('covers shared roles on both sides of a split job even without a social momen
     expect(text.length).toBeLessThanOrEqual(1050)
   }
   expect(server).not.toContain('addHudItem')
+  expect(server).not.toContain('createItemDisplay')
   expect(client).toContain('addHudItem')
   expect(select(entry, moments)).not.toContain('late arrivals')
+})
+
+it('keeps route and work advice alongside HUD and display guidance for a single writer', async () => {
+  const select = writerGuidance(await createSkillsComponent())
+  const work = { kind: 'work' as const, owner: 'Counter.ts', outcome: 'Fill an order' }
+  const guide = select({ role: 'coordinator' }, [work], true)
+  for (const term of ['glide', 'stationActivity', 'uiTransform.elementId', 'createItemDisplay']) expect(guide).toContain(term)
+  expect(guide.length).toBeLessThanOrEqual(1050)
+  expect(select({ role: 'coordinator' }, [{ ...work, kind: 'puzzle' }])).not.toContain('createItemDisplay')
+  expect(select({ role: 'coordinator' }, [{ ...work, owner: undefined }])).not.toContain('addHudItem')
 })
 
 it('compares travel with a direct descent without pretending either was traversed', () => {

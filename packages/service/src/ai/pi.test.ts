@@ -1195,11 +1195,15 @@ it('includes applicable techniques in a plan receipt only when there is no scrip
     const solo = await gameTurn([...asks([['plan_game', plan]]), fauxAssistantMessage('Planned.')], answered, [], { info })
     expect(solo.errors).toEqual([])
     expect(JSON.stringify(solo.snapshot)).toContain('stationActivity')
+    expect(JSON.stringify(solo.snapshot)).toContain('No script writers started for')
+    expect(JSON.stringify(solo.snapshot)).toContain('createItemDisplay')
+    expect(JSON.stringify(solo.snapshot)).toContain('uiTransform.elementId')
     expect(info).toHaveBeenCalledWith(expect.stringContaining('assistant gameplay role=coordinator revision=1'))
     const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
     const delegated = await gameTurn([...asks([['plan_game', { ...plan, modules }]]), fauxAssistantMessage('Planned.')])
     expect(delegated.errors).toEqual([])
     expect(JSON.stringify(delegated.snapshot)).not.toContain('stationActivity')
+    expect(JSON.stringify(delegated.snapshot)).not.toContain('No script writers started for')
   } finally { vi.unstubAllEnvs() }
 })
 

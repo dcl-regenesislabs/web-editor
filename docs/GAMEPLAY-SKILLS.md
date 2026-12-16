@@ -245,3 +245,11 @@ The bakery lid and three ferry mechanisms used scalar Euler rotation tracks that
 All four previously rejected scripts exported without a writer revision in a blank browser fixture. The individual model rebuilds took 640–732 ms, including 13–24 ms of GLB export. The exported Open, Sway, Wind and Spin clips had changing keys. Rest stayed still. The GLB round-trip test samples orientation during two complete turns. These results cover the assets. A game still needs to trigger its animations.
 
 The shared desktop layout now reserves space under the bottom notices. Before and after captures of the saved ferry at one loaded crate show the instruction clearing the editor's Play controls. The smaller desktop slot also reports its reduced height to scripts. Phone spacing is unchanged.
+
+### When the coordinator writes the scripts
+
+A fresh run of “Build a cooperative ferry service.” at `bf7ba844` took 251 seconds of assistant time and 254 through Play. Main took 214 through Play. The previous candidate took 233. This run used 42 AI calls, six model jobs, two builds and 6,072 MB peak summed browser RSS. The assistant wrote the scripts directly. It referenced complete piles of goods and mail for held items instead of a single unit. A phone layout check caught a short button and missing element IDs. The next layout check passed. The phone image shows the earlier HUD.
+
+The first attempt reached the goods but a walk to the dock stopped early. The second started a shift, picked up goods, loaded them, scheduled a crossing and reset the cargo. No arrival, delivery or second player was demonstrated. The game used four projected clicks and Play returned no pointer warnings.
+
+The coordinator now sees which planned owners have no script job at plan time. It receives HUD guidance when it handles named scripts directly and guidance about item copies for work mechanics, within the existing excerpt budget. A test checks the plan response with and without delegated writing. This change followed the run and needs a fresh comparison.
