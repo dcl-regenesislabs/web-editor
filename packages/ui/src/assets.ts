@@ -7,6 +7,7 @@
 //      scene's content map (renders without a reload)
 //   4. create the entity (Transform + GltfContainer + Name) — the composite
 //      auto-saves like any other edit
+import type { EditorShell } from '@dcl-editor/contract'
 import { cmd } from './engine/cmd'
 import { sceneRpc } from './engine/bus'
 import { CONTENT_MAP_TIMEOUT_MS, CONTENT_POLL_INTERVAL_MS } from './config'
@@ -140,16 +141,49 @@ export function modelRelPath(a: ModelAsset): string {
   return `models/${base}-${a.id.slice(-8)}${ext}`
 }
 
+interface Publication {
+  revision: number
+  files: string[]
+  failed: boolean
+}
+
+const publications = new WeakMap<EditorShell, Publication>()
+
+function watchPublication(targets: string[]) {
+  const shell = globalThis.window?.editorShell
+  if (!shell?.onBuildEvent) return
+  let state = publications.get(shell)
+  if (!state) {
+    const current: Publication = { revision: 0, files: [], failed: false }
+    publications.set(shell, current)
+    shell.onBuildEvent((event) => {
+      if (event.type === 'buildStarted') {
+        current.revision++
+        current.files = event.changed
+        current.failed = false
+      } else if (event.type === 'failed') current.failed = true
+      else if (event.type === 'bundleSaved' || event.type === 'sessionStarted') {
+        current.files = []
+        current.failed = false
+      }
+    })
+    state = current
+  }
+  const before = state.revision
+  return () => state.revision > before && state.failed && state.files.some((path) => targets.includes(path.toLowerCase()))
+}
+
 // Make a just-written file resolvable by the live scene without a reload. The
 // patched engine had /register_content for this; stock main instead exposes
 // /scene_content, which REFRESHES the engine's content map from the dev server
 // (picking up files written outside the editor) and returns the file list. Poll
 // it until our file appears: that both forces the refresh (so GltfContainer.src
 // resolves) and confirms the dev server is serving it before the engine's single
-// load attempt. False when the budget ran out: the running scene loads the file
-// after its next reload instead.
+// load attempt. A failed preview never publishes its files. Let the assistant fix
+// the build before polling for them again.
 export async function ensureContentMapped(rel: string, dependencies: readonly string[] = []): Promise<boolean> {
   const targets = [rel, ...dependencies].map(file => file.toLowerCase())
+  const publicationFailed = watchPublication(targets)
   const deadline = Date.now() + CONTENT_MAP_TIMEOUT_MS
   let lastError: unknown = null
   while (Date.now() < deadline) {
@@ -160,6 +194,7 @@ export async function ensureContentMapped(rel: string, dependencies: readonly st
     } catch (e) {
       lastError = e
     }
+    if (publicationFailed?.()) return false
     await new Promise((r) => setTimeout(r, CONTENT_POLL_INTERVAL_MS))
   }
   log.warn(`Content map incomplete for ${rel}`, lastError ?? '')

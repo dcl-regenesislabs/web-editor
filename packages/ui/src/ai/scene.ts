@@ -39,7 +39,8 @@ import { modelScriptExclusion } from './model-scripts'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
-import { materialBytes, soundBytes } from './library-bytes'
+import { soundBytes } from './library-bytes'
+import { saveModelFiles } from './model-delivery'
 import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
 import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
@@ -678,15 +679,10 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     checkReviewedClips(previous, info.clipDetails)
     signal.throwIfAborted()
   }
-  if (request.script === undefined) await dataLayerSaveFileBytes(scriptPath, source)
-  // the shared material files first, so the model never loads without them
-  for (const uri of info.sharedImages) {
-    const { name, map } = allowed.get(uri)!
-    const file = `models/${uri}`
-    if (!(await dataLayerReadFileBytes(file).then(() => true, () => false))) await dataLayerSaveFileBytes(file, await materialBytes(name, map))
-  }
-  await dataLayerSaveFileBytes(rel, bytes)
-  if (!await ensureContentMapped(rel, info.sharedImages.map(uri => 'models/' + uri))) {
+  const { saveMs, mapMs, placeStarted, mapped } = await saveModelFiles({
+    rel, bytes, scriptPath, source: request.script === undefined ? source : undefined, images: info.sharedImages, allowed
+  })
+  if (!mapped) {
     warnings.push('The model or its shared textures will appear after the next scene build.')
   }
   const into = request.into === undefined ? undefined : entity(request.into)
@@ -725,6 +721,11 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   announceBuiltModel({ name, path: rel, triangles: stats.triangles })
   let preview
   const previewStarted = performance.now()
+  const delivery = {
+    saveMs, mapMs,
+    placementMs: Math.round(previewStarted - placeStarted),
+    mapped
+  }
   try {
     // the picture is for the assistant's review; a creator's click sees the model in the scene
     if (withPreview) preview = await previewCodeModel(bytes, info.sharedImages, signal)
@@ -743,7 +744,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (overMaterials !== null) advice.push(overMaterials)
   const budgetOnly = !warnings.length && advice.length > 0
   warnings.push(...advice)
-  return { ...placed, ...(budgetOnly ? { budgetOnly } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
+  return { ...placed, ...(budgetOnly ? { budgetOnly } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.

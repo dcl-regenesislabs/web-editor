@@ -7,7 +7,7 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from '@earendi
 import { describe, expect, it, vi } from 'vitest'
 import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import type { AiSendParams } from '../../../contract/src/shell.ts'
-import { createConnection, mobileTiming, parsePrompt, sceneTiming, toolTimeout } from './connection.ts'
+import { createConnection, mobileTiming, modelTiming, parsePrompt, sceneTiming, toolTimeout } from './connection.ts'
 import { editorToolDeadlineMs } from '../../../contract/src/editor-tools.ts'
 import { createAssistantMemory } from './memory.ts'
 import { createSessionLog, type TurnRecord } from './session-log.ts'
@@ -21,6 +21,16 @@ describe('assistant tool bridge', () => {
     expect(mobileTiming('timeout')).toBe('')
     expect(mobileTiming(JSON.stringify({ timingMs: { start: 123, ready: 0, modals: -1, hud: 'text', extra: 1 } })))
       .toBe(' start_ms=123 ready_ms=0')
+  })
+
+  it('keeps model stage times and failure categories without logging scene content', () => {
+    const request = { type: 'buildModel', code: 'private source' }
+    const delivery = { mapped: false, saveMs: 110, mapMs: 8, placementMs: -1, private: 'secret' }
+    expect(modelTiming(request, true, JSON.stringify({ delivery }))).toBe(' saveMs=110 mapMs=8 mapped=false')
+    expect(modelTiming(request, true, 'private model')).toBe('')
+    expect(modelTiming(request, false, 'The path from private to secret is too steep to walk')).toBe(' model_failure=grade')
+    expect(modelTiming(request, false, 'private text')).toBe(' model_failure=other')
+    expect(modelTiming({ type: 'inspect' }, false, 'private text')).toBe('')
   })
 
   it('logs only known scene operations and batch sizes', () => {

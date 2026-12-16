@@ -26,6 +26,28 @@ export function sceneTiming(request: unknown): string {
   return typeof request.type === 'string' && sceneOperations.has(request.type) ? request.type : 'other'
 }
 
+export function modelTiming(request: unknown, ok: boolean, text: string): string {
+  if (!object(request) || request.type !== 'buildModel') return ''
+  if (!ok) {
+    const reason = text.includes('too steep to walk') ? 'grade'
+      : text.includes('trees must be') || text.includes('canopy must be') ? 'tree_count'
+      : text.includes('exceeds the authoring limits') ? 'size'
+      : text.includes('outside the terrain') || text.includes('outside the land') ? 'bounds'
+      : text.includes('unknown area') || text.includes('leaves the terrain') ? 'path'
+      : 'other'
+    return ' model_failure=' + reason
+  }
+  let value: unknown
+  try { value = JSON.parse(text) } catch { return '' }
+  if (!object(value) || !object(value.delivery)) return ''
+  const { delivery } = value
+  const phases = ['saveMs', 'mapMs', 'placementMs'].map(key => {
+    const ms = delivery[key]
+    return typeof ms === 'number' && Number.isSafeInteger(ms) && ms >= 0 ? ' ' + key + '=' + ms : ''
+  }).join('')
+  return phases + (typeof delivery.mapped === 'boolean' ? ' mapped=' + delivery.mapped : '')
+}
+
 export function mobileTiming(text: string): string {
   let result: unknown
   try { result = JSON.parse(text) } catch { return '' }
@@ -300,7 +322,7 @@ export function createConnection(options: {
           const toolMs = Date.now() - asked
           options.logger.info(`assistant step turn=${live.id} n=${step} tool=${tool}${by === undefined ? '' : ` by=${by}`} think=${thinking}ms ` +
             `tool_ms=${toolMs} ok=${ok} chars=${text.length}` + (counted === undefined ? '' : ` counted=${counted}`) +
-            (tool === 'scene_request' ? ` operation=${sceneTiming(args.request)} queue_ms=${waitMs}` : '') +
+            (tool === 'scene_request' ? ` operation=${sceneTiming(args.request)} queue_ms=${waitMs}` + modelTiming(args.request, ok, text) : '') +
             (tool === 'mobile_check' ? mobileTiming(text) : ''))
           if (live.stepLog.length < MAX_STEPS_LOGGED) {
             live.stepLog.push({

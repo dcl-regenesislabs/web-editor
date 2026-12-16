@@ -98,13 +98,14 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
         position: { x: 0, y: 0, z: 0 },
         collisions: layer === 'street' ? 'none' : 'model'
       })
-      const { id, model, script, modelBuildMs, kb, stats } = result
+      const { id, model, script, modelBuildMs, delivery, kb, stats } = result
       layers.push({
         name,
         id,
         model,
         script,
         modelBuildMs,
+        delivery,
         kb,
         stats,
         elapsedMs: Math.round(performance.now() - started)
