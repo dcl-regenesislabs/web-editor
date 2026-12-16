@@ -25,6 +25,7 @@ describe('planned placements', () => {
       copies: [
         { name: 'Pad', at: [0, 1, 0], rgb: [0.5, 0, 1], collider: false },
         { name: 'Handle', parent: 'Gate', at: [1, 2, 3], collider: 'pointer' },
+        { name: 'Support', at: [0, 0, 0], collider: 'physics' },
         { name: 'Floor', at: [0, 0, 0] }
       ]
     }
@@ -38,6 +39,9 @@ describe('planned placements', () => {
       } },
       { type: 'createEntity', name: 'Handle', parent: 'Gate', components: {
         Transform: { position: { x: 1, y: 2, z: 3 }, scale }, MeshCollider: { mesh: { box: {} }, collisionMask: 1 }
+      } },
+      { type: 'createEntity', name: 'Support', parent: 'Deck', components: {
+        Transform: { position: { x: 0, y: 0, z: 0 }, scale }, MeshCollider: { mesh: { box: {} }, collisionMask: 2 }
       } },
       { type: 'createEntity', name: 'Floor', parent: 'Deck', components: {
         Transform: { position: { x: 0, y: 0, z: 0 }, scale }, MeshCollider: { mesh: { box: {} } }

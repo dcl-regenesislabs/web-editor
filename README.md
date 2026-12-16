@@ -305,6 +305,8 @@ reviewed browser-compatible sections. With Scene Kit enabled, the game plan assi
 outcomes to scripts and models. Writers receive short relevant excerpts locally. Builds report
 configured effects and course settings separately from what Play demonstrates.
 Repeated supports and hitboxes can share dimensions and material in one Scene Kit request.
+Use `collider:"physics"` on a solid box when an overlapping model should receive clicks.
+During Play the assistant can flag an invisible child box that may intercept its parent's input.
 The editor still saves separate entities with ordinary editable components.
 For substantial shared games, the assistant can write server rules and client interactions
 in parallel. One attached script starts the correct helper on each side. The entry and both

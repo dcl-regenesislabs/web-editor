@@ -65,6 +65,26 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers())
 
 describe('assistant playtesting', () => {
+  it('spots an invisible child that can take input meant for its parent from the existing Play snapshot', async () => {
+    mock.state.snapshot = { '610': { [NAME_COMPONENT]: { value: 'Parcel' } }, '611': { [NAME_COMPONENT]: { value: 'Shell' } } }
+    onTestFinished(() => { mock.state.snapshot = {} })
+    const events = { pointerEvents: [{ eventType: 1 }] }
+    const check = async (collisionMask?: number, y = 0.6, pointerEvents?: typeof events) => {
+      mock.snapshot.mockResolvedValueOnce({
+        '610': { Transform: {}, PointerEvents: events, GltfContainer: { src: 'parcel.glb' } },
+        '611': { MeshCollider: { mesh: { box: {} }, collisionMask }, PointerEvents: pointerEvents,
+          Transform: { parent: 610, position: { x: 0, y, z: 0 }, scale: { x: 1.4, y: 1.2, z: 1.2 } } }
+      })
+      return playtest({ action: 'status' }, new AbortController().signal)
+    }
+    expect(await check()).toMatchObject({ pointerWarnings: [expect.stringMatching(/Shell.*Parcel/)] })
+    expect(mock.snapshot).toHaveBeenCalledTimes(1)
+    expect(await check(1)).toHaveProperty('pointerWarnings')
+    expect(await check(2)).not.toHaveProperty('pointerWarnings')
+    expect(await check(3, 0.6, events)).not.toHaveProperty('pointerWarnings')
+    expect(await check(3, 2)).not.toHaveProperty('pointerWarnings')
+  })
+
   it('shows short work during a longer key hold and idle after release', async () => {
     vi.useFakeTimers()
     const original = mock.capture.getMockImplementation()!

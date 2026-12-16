@@ -1,10 +1,37 @@
+import { object } from '@dcl-editor/contract'
 import { worldToScreenPx } from '@scene/camera/perspective-to-screen'
 import { entityName, nameKey } from '@scene/custom-components'
 import type { Snapshot } from '@scene/state'
 import { withWorldOrigin } from '@scene/world-origin'
 import { readPlayCamera, type PlayCamera } from '../engine/play-camera'
 import { cmd } from '../engine/cmd'
-import { meshKind, sceneSpace, type Vec3 } from '../features/editor/scene-check-space'
+import { drawsItself, meshKind, parentOf, sceneSpace, type Vec3 } from '../features/editor/scene-check-space'
+
+function hasEvents(component: unknown): boolean {
+  return object(component) && Array.isArray(component.pointerEvents) && component.pointerEvents.length > 0
+}
+
+export function pointerWarnings(live: Snapshot, outline: Snapshot): string[] {
+  const warnings: string[] = []
+  const space = sceneSpace(live)
+  for (const [id, entry] of Object.entries(live)) {
+    const box = entry.MeshCollider
+    if (!object(box) || meshKind(box) !== 'box' || drawsItself(entry) || hasEvents(entry.PointerEvents)) continue
+    if (typeof box.collisionMask === 'number' && !(box.collisionMask & 1)) continue
+    const parent = parentOf(live, id)
+    if (!parent || !hasEvents(live[parent]?.PointerEvents)) continue
+    const target = entityName(outline, parent), child = entityName(outline, id)
+    if (!target || !child) continue
+    const anchor = space.position(parent)
+    const { min, max } = space.bounds(id)
+    if (axes.some(k => anchor[k] < min[k] - 0.001 || anchor[k] > max[k] + 0.001)) continue
+    warnings.push(`"${child}" is an invisible pointer box without events near the origin of "${target}", which has pointer events. It may intercept input. Check the binding on the box or use collisionMask:2 for physics only if the parent handles clicks.`)
+    if (warnings.length === 3) break
+  }
+  return warnings
+}
+
+const axes = ['x', 'y', 'z'] as const
 
 // Estimate the avatar's silhouette along this ray. The engine still decides what receives the click.
 function playerClearance({ position: eye, player }: PlayCamera, target: Vec3): number {

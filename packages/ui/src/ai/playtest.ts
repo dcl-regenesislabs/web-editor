@@ -5,7 +5,7 @@ import { uiPlay } from '../actions/playback'
 import { restartScene } from '../boot/boot'
 import { consoleCommand } from '../engine/console'
 import { cmd } from '../engine/cmd'
-import { aimAtEntity } from './play-aim'
+import { aimAtEntity, pointerWarnings } from './play-aim'
 import { dataLayerListFiles } from '../engine/datalayer'
 import { log } from '../log'
 import { hostV1, previewServerLogReader } from '../engine/hosted'
@@ -408,9 +408,11 @@ function playerAction(request: Record<string, unknown>, signal: AbortSignal, mea
 const NO_GAME = 'No game state: the scene did not answer the probe. It does not use the game module, or its runtime copy predates the probe (reopen the project to refresh it).'
 const LATE_GAME = 'No game state this time: the game answered earlier in this run but not within 8 s now, so this result says nothing about what changed. Run status to read it again.'
 
-async function observed(): Promise<{ position: unknown; camera: Record<string, unknown> | null; hud: string[]; errors: string[]; serverErrors: string[] }> {
+async function observed() {
   const [position, snapshot, logs] = await Promise.all([consoleCommand('player_position'), cmd.crdtSnapshot(), cmd.sceneLogs(100)])
+  const warnings = state.frozen ? [] : pointerWarnings(snapshot, state.snapshot)
   return {
+    ...(warnings.length ? { pointerWarnings: warnings } : {}),
     position: playerPosition(position),
     camera: cameraView(snapshot),
     hud: hudTexts(snapshot).slice(0, 80),

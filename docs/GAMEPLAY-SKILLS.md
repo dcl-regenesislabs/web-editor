@@ -136,7 +136,7 @@ Scene Kit can repeat named entities with `copies` and expand simple boxes into o
 }
 ```
 
-Omit `rgb` for invisible collision. Use `collider: "pointer"` for an interaction target or omit the collider on decoration. Rewriting the saved placement batches from the 300-second run reduced JSON from 8,125 to 2,483 bytes. Expansion reproduced all 26 original entities exactly. This measures the encoding alone.
+Omit `rgb` for invisible collision. Use `collider: "pointer"` for clicks, `"physics"` for solidity, `true` for both or omit the collider on decoration. Rewriting the saved placement batches from the 300-second run reduced JSON from 8,125 to 2,483 bytes. Expansion reproduced all 26 original entities exactly. This measures the encoding alone.
 
 The next fresh ferry took 353 seconds of assistant time and 356 seconds through desktop Play. Its plan arrived at 46 seconds. The longest script took 117 seconds while six models were built. The first clean build arrived at 202 seconds. Three Play sequences failed. After repairs, the test picked up a crate, loaded the deck and reset it. Neither delivery nor two-player play was established. The scene and work differed between attempts. Shorter requests have yet to demonstrate a consistent end-to-end win.
 
@@ -202,6 +202,12 @@ In a saved ferry replay the center point fell on the avatar. Cargo stayed at zer
 A fresh “Build a cooperative ferry service.” on `1f9be6cc` used named clicks three times without coaching. The first targeted a second collider. After a repair, Play confirmed pickup, loading and reset. The assistant made 41 calls and spent 28 seconds in Play tools. The first clean build took 103 seconds. Desktop Play took 233 seconds from Send, compared with 347 in the previous trial and 214 on main. The phone capture still showed loading. The cable ran in the wrong direction. No second player joined. These results leave overall speed and quality open.
 
 A closer approach in a subsequent replay hid a small target. If every sampled point falls inside the estimated silhouette, the browser now favors the point with the greatest clearance. Another replay succeeded, with the avatar stopping about 23 cm from the earlier position. This is an aiming aid. It cannot establish which object received the input.
+
+### When an invisible box takes the click
+
+The plan now asks for the precise name of each custom interaction target. Play checks its existing snapshot for named, invisible child boxes with pointer collision and no events whose world bounds cover a parent’s origin. If that parent has pointer events, `pointerWarnings` identifies the pair. This is a hint. Rotated boxes can leave empty space in their bounds, and custom scripts can route input differently. No entities are changed.
+
+To reproduce, place a clickable model with its origin at the base. Give it an invisible child box at [0, 0.6, 0] sized [1.4, 1.2, 1.2] with `collider:true`. Start Play and check for the warning. Aim at the box and verify the intended state change. Repeat with only the box’s `MeshCollider.collisionMask` set to 2. In a copy of the ferry, the first check failed with no carriers after 13.50 seconds. The second registered a carrier and the native highlight in 2.02 seconds. The projected coordinates differed by less than one pixel. These times include walking, clicking and waiting for state, and exclude game generation.
 
 ### Avoiding animation repairs
 
