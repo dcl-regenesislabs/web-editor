@@ -363,7 +363,8 @@ Planned games also get static build feedback on held Work Station
 actions and Task Point progression. Checks cover selected clips, emote permission and reachable
 reward sources in the same player or team balance. The editor also checks whether each exclusive
 option can lead to a marked finish within the [search limits](docs/SCENE-GENERATION.md).
-Custom scripts and actual contact still need review.
+The browser checks exported transform keys so automatic art corrections and simplification
+preserve previously detected motion. Custom scripts and actual contact still need review.
 Art guidance settles scene lighting before compensating with material changes.
 The [lighting review](packages/service/skills/game-feel/lighting-review.md) covers a verified mobile
 gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took effect.

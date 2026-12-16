@@ -89,6 +89,24 @@ describe('model inspection for assistant placement', () => {
     ])
   })
 
+  it('distinguishes motion from fixed poses in exported GLB bytes and leaves splines unknown', () => {
+    const bin = new Uint8Array(new Float32Array([0, 0.5, 1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 1]).buffer)
+    const animation = (path: string, output: number, interpolation = 'LINEAR') => ({
+      channels: [{ sampler: 0, target: { node: 0, path } }], samplers: [{ input: 1, output, interpolation }]
+    })
+    const info = inspectModel(encodeGlb({
+      asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{}],
+      buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteLength: bin.length }],
+      accessors: [
+        { bufferView: 0, byteOffset: 12, componentType: 5126, count: 3, type: 'VEC4' },
+        { bufferView: 0, componentType: 5126, count: 3, type: 'SCALAR', max: [1] },
+        { bufferView: 0, byteOffset: 12, componentType: 5126, count: 3, type: 'VEC3' }
+      ],
+      animations: [animation('rotation', 0), animation('translation', 2, 'STEP'), animation('rotation', 0, 'CUBICSPLINE')]
+    }, bin))
+    expect(info.clipDetails.map(c => c.changing)).toEqual([false, true, undefined])
+  })
+
   it('rejects cyclic hierarchies and malformed model data', () => {
     expect(() => inspectModel(model({ nodes: [{ children: [0] }] }))).toThrow('hierarchy')
     expect(() => inspectModel(model({ nodes: [{ mesh: 99 }] }))).toThrow('index')

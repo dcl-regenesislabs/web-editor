@@ -178,12 +178,12 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
           if (!clips.has(file)) {
             const bytes = files.get(file)
             try {
-              clips.set(file, !!bytes && inspectModel(bytes).clipDetails.some((c) => c.tracks > 0 && !!c.keyframes))
+              clips.set(file, !!bytes && inspectModel(bytes).clipDetails.some((c) => c.tracks > 0 && !!c.keyframes && c.changing !== false))
             } catch {
               clips.set(file, false)
             }
           }
-          if (!clips.get(file)) issues.push('#' + id + ' needs a readable animation in ' + file)
+          if (!clips.get(file)) issues.push('#' + id + ' needs a readable animation with motion in ' + file)
         }
       }
     }

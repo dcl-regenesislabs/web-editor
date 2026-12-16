@@ -427,7 +427,7 @@ describe('assistant scene requests', () => {
     await expect(browserSceneRequest({ type: 'buildModel', into: '512', code: 'root' }, new AbortController().signal)).rejects.toThrow('built')
   })
 
-  it.each(['model', 'source', 'motion'])('rejects an unsafe visual correction before saving its %s', async reason => {
+  it.each(['model', 'source', 'motion', 'frozen'])('rejects an unsafe visual correction before saving its %s', async reason => {
     const snapshot = state.snapshot
     const model = 'models/box-old.glb'
     state.snapshot = { '512': { GltfContainer: { src: model } } }
@@ -438,11 +438,12 @@ describe('assistant scene requests', () => {
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n')).mockResolvedValueOnce(source)
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 10, materials: [], textures: 0, largestImage: 0,
-      sharedImages: [], externalResources: [], textureProblems: [], clipDetails: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+      sharedImages: [], externalResources: [], textureProblems: [], animations: [],
+      clipDetails: reason === 'frozen' ? [{ name: 'Turn', tracks: 1, keyframes: 3, changing: false }] : [] } as unknown as ReturnType<typeof inspectModel>)
     const reviewOf = { model: reason === 'model' ? 'another.glb' : model,
-      sourceHash: reason === 'source' ? 'obsolete' : sourceHash, clips: ['Turn'] }
+      sourceHash: reason === 'source' ? 'obsolete' : sourceHash, clips: ['Turn'], moving: ['Turn'] }
     await expect(browserSceneRequest({ type: 'buildModel', into: '512', code: 'updated', reviewOf },
-      new AbortController().signal)).rejects.toThrow(reason === 'motion' ? /lost an animation/ : /changed during review/)
+      new AbortController().signal)).rejects.toThrow(reason === 'frozen' ? /lost motion/ : reason === 'motion' ? /lost an animation/ : /changed during review/)
     expect(dataLayerSaveFileBytes).not.toHaveBeenCalled()
   })
 

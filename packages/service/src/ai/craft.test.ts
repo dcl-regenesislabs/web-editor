@@ -37,6 +37,7 @@ it.each([true, false])(
         modelBuildMs: 11,
         previewMs: 17,
         clips: ['Wave'],
+        clipDetails: [{ name: 'Wave', changing: true }],
         preview
       })
     )
@@ -56,7 +57,7 @@ it.each([true, false])(
     await builds.settled()
     expect(review.mock.calls[0][0][0]).toMatchObject({ images: [{ type: 'image', data: 'AAAA' }] })
     expect(call.mock.calls[1][1]).toMatchObject({
-      request: { type: 'buildModel', code: 'thick', reviewOf: { sourceHash: 'before', clips: ['Wave'] } }
+      request: { type: 'buildModel', code: 'thick', reviewOf: { sourceHash: 'before', clips: ['Wave'], moving: ['Wave'] } }
     })
     const text = builds.takeReport()?.text
     expect(text).toContain('also on 1 target; not on "Missing": No such target')

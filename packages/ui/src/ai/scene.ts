@@ -26,6 +26,7 @@ import { authoredFromComposite } from '../panels/authored-ids'
 import { prefabAssetId } from '../prefabs/provenance'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
 import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
+import { preservesMotion } from '../clip-motion'
 import { inspectModel } from '../model-info'
 import { announceBuiltModel } from '../features/ai/built-models'
 import { announceThumbnail, announceThumbnailUsed } from '../features/ai/built-thumbnails'
@@ -653,6 +654,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
   const info = inspectModel(bytes)
   for (const clip of info.clipDetails ?? []) {
+    if (clip.changing === false) warnings.push(`Clip "${clip.name}" is a fixed pose. Check that it should stay still.`)
     if (!clip.tracks || !clip.keyframes) throw Error(`Clip "${clip.name}" exported no usable tracks. Bind its keys to named nodes in the exported hierarchy.`)
   }
   // the only files a built model may point at are the shared materials written beside it
@@ -678,6 +680,9 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     }
     if (!Array.isArray(previous.clips) || previous.clips.some(name => !info.clipDetails.some(c => c.name === name && c.tracks && c.keyframes))) {
       throw new Error('Visual edit lost an animation.')
+    }
+    if (Array.isArray(previous.moving) && !preservesMotion(previous.moving, info.clipDetails)) {
+      throw new Error('Visual edit lost motion in an existing animation.')
     }
     signal.throwIfAborted()
   }

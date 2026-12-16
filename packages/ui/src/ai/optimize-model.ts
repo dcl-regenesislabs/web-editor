@@ -7,6 +7,7 @@ import { dataLayerPathTick, dataLayerReadFileBytes, dataLayerRealm, dataLayerSav
 import { readOptionalProjectFile } from '../engine/read-project-file'
 import { announceBuiltModel } from '../features/ai/built-models'
 import { log } from '../log'
+import { preservesMotion } from '../clip-motion'
 import { inspectModel } from '../model-info'
 import { sha256Hex } from '../prefabs/hashes'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
@@ -66,6 +67,11 @@ export async function optimizePlacedModel(request: Record<string, unknown>, sign
   const optimizeMs = Math.round(performance.now() - start)
   assertCurrent()
   const info = inspectModel(reduced)
+  const moving = original.clipDetails.filter(clip => clip.changing).map(clip => clip.name)
+  const retained = new Set(info.animations)
+  if (!preservesMotion(moving, info.clipDetails) || original.animations.some(name => !retained.has(name))) {
+    return unchanged('Kept the source to preserve its animations.', optimizeMs)
+  }
   const stats = modelStats(info)
   if (stats.triangles >= sourceStats.triangles) return unchanged('The optimizer could not remove triangles within its fidelity limits.', optimizeMs)
   if (stats.triangles === 0 || info.externalResources.some((uri) => !original.externalResources.includes(uri))) throw new Error('Invalid optimized model.')

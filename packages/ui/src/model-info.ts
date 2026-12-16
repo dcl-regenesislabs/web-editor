@@ -1,5 +1,6 @@
 import { object } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { motionReader } from './clip-motion'
 import { measureSkinnedMeshes } from './skinned-bounds'
 
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value)
@@ -185,20 +186,26 @@ export function inspectModel(bytes: Uint8Array) {
   const bounds = complete && Number.isFinite(min.x) ? { min, max, size: Vector3.subtract(max, min) } : null
   const resources = [...rows(gltf.images), ...rows(gltf.buffers)]
     .flatMap((item) => typeof item.uri === 'string' && !item.uri.startsWith('data:') ? [item.uri] : [])
+  const changes = motionReader(gltf, bin)
   const clipDetails = rows(gltf.animations).map((clip, i) => {
     const name = typeof clip.name === 'string' ? clip.name : `animation ${i}`
     const channels = rows(clip.channels), samplers = rows(clip.samplers)
     let durationSeconds: number | null = channels.length ? 0 : null
     let keyframes: number | null = 0
+    let changing: boolean | undefined = channels.length ? false : undefined
     for (const channel of channels) {
       const sampler = typeof channel.sampler === 'number' ? samplers[channel.sampler] : undefined
       const times = typeof sampler?.input === 'number' ? accessors[sampler.input] : undefined
       const last = Array.isArray(times?.max) ? times.max[0] : undefined
       durationSeconds = durationSeconds !== null && typeof last === 'number' && Number.isFinite(last) && last >= 0 ? Math.max(durationSeconds, last) : null
       const count = times?.count
+      if (!changing) {
+        const varies = changes(channel, sampler, count)
+        if (varies !== false) changing = varies
+      }
       keyframes = keyframes !== null && typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? keyframes + count : null
     }
-    return { name, tracks: channels.length, keyframes, durationSeconds }
+    return { name, tracks: channels.length, keyframes, durationSeconds, ...(changing === undefined ? {} : { changing }) }
   })
   const animations = clipDetails.map((clip) => clip.name)
   // a caveat about the bounds, not a problem with the model: it must not reach the creator as a warning

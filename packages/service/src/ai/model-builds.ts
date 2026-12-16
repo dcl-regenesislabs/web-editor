@@ -382,7 +382,8 @@ export function createModelBuilds(options: {
             inspection = '; visual review: ' + edit.finding
             if (edit.code !== code) {
               const update = { type: 'buildModel', into: parsed.id ?? into, code: edit.code, ...(autoplay === false ? { autoplay } : {}),
-                reviewOf: { model: parsed.model, sourceHash: parsed.sourceHash, clips: parsed.clips },
+                reviewOf: { model: parsed.model, sourceHash: parsed.sourceHash, clips: parsed.clips,
+                  moving: Array.isArray(parsed.clipDetails) ? parsed.clipDetails.filter(object).filter(c => c.changing === true).map(c => c.name) : [] },
                 ...(collisions === undefined ? {} : { collisions }) }
               const changed = JSON.parse(await options.call('scene_request', { request: update, label: ('Polishing ' + into).slice(0,80) }, signal, WRITER_ONLY))
               if (!object(changed) || changed.id !== parsed.id || typeof changed.model !== 'string') throw Error('Unconfirmed edit')

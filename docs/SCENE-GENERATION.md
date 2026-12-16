@@ -105,7 +105,12 @@ end radius. The shared axis joins tapered sections with beveled edges.
 The worker samples up to 8,192 triangles on single-material textured meshes. It looks for
 missing coordinates, collapsed UVs and severe stretch in texel space. A one-color swatch
 with explicitly preserved UVs is exempt. It also reports clips with constant transforms.
-A generated clip with no usable tracks fails before saving the GLB. Single-axis position
+A generated clip with no usable tracks fails before saving the GLB.
+The browser also compares actual transform keys from the exported file. Automatic visual edits
+and model simplification must preserve clips previously measured to change. Fixed poses are
+allowed and reported. Morph targets, splines, unsupported compression and tracks beyond the
+100,000-key inspection budget can leave motion unknown. A changing key does not prove an
+animation is visible or playing in the client. Single-axis position
 and scale tracks expand to full vectors before export. New animated models and their copies
 receive an Animator looping the first clip if none exists. Use `autoplay: false` for actions
 started only by script. An existing Animator is preserved. Test the first Play with both
