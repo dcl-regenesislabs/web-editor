@@ -338,6 +338,9 @@ Build checks flag solid boxes across that approach. For a named click, the assis
 check the server request and the expected change to a specific game state field in Play.
 For random assignments it can check that a map gained one allowed item. This alone
 cannot confirm which player received it or whether the feedback was visible.
+For a previously unclaimed object, `assigned: true` checks that its holder changed from
+null to a nonempty identifier. Builds warn about unknown literal HUD positions in
+scripts importing `addHudItem` from the shared layout.
 For matching tasks, `modules.marks` can name pairs of objects and their catalog icons.
 The client can mount the same image on both surfaces with `surfaceMark` from
 `./runtime/surfaceMark`. This works on instances of one shared model. Native pointer
@@ -438,6 +441,8 @@ it to `write_modules`. When target positions on the current land are known, the 
 start `models` through `build_models` alongside the scripts. Both share the existing writer pool.
 Matching props can [share one animated model](docs/SCENE-GENERATION.md#place-repeated-art-in-the-same-order)
 while keeping separate positions and facing directions in the editor.
+The model writer can rig a flexible part beneath a moving parent with `spine`.
+Supply the joint path in the parent's coordinates so the part follows the parent during animation.
 Script attachment and builds wait for pending files. Play also waits for model jobs.
 The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
 assistant and first script drafts when the scene kit is enabled. It leaves model and review effort unchanged.

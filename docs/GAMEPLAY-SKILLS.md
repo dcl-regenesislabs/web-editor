@@ -130,8 +130,25 @@ coordinates. At play distance the dark bay doors were hard to distinguish. The p
 capture failed during generation and succeeded separately after building and serving
 the local mobile runtime. Touch delivery and the rest of the shift remain unverified.
 
+At `ebd3caf0` the prompt “Make a game where I guide lost spirits to their matching shrines
+before sunrise.” reached desktop Play in 3m 42s, including a repair to the HUD and interaction
+range. The first pickup missed. After the repair a player collected a spirit and delivered it
+to the matching shrine. The counter showed 1/9. The test did not reach sunrise or a full win.
+The assistant chose color cues on similarly shaped objects. It used icons only in the HUD.
+
+In a separate copy of the depot, the same three shapes appeared on parcels and destinations
+using `surfaceMark`. A pickup and delivery worked. This checks the tool in Play. We still need
+to see the planner choose it independently and a new player find the right destination unaided.
+
+The original spirit model needed a retry because its flexible tail belonged to a moving body.
+Replaying the rejected script with nested rig support produced an eight-track Float clip.
+Run `npx vitest run packages/ui/src/three/craft-figure.test.ts` to check a nested rig after GLB export.
+
 ### Apply the findings to another game
 
+- For an initially empty holder use `{ request: 'guide', path: 'holder', assigned: true }`.
+  Check the field changes from null to a nonempty identifier. This leaves player identity open.
+  Check build warnings for unsupported HUD positions before entering Play.
 - For a fixed result put `{ request, path, equals }` in `opening.check`. For one random assignment
   use `{ request: 'draw', path: 'cards', addedOneOf: ['sun', 'moon'] }` and wait for changes to
   that map after clicking. Play checks the full map before shortening it. Concurrent changes
