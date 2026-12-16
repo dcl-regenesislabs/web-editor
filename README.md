@@ -341,7 +341,8 @@ Model writers can join paneled wall sections with `addons.craft` using `wallBay`
 Use `shelf` to fill shelves with books, cases or vessels in the same materials.
 For fresh landscapes and settlements, the scene kit can build a district through the normal `buildModel` request
 on untouched card terrain. Settlements score six alternatives for the approach, lot count
-and balance. A landscape leaves the lots open and supports planted borders and a shorter approach.
+and balance. Domed cities mix towers and storefronts with smaller rooftop domes.
+A landscape leaves the lots open and supports planted borders and a shorter approach.
 Ferns and flowers follow bends and frame the clearing. Grassy borders add tufts between clusters.
 Choose up to 96 trees. Crowded stands use simpler branches and leaf clusters to fit the ground model.
 Both reserve a clearing for a separately authored landmark and set the starting camera after placement.

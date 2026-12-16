@@ -211,7 +211,8 @@ export function architecture(input: unknown, surface: Surface) {
     const g = group(p, x, height, z, yaw)
     const h = floors * 3.35,
       front = -d / 2
-    if (spec.roof === 'dome') {
+    const cupola = spec.setting === 'city' && spec.roof === 'dome' && variant % 4 >= 2
+    if (spec.roof === 'dome' && !cupola) {
       const radius = Math.min(w, d) / 2
       const wall = new T.CylinderGeometry(radius, radius, h, 8, 1, false, Math.PI / 8)
       const apothem = radius * Math.cos(Math.PI / 8)
@@ -291,7 +292,18 @@ export function architecture(input: unknown, surface: Surface) {
         for (const s of [-1, 1]) lantern(g, s * 1.12, 2.39, front - 0.65, 0.73)
       }
     }
-    roof(g, w, d, h, variant)
+    if (cupola) {
+      const radius = Math.min(w, d) * (variant % 2 ? 0.24 : 0.36)
+      const drum = variant % 2 ? 1.35 : 0.68
+      part(g, tile, 0, h + 0.02, 0, w, 0.1, d)
+      cylinder(g, trim, 0, h + drum / 2, 0, radius, drum)
+      cylinder(g, glow, 0, h + drum * 0.55, 0, radius * 1.012, drum * 0.55)
+      for (let i = 0; i < 10; i++) {
+        const bay = group(g, 0, h, 0, (i + 0.5) * Math.PI / 5)
+        part(bay, metal, 0, drum / 2, -radius * 0.96, radius * 0.11, drum, 0.1)
+      }
+      roof(g, radius * 2, radius * 2, h + drum, variant)
+    } else roof(g, w, d, h, variant)
     return g
   }
   return {

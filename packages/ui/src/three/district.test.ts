@@ -3,6 +3,7 @@ import * as T from 'three'
 import { MODEL_LIMITS } from './protocol'
 import { planDistrict, districtSample } from '@dcl-editor/contract'
 import { terrainField } from './model-terrain'
+import { architecture } from './district-architecture'
 import { districtOptions, generateDistrict } from './district'
 import { mergeStatic, singleSided, toSceneAxes } from './build-passes'
 
@@ -247,5 +248,30 @@ it.each(['switchback', 'avenue', 'crescent'])('brings the %s path straight acros
         }
       }
     }
+  }
+})
+
+it('breaks up domed city blocks while retaining the round village and landmark profiles', () => {
+  const lot = { x: 0, z: 0, width: 7, depth: 5, height: 0, yaw: 0, floors: 3 }
+  function shape(setting: string, variant: number) {
+    const kit = architecture({ setting, roof: 'dome' }, () => new T.MeshStandardMaterial())
+    const root = kit.building(new T.Group(), { ...lot, variant })
+    const box = new T.Box3().setFromObject(root)
+    let radius = 0
+    root.traverse(node => {
+      if (node instanceof T.Mesh && node.geometry instanceof T.SphereGeometry) radius = node.scale.x
+    })
+    return [box.max.x, radius]
+  }
+  const tower = shape('city', 0)
+  expect(tower[0]).toBeLessThan(lot.width / 2)
+  expect(tower[1]).toBe(lot.depth / 2)
+  for (const variant of [2, 3]) {
+    const [edge, radius] = shape('city', variant)
+    expect(edge).toBeGreaterThan(lot.width / 2)
+    expect(edge).toBeLessThan(lot.width / 2 + 0.3)
+    expect(radius).toBeGreaterThan(1)
+    expect(radius).toBeLessThan(2)
+    expect(shape('village', variant)).toEqual(tower)
   }
 })

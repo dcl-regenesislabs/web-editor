@@ -122,8 +122,8 @@ When `mapped` is false, fix the compile error and check the preview after the ne
 before retrying the model. A timeout or unrelated file issue can also leave the map incomplete.
 
 For a focal prop in a city the planner can frame the plaza with a second row of buildings.
-Shopfronts use recessed panes, trim and awnings. Set `roof: "dome"` to build round towers with
-ribbed shells. Their windows and surfaces use the district palette. Landscapes place some
+Shopfronts use recessed panes, trim and awnings. Set `roof: "dome"` for round towers with ribbed shells.
+Cities mix them with smaller domes above storefronts. Their windows and surfaces use the district palette. Landscapes place some
 of the canopy along the approach. `framing.secondary` suggests a second prop position when
 there is room. Check the size of the new prop against the space available.
 
