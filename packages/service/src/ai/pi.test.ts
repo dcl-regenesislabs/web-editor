@@ -12,7 +12,8 @@ import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { designOf, recordedDesign } from './game-plan.ts'
-import { createPiFactory } from './pi.ts'
+import { createPiFactory, TURN_LENGTH } from './pi.ts'
+import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
 import type { TurnRecord } from './session-log.ts'
 import { ProviderLimited, ToolRefused } from './types.ts'
@@ -745,8 +746,16 @@ it.each([
 it('logs a recorded design by its size, never the creator\'s words it copies', async () => {
   const info = vi.fn()
   await gameTurn([...asks([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')], answered, [], { info })
-  expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant game plan chars=\d+ reach$/))
+  expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant game plan chars=\d+ reach creatorScope quote=none$/))
   expect(info.mock.calls.map(([line]) => String(line)).join('\n')).not.toContain(DESIGN.loop)
+})
+
+it('records a scoped design whose quote is not in the request, and logs that it is missing', async () => {
+  const info = vi.fn()
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, creatorScope: 'The creator fixed the win: "juntar 10 monedas".' }]]),
+    fauxAssistantMessage('Planned.')], answered, [], { info })
+  expect(turn.errors).toEqual([])
+  expect(info).toHaveBeenCalledWith(expect.stringMatching(/creatorScope quote=missing$/))
 })
 
 it('reports every impossible team reward before recording a scored game', async () => {
@@ -1200,6 +1209,20 @@ it.each(['single', 'plan', 'separate'])('sends %s module writes through the ordi
     expect(written.sort()).toEqual(files.map(f => f.path).sort())
     expect(calls[0]).toEqual(expect.arrayContaining(written))
   } finally { vi.unstubAllEnvs() }
+})
+
+it('records no design when the modules it starts are refused, so the retry still meets the scope floor', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const { creatorScope: _scope, ...open } = DESIGN
+    const whole = { ...DESIGN, modules: { contract: 'export go()', files: [{ path: 'src/index.ts', job: 'Rules' }] } }
+    const turn = await gameTurn([...asks([['plan_game', whole], ['plan_game', open]]), fauxAssistantMessage('Planned.')])
+    expect(turn.errors).toEqual([expect.stringContaining('1–4 new script files'), expect.stringContaining('Design not recorded')])
+  } finally { vi.unstubAllEnvs() }
+})
+
+it('finds the turn length the scene kit replaces in the shared prompt', () => {
+  expect(WEB_ASSISTANT_PROMPT).toContain(TURN_LENGTH)
 })
 
 it('gives script writers the gameplay root and placement settings without repeating model briefs', () => {

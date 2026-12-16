@@ -148,6 +148,11 @@ export function backgroundModules(writer: ToolDefinition) {
       if (name === 'build' || name === 'playtest' || name === 'mobile_check' || includesOperation(args.request, 'attachScript') ||
         (typeof args.path === 'string' && pending?.paths.has(args.path))) return pending?.done
     },
+    // the same refusals execute makes, for a caller that must not record anything when they would fire
+    check(args: unknown) {
+      if (pending) throw Error('A group of modules is already running.')
+      moduleJobs(args)
+    },
     settled: () => pending?.done,
     abort: () => pending?.cancel.abort(),
     takeReport: () => reports.length ? 'Game modules ' + reports.splice(0).join('\n') : undefined

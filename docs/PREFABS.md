@@ -1136,6 +1136,41 @@ project copy filed to the library cannot vanish with it.
   window follows the published state. Params: `slots`, `stackSize`, `accepts`,
   `keepBetweenVisits`, `emptyEachRound`, `title`, `storeVerb`, `takeVerb`,
   `emptyText`, `fullText`, `handsFullText`, `emptyHandsText`.
+- **wallet** ("Wallet") — every player's in-game money, built on
+  `runtime/wallet.ts` over `game`, so `requiresSdk: "auth-server"`, ungrouped
+  and self-driving. One per scene: a second registration is refused with an
+  error card. The server keeps a wallet per present player (an ordered list of
+  `{ currency, amount }`, currencies matched trimmed and case-insensitively,
+  whole amounts up to 10^12, at most 16 currencies) and publishes them in
+  `game.state.wallet`, keyed by wallet address. With `keepBetweenVisits`
+  (default) it is read from and written to `game.playerData` under the key
+  `wallet`; a first visit (no saved record) starts at `startingAmount`, a saved
+  empty wallet stays empty. `resetEachRound` puts every present player back to
+  `startingAmount` at round start. `giveMoney` answers how much went in,
+  `spendMoney` takes all or nothing; both touch only a present player, so an
+  award to one who left never replaces what they saved. The rules are
+  `pure/walletRules.ts`. `wallet.event` tells clients about every earn, spend
+  and reset; the HUD (`runtime/walletHud.tsx`) is drawn with the Decentraland UI kit
+  (`dclKit.tsx`): a brand pill in the right column (`wallet-money`) with a
+  coin, the amount and the currency, and a `showDclToast` "+10 Coins" on the
+  player's own earn; both follow a placed UI Theme.
+  Params: `currency`, `startingAmount`, `keepBetweenVisits`, `resetEachRound`,
+  `showOnScreen`, `label`.
+- **sell-point** ("Sell Point") — a market stall that buys the held item
+  (`models/stall.glb`, made by `scripts/generate-sell-point.mjs`: a counter
+  whose top is at the 1.05 m `itemHeight`, a striped awning, gold coins), built on
+  carry's `registerStation` in `counter` mode with `accepts` set to the kinds
+  its `prices` list ("Gold Ore > 10, Wood > 2", parsed by `parsePrices` in
+  `pure/walletRules.ts`; an unreadable entry, or no price at all, is an error
+  card). So the prompt, the range, the phone buttons and "does not go here"
+  are carry's. On the server it listens to its own station's `put`, takes the
+  item back off with `takeFromStation` and pays the price with `giveMoney`, in
+  `currency` or the Wallet's (`scripts/pure/sale.ts`, tested on its own). When
+  nothing was paid (no Wallet, a balance at its ceiling) the item goes back to
+  the seller's hand with `giveItem`, else onto the counter, and an error card
+  says why. A price must be 1 or more. Carry's station error cards say "Sell
+  Point" (`StationSpec.label`). `requiresSdk: "auth-server"`, self-driving,
+  needs a Wallet. Params: `prices`, `currency`, `sellVerb`, `takeVerb`, `range`.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and
