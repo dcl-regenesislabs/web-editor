@@ -1,3 +1,8 @@
+import { generateDistrict } from './district'
+import { architecture } from './district-architecture'
+import type { DistrictLayer } from '@dcl-editor/contract'
+import { surfaceTime } from './surface-time'
+import { craft, prepareCraft } from './craft'
 // The editor's only copy of three.js: builds the assistant's models and draws the catalog preview.
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
@@ -5,12 +10,15 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import type { ThreeReply, ThreeRequest } from './protocol'
+import type { ThreeReply, ThreeRequest, WorkSurface } from './protocol'
+import { scriptError } from './script-error'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
-import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
+import { libraryProjection, externalizeLibraryImages, grainUVs } from './library-glb'
+import { expandVectorTracks } from './vector-tracks'
+import { geometryAudit, supplyMissingUVs } from './geometry-audit'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
-import { foliage, leafMaterial, leavesFor, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
+import { foliage, leafMaterial, leavesFor, scatteredTree, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
 import { terrainTheme, type TerrainColor } from './terrain-themes'
 import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
@@ -142,7 +150,10 @@ function note(...values: unknown[]): void {
 }
 
 const addons = {
-  note,
+  note, craft,
+  architecture: (input: unknown) => architecture(input, libraryMaterial),
+  district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer): ReturnType<typeof generateDistrict> =>
+    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial),
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
@@ -157,7 +168,8 @@ const addons = {
     const kind = treeKind(options.tree ?? theme?.tree)
     const [wide, tall] = scatteredTreeSize(kind)
     const trunk = libraryMaterial('bark', { color: theme?.bark })
-    const leaves = leavesFor(kind, theme?.leaves)
+    const canopyWidth = kind === 'broadleaf' && options.grove ? 1.27 : wide
+    const leaves = kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
     return terrain({ ...options, edge, style: options.style ?? theme?.style }, {
       ground: libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
       rock: libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
@@ -167,7 +179,13 @@ const addons = {
       lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: colors.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
       foam: foamMaterial(),
       haze: hazeMaterial(colors.horizon ?? (edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
-      tree: (o) => tree({ ...o, kind, width: o.width * wide, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves })
+      tree: (o, triangles) => {
+        const variant = scatteredTree({
+          ...o, kind, width: o.width * canopyWidth, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves
+        }, triangles)
+        mergeStatic(variant, [], 2)
+        return variant
+      }
     })
   },
   RoundedBoxGeometry, mergeGeometries: mergeParts, mergeVertices,
@@ -207,8 +225,11 @@ function capGeometry(): void {
   }
 }
 
-async function build(code: string, model: string): Promise<void> {
+async function build(code: string, model: string, surface?: WorkSurface): Promise<void> {
   // a build worker runs one script and is thrown away, so it is locked for good
+  const now = performance.now.bind(performance)
+  const started = now()
+  const previous = surfaceTime()
   lockDown(self)
   const refused = refusedSyntax(code)
   if (refused !== null) throw new Error(refused)
@@ -219,30 +240,28 @@ async function build(code: string, model: string): Promise<void> {
   new Function('THREE', 'addons', 'root', 'clips', code)(THREE, addons, root, clips)
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
+  expandVectorTracks(root, animations)
   toSceneAxes(root, animations)
   const warnings = stripVertexColors(root)
   singleSided(root)
-  // projected without translation, so copies of one geometry that only move still share one buffer
-  const projected = new Map<string, THREE.BufferGeometry>()
+  const project = libraryProjection()
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return
     const name = libraryOf(node)
-    if (name === undefined) return
-    const turn = node.matrixWorld.clone().setPosition(0, 0, 0)
-    const key = `${node.geometry.uuid}|${metresPerTile(name)}|${turn.elements.map((n) => n.toFixed(4)).join(',')}`
-    let geometry = projected.get(key)
-    if (geometry === undefined) {
-      geometry = libraryGeometry(node.geometry, turn, metresPerTile(name))
-      projected.set(key, geometry)
-    }
-    node.geometry = geometry
+    if (name !== undefined) node.geometry = project(node.geometry, node.matrixWorld, metresPerTile(name))
   })
+  warnings.push(...supplyMissingUVs(root))
+  warnings.push(...geometryAudit(root, animations, surface))
+  const output = prepareCraft(root, animations)
   mergeStatic(root, animations)
-  namer.nameAll(root)
-  const exported = await new GLTFExporter().parseAsync(root, { binary: true, animations })
+  namer.nameAll(output)
+  const surfaces = surfaceTime() - previous
+  const ready = now()
+  const exported = await new GLTFExporter().parseAsync(output, { binary: true, animations })
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb, used } = externalizeLibraryImages(exported)
-  reply({ kind: 'built', glb, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
+  const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
+  reply({ kind: 'built', glb, times, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
 }
 
 function externalUris(glb: ArrayBuffer, given: Record<string, ArrayBuffer>): boolean {
@@ -331,7 +350,7 @@ function handle(event: MessageEvent<ThreeRequest>): void {
     if (!['build', 'view', 'preview', 'clip'].includes(request.kind) && view === null) return
     if ((request.kind === 'build' && mode !== 'build') || ((request.kind === 'view' || request.kind === 'preview') && mode !== 'view')) throw new Error(`a ${String(mode)} worker does not ${request.kind}`)
     if (request.kind === 'build') {
-      build(request.code, request.name).catch((error: unknown) => reply({ kind: 'failed', error: error instanceof Error ? error.message : String(error) }))
+      build(request.code, request.name, request.surface).catch((error: unknown) => reply({ kind: 'failed', error: scriptError(error, request.code) }))
     } else if (request.kind === 'view') {
       show(request)
     } else if (request.kind === 'preview') {

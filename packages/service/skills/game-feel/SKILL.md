@@ -33,6 +33,12 @@ Name the genre the request implies and what defines it. Answer each row before b
 Use original code wherever it fits better. Search `asset_request search_prefabs` when a reusable part
 would simplify the mechanic. Read each chosen guide and wire its dependencies. The examples below are optional.
 
+When replay is part of the game, name a decision the player can make differently on the next run.
+Show what changed in the world and why it matters. A new approach can trade a safer path for
+a higher reward, or make an earlier obstacle a useful tool. Keep the first run winnable. For
+Task Point endings, use `finish` and `replayVerb` to let that player or team start again.
+An action with `afterWin` can require a previous ending. Read the prefab guide for reset scope.
+
 Choose the visual style from the request. For each core verb, specify valid input, immediate response,
 visible motion during work, completion, interruption and rejection. Brief the model writer on the moving
 parts, pivots, clip names and states those actions need. Match the presentation to the genre. A puzzle
@@ -48,7 +54,7 @@ cancel out and leave a one-move finish. On a small reversible board, work outwar
 to pick positions at known distances. For larger puzzles, use authored starts with checked solutions.
 Introduce a new rule or clue as the player progresses, and base any advertised move target on a solution.
 
-For cooking, read [the worked brief](cooking-review.md).
+For cooking, read [the interaction checks](cooking-review.md).
 
 Choose the environment light with the visual style, before judging model materials. When the game
 needs a fixed time or controlled day/night changes, read [the lighting review](lighting-review.md)
@@ -69,13 +75,13 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
 
 - One verb per button, and the button says the verb: on a phone the touch button shows its action icon; on a
   desktop the hint shows the key and the verb. Never a bare "E" or "F" on a phone (mobile_check fails it).
-- The prompt over a thing names what pressing does **now**: "Pick up tomato", "Put on board", "Chop", "Serve".
+- Native hoverText names what pressing does **now**: "Collect", "Place", "Operate", "Deliver".
   A thing you cannot use right now shows no prompt.
 - Holding is a verb too: chopping, washing and repairing are hold-to-progress with a progress bar on the
   thing, not a single press. For standard recipes the "work-station" prefab exposes station events. For custom stations
   implement timing and cancellation on the server with immediate visual feedback on the client.
 - Select spawned targets through the system that owns them: the game's own enemy registry, or the entity under the pointer. A module-local list kept by a captured script can stay empty while opponents show. Check that the real input changes the selected target or the authoritative score.
-- Tap targets on the world (IA_POINTER on an object) work on both platforms; prefer them for anything rare.
+- Default to native pointer events with highlight and hover feedback for world objects. Avoid floating action labels.
 - Size the target for the player's camera before detailing its mesh. A thin lever or knob needs a usable
   pointer collider; visual geometry alone may be hard to click or tap. Read the SDK's player-distance and
   camera-distance options rather than assuming they mean the same thing.

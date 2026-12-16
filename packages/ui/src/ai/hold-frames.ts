@@ -4,7 +4,7 @@ import { resultPictureLimit, type ModelPreview } from '@dcl-editor/contract'
 
 /** When a hold of at least 500 ms is pictured: early, for short work, then in another phase of a repeating motion. */
 export function holdFrameOffsets(durationMs: number): number[] {
-  return durationMs >= 500 ? [Math.min(150, durationMs * 0.17), Math.min(730, durationMs * 0.43)] : []
+  return durationMs >= 500 ? [Math.min(150, durationMs * 0.17), Math.min(490, durationMs * 0.52)] : []
 }
 
 /** Leaves out the pictures one result cannot hold; the frame after release, the last one, is kept first. */

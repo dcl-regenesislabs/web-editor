@@ -49,6 +49,7 @@ Rules for modules in this folder:
 
 | Module | What it owns |
 |---|---|
+| `propMotion` | One-shot and looping motion on an interaction's direct model child |
 | `timeSync` | one clock: server time, offset, readiness |
 | `schedule` | `interval` / `after` systems, and the phase helpers over `pure/phase.ts` |
 | `rng` | seeded draws, and the draw-order invariant that makes them agree across clients |
@@ -102,7 +103,7 @@ Rules for modules in this folder:
 | `harvest` | resource nodes: one server-decided gatherer per node, a progress bar while they stay beside it, the kind handed over through `carry`'s `giveItem`, uses, respawn, and the script API (`onHarvest`, `usesLeft`, `refillNode`); the Resource Node registers into it |
 | `gatherFeel` | how gathering looks and sounds on each client: the tool in the gatherer's hand, the swing emote, a strike sound and chips each swing, and a sound and the take emote when the item lands; `harvest` drives it |
 | `pure/harvestRules` | the resource-node rules the server runs: start, cancel on walking away or leaving, hand over, run out, come back |
-| `interactPrompt`, `interactHint` | one floating "[E] Verb" label over the nearest usable thing (the bare verb on phones), E/F press and hold dispatch, and the bottom-slot hint and notice; `interactHint` is `.tsx` |
+| `interactPrompt`, `interactHint` | E/F press and hold dispatch for actions that work without aiming, with a bottom HUD hint and separate notice; `interactHint` is `.tsx` |
 | `pure/interactPick` | nearest candidate within range, prompt text per device, and where a kind goes in a verb |
 | `juice` | client-side game feel: one-shot particle bursts by name (`burst`, `burstOn`), a scale `punch`, and `celebrate(winners)` (confetti, the winner's emote, a toast naming them) |
 | `pure/juicePresets` | the bursts as data: hit, sparkle, confetti, explosion, dust, smoke, sized for the phone's and Unity's particle budgets |
@@ -146,7 +147,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclShop_v1` | `shop.ts` — the registered Shops and the `onPurchase` listeners |
 | `__dclWallet_v1` | `wallet.ts` — the wallet's settings, server wallets and the client view |
 | `__dclHarvest_v1` | `harvest.ts` — registered nodes, rules, server state and client bars |
-| `__dclInteract_v1` | `interactPrompt.ts` — candidate providers, the label entity and the held button |
+| `__dclInteract_v1` | `interactPrompt.ts` — candidate providers, the HUD hint and the held button |
 | `__dclServerState_v1` | `serverState.ts` — store-key claims |
 | `__dclPlayerStoreKeys_v1` | `playerStore.ts` — store-key claims |
 | `__dclCameraRig_v1` | the Camera Rig prefab — which rig's camera owns the screen when several want it |

@@ -129,7 +129,9 @@ a substantial redesign, skip plan_game. Decide its owner, input, outcome and res
 For other new games and substantial redesigns call plan_game once before implementation, even for a one-line
 request. Preserve the creator's design. In both cases build the whole game and follow the VALIDATE section once.`
 
-export interface RecordedDesign { look: string; place: string; text: string; footprint?: { width: number; depth: number } }
+interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
+
+export interface RecordedDesign { origins?: AreaOrigin[]; look: string; place: string; text: string; footprint?: { width: number; depth: number } }
 
 const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrain model at the scene origin, using the same names, ' +
@@ -161,11 +163,28 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key][0]
     sections.push(`${heading}. ${value}`)
   }
+  if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
+  const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
+    for (const area of plan.areas.filter(object)) {
+      const { name, x, z, height } = area
+      if (typeof name === 'string' && typeof x === 'number' && typeof z === 'number' && typeof height === 'number' &&
+        [x, z, height].every(Number.isFinite)) origins.push({
+          name, x, z, height, ...(typeof area.radius === 'number' ? { radius: area.radius } : {})
+        })
+    }
     const rows = plan.areas.filter(object).map((a) =>
       `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
       `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
     sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`)
+  }
+  if (Array.isArray(plan.models)) {
+    const targets = plan.models.filter(object).map(({ into, area, at, face, requiredClips, autoplay, placePrefab }) => {
+      const root = object(placePrefab) ? { name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params } : undefined
+      return { into, area, at, face, requiredClips, autoplay, root }
+    })
+    if (targets.length) sections.push('Planned targets. Use root.name for behavior, into for art. ' +
+      'At is relative to area when named. Check placement before relying on a target. ' + JSON.stringify(targets))
   }
   const progression = plan.progression
   if (object(progression) && typeof progression.earn === 'string' && typeof progression.tool === 'string' && typeof progression.mastery === 'string') {
@@ -176,12 +195,12 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       Number.isFinite(size.width) && Number.isFinite(size.depth) && size.width > 0 && size.depth > 0) {
     const footprint = { width: size.width, depth: size.depth }
     sections.push(`GROUND FOOTPRINT. ${footprint.width} × ${footprint.depth} m (width × depth).`)
-    return { look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
+    return { ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
   }
-  return { look: plan.look, place: plan.place, text: sections.join('\n') }
+  return { ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n') }
 }
 
-/** The latest plan in a conversation's entries that plan_game answered without an error; its arguments are on the assistant's call. */
+/** A repaired call contains only the patch. Its result records the validated plan. */
 export function recordedDesign(entries: readonly unknown[]): RecordedDesign | undefined {
   const asked = new Map<string, unknown>()
   let recorded: RecordedDesign | undefined
@@ -193,17 +212,24 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
         if (object(part) && part.type === 'toolCall' && part.name === 'plan_game' && typeof part.id === 'string') asked.set(part.id, part.arguments)
       }
     } else if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true && typeof message.toolCallId === 'string') {
-      recorded = designOf(asked.get(message.toolCallId)) ?? recorded
+      const call = asked.get(message.toolCallId)
+      const plan = object(call) && call.retry === true && object(message.details) ? message.details.resolvedPlan : call
+      recorded = designOf(plan) ?? recorded
     }
   }
   return recorded
 }
 
 /** A first plan the creator did not size themselves must be a whole world: what it lacks, or undefined. */
-export function underScope(plan: unknown): string | undefined {
+export function underScope(plan: unknown, composition = false): string | undefined {
   if (!object(plan) || (typeof plan.creatorScope === 'string' && plan.creatorScope.trim() !== '')) return undefined
   const lacks: string[] = []
   const areas = Array.isArray(plan.areas) ? plan.areas.length : 0
+  if (composition && plan.singleView === true) {
+    if (areas) return 'A singleView plan uses the shared place field for its layout. Omit route areas or choose a journey.'
+    if (!object(plan.progression)) return 'Keep progression in a single view. Include earn, tool and mastery.'
+    return undefined
+  }
   if (areas < MIN_AREAS) {
     lacks.push(`areas lists ${areas}: give at least ${MIN_AREAS}, each with its landmark, what it introduces, its gate and its mood.`)
   }

@@ -39,9 +39,9 @@ function summary(parsed: unknown): string {
     (warnings.length > 0 ? `; ${warnings.join('; ')}` : ''))
 }
 
-export function missingRequiredClips(parsed: unknown, requiredClips: string[]): string[] {
+export function missingRequiredClips(parsed: unknown, requiredClips: string[], actionClip?: string): string[] {
   const clips = object(parsed) && Array.isArray(parsed.clips) ? parsed.clips : []
-  const empty = object(parsed) ? clipMeasurements(parsed).filter(c => c.tracks === 0 || c.keyframes === 0).map(c => c.name) : []
+  const empty = object(parsed) ? clipMeasurements(parsed).filter(c => c.tracks === 0 || c.keyframes === 0 || (c.name === actionClip && c.changing === false)).map(c => c.name) : []
   return requiredClips.filter((clip) => !clips.includes(clip) || empty.includes(clip))
 }
 

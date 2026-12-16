@@ -41,6 +41,7 @@ function sharing(shared: boolean, wallet: string | null = '0xabc') {
     base: BASE,
     signedFetch: fake.signedFetch,
     store,
+    prepareCopy: async (id) => void flushed.push('save ' + id),
     sync: { flush: async (id) => void flushed.push(id), remoteIds: () => [], touched: (id) => void touched.push(id) },
     wallet: () => wallet,
     install: async () => {},
@@ -77,8 +78,8 @@ describe('sharing a scene', () => {
     expect(await s.shell.projectShareLink?.('mine')).toBeNull()
     const link = await s.shell.setProjectShared?.('mine', true)
     expect(link).toContain(`editor=copy-${TOKEN}`)
-    expect(s.flushed).toEqual(['mine'])
     expect(await s.shell.setProjectShared?.('mine', false)).toBeNull()
+    expect(s.flushed).toEqual(['save mine', 'mine'])
     expect(s.calls).toEqual(['GET /projects/mine/share', 'PUT /projects/mine/share', 'DELETE /projects/mine/share'])
   })
 

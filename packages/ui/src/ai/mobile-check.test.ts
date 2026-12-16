@@ -85,3 +85,8 @@ it('stops adding pictures once the result is full, and names the failing state l
   expect(result.pictures).toContain('modal 0')
   expect(JSON.stringify(result).length).toBeLessThanOrEqual(500_000)
 })
+
+it('accounts separately for startup, waiting for the HUD and inspecting dialogs', async () => {
+  const result = await check('visible', HUD_BUTTONS)
+  expect(result).toMatchObject({ timingMs: { start: 0, ready: 0, hud: 500, modals: 500 } })
+})

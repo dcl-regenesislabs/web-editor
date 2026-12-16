@@ -13,7 +13,7 @@ import {
 } from '@scene/state'
 import { notify } from '@scene/reactive'
 import { isFrozenStatus } from '@scene/commands'
-import { baseParcelCorner, launchParam } from './launch-params'
+import { baseParcelCorner, takeSpawnMove } from './launch-params'
 import {
   refresh,
   reloadSnapshot,
@@ -374,9 +374,9 @@ export async function reattachScene(): Promise<void> {
 // someone to a guessed parcel would strand them further from their scene than
 // leaving them put. Best-effort otherwise: an engine without /move_player_to
 // just leaves them be.
-async function moveToSpawn(): Promise<void> {
-  const spawn = (launchParam('spawn') ?? '').split(',').map(Number)
-  if (spawn.length !== 3 || !spawn.every(Number.isFinite)) return
+export async function moveToSpawn(restart = false): Promise<void> {
+  const spawn = takeSpawnMove(restart)
+  if (!spawn) return
   try {
     // the console command is not registered (the host's realm is not a preview
     // launch): the editor scene moves the player with the SDK instead
@@ -472,7 +472,7 @@ async function restartOnce(server: boolean): Promise<void> {
     // Stop despawns the old scene root and its colliders, so a player who walked
     // or fell during play is left standing on nothing. The engine only respawns
     // players it marked out-of-world (realm change / teleport), never on reload.
-    await moveToSpawn()
+    await moveToSpawn(true)
     await reloadSnapshot()
     resetSaveChangelog()
     clearDirty()

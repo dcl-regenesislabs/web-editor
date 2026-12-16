@@ -436,6 +436,17 @@ describe('what a placement tells its caller', () => {
     expect(invalid.problems).toEqual(['The prefab parent is no longer an editable scene entity.'])
   })
 
+  it('turns the root without moving the drop position', async () => {
+    const position = { x: 3, y: 1, z: 4 }
+    const rotation = { x: 0, y: 1, z: 0, w: 0 }
+    vi.mocked(instantiatePrefab).mockImplementationOnce(async () => {
+      state.snapshot['600'] = { Transform: { position, parent: 0 } }
+      return { rootId: '600', data: created.data, warnings: [], permissionsAdded: [], hasScripts: false }
+    })
+    await uiPlacePrefab('custom/stand', 'assistant', { position, rotation })
+    expect(state.snapshot['600'].Transform).toEqual({ position, parent: 0, rotation })
+  })
+
   it('passes on the components that could not be written', async () => {
     instantiated.warnings = ['2 components could not be written: unknown variant `$case`']
     const placement = { problems: [] as string[] }

@@ -40,6 +40,24 @@ describe('the open project\'s preview', () => {
     vi.mocked(compiler.publishPreview).mockReset()
   })
 
+  it('forgets edited buffers while retaining unrelated asset versions in this project only', async () => {
+    const publish = vi.mocked(compiler.publishPreview).mockResolvedValue(served)
+    const preview = open(undefined, ['sail.glb', 'rope.glb'])
+    await preview.start()
+    const { files, versions } = publish.mock.calls[0][0]
+    const sail = files.get('sail.glb')!
+    const rope = files.get('rope.glb')!
+    versions!.set(sail, 'sail').set(rope, 'rope')
+    sail[0]++
+    preview.changed('sail.glb')
+    await preview.flush()
+    const next = publish.mock.calls[1][0].versions
+    expect(next?.get(sail)).toBeUndefined()
+    expect(next?.get(rope)).toBe('rope')
+    await open().start()
+    expect(publish.mock.calls[2][0].versions).not.toBe(next)
+  })
+
   it('builds again when flushed after a failed build, though no file changed', async () => {
     vi.mocked(compiler.publishPreview)
       .mockRejectedValueOnce(new Error('The preview could not be stored'))

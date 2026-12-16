@@ -13,8 +13,20 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.1.2",
+  "version": "1.1.5",
   "changelog": [
+    {
+      "version": "1.1.5",
+      "notes": "Reuse your item model for custom crafting, rewards and displays."
+    },
+    {
+      "version": "1.1.4",
+      "notes": "Use a same-kind look for items from endless sources in hands and on stations."
+    },
+    {
+      "version": "1.1.3",
+      "notes": "Clarify how the bottom HUD shows nearby actions without floating labels."
+    },
     {
       "version": "1.1.2",
       "notes": "The assistant's guide says a \"look only\" item's model is held by its origin, so it is built centred on it and a hand in size."

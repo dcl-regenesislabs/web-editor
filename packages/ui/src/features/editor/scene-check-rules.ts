@@ -43,6 +43,7 @@ import { HELD_CHECK_ID, heldModelOffHand } from './scene-check-held'
 import { RESOURCE_EXAMPLE_ID, resourceNodeStillExample } from './scene-check-resource'
 import { PICKS_CHECK_ID, pickSourcesTooClose } from './scene-check-picks'
 import { FALL_SCENE_CHECKS } from './scene-check-falls'
+import { UNCAPTURED_VISUAL_ID, uncapturedSpawnVisuals } from './scene-check-spawn-visuals'
 import { UNCAPTURED_SCRIPT_ID, uncapturedSpawnScripts } from './scene-check-spawn-scripts'
 
 export const CHECK_IDS = {
@@ -392,6 +393,7 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   [CHECK_IDS.emptyRef, emptyPrefabRef],
   [CHECK_IDS.unspawnableRef, unspawnablePrefabRef],
   [CHECK_IDS.unregisteredPrefab, missingFromRegistry],
+  [UNCAPTURED_VISUAL_ID, uncapturedSpawnVisuals],
   [UNCAPTURED_SCRIPT_ID, uncapturedSpawnScripts],
   [CHECK_IDS.bodyHeight, bodyHeightMismatch],
   [CHECK_IDS.triggerArea, spawnableTriggerArea],

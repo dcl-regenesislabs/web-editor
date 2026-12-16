@@ -3,6 +3,10 @@
     "version": "1.2.0",
     "digest": "39ee5923b4e8bf8564213b8bb51a87e9139b585a1c877bd1e4bf02b1e27de3d4"
   },
+  "ambient-particles": {
+    "version": "1.0.1",
+    "digest": "4893fde041aa78e4a15bd44e70ba2690366bd18ffa163989f040318dc7c49f0f"
+  },
   "announcer": {
     "version": "1.3.0",
     "digest": "298ce35f840cffc7c89aaab03bd402e0169a0f998afb2be2bec73a63f3e44786"
@@ -123,21 +127,25 @@
     "version": "1.2.0",
     "digest": "b99bc468388fc3eff3ad98db4cb6e59621755a70c30bd60ef03c09e5bf551843"
   },
+  "motion-path": {
+    "version": "1.0.0",
+    "digest": "c52d2bc42cc61fd29fb989e407c34dc309b5cb3329592604b324f5ec88346825"
+  },
   "outdoor-chair": {
     "version": "1.2.0",
     "digest": "0f36ec0c78f0872992ca6ffe3490443d668c92be69c101dbfa49a808f40a0bbe"
   },
   "pickup-item": {
-    "version": "1.1.2",
-    "digest": "71fe590ae58d57e3ec887039a3cafbc9c9e25cc14930adca043fa844c617ca4e"
+    "version": "1.1.5",
+    "digest": "405518a6538f10209ac8cbe1aa0c72c8db15a7e7a6d5c5fb045c126c294d0ce2"
   },
   "prop-hunt": {
     "version": "1.0.2",
     "digest": "02b5ef1f7d798ec12d1ca9066463d28e6dfe358affeb5619fdb61a0dfff9052b"
   },
   "resource-node": {
-    "version": "1.2.0",
-    "digest": "808ccf29d6ad2aadf49a22a0a517ea649703d89685b3da142330e99c432637f9"
+    "version": "1.2.1",
+    "digest": "39d24d1e1444eb145f0e23deb264bd60d1e9599ee015edeeefe0bee3218b8ad1"
   },
   "run-progress": {
     "version": "1.5.3",
@@ -211,6 +219,10 @@
     "version": "1.2.0",
     "digest": "44c02833c4cbb500c76fe73cde9646bcb4269df542d6ee73c75eb0b13dca67e2"
   },
+  "task-point": {
+    "version": "1.3.0",
+    "digest": "cd11b759bf96ece4993d95429e16151ac37e0ce6fa20db6237f6155d4f288ad5"
+  },
   "trigger-zone": {
     "version": "1.1.2",
     "digest": "1ee5d3205340d3b60b98597b86cb901df611cb3f6b2f22d0418c91902b3be502"
@@ -240,7 +252,7 @@
     "digest": "c24ab74a1d1ddad7fd4251ecf28735d3597052b04cb90671b73f3bff0608b9d4"
   },
   "work-station": {
-    "version": "1.0.3",
-    "digest": "4f4bcabe4691a279a292b78636355901a982eb6ceeee4e1c7a7495ef2013fbfa"
+    "version": "1.3.1",
+    "digest": "2a4f3ad506223fe288291c478fdca05e0ec82f202f9675fe839f76267fd191ba"
   }
 }

@@ -13,7 +13,7 @@ import { trackCreator } from '../analytics'
 import { log } from '../log'
 import { run } from './run'
 import { uiSetCamera } from './selection'
-import { restartScene } from '../boot/boot'
+import { moveToSpawn, restartScene } from '../boot/boot'
 
 // The editor camera active when Play was pressed, restored on Pause. Play hands
 // control to the player camera: the pointer ray is cast from the ACTIVE camera
@@ -152,6 +152,8 @@ async function play(gen: number): Promise<void> {
   }
   // the scene's UI is the game once it runs — never preview it with the HUD blanked
   await releaseAutoHiddenSceneUi()
+  await moveToSpawn()
+  if (superseded(gen)) return
   await run(playScene(), false)
   if (!state.frozen) trackCreator('play_started', { forced: blocking.length > 0 })
 }

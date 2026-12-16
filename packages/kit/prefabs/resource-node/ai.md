@@ -23,7 +23,7 @@ berries. Place ONE per node; its Name is its id. What it gives is an ordinary
 carried item, so Work Station recipes ("Wood > Plank") and the carry API work on
 it unchanged; if placed, read custom/work_station/ai.md and
 custom/pickup_item/ai.md. Never hand-roll a gather timer, a charges counter, a
-respawn timer or an "[E] Mine" label: this prefab does all of it, on phones too.
+respawn timer or a gather prompt. The prefab handles the HUD hint on desktop and phones.
 
 What it ships with is an example for gold ore: the rock, the gold lump in the
 hand, the pickaxe, the mining swing, the strike sounds and the grey chips. For

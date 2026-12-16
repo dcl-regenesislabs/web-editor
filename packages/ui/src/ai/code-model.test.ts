@@ -32,6 +32,19 @@ describe('a build reply the model script may have forged', () => {
     await expect(buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)).rejects.toThrow(/over 20 MB/)
   })
 
+  it('drops implausible or malformed worker times and strips unknown fields', async () => {
+    const timing = { geometry: 150, surfaces: 14, glb: 92 }
+    const build = () => buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)
+    for (const times of [null, { ...timing, glb: 100000 }, { ...timing, surfaces: NaN }, { ...timing, geometry: -1 }]) {
+      replies.push(built({ times }))
+      expect(await build()).not.toHaveProperty('times')
+    }
+    replies.push(built({ times: { ...timing, other: 'x' } }))
+    expect(await build()).toMatchObject({ times: timing })
+    replies.push(built({ times: { ...timing, other: 'x' } }))
+    expect(await build()).not.toHaveProperty('times.other')
+  })
+
   it('keeps only a bounded list of text notes', async () => {
     replies.push(built({ notes: [7, 'a'.repeat(5000), ...Array.from({ length: 40 }, () => 'h 2.2')] }))
     const { notes } = await buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)

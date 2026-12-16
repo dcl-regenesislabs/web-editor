@@ -301,6 +301,15 @@ export function editorToolContent(name: EditorToolName, text: string): EditorToo
     return [{ type: 'image', mimeType: 'image/jpeg', data: picture(view) }, { type: 'text', text: JSON.stringify(layout) }]
   }
   const framed = typeof answer.framed === 'string' ? ` framed on "${answer.framed}"` : ''
+  const comparison = answer.comparison
+  if (object(comparison) && Array.isArray(comparison.changedPercent) && comparison.changedPercent.length === 3 &&
+    comparison.changedPercent.every(n => typeof n === 'number' && n >= 0 && n <= 100) && typeof comparison.elapsedMs === 'number') {
+    const frames: EditorToolContent[] = [{ type: 'image', mimeType: 'image/jpeg', data: picture(answer) }]
+    const fits = resultPictureLimit()
+    if (fits(answer) && fits(comparison.later)) frames.push({ type: 'image', mimeType: 'image/jpeg', data: comparison.later.image })
+    const evidence = frames.length === 2 ? 'Compare the subject across both frames.' : 'Only the first frame fits.'
+    return [...frames, { type: 'text', text: `Play${framed}. Frames sampled ${comparison.elapsedMs} ms apart. Changed pixels by third (left, center, right) in percent: ${comparison.changedPercent.join(', ')}. ${evidence} Camera, avatar and lighting changes do not confirm animation. If unclear, inspect the moving part closer.` }]
+  }
   return [
     { type: 'image', mimeType: 'image/jpeg', data: picture(answer) },
     { type: 'text', text: `The scene from the creator's camera${framed}, ${String(answer.width)}×${String(answer.height)}.` }

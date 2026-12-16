@@ -48,6 +48,16 @@ describe('parseRequests', () => {
     expect(requests).toHaveLength(1)
   })
 
+  it('normalizes prefab headings and refuses a zero quaternion', () => {
+    const request = { type: 'placePrefab', slug: 'stand' }
+    const { requests, problems } = parseRequests(JSON.stringify({ requests: [
+      { ...request, rotation: { x: 0, y: 2, z: 0, w: 0 } },
+      { ...request, rotation: { x: 0, y: 0, z: 0, w: 0 } }
+    ] }))
+    expect(requests).toEqual([{ ...request, rotation: { x: 0, y: 1, z: 0, w: 0 } }])
+    expect(problems).toHaveLength(1)
+  })
+
   it('keeps an explicit prefab parent and skips invalid parent references instead of placing at the root', () => {
     const result = parseRequests(JSON.stringify([
       { type: 'placePrefab', slug: 'trigger-zone', parent: ' Moving Platform ' },

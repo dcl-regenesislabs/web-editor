@@ -1,6 +1,7 @@
 // The built-in prefabs, served next to editor.js (scripts/prefab-catalog.mjs).
 // The catalog is held to the hash written into editor.js, and every file to the
 // hash the catalog gives it, so a built-in is exactly what this editor shipped.
+import { generatePrefab, prefabModelBuilder, type PrefabRecipe, type ModelBuilder } from './prefab-models'
 import type { LibraryFolder, LibraryTree } from './prefab-library'
 
 export type VerifiedFetch = (url: string, integrity: string, name: string) => Promise<Response>
@@ -8,10 +9,15 @@ export type VerifiedFetch = (url: string, integrity: string, name: string) => Pr
 interface CatalogEntry {
   name: string
   data: string
+  recipe?: PrefabRecipe
   files: Record<string, { integrity: string; size: number }>
 }
 
-export function createBuiltinPrefabs(base: string, catalogIntegrity: string, load: VerifiedFetch): LibraryTree {
+export function webBuiltinPrefabs(base: string, catalogIntegrity: string, load: VerifiedFetch, workerSource: () => Promise<string>): LibraryTree {
+  return createBuiltinPrefabs(base, catalogIntegrity, load, prefabModelBuilder(workerSource))
+}
+
+export function createBuiltinPrefabs(base: string, catalogIntegrity: string, load: VerifiedFetch, build?: ModelBuilder): LibraryTree {
   let catalog: Promise<CatalogEntry[]> | null = null
   // built-ins never change under a running editor
   const read = new Map<string, Promise<Uint8Array>>()
@@ -28,10 +34,11 @@ export function createBuiltinPrefabs(base: string, catalogIntegrity: string, loa
 
   return {
     async folders(): Promise<LibraryFolder[]> {
-      return (await entries()).map((entry) => ({
-        name: entry.name,
-        data: entry.data,
-        files: Object.fromEntries(Object.entries(entry.files).map(([rel, file]) => [rel, file.size]))
+      return (await entries()).map(({ name, data, recipe, files }) => ({
+        ...(recipe === undefined ? {} : { generate: (id: string) => generatePrefab(data, recipe, id, build) }),
+        name,
+        data,
+        files: Object.fromEntries(Object.entries(files).map(([rel, file]) => [rel, file.size]))
       }))
     },
     async read(folder, rel) {

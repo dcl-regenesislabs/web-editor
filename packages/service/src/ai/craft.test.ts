@@ -1,0 +1,207 @@
+import { expect, it, vi } from 'vitest'
+import { applyReview } from './craft.ts'
+import { createModelBuilds, type WriterTurn } from './model-builds.ts'
+
+it('requires exact unambiguous disjoint corrections and applies them against the original', () => {
+  const fix = (...edits: string[][]) => applyReview('one two two', JSON.stringify({ finding: 'edges', edits })).code
+  expect(fix(['one', 'much longer'], ['two two', 'new'])).toBe('much longer new')
+  expect(() => fix(['two', 'new'])).toThrow(/Ambiguous/)
+  expect(() => fix(['three', 'new'])).toThrow(/Ambiguous/)
+  expect(() => fix(['one two', 'new'], ['two two', 'later'])).toThrow(/Overlapping/)
+})
+const usage = { cost: 0, input: 7, output: 4, cacheRead: 0, cacheWrite: 0 }
+const preview = { mimeType: 'image/jpeg', width: 40, height: 40, image: 'AAAA' }
+
+it.each([true, false])(
+  'sends the real preview for inspection and reports the confirmed export, successful edit %s',
+  async (succeeds) => {
+    const call = vi.fn(async (..._args: unknown[]) =>
+      JSON.stringify({
+        id: '512',
+        script: 'models/src/foo.js',
+        model: 'models/new.glb',
+        clips: ['Wave'],
+        also: [{ into: 'Copy', id: '513' }],
+        modelBuildMs: 29,
+        previewMs: 43,
+        preview
+      })
+    )
+    call.mockResolvedValueOnce(
+      JSON.stringify({
+        id: '512',
+        script: 'models/src/foo.js',
+        model: 'models/first.glb',
+        sourceHash: 'before',
+        also: [{ into: 'Copy', id: '513' }, { into: 'Missing', refused: 'No such target' }],
+        modelBuildMs: 11,
+        previewMs: 17,
+        clips: ['Wave'],
+        clipDetails: [{ name: 'Wave', changing: true }],
+        preview
+      })
+    )
+    if (!succeeds) call.mockRejectedValueOnce(Error('Model changed during review'))
+    const review = vi.fn(async (_turns: WriterTurn[]) => ({
+      text: JSON.stringify({ finding: 'thin lip', edits: [['thin', 'thick']] }),
+      usage
+    }))
+    const builds = createModelBuilds({ call, write: async () => ({ text: 'thin', usage }), review })
+    await builds.tool.execute(
+      'call',
+      { style: 'real', models: [{ into: 'Foo', brief: 'An articulated piece', also: ['Copy', 'Missing'], requiredClips: ['Wave'] }] },
+      undefined,
+      undefined,
+      {} as never
+    )
+    await builds.settled()
+    expect(review.mock.calls[0][0][0]).toMatchObject({ images: [{ type: 'image', data: 'AAAA' }] })
+    expect(call.mock.calls[1][1]).toMatchObject({
+      request: { type: 'buildModel', code: 'thick', reviewOf: { sourceHash: 'before', clips: ['Wave'], moving: ['Wave'] } }
+    })
+    const text = builds.takeReport()?.text
+    expect(text).toContain('also on 1 target; not on "Missing": No such target')
+    expect(text).toContain(succeeds ? 'models/new.glb' : 'models/first.glb')
+    expect(text).toContain(
+      succeeds ? 'model export 40 ms, studio previews 60 ms' : 'model export 11 ms, studio previews 17 ms'
+    )
+    expect(builds.takeUsage()).toMatchObject({ calls: 2, input: 14 })
+  }
+)
+
+it('shares scene colors across batches and rejects a malformed override before writing', async () => {
+  const palette = { base: '#fedc00', trim: '#224466', metal: '#556677', light: '#fffbea', accent: '#a41233' }
+  const write = vi.fn(async (_turns: WriterTurn[]) => ({ text: 'root.add(mesh)', usage }))
+  const builds = createModelBuilds({ write, composition: true, colors: {}, call: async () => '{}' })
+  const order = (into: string, colors?: unknown) =>
+    builds.tool.execute(
+      'call',
+      {
+        models: [{ into, brief: 'enamel' }],
+        style: 'Warm brass',
+        palette: colors
+      },
+      undefined,
+      undefined,
+      {} as never
+    )
+  await order('Frame', palette)
+  await expect(order('Hook', { ...palette, trim: 'invalid' })).rejects.toThrow('palette')
+  await order('Latch')
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(2)
+  for (const [turns] of write.mock.calls) expect(turns[0].text).toContain('#224466')
+})
+
+it('reserves targets across overlapping batches and releases failed placements', async () => {
+  let finish: (result: string) => void = () => {}
+  const call = vi.fn(() => new Promise<string>(resolve => { finish = resolve }))
+  const builds = createModelBuilds({ composition: true, call, write: async () => ({ text: 'ok', usage }) })
+  const order = (into: string) => builds.tool.execute('call', {
+    style: 'brass', models: [{ into, at: [1, 0, 2], brief: 'lamp' }]
+  }, undefined, undefined, {} as never)
+  const first = order('Lamp')
+  const second = order('lamp')
+  const idle = vi.fn()
+  const settled = builds.settled().then(idle)
+  expect(call).toHaveBeenCalledTimes(1)
+  await expect(second).rejects.toThrow('already building')
+  expect(idle).not.toHaveBeenCalled()
+  finish('{"results":[]}')
+  await first
+  await settled
+  expect(idle).toHaveBeenCalledOnce()
+  expect(builds.status().building).toEqual([])
+  const retry = order('Lamp')
+  finish('{"results":[]}')
+  await retry
+  expect(call).toHaveBeenCalledTimes(2)
+})
+
+it.each(['repair', 'ambiguous', 'unavailable'])('repairs a refused draft before rewriting it (%s)', async mode => {
+  const write = vi.fn(async () => ({ text: 'const radius = 0; draw(radius)', usage }))
+    .mockResolvedValueOnce({ text: 'const radius = 0; draw(radius)', usage })
+    .mockResolvedValueOnce({ text: 'draw(1)', usage })
+  const revise = vi.fn(async (_turns: WriterTurn[]) => {
+    if (mode === 'unavailable') throw Error('No patch')
+    return { text: JSON.stringify({ finding: 'Invalid radius', edits: [[mode === 'repair' ? '0' : 'radius', '1']] }), usage }
+  })
+  const call = vi.fn(async (..._args: unknown[]) =>
+    JSON.stringify({ id: '512', model: 'models/part.glb', script: 'models/src/part.js', clips: [] })
+  ).mockRejectedValueOnce(Error('Use a positive radius'))
+  const builds = createModelBuilds({ call, write, revise })
+  await builds.tool.execute('call', { style: 'steel', models: [{ into: 'Part', brief: 'A wheel' }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(revise).toHaveBeenCalledOnce()
+  expect(revise.mock.calls[0][0].at(-1)?.text).toContain('Use a positive radius')
+  expect(revise.mock.calls[0][0].at(-1)?.text).toContain('const radius = 0; draw(radius)')
+  expect(write).toHaveBeenCalledTimes(mode === 'repair' ? 1 : 2)
+  expect(call.mock.calls[1][1]).toMatchObject({
+    request: { code: mode === 'repair' ? 'const radius = 1; draw(radius)' : 'draw(1)' }
+  })
+})
+
+it('carries the whole art direction across batches, including reviews, and rejects malformed overrides', async () => {
+  const direction = {
+    materials: 'honey limestone, patinated bronze',
+    forms: 'shallow arches at 2.5 m intervals',
+    lighting: 'warm sunset, cold sky bounce',
+    surfaces: 'half metre tiles with worn thresholds',
+    motifs: 'sun discs and fluted trims',
+    motion: 'breeze from the west'
+  }
+  const write = vi.fn(async (_turns: WriterTurn[]) => ({ text: 'make()', usage }))
+  const review = vi.fn(async (_turns: WriterTurn[]) => ({ text: '{"finding":"ok","edits":[]}', usage }))
+  const builds = createModelBuilds({ composition: true, colors: {}, write, review,
+    call: async () => JSON.stringify({ id: '512', model: 'models/part.glb', script: 'models/src/part.js', sourceHash: 'hash', warnings: ['Check UVs'], preview })
+  })
+  const order = (into: string, art?: unknown) => builds.tool.execute('x', {
+    style: into + ' details', models: [{ into, brief: 'a new shape' }], direction: art
+  }, undefined, undefined, {} as never)
+  const first = await order('Portal', direction)
+  await builds.settled()
+  expect(first.details).toMatchObject({ direction })
+  await expect(order('Shelf', { ...direction, forms: 9 })).rejects.toThrow('direction')
+  await order('Altar')
+  await builds.settled()
+  expect(review.mock.calls[1][0][0].text).toContain('Check UVs')
+  for (const writer of [write, review]) {
+    expect(writer).toHaveBeenCalledTimes(2)
+    for (const value of Object.values(direction)) expect(writer.mock.calls[1][0][0].text).toContain(value)
+  }
+})
+
+it.each(['retry', 'new turn', 'delete', 'replace', 'another target'])(
+  'limits a second model order to the rejected source of the same target and turn (%s)',
+  async mode => {
+    const write = vi.fn(async () => ({ text: 'make(0)', usage }))
+    const revise = vi.fn(async (turns: WriterTurn[]) => {
+      const from = turns.at(-1)?.text.endsWith('make(1)') ? '1' : '0'
+      return { text: JSON.stringify({ finding: 'Range', edits: [[from, String(Number(from) + 1)]] }), usage }
+    })
+    const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) =>
+      JSON.stringify({ id: '720', model: 'models/part.glb', clips: [] }))
+    call.mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '720' } }] }))
+      .mockRejectedValueOnce(Error('The model script failed: too small'))
+      .mockRejectedValueOnce(Error('The model script failed: still too small'))
+    const builds = createModelBuilds({ call, write, revise, composition: true })
+    async function order(into: string, at?: number[]) {
+      await builds.tool.execute('order', { style: 'paint', models: [{ into, at, brief: 'Latch' }] }, undefined, undefined, {} as never)
+      await builds.settled()
+      return builds.takeReport()?.text
+    }
+    expect(await order('Latch', [1, 0, 1])).toContain('into "720"')
+    expect(call).toHaveBeenCalledTimes(3)
+    if (mode === 'new turn') builds.resetImages()
+    if (mode === 'delete') builds.observeExport({ type: 'deleteEntity' }, '{"deleted":[{"id":"720"}]}')
+    if (mode === 'replace') builds.observeExport({ type: 'buildModel', into: '720' }, '{"id":"720"}')
+    const target = mode === 'another target' ? '721' : '720'
+    expect(await order(target)).toContain('built')
+    expect(write).toHaveBeenCalledTimes(mode === 'retry' ? 1 : 2)
+    expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: target, code: mode === 'retry' ? 'make(2)' : 'make(0)' } })
+    if (mode === 'retry') {
+      expect(revise.mock.calls[1][0].at(-1)?.text).toContain('still too small')
+      expect(revise.mock.calls[1][0].at(-1)?.text).toContain('make(1)')
+    }
+  }
+)

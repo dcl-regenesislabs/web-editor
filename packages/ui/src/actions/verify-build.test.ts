@@ -11,11 +11,18 @@ const { state, cmd, pauseScene, reloadSnapshot } = vi.hoisted(() => ({
 }))
 vi.mock('@scene/state', () => ({ state }))
 vi.mock('../engine/cmd', () => ({ cmd }))
-vi.mock('../engine/hosted', () => ({ hostV1: () => null, previewServerLogReader: () => undefined }))
+const server = vi.hoisted(() => ({
+  enabled: false, restartedAt: 0,
+  logs: [] as { seq: number; msg: string }[]
+}))
+vi.mock('../engine/hosted', () => ({
+  hostV1: () => null,
+  previewServerLogReader: () => server.enabled ? (after: number) => server.logs.filter(l => l.seq > after) : undefined
+}))
 vi.mock('@scene/inspector', () => ({ pauseScene, reloadSnapshot, syncFrozenState: async () => {}, resetGameView: () => {} }))
-vi.mock('../features/editor/log-roles', () => ({ errorLines: () => [], isServerError: () => false }))
+vi.mock('../features/editor/log-roles', () => ({ errorLines: () => [], isServerError: () => true }))
 const dirty = vi.hoisted(() => ({ value: true }))
-vi.mock('../features/editor/scene-health', () => ({ flushServerRestart: () => {}, noteSceneUpToDate: () => {}, sceneNeedsReload: () => dirty.value }))
+vi.mock('../features/editor/scene-health', () => ({ flushServerRestart: () => server.restartedAt ||= Date.now(), noteSceneUpToDate: () => {}, sceneNeedsReload: () => dirty.value }))
 vi.mock('../core/autosave', () => ({ flushPendingSave: async () => ({ pending: false, ok: true }), refreshDerivedScripts: async () => {} }))
 vi.mock('../log', () => ({ log: { warn: () => {}, debug: () => {}, error: () => {} } }))
 const project = vi.hoisted(() => ({ context: null as SceneCheckContext | null }))
@@ -29,6 +36,9 @@ const NOT_YET = "no scene matching 'b64-scene'"
 describe('running a fresh build', () => {
   beforeEach(() => {
     dirty.value = true
+    server.enabled = false
+    server.restartedAt = 0
+    server.logs = []
     vi.useFakeTimers()
     state.frozen = true
     cmd.reload.mockClear()
@@ -51,6 +61,51 @@ describe('running a fresh build', () => {
     await expect(run).resolves.toMatchObject({ reloaded: true })
     expect(pauseScene).toHaveBeenCalled()
     expect(reloadSnapshot).toHaveBeenCalled()
+  })
+
+  it('watches client and server startup together and preserves late errors', async () => {
+    server.enabled = true
+    server.logs.push({ seq: 8, msg: 'old' })
+    const started = Date.now()
+    const check = runFreshBuild()
+    setTimeout(() => server.logs.push({ seq: 9, msg: 'startup failed' }), 2990)
+    await vi.runAllTimersAsync()
+    expect((await check).serverErrors).toEqual(['startup failed'])
+    expect(Date.now() - started).toBe(3000)
+  })
+
+  it('does not restart the startup timer for an unchanged, settled preview', async () => {
+    dirty.value = false
+    server.enabled = true
+    const started = Date.now()
+    server.restartedAt = started - 5000
+    const check = runFreshBuild()
+    await vi.runAllTimersAsync()
+    expect((await check).reloaded).toBe(false)
+    expect(Date.now()).toBe(started)
+  })
+
+  it('waits out the remaining server startup on an unchanged client', async () => {
+    dirty.value = false
+    server.enabled = true
+    const started = Date.now()
+    server.restartedAt = started - 2100
+    const check = runFreshBuild()
+    setTimeout(() => server.logs.push({ seq: 1, msg: 'late failure' }), 890)
+    await vi.runAllTimersAsync()
+    expect((await check).serverErrors).toEqual(['late failure'])
+    expect(Date.now() - started).toBe(900)
+  })
+
+  it('allows a full watch window after a second server restart during reload', async () => {
+    server.enabled = true
+    const started = Date.now()
+    const check = runFreshBuild()
+    setTimeout(() => { server.restartedAt = Date.now() }, 2100)
+    setTimeout(() => server.logs.push({ seq: 1, msg: 'second build failed' }), 5080)
+    await vi.runAllTimersAsync()
+    expect((await check).serverErrors).toEqual(['second build failed'])
+    expect(Date.now() - started).toBe(5100)
   })
 
   it('says why when the scene never comes back', async () => {

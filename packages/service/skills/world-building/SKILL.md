@@ -59,7 +59,7 @@ const t = addons.terrain({
     { from: 'Ruins', to: 'Summit', width: 3 }
   ],
   ground: 'grass', rock: 'rock', path: 'gravel', // scanned library names: sand, snow, gravel, mossy-rock…
-  trees: 20, boulders: 30      // a leafy tree is about 2,800 triangles: past 24 a big ground nears the 100,000 safeguard
+  trees: 20, boulders: 30      // 0–96 trees, 0–80 boulders. Dense groves adapt branch and leaf detail to the available space.
 })
 root.add(t.group)
 addons.note(t.heightAt(56, 29), t.heightAt(61, 25), t.sea) // comes back in the build result's notes
@@ -71,6 +71,12 @@ in one call; a second model that rebuilds the terrain only to read heights costs
 error to see a value. The terrain refuses a
 path that climbs more than 0.4 m per metre of gap between two areas' edges, an island area less than 0.3 m
 above the sea, and a lake lower than 1.2 m: plan the heights so the first build passes.
+
+For a winding trail, set `winding: true` or set a signed `bend` in metres on an individual
+path. Positive values bend right from the starting area toward the destination. The midpoint
+offset can be up to 20% of the clear gap, capped at 12 m. Use `bend: 0` for a straight path.
+Auto bends follow the seed and try the other side if blocked. Check intersections separately.
+`heightAt` interpolates the exported triangles, including the last partial cells along the edge.
 
 ### Start from a theme
 

@@ -1,10 +1,12 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
+import { MAX_CANOPY } from '../../../contract/src/district'
+import { MODEL_LIMITS } from './protocol'
 import { treeKind, type TreeKind } from './model-nature'
 
-export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; lake?: boolean }
-export interface TerrainPath { from: string; to: string; width?: number }
+export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
+export interface TerrainPath { from: string; to: string; width?: number; bend?: number }
 const TERRAIN_EDGES = ['rim', 'sea', 'drop', 'open'] as const
 const TERRAIN_STYLES = ['hills', 'dunes', 'ridges', 'terraces'] as const
 const FEATURE_KINDS = ['volcano', 'mesa', 'spire', 'crater'] as const
@@ -24,8 +26,11 @@ export interface TerrainOptions {
   base?: number
   areas?: TerrainArea[]
   paths?: TerrainPath[]
+  winding?: boolean
   cliff?: number
   trees?: number
+  grove?: string
+  sightline?: [string, string]
   /** the kind of tree the scatter grows: the materials' tree builds it */
   tree?: TreeKind
   boulders?: number
@@ -39,7 +44,7 @@ export interface TerrainMaterials {
   lava: THREE.Material
   haze: THREE.Material
   foam: THREE.Material
-  tree: (options: { height: number; width: number; branches: number; leaves: number; seed: number }) => THREE.Object3D
+  tree: (options: { height: number; width: number; branches: number; leaves: number; seed: number }, triangles: number) => THREE.Object3D
 }
 export interface Terrain {
   group: THREE.Group
@@ -52,6 +57,14 @@ export interface Terrain {
 
 // a walkable ramp rises at most this much per metre
 const RAMP = 0.6
+// Zero slope at both landings keeps the route tangent to the approach.
+const bow = (t: number) => 16 * t * t * (1 - t) * (1 - t)
+
+function trailPoint(a: TerrainArea, b: TerrainArea, length: number, along: number, across: number) {
+  const dx = (b.x - a.x) / length, dz = (b.z - a.z) / length
+  return { x: a.x + dx * along + dz * across, z: a.z + dz * along - dx * across }
+}
+
 const smooth = (t: number): number => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)
 
 function oneOf<T extends string>(choices: readonly T[], value: unknown, what: string): T {
@@ -60,7 +73,7 @@ function oneOf<T extends string>(choices: readonly T[], value: unknown, what: st
 }
 
 // Ground for a whole scene, with x and z from the model's origin: place it at the scene's corner.
-export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {
+export function terrainField(options: TerrainOptions) {
   const [W, D] = options.size
   bounded(W, 'size', 8, 512); bounded(D, 'size', 8, 512)
   const rand = seededRandom(options.seed ?? 1)
@@ -88,10 +101,18 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     bounded(f.radius, 'feature radius', 2, 200); bounded(f.height, 'feature height', 1, 80)
   }
   const areas = options.areas ?? []
-  count(areas.length, 'areas', 0, 24)
+  count(areas.length, 'areas', 0, 40)
+  function distance(a: TerrainArea, x: number, z: number) {
+    if (!a.footprint) return Math.hypot(x - a.x, z - a.z) - a.radius
+    return Math.hypot(Math.max(0, Math.abs(x - a.x) - a.footprint.width / 2), Math.max(0, Math.abs(z - a.z) - a.footprint.depth / 2))
+  }
   for (const a of areas) {
     if (!inside(a.x, a.z)) throw new Error(`Area ${a.name} at ${a.x}, ${a.z} lies outside the terrain's ${W} x ${D} m.`)
     bounded(a.radius, 'radius', 1, 200); bounded(a.height, 'height', -2, 60)
+    if (a.footprint !== undefined) {
+      bounded(a.footprint.width, 'footprint width', 1, W)
+      bounded(a.footprint.depth, 'footprint depth', 1, D)
+    }
     if (a.blend !== undefined) bounded(a.blend, 'blend', 0.5, 50)
     if (a.lake === true && a.height < 1.2) throw new Error(`Lake ${a.name} needs a height of at least 1.2 m: its bed sits 1.2 m below the water.`)
   }
@@ -100,10 +121,32 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   if (edgeKind === 'sea') {
     for (const a of areas) if (a.height < seaLevel + 0.3) throw new Error(`Area ${a.name} at ${a.height} m is under the sea, whose level is ${seaLevel} m: raise it above ${seaLevel + 0.3} m.`)
   }
+  const routeRandom = seededRandom((options.seed ?? 1) ^ 0x18a65)
   const segments = (options.paths ?? []).map((p) => {
     const a = byName.get(p.from), b = byName.get(p.to)
     if (a === undefined || b === undefined) throw new Error(`Path ${p.from} to ${p.to} names an area that is not in areas.`)
-    return { a, b, w: bounded(p.width ?? 4, 'path width', 1, 20) }
+    const w = bounded(p.width ?? 4, 'path width', 1, 20)
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    const run = Math.max(0, length - a.radius - b.radius)
+    const limit = Math.min(run * 0.2, 12)
+    const requested = p.bend === undefined ? undefined : bounded(p.bend, 'path bend', -limit, limit)
+    const offset = requested ?? (options.winding && run > 7 ? (routeRandom() < 0.5 ? -1 : 1) * limit * (0.6 + routeRandom() * 0.4) : 0)
+    const clear = (bend: number) => {
+      const margin = w / 2 + 1.5
+      for (let step = 0; step <= Math.ceil(run); step++) {
+        const t = step / Math.ceil(run)
+        const point = trailPoint(a, b, length, a.radius + run * t, bend * bow(t))
+        if (Math.min(point.x, point.z, W - point.x, D - point.z) < margin ||
+          areas.some(other => other !== a && other !== b && distance(other, point.x, point.z) < margin)) return false
+      }
+      return true
+    }
+    let bend = offset
+    if (bend && !clear(bend)) {
+      if (requested !== undefined) throw Error(`The bend from ${p.from} to ${p.to} crosses another area or leaves the terrain. Reduce or reverse it.`)
+      bend = clear(-bend) ? -bend : 0
+    }
+    return { a, b, w, bend }
   })
   // the ramp runs between the two areas' edges, and smoothstep is steepest at 1.5x its mean
   const runOf = ({ a, b }: (typeof segments)[number]): number => Math.max(0.1, Math.hypot(b.x - a.x, b.z - a.z) - a.radius - b.radius)
@@ -160,8 +203,10 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     const t = Math.max(0, Math.min(1, ((x - s.a.x) * dx + (z - s.a.z) * dz) / (len * len)))
     // the ramp spans the gap between the areas, so each area stays flat to its radius
     const start = s.a.radius / len, end = 1 - s.b.radius / len
-    const ramp = end > start ? smooth((t - start) / (end - start)) : t
-    return { d: Math.hypot(x - (s.a.x + dx * t), z - (s.a.z + dz * t)), h: s.a.height + (s.b.height - s.a.height) * ramp }
+    const u = end > start ? Math.max(0, Math.min(1, (t - start) / (end - start))) : t
+    const ramp = end > start ? smooth(u) : t
+    const center = trailPoint(s.a, s.b, len, t * len, s.bend * bow(u))
+    return { d: Math.hypot(x - center.x, z - center.z), h: s.a.height + (s.b.height - s.a.height) * ramp }
   }
   const sample = (x: number, z: number): { h: number; onPath: number } => {
     const edge = Math.min(x, z, W - x, D - z)
@@ -191,9 +236,9 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     }
     let weight = 0, target = 0, inArea = false
     for (const a of areas) {
-      const k = 1 - smooth((Math.hypot(x - a.x, z - a.z) - a.radius) / (a.blend ?? 5))
+      const k = 1 - smooth(distance(a, x, z) / (a.blend ?? 5))
       if (k > weight) { weight = k; target = a.lake === true ? a.height - 1.2 : a.height }
-      if (k > 0.98) inArea = true
+      if (k > 0.98 && !a.through) inArea = true
     }
     // onPath: metres inside the nearest path's edge, negative outside, so a boundary can be placed between samples
     let onPath = -Infinity
@@ -209,15 +254,37 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   // 1 m cells up to 96 m a side, then coarser so the ground stays near 18k triangles
   const step = Math.max(1, Math.ceil(Math.max(W, D) / 96))
   const nx = Math.ceil(W / step), nz = Math.ceil(D / step)
-  const grid: { h: number; onPath: number }[] = []
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) grid.push(sample(Math.min(W, i * step), Math.min(D, j * step)))
+  const grid: ReturnType<typeof sample>[] = []
+  function vertex(i: number, j: number) {
+    const index = j * (nx + 1) + i
+    return grid[index] ??= sample(Math.min(W, i * step), Math.min(D, j * step))
+  }
+
+  // Use the same diagonal as the mesh, including partial cells at the far edges.
+  function heightAt(x: number, z: number) {
+    if (!inside(x, z)) return sample(x, z).h
+    const i = Math.min(nx - 1, Math.floor(x / step)), j = Math.min(nz - 1, Math.floor(z / step))
+    const u = (x - i * step) / Math.min(step, W - i * step)
+    const v = (z - j * step) / Math.min(step, D - j * step)
+    const left = vertex(i, j + 1).h, right = vertex(i + 1, j).h
+    return u + v <= 1
+      ? (1 - u - v) * vertex(i, j).h + u * right + v * left
+      : (u + v - 1) * vertex(i + 1, j + 1).h + (1 - u) * left + (1 - v) * right
+  }
+  return { W, D, rand, areas, features, segments, along, distance, sample, steepestPath, edgeKind, base, seaLevel, cliff,
+    step, nx, nz, vertex, heightAt }
+}
+
+export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {
+  const { W, D, rand, areas, features, segments, along, distance, steepestPath, edgeKind, base, seaLevel, cliff,
+    step, nx, nz, vertex, heightAt } = terrainField(options)
   type Kind = 'rock' | 'path' | 'shore' | 'ground'
   // how far each surface's own test passes at a corner (positive: it applies), in priority order
   type Corner = { x: number; y: number; z: number; kind: Kind; rock: number; path: number; shore: number }
   const PRIORITY: Kind[] = ['rock', 'path', 'shore', 'ground']
-  const heightOf = (i: number, j: number): number => grid[Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))].h
+  const heightOf = (i: number, j: number): number => vertex(Math.max(0, Math.min(nx, i)), Math.max(0, Math.min(nz, j))).h
   const corner = (i: number, j: number): Corner => {
-    const s = grid[j * (nx + 1) + i]
+    const s = vertex(i, j)
     // slope at the vertex, over two cells, so rock follows the land's shape rather than single triangles
     const slope = Math.hypot(heightOf(i + 1, j) - heightOf(i - 1, j), heightOf(i, j + 1) - heightOf(i, j - 1)) / (2 * step)
     const rock = slope - cliff, path = s.onPath, shore = edgeKind === 'sea' ? seaLevel + 0.7 - s.h : -1
@@ -240,8 +307,9 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     const e1 = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z), e2 = new THREE.Vector3(c.x - a.x, c.y - a.y, c.z - a.z)
     const n = e1.cross(e2)
     // cliffs take their texture on the face, so it is not stretched down the drop
+    const vertical = Math.abs(n.y) < Math.max(Math.abs(n.x), Math.abs(n.z))
     const across = Math.abs(n.x) > Math.abs(n.z) ? 'z' : 'x'
-    for (const v of p) surfaces[kind].push(v.x, v.y, v.z, kind === 'rock' ? v[across] : v.x, kind === 'rock' ? v.y : v.z)
+    for (const v of p) surfaces[kind].push(v.x, v.y, v.z, vertical ? v[across] : v.x, vertical ? v.y : v.z)
   }
   // a triangle whose corners differ is cut where the surfaces meet, so their borders run smooth instead of
   // stepping along the grid's diagonals
@@ -274,8 +342,12 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     const vertices = data.length / 5
     const position = new Float32Array(vertices * 3), uv = new Float32Array(vertices * 2)
     for (let k = 0; k < vertices; k++) {
-      position.set(data.slice(k * 5, k * 5 + 3), k * 3)
-      uv.set([data[k * 5 + 3] / tiles[kind], data[k * 5 + 4] / tiles[kind]], k * 2)
+      const index = k * 5
+      position[k * 3] = data[index]
+      position[k * 3 + 1] = data[index + 1]
+      position[k * 3 + 2] = data[index + 2]
+      uv[k * 2] = data[index + 3] / tiles[kind]
+      uv[k * 2 + 1] = data[index + 4] / tiles[kind]
     }
     let geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
@@ -340,7 +412,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   for (const f of features.filter((feature) => feature.kind === 'volcano')) {
     // the pool's edge tucks just under the crater wall, so it fills the bowl
     const pool = f.radius * 0.13
-    const wall = Math.min(...[0, 1, 2, 3, 4, 5].map((k) => sample(f.x + Math.cos(k) * pool, f.z + Math.sin(k) * pool).h))
+    const wall = Math.min(...[0, 1, 2, 3, 4, 5].map((k) => heightAt(f.x + Math.cos(k) * pool, f.z + Math.sin(k) * pool)))
     const lava = new THREE.Mesh(new THREE.CircleGeometry(pool, 32).rotateX(-Math.PI / 2), materials.lava)
     lava.position.set(f.x, wall - 0.3, f.z)
     lava.name = 'Lava'
@@ -356,21 +428,63 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     ring.name = 'Horizon'
     group.add(ring)
   }
+  const first = areas.find(a => a.name === options.sightline?.[0])
+  const last = areas.find(a => a.name === options.sightline?.[1])
+  const sight = first && last && first !== last ? { a: first, b: last, w: 0, bend: 0 } : undefined
+  const grove = areas.find((a) => a.name === options.grove)
   const clear = (x: number, z: number, margin: number): boolean =>
-    sample(x, z).h > (edgeKind === 'sea' ? seaLevel + 0.6 : 0.3) &&
+    (grove !== undefined && edgeKind !== 'sea' || heightAt(x, z) > (edgeKind === 'sea' ? seaLevel + 0.6 : 0.3)) &&
     features.every((f) => f.kind === 'crater' || Math.hypot(x - f.x, z - f.z) > f.radius * 0.75) &&
-    areas.every((a) => Math.hypot(x - a.x, z - a.z) > a.radius + margin) && segments.every((s) => along(x, z, s).d > s.w / 2 + margin)
+    areas.every((a) => distance(a, x, z) > margin) && segments.every((s) => along(x, z, s).d > s.w / 2 + margin)
   const scatter = (amount: number, margin: number, place: (x: number, y: number, z: number) => void): void => {
+    const placed: { x: number; z: number }[] = []
+    const flanking = grove && segments.length ? Math.floor(amount * 0.48) : 0
     for (let n = 0, tries = 0; n < amount && tries < amount * 40; tries++) {
-      const x = 2 + rand() * (W - 4), z = 2 + rand() * (D - 4)
+      let x = 2 + rand() * (W - 4), z = 2 + rand() * (D - 4)
+      if (n < flanking && tries < amount * 9) {
+        const { a, b, w, bend } = segments[Math.floor(rand() * segments.length)]
+        const length = Math.hypot(b.x - a.x, b.z - a.z)
+        if (length < 0.01) continue
+        const d = rand() * length
+        const run = length - a.radius - b.radius
+        const u = run > 0 ? THREE.MathUtils.clamp((d - a.radius) / run, 0, 1) : 0
+        const offset = (n % 2 ? -1 : 1) * (w / 2 + margin + 0.2 + 3.2 * rand())
+        const p = trailPoint(a, b, length, d, offset + bend * bow(u))
+        x = p.x
+        z = p.z
+      } else if (grove && n < Math.ceil(amount * (flanking ? 0.83 : 0.65)) && tries < amount * 16) {
+        const angle = (rand() - 0.5) * 4.4
+        const r = grove.radius + margin + 0.15 + rand() * 4
+        x = grove.x + Math.sin(angle) * r
+        z = grove.z + Math.cos(angle) * r
+      }
+      if (grove) {
+        if (x < margin || x > W - margin || z < margin || z > D - margin) continue
+        if (placed.some(p => Math.hypot(p.x - x, p.z - z) < margin)) continue
+      }
+      if (sight && along(x, z, sight).d < margin + 0.8) continue
       if (!clear(x, z, margin)) continue
-      place(x, sample(x, z).h, z); n++
+      placed.push({ x, z })
+      place(x, heightAt(x, z), z); n++
     }
   }
-  const trees = count(options.trees ?? 0, 'trees', 0, 40)
+  const trees = count(options.trees ?? 0, 'trees', 0, MAX_CANOPY)
+  const boulders = count(options.boulders ?? 0, 'boulders', 0, 80)
   if (trees > 0) {
-    // a tree is slow to build, so a few variants are cloned at varied scale
-    const variants = [0, 1, 2, 3].map((k) => materials.tree({ height: 5 + k, width: 3 + k * 0.4, branches: 5, leaves: 110, seed: 17 + k * 31 }))
+    let available = MODEL_LIMITS.triangles - 180 * boulders
+    group.traverse((part) => {
+      if (part instanceof THREE.Mesh) {
+        const faces = (part.geometry.index?.count ?? part.geometry.attributes.position.count) / 3
+        available -= part.material.side === THREE.DoubleSide ? faces * 2 : faces
+      }
+    })
+    const perTree = Math.floor(available / trees)
+    const variants = [0, 1, 2, 3].map((k) => materials.tree({
+      height: grove ? 6 + k * 1.6 : 5 + k, width: grove ? 4.4 + k * 0.6 : 3 + k * 0.4,
+      branches: grove && trees > 28 ? 3 : 5,
+      leaves: grove ? Math.min(480, Math.floor(7100 / trees)) : 110,
+      seed: 17 + k * 31
+    }, perTree))
     scatter(trees, 3, (x, y, z) => {
       const tree = variants[Math.floor(rand() * variants.length)].clone()
       const s = 0.8 + rand() * 0.5
@@ -378,7 +492,6 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
       group.add(tree)
     })
   }
-  const boulders = count(options.boulders ?? 0, 'boulders', 0, 80)
   if (boulders > 0) {
     const shapes = [0, 1, 2].map((k) => rock({ size: [1.3, 0.8, 1], seed: 5 + k * 13, detail: 2 }))
     scatter(boulders, 1.5, (x, y, z) => {
@@ -390,11 +503,11 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   }
   return {
     group,
-    heightAt: (x, z) => sample(x, z).h,
+    heightAt,
     areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z, height: a.height })),
     steepestPath,
     sea: edgeKind === 'sea'
-      ? { level: seaLevel, depth: Math.round(10 * Math.max(...[[0, D / 2], [W, D / 2], [W / 2, 0], [W / 2, D]].map(([x, z]) => seaLevel - sample(x, z).h))) / 10 }
+      ? { level: seaLevel, depth: Math.round(10 * Math.max(...[[0, D / 2], [W, D / 2], [W / 2, 0], [W / 2, D]].map(([x, z]) => seaLevel - heightAt(x, z)))) / 10 }
       : null
   }
 }
