@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY_LINE, DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, LABEL_SPACE, dclModalLayout, fitText, labelHeight, textWidth, toastWidth, wrapText, type DclModalContent } from '../../runtime-modules/pure/dclModalLayout'
+import { BODY_LINE, DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, LABEL_SPACE, dclModalLayout, fitText, labelHeight, sansTextWidth, textWidth, toastWidth, wrapText, type DclModalContent } from '../../runtime-modules/pure/dclModalLayout'
 
 const content = (over: Partial<DclModalContent> = {}): DclModalContent =>
   ({ title: 'Leave this scene?', description: 'You will return to Genesis Plaza.', imageAspect: 0, buttons: 2, divider: false, closeButton: true, maxLines: 10, ...over })
@@ -97,7 +97,8 @@ describe('the toast width', () => {
     // a glyph of slack past the estimate, so the engine's wider letters do not wrap "+10 Coins" onto two lines
     for (const [font, pad] of [[16, 16], [22, 20]]) {
       const width = toastWidth('+10 Coins', font, pad, 340)
-      expect(width).toBe(textWidth('+10 Coins', font) + font + 2 * pad)
+      expect(width).toBe(sansTextWidth('+10 Coins', font) + font + 2 * pad)
+      expect(width).toBeGreaterThan(textWidth('+10 Coins', font) + 2 * pad)
       expect(width).toBeLessThan(340)
     }
     expect(toastWidth('A much longer message that cannot fit on one line', 22, 20, 340)).toBe(340)
