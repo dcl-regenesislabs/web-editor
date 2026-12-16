@@ -65,6 +65,18 @@ it('stops placing layers once Play starts, so none of them is left runtime-only'
   expect(host.settings).not.toHaveBeenCalled()
 })
 
+it('hands back the spawn write when Play starts after the last layer', async () => {
+  const host = fixture()
+  const input = { seed: 151, weather: 'clear' }
+  const layers = districtParts(input).parts.length
+  for (let i = 0; i < layers; i++) host.editing.mockReturnValueOnce(true)
+  host.editing.mockReturnValue(false)
+  const result = await buildDistrict(input, host, signal)
+  expect(result).toMatchObject({ spawnApplied: false, retry: [{ type: 'sceneSettings', spawnPoints: [result.spawn] }] })
+  expect(result.error).toContain('spawn')
+  expect(host.settings).not.toHaveBeenCalled()
+})
+
 it('preserves the weather and spawn when only the decorative street layer fails', async () => {
   const host = fixture()
   host.build.mockResolvedValueOnce({ id: '122', model: 'Terrain' }).mockRejectedValueOnce(Error('mesh failed'))

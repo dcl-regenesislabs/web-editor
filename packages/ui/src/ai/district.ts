@@ -160,7 +160,13 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     }
   }
   signal.throwIfAborted()
-  if (!host.editing()) return { ...plan, layers, ...decoration, error: PLAYING, pending: [...(decoration?.pending ?? [])], spawnApplied: false }
+  if (!host.editing()) {
+    return {
+      ...plan, layers, ...decoration, retry: [{ type: 'sceneSettings', spawnPoints: [plan.spawn] }],
+      error: [decoration?.error, 'Play started before the spawn was set. Stop it, then send retry.'].filter(Boolean).join(' / '),
+      spawnApplied: false
+    }
+  }
   await host.settings({ spawnPoints: [plan.spawn] })
   return { ...plan, layers, ...decoration, spawnApplied: true }
 }
