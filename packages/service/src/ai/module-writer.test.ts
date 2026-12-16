@@ -147,3 +147,13 @@ it('cancels independent writers before a new turn can inherit their changes', as
   expect(project.size).toBe(1)
   expect(jobs.takeReport()).toBeUndefined()
 })
+
+it('keeps a writer running when an optional runtime reference does not exist', async () => {
+  const { run, project, call } = setup(async turns => {
+    expect(JSON.parse(turns[0].text).runtime[0].source).toContain('Do not import')
+    return { text: 'export const start = () => 123', usage }
+  })
+  call.mockResolvedValueOnce(JSON.stringify({ content: null, revision: null }))
+  await run([files[0]])
+  expect(project.get(files[0].path)).toContain('start')
+})

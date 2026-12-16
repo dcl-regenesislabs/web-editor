@@ -70,6 +70,7 @@ export function moduleTool(options: {
       const read = async (name: string) => {
         const path = 'src/scripts/runtime/' + name
         const result: unknown = JSON.parse(await options.call('read_file', { path }, signal))
+        if (object(result) && result.content === null) return 'Module unavailable. Do not import it. Use the documented runtime APIs or local helpers.'
         if (!object(result) || typeof result.content !== 'string') throw Error('Unknown runtime reference ' + name)
         return result.content
       }
@@ -101,6 +102,7 @@ export function moduleTool(options: {
           const exports = content.split('\n').filter(line => /^export\s/.test(line)).slice(0, 24).map(line => line.slice(0, 180))
           return { path, created: true, exports }
         } catch (error) {
+          options.logger?.info(`assistant module index=${index} failed=true elapsed_ms=${Date.now() - started}`)
           return { path, created: false, error: error instanceof Error ? error.message.slice(0, 250) : 'Module generation failed' }
         }
       }))
