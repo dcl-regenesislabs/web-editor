@@ -59,7 +59,8 @@ export function motion(root: T.Group, clips: unknown[]) {
     bounded(lag, 'lag', -20, 20)
     bounded(degrees, 'degrees', -75, 75)
     if (!['x', 'y', 'z'].includes(axis)) throw Error('Bend axis must be x, y or z')
-    if (group === root || group.parent !== root) throw Error('Rig one static group directly under root')
+    const frame = group.parent
+    if (!frame || group === root || !root.getObjectById(group.id)) throw Error('Rig a static group attached beneath root')
     const anchors = path.map(point)
     const segments = anchors.slice(1).map((end, i) => {
       const start = anchors[i],
@@ -69,7 +70,10 @@ export function motion(root: T.Group, clips: unknown[]) {
       return { start, step, squared }
     })
     root.updateMatrixWorld(true)
+    if (frame.matrixWorld.determinant() === 0) throw Error('Rig before scaling a parent to zero')
     const inverse = root.matrixWorld.clone().invert()
+    // Keep exported skins at scene level while the joints follow their moving parent.
+    const toFrame = frame === root ? null : frame.matrixWorld.clone().invert().multiply(root.matrixWorld)
     const batches = new Map<T.Material, T.BufferGeometry[]>()
     group.traverse((node) => {
       if (!(node instanceof T.Mesh)) return
@@ -88,7 +92,7 @@ export function motion(root: T.Group, clips: unknown[]) {
       const b = new T.Bone()
       named(b)
       b.position.copy(i === 0 ? anchors[0] : segments[i - 1].step)
-      ;(bones[i - 1] ?? root).add(b)
+      ;(bones[i - 1] ?? frame).add(b)
       bones.push(b)
     }
     root.updateMatrixWorld(true)
@@ -102,6 +106,7 @@ export function motion(root: T.Group, clips: unknown[]) {
         weights = new Float32Array(p.count * 4)
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i)
+        if (toFrame) v.applyMatrix4(toFrame)
         let nearest = Infinity,
           j = 0,
           blend = 0
@@ -126,7 +131,7 @@ export function motion(root: T.Group, clips: unknown[]) {
       root.add(mesh)
       mesh.bind(skeleton, root.matrixWorld)
     }
-    root.remove(group)
+    frame.remove(group)
     return (phase: number) => {
       for (let i = 0; i < joints; i++) {
         const fraction = i / (joints - 1)

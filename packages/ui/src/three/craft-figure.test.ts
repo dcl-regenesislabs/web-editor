@@ -101,3 +101,51 @@ it('exports both the rest pose and a moving part with its fixed parent pose', as
     expect(groupNode?.scale.x).toBeCloseTo(i ? 1 : 0.001, 5)
   }
 })
+
+it('keeps a bent appendage on a moving body through scene conversion and GLB playback', async () => {
+  const root = new T.Group(), clips: T.AnimationClip[] = []
+  const { group, oval, spine, loop } = craft(root, clips)
+  const body = group(root, [2, 0, 0], [0, 0.5, 0])
+  body.scale.set(0.75, 1.5, 1)
+  const tail = group(body, [0, 0, 0.5])
+  const tip = oval(tail, 0xffffff, [0, 0, 0.5], 0.04)
+  root.updateMatrixWorld(true)
+  const at = tip.localToWorld(new T.Vector3().fromBufferAttribute(tip.geometry.getAttribute('position'), 0))
+  const sway = spine(tail, [[0, 0, 0], [0, 0, 0.5], [0, 0, 1]], 20, 'x', 1)
+  loop('Swim', 2, t => {
+    body.position.y = Math.sin(t)
+    sway(t)
+  })
+  toSceneAxes(root, clips)
+  const scene = prepareCraft(root, clips)
+  expect(scene).toBeInstanceOf(T.Scene)
+  const skin = scene.children.find((node): node is T.SkinnedMesh => node instanceof T.SkinnedMesh)!
+  expect(skin.skeleton.bones[0].parent).toBe(body)
+  const sample = () => {
+    scene.updateMatrixWorld(true)
+    return skin.localToWorld(skin.getVertexPosition(0, new T.Vector3()))
+  }
+  const rest = sample()
+  at.x *= -1
+  expect(rest.distanceTo(at)).toBeLessThan(1e-5)
+  const glb = await new GLTFExporter().parseAsync(scene, { binary: true, animations: clips })
+  if (!(glb instanceof ArrayBuffer)) throw Error('Expected binary GLB')
+  const loaded = await new GLTFLoader().parseAsync(glb, '')
+  const replay = loaded.scene.children.find((node): node is T.SkinnedMesh => node instanceof T.SkinnedMesh)!
+  const mixer = new T.AnimationMixer(loaded.scene)
+  mixer.clipAction(loaded.animations[0]).play()
+  for (const time of [0, 0.5, 1, 1.5]) {
+    mixer.setTime(time)
+    loaded.scene.updateMatrixWorld(true)
+    body.position.y = Math.sin(time * Math.PI)
+    sway(time * Math.PI)
+    const seen = replay.localToWorld(replay.getVertexPosition(0, new T.Vector3()))
+    expect(seen.distanceTo(sample())).toBeLessThan(1e-5)
+  }
+  for (const bone of skin.skeleton.bones) bone.quaternion.identity()
+  body.position.y = 2
+  expect(sample().distanceTo(rest.clone().add(new T.Vector3(0, 2, 0)))).toBeLessThan(1e-5)
+  body.position.y = 0
+  sway(Math.PI / 2)
+  expect(sample().distanceTo(rest)).toBeGreaterThan(0.02)
+})
