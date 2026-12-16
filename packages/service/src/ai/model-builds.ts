@@ -1,4 +1,4 @@
-import { createTargets, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, MAX_MODEL_BUILDS, modelArea, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { applyReview } from './craft.ts'
 import { normalizeContext, Type, uuidv7 } from '@earendil-works/pi-ai'
@@ -8,13 +8,12 @@ import { ASSISTANT_EFFORT, isModelScriptPath, object } from '../../../contract/s
 import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
 import { MODEL_LIMITS } from '../../../contract/src/model-budget.ts'
-import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
+import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
 
-export const MAX_MODEL_BUILDS = 16
-const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map((mode) => Type.Literal(mode)))
+export { MAX_MODEL_BUILDS }
 const DEFAULT_AT_ONCE = 8
 const ATTEMPTS = 2
 const EXPORT_EDITS = new Set(['buildModel', 'optimizeModel', 'batch', 'placeModel', 'deleteEntity', 'removeComponent', 'setComponent'])
@@ -509,8 +508,7 @@ export function createModelBuilds(options: {
             description: 'First JavaScript model script for a single new static display prop with nearSpawn. Omit for batches, animations, games, references and revisions.' })) } : {}),
           showcase: Type.Optional(Type.Boolean({ description: 'Enlarge only the display instance of a small static nearSpawn prop. Omit for requested dimensions, real-world scale, animation and gameplay.' })),
           nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
-          at: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })),
-          area: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' })),
+          at: Type.Optional(modelPosition), area: modelArea,
           parent: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this existing entity.' })),
           placePrefab: Type.Optional(Type.Object({
             slug: Type.String({ minLength: 1 }), name: Type.String({ minLength: 1, maxLength: 100 }),
@@ -520,12 +518,11 @@ export function createModelBuilds(options: {
         } : {}),
         triangles: Type.Optional(Type.Integer({ minimum: 50, maximum: MODEL_LIMITS.triangles,
           description: 'Optional allocation for a known scene constraint. Omit on a first-pass playable or focal piece unless the creator specified a limit.' })),
-        autoplay: Type.Optional(Type.Boolean({ description: 'Default to looping the first clip when no Animator exists. Set false for script-controlled actions.' })),
+        ...modelMotion,
         script: Type.Optional(Type.String({ description: 'Saved models/src/<name>.js source to refine; omit for a new model.' })),
         referenceImage: Type.Optional(Type.Integer({ minimum: 1, maximum: 4, description: "1-based attachment number in the current creator message. Select only a desired design reference for this asset." })),
         usePreview: Type.Optional(Type.Boolean({ description: "For a correction with script, attach this target's most recent studio export from this creator turn." })),
         collisions: Type.Optional(COLLISIONS),
-        requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true })),
         also: Type.Optional(Type.Array(Type.Union([Type.String({ minLength: 1 }), Type.Object({ into: Type.String({ minLength: 1 }), collisions: Type.Optional(COLLISIONS) })]),
           { maxItems: MAX_MODEL_COPIES })) }),
         { minItems: 1, maxItems: MAX_MODEL_BUILDS })

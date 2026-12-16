@@ -273,7 +273,24 @@ Use `winding: false` for straight approaches, or supply explicit paths. See the
 [terrain guide](../packages/service/skills/world-building/SKILL.md) for offsets and heights.
 
 For a new game, include `modules` in `plan_game` only when the new files and their interfaces
-are already decided. This issues real writes. Omit it to plan without creating files. When the
+are already decided. For independent artwork on confirmed land, include `models` in the same
+plan. This starts the usual `build_models` jobs with the planned look and camera and sends the
+target names, positions and clip names to the script writers. Both fields cause real writes.
+Omit both for planning only. A placement failure leaves the other jobs running. Inspect the
+returned IDs and retry only missing targets. Defer art that needs a resize, a parent, a
+reference image, copies or a behavior to the regular `build_models` call.
+
+For example, a plan for a market can include the following field when the stall already fits.
+
+```json
+{
+  "models": [
+    { "into": "Bell", "at": [12, 1, 10], "brief": "A worn brass bell on a 40 cm red oak stand with a hinged clapper.", "requiredClips": ["Ring"], "autoplay": false }
+  ]
+}
+```
+
+For scripts, use the following scheduling rules. When the
 API of a selected part is still unknown, look up the guide and use `write_modules` later.
 A game with only one new entry script can launch that file while art is being built.
 Supply one to four jobs. Split files only when their responsibilities can be written independently.

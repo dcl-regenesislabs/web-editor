@@ -1171,6 +1171,62 @@ it.each(['single', 'plan', 'separate'])('sends %s module writes through the ordi
   } finally { vi.unstubAllEnvs() }
 })
 
+it('starts planned visuals without waiting for the script to finish', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  let landed = () => {}
+  const ready = new Promise<void>(resolve => { landed = resolve })
+  const events: string[] = []
+  try {
+    const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+    const models = [{ into: 'Bell', at: [12, 0, 10], brief: 'A tarnished brass market bell' }]
+    const turn = await gameTurn([
+      ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
+    ], async (tool, args) => {
+      if (args.label === 'Placing model targets') {
+        events.push('placed')
+        return JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] })
+      }
+      if (tool === 'scene_request' && String(args.label).startsWith('Building ')) {
+        events.push('model')
+        landed()
+      }
+      if (tool === 'write_file') {
+        await ready
+        events.push('script')
+        return JSON.stringify({ path: args.path, created: true, revision: 'one' })
+      }
+      if (tool === 'build') events.push('build')
+      return answered(tool, args)
+    })
+    expect(turn.errors).toEqual([])
+    expect(turn.writers).toBe(1)
+    expect(turn.briefs[0]).toContain(DESIGN.look)
+    expect(turn.briefs[0]).toContain(models[0].brief)
+    expect(events).toEqual(['placed', 'model', 'script', 'build'])
+  } finally { vi.unstubAllEnvs() }
+})
+
+it('reports a rejected planned model without resubmitting the running module', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const models = [{ into: 'Bell', at: [1, 0, 2], area: 'Missing', brief: 'A brass bell' }]
+    const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+    let writes = 0
+    const turn = await gameTurn([
+      ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
+    ], (tool, args) => {
+      if (tool === 'write_file') {
+        writes++
+        return JSON.stringify({ path: args.path, created: true, revision: 'one' })
+      }
+      return answered(tool, args)
+    })
+    expect(JSON.stringify(turn.snapshot)).toContain('Unknown or ambiguous planned area')
+    expect(turn.writers).toBe(0)
+    expect(writes).toBe(1)
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('checks actions in interactive districts even without a game plan', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {

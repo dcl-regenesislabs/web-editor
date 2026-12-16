@@ -173,6 +173,11 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
     sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`)
   }
+  if (Array.isArray(plan.models)) {
+    const targets = plan.models.filter(object).map(({ into, area, at, requiredClips, autoplay }) =>
+      ({ into, area, at, requiredClips, autoplay }))
+    if (targets.length) sections.push('Planned model targets (at is relative to area when named). ' + JSON.stringify(targets))
+  }
   const progression = plan.progression
   if (object(progression) && typeof progression.earn === 'string' && typeof progression.tool === 'string' && typeof progression.mastery === 'string') {
     sections.push(`PROGRESSION. Earn and spend: ${progression.earn} Tool: ${progression.tool} Mastery: ${progression.mastery}`)

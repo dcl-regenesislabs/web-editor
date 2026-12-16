@@ -364,7 +364,9 @@ For a new interactive prop it can place a catalog prefab and build the visual un
 root in the same call. The behavior stays editable when the artwork changes.
 The assistant can also draft one new script or up to four independent files with a shared interface. Including `modules` in `plan_game` starts those writes
 when the design is accepted. If a script depends on a catalog lookup the assistant can defer
-it to `write_modules`. Both use the same pool while the assistant places parts and commissions artwork. Script attachment, builds and Play wait for pending files.
+it to `write_modules`. When target positions on the current land are known, the same plan can
+start `models` through `build_models` alongside the scripts. Both share the existing writer pool.
+Script attachment and builds wait for pending files. Play also waits for model jobs.
 The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
 assistant only when the scene kit is enabled. Model, module and review writers retain their usual effort.
 These calls use the existing writer pool

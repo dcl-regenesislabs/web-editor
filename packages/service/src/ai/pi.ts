@@ -180,8 +180,8 @@ function accountResponses(accounts: AccountPool): Extension {
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
 For an environment aim for three minutes from Send to Play. Start the batch while placing independent details. For a complete game target six minutes. Parallelize creation, keep the full game and validate. For a new game:
 1. Resolve skills and catalog together. Spend one short clause per design field and keep the plan numerical. The brief, area table and design are shared automatically.
-2. Include modules in plan_game for the new game scripts. If blocked on prefab APIs, launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
-3. Without waiting for those files, start build_models with at for the new artwork. Write distinct briefs for all needed assets in the same batch. Keep the shared look, scenery, layering, textured materials, articulated animation and focal detail. Light a readable foreground at spawn.
+2. In plan_game include modules for new scripts and models for independent new art at known positions on confirmed land. Omit both for planning only. If blocked on prefab APIs, launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
+3. Start build_models immediately for the remaining art as soon as land and parents are ready. Never resubmit started models. Write distinct briefs for all needed assets in the same batch. Keep the shared look, scenery, layering, textured materials, articulated animation and focal detail. Light a readable foreground at spawn.
 4. During both jobs, place parts, terrain, sounds and guidance. For local animated atmosphere place builtin:ambient-particles with params effect (fireflies, bubbles, smoke, sparks or snow), spread, drift, density at the source. Then attach scripts, review bindings and validate. For avatarMotion.aimedActions point at the object in range before pressing its control. For nearby controls walk within range. Confirm the intended state or HUD change. Inspect the returned exports. Repair only failures.
 ${MODULE_RULE}
 Compose original games from independent parts. Use the editor's prefab catalog for both visuals and reusable behaviors.
@@ -456,14 +456,25 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (short !== undefined) throw new Error(short)
           const planned = designOf(args)
           const jobs = modules && object(args) ? args.modules : undefined
-          if (jobs !== undefined && !planned) throw Error('Supply the complete design before starting new files.')
+          const models = composition && object(args) ? args.models : undefined
+          if ((jobs !== undefined || models !== undefined) && !planned) throw Error('Supply the complete design before starting new files.')
           review.plan()
           design = planned ?? design
           let next = composition ? '\nStart write_modules now for new game files, after any necessary guide reads. It runs in the background. Launch the art next without waiting.' : ''
           if (modules && jobs !== undefined) {
             const started = await modules.tool.execute(id, jobs, signal, update, context)
             next = '\n' + started.content.flatMap(item => item.type === 'text' ? [item.text] : []).join(' ') +
-              ' Do not submit those files again. Launch the artwork and place independent parts.'
+              ' Do not submit those files again. Continue with independent work.'
+          }
+          if (models !== undefined) {
+            try {
+              const started = await builds.tool.execute(id, { models, style: '' }, signal, update, context)
+              next += '\n' + started.content.flatMap(item => item.type === 'text' ? [item.text] : []).join(' ')
+            } catch (error) {
+              if (signal?.aborted || error instanceof ToolRefused) throw error
+              next += '\nModel order failed. Check placements before retrying only missing art with build_models. ' +
+                (error instanceof Error ? error.message : '')
+            }
           }
           let matches = ''
           if (composition) {

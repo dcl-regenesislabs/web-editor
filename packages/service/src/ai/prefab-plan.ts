@@ -1,3 +1,4 @@
+import { MODEL_COLLISION_MODES } from '../../../contract/src/model-placement.ts'
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type } from '@earendil-works/pi-ai'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
@@ -9,9 +10,25 @@ export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Bu
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
 
+export const MAX_MODEL_BUILDS = 16
+export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
+export const modelPosition = Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })
+export const modelArea = Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' }))
+export const modelMotion = {
+  autoplay: Type.Optional(Type.Boolean({ description: 'Set false for script-controlled actions. Otherwise the first clip loops on new targets.' })),
+  requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true }))
+}
+
 export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
   modules: Type.Optional(MODULE_SCHEMA),
+  models: Type.Optional(Type.Array(Type.Object({
+    into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
+    at: modelPosition, area: modelArea, collisions: Type.Optional(COLLISIONS), ...modelMotion
+  }, { additionalProperties: false }), {
+    minItems: 1, maxItems: MAX_MODEL_BUILDS,
+    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Omit for planning only, edits, repeated copies, prefab children or pending land changes.'
+  })),
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
   place: intent('Camera, spatial composition and approach. Enter inside a world with depth, enclosure and a reveal. Area details below.'),
