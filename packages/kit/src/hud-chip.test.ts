@@ -58,6 +58,13 @@ describe('a HUD chip', () => {
     expect(hudChipWidth({ label: 'Score', value: '3/10 · 0:12', icon: true }, size, icon, COLUMN).valueFits).toBe(true)
   })
 
+  it('measures against a chip narrower than its column', () => {
+    const { size, icon } = DEVICES.phone
+    const fit = hudChipWidth({ label: 'Monedas', value: '3/10', icon: true }, size, icon, 200)
+    expect(fit.width).toBe(200)
+    expect(fit.oneLine).toBe(false)
+  })
+
   it('lets a value too long for the column wrap', () => {
     const { size, icon } = DEVICES.phone
     const fit = hudChipWidth({ label: 'Score', value: '1'.repeat(30), icon: true }, size, icon, COLUMN)
