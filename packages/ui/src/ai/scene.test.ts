@@ -110,11 +110,11 @@ function editing(snapshot: typeof state.snapshot): void {
 }
 
 // one build's reads: an 8-byte model with no shared materials, and the scene's budget before and after
-function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>): void {
+function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>, minY?: number): void {
   vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
   vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
   vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
-    sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    bounds: minY === undefined ? null : { min: { y: minY } }, sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
 }
 
 describe('optimizeModel', () => {
@@ -527,6 +527,24 @@ describe('assistant scene requests', () => {
     }
     expect(buildCodeModel).not.toHaveBeenCalled()
     expect(importCatalogFile).not.toHaveBeenCalled()
+  })
+
+  it('keeps floor-based visual replacements and their copies on the parent floor', async () => {
+    const box = (y: number) => ({
+      Transform: { parent: 613, position: { x: 1, y, z: 2 }, scale: { x: 1, y: 0.9, z: 0.8 } },
+      MeshRenderer: { mesh: { box: {} } }
+    })
+    const budget = await sceneBudget()
+    editing({ '600': box(0.45), '601': box(0.45), '602': box(1.45), '603': box(0.45), '604': box(0.45) })
+    buildOnce(budget, 0)
+    await browserSceneRequest({ type: 'buildModel', into: '600', code: 'root', also: ['601', '602'] }, new AbortController().signal)
+    buildOnce(budget, -0.45)
+    await browserSceneRequest({ type: 'buildModel', into: '603', code: 'root' }, new AbortController().signal)
+    buildOnce(budget, 0)
+    await browserSceneRequest({ type: 'buildModel', into: '604', code: 'root', position: { x: 1, y: 3, z: 2 } }, new AbortController().signal)
+    for (const [id, y] of Object.entries({ 600: 0, 601: 0, 602: 1.45, 603: 0.45, 604: 3 })) {
+      expect(state.snapshot[id].Transform).toMatchObject({ parent: 613, position: { x: 1, y, z: 2 } })
+    }
   })
 
   // the targets the recorded builds copied a built model onto by hand, as the kit places them, and one that cannot take it

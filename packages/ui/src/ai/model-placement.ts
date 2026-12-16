@@ -4,6 +4,20 @@ import type { inspectModel } from '../model-info'
 
 type Bounds = ReturnType<typeof inspectModel>['bounds']
 
+export function replacementPose(target: Record<string, unknown>, pose: Record<string, unknown>, baseY?: number) {
+  const reset = { scale: { x: 1, y: 1, z: 1 }, ...pose }
+  if (baseY === undefined || Math.abs(baseY) > 0.01 || Object.keys(pose).length) return reset
+  const t = target.Transform
+  const mesh = object(target.MeshRenderer) && target.MeshRenderer.mesh
+  if (!object(mesh) || !object(mesh.box) || !object(t) || !Number(t.parent) || !object(t.scale) || !object(t.position)) return reset
+  const { position, rotation, scale } = t
+  if (object(rotation) && (rotation.x || rotation.z)) return reset
+  // A box centred half its height above the local floor is replaced by a model authored from its feet.
+  if (typeof position.y !== 'number' || typeof scale.y !== 'number' || scale.y <= 0 ||
+      Math.abs(position.y - scale.y / 2) > 0.001) return reset
+  return { ...reset, position: { ...position, y: 0 } }
+}
+
 export function fitNewDisplay(config: unknown, snapshot: Record<string, Record<string, unknown>>, id: string,
   bounds: NonNullable<Bounds>, showcase: boolean) {
   const target = snapshot[id]

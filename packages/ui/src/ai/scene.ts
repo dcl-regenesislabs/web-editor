@@ -35,7 +35,7 @@ import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LI
 import { modelStats, optimizePlacedModel } from './optimize-model'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
-import { fitModelHeight, fitNewDisplay } from './model-placement'
+import { fitModelHeight, fitNewDisplay, replacementPose } from './model-placement'
 import { modelScriptExclusion } from './model-scripts'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
@@ -577,7 +577,7 @@ const MODEL_TARGET_IN_FLIGHT = 'Another model build in flight places its file on
 // A model's `also` targets, each placed as `into` was, then its earlier copies. `into` has brought the file in already,
 // so unlike placeGltf they do not resync the scene.
 async function placeCopies(copies: ModelCopy[], earlier: Array<{ id: string; sameCollisions: boolean }>, into: string | undefined,
-  rel: string, collisions: unknown, held: ReadonlySet<string>): Promise<Array<Record<string, unknown>>> {
+  rel: string, collisions: unknown, held: ReadonlySet<string>, baseY?: number): Promise<Array<Record<string, unknown>>> {
   const done = new Set<string>(into === undefined ? [] : [into])
   // a copy that cannot take the model is answered, not thrown: a throw would fail the build and `into` with it
   const place = async (ref: string, label: string, own: unknown): Promise<Record<string, unknown>> => {
@@ -587,7 +587,7 @@ async function placeCopies(copies: ModelCopy[], earlier: Array<{ id: string; sam
       if (done.has(id)) throw new Error('It is already a target of this model.')
       if (modelTargetsInFlight.has(id) && !held.has(id)) throw new Error(MODEL_TARGET_IN_FLIGHT)
       done.add(id)
-      await placeOn(id, rel, modelCollisions(own), {})
+      await placeOn(id, rel, modelCollisions(own), {}, baseY)
       return { into: label, id }
     } catch (error) {
       return { into: label, refused: error instanceof Error ? error.message : String(error) }
@@ -603,15 +603,15 @@ async function placeCopies(copies: ModelCopy[], earlier: Array<{ id: string; sam
 
 // Turns an entity into the model in place: a primitive loses its mesh, material, collider and size; a model keeps its masks
 // unless `collision` sets them.
-async function placeOn(id: string, rel: string, collision: Record<string, number>, pose: Record<string, unknown>): Promise<void> {
+async function placeOn(id: string, rel: string, collision: Record<string, number>, pose: Record<string, unknown>, baseY?: number): Promise<void> {
   const previous = state.snapshot[id]?.GltfContainer
   const replacingModel = object(previous) && typeof previous.src === 'string' && previous.src !== ''
   const replacingPrimitive = !replacingModel && object(state.snapshot[id]?.MeshRenderer)
   await setComponent(id, 'GltfContainer', replacingModel ? { src: rel, ...collision } : { src: rel, visibleMeshesCollisionMask: 3, ...collision }, null, true)
   if (replacingPrimitive) {
+    const transform = replacementPose(state.snapshot[id], pose, subtree(id).length === 1 ? baseY : undefined)
     for (const name of ['MeshRenderer', 'Material', 'MeshCollider']) if (state.snapshot[id]?.[name] !== undefined) uiDeleteComponent(id, name)
-    // Empty model slots can compensate for a scaled parent; only primitive dimensions are normalized.
-    await setComponent(id, 'Transform', { scale: { x: 1, y: 1, z: 1 }, ...pose }, null, true)
+    await setComponent(id, 'Transform', transform, null, true)
   } else if (Object.keys(pose).length > 0) {
     await setComponent(id, 'Transform', pose, null, true)
   }
@@ -703,8 +703,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     signal.throwIfAborted()
   }
   const displayScale = display?.scale?.x
-  const placed = await placeGltf({ ...request, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings)
-  const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held)
+  const placed = await placeGltf({ ...request, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds?.min.y)
+  const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held, info.bounds?.min.y)
   if (info.animations?.length && request.autoplay !== false) {
     const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
     for (const { id } of [placed, ...also]) {
@@ -750,7 +750,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.
-async function placeGltf(request: Record<string, unknown>, rel: string, fallbackName: string, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<Record<string, unknown>> {
+async function placeGltf(request: Record<string, unknown>, rel: string, fallbackName: string, signal: AbortSignal, settings?: SceneSettingsEditor, baseY?: number): Promise<Record<string, unknown>> {
   checkModelTarget(request)
   const collision = modelCollisions(request.collisions)
   const gltf = { src: rel, visibleMeshesCollisionMask: 3, ...collision }
@@ -758,7 +758,7 @@ async function placeGltf(request: Record<string, unknown>, rel: string, fallback
   try {
     if (request.into !== undefined) {
       const id = entity(request.into)
-      await placeOn(id, rel, collision, pose)
+      await placeOn(id, rel, collision, pose, baseY)
       return { id, model: rel, components: state.snapshot[id] }
     }
     const created = await browserSceneRequest({
