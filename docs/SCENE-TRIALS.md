@@ -465,3 +465,62 @@ Both retained a budget advisory. The two GLBs in each ZIP passed validation
 without warnings or errors. The request includes browser delivery and
 excludes Play startup. This pair cannot establish a speedup or whether an
 unaided writer will always choose appropriate lighting.
+
+## Correcting model rows
+
+Run `npm test -- packages/service/src/ai/prefab-plan.test.ts packages/service/src/ai/pi.test.ts`.
+The 12-panel case supplies invalid coordinates in rows 2 and 9. A full
+`retry` with all twelve corrected models takes 1,133 characters of compact
+JSON. Sending both corrections with `modelRows` takes 227. The test also
+repairs them separately to confirm the second error survives the first
+edit. An integration test verifies that three distinct models from a
+repaired order each start once.
+
+This is a payload measurement. The earlier cooking trials recorded a schema
+rejection without its field names. We cannot attribute those retries to a
+particular field. The service now logs the rejected schema fields and
+model count for future runs.
+
+## Seventh one-line cooking trial
+
+On `9cf15838`, the same prompt on a new project produced a sushi kitchen.
+The assistant finished in 201.82 seconds. The editor reached Play in 206.75 s,
+including 1.17 s for export, 0.43 s for build and 2.11 s for startup. Peak
+browser RSS was 4,335 MiB. The plan passed on the first call in 39.49 s.
+The coordinator spent 93.79 s alone. Script jobs took 23.03 s and model jobs
+68.06 s with no overlap between the two groups. The first order for an
+ingredient failed twice. A later order in the same turn recovered it.
+All 39 archived GLBs passed validation with zero warnings and errors.
+There were 23 placements of 20 distinct GLBs and four emote files.
+
+The room used filled shelves, custom moving lanterns and fabric flaps.
+The middle of the entrance was clear. The writer did not call the paired
+lighting helper. The checkerboard, counter trims and shelves shared the
+same finishes. Through the open frame the surrounding hills looked bare.
+
+After importing the ZIP in a fresh project we clicked the brass bell, took
+a fish, put it on the board and held F. The worker faced the board and the
+item became sliced fish. We cooked rice for seven seconds, combined it with
+the fish and served nigiri. The score reached 20 and the combo reached one.
+The script includes a second recipe, a faster phase after 90 seconds and
+a best score. We did not test the entire shift or long-term enjoyment.
+
+Six of the seven trials entered Play in under six minutes. Median time
+across those seven builds was 181.0 seconds. Five had observed scoring
+deliveries. The seventh took 25.8 seconds longer than the sixth.
+
+| Finding | Pipeline change after the trial | Verification |
+|---|---|---|
+| A model order followed station placement in a separate batch. | Carry successful station IDs, item height and work clip into the later writer and reviewer in the same turn. | Tests cover the root, surface, name, invalid parameters, deletion and next turn. |
+| The fish hovered over a 0.90 m board with an item origin at 1.05 m. The tool was off to one side. | Sample the surface in the browser and flag vertical mismatches before review. Include the contact point in the tool brief. | The check covers a narrow tool above a broad surface. Lateral contact and the player's reach still require a player view. |
+| A bin inherited the old box center 0.45 m above the floor. | Recognize small projections below a floor origin relative to the replacement height. | A separate bench reproduction kept both model hashes unchanged and removed the visible gap in Play. |
+| Scripts and models ran at different times. | Existing plan scheduling allows both together when positions and behavior contracts are available. | No concurrency improvement was demonstrated in this run. |
+
+The initial bin extended 0.05 m below zero. The reviewed model only
+extended 0.002 m below zero. By then the primitive had been removed and
+its offset retained. In the separate editor reproduction, the bench had
+the same two base offsets. Both ZIPs passed validation on five GLBs each,
+but both still pointed to the placeholder in the saved composite. Checking
+the model files alone missed this export race.
+The first and reviewed model builds totaled 127 ms before the change
+and 129 ms afterward. These times exclude AI, placement and Play.
