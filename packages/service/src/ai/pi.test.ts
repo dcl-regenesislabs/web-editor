@@ -1273,6 +1273,31 @@ it('starts planned visuals without waiting for the script to finish', async () =
   } finally { vi.unstubAllEnvs() }
 })
 
+it('starts one writer for a row of animated props and gives the layout to the game scripts', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const also = [{ into: 'East', at: [6, 0, 3], face: [4, 3] }, { into: 'West', at: [2, 0, 3], face: [4, 3] }]
+    const models = [{ into: 'Center', at: [4, 0, 3], brief: 'Brass pendulum', requiredClips: ['Tick'], also }]
+    const requests: unknown[] = []
+    const turn = await gameTurn([
+      ...asks([['plan_game', { ...DESIGN, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
+    ], (tool, args) => {
+      if (args.label === 'Placing model targets') {
+        return JSON.stringify({ results: ['510', '511', '512'].map(id => ({ ok: true, result: { id } })) })
+      }
+      if (args.label === 'Building Center') {
+        requests.push(args.request)
+        return JSON.stringify({ id: '510', clips: ['Tick'], also: [{ id: '511' }, { id: '512' }] })
+      }
+      return answered(tool, args)
+    })
+    expect(turn.errors).toEqual([])
+    expect(turn.writers).toBe(1)
+    expect(requests).toMatchObject([{ into: '510', also: [{ into: '511' }, { into: '512' }] }])
+    expect(recordedDesign(turn.snapshot)?.text).toContain(JSON.stringify(also.map(({ into, at }) => ({ into, at }))))
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('reports a rejected planned model without resubmitting the running module', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {

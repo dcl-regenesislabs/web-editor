@@ -83,6 +83,23 @@ export function bagPage(rows: number, perPage: number, page: number): { page: nu
   return { page: at, pages, first, shown: Math.max(0, Math.min(size, rows - first)) }
 }
 
+/** Rows a page of the bag window shows: scene UI does not scroll, so the rest is reached with the arrows. */
+export const BAG_ROWS_PER_PAGE = { phone: 3, desktop: 8 }
+
+/** The bag window's page and every height it needs up front (the renderer does not grow a panel around its
+ *  children): the rows, the arrows when there is more than a page, and the store button under them. */
+export function bagWindowLayout(rows: number, page: number, phone: boolean, button: number) {
+  const perPage = phone ? BAG_ROWS_PER_PAGE.phone : BAG_ROWS_PER_PAGE.desktop
+  const view = bagPage(rows, perPage, page)
+  const row = phone ? 80 : button
+  const gap = 10
+  const slots = Math.max(1, Math.min(rows, perPage))
+  const list = slots * row + (slots - 1) * gap
+  const pager = view.pages > 1 ? gap + row : 0
+  const content = list + pager + gap + button
+  return { row, gap, list, pager, content, ...view }
+}
+
 /** How many more of `kind` fit; Infinity when nothing limits it. */
 export function roomFor(bag: Bag, kind: string, limits: BagLimits): number {
   if (!takesKind(limits, kind)) return 0

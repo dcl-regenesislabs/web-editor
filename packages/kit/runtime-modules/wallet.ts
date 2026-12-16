@@ -14,6 +14,7 @@
 //   walletOf(player)                      → { currency, amount }[] — every currency they have, in the order first earned
 //   canAfford(player, price, currency?)   → boolean — whether they have at least `price`
 //   mainCurrency()                        → string — the scene's main currency's name, for a HUD or a price tag
+//   hasWallet()                           → boolean — whether a Wallet is placed (registered) in the scene
 //   myAddress()                           → string — on a client, the local player's address ('' before it is known)
 //   onWallet(fn)                          → remover. fn(event) for every change: on the server as it happens, on each
 //                                           client when the server tells it. event = { type, player, currency, amount },
@@ -110,6 +111,10 @@ export function registerWallet(spec: WalletSpec): boolean {
     startClient(h)
   }
   return true
+}
+
+export function hasWallet(): boolean {
+  return hub().spec !== null
 }
 
 export function mainCurrency(): string {

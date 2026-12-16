@@ -67,10 +67,13 @@ Rules for modules in this folder:
 | `roundEnd` | `endRound(text)` from any server code; Game Flow is the one receiver, shows the text as the round's result and takes its break |
 | `harm` | `harmPlayer(player, amount)` from any server code; Health & Respawn is the one receiver and owns the hit points |
 | `inventory` | each player's bag: a count per kind kept by the server, saved in `game.playerData` under `inventory`, limits on kinds and stack size, store from and take into the hand through `carry`, and the script API (`countOf`, `bagOf`, `roomFor`, `onInventory`, `addItems`, `removeItems`); the Inventory registers into it |
-| `inventoryHud` | the Inventory's Bag button and window: opened with the 1 key or a phone touch button, the desktop cursor freed while it is open; `.tsx` |
+| `inventoryHud` | the Inventory's Bag pill and window, drawn with `dclKit` like the Wallet's: opened with the 1 key or a phone touch button, the desktop cursor freed while it is open; `.tsx` |
 | `pure/inventoryRules` | the bag rules: add what fits, remove all or nothing, slots, stacks, accepted kinds, and repair of what storage or the wire returns |
 | `wallet` | each player's in-game money: a whole amount per currency kept by the server, saved in `game.playerData` under `wallet`, a starting amount for a first visit, an optional reset each round, and the script API (`moneyOf`, `walletOf`, `canAfford`, `mainCurrency`, `onWallet`, `giveMoney`, `spendMoney`); the Wallet registers into it |
 | `walletHud` | the Wallet's money pill in the right HUD column and its "+10 Coins" toast, drawn with `dclKit`; `.tsx` |
+| `shop` | Shops: each sells items from a price list for the Wallet's money; the server settles every purchase all or nothing, the item going into the bag (with an Inventory) or an empty hand; the script API (`shopItems`, `shopCurrency`, `buyFrom`, `onPurchase`); the Shop registers into it |
+| `shopHud` | a Shop's "E Shop" prompt and its window, drawn with `dclKit`'s modal: a row per item with its price and a Buy button, paged; `.tsx` |
+| `pure/shopRules` | a purchase's order (checks, spend, hand over, refund), the request's shape, and the Shop window's layout |
 | `pure/walletRules` | the wallet rules: earn up to a ceiling, spend all or nothing, repair of what storage or the wire returns, and the Sell Point's price list |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |
 | `runs` | validated starts, ordered checkpoints, pickups, timed finishes and personal restarts |
@@ -141,6 +144,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclCarry_v1` | `carry.ts` — registered items and stations, rules, server state, client visuals and the game's words |
 | `__dclEnemies_v1` | `enemies.ts` — registered groups, server enemies and roster, client copies |
 | `__dclInventory_v1` | `inventory.ts` — the Inventory's settings, server bags and the client view |
+| `__dclShop_v1` | `shop.ts` — the registered Shops and the `onPurchase` listeners |
 | `__dclWallet_v1` | `wallet.ts` — the wallet's settings, server wallets and the client view |
 | `__dclHarvest_v1` | `harvest.ts` — registered nodes, rules, server state and client bars |
 | `__dclInteract_v1` | `interactPrompt.ts` — candidate providers, the HUD hint and the held button |
@@ -171,6 +175,7 @@ keys) do not touch the engine's message table but must not collide either:
 | request `enemies.hit`, broadcast `enemies.defeated`, state `game.state.enemies` | `enemies.ts` (claimed by the Enemies guide) |
 | request `kit.shove`, broadcasts `kit.shoved`, `kit.shoveLanded` | `shove.ts` |
 | request `inventory.act`, broadcast `inventory.event`, state `game.state.inventory`, playerData key `inventory` | `inventory.ts` (claimed by the Inventory guide) |
+| request `shop.buy` | `shop.ts` (claimed by the Shop guide) |
 | broadcast `wallet.event`, state `game.state.wallet`, playerData key `wallet` | `wallet.ts` (claimed by the Wallet guide) |
 | request `harvest.act`, broadcast `harvest.event`, state `game.state.harvest` | `harvest.ts` (claimed by the Resource Node guide) |
 
