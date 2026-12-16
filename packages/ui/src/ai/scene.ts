@@ -35,7 +35,7 @@ import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LI
 import { modelStats, optimizePlacedModel } from './optimize-model'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
-import { fitModelHeight, fitNewDisplay, replacementPose, stationSurface, workSurfaceHeight, type Bounds as ModelBounds } from './model-placement'
+import { fitModelHeight, fitNewDisplay, replacementPose, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
 import { modelScriptExclusion } from './model-scripts'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
@@ -652,7 +652,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   }
   if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
   const buildStarted = performance.now()
-  const { bytes, library, warnings, notes, times } = await buildCodeModel(code, name, signal, workSurfaceHeight(state.snapshot, request, target))
+  const { bytes, library, warnings, notes, times } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target))
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
   const info = inspectModel(bytes)

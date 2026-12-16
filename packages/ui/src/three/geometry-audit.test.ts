@@ -89,11 +89,47 @@ it('compares the central supporting plane with the live item, ignoring a narrow 
   tool.position.y = 1.05
   top.position.y = 0.85
   expect(geometryAudit(root, [])).toEqual([])
-  expect(geometryAudit(root, [], 1.05)[0]).toContain('0.900 m')
+  expect(geometryAudit(root, [], { itemHeight: 1.05 })[0]).toContain('0.900 m')
   top.position.y = 0.96
-  expect(geometryAudit(root, [], 1.05)).toEqual([])
+  expect(geometryAudit(root, [], { itemHeight: 1.05 })).toEqual([])
   top.position.y = 1.08
-  expect(geometryAudit(root, [], 1.05)[0]).toContain('1.130 m')
+  expect(geometryAudit(root, [], { itemHeight: 1.05 })[0]).toContain('1.130 m')
   top.visible = false
-  expect(geometryAudit(root, [], 1.05)).toEqual([])
+  expect(geometryAudit(root, [], { itemHeight: 1.05 })).toEqual([])
+})
+
+it('checks the configured stroke across the loop and leaves the exported pose alone', () => {
+  const root = new T.Group(), pivot = new T.Group()
+  pivot.name = 'Arm'
+  pivot.position.set(0.48, 0.93, 0.12)
+  const tool = new T.Mesh(new T.BoxGeometry(0.006, 0.1, 0.28))
+  tool.position.set(0, 0.02, -0.17)
+  pivot.add(tool)
+  root.add(pivot, new T.Mesh(new T.BoxGeometry()))
+  const clip = new T.AnimationClip('Press', 1, [
+    new T.QuaternionKeyframeTrack('Arm.quaternion', [0, 1], [0, 0, 0, 1, 0.3, 0, 0, Math.sqrt(0.91)])
+  ])
+  const audit = (workClip: string) => geometryAudit(root, [clip], { itemHeight: 1.05, workClip }).join(' ')
+  expect(audit('Idle')).not.toContain('one side')
+  expect(audit('Press')).toContain('0.48 m to one side')
+  expect(pivot.quaternion.toArray()).toEqual([0, 0, 0, 1])
+  clip.tracks.push(new T.VectorKeyframeTrack('Arm.position', [0, 0.5, 1], [0.48, 1, 0, 0, 1, 0, 0.48, 1, 0]))
+  expect(audit('Press')).not.toContain('one side')
+  expect(pivot.position.toArray()).toEqual([0.48, 0.93, 0.12])
+})
+
+it('measures the fixed surface under a moving part that covers the contact point', () => {
+  const root = new T.Group()
+  const top = new T.Mesh(new T.BoxGeometry(1, 0.1, 1))
+  top.position.y = 0.85
+  const die = new T.Mesh(new T.BoxGeometry(0.3, 0.1, 0.3))
+  die.position.y = 1
+  die.name = 'Die'
+  root.add(top, die)
+  const clip = new T.AnimationClip('Stamp', 1, [
+    new T.VectorKeyframeTrack('Die.position', [0, 1], [0, 1, 0, 0, 1.2, 0])
+  ])
+  const warnings = geometryAudit(root, [clip], { itemHeight: 1.05, workClip: 'Stamp' })
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]).toContain('0.900 m')
 })

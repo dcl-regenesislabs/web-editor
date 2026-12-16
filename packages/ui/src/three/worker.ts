@@ -10,7 +10,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import type { ThreeReply, ThreeRequest } from './protocol'
+import type { ThreeReply, ThreeRequest, WorkSurface } from './protocol'
 import { scriptError } from './script-error'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
@@ -225,7 +225,7 @@ function capGeometry(): void {
   }
 }
 
-async function build(code: string, model: string, itemHeight?: number): Promise<void> {
+async function build(code: string, model: string, surface?: WorkSurface): Promise<void> {
   // a build worker runs one script and is thrown away, so it is locked for good
   const now = performance.now.bind(performance)
   const started = now()
@@ -251,7 +251,7 @@ async function build(code: string, model: string, itemHeight?: number): Promise<
     if (name !== undefined) node.geometry = project(node.geometry, node.matrixWorld, metresPerTile(name))
   })
   warnings.push(...supplyMissingUVs(root))
-  warnings.push(...geometryAudit(root, animations, itemHeight))
+  warnings.push(...geometryAudit(root, animations, surface))
   const output = prepareCraft(root, animations)
   mergeStatic(root, animations)
   namer.nameAll(output)
@@ -350,7 +350,7 @@ function handle(event: MessageEvent<ThreeRequest>): void {
     if (!['build', 'view', 'preview', 'clip'].includes(request.kind) && view === null) return
     if ((request.kind === 'build' && mode !== 'build') || ((request.kind === 'view' || request.kind === 'preview') && mode !== 'view')) throw new Error(`a ${String(mode)} worker does not ${request.kind}`)
     if (request.kind === 'build') {
-      build(request.code, request.name, request.itemHeight).catch((error: unknown) => reply({ kind: 'failed', error: scriptError(error, request.code) }))
+      build(request.code, request.name, request.surface).catch((error: unknown) => reply({ kind: 'failed', error: scriptError(error, request.code) }))
     } else if (request.kind === 'view') {
       show(request)
     } else if (request.kind === 'preview') {

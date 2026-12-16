@@ -43,8 +43,8 @@ Params (set them in the placePrefab request):
   held or timed work is active and resets on release, completion or reset.
   Keep timed processes independent of the avatar. Leave the clip empty if a
   custom script already drives the prop.
-- `itemHeight`: where the item sits above the station's origin (the default
-  box top is at 0.9).
+- `itemHeight` sets the item origin, 1.05 m by default. The box is 0.9 m tall.
+  Center the stroke above local x=0, z=0. Allow for the item's base.
 
 A game that switches language while it runs keeps these params in its first
 language and calls `setWords` from `./runtime/carry` once, with a lookup of the

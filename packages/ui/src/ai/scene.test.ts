@@ -547,7 +547,7 @@ describe('assistant scene requests', () => {
   })
 
   it('checks the station item height in the worker even when a model is built after placement', async () => {
-    const layout = JSON.stringify({ params: { itemHeight: { value: 1.15 }, mode: { value: 'hold to work' } } })
+    const layout = JSON.stringify({ params: { itemHeight: { value: 1.15 }, workClip: { value: ' Press ' }, mode: { value: 'hold to work' } } })
     const station = { Transform: {}, 'asset-packs::Script': { value: [{ path: 'custom/press/scripts/work-station.ts', layout }] } }
     const child = { Transform: { parent: 610, position: { x: 0, y: 0.45, z: 0 }, scale: { x: 1, y: 0.9, z: 1 } },
       MeshRenderer: { mesh: { box: {} } } }
@@ -555,7 +555,7 @@ describe('assistant scene requests', () => {
     buildOnce(await sceneBudget(), 0)
     const signal = new AbortController().signal
     await browserSceneRequest({ type: 'buildModel', into: '611', code: 'root' }, signal)
-    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, 1.15)
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' })
   })
 
   it('keeps the ground anchor under projecting trim without moving a small centered mesh', async () => {

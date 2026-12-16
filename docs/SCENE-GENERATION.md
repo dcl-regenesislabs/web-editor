@@ -208,6 +208,10 @@ For other limbs use `leg.step(phase, distance, lift, stance)` on a two-link rig 
 
 ## Review the result
 
+Sharp craft boxes with tiled finishes use the longest edge to scale UVs on
+all six faces. This keeps narrow strips proportional. Custom artwork on a
+box retains the original full-face mapping.
+
 For a custom textured mesh without UVs, the worker supplies a per-face box projection
 and asks the writer to check the seams. It keeps valid authored UVs. Explicitly preserved
 mapping must be complete. Use `shaft(parent, from, to, sections)` for turned parts made
@@ -358,7 +362,10 @@ Changing the parameters invalidates that placement hint.
 For a centered counter or held work surface on an unscaled root, the browser
 samples five points at and near the item. When three agree on a height it
 warns about gaps over 8 cm or penetration over 3.5 cm at the item origin.
-This samples the rest pose on models up to 60,000 triangles. Timed vessels,
+This samples the rest pose on models up to 60,000 triangles. For held work
+with a named clip, 17 samples of its moving geometry flag strokes that stay
+more than 22 cm to one side of the item. This uses bounding boxes and skips
+complex rigs, including skinned meshes, and large models. Timed vessels,
 custom offsets, item shape and hand contact still need inspection in Play.
 
 When a generated model replaces a grounded box child, its authored floor

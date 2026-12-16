@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { WorkSurface } from './protocol'
 import { rampOpenings } from './craft-ramp'
 import { boxProjectUVs } from './library-glb'
 
@@ -136,11 +137,59 @@ function aisleLight(root: T.Object3D) {
   }
 }
 
-function supportHeight(root: T.Object3D, height: number) {
+// Sample on a transform-only copy so the export keeps the exact authored rest pose.
+function sampleStroke(root: T.Object3D, clip: T.AnimationClip) {
+  if (!(clip.duration > 0) || clip.tracks.length > 64) return
+  const moving = new Set<T.Object3D>()
+  for (const track of clip.tracks) {
+    if (!/\.(position|quaternion|scale)$/.test(track.name)) return
+    const target = T.PropertyBinding.findNode(root, T.PropertyBinding.parseTrackName(track.name).nodeName)
+    if (!(target instanceof T.Object3D)) return
+    if (varies(track)) moving.add(target)
+  }
+  if (!moving.size) return
+  const nodes = new Map<T.Object3D, T.Object3D>()
+  const parts: { node: T.Object3D; box: T.Box3 }[] = []
+  let budget = 60000
+  root.traverseVisible(source => {
+    if (nodes.size >= 256 || budget < 0) return
+    const node = new T.Object3D()
+    node.uuid = source.uuid
+    node.name = source.name
+    node.position.copy(source.position)
+    node.quaternion.copy(source.quaternion)
+    node.scale.copy(source.scale)
+    nodes.set(source, node)
+    if (source.parent) {
+      nodes.get(source.parent)?.add(node)
+      if (moving.has(source.parent)) moving.add(source)
+    }
+    if (!moving.has(source) || !(source instanceof T.Mesh)) return
+    const geo: T.BufferGeometry = source.geometry
+    budget -= geo.getAttribute('position')?.count ?? 0
+    if (source instanceof T.SkinnedMesh || source instanceof T.InstancedMesh || geo.morphAttributes.position) budget = -1
+    if (budget < 0) return
+    if (!geo.boundingBox) geo.computeBoundingBox()
+    if (geo.boundingBox) parts.push({ node, box: geo.boundingBox })
+  })
+  const model = nodes.get(root)
+  if (!model || budget < 0 || nodes.size >= 256 || !parts.length || [...moving].some(n => !nodes.has(n))) return
+  const mixer = new T.AnimationMixer(model)
+  mixer.clipAction(clip).setLoop(T.LoopOnce, 1).play().clampWhenFinished = true
+  const swept = new T.Box3(), sample = new T.Box3()
+  for (let i = 0; i <= 16; i++) {
+    mixer.setTime(i * clip.duration / 16)
+    model.updateMatrixWorld()
+    for (const part of parts) swept.union(sample.copy(part.box).applyMatrix4(part.node.matrixWorld))
+  }
+  return { moving, gap: Math.max(swept.min.x, swept.min.z, -swept.max.x, -swept.max.z) }
+}
+
+function supportHeight(root: T.Object3D, height: number, moving?: Set<T.Object3D>) {
   const meshes: T.Mesh[] = []
   let budget = 60000
   root.traverseVisible(node => {
-    if (budget < 0 || !(node instanceof T.Mesh) || node instanceof T.SkinnedMesh || node instanceof T.InstancedMesh) return
+    if (budget < 0 || moving?.has(node) || !(node instanceof T.Mesh) || node instanceof T.SkinnedMesh || node instanceof T.InstancedMesh) return
     const geo: T.BufferGeometry = node.geometry
     budget -= (geo.index?.count ?? geo.getAttribute('position')?.count ?? 0) / 3
     meshes.push(node)
@@ -156,19 +205,26 @@ function supportHeight(root: T.Object3D, height: number) {
   return samples.find(y => samples.filter(h => Math.abs(h - y) < 0.015).length >= 3)
 }
 
-export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[], itemHeight?: number) {
+export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[], station?: WorkSurface) {
   let remaining = 8192,
     missing = 0,
     stretched = 0
   const messages: string[] = []
   root.updateMatrixWorld(true)
+  const action = station?.workClip && clips.find(c => c.name === station.workClip)
+  const stroke = action ? sampleStroke(root, action) : undefined
+  const itemHeight = station?.itemHeight
   if (itemHeight !== undefined && Number.isFinite(itemHeight) && itemHeight > 0) {
-    const y = supportHeight(root, itemHeight)
+    const y = supportHeight(root, itemHeight, stroke?.moving)
     if (y !== undefined && (itemHeight - y > 0.08 || y - itemHeight > 0.035)) {
       messages.push('The center work surface is at ' + y.toFixed(3) + ' m, but the item appears at ' +
         itemHeight.toFixed(3) + ' m. Check for a floating or buried item. Align the support and tool stroke just below the item.')
     }
   }
+  if (stroke && stroke.gap > 0.22) messages.push(
+    'During ' + station?.workClip + ' the sampled moving parts stay at least ' + stroke.gap.toFixed(2) +
+    ' m to one side of the item. For direct contact, move the stroke over local x=0, z=0.'
+  )
   const axis = aisleLight(root)
   if (axis) messages.push(
     'Low glowing row along ' + axis + ' near the floor edge. Check for glare in the center aisle. ' +

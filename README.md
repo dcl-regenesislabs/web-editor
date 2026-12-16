@@ -382,7 +382,8 @@ The browser checks static imports in new top-level game scripts. It corrects a m
 These calls use the existing writer pool and subscription. All writes use the editor's normal file tools and run through build review.
 In Scene Kit, the model writer can reuse Work Station settings from a prior
 placement in the same turn. The browser samples centered work surfaces and
-flags large gaps between the model and the configured item height.
+flags large gaps between the model and the configured item height. It also
+checks whether a held work animation stays off to one side of the item.
 Planned games also get static build feedback on held Work Station
 actions and Task Point progression. Checks cover selected clips, emote permission and reachable
 reward sources in the same player or team balance. The editor shows sample routes to endings

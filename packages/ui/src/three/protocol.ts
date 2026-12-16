@@ -2,6 +2,11 @@ import type { ModelPreview } from '@dcl-editor/contract'
 
 export { MODEL_BUDGET, MODEL_LIMITS } from '../../../contract/src/model-budget'
 
+export interface WorkSurface {
+  itemHeight: number
+  workClip?: string
+}
+
 export interface ModelStats {
   triangles: number
   materials: number
@@ -11,7 +16,7 @@ export interface ModelStats {
 
 export type ThreeRequest =
   // name: the model's, which its unnamed parts are named after
-  | { kind: 'build'; code: string; name: string; itemHeight?: number }
+  | { kind: 'build'; code: string; name: string; surface?: WorkSurface }
   | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number }
   | { kind: 'preview'; bytes: ArrayBuffer; files: Record<string, ArrayBuffer> }
   // the preview: a canvas the worker draws on, and the model's bytes

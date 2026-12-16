@@ -22,7 +22,7 @@ export function stationSurface(snapshot: Record<string, Record<string, unknown>>
       object(mesh) && object(mesh.box) && !child.GltfContainer) return target
 }
 
-export function workSurfaceHeight(snapshot: Record<string, Record<string, unknown>>, request: Record<string, unknown>, id?: string) {
+export function workSurface(snapshot: Record<string, Record<string, unknown>>, request: Record<string, unknown>, id?: string) {
   if (!id || request.position || request.rotation || request.scale) return
   const child = snapshot[id]
   const t = child?.Transform
@@ -39,8 +39,11 @@ export function workSurfaceHeight(snapshot: Record<string, Record<string, unknow
   const parent = station.Transform
   if (!object(parent) || parent.parent || (object(parent.scale) && parent.scale.y !== 1)) return
   if (object(t.rotation) && (t.rotation.x || t.rotation.z)) return
-  if (child.MeshRenderer && object(t.scale) && typeof t.scale.y === 'number' && t.position.y === t.scale.y / 2) return height
-  if (child.GltfContainer && t.position.y === 0 && object(t.scale) && t.scale.y === 1) return height
+  const clip = params?.workClip?.value
+  const workClip = params?.mode?.value === 'hold to work' && typeof clip === 'string' ? clip.trim() : undefined
+  const surface = { itemHeight: height, workClip }
+  if (child.MeshRenderer && object(t.scale) && typeof t.scale.y === 'number' && t.position.y === t.scale.y / 2) return surface
+  if (child.GltfContainer && t.position.y === 0 && object(t.scale) && t.scale.y === 1) return surface
 }
 
 export function replacementPose(target: Record<string, unknown>, pose: Record<string, unknown>, bounds?: Bounds) {

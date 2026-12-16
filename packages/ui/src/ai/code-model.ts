@@ -1,5 +1,5 @@
 import { startThreeWorker } from '../three/client'
-import { MODEL_BUDGET, MODEL_LIMITS, type ModelStats, type ModelTimes, type ThreeReply, type ThreeRequest } from '../three/protocol'
+import { MODEL_BUDGET, MODEL_LIMITS, type ModelStats, type ModelTimes, type ThreeReply, type ThreeRequest, type WorkSurface } from '../three/protocol'
 import { isLibraryName, LIBRARY, type LibraryName } from '../three/materials'
 
 export const MAX_GLB_BYTES = 20 * 1024 * 1024
@@ -63,8 +63,8 @@ async function runModelWorker(request: ModelOperation, signal: AbortSignal): Pro
   }
 }
 
-export async function buildCodeModel(code: string, name: string, signal: AbortSignal, itemHeight?: number): Promise<ReturnType<typeof checked>> {
-  const reply = await runModelWorker({ kind: 'build', code, name, itemHeight }, signal)
+export async function buildCodeModel(code: string, name: string, signal: AbortSignal, surface?: WorkSurface): Promise<ReturnType<typeof checked>> {
+  const reply = await runModelWorker({ kind: 'build', code, name, surface }, signal)
   if (reply.kind !== 'built') throw new Error(`The model script failed: ${reply.kind === 'failed' ? String(reply.error).slice(0, 2000) : 'no model'}`)
   return checked(reply)
 }

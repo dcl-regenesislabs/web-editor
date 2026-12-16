@@ -546,3 +546,28 @@ saved by the local service. The two lighting fixtures and isolated flower
 test lost one placement each. All six environment pairs and seven cooking
 trials matched. This check covers bindings in the main composite, not the
 placement of dynamic objects by scripts.
+
+Repeating all three affected exports preserved the bindings in the
+lighting rooms and the flower's playing Bloom state. One flower attempt
+timed out during editor startup while rebuilding the bundle. It was
+retried separately.
+
+### Tool alignment and texture stretch
+
+The sushi station's script and a copy with only the pivot moved to the
+center were built together on a blank site. Both used the same 1.05 m
+item height, a 0.90 m work surface and a held action with the Chop clip.
+The new clip check found at least 46 cm of lateral separation on the
+first model. Moving the pivot cleared this warning. It also covered the
+center of the board, hiding the gap from the initial surface test. The
+revised test excludes the moving geometry and flags both low surfaces.
+
+Nine sharp narrow strips on each model triggered UV warnings. Scaling
+the tiled finish by face dimensions cleared them. Each model still used
+2,356 triangles, seven materials and 12 textures. The first pair built in
+100 and 105 ms, the repeat in 106 and 93 ms. Both ZIPs retained both
+bindings in Play. All five GLBs in each passed validation. This isolated
+experiment reuses one script to test the editor. It measures neither
+assistant speed nor whether an artist will accept a suggested correction.
+The stock 0.9 m placeholder and the 1.05 m default item origin are now
+distinguished in the writer instructions.
