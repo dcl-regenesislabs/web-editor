@@ -5,7 +5,7 @@ import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
-export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Supply areas and progression unless creatorScope applies. The look and place go to every model writer. For a new game include modules to immediately create independent NEW scripts in parallel. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
+export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Supply areas and progression unless creatorScope applies. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
 

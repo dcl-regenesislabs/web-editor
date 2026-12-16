@@ -99,6 +99,30 @@ it('overlaps layout with script generation and joins it before attachment or val
   expect(jobs.takeReport()).toBeUndefined()
 })
 
+it('starts a lone game script beside art and rejects invalid jobs before reporting a start', async () => {
+  const latch = deferred()
+  const { tool, project, builds } = setup(async () => {
+    await latch.promise
+    return { text: 'export class Entry {}', usage }
+  })
+  const jobs = backgroundModules(tool)
+  const start = (files: unknown[]) => jobs.tool.execute('test', { contract, files }, undefined, undefined, {} as never)
+  await expect(start([])).rejects.toThrow('1–4')
+  await expect(start([files[0], files[0]])).rejects.toThrow('distinct')
+  expect(jobs.settled()).toBeUndefined()
+  await start([files[0]])
+  const art = await builds.slot(new AbortController().signal)
+  expect(project.has(files[0].path)).toBe(false)
+  expect(jobs.before('scene_request', { request: { type: 'placePrefab' } })).toBeUndefined()
+  const ready = jobs.before('build', {})
+  expect(ready).toBeDefined()
+  art.release()
+  latch.resolve()
+  await ready
+  expect(project.get(files[0].path)).toBe('export class Entry {}')
+  expect(jobs.takeReport()).toContain('export class Entry')
+})
+
 it('cancels independent writers before a new turn can inherit their changes', async () => {
   const latch = deferred()
   const { tool, project } = setup(async () => {
