@@ -350,7 +350,21 @@ output characters and tokens. Concurrent job times overlap.
 
 A newly ordered Work Station visual gets the runtime item position in its brief.
 The target is the station's itemHeight (default 1.05 m) minus the visual child offset.
-Keep it free for whatever item the player places there.
+Keep it free for whatever item the player places there. A successful separate
+placement in the same turn also passes the height, work animation and clip to
+the model writer. Refer to the station by the returned surface or root ID.
+Changing the parameters invalidates that placement hint.
+
+For a centered counter or held work surface on an unscaled root, the browser
+samples five points at and near the item. When three agree on a height it
+warns about gaps over 8 cm or penetration over 3.5 cm at the item origin.
+This samples the rest pose on models up to 60,000 triangles. Timed vessels,
+custom offsets, item shape and hand contact still need inspection in Play.
+
+When a generated model replaces a grounded box child, its authored floor
+origin can include a projecting foot or trim. The editor tolerates 10% of
+the height below zero, bounded to 1–8 cm, so small protrusions do not leave
+the replacement hovering at the old box center. Explicit placement wins.
 
 For a moving Work Station, set `placePrefab.slug` to `builtin:work-station` and
 `params.workClip` to a looping clip name. The model order requires motion in that clip

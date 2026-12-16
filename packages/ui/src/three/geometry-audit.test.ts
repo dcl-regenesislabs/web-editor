@@ -80,3 +80,20 @@ it('spots low glowing fixtures across a central approach before material merging
   room.remove(floor)
   expect(check()).toBe(false)
 })
+
+it('compares the central supporting plane with the live item, ignoring a narrow tool', () => {
+  const top = new T.Mesh(new T.BoxGeometry(1, 0.1, 1), new T.MeshStandardMaterial())
+  const tool = new T.Mesh(new T.BoxGeometry(0.01, 0.2, 0.09), top.material)
+  const root = new T.Group()
+  root.add(top, tool)
+  tool.position.y = 1.05
+  top.position.y = 0.85
+  expect(geometryAudit(root, [])).toEqual([])
+  expect(geometryAudit(root, [], 1.05)[0]).toContain('0.900 m')
+  top.position.y = 0.96
+  expect(geometryAudit(root, [], 1.05)).toEqual([])
+  top.position.y = 1.08
+  expect(geometryAudit(root, [], 1.05)[0]).toContain('1.130 m')
+  top.visible = false
+  expect(geometryAudit(root, [], 1.05)).toEqual([])
+})

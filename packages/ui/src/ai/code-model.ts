@@ -63,8 +63,8 @@ async function runModelWorker(request: ModelOperation, signal: AbortSignal): Pro
   }
 }
 
-export async function buildCodeModel(code: string, name: string, signal: AbortSignal): Promise<ReturnType<typeof checked>> {
-  const reply = await runModelWorker({ kind: 'build', code, name }, signal)
+export async function buildCodeModel(code: string, name: string, signal: AbortSignal, itemHeight?: number): Promise<ReturnType<typeof checked>> {
+  const reply = await runModelWorker({ kind: 'build', code, name, itemHeight }, signal)
   if (reply.kind !== 'built') throw new Error(`The model script failed: ${reply.kind === 'failed' ? String(reply.error).slice(0, 2000) : 'no model'}`)
   return checked(reply)
 }

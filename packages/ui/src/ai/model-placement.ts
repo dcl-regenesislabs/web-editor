@@ -1,8 +1,9 @@
 import { fitDisplay, object } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { parseLayout } from '../script/parser'
 import type { inspectModel } from '../model-info'
 
-type Bounds = ReturnType<typeof inspectModel>['bounds']
+export type Bounds = ReturnType<typeof inspectModel>['bounds']
 
 export function stationSurface(snapshot: Record<string, Record<string, unknown>>, id: string): string | undefined {
   const root = snapshot[id]
@@ -21,9 +22,33 @@ export function stationSurface(snapshot: Record<string, Record<string, unknown>>
       object(mesh) && object(mesh.box) && !child.GltfContainer) return target
 }
 
-export function replacementPose(target: Record<string, unknown>, pose: Record<string, unknown>, baseY?: number) {
+export function workSurfaceHeight(snapshot: Record<string, Record<string, unknown>>, request: Record<string, unknown>, id?: string) {
+  if (!id || request.position || request.rotation || request.scale) return
+  const child = snapshot[id]
+  const t = child?.Transform
+  if (!object(t) || !t.parent || !object(t.position) || t.position.x !== 0 || t.position.z !== 0) return
+  const station = snapshot[String(t.parent)]
+  const scripts = station?.['asset-packs::Script']
+  if (!object(scripts) || !Array.isArray(scripts.value)) return
+  const row = scripts.value.find((s: unknown) => object(s) && typeof s.path === 'string' && /^custom\/[^/]+\/scripts\/work-station\.ts$/.test(s.path))
+  if (!object(row) || typeof row.layout !== 'string') return
+  const params = parseLayout(row.layout)?.params
+  const height = params?.itemHeight?.value
+  if (typeof height !== 'number' || !Number.isFinite(height) || height <= 0 ||
+      !['counter', 'hold to work'].includes(String(params?.mode?.value))) return
+  const parent = station.Transform
+  if (!object(parent) || parent.parent || (object(parent.scale) && parent.scale.y !== 1)) return
+  if (object(t.rotation) && (t.rotation.x || t.rotation.z)) return
+  if (child.MeshRenderer && object(t.scale) && typeof t.scale.y === 'number' && t.position.y === t.scale.y / 2) return height
+  if (child.GltfContainer && t.position.y === 0 && object(t.scale) && t.scale.y === 1) return height
+}
+
+export function replacementPose(target: Record<string, unknown>, pose: Record<string, unknown>, bounds?: Bounds) {
   const reset = { scale: { x: 1, y: 1, z: 1 }, ...pose }
-  if (baseY === undefined || Math.abs(baseY) > 0.01 || Object.keys(pose).length) return reset
+  if (!bounds || Object.keys(pose).length) return reset
+  // A projecting foot or rim can extend slightly below the authored support plane.
+  const trim = Math.min(0.08, bounds.size.y * 0.1)
+  if (bounds.min.y > 0.01 || bounds.min.y < -Math.max(0.01, trim)) return reset
   const t = target.Transform
   const mesh = object(target.MeshRenderer) && target.MeshRenderer.mesh
   if (!object(mesh) || !object(mesh.box) || !object(t) || !Number(t.parent) || !object(t.scale) || !object(t.position)) return reset

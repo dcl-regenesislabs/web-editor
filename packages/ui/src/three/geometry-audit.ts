@@ -136,12 +136,39 @@ function aisleLight(root: T.Object3D) {
   }
 }
 
-export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[]) {
+function supportHeight(root: T.Object3D, height: number) {
+  const meshes: T.Mesh[] = []
+  let budget = 60000
+  root.traverseVisible(node => {
+    if (budget < 0 || !(node instanceof T.Mesh) || node instanceof T.SkinnedMesh || node instanceof T.InstancedMesh) return
+    const geo: T.BufferGeometry = node.geometry
+    budget -= (geo.index?.count ?? geo.getAttribute('position')?.count ?? 0) / 3
+    meshes.push(node)
+  })
+  if (budget < 0) return
+  const ray = new T.Raycaster(new T.Vector3(), new T.Vector3(0, -1, 0), 0, height + 0.25)
+  const samples: number[] = []
+  for (const [x, z] of [[0, 0], [-0.08, 0], [0.08, 0], [0, -0.08], [0, 0.08]]) {
+    ray.ray.origin.set(x, height + 0.25, z)
+    const hit = ray.intersectObjects(meshes, false)[0]
+    if (hit) samples.push(hit.point.y)
+  }
+  return samples.find(y => samples.filter(h => Math.abs(h - y) < 0.015).length >= 3)
+}
+
+export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[], itemHeight?: number) {
   let remaining = 8192,
     missing = 0,
     stretched = 0
   const messages: string[] = []
   root.updateMatrixWorld(true)
+  if (itemHeight !== undefined && Number.isFinite(itemHeight) && itemHeight > 0) {
+    const y = supportHeight(root, itemHeight)
+    if (y !== undefined && (itemHeight - y > 0.08 || y - itemHeight > 0.035)) {
+      messages.push('The center work surface is at ' + y.toFixed(3) + ' m, but the item appears at ' +
+        itemHeight.toFixed(3) + ' m. Check for a floating or buried item. Align the support and tool stroke just below the item.')
+    }
+  }
   const axis = aisleLight(root)
   if (axis) messages.push(
     'Low glowing row along ' + axis + ' near the floor edge. Check for glare in the center aisle. ' +

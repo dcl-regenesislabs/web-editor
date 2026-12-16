@@ -110,11 +110,11 @@ function editing(snapshot: typeof state.snapshot): void {
 }
 
 // one build's reads: an 8-byte model with no shared materials, and the scene's budget before and after
-function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>, minY?: number): void {
+function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>, minY?: number, height = 1): void {
   vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
   vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
   vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
-    bounds: minY === undefined ? null : { min: { y: minY } }, sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    bounds: minY === undefined ? null : { min: { y: minY }, size: { y: height } }, sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
 }
 
 describe('optimizeModel', () => {
@@ -546,6 +546,35 @@ describe('assistant scene requests', () => {
     }
   })
 
+  it('checks the station item height in the worker even when a model is built after placement', async () => {
+    const layout = JSON.stringify({ params: { itemHeight: { value: 1.15 }, mode: { value: 'hold to work' } } })
+    const station = { Transform: {}, 'asset-packs::Script': { value: [{ path: 'custom/press/scripts/work-station.ts', layout }] } }
+    const child = { Transform: { parent: 610, position: { x: 0, y: 0.45, z: 0 }, scale: { x: 1, y: 0.9, z: 1 } },
+      MeshRenderer: { mesh: { box: {} } } }
+    editing({ '610': station, '611': child })
+    buildOnce(await sceneBudget(), 0)
+    const signal = new AbortController().signal
+    await browserSceneRequest({ type: 'buildModel', into: '611', code: 'root' }, signal)
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, 1.15)
+  })
+
+  it('keeps the ground anchor under projecting trim without moving a small centered mesh', async () => {
+    const box = () => ({
+      Transform: { parent: 613, position: { x: 0, y: 0.45, z: 0 }, scale: { x: 1, y: 0.9, z: 0.8 } },
+      MeshRenderer: { mesh: { box: {} } }
+    })
+    const budget = await sceneBudget()
+    editing({ '600': box(), '601': box(), '602': box() })
+    const build = (into: string, also: string[] = []) =>
+      browserSceneRequest({ type: 'buildModel', into, code: 'root', also }, new AbortController().signal)
+    buildOnce(budget, -0.05, 0.94)
+    await build('600', ['601'])
+    buildOnce(budget, -0.05, 0.1)
+    await build('602')
+    expect(state.snapshot['602'].Transform).toMatchObject({ position: { y: 0.45 } })
+    for (const id of ['600', '601']) expect(state.snapshot[id].Transform).toMatchObject({ position: { y: 0 } })
+  })
+
   it('keeps floor-based visual replacements and their copies on the parent floor', async () => {
     const box = (y: number) => ({
       Transform: { parent: 613, position: { x: 1, y, z: 2 }, scale: { x: 1, y: 0.9, z: 0.8 } },
@@ -674,7 +703,7 @@ describe('assistant scene requests', () => {
     const signal = new AbortController().signal
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode(code))
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script: 'models/src/chair.js' }, signal)).rejects.toThrow('built')
-    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal)
+    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined)
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', code, script: 'models/src/chair.js' }, signal)).rejects.toThrow('not both')
     for (const script of ['src/index.ts', 'models/src/../chair.js', 'models/chair.js']) {
       await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script }, signal)).rejects.toThrow('saved model script')
