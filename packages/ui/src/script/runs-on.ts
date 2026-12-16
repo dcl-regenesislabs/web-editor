@@ -96,6 +96,7 @@ export function matchingBracket(source: ScriptSource, open: number, close: strin
   for (let i = open; i < source.code.length; i++) {
     if (source.inString[i] === 1) continue
     const c = source.code[i]
+    if (close === '>' && c === '>' && source.code[i - 1] === '=') continue
     if (c === opener) depth++
     else if (c === close && --depth === 0) return i
   }
@@ -284,13 +285,20 @@ function scanGame(text: string): Scan {
 function callSites(scan: Scan, verbs: string[]): Array<{ verb: string; open: number }> {
   if (scan.bindings.game === null) return []
   const pattern = new RegExp(
-    `(?:^|[^\\w$.])${scan.bindings.game}\\s*\\.\\s*(${verbs.join('|')})\\s*(?:<[^<>()]*>)?\\s*\\(`,
+    `(?:^|[^\\w$.])${scan.bindings.game}\\s*\\.\\s*(${verbs.join('|')})\\s*[<(]`,
     'g'
   )
   const out: Array<{ verb: string; open: number }> = []
   for (const m of scan.source.code.matchAll(pattern)) {
-    const open = (m.index ?? 0) + m[0].length - 1
-    if (scan.source.inString[open] === 1) continue // an example call inside a doc string
+    let open = (m.index ?? 0) + m[0].length - 1
+    if (scan.source.inString[open] === 1) continue
+    if (scan.source.code[open] === '<') {
+      const end = matchingBracket(scan.source, open, '>')
+      if (end < 0) continue
+      open = end + 1
+      while (/\s/.test(scan.source.code[open])) open++
+      if (scan.source.code[open] !== '(') continue
+    }
     out.push({ verb: m[1], open })
   }
   return out

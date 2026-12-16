@@ -134,6 +134,17 @@ describe('gameUse', () => {
     expect(use.endsRound).toBe(false)
   })
 
+  it('pairs requests with nested payload types and ignores a generic without a call', () => {
+    const use = gameUse(`${IMPORT}
+      game.onRequest<Record<string, unknown>>('restart', () => {})
+      game.request<Promise<{ next: () => '>' }>> ('restart', {})
+      const handler = game.onRequest<Record<string, string>>
+      game.request<Array<Record<string, string>>>('leave', {})
+    `)
+    expect(use.handles).toEqual(['restart'])
+    expect(use.sends).toEqual(['restart', 'leave'])
+  })
+
   it('keeps a broadcast out of the asks — nothing has to answer one', () => {
     expect(gameUse(`${IMPORT}game.broadcast('announce', { text: 'a climber made it' })`).sends).toEqual([])
   })
