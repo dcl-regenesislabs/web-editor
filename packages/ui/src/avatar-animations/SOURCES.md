@@ -14,7 +14,7 @@ rules below, so a mistake fails `npm run validate` instead of an import.
 1. Put the clip in `packages/kit/animations/<Name>_emote.glb`: one binary GLB on the Decentraland avatar
    skeleton, its animation inside, no external files, at most 5 MB. The web build copies the folder beside
    the bundle (`packages/web/scripts/build.mjs`) and the editor fetches a clip only when it is imported.
-   Every deploy carries the whole folder, so it stays under 20 MB in all (9.5 MB on 2026-12-16); past that,
+   Every deploy carries the whole folder, so it stays under 20 MB in all (11.7 MB on 2026-12-16); past that,
    trim or move clips out before adding more.
 2. Add its entry to `library.json`: `ref` (`editor:<snake_name>`), `name`, `category` (`actions`,
    `movement`, `combat`, `reactions`, `expressions`, `sitting`…), `seconds`, `loop`, `description`, `tags`,
@@ -97,6 +97,22 @@ the jump; it was removed from the file, which is why its hash differs from the s
 | `Catwalk_Moderate03_emote.glb` | RGL, Genesis Plaza 2025 |
 | `Catwalk_Moderate04_emote.glb` | RGL, Genesis Plaza 2025 |
 | `Catwalk_Moderate05_emote.glb` | RGL, Genesis Plaza 2025 |
+
+### Second batch (2026-12-16)
+
+A rescan of the same orgs that also matched `_Emote.glb` and other spellings found 216 distinct clips; these 6 are
+the ones a game would use that the library, Creator Hub's pack and the built-ins did not already have (fishing,
+potion effects, pick-up and the hammer whack were already in Creator Hub's pack). Their descriptions come from the clip's name and the
+game it was made for, until each is watched on an avatar.
+
+| File | Taken from |
+|---|---|
+| `RoastFish_Stand_emote.glb` | Decentraland Foundation scene (Fishing Islands) |
+| `Hammer_Idle_emote.glb` | Decentraland Foundation, Genesis Plaza (fishing and crafting games) |
+| `Zombie_emote.glb` | Decentraland Foundation, Genesis Plaza (Halloween event) |
+| `Cake_emote.glb` | Decentraland Foundation, Genesis Plaza (party kit) |
+| `Bowl_emote.glb` | RGL internal scene (bowling) |
+| `Super_Power_Up_emote.glb` | Decentraland Foundation event scene (Art Week 2025) |
 
 ## Built-ins (`builtin.json`)
 

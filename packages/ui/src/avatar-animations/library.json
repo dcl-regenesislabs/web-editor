@@ -669,5 +669,71 @@
     "tags": ["catwalk", "fashion", "pose", "model", "runway", "show off"],
     "filename": "Catwalk_Moderate05_emote.glb",
     "sha256": "af87e42164aea5698d2ccd75d90e5db70222a1e839e6f06c41f54f2a674bd95b"
+  },
+  {
+    "ref": "editor:roast_fish",
+    "name": "Roast over a fire",
+    "category": "actions",
+    "seconds": 7.97,
+    "loop": true,
+    "description": "Stands holding a stick over a campfire, roasting. Loops; the stick comes with the clip.",
+    "tags": ["roast", "cook", "campfire", "fire", "fish", "survival", "prop"],
+    "filename": "RoastFish_Stand_emote.glb",
+    "sha256": "43de613552e4f855055026a07cff8340d85aae438c94f3238798c0cb176dfa9b"
+  },
+  {
+    "ref": "editor:hammer_idle",
+    "name": "Hold a hammer",
+    "category": "actions",
+    "seconds": 1.46,
+    "loop": true,
+    "description": "Stands ready with a hammer. Loops.",
+    "tags": ["hammer", "craft", "build", "tool", "hold", "idle"],
+    "filename": "Hammer_Idle_emote.glb",
+    "sha256": "7e34785e9bf0e11b6db5239c57c0029b807841c5ffa7f65e13810c6e7ee9bf8b"
+  },
+  {
+    "ref": "editor:zombie",
+    "name": "Zombie",
+    "category": "movement",
+    "seconds": 2,
+    "loop": true,
+    "description": "Shambles like a zombie with the arms out in front. Loops.",
+    "tags": ["zombie", "undead", "monster", "halloween", "shamble", "walk", "horror"],
+    "filename": "Zombie_emote.glb",
+    "sha256": "e2b9c794161b13133200ca237cb55a4760a2deccd56fcc0b434157fd0b259abb"
+  },
+  {
+    "ref": "editor:eat_cake",
+    "name": "Eat cake",
+    "category": "social",
+    "seconds": 2.5,
+    "loop": false,
+    "description": "Eats a slice of party cake; the cake comes with the clip.",
+    "tags": ["cake", "eat", "food", "party", "birthday", "celebrate", "prop"],
+    "filename": "Cake_emote.glb",
+    "sha256": "13f82c081c2747dee66d8474522d0623e76c4b5c32097784f6780b5f2688fe11"
+  },
+  {
+    "ref": "editor:bowl",
+    "name": "Bowl",
+    "category": "actions",
+    "seconds": 9.97,
+    "loop": false,
+    "description": "Steps forward and rolls a bowling ball down the lane, then watches it.",
+    "tags": ["bowl", "bowling", "roll", "ball", "sport", "throw"],
+    "filename": "Bowl_emote.glb",
+    "sha256": "6e51702ba46bab3dfec17a5753cf28ba79f9600298f82f257ecd9c6c93922ab1"
+  },
+  {
+    "ref": "editor:power_up",
+    "name": "Power up",
+    "category": "expressions",
+    "seconds": 4.43,
+    "loop": false,
+    "description": "Crouches and powers up with fists clenched, as when charging a super move.",
+    "tags": ["power up", "charge", "super", "transform", "energy", "boost"],
+    "filename": "Super_Power_Up_emote.glb",
+    "sha256": "4a06d3f6de229c348dd1c846c86c2182ea8dcb1c7b9419524015e02e4a922250"
   }
 ]
