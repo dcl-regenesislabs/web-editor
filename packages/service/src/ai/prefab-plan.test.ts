@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTargets, expandLayout } from './prefab-plan.ts'
+import { createTargets, expandLayout, planDraft } from './prefab-plan.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -79,4 +79,14 @@ it('places one display piece off the avatar axis on the default start parcel, fa
   } } }] }])
   await expect(createTargets([{ ...target, at: [0, 0, 0] }], undefined, async () => '', signal)).rejects.toThrow(/alone/)
   await expect(createTargets([target], undefined, async () => '{}', signal)).rejects.toThrow(/explicit/)
+})
+
+it('discards failed plans at the start of the next prompt and on replacement', () => {
+  const draft = planDraft()
+  expect(() => draft.prepare({ look: 'unfinished' })).toThrow('retry:true')
+  draft.reset()
+  expect(() => draft.prepare({ retry: true, game: 'new game' })).toThrow('No rejected plan')
+  expect(() => draft.prepare({ game: 'a'.repeat(50) })).toThrow('retry:true')
+  expect(() => draft.prepare({ look: 'b'.repeat(50) })).toThrow('game:')
+  expect(() => draft.prepare({ retry: true, screen: 'c'.repeat(50) })).toThrow('game:')
 })

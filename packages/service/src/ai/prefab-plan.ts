@@ -1,6 +1,6 @@
 import { MODEL_COLLISION_MODES } from '../../../contract/src/model-placement.ts'
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
-import { Type } from '@earendil-works/pi-ai'
+import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
@@ -26,6 +26,7 @@ export const modelMotion = {
 
 export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
+  retry: Type.Optional(Type.Boolean({ description: 'Only after schema rejection in this turn. Set true and send just the corrected top-level fields. Replace lists in full.' })),
   singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Omit route areas. Include progression.' })),
   footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
     description: 'Metres along X and Z. Fit singleView games on existing land when possible. For journeys allow 96 by 64 m or more unless the creator fixes the size.'
@@ -52,6 +53,33 @@ export const PART_PLAN_SCHEMA = Type.Object({
     description: 'Search terms for individual behaviors and visual parts. Use short words. The plan returns matching prefab refs in one lookup.'
   }))
 })
+
+export function planDraft() {
+  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
+  let failed: Record<string, unknown> | undefined
+  return {
+    reset() { failed = undefined },
+    prepare(input: unknown) {
+      if (!object(input)) {
+        failed = undefined
+        return input
+      }
+      if (input.retry === true && !failed) throw Error('No rejected plan in this turn. Send a full plan without retry.')
+      const candidate = input.retry === true ? { ...failed, ...input } : input
+      failed = undefined
+      // Check before dispatch so a rejected draft can be repaired without echoing it back.
+      try {
+        validateToolArguments(tool, { type: 'toolCall', id: '', name: tool.name, arguments: candidate as JsonObject })
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.startsWith('Validation failed')) throw error
+        failed = candidate
+        throw Error(error.message.split('\n\nReceived arguments:')[0] +
+          '\nRetry plan_game with retry:true and only corrected top-level fields. Replace lists in full. Nothing started.')
+      }
+      return candidate
+    }
+  }
+}
 
 export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Join the foreground, stations and backdrop with continuous surfaces, connected groups of props and landmarks above head height. Describe the surrounding world from the player's eye level, including behind the starting camera. For interiors use wallBay, portal, overhead fixtures and a furnished view through openings. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.

@@ -11,6 +11,7 @@ import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
+import { recordedDesign } from './game-plan.ts'
 import { createPiFactory } from './pi.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
 import type { TurnRecord } from './session-log.ts'
@@ -1287,4 +1288,27 @@ it('counts coordinator time before the provider emits the first response event',
     clock.mockRestore()
     vi.unstubAllEnvs()
   }
+})
+
+it('repairs only rejected fields before dispatch and restores the complete plan', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const models = [{ into: 'Gate', at: [12, 0, 10], brief: 'A lacquered arch' }]
+    const turn = await gameTurn([...asks([
+      ['plan_game', { ...DESIGN, models, look: 'x', screen: 'y' }],
+      ['plan_game', { retry: true, look: DESIGN.look }],
+      ['plan_game', { retry: true, screen: DESIGN.screen }],
+      ['plan_game', { retry: true, screen: DESIGN.screen }],
+      ...VALIDATED_GAME.slice(2)
+    ]), fauxAssistantMessage('Done.')], (tool, args) => args.label === 'Placing model targets'
+      ? JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] }) : answered(tool, args))
+    expect(turn.errors).toHaveLength(3)
+    expect(turn.errors[0]).toContain('retry:true')
+    expect(turn.errors[0]).not.toContain(DESIGN.game.slice(30, 70))
+    expect(turn.errors[1]).toContain('screen')
+    expect(turn.errors[2]).toContain('No rejected plan')
+    expect(turn.writers).toBe(1)
+    expect(turn.briefs[0]).toContain(DESIGN.look)
+    expect(recordedDesign(turn.snapshot)).toMatchObject({ look: DESIGN.look, place: DESIGN.place })
+  } finally { vi.unstubAllEnvs() }
 })

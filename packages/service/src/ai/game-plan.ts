@@ -193,7 +193,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   return { ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n') }
 }
 
-/** The latest plan in a conversation's entries that plan_game answered without an error; its arguments are on the assistant's call. */
+/** A repaired call contains only the patch. Its result records the validated plan. */
 export function recordedDesign(entries: readonly unknown[]): RecordedDesign | undefined {
   const asked = new Map<string, unknown>()
   let recorded: RecordedDesign | undefined
@@ -205,7 +205,9 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
         if (object(part) && part.type === 'toolCall' && part.name === 'plan_game' && typeof part.id === 'string') asked.set(part.id, part.arguments)
       }
     } else if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true && typeof message.toolCallId === 'string') {
-      recorded = designOf(asked.get(message.toolCallId)) ?? recorded
+      const call = asked.get(message.toolCallId)
+      const plan = object(call) && call.retry === true && object(message.details) ? message.details.resolvedPlan : call
+      recorded = designOf(plan) ?? recorded
     }
   }
   return recorded

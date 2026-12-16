@@ -308,6 +308,11 @@ For games played within one camera frame, set `singleView:true`, omit route area
 progression. Size the play space for the camera and reuse the current land when it fits.
 Journey plans keep the usual area and travel requirements.
 
+If the tool reports a plan schema error, send `retry: true` and the corrected top-level
+fields in the same turn. Replace arrays and objects in full. The assistant checks the
+entire plan before starting work. A new turn, a full replacement or passing schema
+validation discards the failed draft. An execution error may mean jobs have started.
+
 For a new game, include `modules` in `plan_game` only when the new files and their interfaces
 are already decided. For independent artwork on confirmed land, include `models` in the same
 plan. This starts the usual `build_models` jobs with the planned look and camera and sends the

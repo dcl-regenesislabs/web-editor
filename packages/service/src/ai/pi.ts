@@ -22,7 +22,7 @@ import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { artBrief, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
-import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, PLACEMENT_RULE } from './prefab-plan.ts'
+import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, underScope } from './game-plan.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
@@ -450,7 +450,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }))
       tools.push(builds.tool)
       if (modules) tools.push(modules.tool)
+      const draft = composition ? planDraft() : undefined
       tools.push({
+        prepareArguments: draft?.prepare,
         name: 'plan_game', label: 'Record game design', description: composition ? PART_PLAN_DESCRIPTION : GAME_PLAN_DESCRIPTION, parameters: composition ? PART_PLAN_SCHEMA : GAME_PLAN_SCHEMA,
         execute: async (id, args, signal, update, context) => {
           // a design copies the creator's own words: the operator's log keeps only its size
@@ -493,7 +495,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               matches = '\nCatalog lookup failed. Use search_prefabs to retry.'
             }
           }
-          return { content: [{ type: 'text', text: gamePlanReceipt(design) + matches + next }], details: {} }
+          const details = object(args) && args.retry === true && composition ? { resolvedPlan: args } : {}
+          return { content: [{ type: 'text', text: gamePlanReceipt(design) + matches + next }], details }
         }
       })
       tools.push({
@@ -641,6 +644,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           turn = close
           emittedText = false
           separator = false
+          draft?.reset()
           review.begin()
           codeReview.begin(close?.signal)
           const images = next.images?.map((image) => {
