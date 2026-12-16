@@ -92,6 +92,31 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
   return heights.some((h) => h !== 0) ? { map, ...reliefMaps(heights, size) } : { map }
 })
 
+const tiled = new WeakSet<T.Material>()
+
+export function wrapFinish(geometry: T.BufferGeometry, material: T.Material, circumference: number) {
+  if (!(circumference > 0) || !tiled.has(material)) return
+  const uv = geometry.getAttribute('uv')
+  const repeats = Math.max(1, Math.round(circumference / 0.5))
+  const density = repeats / circumference
+  if (geometry instanceof T.TorusGeometry) {
+    const along = Math.max(1, Math.round(repeats * geometry.parameters.radius / geometry.parameters.tube))
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * along, uv.getY(i) * repeats)
+  } else if (geometry instanceof T.CylinderGeometry) {
+    const { height, heightSegments, radialSegments, radiusTop, radiusBottom } = geometry.parameters
+    const end = (heightSegments + 1) * (radialSegments + 1)
+    for (let i = 0; i < end; i++) uv.setXY(i, uv.getX(i) * repeats, uv.getY(i) * height * density)
+    for (let i = end; i < uv.count; i++) {
+      const top = radiusTop > 0 && i < end + radialSegments * 2 + 1
+      const diameter = 2 * (top ? radiusTop : radiusBottom) * density
+      uv.setXY(i, (uv.getX(i) - 0.5) * diameter + 0.5, (uv.getY(i) - 0.5) * diameter + 0.5)
+    }
+  } else {
+    // Lathe UVs already use metres. Whole repeats close the longitudinal seam.
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * density, uv.getY(i) * density)
+  }
+}
+
 export function finishes() {
   const textures = new Map<string, ReturnType<typeof bakedSurface>>()
   const cache = new Map<string, T.MeshStandardMaterial>()
@@ -123,6 +148,7 @@ export function finishes() {
         textures.set(surfaceKey, maps)
       }
       Object.assign(material, maps)
+      tiled.add(material)
       if (accent !== undefined) material.color.set(0xffffff)
     }
     cache.set(key, material)

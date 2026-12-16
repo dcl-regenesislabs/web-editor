@@ -3,6 +3,7 @@ import { it, expect, vi } from 'vitest'
 import { sculptGeometry } from './craft-sculpt'
 import { craft, prepareCraft } from './craft'
 import { pile } from './craft-detail'
+import { geometryAudit } from './geometry-audit'
 import { reliefMaps } from './craft-paint'
 
 function collapsed(g: T.BufferGeometry) {
@@ -150,6 +151,19 @@ it('packs local occlusion and roughness, and shares the painted veins across bla
     expect(pixels[2]).toBe(255)
     const root = new T.Group(),
       kit = craft(root, [])
+    const brass = kit.mat('#a27142', 'brass')
+    const hardware = new T.Group()
+    const hoop = kit.ring(hardware, brass, [0, 0, 0], 0.5, 0.01)
+    const pole = kit.rod(hardware, brass, [0, 0, 0], [0, 3, 0], 0.01)
+    const turned = kit.turn(hardware, brass, [0, 0, 0], [[0.05, 0], [0.05, 0.5]])
+    expect(geometryAudit(hardware, [])).toEqual([])
+    expect(hoop.geometry.getAttribute('uv').getX(40)).toBeCloseTo(50)
+    expect(pole.geometry.getAttribute('uv').getY(0)).toBeCloseTo(3 / (Math.PI * 0.02))
+    const latheUV = turned.geometry.getAttribute('uv')
+    expect(latheUV.getX(latheUV.count - 1)).toBeCloseTo(1)
+    const custom = new T.MeshStandardMaterial({ map: new T.Texture() })
+    const plain = kit.ring(root, custom, [0, 0, 0], 0.5, 0.01)
+    expect(plain.geometry.getAttribute('uv').getX(40)).toBe(1)
     const blade = () => kit.blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.35, 0.1, 0xffff88, 6)
     const bare = kit.blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.35, 0.1, null, 6)
     expect(bare.children).toHaveLength(0)

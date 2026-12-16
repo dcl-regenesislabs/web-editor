@@ -7,7 +7,8 @@ import { seconds } from '../packages/ui/src/three/recipes/generators.js'
 import { inspectModel } from '../packages/ui/src/model-info.ts'
 
 // happy-dom has no texture encoder. Exercise geometry and animation through the real exporter.
-vi.mock('../packages/ui/src/three/craft-material.ts', () => ({
+vi.mock('../packages/ui/src/three/craft-material.ts', async original => ({
+  ...await original(),
   finishes: () => color => new MeshStandardMaterial({ color })
 }))
 

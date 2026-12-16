@@ -13,7 +13,7 @@ import { structure } from './craft-structure'
 import { growth } from './craft-growth'
 import { parts } from './craft-parts'
 import { anatomy } from './craft-anatomy'
-import { finishes } from './craft-material'
+import { finishes, wrapFinish } from './craft-material'
 
 type Paint = T.Material | T.ColorRepresentation
 type Node = T.Object3D
@@ -75,6 +75,7 @@ export function basics(root: T.Group, clips: unknown[]) {
       new T.CylinderGeometry(tip, r, a.distanceTo(b), count(sides, 'sides', 3, 96)),
       a.clone().lerp(b, 0.5).toArray()
     )
+    wrapFinish(part.geometry, part.material, Math.PI * (tip + r))
     part.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.sub(a).normalize())
     return part
   }
@@ -91,16 +92,20 @@ export function basics(root: T.Group, clips: unknown[]) {
     )
   }
   function ring(p: Node, m: Paint, at: Point3, r: number, thick: number, axis: 'x' | 'y' | 'z' = 'y') {
-    return mesh(
+    const part = mesh(
       p,
       m,
       new T.TorusGeometry(r, thick, 8, 40),
       at,
       axis === 'y' ? [Math.PI / 2, 0, 0] : axis === 'x' ? [0, Math.PI / 2, 0] : zero
     )
+    wrapFinish(part.geometry, part.material, 2 * Math.PI * thick)
+    return part
   }
   function turn(p: Node, m: Paint, at: Point3, profile: [number, number][], rot: Point3 = zero) {
-    return mesh(p, m, lathe(profile, 36), at, rot)
+    const part = mesh(p, m, lathe(profile, 36), at, rot)
+    wrapFinish(part.geometry, part.material, 2 * Math.PI * Math.max(...profile.map(([r]) => r)))
+    return part
   }
   function sculpt(p: Node, m: Paint, ...args: Parameters<typeof sculptGeometry>) {
     return mesh(p, m, sculptGeometry(...args))
