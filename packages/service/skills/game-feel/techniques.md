@@ -1,28 +1,28 @@
 # Reusable decisions
 
 ## route
-Estimate intended travel and the fastest plausible alternative with current movement settings. A jump or glide can skip a trigger. For required progress, validate earned milestones where the run state lives and explain any missing one. Reward legitimate shortcuts. Give a fall a short, safe recovery.
+Compare travel with the fastest plausible jump or glide. Validate earned milestones in run state and explain missing ones. Keep legitimate shortcuts. Give falls a short, safe recovery.
 
 ## encounter
-Make the trigger reachable on an ordinary approach. Compare warning duration times player speed with effect radius. Let an attentive player respond, but check whether ordinary movement makes the event irrelevant. Show anticipation, consequence and recovery from the same actor state. Cancel on lost target or reset.
+Test both approaches. Compare warning duration times player speed with reach. Allow a response. Drive cue, consequence and recovery from actor state. Cancel on lost target or reset.
 
 ## weather
-Visible weather needs moving particles or geometry within the player camera throughout the route. An audio loop alone misses it. Keep a bounded emitter near the viewer, update its position with movement, and use world-space particles for falling precipitation. Stop and recycle on exit.
+Visible weather needs moving particles or geometry in the player camera throughout the route. Sound alone misses it. Track the viewer with a bounded world-space emitter for falling rain or snow.
 
 ## work
-Drive held item, worker pose, moving part and sound from the same activity. Use stationActivity for a Work Station. Align the tool with its contact point. Release, lost range and restart must stop the right loops. Leave a readable paused or ready state. Complete exactly once.
+Drive hands, moving parts and sound from one activity. Use stationActivity for a Work Station. Align contact. Stop loops on release, lost range or restart. Complete exactly once.
 
 ## puzzle
-Choose reachable starts by solving them or working backwards. Shuffle length can overstate difficulty. Teach one relationship, then change what a familiar action affects. Keep undo or a way back after a bad choice, and never let an earlier clue become inaccessible.
+Choose reachable starts by solving backwards. Shuffle length can overstate difficulty. Teach one relationship, then change what a familiar action affects. Keep clues available and allow recovery.
 
 ## discovery
-Let a sound, silhouette or movement reveal a destination. Let an earlier observation change what the player understands or can reach later. Preserve discoveries across a detour. Respect quiet play and intentional wandering.
+Use sound, silhouette or movement to reveal a destination. Let an earlier observation change what the player understands or reaches later. Preserve discoveries across detours. Respect quiet play.
 
 ## social
-Decide who owns progress, who sees the feedback and what happens if a participant leaves. Give arriving players a useful action in the current state. Avoid duplicate rewards on simultaneous requests. Keep deliberately cooperative goals cooperative.
+Share progress and feedback. Give late arrivals a useful action. Release abandoned roles on departure. Prevent duplicate rewards. Keep deliberately cooperative goals cooperative.
 
 ## motion
-Design the silhouette and pivot around the moment of contact. Separate moving parts, preserve the named clips and make idle and active poses readable from the planned camera. For a moving actor, keep visible parts parented to its animated root.
+Place pivots at the point of contact. Separate moving parts, keep named clips and make idle and active poses readable from the gameplay camera. Parent visible parts to the animated root.
 
 ## signals
-If supported, use a unique stable uiTransform.elementId on every panel, button and text, or HUD kit id props. On phones use text ≥20, press targets ≥80 and keep buttons out of the left chat strip. Use declareTouchButtons from ./runtime/hudLayout for only the controls read. Prefer native pointer feedback over floating action labels. Show interruption and recovery locally.
+If supported, give panels, buttons and text unique uiTransform.elementId values or HUD kit ids. On phones use text ≥20, press targets ≥80 and keep buttons out of the left chat strip. Use declareTouchButtons from ./runtime/hudLayout for controls read. Prefer native pointer feedback over floating action labels.

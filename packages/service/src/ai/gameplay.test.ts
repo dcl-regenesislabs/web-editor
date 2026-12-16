@@ -89,3 +89,11 @@ it('resolves a unique behavior or visual alias without guessing between two matc
   expect(assignMoments({ ...plan, models: [paired] })[0].target).toBe('Wood')
   expect(assignMoments({ ...plan, models: [paired, ...plan.models] })[0].target).toBe('Desk')
 })
+
+it('fits coordination and visible work alongside phone controls in a single entry script', async () => {
+  const select = writerGuidance(await createSkillsComponent())
+  const moments = readMoments(['work', 'motion', 'social'].map(kind => ({ kind, outcome: 'Operate together', requested: true })))
+  const text = select({ role: 'script', name: 'Crew.tsx' }, moments)
+  for (const fact of ['stationActivity', 'pivots', 'late arrivals', 'elementId']) expect(text).toContain(fact)
+  expect(text.length).toBeLessThanOrEqual(1050)
+})
