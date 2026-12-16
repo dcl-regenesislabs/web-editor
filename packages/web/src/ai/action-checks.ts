@@ -245,6 +245,16 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
           issues.push('#' + id + ' has unreadable script settings')
           continue
         }
+        const action = match[2] === 'task-point' ? 'successClip' : 'workClip'
+        const clip = entry(params[action])
+        if (typeof clip === 'string' && clip.trim()) {
+          const children = models.get(id) ?? []
+          if (action === 'workClip' && !['hold to work', 'timed'].includes(String(entry(params.mode))))
+            issues.push('#' + id + ' needs held or timed work to trigger workClip.')
+          if (children.length !== 1) issues.push('#' + id + ' needs exactly one direct GLB child for ' + action + '.')
+          else if (!moving(children[0]).has(clip.trim()))
+            issues.push('#' + id + ' needs a moving clip named ' + clip.trim() + ' in ' + children[0])
+        }
         if (match[2] === 'task-point') {
           const scope = entry(params.shared) === true ? 'team' : 'player'
           const key = (v: unknown) => (typeof v === 'string' && v.trim() ? scope + '/' + v.trim().toLowerCase() : '')
@@ -260,13 +270,6 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
           ) {
             issues.push('#' + id + ' needs a positive whole cost and reward amount')
             continue
-          }
-          const clip = entry(params.successClip)
-          if (typeof clip === 'string' && clip.trim()) {
-            const children = models.get(id) ?? []
-            if (children.length !== 1) issues.push('#' + id + ' needs exactly one direct GLB child for successClip.')
-            else if (!moving(children[0]).has(clip.trim()))
-              issues.push('#' + id + ' needs a moving clip named ' + clip.trim() + ' in ' + children[0])
           }
           const finish = entry(params.finish) === true
           const replay = !!key(entry(params.replayVerb))

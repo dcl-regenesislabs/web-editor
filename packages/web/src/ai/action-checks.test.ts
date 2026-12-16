@@ -170,8 +170,11 @@ it('keeps the resource check when a growing balance exceeds the state budget', (
   })
 })
 
-it('checks an action against the exact moving clip on its single direct child', () => {
-  const files = scene({ successClip: 'Chop_Avatar' })
+it.each([
+  { kind: 'task-point', successClip: 'Chop_Avatar' },
+  { kind: 'work-station', mode: 'timed', workClip: 'Chop_Avatar' }
+])('checks $kind against the exact moving clip on its single direct child', spec => {
+  const files = scene(spec)
   const path = 'assets/scene/main.composite'
   const doc = JSON.parse(new TextDecoder().decode(files.get(path)))
   const check = () => {

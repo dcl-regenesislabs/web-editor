@@ -4,18 +4,13 @@ prefab: work-station
 
 # Work Station — AI guide
 
-A spot where a carried item is put down and taken back, and optionally worked
-on until it becomes another kind: chop, wash, cook. The Multiplayer Server
-decides; the player sees the result at once.
-
-The project copy is normally custom/work_station/ — check what is on disk.
-Items come from the Pickup Item prefab; read custom/pickup_item/ai.md too.
+Put down, process and retrieve one carried item. The Multiplayer Server decides.
+Read the Pickup Item guide. Check custom/work_station/ for the project copy.
 
 ## When to use
 
-Counters, chopping boards, sinks, stoves, ovens, delivery windows, crafting
-benches: anything that holds one carried item. Never write your own put-down /
-progress-bar / hold-F code: this prefab does all of it, on phones too.
+Use for counters, prep, cooking, delivery and crafting. Placement, progress,
+hold input and phone controls are built in.
 
 ## API
 
@@ -38,8 +33,13 @@ Params (set them in the placePrefab request):
   declare ALLOW_TO_TRIGGER_AVATAR_EMOTE in scene.json. The local worker plays it
   while active. Keep the working edge
   about 0.4 m in front of the player at hand height (about 1 m).
-  Drive the prop from stationActivity too. Chop repeats every 0.6 s, stir
-  every 1 s. Keep timed processes independent of the avatar.
+  Chop repeats every 0.6 s, stir every 1 s.
+- For moving equipment set `workClip` to the exact looping clip name on one
+  direct GLB child. Use that child for the working surface and moving parts.
+  Match the avatar period on held actions. The prop loops for everyone while
+  held or timed work is active and resets on release, completion or reset.
+  Keep timed processes independent of the avatar. Leave the clip empty if a
+  custom script already drives the prop.
 - `itemHeight`: where the item sits above the station's origin (the default
   box top is at 0.9).
 
@@ -60,13 +60,10 @@ the module header there: `onStation(name, fn)` for put/take/combine/done events,
 `setRecipe` / `setCombine` (call on BOTH sides, outside `isServer()`),
 `putOnStation` / `takeFromStation` / `stationItem` / `stationProgress`.
 
-Use `stationActivity(name)` to drive visible work from the same predicted/shared
-state: `{ item, kind, mode, output, active, worker?, progress }`, or null when empty.
-Play the tool's animation only while `active`; stop it when work is released,
-the worker leaves, the item changes or the round resets. A paused board keeps its
-progress, so `progress > 0` does not mean it is working. Timed stations remain
-active during a second recipe such as Soup → Burnt Soup; use `kind` and `output`
-to choose simmer, ready and warning effects. Do not create another work timer.
+For extra effects use `stationActivity(name)`. Stop when empty (null) or inactive.
+Paused work retains progress. Check `active` instead. For chained recipes like
+Soup → Burnt Soup choose simmer, ready and warning effects from `kind` and
+`output`. Never add a second timer.
 
 ## Do / Don't
 

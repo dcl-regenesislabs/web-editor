@@ -27,6 +27,7 @@ const host = vi.hoisted(() => {
   return {
     component,
     stores,
+    animator: component(),
     name: component(),
     transform: component(),
     textShape: component(),
@@ -57,6 +58,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
     getEntitiesWith: (component: { values: Map<number, Record<string, unknown>> }) => [...component.values]
   },
   Transform: host.transform,
+  Animator: host.animator,
   TextShape: host.textShape,
   VisibilityComponent: host.visibility,
   PlayerIdentityData: { getOrNull: (entity: number) => (entity === 1 ? { address: '0xAda' } : null) },
@@ -314,6 +316,55 @@ describe('work station avatar motion', () => {
     tick()
     await Promise.resolve()
     expect(host.stopMotion).toHaveBeenCalledTimes(2)
+  })
+
+  it('loops a direct child for every observer and returns to rest on release and reset', async () => {
+    place(BOARD, 0, 0, 'Board')
+    host.transform.create(700, { parent: BOARD })
+    const board = new WorkStation('custom/work_station/scripts', BOARD, 'hold to work', 'Herbs > Garnish')
+    board.workAnimation = 'chop'
+    board.workClip = 'Press'
+    board.start()
+    standAt(0, -0.4)
+    const rest = { states: [{ clip: 'Press', playing: true, speed: 0, shouldReset: true }] }
+    const active = { states: [{ clip: 'Press', playing: true, speed: 1, loop: true }] }
+    expect(host.animator.get(700)).toMatchObject(rest)
+    await work('someone')
+    const first = host.animator.get(700)
+    expect(first).toMatchObject(active)
+    expect(host.startMotion).not.toHaveBeenCalled()
+    await work('someone')
+    expect(host.animator.get(700)).toBe(first)
+    await work()
+    expect(host.animator.get(700)).toMatchObject(rest)
+    await work('0xada')
+    expect(host.animator.get(700)).toMatchObject(active)
+    expect(host.startMotion).toHaveBeenCalledOnce()
+    host.state.carry = { items: {}, stations: {}, n: 2 }
+    tick()
+    expect(host.animator.get(700)).toMatchObject(rest)
+  })
+
+  it('runs timed equipment without an avatar and stops for the finished product', async () => {
+    place(BOARD, 0, 0, 'Board')
+    host.transform.create(700, { parent: BOARD })
+    const board = new WorkStation('', BOARD, 'timed', 'Herbs > Garnish')
+    board.workClip = 'Spin'
+    board.start()
+    standAt(0, -0.4)
+    host.state.carry = {
+      items: { herbs: { kind: 'Herbs', at: 'station', station: 'board' } },
+      stations: { board: { item: 'herbs', work: 0, since: 900 } }, n: 1
+    }
+    tick()
+    expect(host.animator.get(700)).toMatchObject({ states: [{ clip: 'Spin', speed: 1, loop: true }] })
+    expect(host.startMotion).not.toHaveBeenCalled()
+    host.state.carry = {
+      items: { herbs: { kind: 'Garnish', at: 'station', station: 'board' } },
+      stations: { board: { item: 'herbs', work: 0 } }, n: 2
+    }
+    tick()
+    expect(host.animator.get(700)).toMatchObject({ states: [{ clip: 'Spin', speed: 0 }] })
   })
 
   it('waits for a pending stop before resuming', async () => {

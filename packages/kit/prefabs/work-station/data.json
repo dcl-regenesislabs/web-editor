@@ -16,8 +16,12 @@
     "animation"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "changelog": [
+    {
+      "version": "1.2.0",
+      "notes": "Loop a model animation during held or timed work and return to rest on interruption or completion."
+    },
     {
       "version": "1.0.0",
       "notes": "Initial release: put down and take back one carried item, hold-to-work and timed modes that turn one kind into another with a progress bar, combining two kinds, and station events a script reacts to by the station's Name."

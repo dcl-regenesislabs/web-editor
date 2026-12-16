@@ -49,6 +49,7 @@ Rules for modules in this folder:
 
 | Module | What it owns |
 |---|---|
+| `propMotion` | One-shot and looping motion on an interaction's direct model child |
 | `timeSync` | one clock: server time, offset, readiness |
 | `schedule` | `interval` / `after` systems, and the phase helpers over `pure/phase.ts` |
 | `rng` | seeded draws, and the draw-order invariant that makes them agree across clients |

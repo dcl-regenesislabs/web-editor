@@ -70,6 +70,7 @@ import {
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
 import { isServer } from '@dcl/sdk/network'
+import { propMotion } from './propMotion'
 import { game, reportProblem, type Player } from './game'
 import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } from './interactPrompt'
 import { localPlayerPosition } from './playerPositions'
@@ -147,10 +148,11 @@ export interface StationSpec {
   takeVerb: string
   workVerb: string
   workEmote?: string
+  workClip?: string
 }
 
 interface Pickup extends PickupSpec { id: string; name: string }
-interface Station extends StationSpec { id: string; name: string }
+interface Station extends StationSpec { id: string; name: string; animate?: ReturnType<typeof propMotion> }
 interface Visual { sig: string; root: Entity; entities: Entity[]; flying: ItemRow | null }
 interface Bar { root: Entity; back: Entity; fill: Entity; shown: number }
 interface Extras { recipes: Record<string, Recipe>; combines: Record<string, string> }
@@ -272,7 +274,9 @@ export function registerStation(spec: StationSpec): void {
     reportProblem('Work Station', `Two Work Stations are named "${name}" — give each its own Name.`)
     return
   }
-  h.stations.set(id, { ...spec, id, name })
+  const clip = spec.workClip?.trim()
+  const animate = clip && !isServer() ? propMotion(spec.entity, clip, 'Work Station', true) : undefined
+  h.stations.set(id, { ...spec, id, name, animate })
   const extras = h.extras.get(id)
   const ms = Math.max(0.1, spec.seconds) * 1000
   h.rules.stations[id] = {
@@ -907,12 +911,12 @@ function updateWorkMotion(h: CarryHub, view: CarryState, now: number): void {
   const local = myAddress()
   let src = ''
   for (const station of h.stations.values()) {
-    if (!local || station.mode !== 'hold' || !station.workEmote) continue
+    const emote = local && station.mode === 'hold' && station.workEmote
+    if (!station.animate && !emote) continue
     const task = activityOf(view, h.rules, station.id, now)
-    if (task?.worker === local && task.active && task.progress < 1) {
-      src = station.workEmote
-      break
-    }
+    const active = task?.active && task.progress < 1
+    station.animate?.(active ? 1 : undefined)
+    if (emote && active && task.worker === local) src = emote
   }
   if (src === (h.workMotion ?? '')) return
   h.workMotion = src
