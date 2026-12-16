@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { sansFits, sansMeasured, sansTextWidth, textWidth } from '../runtime-modules/pure/dclModalLayout'
-import { HUD_CHIP_MIN_WIDTH, hudChipWidth } from '../runtime-modules/pure/hudChip'
+import { BODY_LINE, labelHeight, sansFits, sansMeasured, sansTextWidth, textWidth } from '../runtime-modules/pure/dclModalLayout'
+import { HUD_CHIP_MIN_WIDTH, hudChipWidth, hudTextLayout } from '../runtime-modules/pure/hudChip'
 
 // uiSizes('hud') and the icon a chip of that size holds (hudChipHeight() less its padding), and HUD_COLUMN_WIDTH
 const DEVICES = {
@@ -8,6 +8,24 @@ const DEVICES = {
   phone: { size: { text: 28, small: 20, pad: 8, gap: 8 }, icon: 48 }
 }
 const COLUMN = 340
+
+describe('compact HUD text', () => {
+  const { size } = DEVICES.phone
+  const inner = COLUMN - 2 * size.pad
+
+  it('sizes the phone panel for both lines of a wrapped objective', () => {
+    const text = 'Follow the faint chimes and tap what sings'
+    expect(hudTextLayout(text, size, inner)).toEqual({ height: labelHeight(2, size.small, BODY_LINE) + size.pad, nowrap: false })
+    expect(hudTextLayout('Find a song', size, inner)).toEqual({ height: labelHeight(1, size.small, BODY_LINE) + size.pad, nowrap: true })
+  })
+
+  it('respects forced line breaks and narrow status panels', () => {
+    const height = labelHeight(2, size.small, BODY_LINE) + size.pad
+    expect(hudTextLayout('Pick up\nMove on', size, inner).height).toBe(height)
+    expect(hudTextLayout('Waiting for the next passenger', size, 260 - 2.5 * size.pad).height).toBe(height)
+    expect(hudTextLayout('W'.repeat(20), size, inner).height).toBeGreaterThanOrEqual(height)
+  })
+})
 
 describe('a HUD chip', () => {
   it.each(Object.entries(DEVICES))('gives a short label its whole width, so "Treasure" stays on one line (%s)', (_device, { size, icon }) => {

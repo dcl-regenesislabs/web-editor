@@ -7,7 +7,7 @@
 // read() runs every frame; leave a field out (or null) and its piece is not drawn:
 //   mountCompactHud(() => ({ timer: secondsLeft, score: myScore, objective: 'Deliver the soup', status: holding }))
 // - timer: seconds, as m:ss at the top centre; under `warnBelow` seconds (default 10) it turns red;
-// - objective: one line under the timer, what to do now (short: about 30 characters fit on a phone);
+// - objective: a short hint under the timer, what to do now (short: about 30 characters fit on a phone);
 // - score: the player's score in the right column, `scoreLabel` beside it (default 'Score') and optional `scoreIcon` image;
 // - status: one short line in the left column (what you hold, lives, round 2/3), tinted by `tone`.
 // - action: one short button below the score, e.g. action: ready ? { label: 'Start', onClick: start } : null.
@@ -15,8 +15,8 @@
 //   <HudChip label="Coins" value="12" icon={actionIcon('pick-up')} tone="good" id="hud-coins" />
 //   <HudTimer seconds={42} />  <HudObjective text="Reach the tower" />  <HudStatus text="Holding: tomato" />
 //   <HudIconButton icon={actionIcon('use')} label="Menu" onClick={openMenu} id="hud-menu" />
-// Each has a fixed height from uiSizes('hud') (./uiComponents), so the readouts cover under 5% of a phone
-// screen. HudIconButton is for rare actions (menu, mute, language): put it in the right column or the top corners,
+// Objective and status panels grow to fit wrapped text. Keep them short to leave play space on a phone.
+// HudIconButton is for rare actions (menu, mute, language): put it in the right column or the top corners,
 // never under the right thumb, where the phone's own action buttons are. `id` becomes the uiTransform elementId of
 // the text (and `<id>-label` of a chip's label), so the editor's mobile check measures it.
 // A chip without `width` grows from 200 to hold its label and value on one line, up to HUD_COLUMN_WIDTH: past
@@ -25,7 +25,7 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight, sansFits } from './pure/dclModalLayout'
-import { hudChipWidth } from './pure/hudChip'
+import { hudChipWidth, hudTextLayout } from './pure/hudChip'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiButton, UiText, uiSizes } from './uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from './hudLayout'
@@ -75,11 +75,11 @@ export function HudTimer(props: { seconds: number; warnBelow?: number; width?: n
 export function HudObjective(props: { text: string; width?: number; id?: string; theme?: UiTheme }) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
-  const height = labelHeight(1, size.small, BODY_LINE) + size.pad
   const width = props.width ?? HUD_COLUMN_WIDTH
+  const { height, nowrap } = hudTextLayout(props.text, size, width - 2 * size.pad)
   return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad, right: size.pad }, borderRadius: theme.radius,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.tint }}>
-    <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" nowrap={sansFits(props.text, size.small, width - 2 * size.pad)}
+    <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" nowrap={nowrap}
       uiTransform={{ elementId: props.id ?? 'hud-objective' }} />
   </ThemedEntity>
 }
@@ -87,11 +87,11 @@ export function HudObjective(props: { text: string; width?: number; id?: string;
 export function HudStatus(props: { text: string; tone?: HudTone; width?: number; id?: string; theme?: UiTheme }) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
-  const height = labelHeight(1, size.small, BODY_LINE) + size.pad
   const width = props.width ?? 260
+  const { height, nowrap } = hudTextLayout(props.text, size, width - 2.5 * size.pad)
   return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad * 1.5, right: size.pad }, borderRadius: theme.radius,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
-    <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} nowrap={sansFits(props.text, size.small, width - 2.5 * size.pad)}
+    <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} nowrap={nowrap}
       uiTransform={{ elementId: props.id ?? 'hud-status' }} />
   </ThemedEntity>
 }

@@ -331,6 +331,8 @@ Custom interactions can reuse a placed model in a hand or display slot. Pass its
 to `createItemDisplay` in `./runtime/carry`. Each copy uses the same GLB without collisions.
 For a single Start or Retry button, return `action: { label: 'Start', onClick: start }`
 from the client’s `mountCompactHud` callback. Return `action: null` to hide it.
+The compact HUD expands the objective and status panels for wrapped text. Keep hints short
+so they leave room for the play area and touch controls.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md).
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
 an individual asset a triangle target when the scene needs one. If the export exceeds that target, the
