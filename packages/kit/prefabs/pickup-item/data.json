@@ -13,8 +13,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "changelog": [
+    {
+      "version": "1.1.5",
+      "notes": "Reuse your item model for custom crafting, rewards and displays."
+    },
     {
       "version": "1.1.4",
       "notes": "Use a same-kind look for items from endless sources in hands and on stations."

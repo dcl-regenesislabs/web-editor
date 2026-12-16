@@ -38,6 +38,8 @@
 //   setKindLook(kind, src)    — the model a kind shows in a hand, on a station and on the floor when no Pickup Item of
 //                               that kind gives it one (a Pickup Item's own look always wins). Call it on the client.
 //                               A Resource Node sets it for what it gives; without either, the kind shows as a box.
+//   createItemDisplay(kind, parent, position, scale?) → {root, remove()} or null. Client only, after Pickup Item
+//                               registration. Reuse an authored item GLB for a preview, trophy or custom action.
 // Server only (inside if (isServer()); each returns false/null when it cannot):
 //   giveItem(player, kind)    → boolean — a new item in an empty hand. In a scene with no Pickup Item or Work
 //                               Station, call ensureCarry() on both sides first, or no client draws what it gives.
@@ -799,6 +801,22 @@ function copyLook(h: CarryHub, kind: string, parent: Entity | undefined, positio
     copyChildren(source, root, entities, 0)
   }
   return { sig: '', root, entities, flying: null }
+}
+
+export function createItemDisplay(kind: string, parent: Entity, position: Vec3, scale = 1) {
+  if (isServer() || !Number.isFinite(scale) || scale <= 0) return null
+  const h = hub()
+  const source = template(h, kind)
+  if (source?.supply === 'endless') return null
+  if (source ? !GltfContainer.getOrNull(source.entity)?.src : !h.looks?.has(key(kind))) return null
+  const visual = copyLook(h, kind, parent, position, scale, source)
+  return {
+    root: visual.root,
+    remove() {
+      removeVisual(visual)
+      visual.entities.length = 0
+    }
+  }
 }
 
 function signature(row: ItemRow): string {

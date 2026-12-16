@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Entity } from '@dcl/sdk/ecs'
-import { heldBy, setWords } from '../../runtime-modules/carry'
+import { createItemDisplay, heldBy, setKindLook, setWords } from '../../runtime-modules/carry'
 import { PickupItem } from '../../prefabs/pickup-item/scripts/pickup-item'
 import { WorkStation } from '../../prefabs/work-station/scripts/work-station'
 
@@ -43,6 +43,7 @@ const host = vi.hoisted(() => {
     state: {} as Record<string, unknown>,
     hint: (): string => '',
     notice: (): string => '',
+    remove: vi.fn<(id: number) => void>(),
     addEntity: () => next++
   }
 })
@@ -53,7 +54,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
     CameraEntity: 2,
     RootEntity: 0,
     addEntity: host.addEntity,
-    removeEntity: () => {},
+    removeEntity: host.remove,
     addSystem: (system: () => void) => void host.systems.push(system),
     getComponentOrNull: (name: string) => (name === 'core-schema::Name' ? host.name : null),
     defineComponent: () => host.name,
@@ -150,6 +151,7 @@ beforeEach(() => {
   for (const store of host.stores) store.clear()
   host.systems.length = 0
   host.requests.length = 0
+  host.remove.mockClear()
   host.turn.mockClear()
   host.startMotion.mockClear()
   host.stopMotion.mockClear()
@@ -157,6 +159,36 @@ beforeEach(() => {
   const globals = globalThis as unknown as Record<string, unknown>
   delete globals.__dclCarry_v1
   delete globals.__dclInteract_v1
+})
+
+describe('decorative copies of item models', () => {
+  it('can show a custom result without copying a dispenser or adding gameplay', () => {
+    place(CRATE, 0, -6, 'Supply')
+    host.models.create(CRATE, { src: 'models/crate.glb' })
+    new PickupItem('', CRATE, 'Vase', 'endless').start()
+    const position = { x: 0, y: 1, z: 0 }
+    const display = () => createItemDisplay('vase', COUNTER, position, 2)
+    expect(display()).toBeNull()
+    place(BOARD, 3, 1, 'Item art')
+    new PickupItem('', BOARD, 'Vase', 'look only').start()
+    expect(display()).toBeNull()
+    host.models.create(BOARD, { src: 'models/vase.glb', visibleMeshesCollisionMask: 3 })
+    const result = display()!
+    expect(host.models.get(result.root)).toEqual({ src: 'models/vase.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    expect(host.transform.get(result.root)).toMatchObject({ parent: COUNTER, position, scale: { x: 2, y: 2, z: 2 } })
+    expect(host.visibility.has(result.root)).toBe(false)
+    expect(host.requests).toEqual([])
+    result.remove()
+    result.remove()
+    expect(host.remove.mock.calls).toEqual([[result.root]])
+  })
+
+  it('uses a registered GLB without an item and skips invalid scales', () => {
+    setKindLook('Pearl', 'models/pearl.glb')
+    expect(createItemDisplay('Pearl', COUNTER, ONE, 0)).toBeNull()
+    const display = createItemDisplay('Pearl', COUNTER, ONE)!
+    expect(host.models.get(display.root)).toMatchObject({ src: 'models/pearl.glb' })
+  })
 })
 
 describe('E at a station that refuses the held item', () => {

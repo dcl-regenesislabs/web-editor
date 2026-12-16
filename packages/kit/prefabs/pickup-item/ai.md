@@ -41,6 +41,12 @@ kind and supply "look only". That model and its heldScale take priority in the
 hand. The same model appears on stations at its natural size. Without this
 look the player carries a copy of the entire dispenser.
 
+For custom crafting and displays, put the finished object's GLB on a
+"look only" Pickup Item. On the client after registration, use
+`createItemDisplay(kind, parent, position, scale)` from `./runtime/carry`.
+It returns null if the model is missing. Animate the returned root and call
+remove() when done. No inventory or input is added.
+
 The hand holds a copy by its origin. A "look only" item is never seen standing,
 so build its model centred on its origin (not standing on it), about
 0.15–0.25 m across; the scene checks warn of one that hangs off the hand.

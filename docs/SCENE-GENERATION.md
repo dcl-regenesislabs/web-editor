@@ -198,6 +198,21 @@ ramp. It cannot assess separate entities, animated obstacles or the full route.
 Inspection also flags models whose bounds contain the spawn. Hollow buildings can
 trigger this warning. Check the opening view and access in Play.
 
+### Show a crafted object
+
+Give the result its own model in the same batch as the equipment. Place
+a Pickup Item with supply **look only** and put its GLB on the root.
+Pass the same kind to the custom game script. From a client script under
+`src/scripts`, import `createItemDisplay` from `./runtime/carry`. After
+registration, `createItemDisplay(kind, parent, position, scale)` returns a
+local visual copy. Position is relative to the parent and scale multiplies
+the authored size. Animate its `root` or add a local accent for color
+changes. Call `remove()` when replacing the result or resetting the round.
+
+This display adds no input or inventory. It returns null for a missing GLB,
+an endless dispenser with no separate look, invalid scale or server calls.
+Standard carried items already show their model. Use this for custom displays.
+
 ### Animate travel
 
 Use `gait` in place of `paws` to skin the legs of a `trunk`. It returns a pose function for
