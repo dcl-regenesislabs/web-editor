@@ -151,10 +151,12 @@ describe('per-prefab AI guides', () => {
       'prop-hunt',
       'resource-node',
       'run-progress',
+      'sell-point',
       'server-clock',
       'spawner',
       'trigger-zone',
       'ui-theme',
+      'wallet',
       'window',
       'work-station'
     ])

@@ -175,10 +175,12 @@ describe('the built-in prefabs', () => {
       'prop-hunt',
       'resource-node',
       'run-progress',
+      'sell-point',
       'server-clock',
       'spawner',
       'trigger-zone',
       'ui-theme',
+      'wallet',
       'window',
       'work-station'
     ])
