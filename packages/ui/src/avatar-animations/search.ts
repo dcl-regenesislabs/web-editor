@@ -16,9 +16,10 @@ const SAME = [
   ['sit', 'seat', 'seated', 'chair'],
   ['grab', 'pick', 'pickup', 'collect', 'take', 'loot', 'gather'],
   ['press', 'button', 'switch'],
-  ['swim', 'water', 'dive'],
+  ['swim', 'water'],
   ['sad', 'cry', 'lose', 'loser'],
   ['throw', 'toss', 'grenade'],
+  ['shoot', 'blast', 'blaster'],
   ['dance', 'party'],
   ['work', 'craft', 'build']
 ].map((group) => group.map((word) => searchWords(word)[0]))

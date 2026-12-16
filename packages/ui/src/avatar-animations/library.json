@@ -115,7 +115,7 @@
     "category": "combat",
     "seconds": 0.6,
     "loop": false,
-    "description": "First hit of a three-slash sword combo, the sword included as a prop.",
+    "description": "First slash of a three-slash sword combo, the sword included as a prop.",
     "tags": ["sword", "slash", "combo", "attack", "melee", "strike", "weapon", "prop"],
     "filename": "SwordSlash1_emote.glb",
     "sha256": "8d09d341920c261b79b444794b5b6d91db2aa80217a902c904b93bfdc749cd40"
@@ -126,7 +126,7 @@
     "category": "combat",
     "seconds": 0.6,
     "loop": false,
-    "description": "Second hit of a three-slash sword combo, the sword included as a prop.",
+    "description": "Second slash of a three-slash sword combo, the sword included as a prop.",
     "tags": ["sword", "slash", "combo", "attack", "melee", "strike", "weapon", "prop"],
     "filename": "SwordSlash2_emote.glb",
     "sha256": "210b5b17c13757984cd9c89deb89198cc442950c41f5d5f126e56645d47f7bca"
@@ -137,7 +137,7 @@
     "category": "combat",
     "seconds": 0.73,
     "loop": false,
-    "description": "Third and last hit of a three-slash sword combo, the sword included as a prop.",
+    "description": "Third and last slash of a three-slash sword combo, the sword included as a prop.",
     "tags": ["sword", "slash", "combo", "finisher", "attack", "melee", "strike", "weapon", "prop"],
     "filename": "SwordSlash3_emote.glb",
     "sha256": "3ec300ac89eb637d01e6aad4588dd8baef1aa1cfcd9370e7195c376f29b8fa2a"
@@ -226,7 +226,7 @@
     "seconds": 2.5,
     "loop": false,
     "description": "Crouches and packs a snowball with both hands.",
-    "tags": ["snowball", "make", "craft", "crouch", "reload", "gather"],
+    "tags": ["snowball", "make", "craft", "crouch", "gather"],
     "filename": "Snowball_Make_emote.glb",
     "sha256": "32a92a0624eb677f5d2d8859397aebb772a55e120365467fe2a82a71c49a1084"
   },
@@ -402,7 +402,7 @@
     "seconds": 1.03,
     "loop": false,
     "description": "Swings down as if hitting rock with a pick.",
-    "tags": ["mine", "mining", "pickaxe", "dig", "chop", "gather", "harvest", "hit"],
+    "tags": ["mine", "mining", "pickaxe", "dig", "chop", "gather", "harvest"],
     "filename": "Mine_emote.glb",
     "sha256": "3513058a64ee99db56afc867cfd0142ad00260e085017f99222aeb2da643033d"
   },

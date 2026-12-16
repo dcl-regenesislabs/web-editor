@@ -63,6 +63,20 @@ describe('searchAnimations', () => {
     expect(top('swim')).toEqual(expect.arrayContaining(['editor:swim', 'editor:tread_water']))
   })
 
+  it('finds the clips a shooter, a fight and a farm ask for', () => {
+    expect(top('hold rifle')[0]).toBe('editor:hold_rifle')
+    expect(top('shoot gun')[0]).toBe('editor:bubble_shooter')
+    expect(top('sword combo')).toContain('editor:sword_slash_1')
+    expect(top('dodge')).toEqual(expect.arrayContaining(['editor:dive_left', 'editor:dive_right']))
+    expect(top('carry')).toContain('editor:carry_basket')
+    expect(top('victory pose')[0]).toBe('editor:pose_win')
+  })
+
+  it('keeps swimming apart from a goalkeeper dive, and mining apart from being hit', () => {
+    expect(top('swim', 5)).not.toContain('editor:dive_left')
+    expect(top('get hit', 5)).not.toContain('editor:mine')
+  })
+
   it('keeps being hit apart from hitting', () => {
     expect(top('attack', 5)).not.toContain('builtin:getHit')
   })
