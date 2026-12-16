@@ -1,21 +1,22 @@
 /** The coordinator's model calls and tokens at one moment of the conversation. */
 export interface CoordinatorTally { calls: number; input: number; output: number; cacheRead: number; cacheWrite: number }
 
-/** Where a turn's wall time went and what the coordinator spent on it. Shape and timing only, never content. */
+/** Where a turn's wall time went and what the coordinator spent on it. Shape and timing only, never content.
+ *  Times run from the agent's prompt, after the connection started the turn and restored the conversation. */
 export interface TurnTiming {
   ms: number
   /** From the turn's start to the first build that compiled, ran without errors and passed the scene check. */
   firstCleanBuildMs?: number
-  /** The coordinator alone; the turn's usage minus this is what the model, module and review writers spent. */
+  /** The coordinator's replies alone; the turn's usage minus this is what the writers and compaction spent. */
   coordinator: CoordinatorTally
   /** The coordinator's share until the first clean build. */
   beforeCleanBuild?: CoordinatorTally
   /** ms a tool stood waiting before it ran: `<tool>:art` on model builds, `<tool>:modules` on game modules;
    *  `reply` is the wait for both before the assistant was sent back or the turn could end. */
   waits: Record<string, number>
-  /** How often each check ran and for how long, waits excluded. */
+  /** How often each check ran and for how long: the art and module waits excluded, the editor's tool queue included. */
   checks: Record<string, { count: number; ms: number }>
-  /** Messages the service sent the assistant after it stopped: reports, validation recovery, review questions. */
+  /** Messages the service sent the assistant after it stopped, as attempted: reports, validation recovery, review questions. */
   followUps: number
   /** Of those, the ones that asked for missing validation or a review answer. */
   sentBack: number

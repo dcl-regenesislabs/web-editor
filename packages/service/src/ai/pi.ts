@@ -310,10 +310,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }
       let current: AgentSession | undefined
       let acceptingBuilds = false
-      const timing = turnTiming(() => {
-        const tokens = current?.getSessionStats().tokens
-        return { calls: asking, input: tokens?.input ?? 0, output: tokens?.output ?? 0, cacheRead: tokens?.cacheRead ?? 0, cacheWrite: tokens?.cacheWrite ?? 0 }
-      })
+      // the coordinator's own replies only: session stats also hold compaction summaries
+      const own = { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+      const timing = turnTiming(() => ({ ...own }))
       const builds = createModelBuilds({
         composition, colors, displayDraft: craftEnabled && process.env.DCL_FAST_MODELS === '1',
         write: sessionWriter(runtime, model, () => current, craftEnabled ? MODEL_WRITER_PROMPT + '\n\n' + CRAFT_API : MODEL_WRITER_PROMPT,
@@ -554,6 +553,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           asking++
           calls++
+          const spent = event.message.usage
+          own.calls++
+          own.input += spent.input
+          own.output += spent.output
+          own.cacheRead += spent.cacheRead
+          own.cacheWrite += spent.cacheWrite
           if (event.message.usage.totalTokens === 0) unreported++
           responseModel = event.message.responseModel ?? event.message.model
         }
