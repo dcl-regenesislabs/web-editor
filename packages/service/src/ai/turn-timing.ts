@@ -3,22 +3,25 @@ import { changesScene } from './game-review.ts'
 /** What one coordinator call was for, from its tool calls and where the turn stood:
  *  `build` until the first clean build; after it `loopCheck` (a playtest with steps beyond start and stop),
  *  `repair` (anything that writes files, the scene or art), `checks` (the rest); `recovery` once the service asked
- *  for missing validation; `reply` for a call that asked for no tool. */
-export type Phase = 'build' | 'loopCheck' | 'repair' | 'checks' | 'recovery' | 'reply'
+ *  for missing validation; `reply` for a call that asked for no tool; `unfinished` for one the turn ended during. */
+export type Phase = 'build' | 'loopCheck' | 'repair' | 'checks' | 'recovery' | 'reply' | 'unfinished'
 export interface PhaseSpend { calls: number; ms: number; output: number; cacheRead: number }
 export interface ToolCallShape { name: string; arguments: unknown }
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const WRITES = new Set(['write_file', 'edit_file', 'build_models', 'write_modules', 'plan_game'])
+const WRITES = new Set(['write_file', 'edit_file', 'build_models', 'write_modules'])
 function writes(call: ToolCallShape): boolean {
   const args = record(call.arguments) ? call.arguments : {}
   if (WRITES.has(call.name)) return true
+  // a plan alone writes nothing; one that starts modules or models does
+  if (call.name === 'plan_game') return args.modules !== undefined || args.models !== undefined
   if (call.name === 'asset_request') return args.action === 'import_prefab' || args.action === 'import_animation'
   return call.name === 'scene_request' && changesScene(args.request)
 }
 function loopCheck(call: ToolCallShape): boolean {
   const args = record(call.arguments) ? call.arguments : {}
-  return call.name === 'playtest' && Array.isArray(args.steps) &&
+  // a proxy: a scripted play beyond start and stop, which is what a LOOP CHECK is
+  return call.name === 'playtest' && args.action === 'steps' && Array.isArray(args.steps) &&
     args.steps.some((step) => !record(step) || (step.action !== 'start' && step.action !== 'stop'))
 }
 
@@ -52,7 +55,8 @@ export interface TurnTiming {
   followUps: number
   /** Of those, the ones that asked for missing validation or a review answer. */
   sentBack: number
-  /** Each coordinator call's phase, with the wall time from its start to the next call's start (its tools included). */
+  /** Each coordinator call's phase, with the wall time from its request to the next call's request: its tools, and any
+   *  follow-up or compaction before the next call, included. */
   phases: Partial<Record<Phase, PhaseSpend>>
 }
 
@@ -94,7 +98,7 @@ export function turnTiming(tally: () => CoordinatorTally, now: () => number = Da
       recovering = false
       open = callStart = undefined
     },
-    /** A coordinator call began: the previous call's phase ends here. */
+    /** The agent is about to ask the model: the previous call's phase ends here. */
     calling(): void {
       close()
       callStart = now()
@@ -139,6 +143,12 @@ export function turnTiming(tally: () => CoordinatorTally, now: () => number = Da
     take(): TurnTiming | undefined {
       if (started === undefined) return undefined
       close()
+      if (callStart !== undefined) {
+        const spend = phases.unfinished ??= { calls: 0, ms: 0, output: 0, cacheRead: 0 }
+        spend.calls++
+        spend.ms += now() - callStart
+        callStart = undefined
+      }
       const timing: TurnTiming = {
         ms: now() - started, coordinator: minus(tally(), base), waits, checks, followUps, sentBack, phases,
         ...clean === undefined ? {} : { firstCleanBuildMs: clean.ms, beforeCleanBuild: minus(clean.at, base) }

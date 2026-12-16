@@ -94,3 +94,16 @@ it('gives each call the time from its start to the next call\'s start, tools inc
     reply: { calls: 1, ms: 100, output: 1, cacheRead: 400 }
   })
 })
+
+it('reads a plan alone as no repair, a lone wait as a scripted play, and keeps a call the turn ended during', () => {
+  const after = { clean: true, recovering: false }
+  expect(phaseOf([{ name: 'plan_game', arguments: { game: 'Coins' } }], after)).toBe('checks')
+  expect(phaseOf([{ name: 'plan_game', arguments: { game: 'Coins', models: [] } }], after)).toBe('repair')
+  expect(phaseOf([{ name: 'playtest', arguments: { action: 'start', steps: [{ action: 'wait' }] } }], after)).toBe('checks')
+  const time = clock()
+  const timing = turnTiming(() => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }), time.now)
+  timing.begin()
+  timing.calling()
+  time.advance(700)
+  expect(timing.take()?.phases).toEqual({ unfinished: { calls: 1, ms: 700, output: 0, cacheRead: 0 } })
+})

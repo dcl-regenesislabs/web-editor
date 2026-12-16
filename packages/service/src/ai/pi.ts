@@ -522,6 +522,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       let messageStart: number | undefined
       session.subscribe((event) => {
         if (event.type === 'turn_start') {
+          timing.calling()
           turnStart = Date.now()
           messageStart = undefined
         }
@@ -569,7 +570,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           responseModel = event.message.responseModel ?? event.message.model
         }
         if (event.type === 'message_start' && event.message.role === 'assistant') {
-          timing.calling()
           messageStart = Date.now()
           separator = emittedText
         }
