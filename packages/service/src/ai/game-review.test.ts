@@ -316,3 +316,27 @@ it('asks a scene-only recovery for no play and no stop', () => {
   expect(validationPrompt([BUILD, SCENE])).not.toContain('playtest stop')
   expect(validationPrompt([BUILD, DESKTOP])).toContain('playtest stop')
 })
+
+it.each([
+  { change: 'a prefab whose params change', request: { type: 'setParams', entity: 'Leaderboard', params: { display: '2D UI' } } },
+  { change: 'a script attached', request: { type: 'attachScript', entity: 'Door', script: 'src/scripts/Door.ts' } },
+  { change: 'a removed collider', request: { type: 'removeComponent', to: 'Door', component: 'MeshCollider' } },
+  { change: 'a batch of a model and a move', request: { type: 'batch', requests: [{ type: 'buildModel', into: 'Key' }, { type: 'setComponent', to: 'Key', component: 'Transform', patch: {} }] } }
+])('plays a turn whose only change is $change, which changes what the game does', ({ request }) => {
+  const { review, saw } = validated()
+  review.begin()
+  saw('scene_request', { request }, { ok: true })
+  expect(review.missing()).toEqual(expect.arrayContaining([LAYOUT, DESKTOP, PHONE]))
+})
+
+it('keeps a phone check that failed in a scene-only turn owed, and counts neither the phone preview nor stand-ins as its picture', () => {
+  const { review, saw } = validated()
+  review.begin()
+  saw('scene_request', { request: { type: 'setComponent', to: 'Sign', component: 'Material' } }, { ok: true })
+  saw('mobile_check', {}, { passed: false, issues: [{ rule: 'L5' }] })
+  saw('view', { target: 'mobile', openIfClosed: true }, { ...image, framed: 'mobile preview' })
+  expect(review.missing()).toEqual(['a passing phone layout check', SCENE])
+  saw('view', { entity: 'Sign' }, image)
+  review.standIns()
+  expect(review.missing()).toEqual(['a passing phone layout check', SCENE])
+})

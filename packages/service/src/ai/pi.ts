@@ -373,7 +373,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             applyDistrict(text)
           if (name === 'scene_request') builds.observeExport(request.request, text)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
-          if (building.length > 0) content.push({ type: 'text', text: standInsNote(building) })
+          if (building.length > 0) {
+            content.push({ type: 'text', text: standInsNote(building) })
+            review.standIns()
+          }
           const report = builds.takeReport(content)
           const written = modules?.takeReport()
           if (written) content.push({ type: 'text', text: written })

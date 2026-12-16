@@ -160,6 +160,12 @@ describe("the kit's window", () => {
       '591': button(590, 'hud-restart', laid(1300, 100, 140, 96, 0))
     }
     expect(issues({ ...kitWindow(), ...hud })).toEqual([])
+    // a window with no close lets presses through, and a button outside the HUD is no HUD button
+    const open = kitWindow()
+    const passing = { ...open, '599': { ...open['599'], UiTransform: { parent: 598, elementId: 'hud:modal:0' } } }
+    expect(issues({ ...passing, ...hud }).filter((issue) => issue.startsWith('L5 hud-restart'))).toHaveLength(2)
+    const loose = { '591': button(0, 'hud-restart', laid(1300, 100, 140, 96, 0)) }
+    expect(issues({ ...kitWindow(), ...loose }).filter((issue) => issue.startsWith('L5 hud-restart'))).toHaveLength(2)
   })
 
   it('still flags two of its buttons that overlap each other', () => {

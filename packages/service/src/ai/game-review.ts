@@ -8,6 +8,18 @@ const LOOK_COMPONENTS = new Set(['Material', 'MeshRenderer', 'TextShape'])
 type Effect = 'none' | 'look' | 'behaviour'
 const worst = (effects: Effect[]): Effect => effects.includes('behaviour') ? 'behaviour' : effects.includes('look') ? 'look' : 'none'
 
+// a request that changes only what the scene looks like or which models stand in it, not what it does
+const ART = new Set(['buildModel', 'placeModel'])
+function artOnly(request: unknown): boolean {
+  if (typeof request === 'string') {
+    try { return artOnly(JSON.parse(request)) } catch { return false }
+  }
+  if (Array.isArray(request)) return request.every(artOnly)
+  if (!object(request) || typeof request.type !== 'string') return false
+  if (request.type === 'batch') return Array.isArray(request.requests) && request.requests.every(artOnly)
+  return READ_SCENE.has(request.type) || ART.has(request.type) || sceneEffect(request) === 'look'
+}
+
 /** Whether a scene_request changes the scene, rather than only reading it. */
 export const changesScene = (request: unknown): boolean => sceneEffect(request) !== 'none'
 function sceneEffect(request: unknown): Effect {
@@ -102,7 +114,8 @@ export function gameReview() {
   // a game is being built: its skill was read or its brief recorded
   let game = false
   let changed = false
-  // the game's code changed this turn: what the scene does or shows on screen, not only what is in it
+  // the game's code or behaviour changed this turn (an edit, an import, a script, a prefab, a collider, a moved or
+  // deleted entity), not only its art
   let code = false
   // a picture was taken since the scene last changed
   let pictured = false
@@ -144,8 +157,8 @@ export function gameReview() {
       const imported = tool === 'asset_request' && (args.action === 'import_prefab' || args.action === 'import_animation')
       if (effect !== 'none' || imported) changed = true
       if (effect !== 'none' || imported) pictured = false
-      // a model script reaches the scene through buildModel, as art: only game code changes what the game does
-      if (edit && effect === 'behaviour' || imported) code = true
+      // a model script reaches the scene through buildModel, as art
+      if (edit && effect === 'behaviour' || imported || tool === 'scene_request' && effect !== 'none' && !artOnly(args.request)) code = true
       if (effect === 'behaviour' || imported) unbuilt = true
       if (edit && failure === undefined && changedUi(args, result)) {
         ui = true
@@ -168,11 +181,11 @@ export function gameReview() {
       if (tool === 'playtest') {
         playing = result.playing === true
         platform = typeof result.platform === 'string' ? result.platform : ''
-        if (picture(result.view)) pictured = true
+        if (picture(result.view) && result.view.framed !== 'mobile preview') pictured = true
         if (playing && platform === 'desktop' && picture(result.view) && result.view.framed !== 'mobile preview') desktop = true
       }
       if (tool === 'view' && picture(result)) {
-        pictured = true
+        if (result.framed !== 'mobile preview') pictured = true
         if (result.framed === 'mobile preview') mobile = true
         else if (playing && platform === 'desktop' && args.entity === undefined && args.from === undefined && args.lookAt === undefined) desktop = true
       }
@@ -184,12 +197,15 @@ export function gameReview() {
       const played = gameChanged && code
       return [
         ...gameChanged && unbuilt ? ['a clean build after the last change' as const] : [],
-        ...(played || ui) && layoutNeeded !== undefined ? [layoutNeeded] : [],
+        // a phone check that failed this turn is owed its repair, whatever the turn changed
+        ...(played || ui || gameChanged && layoutNeeded === PASS_LAYOUT) && layoutNeeded !== undefined ? [layoutNeeded] : [],
         ...played && !desktop ? ['a desktop picture of the running game' as const] : [],
         ...played && !mobile ? [PHONE_PICTURE] : [],
         ...gameChanged && !played && !pictured ? [SCENE_PICTURE] : []
       ]
     },
+    /** The last picture showed stand-ins for models still building: not the changed scene. */
+    standIns(): void { pictured = false },
     /** Why something missing cannot be had this turn; undefined while another try can still give it. */
     cannot(name: Unvalidated): string | undefined {
       if (name === UPDATED_LAYOUT && layoutChecks >= 2) return 'the UI changed after the final phone measurement'
@@ -209,6 +225,6 @@ export function validationPrompt(missing: Unvalidated[]): string {
         'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
         (missing.includes(PHONE_LAYOUT) ? 'recheck the phone layout once if it failed, ' : '') +
         'stop the game again after any recheck, and reply. '
-      : 'Fix what they show in one batch, build again if you edited, and reply. ') +
+      : 'Fix what they show in one batch; if you changed anything, build again when it calls for one and look at it again; then reply. ') +
     'Nothing asks again: what is still missing is named to the creator as not done.'
 }
