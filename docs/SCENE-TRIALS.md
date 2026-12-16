@@ -321,3 +321,25 @@ The last three projects used the same two ingredients and transformations
 illustrated in the guides. We removed the worked menu from the instructions
 and kept the rules for work, timing, conflict and reward. Each project was
 generated from scratch. Repeated designs can still arise from shared examples.
+
+### A different menu
+
+Run five (`2abdbc02`) went from Send to Play in 211.5 s, including 206.4 s in
+the assistant. Peak browser RSS was 3,818 MiB. The player picked up a potato,
+placed it on the board, held F, took the sliced potato to a fryer and served
+chips for ten coins. The streak advanced to one. The game supplied eight
+separate item looks. The hand-size check found no oversize source. The board
+tool moved between two frames sampled during the hold. The frames did not
+establish hand contact. The back wall looked bare. All 37 GLBs in this ZIP
+passed Khronos validation, including intermediate versions and emotes.
+
+| Finding | Pipeline change | Evidence still needed |
+|---|---|---|
+| First plan failed schema validation after 39.5 s. Next call took 34.5 s. | Keep the rejected draft for field corrections in the current turn and revalidate everything. | Measure the next natural rejection and retry. |
+| The board model included permanent fish alongside the live item. | Give the model writer the runtime item position, including visual offsets, and reserve it for gameplay. | Inspect a fresh model at rest and at work. |
+| Long shelves had little on them. | Add seeded shelving with a shared set of finishes to the browser model toolkit. | Check use and readability in a new interior. |
+
+Script jobs occupied 21.6 s, model jobs 65.2 s and they overlapped for 18.1 s.
+The coordinator ran alone for 120.2 s. These figures overlap and should not be
+added to estimate wall time. A successful first order does not establish the
+difficulty or variety of the later rounds.
