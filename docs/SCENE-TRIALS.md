@@ -55,6 +55,12 @@ The lantern's separate project export, build and Play startup took 0.39 s, 3.21 
 The other 1.34 s after assistant completion includes harness work. Only one of these two
 prop runs met the 30 s target. Neither used the later terrain changes.
 
+A later offline check of the 11 candidate ZIPs in the comparison found 76 generated GLBs,
+including earlier versions. The main scene files referenced 48. Twelve of those files had
+14 animation clips with changing transform keys. Ten clips had a saved Animator state set
+to play. The two chest clips and two bird clips had no saved autoplay state. They need
+gameplay triggers. These counts do not measure scripted playback, particles or visibility.
+
 The lighthouse prompt was “Build a replayable lighthouse rescue game on a rocky island where
 I can either repair a signal beacon or train a messenger gull to save a stranded crew. Make
 my choice matter, show my progress and let me try the other route on the next run.”
