@@ -26,7 +26,7 @@ import { authoredFromComposite } from '../panels/authored-ids'
 import { prefabAssetId } from '../prefabs/provenance'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
 import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
-import { preservesMotion } from '../clip-motion'
+import { checkExport, checkReviewedClips } from '../clip-motion'
 import { inspectModel } from '../model-info'
 import { announceBuiltModel } from '../features/ai/built-models'
 import { announceThumbnail, announceThumbnailUsed } from '../features/ai/built-thumbnails'
@@ -653,10 +653,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
   const info = inspectModel(bytes)
-  for (const clip of info.clipDetails ?? []) {
-    if (clip.changing === false) warnings.push(`Clip "${clip.name}" is a fixed pose. Check that it should stay still.`)
-    if (!clip.tracks || !clip.keyframes) throw Error(`Clip "${clip.name}" exported no usable tracks. Bind its keys to named nodes in the exported hierarchy.`)
-  }
+  checkExport(info.clipDetails ?? [], warnings)
   // the only files a built model may point at are the shared materials written beside it
   const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
   const outside = info.sharedImages.filter((uri) => !allowed.has(uri))
@@ -678,12 +675,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     if (!object(previous) || !object(current) || current.src !== previous.model || previous.sourceHash !== hash) {
       throw new Error('Model changed during review. Inspect it again.')
     }
-    if (!Array.isArray(previous.clips) || previous.clips.some(name => !info.clipDetails.some(c => c.name === name && c.tracks && c.keyframes))) {
-      throw new Error('Visual edit lost an animation.')
-    }
-    if (Array.isArray(previous.moving) && !preservesMotion(previous.moving, info.clipDetails)) {
-      throw new Error('Visual edit lost motion in an existing animation.')
-    }
+    checkReviewedClips(previous, info.clipDetails)
     signal.throwIfAborted()
   }
   if (request.script === undefined) await dataLayerSaveFileBytes(scriptPath, source)

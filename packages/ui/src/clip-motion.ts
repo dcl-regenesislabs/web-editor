@@ -31,7 +31,26 @@ export function motionReader(gltf: Row, bin: Uint8Array) {
   }
 }
 
-export function preservesMotion(names: readonly unknown[], clips: readonly { name: string; changing?: boolean }[]) {
+type Clip = { name: string; tracks: number; keyframes: number | null; changing?: boolean }
+
+export function checkExport(clips: readonly Clip[], warnings: string[]) {
+  for (const clip of clips) {
+    if (!clip.tracks || !clip.keyframes) throw Error(`Clip "${clip.name}" exported no usable tracks. Bind its keys to named nodes in the exported hierarchy.`)
+    if (clip.changing === false) warnings.push(`Clip "${clip.name}" is a fixed pose. Check that it should stay still.`)
+  }
+}
+
+export function checkReviewedClips(previous: Row, clips: readonly Clip[]) {
+  const names = new Set(clips.map(c => c.name))
+  if (!Array.isArray(previous.clips) || previous.clips.some(name => !names.has(name))) {
+    throw new Error('Visual edit lost an animation.')
+  }
+  if (Array.isArray(previous.moving) && !preservesMotion(previous.moving, clips)) {
+    throw new Error('Visual edit lost motion in an existing animation.')
+  }
+}
+
+export function preservesMotion(names: readonly unknown[], clips: readonly Clip[]) {
   const moving = new Set(clips.filter(c => c.changing).map(c => c.name))
   return names.every(name => typeof name === 'string' && moving.has(name))
 }
