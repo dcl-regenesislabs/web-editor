@@ -97,6 +97,33 @@ Reviewers should hide version labels and vary order. Ask what the player tried f
 
 The report lists each script writer's queue time, writing time and output tokens. The batch measurement includes the overlap between concurrent jobs. Use that elapsed time when comparing the cost of script generation. A failed save can have a completed writer measurement and a failed job.
 
+## What to check in a generated game
+
+Measure from prompt submission through the first usable Play launch. The current product
+target is under seven minutes. Keep every attempt and allow generation to finish.
+Record the outcome of a player action separately. A launch alone establishes very little.
+
+Two fresh one-sentence prompts at `c1b5bb99` illustrate the distinction. The muted headless
+harness used the assistant service and editor tools on blank projects. It bypassed the
+signed-in chat panel. Each result covers a single attempt.
+
+- “Build a quiet garden where I can discover hidden songs.” reached Play in 2m 54s.
+  A 26 × 26 m setting placed a pond, garden beds and paths around four discoveries.
+  An interaction registered the first song. A bench crossed the opening path. The phone
+  hint spilled outside its panel. Replaying the saved project with the updated HUD
+  showed both lines inside the panel. Audio quality remains unverified.
+- “Make a busy bakery game.” reached Play in 3m 58s. A 20 × 14 m stall held the work
+  area and ovens. Two walks stopped early. A bread delivery raised the score from
+  −15 to −5 and Restart returned it to zero. The first two orders expired together.
+  The phone capture still showed a loading overlay. The layout check passed, but
+  the capture cannot establish readability.
+
+For a reproducible input check, target a prop whose only pointer box is an unnamed child.
+In the expedition replay the first click lit a brazier and started the run. The same
+input previously missed. When two children offer actions, choose a specific part.
+For a correction before dispatch, change only the rejected plan fields. A replay of
+the bakery plan accepted the corrected module assignments and kept all 15 models.
+
 ## Development pilot
 
 Six prompts were each sent to the browser assistant on main at `79db15a4` and on the development branch. Each attempt used a blank project, one muted headless browser, the same model and effort, Scene Kit, Model Studio, fast writers and the fast coordinator. The harness used the live service factory and editor tools outside the signed-in chat panel with code review off. Candidate guidance evolved during the pilot. These are observations from individual runs.
