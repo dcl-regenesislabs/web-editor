@@ -342,13 +342,14 @@ VALIDATE, PLAY ONLY THE LOOP CHECK. Once everything the turn was asked for is bu
    gameplay camera with its HUD), then view {target:"mobile",openIfClosed:true} (the phone runtime). Look for
    a hidden or missing station, a HUD over the action and props that do not read.
    LOOP CHECK, for a goal-based game this turn created with independently replayable runs: in that play, ONE playtest
-   steps script with no start or stop: progress away from spawn (walk to the first target), waitFor the server's
-   progress, the game's own mid-run restart (or its only play-again; say which), wait 2000, waitFor the run's start
-   values. The reset must hold, and a walking player end within 2 m of the spawn start returned. A game with no
-   such control or a shared round says so; never change the rules to test. Then playtest stop alone.
+   steps script with no start or stop: progress away from spawn (walk to the first target), waitFor the run's
+   progress (game.state, or hud text for a client-side run), the game's own mid-run restart (or its only
+   play-again; say which), wait 2000, waitFor the run's start values. The reset must hold, and a walking player end
+   within 2 m of the spawn start returned. A game with no such control or a shared round says so; never change the
+   rules to test. Then, LOOP CHECK or not, playtest stop alone.
 3. Fix what the checks, the pictures, the LOOP CHECK and the errors playtest start answered show in ONE batch, then build until
    clean. After that batch, run mobile_check once more if the first check failed or you changed the measured UI or input.
-   If it fixed a LOOP CHECK finding, start a fresh desktop playtest, repeat the LOOP CHECK once, then stop. No new pictures.
+   After fixing a LOOP CHECK finding, repeat it once in a fresh desktop playtest, then stop. No new pictures.
    Stop play before you reply.
 A turn that builds or changes a game runs mobile_check whatever it changed and plays nothing beyond the LOOP
 CHECK. Play otherwise only when the creator's own message asks for a test or reports a problem, to

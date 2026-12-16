@@ -941,6 +941,9 @@ the lighting evidence, and Electron was not launched.
 
 ## 2026-12-02: validate, don't play (variant under test)
 
+Superseded in part on 2026-12-15: a turn that creates a goal-based game now also plays one restart script, the
+LOOP CHECK. See that section below.
+
 The work recorded above made a game turn prove itself by play. The plan declared four checks (first-loop
 success, rejection, restart and completion of the whole game), each run with real input. A tracker in the
 service cleared that evidence on every edit, held most models back until the first checks passed, appended
@@ -1115,6 +1118,29 @@ and a rooftop course 8.3 against 13.4. Main stopped the first two at the turn's 
 so its times there are a minimum. Checklist fails, on the lines both audits tested: 1, 1 and 0 against
 main's 2, 2 and 1. One build and one audit per game, and the auditors judged the same symptom differently,
 so the fails read as about even with main, not fewer.
+
+## 2026-12-15: one restart check in the validating play (#203)
+
+Validating without play let restart ship broken. On "Haceme un juego donde tengo que juntar 10 monedas." at
+main, restart or retry was broken after the creation turn in 4 of 5 audit games: the player was not moved and
+re-collected the coin under them, or a client reload kept the server's run. A turn that creates a goal-based
+game with independently replayable runs now offers a mid-run restart and a play-again that reset the server's
+run and move the player to a safe spawn, and checks that once in the play it already starts for the two
+pictures: one `steps` script that makes progress away from spawn, waits for that progress (in `game.state`,
+or HUD text for a run kept on the client), uses the game's own restart, waits 2 s and waits for the start
+values, with the player back within 2 m of spawn. A fix to what it finds is rechecked once. Everything else in
+the section above stands: no other play unless the creator asks.
+
+| Arm | Runs | Restart correct | Turn 1 | Cost |
+| --- | --- | --- | --- | --- |
+| main | 3 | 0/3 | 312–471 s | $2.16–3.43 |
+| main + LOOP CHECK | 4 | 4/4 | 388–454 s | $2.87–3.69 |
+
+A fresh conversation with no history tested restart by play in each game without writing anything, and
+its `playtest` traces were graded: state reset, still reset after a wait, and end position. In three runs the
+agent wrote a correct restart before the check ran; in the fourth the check caught instant re-collection and
+the agent fixed it. One prompt and small samples, graded on the criterion the arm's prompt teaches; the merged
+wording was revised after review and not re-benchmarked.
 
 ## Genre, footprint and model comparisons
 

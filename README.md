@@ -306,7 +306,8 @@ runtime). For a new goal-based game it also runs one LOOP CHECK script in that p
 the game's own restart, and the run back at its start values. It fixes what those show in one batch; otherwise
 it plays only when the creator asks for a test or reports a bug. It trusts a clean build and clean checks, and never asks the creator to test the game.
 Play and visual testing of generated games are moving to an offline benchmark: see the 2026-12-02 section of
-[the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why.
+[the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why, and its 2026-12-15
+section for the LOOP CHECK.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.

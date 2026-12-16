@@ -70,8 +70,10 @@ narrows or retires a rule.
 ## Local edits to the bundle
 
 `sdk-skills.json` carries seven sentences changed in this repository. Upstream they send the reader into
-the running scene to test or walk what was just built; the web assistant validates a game without playing it
-(`docs/GAME-GENERATION-QUALITY.md`, 2026-12-02), so each now states the same caution as a fact or a constraint.
+the running scene to test or walk what was just built; the web assistant validates a game with checks and two
+pictures, and plays only one restart script (the LOOP CHECK) for a new goal-based game
+(`docs/GAME-GENERATION-QUALITY.md`, 2026-12-02 and 2026-12-15), so each now states the same caution as a fact or a
+constraint.
 Regenerating the bundle restores the upstream wording: re-apply these as exact replacements in the JSON
 text, without re-serialising the file. The desktop app downloads the upstream skills and never sees them.
 
