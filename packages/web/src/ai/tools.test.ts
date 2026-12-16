@@ -27,6 +27,18 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('flags a panel ID passed as the slot of a kit HUD without guessing dynamic slots', async () => {
+    const { run, files, encoder } = setup()
+    const path = 'src/scripts/Map.tsx'
+    const warnings = async (source: string) => {
+      files.set(path, encoder.encode(source))
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.hudWarnings
+    }
+    const header = "import { addHudItem as show } from './runtime/hudLayout'\n"
+    expect(await warnings(header + "show('map-hud', () => <Map />)")).toEqual([expect.stringContaining(path + ':2')])
+    expect(await warnings(header + "show('left', draw); show(slot, draw); // show('unknown',draw)")).toBeUndefined()
+    expect(await warnings("import { addHudItem } from './custom'\naddHudItem('panel', render)")).toBeUndefined()
+  })
   it('identifies aimed primary actions that need a near-player check in Play', async () => {
     const { run, files, encoder } = setup()
     const build = async () => JSON.parse(await run('build', { reviewMotion: true }))

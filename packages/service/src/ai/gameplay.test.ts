@@ -64,6 +64,7 @@ it('delivers shared layout and phone registration to HUD writers without a separ
   expect(hud).toContain('mountCompactHud')
   expect(hud).toContain('onClick:start')
   expect(hud).toContain('addHudItem')
+  expect(hud).toContain('left/top/right/bottom/modal')
   expect(hud).toContain('declareTouchButtons')
   expect(hud).toContain('IA_JUMP')
   expect(select({ role: 'script', name: 'Inputs.ts', runtime: ['hudLayout.tsx'] })).toBe(hud)

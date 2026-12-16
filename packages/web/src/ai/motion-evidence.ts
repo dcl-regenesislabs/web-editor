@@ -1,6 +1,35 @@
 import { actionChecks } from './action-checks'
 import { object } from '@dcl-editor/contract'
 import { PLAY_EMOTE_PERMISSION } from '@ui/avatar-animations'
+import ts from 'typescript'
+
+const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
+
+function invalidHudSlot(path: string, source: string): string | undefined {
+  if (!source.includes('addHudItem') || !source.includes('runtime/hudLayout')) return
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
+  const names = new Set<string>()
+  for (const statement of file.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
+      !/^\.\/runtime\/hudLayout(?:\.tsx?)?$/.test(statement.moduleSpecifier.text)) continue
+    const bindings = statement.importClause?.namedBindings
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const item of bindings.elements) if ((item.propertyName ?? item.name).text === 'addHudItem') names.add(item.name.text)
+    }
+  }
+  if (!names.size) return
+  function visit(node: ts.Node): string | undefined {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && names.has(node.expression.text)) {
+      const slot = node.arguments[0]
+      if (slot && ts.isStringLiteralLike(slot) && !hudSlots.includes(slot.text)) {
+        const line = file.getLineAndCharacterOfPosition(slot.getStart(file)).line + 1
+        return path + ':' + line + ' — addHudItem uses an unknown slot. Use ' + hudSlots.join(', ') + '. Put the panel ID in uiTransform.elementId.'
+      }
+    }
+    return ts.forEachChild(node, visit)
+  }
+  return visit(file)
+}
 
 // Static signals only. Neither an imported clip nor a call proves the hands meet the target in Play.
 export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
@@ -20,6 +49,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   let bundled = 0
   let imported = 0
   const scripts: string[] = []
+  const hudWarnings: string[] = []
   const aimedActions: string[] = []
   let directPlayback = false
   let stop = false
@@ -29,6 +59,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
+    const warning = hudWarnings.length < 5 && invalidHudSlot(path, source)
+    if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
         !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
     directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
@@ -39,5 +71,6 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     : !directPlayback && bundled === 0
       ? 'No direct playback found. Check how manual actions move the avatar.'
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
-  return { ...(scripts.length <= 32 ? { scripts } : {}), aimedActions, actions: actionChecks(files, permission, canTurn), permission, bundled, imported, directPlayback, stop, review }
+  return { ...(scripts.length <= 32 ? { scripts } : {}), ...(hudWarnings.length ? { hudWarnings } : {}),
+    aimedActions, actions: actionChecks(files, permission, canTurn), permission, bundled, imported, directPlayback, stop, review }
 }
