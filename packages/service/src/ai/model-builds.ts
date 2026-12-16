@@ -1,5 +1,5 @@
 import type { Guidance } from './gameplay.ts'
-import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, placementTargets, type CopyTarget, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, placementTargets, setSize, type CopyTarget, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { stationArt } from './station-art.ts'
 import { applyReview, bindMissingHelper } from './craft.ts'
@@ -546,7 +546,7 @@ export function createModelBuilds(options: {
             description: 'First JavaScript model script for a single new static display prop with nearSpawn. Omit for batches, animations, games, references and revisions.' })) } : {}),
           showcase: Type.Optional(Type.Boolean({ description: 'Enlarge only the display instance of a small static nearSpawn prop. Omit for requested dimensions, real-world scale, animation and gameplay.' })),
           nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
-          at: Type.Optional(modelPosition), area: modelArea, face: modelFace,
+          at: Type.Optional(modelPosition), area: modelArea, face: modelFace, setSize,
           parent: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this existing entity.' })),
           placePrefab: modelBehavior
         } : {}),
@@ -585,6 +585,14 @@ export function createModelBuilds(options: {
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}` +
         (options.composition ? ', or {into, at, area?, face?, collisions?} for a new copy.' : '.'))
       const models = validated.map(spec => bindActionClip({ ...spec, actionClip: undefined }, stations.forModel(spec)))
+      for (const model of models) {
+        const size = model.setSize
+        if (size === undefined) continue
+        if (!options.composition || !Array.isArray(size) || size.length !== 2 || !size.every(n => Number.isFinite(n) && n > 0) ||
+          !model.at || model.script || model.placePrefab || model.nearSpawn)
+          throw Error('Use setSize:[width,depth] on a new scenery model with at and no behavior.')
+        model.collisions ??= 'none'
+      }
       if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
         (m.showcase && (!m.nearSpawn || m.requiredClips?.length || m.also?.length || options.design?.()))))) {
         throw Error('Use showcase only for a standalone static nearSpawn prop.')

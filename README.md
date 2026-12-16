@@ -446,14 +446,17 @@ It keeps fixed and changing time under one explicit scene controller; builds do 
 For new games and substantial redesigns, the assistant records the player's decisions, the setting and
 viewpoint, how play develops, feedback and the first action in `plan_game`. It chooses a play structure
 suited to the request, including untimed and persistent experiences. The plan includes the ground
-footprint in metres. Unless the creator fixed the scope (a room, a size, the full rules, or how the game is won,
-such as "collect 10 coins"), a new game's plan has at least three areas, 96 × 64 m of ground and a progression,
-however short the request. When more land serves the route and the creator has left the layout flexible,
+footprint in metres. Scene Kit uses `singleView` for a shared workspace, stage or board, with
+at most one outdoor clearing. A journey can use multiple areas and an estimate of travel
+time from running speed, shortcuts and glide. When more land serves the route and the creator has left the layout flexible,
 `sceneSettings.fitArea` adds the intersecting parcels and keeps the existing land and base. For scored
 rounds, the assistant checks targets against the supplied opportunities and payouts for each team size.
 Every model writer receives the recorded art direction, setting and gameplay camera.
 For new pieces in a batch, writers also receive offsets to nearby pieces in the same
-coordinate frame. The service preserves the design across summaries.
+coordinate frame. On level ground a scenery model can specify `setSize: [width, depth]`
+to frame the playable area around those pieces. It defaults to no mesh collisions.
+The service preserves the design across summaries. If the editor rejects a plan before
+starting its jobs, the assistant can correct individual fields in the same turn.
 In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
 passing phone layout check, a desktop gameplay picture and a phone-runtime picture. If the phone check fails,
 the assistant repairs the reported issues and checks once more. A successful HUD or input edit makes the previous

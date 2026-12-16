@@ -16,6 +16,31 @@ async function start(builds: ReturnType<typeof createModelBuilds>, names: string
   return first.type === 'text' ? first.text : ''
 }
 
+it('frames a setting around placed pieces in local space using the original artist batch', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
+  const call = vi.fn(async (_: string, args: Record<string, unknown>) => args.label === 'Placing model targets'
+    ? JSON.stringify({ results: Array.from({ length: 10 }, (_, i) => ({ ok: true, result: { id: String(700 + i) } })) })
+    : built)
+  const builds = createModelBuilds({ write, call, composition: true })
+  const models: JsonValue[] = [
+    { into: 'Market', brief: 'Stone court', at: [10, 0, 10], face: [8, 10], setSize: [4, 16] },
+    { into: 'Stall', brief: 'Canvas roof', at: [11, 0, 10], also: [
+      ...Array.from({ length: 7 }, (_, i) => ({ into: 'Copy' + i, at: [12 + i, 0, 10] })),
+      { into: 'Outside', at: [10, 0, 13] }
+    ] }
+  ]
+  const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'test', name: 'build_models', arguments: { models, style: '' } })
+  await builds.tool.execute('call', args, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(2)
+  const setting = write.mock.calls.map(([turns]) => turns[0].text).find(t => t.includes('4 m wide by 16 m deep'))
+  expect(setting).toContain('["Copy6",0,0,8]')
+  expect(setting).not.toContain('Outside')
+  expect(call.mock.calls.map(([, args]) => args.request)).toContainEqual(
+    expect.objectContaining({ into: '700', collisions: 'none' })
+  )
+})
+
 it('points the coordinator directly at the pending display model without polling', async () => {
   const scene = { scene: { base: '0,0', parcels: ['0,0'] }, spawnPoints: [
     { position: { x: 8, y: 0, z: 4 }, cameraTarget: { x: 8, y: 1, z: 10 } }

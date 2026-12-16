@@ -211,6 +211,23 @@ ramp. It cannot assess separate entities, animated obstacles or the full route.
 Inspection also flags models whose bounds contain the spawn. Hollow buildings can
 trigger this warning. Check the opening view and access in Play.
 
+### Frame a play area
+
+For a flat site, include a scenic model in the same batch as the individual interactive
+pieces. For example, set `at: [20, 0, 18]` and `setSize: [14, 10]` for a market courtyard.
+The artist receives the local offsets of up to 24 nearby placements inside that rectangle,
+including rotated copies. The writer can join the stalls with paving and keep entrances clear.
+The setting stays a separate editable GLB. Its collision defaults to `none`, so keep a
+walkable surface underneath. Use explicit colliders for walls that block movement.
+Offsets describe origins. Check the final widths and sightlines in Play.
+
+### Animate a change of state
+
+Set up a model in its neutral pose. Call `loop('Off', 1, 'rest')` alongside an action loop
+to restore its animated transforms. A moving part can have a parent that stays at a new
+scale for the whole action. Both channels survive export. A rest pose needs a companion
+with motion. A fixed pose does not count as a moving work clip.
+
 ### Face an approach
 
 For a new target use `at:[8,0,5], face:[3,5]` to turn its local −Z front

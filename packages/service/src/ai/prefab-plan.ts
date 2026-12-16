@@ -17,6 +17,9 @@ export const modelPosition = Type.Array(Type.Number(), { minItems: 3, maxItems: 
 export const modelFace = Type.Optional(Type.Array(Type.Number(), {
   minItems: 2, maxItems: 2, description: 'Turn local -Z toward [x,z] in the same frame as at. Omit for an existing target.'
 }))
+export const setSize = Type.Optional(Type.Array(Type.Number({ exclusiveMinimum: 0 }), {
+  minItems: 2, maxItems: 2, description: 'For a new scenic model on level ground, [width,depth] centred at its position. Its writer fits the setting around the other placements. Defaults to no collision.'
+}))
 export const modelArea = Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' }))
 export const newModelCopy = Type.Object({
   rootName: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: 'For another working instance, name its new prefab root here. Reuses the main placePrefab and params. Omit for art only.' })),
@@ -48,7 +51,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   modules: Type.Optional(MODULE_SCHEMA),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
-    at: modelPosition, area: modelArea, face: modelFace, placePrefab: modelBehavior,
+    at: modelPosition, area: modelArea, face: modelFace, setSize, placePrefab: modelBehavior,
     also: Type.Optional(Type.Array(newModelCopy, { maxItems: MAX_MODEL_COPIES })),
     collisions: Type.Optional(COLLISIONS), ...modelMotion
   }, { additionalProperties: false }), {
@@ -57,7 +60,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   })),
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
-  place: intent('Camera, spatial composition, approach and ground. For fresh settings frame the first action with nearby set dressing and a backdrop, including small games. Enter inside a world with depth, enclosure and a reveal. Area details below.'),
+  place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. For a fresh flat setting give the surrounding scenery model setSize covering the play area. Area details below.'),
   screen: intent('World cues and essential HUD, including touch controls and requested languages.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
   content: intent('Opening action and a later twist that changes strategy. Give actual values and a discovery off the route.'),
@@ -126,7 +129,7 @@ export function planDraft(logger?: { info(message: string): void }) {
   }
 }
 
-export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Join the foreground, stations and backdrop with continuous surfaces, connected groups of props and landmarks above head height. Describe the surrounding world from the player's eye level, including behind the starting camera. For interiors group fixtures within a few steps. Use wallBay, portal, filled shelf runs, overhead fixtures and a furnished view through openings. For street views place a frontage outside on flat land. Give rooms depth behind the play area. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
+export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Even for a tiny game on bare ground, include the setting in the first art batch. Use setSize:[width,depth] on one central model for connected ground detail, landmarks and scenery around the actions. Keep interactive pieces separate. For interiors group fixtures within a few steps. Use wallBay, portal, filled shelf runs, overhead fixtures and a furnished view through openings. For street views place a frontage outside on flat land. Give rooms depth behind the play area. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. Give a group varied poses, silhouettes or clothing where it benefits recognition. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
 For simple surfaces and hitboxes prefer {type:"createEntity",name:"Step",at:[8,1,8],box:[2,0.3,2],rgb:[0.35,0.55,1],collider:true}. Omit rgb for invisible collision. Use collider:true for solid + clicks, "pointer" for clicks only, "physics" for solid only when another entity handles clicks. Omit for decoration. Repeat createEntity with copies:[{name,at,parent?},...] instead of repeating components. For moving assemblies keep a unit-scale parent. If a child box owns clicks, name that child in modules.contract, place it under that exact name and use collisions:"none" on the visual.
 For matching props order one model with also:[{into,at,area?,face?,collisions?,rootName?},...]. Every copy shares the GLB. For repeated interactions set placePrefab on the main model and give EACH working copy a distinct rootName to repeat that behavior and its params. Omit rootName for decoration. Author repeated work stations from the floor with no offset. Use separate models for different silhouettes.
@@ -329,6 +332,7 @@ async function displayTransform(call: BrowserCall, signal: AbortSignal) {
 }
 
 export interface TargetSpec {
+  setSize?: number[]
   placePrefab?: { slug: string; name: string; params?: Entry; offset?: number[] }
   nearSpawn?: boolean
   into: string
@@ -375,20 +379,27 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
     const yaw = facing(model.at, model.face)
     const c = Math.cos(yaw), s = Math.sin(yaw)
-    return [{ name: model.into, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
+    return [{ name: model.into, setSize: model.setSize, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
       x: at.x + c * x + s * z, y: at.y + y, z: at.z - s * x + c * z }]
   })
   const notes = new Map<string, string>()
   for (const origin of points) {
-    // past six copies a model's own instances would crowd out the neighbours it has to fit between
     const nearest = points.filter(p => p !== origin && p.parent === origin.parent && p.copyOf !== origin.name)
       .map(p => {
         const x = p.x - origin.x, z = p.z - origin.z
         return { name: p.name, delta: [origin.c * x - origin.s * z, p.y - origin.y, origin.s * x + origin.c * z] }
       })
-      .sort((a, b) => Math.hypot(...a.delta) - Math.hypot(...b.delta)).slice(0, 6)
+      .filter(({ delta: [x, , z] }) => !origin.setSize ||
+        (Math.abs(x) <= origin.setSize[0] / 2 && Math.abs(z) <= origin.setSize[1] / 2))
+      .sort((a, b) => Math.hypot(...a.delta) - Math.hypot(...b.delta))
+      .slice(0, origin.setSize ? 24 : 6)
     const copies = points.filter(p => p.copyOf === origin.name).length
-    const direction = (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
+    const setting = origin.setSize
+      ? '\nBuild one continuous setting centred at local zero, ' + origin.setSize[0] + ' m wide by ' + origin.setSize[1] +
+        ' m deep. Ground is y=0. Tie the separate props together with themed paths or flooring just above grade. ' +
+        'Frame the approach with clusters at different heights and a distinct landmark. Keep walking lanes, entrances and sightlines clear.'
+      : ''
+    const direction = setting + (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
       (copies ? `\nThe editor also places ${copies} ${copies === 1 ? 'copy' : 'copies'} of this piece. Build one.` : '')
     if (!nearest.length) {
       if (direction) notes.set(origin.name, direction)
