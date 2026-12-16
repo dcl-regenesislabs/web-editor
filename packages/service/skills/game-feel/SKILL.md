@@ -152,6 +152,10 @@ measures them; this is the look:
 - Give the most relevant state priority. A timed match may emphasize its final seconds. An exploration
   scene may need only a contextual interaction or an optional journal.
 
+For matching tasks, check the view before the player commits. Can they distinguish the right
+destination without knowing its coordinates or relying on hue? Pair an item and its destination
+with the same large shape or motif. Keep it legible during any playable blackout or storm.
+
 ## 7. The first minute (F6)
 
 - Let the first camera frame show where to act. In an overhead kitchen, a pot with handles and a visible

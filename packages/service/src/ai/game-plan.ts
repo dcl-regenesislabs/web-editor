@@ -9,7 +9,8 @@ const SECTIONS = {
   look: ['ONE LOOK', 'Set a shared art direction with a few identifiable cues from the place. Describe the silhouette and ' +
     'working parts of the main objects from the gameplay camera, the size relative to the player, and the material and finish ' +
     'each function calls for. Give the focal object a recognizable construction from this setting, including a large contour or ' +
-    'opening that survives at play distance. Say which accents or finishes tie the kit together. Every model writer gets this field verbatim.'],
+    'opening that survives at play distance. For matching tasks pair each item and destination with a distinct large shape or symbol ' +
+    'readable in the darkest playable light, even without color. Say which accents or finishes tie the kit together. Every model writer gets this field verbatim.'],
   place: ['THE PLACE', 'Choose a room, hub, loop, branching route or course for the intended pace and camera. ' +
     'Give each area a name, a landmark, its own ' +
     'light or weather, and what changes in play, joined by a gate, climb, descent or reveal that opens as the player progresses. ' +
