@@ -714,7 +714,9 @@ describe('assistant scene requests', () => {
     const budget = await sceneBudget()
     vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
     const stopped = { states: [{ clip: 'Rest', playing: false, loop: false }] }
-    editing({ '512': { Transform: {} }, '513': { Transform: {} }, '514': { Transform: {}, Animator: stopped } })
+    // an earlier build's autoplay names a clip this rebuild no longer has
+    const stale = { states: [{ clip: 'Idle', playing: true, loop: true }] }
+    editing({ '512': { Transform: {}, Animator: stale }, '513': { Transform: {} }, '514': { Transform: {}, Animator: stopped } })
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Wrong'], library: [], warnings: [], notes: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: ['Walk', 'Rest'] } as unknown as ReturnType<typeof inspectModel>)
     await browserSceneRequest({ type: 'buildModel', name: 'Actor', into: '512', also: ['513', '514'], code: 'make()' }, new AbortController().signal)

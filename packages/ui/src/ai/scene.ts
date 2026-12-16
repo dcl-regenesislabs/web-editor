@@ -708,9 +708,9 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (info.animations?.length && request.autoplay !== false) {
     const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
     for (const { id } of [placed, ...also]) {
-      if (typeof id !== 'string' || !state.snapshot[id] || state.snapshot[id].Animator != null) continue
+      if (typeof id !== 'string' || !state.snapshot[id] || !staleAnimator(state.snapshot[id].Animator, info.animations)) continue
       try {
-        await setComponent(id, 'Animator', { states }, null, false, () => {
+        await setComponent(id, 'Animator', { states }, state.snapshot[id].Animator ?? null, false, () => {
           const current = state.snapshot[id]?.GltfContainer
           if (!object(current) || current.src !== rel) throw Error('The model changed before playback.')
         })
@@ -797,4 +797,12 @@ function creditIcon(index: IconIndex, path: string): Promise<void> {
   }
   crediting = crediting.then(update, update)
   return crediting
+}
+
+// An Animator stays unless it is missing or every clip it names is gone from the rebuilt model: an earlier build's
+// autoplay must not leave a rebuild with new clip names frozen, and states a creator wrote keep their clips.
+function staleAnimator(animator: unknown, clips: string[]): boolean {
+  if (animator == null) return true
+  if (!object(animator) || !Array.isArray(animator.states) || animator.states.length === 0) return false
+  return animator.states.every((s: unknown) => !object(s) || typeof s.clip !== 'string' || !clips.includes(s.clip))
 }
