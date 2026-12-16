@@ -721,6 +721,7 @@ it.each([
   if (station) expect(write.mock.calls[0][0][0].text).toContain('local [0,1.05,0]')
   else expect(write.mock.calls[0][0][0].text).not.toContain('changing item')
   expect(write.mock.calls[0][0][0].text).toContain('Required animation clips (exact names): Lift')
+  expect(write.mock.calls[0][0][0].text).toContain('Set the resting pose directly on the model')
   expect(write.mock.calls[1][0][2].text).toContain('missing required animation clips: Lift')
   expect(call.mock.calls[station ? 1 : 2][1].request).toMatchObject({ type: 'buildModel', into: '701', autoplay: false })
   expect(builds.takeReport()?.text).toContain('clips: Lift')
