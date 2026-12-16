@@ -1,4 +1,4 @@
-import { object, PLAYTEST_KEYS } from '@dcl-editor/contract'
+import { object, PLAYTEST_KEYS, unconfirmedClick } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { syncFrozenState, writeCustomComponent } from '@scene/inspector'
 import { uiPlay } from '../actions/playback'
@@ -667,7 +667,8 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   const game = final === null ? (gameAnswered ? LATE_GAME : NO_GAME)
     : gameView({ ...final, requests }, first === final ? null : first, 'before the first step', readOf(request))
   let picture: Record<string, unknown> = {}
-  if (request.view === true) {
+  const missed = failed !== null && unconfirmedClick({ ok: false, steps: outcomes })
+  if (request.view === true || (request.view === undefined && missed && !state.frozen)) {
     try {
       picture = { view: await captureView(viewRequest({ target: 'editor' }), signal) }
     } catch (e) {

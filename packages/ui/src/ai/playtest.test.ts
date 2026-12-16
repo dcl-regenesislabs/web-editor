@@ -500,6 +500,24 @@ describe('a playtest run as steps', () => {
     expect(late).toMatchObject({ ok: false, failedStep: 1, skipped: 1, error: 'game.state.score did not change within 1 s: it is 5.' })
   })
 
+  it('shows the camera after an unacknowledged click without replaying the action', async () => {
+    mock.game = kitchen(null, 0)
+    const pressed = vi.fn()
+    document.querySelector('canvas')!.addEventListener('pointerdown', pressed)
+    const steps = [
+      { action: 'click', x: 0.5, y: 0.45 },
+      { action: 'waitFor', path: 'score', changes: true, timeoutMs: 250 }
+    ]
+    const failed = await run({ steps })
+    expect(failed).toMatchObject({ ok: false, failedStep: 2, view: { image: 'editor-image' } })
+    expect(pressed).toHaveBeenCalledTimes(1)
+    expect((await run({ steps, view: false })).view).toBeUndefined()
+    document.querySelector('canvas')!.addEventListener('pointerdown', () => { mock.game = kitchen(null, 1) })
+    const passed = await run({ steps })
+    expect(passed.ok).toBe(true)
+    expect(passed.view).toBeUndefined()
+  })
+
   it('checks an immediate state change against the state before the observed input', async () => {
     mock.game = kitchen(null, 0)
     document.querySelector('canvas')!.addEventListener('keydown', () => { mock.game = kitchen(null, 5) })
