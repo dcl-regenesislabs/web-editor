@@ -727,13 +727,13 @@ it.each([
   expect(builds.takeReport()?.text).toContain('clips: Lift')
 })
 
-it('replaces the pickup box itself without keeping a scaled cube in the hand', async () => {
+it.each(['Gift', 'Parcel'])('builds pickup art %s on its root without a second entity', async into => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
   const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700' } }] }))
     .mockResolvedValueOnce(JSON.stringify({ clips: [] }))
   const builds = createModelBuilds({ write, call, composition: true })
   const placePrefab = { slug: 'builtin:pickup-item', name: 'Parcel' }
-  const models = [{ into: 'Gift', brief: 'Folded paper', at: [3, 1, 4], placePrefab }]
+  const models = [{ into, brief: 'Folded paper', at: [3, 1, 4], placePrefab }]
   await builds.tool.execute('job', { style: 'Paper', models }, undefined, undefined, {} as never)
   await builds.settled()
   expect(call.mock.calls[1][1].request).toMatchObject({ type: 'buildModel', into: '700' })

@@ -235,3 +235,25 @@ it('allows a single outdoor workspace with themed ground and no implicit route',
   expect(result.code).toContain('Stage')
   expect(result.code).not.toContain('from')
 })
+
+it('allows a pickup to own its model in a mixed batch without weakening cross-target checks', async () => {
+  const signal = new AbortController().signal
+  const coin = { into: 'Coin', at: [1, 0, 1], placePrefab: { slug: 'builtin:pickup-item', name: 'Coin' } }
+  const chest = { into: 'Chest', at: [2, 0, 1] }
+  const calls: unknown[] = []
+  const result = await createTargets([coin, chest], undefined, async (_name, args) => {
+    calls.push(args.request)
+    const result = calls.length === 1 ? { rootId: '501' } : { id: '502' }
+    return JSON.stringify({ results: [{ ok: true, result }] })
+  }, signal)
+  expect(calls).toMatchObject([
+    { requests: [{ type: 'placePrefab', name: 'Coin' }] },
+    { requests: [{ type: 'createEntity', name: 'Chest' }] }
+  ])
+  expect([...result.ids]).toEqual([['Coin', '501'], ['Chest', '502']])
+  expect(result.roots.get('Coin')).toBe('501')
+  for (const patch of [{ name: 'Chest' }, { slug: 'builtin:task-point' }]) {
+    const conflict = { ...coin, placePrefab: { ...coin.placePrefab, ...patch } }
+    await expect(createTargets([conflict, chest], undefined, async () => '', signal)).rejects.toThrow(/distinct/)
+  }
+})

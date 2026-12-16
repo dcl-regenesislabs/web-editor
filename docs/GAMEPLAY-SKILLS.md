@@ -280,3 +280,11 @@ in a desktop Playtest sequence. The editor reads the current HUD layout at that 
 follows the label to its button and presses the center through the same canvas input as a coordinate click.
 If a measured target is missing, ambiguous, clipped or covered at its center, inspect `ui_layout` before retrying.
 Follow the click with a check of the expected change. Phone runtime taps use the separate touch action.
+
+### Rerun with measured buttons
+
+A fresh “Make a busy bakery game.” at `405c4316` used the shared HUD action without prompting. The assistant clicked Open Shop by label, took flour to the mixing table, held F to knead, baked, served and clicked Restart. A single 30.6-second Play sequence observed the shop opening, ten coins earned and a return to zero. The first phone layout check passed. This leaves multiplayer and the physical look of kneading unverified.
+
+The assistant took 273 seconds, 276 through Play. The main run took 165 through Play. The first plan arrived after 70 seconds. It used a single name for each pickup and its model. The placement tool rejected the batch twice, then the assistant created the objects through separate calls. A clean build at 149 seconds preceded the final models. Phone capture took 25 seconds. Desktop and phone saw the shop at different times. Peak summed browser RSS was 8,123 MB.
+
+With the naming correction, a replay of that first plan placed all 16 model targets in 2.70 seconds on a blank browser project. Six pickup models resolved to their own behavior roots. An earlier rejected bakery plan placed all 15 targets in 2.63 seconds, with seven such pickups. These timings cover placement only. They exclude writing the models and cannot establish end-to-end savings.

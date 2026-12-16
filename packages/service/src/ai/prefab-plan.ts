@@ -26,7 +26,7 @@ export const modelBehavior = Type.Optional(Type.Object({
   slug: Type.String({ minLength: 1 }), name: Type.String({ minLength: 1, maxLength: 100 }),
   params: Type.Optional(Type.Object({}, { additionalProperties: true })),
   offset: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3 }))
-}, { additionalProperties: false, description: 'For a new interactive model, place a catalog behavior at the given coordinates and build its visual child at a local offset (default zero). Use a distinct root name and guide params. Never repeat on revisions.' }))
+}, { additionalProperties: false, description: 'For a new interactive model, place a catalog behavior at the given coordinates and build its visual child at a local offset (default zero). Use guide params and a distinct root name. A builtin:pickup-item uses its root as the model, so it can reuse into as its name. Never repeat on revisions.' }))
 export const modelMotion = {
   autoplay: Type.Optional(Type.Boolean({ description: 'Set false for script-controlled actions. Otherwise the first clip loops on new targets.' })),
   requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true }))
@@ -382,7 +382,8 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
     const frame = transform ?? { position: position({ ...m }, design), ...orientation(m.at, m.face) }
     if (!m.placePrefab) return { model: m, frame }
     const { slug: ref, name, params, offset } = m.placePrefab
-    if (typeof name !== 'string' || !name.trim() || name.length > 100 || names.has(key(name)) ||
+    const samePickup = ref === 'builtin:pickup-item' && typeof name === 'string' && key(name) === key(m.into)
+    if (typeof name !== 'string' || !name.trim() || name.length > 100 || (!samePickup && names.has(key(name))) ||
       typeof ref !== 'string' || !ref.trim() || (params !== undefined && !object(params))) {
       throw Error('Give each placePrefab a distinct root name, a catalog slug and optional params object.')
     }

@@ -317,6 +317,7 @@ in parallel. One attached script starts the correct helper on each side. The ent
 helpers are editable in the project.
 Script writers receive the public APIs and usage notes from large shared runtime files.
 The full files remain available in the project.
+A Pickup Item can use the same name for its root and model because it draws the GLB on the root.
 Custom interactions can reuse a placed model in a hand or display slot. Pass its entity
 to `createItemDisplay` in `./runtime/carry`. Each copy uses the same GLB without collisions.
 For a single Start or Retry button, return `action: { label: 'Start', onClick: start }`
