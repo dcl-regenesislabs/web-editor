@@ -57,5 +57,10 @@ The earlier prompt was “Make a pirate treasure hunt on a tropical island. Hide
 give me a treasure chest to unlock and let me play again.”
 
 The rescue project used a custom script, which took 58 s to write. It referenced ten models
-with four animation clips in total. The timings include reaching Play. They do not establish
-a completed rescue, replay, use of Task Point, or whether players enjoyed either route.
+with four animation clips in total. The timings end at Play.
+
+After reimporting the unchanged ZIP, a separate desktop playthrough selected the gull route,
+collected the fish, held E for three training actions and released the gull. The game reported
+a 41 s rescue and a gold star. The next round offered the beacon route and retained 1/2
+progress. The counter label wrapped and the avatar obscured part of the training prompt.
+The second route and player enjoyment remain unverified. This trial does not test Task Point.
