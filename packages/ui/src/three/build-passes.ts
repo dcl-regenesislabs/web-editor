@@ -283,6 +283,7 @@ export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.Animatio
     })
     const merged = mergeGeometries(baked)
     if (merged === null) continue
+    if (baked.every((part) => part.userData.keepUVs === true)) merged.userData.keepUVs = true
     for (const mesh of meshes) {
       let emptied: THREE.Object3D | null = mesh.parent
       // what hangs below a merged part (a back copy, another material) stays where it is in the world

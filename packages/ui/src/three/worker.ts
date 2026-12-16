@@ -14,11 +14,11 @@ import type { ThreeReply, ThreeRequest } from './protocol'
 import { scriptError } from './script-error'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
-import { libraryGeometry, externalizeLibraryImages, grainUVs } from './library-glb'
+import { libraryProjection, externalizeLibraryImages, grainUVs } from './library-glb'
 import { expandVectorTracks } from './vector-tracks'
 import { geometryAudit, supplyMissingUVs } from './geometry-audit'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
-import { foliage, leafMaterial, leavesFor, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
+import { foliage, leafMaterial, leavesFor, scatteredTree, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
 import { terrainTheme, type TerrainColor } from './terrain-themes'
 import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
@@ -168,7 +168,8 @@ const addons = {
     const kind = treeKind(options.tree ?? theme?.tree)
     const [wide, tall] = scatteredTreeSize(kind)
     const trunk = libraryMaterial('bark', { color: theme?.bark })
-    const leaves = leavesFor(kind, theme?.leaves)
+    const canopyWidth = kind === 'broadleaf' && options.grove ? 1.27 : wide
+    const leaves = kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
     return terrain({ ...options, edge, style: options.style ?? theme?.style }, {
       ground: libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
       rock: libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
@@ -178,7 +179,13 @@ const addons = {
       lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: colors.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
       foam: foamMaterial(),
       haze: hazeMaterial(colors.horizon ?? (edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
-      tree: (o) => tree({ ...o, kind, width: o.width * wide, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves })
+      tree: (o, triangles) => {
+        const variant = scatteredTree({
+          ...o, kind, width: o.width * canopyWidth, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves
+        }, triangles)
+        mergeStatic(variant, [], 2)
+        return variant
+      }
     })
   },
   RoundedBoxGeometry, mergeGeometries: mergeParts, mergeVertices,
@@ -237,20 +244,11 @@ async function build(code: string, model: string): Promise<void> {
   toSceneAxes(root, animations)
   const warnings = stripVertexColors(root)
   singleSided(root)
-  // projected without translation, so copies of one geometry that only move still share one buffer
-  const projected = new Map<string, THREE.BufferGeometry>()
+  const project = libraryProjection()
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return
     const name = libraryOf(node)
-    if (name === undefined) return
-    const turn = node.matrixWorld.clone().setPosition(0, 0, 0)
-    const key = `${node.geometry.uuid}|${metresPerTile(name)}|${turn.elements.map((n) => n.toFixed(4)).join(',')}`
-    let geometry = projected.get(key)
-    if (geometry === undefined) {
-      geometry = libraryGeometry(node.geometry, turn, metresPerTile(name))
-      projected.set(key, geometry)
-    }
-    node.geometry = geometry
+    if (name !== undefined) node.geometry = project(node.geometry, node.matrixWorld, metresPerTile(name))
   })
   warnings.push(...supplyMissingUVs(root))
   warnings.push(...geometryAudit(root, animations))

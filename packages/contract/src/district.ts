@@ -1,3 +1,5 @@
+export const MAX_CANOPY = 96
+
 export interface DistrictPoint {
   x: number
   z: number
@@ -71,7 +73,7 @@ export function districtSpec(input: unknown) {
     approach,
     ...(approach === 'vista' && o.alignedEntry === true ? { alignedEntry: true } : {}),
     border,
-    ...(o.canopy === undefined ? {} : { canopy: Math.round(field(o.canopy, 0, 0, 40, 'canopy')) }),
+    ...(o.canopy === undefined ? {} : { canopy: Math.round(field(o.canopy, 0, 0, MAX_CANOPY, 'canopy')) }),
     facade,
     roof,
     window,

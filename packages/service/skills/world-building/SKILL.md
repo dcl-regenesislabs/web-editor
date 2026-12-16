@@ -59,7 +59,7 @@ const t = addons.terrain({
     { from: 'Ruins', to: 'Summit', width: 3 }
   ],
   ground: 'grass', rock: 'rock', path: 'gravel', // scanned library names: sand, snow, gravel, mossy-rock…
-  trees: 20, boulders: 30      // a leafy tree is about 2,800 triangles: past 24 a big ground nears the 100,000 safeguard
+  trees: 20, boulders: 30      // 0–96 trees, 0–80 boulders. Dense groves adapt branch and leaf detail to the available space.
 })
 root.add(t.group)
 addons.note(t.heightAt(56, 29), t.heightAt(61, 25), t.sea) // comes back in the build result's notes

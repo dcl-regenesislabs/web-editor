@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
+import { MAX_CANOPY } from '../../../contract/src/district'
+import { MODEL_LIMITS } from './protocol'
 import { treeKind, type TreeKind } from './model-nature'
 
 export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
@@ -42,7 +44,7 @@ export interface TerrainMaterials {
   lava: THREE.Material
   haze: THREE.Material
   foam: THREE.Material
-  tree: (options: { height: number; width: number; branches: number; leaves: number; seed: number }) => THREE.Object3D
+  tree: (options: { height: number; width: number; branches: number; leaves: number; seed: number }, triangles: number) => THREE.Object3D
 }
 export interface Terrain {
   group: THREE.Group
@@ -440,12 +442,16 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     for (let n = 0, tries = 0; n < amount && tries < amount * 40; tries++) {
       let x = 2 + rand() * (W - 4), z = 2 + rand() * (D - 4)
       if (n < flanking && tries < amount * 9) {
-        const { a, b, w } = segments[Math.floor(rand() * segments.length)]
-        const dx = b.x - a.x, dz = b.z - a.z
-        const t = rand()
-        const offset = (n % 2 ? -1 : 1) * (w / 2 + margin + 0.2 + 3.2 * rand()) / Math.max(0.01, Math.hypot(dx, dz))
-        x = a.x + dx * t + dz * offset
-        z = a.z + dz * t - dx * offset
+        const { a, b, w, bend } = segments[Math.floor(rand() * segments.length)]
+        const length = Math.hypot(b.x - a.x, b.z - a.z)
+        if (length < 0.01) continue
+        const d = rand() * length
+        const run = length - a.radius - b.radius
+        const u = run > 0 ? THREE.MathUtils.clamp((d - a.radius) / run, 0, 1) : 0
+        const offset = (n % 2 ? -1 : 1) * (w / 2 + margin + 0.2 + 3.2 * rand())
+        const p = trailPoint(a, b, length, d, offset + bend * bow(u))
+        x = p.x
+        z = p.z
       } else if (grove && n < Math.ceil(amount * (flanking ? 0.83 : 0.65)) && tries < amount * 16) {
         const angle = (rand() - 0.5) * 4.4
         const r = grove.radius + margin + 0.15 + rand() * 4
@@ -462,15 +468,23 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
       place(x, heightAt(x, z), z); n++
     }
   }
-  const trees = count(options.trees ?? 0, 'trees', 0, 40)
+  const trees = count(options.trees ?? 0, 'trees', 0, MAX_CANOPY)
+  const boulders = count(options.boulders ?? 0, 'boulders', 0, 80)
   if (trees > 0) {
-    // a tree is slow to build, so a few variants are cloned at varied scale
+    let available = MODEL_LIMITS.triangles - 180 * boulders
+    group.traverse((part) => {
+      if (part instanceof THREE.Mesh) {
+        const faces = (part.geometry.index?.count ?? part.geometry.attributes.position.count) / 3
+        available -= part.material.side === THREE.DoubleSide ? faces * 2 : faces
+      }
+    })
+    const perTree = Math.floor(available / trees)
     const variants = [0, 1, 2, 3].map((k) => materials.tree({
       height: grove ? 6 + k * 1.6 : 5 + k, width: grove ? 4.4 + k * 0.6 : 3 + k * 0.4,
       branches: grove && trees > 28 ? 3 : 5,
       leaves: grove ? Math.min(480, Math.floor(7100 / trees)) : 110,
       seed: 17 + k * 31
-    }))
+    }, perTree))
     scatter(trees, 3, (x, y, z) => {
       const tree = variants[Math.floor(rand() * variants.length)].clone()
       const s = 0.8 + rand() * 0.5
@@ -478,7 +492,6 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
       group.add(tree)
     })
   }
-  const boulders = count(options.boulders ?? 0, 'boulders', 0, 80)
   if (boulders > 0) {
     const shapes = [0, 1, 2].map((k) => rock({ size: [1.3, 0.8, 1], seed: 5 + k * 13, detail: 2 }))
     scatter(boulders, 1.5, (x, y, z) => {
