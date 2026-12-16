@@ -606,3 +606,9 @@ a ceramic model to two exhibits. The same GLB path appeared on entities
 half times the original size. The browser built the vessel in 67 ms without
 an assistant request. Peak RSS was 4,525 MiB. All five GLBs passed validation.
 This fixture exercises the helper and leaves the glassblowing game unchanged.
+
+In a second fixture, the editor placed the source with a 90° turn around Y.
+The exported composite retained that rotation. The source and both exhibit
+copies had the same rotation in the live player snapshot. All five GLBs
+passed validation. Service tests separately cover aiming two copies toward
+one point and expressing nearby objects in a turned writer's local axes.

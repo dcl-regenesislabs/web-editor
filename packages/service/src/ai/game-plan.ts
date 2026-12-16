@@ -175,9 +175,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`)
   }
   if (Array.isArray(plan.models)) {
-    const targets = plan.models.filter(object).map(({ into, area, at, requiredClips, autoplay, placePrefab }) => {
+    const targets = plan.models.filter(object).map(({ into, area, at, face, requiredClips, autoplay, placePrefab }) => {
       const root = object(placePrefab) ? { name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params } : undefined
-      return { into, area, at, requiredClips, autoplay, root }
+      return { into, area, at, face, requiredClips, autoplay, root }
     })
     if (targets.length) sections.push('Planned targets. Use root.name for behavior, into for art. ' +
       'At is relative to area when named. Check placement before relying on a target. ' + JSON.stringify(targets))

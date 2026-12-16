@@ -34,6 +34,7 @@ export interface PlacePrefabRequest {
   /** World metres at the scene root; local metres with a parent. */
   position?: Vec3
   scale?: Vec3
+  rotation?: Vec3 & { w: number }
   params?: Record<string, ParamValue>
 }
 
@@ -169,6 +170,16 @@ function place(entry: Record<string, unknown>, problems: string[]): PlacePrefabR
     const position = vec3(entry.position)
     if (position === undefined) problems.push(`ignored an unreadable position for "${slug}"`)
     else request.position = position
+  }
+  if (entry.rotation !== undefined) {
+    const xyz = vec3(entry.rotation)
+    const w = isRecord(entry.rotation) ? entry.rotation.w : undefined
+    const norm = xyz && typeof w === 'number' ? Math.hypot(xyz.x, xyz.y, xyz.z, w) : 0
+    if (!xyz || typeof w !== 'number' || !Number.isFinite(norm) || norm < 1e-8) {
+      problems.push('skipped "' + slug + '" with an invalid rotation')
+      return null
+    }
+    request.rotation = { x: xyz.x / norm, y: xyz.y / norm, z: xyz.z / norm, w: w / norm }
   }
   if (entry.scale !== undefined) {
     const scale = vec3(entry.scale)

@@ -1,4 +1,4 @@
-import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { stationArt } from './station-art.ts'
 import { applyReview } from './craft.ts'
@@ -534,7 +534,7 @@ export function createModelBuilds(options: {
             description: 'First JavaScript model script for a single new static display prop with nearSpawn. Omit for batches, animations, games, references and revisions.' })) } : {}),
           showcase: Type.Optional(Type.Boolean({ description: 'Enlarge only the display instance of a small static nearSpawn prop. Omit for requested dimensions, real-world scale, animation and gameplay.' })),
           nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
-          at: Type.Optional(modelPosition), area: modelArea,
+          at: Type.Optional(modelPosition), area: modelArea, face: modelFace,
           parent: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this existing entity.' })),
           placePrefab: modelBehavior
         } : {}),

@@ -121,3 +121,38 @@ it('corrects individual model rows without dropping their siblings or dispatchin
   expect(fixed).toEqual({ ...design, retry: true, models })
   expect(() => patch([9])).toThrow('No rejected plan')
 })
+
+it('turns model and prefab fronts toward an approach and leaves local artwork unturned', async () => {
+  const models = [
+    { into: 'Market', area: 'Ridge', at: [4, 0, 0], face: [0, 0] },
+    { into: 'Banner', area: 'Ridge', at: [-4, 0, 0], face: [0, 0],
+      placePrefab: { slug: 'builtin:task-point', name: 'Entry', offset: [0, 0, -1] } }
+  ]
+  const seen: unknown[] = []
+  const result = await createTargets(models, design, async (_tool, args) => {
+    seen.push(args.request)
+    const rows = seen.length === 1 ? [{ rootId: '514' }] : [{ id: '515' }, { id: '516' }]
+    return JSON.stringify({ results: rows.map(result => ({ ok: true, result })) })
+  }, new AbortController().signal)
+  expect(seen).toMatchObject([
+    { requests: [{ type: 'placePrefab', position: { x: 26, y: 6, z: 8 }, rotation: { y: expect.closeTo(-Math.SQRT1_2) } }] },
+    { requests: [
+      { components: { Transform: { position: { x: 34, y: 6, z: 8 }, rotation: { y: expect.closeTo(Math.SQRT1_2) } } } },
+      { parent: '514', components: { Transform: { position: { x: 0, y: 0, z: -1 } } } }
+    ] }
+  ])
+  const notes = layoutNotes(models, result.ids, design)
+  expect(notes.get('Market')).toContain('[["Banner",0,0,-7]]')
+  expect(notes.get('Banner')).toContain('local -Z')
+})
+
+it('turns each copy independently and rejects ambiguous facing', () => {
+  const pair = { ...place, face: [0, 0], copies: [{ name: 'East', at: [3, 0, 0] }, { name: 'West', at: [-3, 0, 0] }] }
+  expect(expandLayout(pair)).toMatchObject({ requests: [
+    { rotation: { y: expect.closeTo(Math.SQRT1_2) } }, { rotation: { y: expect.closeTo(-Math.SQRT1_2) } }
+  ] })
+  expect(() => expandLayout({ ...place, face: [1, 2] })).toThrow(/explicit/)
+  expect(() => expandLayout({ ...place, at: [1, 3, 2], face: [1, 2] })).toThrow(/away/)
+  expect(() => expandLayout({ type: 'createEntity', at: [0, 0, 0], face: [2, 0],
+    components: { Transform: { rotation: {} } } })).toThrow(/either/)
+})

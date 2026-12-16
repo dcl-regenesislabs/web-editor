@@ -198,6 +198,15 @@ ramp. It cannot assess separate entities, animated obstacles or the full route.
 Inspection also flags models whose bounds contain the spawn. Hollow buildings can
 trigger this warning. Check the opening view and access in Play.
 
+### Face an approach
+
+For a new target use `at:[8,0,5], face:[3,5]` to turn its local −Z front
+toward the point at x=3, z=5. Both positions use the same world, area or
+parent coordinates. This works in planned model orders, `build_models` and
+layout batches of `createEntity` or `placePrefab` requests. Copies can share
+a focal point or aim individually. The root turns once, leaving the art
+and its offsets local. The writer sees neighbors in that rotated frame.
+
 ### Show a crafted object
 
 Give the result its own model in the same batch as the equipment. Place

@@ -109,6 +109,7 @@ async function runPlace(
     deferScriptSave: () => { group.needsSave = true },
     position: request.position,
     scale: request.scale,
+    rotation: request.rotation,
     name: request.name,
     parent,
     problems: []
