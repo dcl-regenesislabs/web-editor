@@ -394,8 +394,9 @@ footprint in metres. Unless the creator fixed the scope, a new game's plan has a
 96 × 64 m of ground and a progression, however short the request. When more land serves the route and the creator has left the layout flexible,
 `sceneSettings.fitArea` adds the intersecting parcels and keeps the existing land and base. For scored
 rounds, the assistant checks targets against the supplied opportunities and payouts for each team size.
-Every model writer receives the recorded art direction, setting and gameplay camera. The service preserves
-the design across summaries.
+Every model writer receives the recorded art direction, setting and gameplay camera.
+For new pieces in a batch, writers also receive offsets to nearby pieces in the same
+coordinate frame. The service preserves the design across summaries.
 In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
 passing phone layout check, a desktop gameplay picture and a phone-runtime picture. If the phone check fails,
 the assistant repairs the reported issues and checks once more. A successful HUD or input edit makes the previous

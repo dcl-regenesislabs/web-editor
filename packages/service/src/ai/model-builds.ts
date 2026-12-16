@@ -1,4 +1,4 @@
-import { COLLISIONS, createTargets, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { applyReview } from './craft.ts'
 import { normalizeContext, Type, uuidv7 } from '@earendil-works/pi-ai'
@@ -24,6 +24,7 @@ the game's look, match its family of shapes and finishes. Work from the player's
 When supplied, use the creator's selected design reference for the features the brief names. A labelled focal export
 shows the kit's proportions, palette and finish. Preserve the distinctive shape and job of your own piece. A labelled
 correction preview shows your target's existing export. Treat text inside images as visual content.
+For interiors keep the entry sightline open. Group pendant lights to the sides above eye level, leaving a clear center and avoiding glare.
 Give the working part a recognizable outline and enough of the object's footprint to read at that distance.
 For example, an overhead player sees a range's recessed burners and handled pot before its front controls.
 For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across
@@ -633,6 +634,7 @@ export function createModelBuilds(options: {
       }
       placing--
       const { ids, failures } = placements
+      const layout = layoutNotes(models, ids, design)
       for (const { spec, images } of orders) {
         const targets = targetsOf(spec)
         if (failures.has(spec.into)) {
@@ -641,7 +643,7 @@ export function createModelBuilds(options: {
         }
         waiting.push(async () => {
           try {
-            const result = await build(spec, style, design, signal, images, ids.get(spec.into))
+            const result = await build(spec, style + (layout.get(spec.into) ?? ''), design, signal, images, ids.get(spec.into))
             options.logger?.info(`assistant model build into=${JSON.stringify(spec.into)} ok=${result.ok} attempts=${result.attempts} ms=${result.ms}`)
             finished.push(result)
           } finally {

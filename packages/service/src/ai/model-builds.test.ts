@@ -608,6 +608,10 @@ it('places existing behaviors together and builds only confirmed children under 
   for (const note of ['711', 'Invalid cost', 'Placement failed']) expect(JSON.stringify(result.content)).toContain(note)
   await builds.settled()
   expect(write).toHaveBeenCalledTimes(2)
+  const briefs = write.mock.calls.map(call => call[0][0].text)
+  expect(briefs.find(b => b.includes('Build: Beam.'))).toContain('["Bell",2,3,15]')
+  expect(briefs.find(b => b.includes('Build: Bell.'))).toContain('["Beam",-2,-3,-15]')
+  expect(briefs.join('')).not.toContain('Sail')
 })
 
 it('rejects invalid new model placements before edits or writer calls', async () => {

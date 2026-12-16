@@ -213,6 +213,27 @@ export interface TargetSpec {
   script?: string
 }
 
+export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>) {
+  const points = models.flatMap(model => {
+    if (!model.at || !placed.has(model.into) || model.placePrefab?.params?.supply === 'look only') return []
+    const at = position({ ...model }, design)
+    if (!at) return []
+    const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
+    return [{ name: model.into, parent: model.parent ?? '0', x: at.x + x, y: at.y + y, z: at.z + z }]
+  })
+  const notes = new Map<string, string>()
+  for (const origin of points) {
+    const nearest = points.filter(p => p !== origin && p.parent === origin.parent)
+      .map(p => ({ name: p.name, delta: [p.x - origin.x, p.y - origin.y, p.z - origin.z] }))
+      .sort((a, b) => Math.hypot(...a.delta) - Math.hypot(...b.delta)).slice(0, 6)
+    if (!nearest.length) continue
+    const offsets = nearest.map(p => [p.name, ...p.delta.map(n => Number(n.toFixed(3)))])
+    notes.set(origin.name, '\nOther pieces ordered separately [name,dx,dy,dz] in metres from your origin: ' +
+      JSON.stringify(offsets) + '. Leave room for them and their approaches. Build only your piece.')
+  }
+  return notes
+}
+
 export async function createTargets(models: TargetSpec[], design: Pick<RecordedDesign, 'origins'> | undefined,
   call: BrowserCall, signal: AbortSignal) {
   const display = models.find(m => m.nearSpawn)

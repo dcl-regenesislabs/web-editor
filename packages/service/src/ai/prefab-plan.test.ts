@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTargets, expandLayout, planDraft } from './prefab-plan.ts'
+import { createTargets, expandLayout, layoutNotes, planDraft } from './prefab-plan.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -89,4 +89,16 @@ it('discards failed plans at the start of the next prompt and on replacement', (
   expect(() => draft.prepare({ game: 'a'.repeat(50) })).toThrow('retry:true')
   expect(() => draft.prepare({ look: 'b'.repeat(50) })).toThrow('game:')
   expect(() => draft.prepare({ retry: true, screen: 'c'.repeat(50) })).toThrow('game:')
+})
+
+it('shares nearby targets in the same coordinate frame without listing hidden templates', () => {
+  const models = [
+    { into: 'A', parent: 'Table', at: [0, 1, 2] },
+    { into: 'B', parent: 'Table', at: [1, 1, 2] },
+    { into: 'C', at: [2, 1, 0] },
+    { into: 'D', parent: 'Table', at: [0, 0, 2], placePrefab: { slug: 'builtin:pickup-item', name: 'Item', params: { supply: 'look only' } } }
+  ]
+  const notes = layoutNotes(models, new Map(models.map((m, i) => [m.into, String(i)])))
+  expect([...notes.keys()]).toEqual(['A', 'B'])
+  expect(notes.get('A')).toContain('[["B",1,0,0]]')
 })

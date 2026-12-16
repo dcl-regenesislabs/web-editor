@@ -63,6 +63,9 @@ motion. Each field accepts up to 180 characters. Writers and visual reviewers re
 reference. A new direction replaces the previous one. A district also provides its route,
 architecture and palette. Use `also` for repeats of the same mesh. For matching a finished focal model, use
 `styleFrom` on a subsequent batch in the same turn. Independent pieces can run concurrently.
+New placements share relative offsets for up to six neighboring model targets with
+the same parent. This excludes failed placements and hidden item templates. The offsets
+refer to origins. Preserve clearance around moving parts.
 
 For a standalone display piece, `nearSpawn: true` places the new target beside the starting
 sightline. The first export checks the size of a new display on level ground. A large
