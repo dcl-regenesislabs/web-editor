@@ -113,7 +113,7 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
     getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => `${WEB_ASSISTANT_PROMPT.replace(TURN_LENGTH, 'For planned games aim for Play in six minutes. Tools close at 7m 30s from submission.')}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
+    getSystemPrompt: () => `${compose ? WEB_ASSISTANT_PROMPT.replace(TURN_LENGTH, 'Aim to deliver in six minutes.') : WEB_ASSISTANT_PROMPT}\n\n${modelBuildsRule(compose)}${craftEnabled ? '\n\n' + craftRule(compose, process.env.DCL_FAST_MODELS === '1') : ''}\n\n${GAME_PLAN_RULE}\n\n${SERVICE_GUARDRAILS}${compose ? '\n\n' + PREFAB_COMPOSITION : ''}\n\nAvailable SDK skill documents:\n${skills.catalog}`,
     getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [],
     getAppendSystemPromptSources: () => [],
@@ -260,7 +260,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const review = gameReview()
       let startedAt = 0
       let revision = 0
-      let reminded = false
       let design = recordedDesign(restore ?? [])
       // the creator's message of the turn, for the log of what creatorScope quotes
       let request = ''
@@ -363,11 +362,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (composition && name === 'mobile_check') content.push({
             type: 'text', text: 'Phone check leaves Play active. Before editing, stop in a separate call. Batch any repairs after both pictures.'
           })
-          const elapsed = Math.floor((Date.now() - startedAt) / 1000)
-          if (composition && revision && !reminded && elapsed >= 240) {
-            reminded = true
-            content.push({ type: 'text', text: elapsed + 's elapsed. Aim for Play by 360s, maximum 480s. Integrate now, batch outstanding requests and validate. Avoid repeated reads and speculative changes.' })
-          }
           const report = builds.takeReport(content)
           const written = modules?.takeReport()
           if (written) content.push({ type: 'text', text: written })
@@ -591,7 +585,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           separator = false
           draft?.reset()
           startedAt = Date.now()
-          reminded = false
           revision = 0
           review.begin()
           codeReview.begin(close?.signal)

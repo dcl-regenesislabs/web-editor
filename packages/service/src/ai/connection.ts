@@ -77,8 +77,6 @@ export const TURN_PICTURE_CHARS = 3_000
 // above the largest picture the editor sends; what a picture has beyond it counts in full, so the limit still bounds the data held
 export const TURN_PICTURE_PLAIN_CHARS = 200_000
 const TURN_LIMIT_MS = 60 * 60_000
-const GAME_TURN_MS = 465_000
-const GAME_REPLY_MS = 15_000
 // how long before its time limit a turn stops taking tool calls, so the assistant still has time to write its reply
 const TURN_CLOSING_MS = 5 * 60_000
 // messages asking for tools a closing turn's assistant may still send once told to stop, each refused, before the turn is paused instead
@@ -161,7 +159,6 @@ const PAUSED: Record<TurnLimit, { message: string; cause: StopCause }> = {
 }
 
 interface ActiveTurn {
-  gameDeadline?: boolean
   id: string
   controller: AbortController
   /** Aborted when the turn reaches `limit`: it takes no more tool calls and ends with the reply the assistant writes. */
@@ -266,10 +263,7 @@ export function createConnection(options: {
   // paused and resumable: how a limit ends a turn that does not close with a reply
   function pause(turn: ActiveTurn, limit: TurnLimit): void {
     if (active !== turn) return
-    const message = limit === 'time' && turn.gameDeadline
-      ? 'Game generation reached its 7m 45s limit. Work so far may be incomplete.'
-      : PAUSED[limit].message
-    abort(message, true, PAUSED[limit].cause)
+    abort(PAUSED[limit].message, true, PAUSED[limit].cause)
   }
 
   function close(turn: ActiveTurn, limit: TurnLimit): void {
@@ -403,8 +397,8 @@ export function createConnection(options: {
     let tracked: string | undefined
     const limit = options.turnTimeoutMs ?? TURN_LIMIT_MS
     // a limit shorter than twice that time closes halfway
-    let closer = setTimeout(() => close(turn, 'time'), limit - Math.min(TURN_CLOSING_MS, limit / 2))
-    let timer = setTimeout(() => pause(turn, 'time'), limit)
+    const closer = setTimeout(() => close(turn, 'time'), limit - Math.min(TURN_CLOSING_MS, limit / 2))
+    const timer = setTimeout(() => pause(turn, 'time'), limit)
     let reviewTail: ReturnType<typeof setTimeout> | undefined
     try {
       if (options.usage !== undefined && await options.usage.exhausted()) {
@@ -451,15 +445,6 @@ export function createConnection(options: {
       stoppedBefore = false
       await agent.prompt(note ? { ...params, text: `${STOPPED_NOTE}\n\n${params.text}` } : params,
         { signal: turn.closing.signal, admit: (tool, message) => {
-          if (tool === 'plan_game' && !turn.gameDeadline && limit > GAME_TURN_MS) {
-            turn.gameDeadline = true
-            const left = GAME_TURN_MS - (Date.now() - startedAt)
-            clearTimeout(closer)
-            clearTimeout(timer)
-            timer = setTimeout(() => pause(turn, 'time'), Math.max(0, left))
-            if (left <= GAME_REPLY_MS) close(turn, 'time')
-            else closer = setTimeout(() => close(turn, 'time'), left - GAME_REPLY_MS)
-          }
           turn.message = message
           // text written before asking for a tool is not the reply, also when the tool never reaches call()
           turn.replied = false
