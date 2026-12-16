@@ -110,7 +110,7 @@ creator's rules, including rejection, restart and late join. Write original code
 for the whole game. Reuse shared runtime services. Give each state one owner and trace each event to a
 live receiver, including who actually moves the player on restart. Check these connections as you write.
 A new goal-based game offers a mid-run restart and a play-again unless its rules forbid it: both reset the
-server run, restore what it collected and movePlayerTo a safe spawn without scoring at once.
+run where it is kept, restore what it collected and movePlayerTo a safe spawn without scoring at once.
 In the web editor read_file can inspect a bundled src/scripts/runtime/ module by exact path before
 it is imported. Use query for signatures. Do not create a stub or build just to read an API.
 When reuse helps, search_prefabs via asset_request. Reuse a project copy or import_prefab to get the

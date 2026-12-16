@@ -1124,8 +1124,8 @@ so the fails read as about even with main, not fewer.
 Validating without play let restart ship broken. On "Haceme un juego donde tengo que juntar 10 monedas." at
 main, restart or retry was broken after the creation turn in 4 of 5 audit games: the player was not moved and
 re-collected the coin under them, or a client reload kept the server's run. A turn that creates a goal-based
-game with independently replayable runs now offers a mid-run restart and a play-again that reset the server's
-run and move the player to a safe spawn, and checks that once in the play it already starts for the two
+game with independently replayable runs now offers a mid-run restart and a play-again that reset the run where it
+is kept and move the player to a safe spawn, and checks that once in the play it already starts for the two
 pictures: one `steps` script that makes progress away from spawn, waits for that progress (in `game.state`,
 or HUD text for a run kept on the client), uses the game's own restart, waits 2 s and waits for the start
 values, with the player back within 2 m of spawn. A fix to what it finds is rechecked once. Everything else in
