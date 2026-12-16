@@ -3,7 +3,9 @@
 //   a blue striped awning instead of a red one, with a shelf of goods behind it and two crates on the counter, so a
 //   player tells the place to buy from the place to sell at. It stands on its origin; the customer side faces -z.
 // - torch.glb and pickaxe.glb: held items, centred on their grip. Carry holds a look in the curled fingers with no
-//   turn of its own, where the axis through the fist is z: so the handle runs along z, the flame or the head at +z.
+//   turn of its own: the axis through the fist is z, and with the arm hanging -y points up. So the handle runs
+//   through the fist and is tilted up from +z towards -y (HELD_TILT), the flame or the head on top, where a player
+//   behind the avatar sees it.
 //
 //   node scripts/generate-shop.mjs   writes packages/kit/prefabs/shop/models/{shop,torch,pickaxe}.glb
 //
@@ -101,6 +103,16 @@ export function shopGlb() {
 // a quarter turn about x: the cylinder's y axis comes to point along +z, the axis through a fist
 const alongGrip = ([x, y, z]) => [x, -z, y]
 
+/** Degrees a held item's handle is tilted up out of the fist: the torch nearly upright, the pickaxe less. */
+export const HELD_TILT = { torch: 82, pickaxe: 60 }
+
+// a turn about x taking +z towards -y, applied after the shape's own turn and to where it is placed
+function tilted(degrees) {
+  const a = (degrees * Math.PI) / 180
+  const rot = ([x, y, z]) => [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)]
+  return { rot, turn: (inner) => (p) => rot(inner(p)), at: (p) => rot(p) }
+}
+
 /** A cone along y from a ring of `radius` at 0 to a point at `height`, turned by `turn`, then moved to `at`. */
 function cone(mesh, at, radius, height, turn, segments = 10) {
   const place = (p) => turn(p).map((v, i) => v + at[i])
@@ -121,15 +133,17 @@ export const TORCH_PARTS = ['handle', 'wrap', 'flame', 'flame-core']
 
 function torch() {
   const parts = Object.fromEntries(TORCH_PARTS.map((name) => [name, new Mesh()]))
-  const along = (z) => [0, 0, z]
-  cylinder(parts.handle, along(TORCH.handleStart), 0.022, TORCH.head - TORCH.handleStart, alongGrip, 10)
-  cylinder(parts.wrap, along(TORCH.head - 0.02), 0.04, 0.08, alongGrip, 10)
+  const tilt = tilted(HELD_TILT.torch)
+  const along = (z) => tilt.at([0, 0, z])
+  const up = tilt.turn(alongGrip)
+  cylinder(parts.handle, along(TORCH.handleStart), 0.022, TORCH.head - TORCH.handleStart, up, 10)
+  cylinder(parts.wrap, along(TORCH.head - 0.02), 0.04, 0.08, up, 10)
   // a teardrop of flame: a short cone down into the wrap and a tall one up to the tip, meeting at its widest ring
   const widest = TORCH.head + 0.12
-  const flip = (p) => alongGrip([p[0], -p[1], -p[2]])
-  cone(parts.flame, along(widest), 0.07, TORCH.flameTop - widest, alongGrip, 10)
+  const flip = (p) => up([p[0], -p[1], -p[2]])
+  cone(parts.flame, along(widest), 0.07, TORCH.flameTop - widest, up, 10)
   cone(parts.flame, along(widest), 0.07, 0.08, flip, 10)
-  cone(parts['flame-core'], along(widest + 0.01), 0.045, (TORCH.flameTop - widest) * 0.75, alongGrip, 8)
+  cone(parts['flame-core'], along(widest + 0.01), 0.045, (TORCH.flameTop - widest) * 0.75, up, 8)
   cone(parts['flame-core'], along(widest + 0.01), 0.045, 0.06, flip, 8)
   return parts
 }
@@ -152,9 +166,10 @@ export const PICKAXE_PARTS = ['handle', 'head']
 
 function pickaxe() {
   const parts = Object.fromEntries(PICKAXE_PARTS.map((name) => [name, new Mesh()]))
-  cylinder(parts.handle, [0, 0, PICKAXE.handleStart], 0.02, PICKAXE.head + 0.03 - PICKAXE.handleStart, alongGrip, 10)
+  const tilt = tilted(HELD_TILT.pickaxe)
+  cylinder(parts.handle, tilt.at([0, 0, PICKAXE.handleStart]), 0.02, PICKAXE.head + 0.03 - PICKAXE.handleStart, tilt.turn(alongGrip), 10)
   // the head: a thick middle round the handle and two blades tapering out along y, curving a little towards the grip
-  box(parts.head, [-0.03, -0.04, PICKAXE.head - 0.035], [0.03, 0.04, PICKAXE.head + 0.035])
+  hexahedron(parts.head, (x, y, z) => tilt.rot([x ? 0.03 : -0.03, y ? 0.04 : -0.04, PICKAXE.head + (z ? 0.035 : -0.035)]))
   for (const side of [-1, 1]) {
     hexahedron(parts.head, (x, y, z) => {
       const out = y ? 0.21 : 0.04
@@ -162,7 +177,7 @@ function pickaxe() {
       const drop = y ? -0.05 : 0
       // the far blade is mirrored in y, so it is mirrored in x as well: two mirrors keep the faces' winding
       const across = (x ? half : -half) * side
-      return [across, side * out, PICKAXE.head + drop + (z ? half : -half)]
+      return tilt.rot([across, side * out, PICKAXE.head + drop + (z ? half : -half)])
     })
   }
   return parts

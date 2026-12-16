@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { AWNING_TOP, COUNTER } from './generate-sell-point.mjs'
-import { PICKAXE, PICKAXE_GLB, PICKAXE_PARTS, SHOP_GLB, SHOP_PARTS, TORCH, TORCH_GLB, TORCH_PARTS, pickaxeGlb, shopGlb, torchGlb } from './generate-shop.mjs'
+import { HELD_TILT, PICKAXE, PICKAXE_GLB, PICKAXE_PARTS, SHOP_GLB, SHOP_PARTS, TORCH, TORCH_GLB, TORCH_PARTS, pickaxeGlb, shopGlb, torchGlb } from './generate-shop.mjs'
 
 function readGlb(bytes) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -44,18 +44,18 @@ describe('the shop model', () => {
     expect(gltf.materials.map((material) => material.name)).toEqual(SHOP_PARTS)
   })
 
-  it('ships a torch and a pickaxe for the hand, held at their grip with the handle through the fist (z)', () => {
-    for (const [file, glb, parts, size] of [[TORCH_GLB, torchGlb(), TORCH_PARTS, TORCH.flameTop], [PICKAXE_GLB, pickaxeGlb(), PICKAXE_PARTS, PICKAXE.head]]) {
+  it('ships a torch and a pickaxe for the hand, held at their grip and tilted up out of the fist', () => {
+    for (const [file, glb, parts, tilt, length] of [[TORCH_GLB, torchGlb(), TORCH_PARTS, HELD_TILT.torch, TORCH.flameTop],
+      [PICKAXE_GLB, pickaxeGlb(), PICKAXE_PARTS, HELD_TILT.pickaxe, PICKAXE.head]]) {
       expect(Buffer.compare(fs.readFileSync(file), Buffer.from(glb))).toBe(0)
       const gltf = readGlb(glb)
       expect(gltf.nodes.map((node) => node.name)).toEqual(parts)
       const { min, max } = bounds(gltf)
-      // longest along z, the grip (the origin) inside the handle, nothing past the hand-sized length
-      expect(max[2] - min[2]).toBeGreaterThan(max[0] - min[0])
-      expect(max[2] - min[2]).toBeGreaterThan(max[1] - min[1])
-      expect(min[2]).toBeLessThan(0)
+      // with the arm hanging -y is up: the far end rises above the fist and reaches ahead of it
+      const rise = length * Math.sin((tilt * Math.PI) / 180)
+      expect(min[1]).toBeLessThan(-rise * 0.8)
       expect(max[2]).toBeGreaterThan(0)
-      expect(max[2]).toBeLessThanOrEqual(size + 0.04)
+      expect(min[2]).toBeLessThan(0.05)
     }
   })
 })
