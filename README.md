@@ -338,6 +338,7 @@ ambiguous, it uses the full writer. These settings are independent of the scene 
 For the paired test procedure see [browser scene generation](docs/SCENE-GENERATION.md).
 
 Model writers can join paneled wall sections with `addons.craft` using `wallBay` and `portal`.
+Use `shelf` to fill shelves with books, cases or vessels in the same materials.
 For fresh landscapes and settlements, the scene kit can build a district through the normal `buildModel` request
 on untouched card terrain. Settlements score six alternatives for the approach, lot count
 and balance. A landscape leaves the lots open and supports planted borders and a shorter approach.

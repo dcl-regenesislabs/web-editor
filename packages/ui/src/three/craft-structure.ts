@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { basics } from './craft'
-import { bounded, count, type Point3 } from './model-geometry'
+import { bounded, count, lathe, seededRandom, type Point3 } from './model-geometry'
 
 type Material = T.Material | T.ColorRepresentation
 type Node = T.Object3D
@@ -41,6 +41,53 @@ export function structure({ group, box, rod, mesh }: ReturnType<typeof basics>) 
       )
     }
     box(g, frame, [0, -h * 0.5 - t, -t], [w + 4 * t, 1.2 * t, 4 * t], 0.18 * t)
+    return g
+  }
+
+  function shelf(
+    parent: Node, frame: Material, trim: Material, palette: Material[], base: Point3,
+    width: number, height: number, depth: number, rows = 3, style: 'vessels' | 'books' | 'cases' = 'vessels', seed = 1
+  ) {
+    lengths(width, height, depth)
+    count(rows, 'rows', 1, 8)
+    count(palette.length, 'palette size', 1, 16)
+    if (!['vessels', 'books', 'cases'].includes(style)) throw Error('Use vessels, books or cases.')
+    const random = seededRandom(seed)
+    const g = group(parent, base)
+    const t = Math.min(width * 0.06, height / rows * 0.09, depth * 0.15)
+    const step = (height - t) / rows
+    const clear = step - t
+    const inner = width - 2 * t
+    const pitch = Math.min(depth * 0.85, clear * (style === 'books' ? 0.24 : style === 'cases' ? 1.2 : 0.56))
+    const slots = Math.max(1, Math.min(16, Math.floor(inner / pitch)))
+    const span = inner / slots
+    for (const side of [-1, 1])
+      box(g, frame, [side * (width - t) / 2, height / 2, 0], [t, height, depth], t / 8)
+    for (let row = 0; row <= rows; row++) {
+      box(g, frame, [0, row * step + t / 2, 0], [inner, t, depth], t / 8)
+      if (row === rows) break
+      const y = row * step + t
+      for (let i = 0; i < slots; i++) {
+        if (slots > 4 && (i + row * 2) % 7 === 4) continue
+        const m = palette[Math.floor(random() * palette.length)]
+        const w = Math.min(pitch, span) * (0.8 + 0.16 * random())
+        const h = Math.min(clear, w * (style === 'books' ? 6 : style === 'cases' ? 1 : 2.8)) * (0.57 + random() * 0.36)
+        const x = (i + 0.5 - slots / 2) * span
+        const item = group(g, [x, y, (random() - 0.5) * depth * 0.08])
+        if (style === 'vessels') {
+          const r = w / 2
+          const neck = r * (i % 3 === 0 ? 0.38 : 0.83)
+          mesh(item, m, lathe([[0, 0], [r * 0.84, 0], [r, h * 0.09], [r, h * 0.66],
+            [neck, h * 0.8], [neck, h * 0.9], [0, h * 0.9]], 12))
+          mesh(item, trim, lathe([[0, h * 0.89], [neck * 1.1, h * 0.89], [neck * 1.1, h], [0, h]], 12))
+        } else {
+          const d = depth * 0.79
+          box(item, m, [0, h / 2, 0], [w, h, d], 0)
+          for (const level of style === 'books' ? [0.19, 0.78] : [0.6])
+            box(item, trim, [0, h * level, -d / 2], [w * 0.75, h * (style === 'books' ? 0.045 : 0.2), t * 0.24], 0)
+        }
+      }
+    }
     return g
   }
 
@@ -260,5 +307,5 @@ export function structure({ group, box, rod, mesh }: ReturnType<typeof basics>) 
     box(g, trim, [0, height - rim * 0.54, 0], [width, rim * 1.08, depth + rim * 0.63], rim * 0.05)
     return g
   }
-  return { casement, wallBay, balcony, stairs, gable, masonry, portal }
+  return { casement, shelf, wallBay, balcony, stairs, gable, masonry, portal }
 }

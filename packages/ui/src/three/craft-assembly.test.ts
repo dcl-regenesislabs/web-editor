@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { expect, it } from 'vitest'
 import { craft, prepareCraft } from './craft'
-import { toSceneAxes } from './build-passes'
+import { mergeStatic, toSceneAxes } from './build-passes'
 
 it.each([0.35, 1, 3])('combines architectural, organic and moving parts at scale %s', (scale) => {
   const root = new T.Group(),
@@ -106,4 +106,31 @@ it('makes a continuous paneled wall with actual glazed apertures and shared fini
   const solid = c.wallBay(root, wall, trim, null, [0, 0, 0], 9, 4, 3)
   solid.updateMatrixWorld(true)
   expect(new T.Raycaster(new T.Vector3(0, 2, -2), new T.Vector3(0, 0, 1)).intersectObject(solid, true)).not.toHaveLength(0)
+})
+
+it.each(['books', 'cases', 'vessels'] as const)('packs %s on the shelves and batches the dressed set by finish', (style) => {
+  const root = new T.Group()
+  const c = craft(root, [])
+  const colors = [0xaa6633, 0x335566]
+  const unit = c.shelf(root, 0x555555, 0xccaa88, colors, [0, 0, 0], 3, 1.8, 0.4, 3, style, 123)
+  const stock = unit.children.filter(child => child instanceof T.Group)
+  expect(stock.length).toBeGreaterThan(12)
+  const boards = unit.children.filter(child => child instanceof T.Mesh).map(child => new T.Box3().setFromObject(child))
+  for (const child of stock) {
+    const item = new T.Box3().setFromObject(child)
+    expect(boards.some(b => Math.abs(b.max.y - item.min.y) < 1e-5)).toBe(true)
+    expect(Math.max(Math.abs(item.min.z), item.max.z)).toBeLessThan(0.2)
+    expect(Math.max(Math.abs(item.min.x), item.max.x)).toBeLessThan(1.5)
+    expect(item.max.y).toBeLessThan(1.8)
+  }
+  let meshes = 0
+  const output = prepareCraft(root, [])
+  mergeStatic(output, [])
+  output.traverse(node => {
+    if (!(node instanceof T.Mesh)) return
+    meshes++
+    expect(node.geometry.getAttribute('uv').array.every(Number.isFinite)).toBe(true)
+  })
+  expect(meshes).toBeGreaterThan(0)
+  expect(meshes).toBeLessThanOrEqual(4)
 })

@@ -139,7 +139,11 @@ Small bevels on `box` use indexed chamfers with constant texture density and int
 Radii above 24% of the thinnest side keep the rounded profile.
 
 The writer can compose `addons.craft(root, clips)` operations in any model script. Try
-`portal` for an open wall, `casement` for a window, `wallBay(parent, wall, trim, pane, base, width, height, bays)` for a row of glazed or solid sections (null pane), `gable` and `masonry` for the envelope,
+`portal` for an open wall, `casement` for a window,
+`shelf(parent, frame, trim, palette, base, width, height, depth, rows, style, seed)`
+for a filled display facing negative Z. Give one to sixteen colors or materials in
+the palette, one to eight rows and a style of `books`, `vessels` or `cases`. Use
+`wallBay(parent, wall, trim, pane, base, width, height, bays)` for a row of glazed or solid sections (null pane), `gable` and `masonry` for the envelope,
 and `stairs` and `balcony` for circulation. `gear` returns a pivot. `chain`, `bough` and `bloom`
 build details with adjustable proportions. Keep functional collision and walkable ramps
 separate from decorative parts.
