@@ -4,12 +4,15 @@ import { AmbientParticles } from '../../prefabs/ambient-particles/scripts/ambien
 
 const fx = vi.hoisted(() => ({
   server: true,
+  player: vi.fn(),
+  read: vi.fn(),
   create: vi.fn(),
   transform: vi.fn(() => ({ position: { x: 0, y: 3, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }))
 }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => fx.server }))
 vi.mock('@dcl/sdk/ecs', () => ({
-  Transform: { getMutable: fx.transform },
+  engine: { PlayerEntity: 1 },
+  Transform: { getMutable: fx.transform, getOrNull: fx.player, get: fx.read },
   PBParticleSystem_BlendMode: { PSB_ALPHA: 1, PSB_ADD: 2 },
   PBParticleSystem_SimulationSpace: { PSS_WORLD: 1 },
   ParticleSystem: { createOrReplace: fx.create, Shape: { Box: (shape: unknown) => shape } }
@@ -52,4 +55,34 @@ it('carries falling snow to street level even from a high, wide emitter', () => 
   expect(snow.maxParticles).toBeGreaterThanOrEqual(1024)
   expect(snow.maxParticles).toBeLessThanOrEqual(2000)
   expect(snow.colorOverTime.end.a).toBeGreaterThan(0.35)
+})
+
+it('tracks local weather through elevation changes, independent of world altitude', () => {
+  const weather = new AmbientParticles('custom/ridge/scripts', 556 as Entity, 'rain', 20, 1, 1, true)
+  const pose = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }
+  fx.transform.mockReturnValue(pose)
+  fx.read.mockReturnValue(pose)
+  fx.player.mockReturnValue({ position: { x: 15, y: 120, z: 18 } })
+  fx.server = true
+  weather.update()
+  expect(fx.player).not.toHaveBeenCalled()
+  fx.server = false
+  weather.start()
+  expect(pose.position).toEqual({ x: 15, y: 128, z: 18 })
+  const rain = fx.create.mock.calls.at(-1)?.[1]
+  expect(rain).toMatchObject({
+    active: true, lifetime: .84, rate: 880, faceTravelDirection: true, billboard: false,
+    texture: { src: 'custom/ridge/rain.png' }
+  })
+  expect(rain.initialVelocitySpeed.start * rain.lifetime).toBeGreaterThan(8)
+  expect(rain.maxParticles).toBeLessThanOrEqual(2000)
+  fx.transform.mockClear()
+  weather.update()
+  expect(fx.transform).not.toHaveBeenCalled()
+  fx.player.mockReturnValue({ position: { x: 29, y: 9, z: 22 } })
+  weather.update()
+  expect(pose.position).toEqual({ x: 29, y: 17, z: 22 })
+  weather.density = 0
+  weather.update()
+  expect(fx.transform).toHaveBeenCalledTimes(1)
 })
