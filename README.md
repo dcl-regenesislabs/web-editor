@@ -308,14 +308,17 @@ configured effects and course settings separately from what Play demonstrates.
 A Playtest click can target a HUD button by its exact label or element ID, even if it
 only appears during play. The editor measures its current position before pressing.
 Playtest state checks report whether the value changed from the previous observation.
-After an input or click, the next check compares against the value before the press.
+After a walk, input or click, the next check compares against the value before the action.
 Repeated supports and hitboxes can share dimensions and material in one Scene Kit request.
 Use `collider:"physics"` on a solid box when an overlapping model should receive clicks.
 During Play the assistant can flag an invisible child box that may intercept its parent's input.
 The editor still saves separate entities with ordinary editable components.
 For substantial shared games, the assistant can write server rules and client interactions
 in parallel. One attached script starts the correct helper on each side. The entry and both
-helpers are editable in the project.
+helpers are editable in the project. A separate HUD job can name its no-argument
+export in `mountHud` so that the entry starts it once on the client.
+Planned terrain reports trail waypoints and differences between planned prop heights and the
+generated ground. These measurements help place landmarks and check routes through bends.
 Script writers receive the public APIs and usage notes from large shared runtime files.
 The full files remain available in the project.
 A Pickup Item can use the same name for its root and model because it draws the GLB on the root.

@@ -83,6 +83,26 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
   }
 })
 
+it('distinguishes early builds with pending models from completed builds and late repairs', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'game-builds-'))
+  try {
+    const build = (startedMs: number, building?: string[], ok = true) => ({
+      name: 'build', args: { modelBuilds: { building } }, startedMs, durationMs: 200, result: { ok }
+    })
+    const tools = [
+      build(1000, ['Bridge']), build(2000, [], false), build(3000),
+      build(4000, []), build(5000, []), build(6000, [], false)
+    ]
+    await writeFile(join(folder, 'turn.json'), JSON.stringify({ kind: 'game', tools, totalMs: 7000 }))
+    const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
+    const { runs } = JSON.parse(execFileSync(process.execPath, [script, folder], { encoding: 'utf8' }))
+    expect(runs[0].seconds).toMatchObject({ firstCleanBuild: 1.2, firstCleanBuildWithoutPendingModels: 4.2, lastCleanBuild: 5.2 })
+    expect(runs[0].counts.cleanBuildsWithPendingModels).toBe(1)
+  } finally {
+    await rm(folder, { recursive: true, force: true })
+  }
+})
+
 it('separates changed state from a satisfied condition and incomplete older evidence', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'game-observations-'))
   try {

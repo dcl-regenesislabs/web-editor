@@ -30,6 +30,11 @@ A short request can stay compact. A small mechanic that needs no new art or chan
 Timing is observational. Compare results at six and eight minutes without stopping the game writer.
 Keep slow runs and failures in the comparison. The editor uses its existing service timeout behavior.
 
+The game report records the first and last clean build and the first clean build that started with
+an explicitly empty model queue. Older traces without queue information leave the third time unknown.
+The queue can receive more work later. Neither a clear queue nor a clean build proves that the final
+scene launched. Use the separate post-turn Play result for that comparison.
+
 ## Capability review
 
 The generator pins [SDK Skills at 030dabd8](https://github.com/decentraland/sdk-skills/tree/030dabd8004f00d55fdff069d96f118192bda8e4) and checks the archive digest. The [selection rules](../packages/service/scripts/browser-skills.mjs) identify source sections and references. Only the generated files are readable at runtime. A new upstream directory stays excluded until selected. The editor adds its own guides to that same catalog.
@@ -274,8 +279,8 @@ Place separate stations for different recipes or offsets.
 
 ### What a state check proves
 
-A successful `waitFor` can mean the expected value was already there. Follow a press immediately with a check of the affected path.
-The editor reports `changedFromBaseline` against the value before that press, or the last observation for other checks.
+A successful `waitFor` can mean the expected value was already there. Follow a press or walk immediately with a check of the affected path.
+The editor reports `changedFromBaseline` against the value before that action, or the last observation for other checks.
 A missing earlier observation gives `null`. Checking a zero score twice provides no evidence of earning or losing points.
 Try a path that changes and returns to its initial value, such as a carried item on pickup and restart.
 
@@ -298,3 +303,30 @@ A fresh “Make a busy bakery game.” at `405c4316` used the shared HUD action 
 The assistant took 273 seconds, 276 through Play. The main run took 165 through Play. The first plan arrived after 70 seconds. It used a single name for each pickup and its model. The placement tool rejected the batch twice, then the assistant created the objects through separate calls. A clean build at 149 seconds preceded the final models. Phone capture took 25 seconds. Desktop and phone saw the shop at different times. Peak summed browser RSS was 8,123 MB.
 
 With the naming correction, a replay of that first plan placed all 16 model targets in 2.70 seconds on a blank browser project. Six pickup models resolved to their own behavior roots. An earlier rejected bakery plan placed all 15 targets in 2.63 seconds, with seven such pickups. These timings cover placement only. They exclude writing the models and cannot establish end-to-end savings.
+
+### What a clean expedition build missed
+
+“Make a long mountain expedition through a storm.” took 251 seconds to Play at `d4d13077`, compared
+with 359 on main and 276 on the first candidate. The plan took 37 seconds. Three parallel script
+writers finished in 27 seconds. The first clean build at 76 seconds had an empty player roster and
+no active HUD. Four Play sequences and the other Play tools used 60 seconds. The assistant repaired
+registration, HUD startup and reset behavior. The last clean build finished at 222 seconds.
+The run used 34 AI calls and peaked at 8,465 MB summed browser RSS.
+
+The final HUD showed camp 2 after walking and camp 1 after Restart. The player returned to spawn.
+The phone capture preceded repairs. A separate walk toward camp 3 stopped at a tent. A detour
+missed the winding path. These observations leave the summit and recovery from freezing unverified.
+
+Three changes followed this run and still need an end-to-end comparison.
+
+- A separate HUD file can specify `mountHud: "mountShiftHud"` alongside a split entry. The writer
+  exports `function mountShiftHud()`. The generated entry calls it after client startup. For a HUD
+  requiring callbacks, omit the field and have the client writer supply them. The batch reports
+  potential missing calls and server position loops without an observed join handler. Review
+  indirect calls and intentionally opt-in games before changing them.
+- Planned terrain returns the actual ramp points in [x,y,z] order and checks the height of planned
+  props against the mesh. A height difference can be intentional. Neither the points nor the
+  height checks account for objects blocking a trail.
+- A state check immediately following a walk compares against the value before walking. Check
+  the particular player's earned milestone. A changing timer or another player's action can also
+  change the entire roster.

@@ -45,6 +45,10 @@ async function summarize(turn, folder) {
   const sum = index => models.reduce((total, row) => total + Number(row[index]), 0)
   if (turn.kind !== 'game' || !Array.isArray(turn.tools)) throw new Error(`${folder} is not a recorded game trial`)
   const calls = turn.tools
+  const clean = calls.filter(call => call.name === 'build' && !call.error && cleanBuild(JSON.stringify(call.result)))
+  const pending = call => Array.isArray(call.args?.modelBuilds?.building) ? call.args.modelBuilds.building.length : null
+  const finished = call => call && Number.isFinite(call.startedMs) && Number.isFinite(call.durationMs)
+    ? (call.startedMs + call.durationMs) / 1000 : null
   const phoneViews = calls.filter(call => call.name === 'view' &&
     (call.args?.target === 'mobile' || call.result?.framed === 'mobile preview'))
   const toolsMs = names => calls.reduce((sum, call) => sum + (names.includes(call.name) ? call.durationMs ?? 0 : 0), 0)
@@ -97,7 +101,9 @@ async function summarize(turn, folder) {
     } : null,
     seconds: {
       total: turn.totalMs / 1000, firstModel: turn.firstModelMs === undefined ? null : turn.firstModelMs / 1000,
-      firstCleanBuild: first((call) => call.name === 'build' && !call.error && cleanBuild(JSON.stringify(call.result)), true),
+      firstCleanBuild: finished(clean[0]),
+      firstCleanBuildWithoutPendingModels: finished(clean.find(call => pending(call) === 0)),
+      lastCleanBuild: finished(clean.at(-1)),
       launchOverhead: launched ? (elapsed - turn.totalMs) / 1000 : null,
       firstPlaytest: first((call) => call.name === 'playtest' && call.args.action !== 'stop'),
       firstCompletedInput: first((call) => actions(call).some(({ args, result }) =>
@@ -106,6 +112,7 @@ async function summarize(turn, folder) {
     },
     counts: {
       builds: calls.filter((call) => call.name === 'build').length,
+      cleanBuildsWithPendingModels: clean.filter(call => pending(call) > 0).length,
       mobileLayoutChecks: calls.filter((call) => call.name === 'mobile_check').length,
       prefabImports: calls.filter((call) => call.name === 'asset_request' && call.args.action === 'import_prefab').length,
       scriptWrites: calls.filter((call) => ['write_file', 'edit_file'].includes(call.name) && call.args.path?.startsWith('src/scripts/')).length,
