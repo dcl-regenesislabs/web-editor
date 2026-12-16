@@ -572,6 +572,52 @@ it('creates new model targets in one pass and uses the returned IDs for writing 
   expect(builds.takeReport()?.text).toContain('"Bloom": built')
 })
 
+it('places a parented model\'s copies under the same parent, and refuses copies a revision or an existing ID would place', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
+  const call = vi.fn(async (_: string, args: Record<string, unknown>) => args.label === 'Placing model targets'
+    ? JSON.stringify({ results: [{ ok: true, result: { id: '700' } }, { ok: true, result: { id: '701' } }] })
+    : JSON.stringify({ id: '700', also: [{ into: '701', id: '701' }] }))
+  const builds = createModelBuilds({ write, call, composition: true, design: () => ({ look: '', place: '', origins: [] }) })
+  const order = async (models: JsonValue[]) => {
+    const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'test', name: 'build_models', arguments: { models, style: '' } })
+    return builds.tool.execute('call', args, undefined, undefined, {} as never)
+  }
+  await order([{ into: 'Lamp', parent: 'Pier', at: [1, 0, 0], brief: 'Copper lamp', also: [{ into: 'Lamp 2', at: [3, 0, 0] }] }])
+  await builds.settled()
+  expect(call.mock.calls[0][1].request).toMatchObject({ requests: [{ name: 'Lamp', parent: 'Pier' }, { name: 'Lamp 2', parent: 'Pier' }] })
+  await expect(order([{ into: '512', script: 'models/src/lamp.js', brief: 'Brighter', also: [{ into: 'Lamp 3', at: [5, 0, 0] }] }]))
+    .rejects.toThrow('Omit copy placements for revisions')
+  await expect(order([{ into: 'Lamp 4', at: [7, 0, 0], brief: 'Copper lamp', also: [{ into: '701', at: [9, 0, 0] }] }]))
+    .rejects.toThrow('Omit at for the existing target 701')
+})
+
+it('places repeated art once by ID and never falls back to the name of a failed copy', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
+  const call = vi.fn(async (_: string, args: Record<string, unknown>) => args.label === 'Placing model targets'
+    ? JSON.stringify({ results: [{ ok: true, result: { id: '700' } }, { ok: true, result: { id: '701' } }, { ok: false, error: 'Occupied' }] })
+    : JSON.stringify({ id: '700', also: [{ into: '701', id: '701' }, { into: 'Existing', id: '720' }] }))
+  const builds = createModelBuilds({ write, call, composition: true,
+    design: () => ({ look: '', place: '', origins: [{ name: 'Pier', x: 20, z: 10, height: 3 }] }) })
+  const models: JsonValue[] = [{ into: 'Lantern', at: [20, 3, 8], brief: 'Copper lantern', also: [
+    { into: 'Left', area: 'Pier', at: [2, 0, -2], face: [0, -2], collisions: 'none' },
+    'Existing', { into: 'Right', at: [18, 3, 8] }
+  ] }]
+  const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'test', name: 'build_models', arguments: { models, style: '' } })
+  const result = await builds.tool.execute('call', args, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining('Started 1 model build') })
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining('"Right":"Occupied"') })
+  expect(write).toHaveBeenCalledTimes(1)
+  // its own copies are not neighbours to leave room for; the writer is told they exist
+  expect(write.mock.calls[0][0][0].text).not.toContain('["Left"')
+  expect(write.mock.calls[0][0][0].text).toContain('places 1 copy of this piece')
+  expect(call.mock.calls[0][1].request).toMatchObject({ requests: [{ name: 'Lantern' },
+    { name: 'Left', components: { Transform: { position: { x: 22, y: 3, z: 8 }, rotation: { y: expect.closeTo(Math.SQRT1_2) } } } },
+    { name: 'Right' }] })
+  expect(call.mock.calls[1][1].request).toEqual({ type: 'buildModel', into: '700', code: 'make()', also: [{ into: '701', collisions: 'none' }, 'Existing'] })
+  expect(builds.status().building).toEqual([])
+})
+
 it('places existing behaviors together and builds only confirmed children under the returned IDs', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
   const call = vi.fn(async (_: string, args: Record<string, unknown>) => {

@@ -1,4 +1,4 @@
-import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { stationArt } from './station-art.ts'
 import { applyReview } from './craft.ts'
@@ -108,7 +108,33 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type ModelSpec = TargetSpec & { brief: string; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | ModelCopy> }
+type CopyTarget = ModelCopy & { at?: number[]; area?: string; face?: number[] }
+type ModelSpec = TargetSpec & { brief: string; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
+
+function placementTargets(models: ModelSpec[]): TargetSpec[] {
+  const targets: TargetSpec[] = [...models]
+  for (const model of models) {
+    for (const copy of model.also ?? []) {
+      if (typeof copy === 'string') continue
+      const { into, at, area, face } = copy
+      if (at === undefined && area === undefined && face === undefined) continue
+      if (!at || model.script || model.nearSpawn) throw Error('Use at on each new copy. Omit copy placements for revisions and nearSpawn.')
+      if (/^\d+$/.test(into)) throw Error(`Omit at for the existing target ${into}: a placed copy is a new entity with its own name.`)
+      // a copy sits in the same frame as its model: under a parent, at is local to it
+      targets.push({ into, at, area, face, parent: model.parent, copyOf: model.into })
+    }
+  }
+  return targets
+}
+
+function resolvedCopies(copies: NonNullable<ModelSpec['also']>, ids: ReadonlyMap<string, string>) {
+  return copies.flatMap<string | ModelCopy>(copy => {
+    if (typeof copy === 'string' || !copy.at) return [copy]
+    const into = ids.get(copy.into)
+    return into ? [{ into, collisions: copy.collisions }] : []
+  })
+}
+
 function clipParam(prefab: TargetSpec['placePrefab']) {
   if (prefab?.slug === 'builtin:task-point') return 'successClip'
   if (prefab?.slug === 'builtin:work-station') return 'workClip'
@@ -521,7 +547,8 @@ export function createModelBuilds(options: {
       'Give exact material code where matching across assets matters; otherwise let writers choose construction-driven finish variants within the palette. ' +
       'addons.material(name) preserves a scanned surface; smooth manufactured finishes can use MeshStandardMaterial without a coarse texture. ' +
       'Share the palette for a consistent finish. A repeated prop is one model, one file: also lists its other targets (name or id, or ' +
-      '{into, collisions} for their own collisions), each placed like into and updated by every rebuild. scene_request check reports the scene\'s budget. ' +
+      '{into, collisions} for their own collisions' + (options.composition ? ', or {into, at, area?, face?, collisions?} for a new copy it places' : '') +
+      '), each placed like into and updated by every rebuild. scene_request check reports the scene\'s budget. ' +
       `Up to ${MAX_MODEL_BUILDS} models a call. ` + (options.composition ? 'Use it for several pieces or a bespoke single model. '
         : 'Use it whenever two or more pieces need a built model; keep buildModel for one model. ') +
       'To refine an existing asset, include its returned models/src/<name>.js script path, reuse into, and describe the visible correction and what to preserve in brief. ' +
@@ -547,7 +574,10 @@ export function createModelBuilds(options: {
         referenceImage: Type.Optional(Type.Integer({ minimum: 1, maximum: 4, description: "1-based attachment number in the current creator message. Select only a desired design reference for this asset." })),
         usePreview: Type.Optional(Type.Boolean({ description: "For a correction with script, attach this target's most recent studio export from this creator turn." })),
         collisions: Type.Optional(COLLISIONS),
-        also: Type.Optional(Type.Array(Type.Union([Type.String({ minLength: 1 }), Type.Object({ into: Type.String({ minLength: 1 }), collisions: Type.Optional(COLLISIONS) })]),
+        also: Type.Optional(Type.Array(Type.Union([Type.String({ minLength: 1 }), Type.Object({
+            into: Type.String({ minLength: 1 }), collisions: Type.Optional(COLLISIONS)
+          }, { additionalProperties: !options.composition }),
+          ...(options.composition ? [newModelCopy] : [])]),
           { maxItems: MAX_MODEL_COPIES })) }),
         { minItems: 1, maxItems: MAX_MODEL_BUILDS })
     }),
@@ -569,7 +599,8 @@ export function createModelBuilds(options: {
           new Set(item.requiredClips).size === item.requiredClips.length) &&
         modelCopies(item.also) !== null)
       if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are triangles (an integer from 50 to ${MODEL_LIMITS.triangles}), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
-        `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}.`)
+        `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}` +
+        (options.composition ? ', or {into, at, area?, face?, collisions?} for a new copy.' : '.'))
       const models = validated.map(spec => bindActionClip({ ...spec, actionClip: undefined }, stations.forModel(spec)))
       if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
         (m.showcase && (!m.nearSpawn || m.requiredClips?.length || m.also?.length || options.design?.()))))) {
@@ -619,13 +650,14 @@ export function createModelBuilds(options: {
       for (const target of building) {
         if (named.has(target.trim().toLowerCase())) throw Error(`"${target}" is already building. Wait for its result before revising it.`)
       }
+      const targetsToPlace = options.composition ? placementTargets(models) : models
       const reserved = models.flatMap(targetsOf)
       for (const target of reserved) building.add(target)
       placing++
       let placements: Awaited<ReturnType<typeof createTargets>>
       try {
         placements = options.composition
-          ? await createTargets(models, design, options.call, signal)
+          ? await createTargets(targetsToPlace, design, options.call, signal)
           : { ids: new Map(), failures: new Map(), roots: new Map() }
         signal.throwIfAborted()
       } catch (error) {
@@ -636,16 +668,19 @@ export function createModelBuilds(options: {
       }
       placing--
       const { ids, failures } = placements
-      const layout = layoutNotes(models, ids, design)
+      const layout = layoutNotes(targetsToPlace, ids, design)
+      let count = 0
       for (const { spec, images } of orders) {
         const targets = targetsOf(spec)
         if (failures.has(spec.into)) {
           for (const target of targets) building.delete(target)
           continue
         }
+        count++
+        const order = options.composition && spec.also ? { ...spec, also: resolvedCopies(spec.also, ids) } : spec
         waiting.push(async () => {
           try {
-            const result = await build(spec, style + (layout.get(spec.into) ?? ''), design, signal, images, ids.get(spec.into))
+            const result = await build(order, style + (layout.get(spec.into) ?? ''), design, signal, images, ids.get(spec.into))
             options.logger?.info(`assistant model build into=${JSON.stringify(spec.into)} ok=${result.ok} attempts=${result.attempts} ms=${result.ms}`)
             finished.push(result)
           } finally {
@@ -653,7 +688,6 @@ export function createModelBuilds(options: {
           }
         })
       }
-      const count = models.length - failures.size
       if (count) {
         started = true
         if (palette) shared.palette = palette
