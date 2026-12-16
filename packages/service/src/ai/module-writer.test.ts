@@ -118,7 +118,9 @@ it('starts both sides together, reserves all three paths and waits to expose the
   for (const path of [split.path, server, client]) expect(jobs.before('edit_file', { path })).toBe(jobs.settled())
   await vi.waitFor(() => expect(project.has(client)).toBe(true))
   expect(calls.sort()).toEqual([client, server])
-  expect(guide.mock.calls.map(([job]) => job.role === 'script' && job.name)).toEqual([split.path, split.path])
+  expect(guide.mock.calls.map(([job]) => job.role === 'script' && [job.name, job.side])).toEqual([
+    [split.path, 'Server'], [split.path, 'Client']
+  ])
   expect(project.has(split.path)).toBe(false)
   latch.resolve()
   await jobs.settled()

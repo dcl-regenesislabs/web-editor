@@ -163,7 +163,7 @@ export function moduleTool(options: {
           let content: string
           try {
             signal.throwIfAborted()
-            const guidance = options.guidance?.({ role: 'script', name: owner.path, runtime: owner.runtime }, design.moments, (design.origins?.length ?? 0) > 1)
+            const guidance = options.guidance?.({ role: 'script', name: owner.path, runtime: owner.runtime, side }, design.moments, (design.origins?.length ?? 0) > 1)
             const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job) } : {}
             const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, writeOnly: path, runtime, guidance: guidance || undefined }) }], signal)
             options.charge(reply.usage)

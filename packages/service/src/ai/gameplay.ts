@@ -44,7 +44,10 @@ export function assignMoments(plan: Record<string, unknown>): Moment[] {
   })
 }
 
-type Job = { role: 'coordinator' } | { role: 'art' | 'script'; name: string; animated?: boolean; runtime?: string[] }
+type Job =
+  | { role: 'coordinator' }
+  | { role: 'art'; name: string; animated?: boolean }
+  | { role: 'script'; name: string; runtime?: string[]; side?: 'Server' | 'Client' }
 export type Guidance = (job: Job, moments?: Moment[], route?: boolean) => string
 
 const byModule: Record<string, Topic> = {
@@ -60,6 +63,7 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
     const started = performance.now()
     const art = job.role === 'art'
     const selected = new Set<Topic>()
+    if (job.role === 'script' && job.side) selected.add('social')
     if (job.role === 'script' && job.name.endsWith('.tsx')) selected.add('signals')
     const cues: string[] = []
     for (const moment of moments) {
@@ -75,6 +79,7 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
       for (const name of job.runtime ?? []) if (Object.hasOwn(byModule, name)) selected.add(byModule[name])
     }
     if (route && (job.role === 'coordinator' || (job.role === 'script' && !job.name.endsWith('.tsx')))) selected.add('route')
+    if (job.role === 'script' && job.side === 'Server') selected.delete('signals')
     if (!selected.size) {
       logger?.info(`assistant gameplay role=${job.role} revision=${revision()} sections=none chars=0`)
       return ''

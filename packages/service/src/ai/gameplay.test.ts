@@ -48,6 +48,24 @@ it('delivers shared layout and phone registration to HUD writers without a separ
   expect(select({ role: 'script', name: 'Rules.ts' })).toBe('')
 })
 
+it('covers shared roles on both sides of a split job even without a social moment', async () => {
+  const select = writerGuidance(await createSkillsComponent())
+  const moments = readMoments(['work', 'signals'].map(kind => ({ kind, outcome: 'Operate a lift', owner: 'Lift.ts' })))
+  const entry = { role: 'script' as const, name: 'src/scripts/Lift.ts', runtime: ['hudLayout.tsx'] }
+  const client = select({ ...entry, side: 'Client' }, moments, true)
+  const server = select({ ...entry, side: 'Server' }, moments, true)
+  for (const text of [server, client]) {
+    expect(text).toContain('late arrivals')
+    expect(text).toContain('abandoned roles')
+    expect(text).toContain('stationActivity')
+    expect(text).toContain('glide')
+    expect(text.length).toBeLessThanOrEqual(1050)
+  }
+  expect(server).not.toContain('addHudItem')
+  expect(client).toContain('addHudItem')
+  expect(select(entry, moments)).not.toContain('late arrivals')
+})
+
 it('compares travel with a direct descent without pretending either was traversed', () => {
   expect(routeEstimate([])).toBe('')
   const route = routeEstimate([{ x: 0, z: 0, height: 20 }, { x: 30, z: 0, height: 12 }, { x: 30, z: 40, height: 0 }])
