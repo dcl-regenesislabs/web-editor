@@ -7,15 +7,16 @@ export const openingSchema = Type.Object({
   spawn: point, stand: point, entity: name,
   check: Type.Optional(Type.Union([
     Type.Object({ request: name, path: name, equals: Type.Union([Type.Boolean(), Type.Number(), Type.String({ maxLength: 100 })]) }, { additionalProperties: false }),
-    Type.Object({ request: name, path: name, addedOneOf: Type.Array(name, { minItems: 1, maxItems: 12 }) }, { additionalProperties: false })
-  ], { description: 'Named click only. Use the exact server request and game.state path in the script contract. Use equals for a fixed value or addedOneOf for one new string in a keyed map, e.g. held. Never invent a flag. Omit for other outcomes.' }))
+    Type.Object({ request: name, path: name, addedOneOf: Type.Array(name, { minItems: 1, maxItems: 12 }) }, { additionalProperties: false }),
+    Type.Object({ request: name, path: name, assigned: Type.Literal(true) }, { additionalProperties: false })
+  ], { description: 'Named click only. Use the exact server request and game.state path. Use equals for a fixed value, assigned:true for a null holder becoming a player ID, or addedOneOf for a new map entry with one of the listed literal values. No wildcards. Omit for other outcomes.' }))
 }, { additionalProperties: false, description: 'On the first world interaction only. Scene-local [x,y,z] spawn and safe standing spot, plus the exact interactive entity name. Keep a clear approach between them.' })
 
 export interface Opening {
   spawn: number[]
   stand: number[]
   entity: string
-  check?: { request: string; path: string } & ({ equals: string | boolean | number } | { addedOneOf: string[] })
+  check?: { request: string; path: string } & ({ equals: string | boolean | number } | { addedOneOf: string[] } | { assigned: true })
 }
 
 const validName = (s: unknown) => typeof s === 'string' && !!s.trim() && s.length <= 100
@@ -26,6 +27,7 @@ export function validOpening(value: unknown): value is Opening {
   const check = value.check
   if (check === undefined) return true
   if (!object(check) || !validName(check.request) || !validName(check.path)) return false
+  if ('assigned' in check) return check.assigned === true && !('equals' in check) && !('addedOneOf' in check)
   if ('addedOneOf' in check) return !('equals' in check) && Array.isArray(check.addedOneOf) &&
     check.addedOneOf.length > 0 && check.addedOneOf.length <= 12 && check.addedOneOf.every(validName)
   return typeof check.equals === 'boolean' || Number.isFinite(check.equals) || typeof check.equals === 'string' && check.equals.length <= 100
@@ -81,6 +83,10 @@ export function openingEvidence(opening: Opening, args: Record<string, unknown>,
     const unknown = 'Opening request observed. The planned state change remains unverified. Check the specific target and outcome.'
     if (!object(observed) || observed.action !== 'waitFor' || observed.ok !== true ||
       observed.path !== check.path || observed.changedFromBaseline !== true) return unknown
+    if ('assigned' in check) {
+      if (observed.before !== null || !validName(observed.value)) return unknown
+      return 'Opening click and request observed. A previously empty holder was assigned. Player identity and visible feedback remain unverified.'
+    }
     if ('addedOneOf' in check) {
       if (typeof observed.addedEntry !== 'string' || !check.addedOneOf.includes(observed.addedEntry)) return unknown
       return 'Opening click and request observed. One expected entry appeared in ' + JSON.stringify(check.path) + '. Player ownership and visible feedback remain unverified.'

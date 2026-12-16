@@ -70,6 +70,20 @@ it('matches a random new entry only on the planned map without inferring who rec
   expect(inspect({ addedEntry: 'low' }, { ...click, requests: [denial] })).toContain('refused')
 })
 
+it('distinguishes an assignment from a release, a handoff and a missing baseline', () => {
+  const check = { request: 'tune', path: 'players.0.holder', assigned: true } as const
+  const plan = { ...opening, check }
+  const attempt = { ...ask, steps: [...ask.steps.slice(0, 2), { action: 'waitFor', path: check.path, changes: true }] }
+  const inspect = (values: Record<string, unknown>) => openingEvidence(plan, attempt, {
+    steps: [reply.steps[0], click, { ...change, path: check.path, ...values }]
+  })
+  expect(readMoments([{ ...moment, opening: plan }])[0].opening).toEqual(plan)
+  expect(openingAdvice(plan)).toContain('"changes":true')
+  expect(inspect({ before: null, value: 'guest' })).toContain('empty holder was assigned')
+  for (const wrong of [{ value: 'guest' }, { before: 'first', value: 'guest' }, { before: 'guest', value: null },
+    { before: null, value: '' }, { before: null, value: false }]) expect(inspect(wrong)).toContain('remains unverified')
+})
+
 it('forgets the observation across edits, plan changes and turns', () => {
   const review = gameReview()
   review.begin()
