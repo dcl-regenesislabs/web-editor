@@ -58,13 +58,56 @@ function optimisticLocks(tasks: Task[]): Task[] {
   return [...waiting.values()].flat()
 }
 
-// Follow every affordable choice on small exchanges. Only report a lock if all routes fail.
-function lockedTasks(tasks: Task[], issues: string[]): Task[] {
+interface Progress {
+  used: number
+  wins: number
+  balances: number[]
+  finished: boolean
+  previous: number
+  step: string
+  incoming: number[]
+  canFinish: boolean
+}
+
+function strandedRoute(states: Progress[]) {
+  const winning = states.filter((s) => s.canFinish)
+  for (const state of winning) {
+    for (const i of state.incoming) {
+      if (states[i].canFinish) continue
+      states[i].canFinish = true
+      winning.push(states[i])
+    }
+  }
+  const index = states.findIndex((s) => !s.finished && !s.canFinish)
+  if (index > 0) return route(states, index)
+}
+
+function route(states: Progress[], index: number, steps: string[] = []) {
+  while (index > 0 && steps.length < 10) {
+    steps.push(states[index].step)
+    index = states[index].previous
+  }
+  if (index > 0) steps.push('…')
+  return steps.reverse().join(' → ')
+}
+
+interface ProgressReport {
+  endings: string[]
+  limited: string[]
+}
+
+function lockedTasks(tasks: Task[], issues: string[], report: ProgressReport): Task[] {
   const obvious = optimisticLocks(tasks)
-  if (tasks.length > 16 || !tasks.some((t) => (t.needs && t.spend) || t.after || t.choice || t.afterWin || t.replay)) return obvious
+  const limited = () => {
+    report.limited.push(tasks[0].scope)
+    return obvious
+  }
+  if (tasks.length > 16) return limited()
+  if (!tasks.some((t) => (t.needs && t.spend) || t.after || t.choice || t.afterWin || t.finish)) return obvious
   const keys = [...new Set(tasks.flatMap((t) => [t.needs, t.gives]).filter(Boolean))]
   const mask = (matches: (t: Task) => boolean) => tasks.reduce((bits, t, i) => (matches(t) ? bits | (1 << i) : bits), 0)
   const withEndings = tasks.some((t) => t.finish)
+  const hasRisks = tasks.some((t) => t.choice || (t.needs && t.spend))
   let unwinnable = withEndings ? mask((t) => !!t.choice) : 0
   const rules = tasks.map((t) => ({
     ...t,
@@ -73,41 +116,55 @@ function lockedTasks(tasks: Task[], issues: string[]): Task[] {
     unlock: t.afterWin ? mask((other) => other.name === t.afterWin && other.replay) : 0,
     prior: t.after ? mask((other) => other.name === t.after) : 0,
     alternatives: t.choice ? mask((other) => other !== t && other.choice === t.choice) : 0,
-    remember: (t.once && !!t.gives) || t.choice !== '' || tasks.some((other) => !!other.after && other.after === t.name)
+    remember:
+      (t.once && (!!t.gives || (withEndings && t.spend && !!t.needs))) ||
+      t.choice !== '' ||
+      tasks.some((other) => !!other.after && other.after === t.name)
   }))
   const unseen = new Set(tasks)
   const unlocks = rules.reduce((all, rule) => all | rule.unlock, 0)
-  const start = (wins: number) => ({ used: 0, wins, balances: keys.map(() => 0) })
-  const queue = [start(0)]
-  const visited = new Set<string>()
-  for (const state of queue) {
+  const initial = { used: 0, wins: 0, balances: keys.map(() => 0), finished: false }
+  const queue: Progress[] = [{ ...initial, previous: -1, step: '', incoming: [], canFinish: false }]
+  const key = (s: typeof initial) => [s.wins, s.used, Number(s.finished), ...s.balances].join(',')
+  const visited = new Map([[key(initial), 0]])
+  for (const [current, state] of queue.entries()) {
     for (const [i, t] of rules.entries()) {
       if (t.afterWin && !(state.wins & t.unlock)) continue
       if (t.once && state.used & (1 << i)) continue
       if (state.used & t.alternatives || (t.after && !(state.used & t.prior))) continue
       if (t.from >= 0 && state.balances[t.from] < t.cost) continue
-      unseen.delete(tasks[i])
-      if (t.finish) unwinnable &= ~(state.used | (1 << i))
-      if (!unseen.size && !unwinnable) return []
+      const first = unseen.delete(tasks[i])
+      if (t.finish) {
+        if (first && report.endings.length < 6) report.endings.push(route(queue, current, ['#' + t.id]))
+        state.canFinish = true
+        unwinnable &= ~(state.used | (1 << i))
+      }
+      if (!unseen.size && !unwinnable && (!withEndings || !hasRisks)) return []
+      const spend = t.spend && t.from >= 0
+      if (!t.replay && t.to < 0 && !t.remember && !(withEndings && spend)) continue
+      let next: typeof initial
       if (t.replay) {
         const wins = state.wins | ((1 << i) & unlocks)
-        if (wins === state.wins || visited.has('win:' + wins)) continue
-        if (visited.size >= 2048) return obvious
-        visited.add('win:' + wins)
-        queue.push(start(wins))
-        continue
+        if (wins === state.wins) continue
+        next = { ...initial, wins }
+      } else {
+        const balances = state.balances.slice()
+        if (spend) balances[t.from] -= t.cost
+        if (t.to >= 0) balances[t.to] = !t.once && !spend ? Infinity : balances[t.to] + t.amount
+        const used = t.remember ? state.used | (1 << i) : state.used
+        next = { used, balances, wins: state.wins, finished: state.finished || t.finish }
       }
-      if (t.to < 0 && !t.remember) continue
-      const balances = state.balances.slice()
-      const spend = t.spend && t.from >= 0
-      if (spend) balances[t.from] -= t.cost
-      if (t.to >= 0) balances[t.to] = !t.once && !spend ? Infinity : balances[t.to] + t.amount
-      const used = t.remember ? state.used | (1 << i) : state.used
-      const key = [state.wins, used, ...balances].join(',')
-      if (visited.has(key)) continue
-      if (visited.size >= 2048) return obvious
-      visited.add(key)
-      queue.push({ used, balances, wins: state.wins })
+      const id = key(next)
+      let target = visited.get(id)
+      if (target === undefined) {
+        if (visited.size >= 2048) return limited()
+        target = queue.length
+        visited.set(id, target)
+        const repeat = t.to >= 0 && !t.once && !spend
+        const step = '#' + t.id + (t.replay ? ' → replay' : repeat ? ' (repeat as needed)' : '')
+        queue.push({ ...next, previous: current, step, incoming: [], canFinish: false })
+      }
+      if (withEndings && !next.finished && !t.replay && current !== target) queue[target].incoming.push(current)
     }
   }
   tasks.forEach((t, i) => {
@@ -117,6 +174,13 @@ function lockedTasks(tasks: Task[], issues: string[]): Task[] {
       )
     }
   })
+  if (withEndings && !unseen.size && !unwinnable) {
+    const path = strandedRoute(queue)
+    if (path)
+      issues.push(
+        'No Task Point finish remains after ' + path + '. Check spending, branch compatibility or a recovery action.'
+      )
+  }
   return [...unseen]
 }
 
@@ -134,7 +198,8 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
     if (component.name !== 'core-schema::Name' && component.name !== 'core::Transform') continue
     for (const [id, record] of Object.entries(component.data)) {
       if (!object(record) || !object(record.json)) continue
-      if (component.name === 'core-schema::Name' && typeof record.json.value === 'string') labels.set(id, record.json.value)
+      if (component.name === 'core-schema::Name' && typeof record.json.value === 'string')
+        labels.set(id, record.json.value)
       if (component.name === 'core::Transform') parents.set(id, String(record.json.parent))
     }
   }
@@ -244,9 +309,10 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
     if (label) names.add(label)
   }
   const blocked = new Set<Task>()
+  const progress: ProgressReport = { endings: [], limited: [] }
   for (const scope of ['player', 'team']) {
     const group = tasks.filter((t) => t.scope === scope)
-    for (const task of lockedTasks(group, issues)) blocked.add(task)
+    for (const task of lockedTasks(group, issues, progress)) blocked.add(task)
   }
   for (const t of tasks) {
     if (t.after && !tasks.some((other) => other.name === t.after)) {
@@ -254,7 +320,9 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
     } else if (t.afterWin && !tasks.some((other) => other.name === t.afterWin && other.replay)) {
       issues.push('#' + t.id + ' needs a finish with replayVerb named ' + t.afterWin + ' in the same scope.')
     } else if (blocked.has(t)) {
-      const requirements = [t.after, t.afterWin && 'an earlier win at ' + t.afterWin, t.needs && t.cost + ' ' + t.needs].filter(Boolean).join(' and ')
+      const requirements = [t.after, t.afterWin && 'an earlier win at ' + t.afterWin, t.needs && t.cost + ' ' + t.needs]
+        .filter(Boolean)
+        .join(' and ')
       issues.push(
         '#' +
           t.id +
@@ -264,5 +332,12 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
       )
     }
   }
-  return { checked: true, held, tasks: tasks.length, issues: issues.slice(0, 12), issueCount: issues.length }
+  return {
+    checked: true,
+    held,
+    tasks: tasks.length,
+    progress: tasks.length ? progress : undefined,
+    issues: issues.slice(0, 12),
+    issueCount: issues.length
+  }
 }

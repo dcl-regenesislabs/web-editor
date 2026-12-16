@@ -318,9 +318,26 @@ value “Begin another run”. Set Dusk’s `afterWin` to Dawn. Stand by Dusk to
 prerequisite. Walk to Dawn and use E. The next E restarts the run. Return to Dusk and
 use E again. The player now has two wins and both endings.
 
-For up to 16 points per scope the editor explores spending, prerequisites and replay unlocks up to 2,048
-states. If that scope has a finish, it flags choices that cannot lead to any winning action.
-This checks each option separately. It cannot guarantee every combination of decisions wins.
-Past either bound the check only looks for missing resource sources, insufficient supply
-and invalid names. Custom scripts can add rewards outside the analysis. A clean build cannot
-establish that an action is reachable in the world.
+### Check decisions before Play
+
+For each scope, the editor explores up to 16 points and 2,048 states. It checks
+prerequisites, purchases, exclusive choices and replay unlocks. The build returns
+`avatarMotion.actions.progress.endings` with up to six example paths by entity ID.
+A direct win may be intentional. Check that it fits the requested progression.
+Paths show the last ten steps and condense repeatable free sources. One step can
+include a replay. These paths describe the logic, without walking or cooldowns.
+
+If all actions are reachable and each individual choice has a possible win, the
+editor also checks combinations. It starts at the states where the player can win
+and follows transitions backwards. A state outside that set can strand the player.
+
+Try giving a player one ticket. Let them trade it for a souvenir or use it to
+board a train and win. With `spend` on the souvenir, both actions are individually
+reachable. The issue identifies the ticket pickup followed by the souvenir trade.
+A repeatable ticket source restores a route to the train. A different solution
+could let the player exchange the souvenir for passage.
+
+Scopes in `progress.limited` exceeded a search bound. The fallback checks resource
+sources, supply and invalid names. A partial list of paths may still be available.
+Custom scripts can add other ways to recover and the static check cannot establish
+physical access to an action.

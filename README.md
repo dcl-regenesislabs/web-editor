@@ -368,8 +368,9 @@ These calls use the existing writer pool
 and subscription. All writes use the editor's normal file tools and run through build review.
 Planned games also get static build feedback on held Work Station
 actions and Task Point progression. Checks cover selected clips, emote permission and reachable
-reward sources in the same player or team balance. The editor also checks whether each exclusive
-option can lead to a marked finish within the [search limits](docs/SCENE-GENERATION.md).
+reward sources in the same player or team balance. The editor shows sample routes to endings
+and flags sequences of purchases or choices that can leave a player stranded. It reports
+when a scope exceeds the [search limits](docs/SCENE-GENERATION.md).
 The browser checks exported transform keys so automatic art corrections and simplification
 preserve previously detected motion. Custom scripts and actual contact still need review.
 Art guidance settles scene lighting before compensating with material changes.

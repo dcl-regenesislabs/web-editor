@@ -85,6 +85,45 @@ it('finds a stranded choice even when every point is reachable somewhere', () =>
   expect(check(exit, { name: 'Trade', requires: 'Lens', gives: 'Key' }).issueCount).toBe(0)
 })
 
+it('reports the sequence of individually viable decisions that jointly strand the player', () => {
+  const check = (...extra: Record<string, unknown>[]) =>
+    actionChecks(
+      scene(
+        { choice: 'crew', gives: 'Sail' },
+        { choice: 'crew', gives: 'Engine' },
+        { choice: 'power', gives: 'Wind' },
+        { choice: 'power', gives: 'Fuel' },
+        { finish: true, after: 'Point 0', requires: 'Wind' },
+        { finish: true, after: 'Point 1', requires: 'Fuel' },
+        ...extra
+      ),
+      null
+    ).issues
+  expect(check()).toEqual([expect.stringContaining('#512 → #515')])
+  expect(check({ requires: 'Wind', gives: 'Fuel' }, { requires: 'Fuel', gives: 'Wind' })).toEqual([])
+})
+
+it('finds an optional purchase that consumes the only fare and accepts a renewable source', () => {
+  const check = (once: boolean) =>
+    actionChecks(
+      scene({ gives: 'Ticket', once }, { requires: 'Ticket', spend: true }, { finish: true, requires: 'Ticket' }),
+      null
+    ).issues
+  expect(check(true)).toEqual([expect.stringContaining('#512 → #513')])
+  expect(check(false)).toEqual([])
+})
+
+it('separates replay unlocks from post-victory spending', () => {
+  const win = { name: 'Begin', finish: true, requires: 'Token' }
+  const spend = { requires: 'Token', spend: true }
+  const check = (...points: Record<string, unknown>[]) =>
+    actionChecks(scene({ gives: 'Token' }, ...points), null).issues
+  expect(check(win, { ...spend, after: 'Begin' })).toEqual([])
+  expect(check({ ...win, replayVerb: 'Retry' }, { ...spend, afterWin: 'Begin' })).toEqual([
+    expect.stringContaining('#512 → #513 → replay → #512 → #514')
+  ])
+})
+
 it('models the first accessible win and starts each new run with empty pockets', () => {
   const finish = { name: 'Summit', finish: true, replayVerb: 'Go again', gives: 'Ice' }
   const detour = { name: 'Cave', afterWin: ' summit ', gives: 'Gem' }
@@ -98,6 +137,39 @@ it('models the first accessible win and starts each new run with empty pockets',
   expect(check({ ...finish, afterWin: 'Summit' })).toEqual([expect.stringContaining('earlier win')])
 })
 
+it('shows the writer immediate wins, later unlocks and which scopes exceed the search budget', () => {
+  const points = scene(
+    { name: 'Gate', finish: true, replayVerb: 'Replay' },
+    { afterWin: 'Gate', gives: 'Feather' },
+    { requires: 'Feather', finish: true },
+    ...Array.from({ length: 17 }, () => ({ shared: true }))
+  )
+  expect(actionChecks(points, null)).toMatchObject({
+    progress: { endings: ['#512', '#512 → replay → #513 → #514'], limited: ['team'] },
+    issueCount: 0
+  })
+})
+
+it('marks condensed repeatable sources in example routes', () => {
+  const points = scene({ gives: 'Water', once: false }, { requires: 'Water', cost: 3, finish: true })
+  expect(actionChecks(points, null)).toMatchObject({
+    progress: { endings: ['#512 (repeat as needed) → #513'], limited: [] },
+    issueCount: 0
+  })
+})
+
+it('keeps the resource check when a growing balance exceeds the state budget', () => {
+  const points = scene(
+    { gives: 'Seed' },
+    { requires: 'Seed', spend: true, gives: 'Seed', amount: 2, once: false },
+    { requires: 'Missing', finish: true }
+  )
+  expect(actionChecks(points, null)).toMatchObject({
+    progress: { endings: [], limited: ['player'] },
+    issues: [expect.stringContaining('player/missing')]
+  })
+})
+
 it('checks an action against the exact moving clip on its single direct child', () => {
   const files = scene({ successClip: 'Chop_Avatar' })
   const path = 'assets/scene/main.composite'
@@ -109,7 +181,10 @@ it('checks an action against the exact moving clip on its single direct child', 
   const data: Record<string, unknown> = { 514: { json: { src: 'models/action.glb' } } }
   doc.components.push({ name: 'core::GltfContainer', data })
   expect(check().issues?.[0]).toContain('direct GLB child')
-  doc.components.push({ name: 'core::Transform', data: { 514: { json: { parent: 512 } }, 515: { json: { parent: 512 } } } })
+  doc.components.push({
+    name: 'core::Transform',
+    data: { 514: { json: { parent: 512 } }, 515: { json: { parent: 512 } } }
+  })
   expect(check().issues?.[0]).toContain('moving clip named Chop_Avatar')
   files.set('models/action.glb', readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
   expect(check().issueCount).toBe(0)
