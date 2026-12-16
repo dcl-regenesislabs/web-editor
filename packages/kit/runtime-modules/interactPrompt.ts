@@ -54,7 +54,7 @@ export interface PromptCandidate {
   actions: PromptAction[]
 }
 
-interface Holding { key: string; run(pressed: boolean): void; since: number }
+interface Holding { key: string; button: InputAction; run(pressed: boolean): void; since: number }
 
 interface PromptState {
   providers: Array<() => PromptCandidate[]>
@@ -160,18 +160,18 @@ function promptSystem(): void {
 
   if (state.holding !== null && state.holding.key !== target?.key) release(state)
   if (target === null) return
-  if (inputSystem.isTriggered(InputAction.IA_PRIMARY, PointerEventType.PET_DOWN)) {
-    target.actions.find((action) => action.button === 'primary')?.run(true)
-  }
-  const secondary = target.actions.find((action) => action.button === 'secondary')
-  if (secondary !== undefined && state.holding === null && inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN)) {
-    secondary.run(true)
-    if (secondary.hold === true) state.holding = { key: target.key, run: secondary.run, since: state.frame }
+  for (const button of ['primary', 'secondary'] as const) {
+    const code = button === 'primary' ? InputAction.IA_PRIMARY : InputAction.IA_SECONDARY
+    if (!inputSystem.isTriggered(code, PointerEventType.PET_DOWN)) continue
+    const action = target.actions.find(a => a.button === button)
+    if (!action || (state.holding && (action.hold || button === 'secondary'))) continue
+    action.run(true)
+    if (action.hold) state.holding = { key: target.key, button: code, run: action.run, since: state.frame }
   }
   // a release the frame never reported (focus lost, a modal) must not leave the action running
   const holding = state.holding
   if (holding !== null && holding.since !== state.frame &&
-    (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_UP) || !inputSystem.isPressed(InputAction.IA_SECONDARY))) {
+    (inputSystem.isTriggered(holding.button, PointerEventType.PET_UP) || !inputSystem.isPressed(holding.button))) {
     release(state)
   }
 }
