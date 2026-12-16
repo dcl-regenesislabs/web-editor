@@ -26,11 +26,13 @@ table in a script: this prefab does all of it, on phones too.
 Params (set them in the placePrefab request):
 
 - `prices`: what it buys and for how much, "Gold Ore > 10, Wood > 2": a kind,
-  ">", a whole price. Kinds match trimmed and case-insensitively, the same words
+  ">", a whole price of 1 or more. Kinds match trimmed and case-insensitively, the same words
   Resource Nodes and Pickup Items use. An entry it cannot read is reported.
 - `currency`: what it pays in; empty pays in the Wallet's `currency`.
 - `sellVerb`: the prompt word, followed by the held kind. Use the scene's
   language.
+- `takeVerb`: the prompt word to take back an item it could not pay for (it
+  gives the item back to the hand first; this is only for when it cannot).
 - `range`: metres a player can be from it.
 
 Its Name is its station id in `./runtime/carry` (onStation): a script can listen
@@ -41,7 +43,8 @@ for the 'put' event there to react to a sale. The money itself is
 
 - DO make the kinds in `prices` exactly the kinds players hold (a Resource
   Node's `kind`, a Pickup Item's `kind`).
-- DO place one Wallet; without it nothing is paid.
+- DO place one Wallet; without it nothing is paid, the player gets the item
+  back and an error card says so.
 - DON'T call takeFromStation or putOnStation on a Sell Point: it empties itself.
 - DON'T set `currency` unless the scene has a second money: leave it empty.
 

@@ -98,7 +98,7 @@ export interface PriceList {
   bad: string[]
 }
 
-/** Reads "Gold Ore > 10, Wood > 2": a kind, ">", a whole price of 0 or more. A kind written twice keeps the first. */
+/** Reads "Gold Ore > 10, Wood > 2": a kind, ">", a whole price of 1 or more. A kind written twice keeps the first. */
 export function parsePrices(text: string): PriceList {
   const prices = new Map<string, { kind: string; price: number }>()
   const bad: string[] = []
@@ -109,7 +109,7 @@ export function parsePrices(text: string): PriceList {
     const kind = at < 0 ? '' : entry.slice(0, at).trim()
     const written = at < 0 ? '' : entry.slice(at + 1).trim()
     const price = /^\d+$/.test(written) ? Number(written) : Number.NaN
-    if (kind === '' || !Number.isSafeInteger(price) || price > MAX_AMOUNT) {
+    if (kind === '' || !Number.isSafeInteger(price) || price <= 0 || price > MAX_AMOUNT) {
       bad.push(entry)
       continue
     }

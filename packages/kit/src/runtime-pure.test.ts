@@ -981,11 +981,12 @@ describe('_runtime wallet rules', () => {
   })
 
   it('reads a price list, reporting what it cannot read', () => {
-    const list = parsePrices('Gold Ore > 10, wood>2; Fish > 0\nGold ore > 99, Gem > 1.5, Stone, > 3, Junk > -1,, ')
+    const list = parsePrices('Gold Ore > 10, wood>2; Fish > 0\nGold ore > 99, Gem > 1.5, Stone, > 3, Junk > -1, Pearl > 1,, ')
     expect([...list.prices.values()]).toEqual([
-      { kind: 'Gold Ore', price: 10 }, { kind: 'wood', price: 2 }, { kind: 'Fish', price: 0 }
+      { kind: 'Gold Ore', price: 10 }, { kind: 'wood', price: 2 }, { kind: 'Pearl', price: 1 }
     ])
-    expect(list.bad).toEqual(['Gem > 1.5', 'Stone', '> 3', 'Junk > -1'])
+    // a 0 price would take what a player hands over for nothing: it is an error card, not a choice
+    expect(list.bad).toEqual(['Fish > 0', 'Gem > 1.5', 'Stone', '> 3', 'Junk > -1'])
     expect(priceOf(list, ' GOLD ORE ')).toBe(10)
     expect(priceOf(list, 'Wood')).toBe(2)
     expect(priceOf(list, 'Iron')).toBeNull()

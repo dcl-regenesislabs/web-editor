@@ -145,6 +145,8 @@ export interface StationSpec {
   itemHeight: number
   /** where the E / F label floats above the station's origin; itemHeight + 0.7 when left out */
   promptHeight?: number
+  /** what a creator calls this station in error cards; 'Work Station' when left out */
+  label?: string
   putVerb: string
   takeVerb: string
   workVerb: string
@@ -262,12 +264,13 @@ export function registerStation(spec: StationSpec): void {
   const h = hub()
   const name = nameOf(spec.entity)
   const id = key(name)
+  const label = spec.label ?? 'Work Station'
   if (id === '') {
-    reportProblem('Work Station', 'A Work Station needs a Name — it is the id scripts use.')
+    reportProblem(label, `A ${label} needs a Name — it is the id scripts use.`)
     return
   }
   if (h.stations.has(id)) {
-    reportProblem('Work Station', `Two Work Stations are named "${name}" — give each its own Name.`)
+    reportProblem(label, `Two ${label}s are named "${name}" — give each its own Name.`)
     return
   }
   h.stations.set(id, { ...spec, id, name })

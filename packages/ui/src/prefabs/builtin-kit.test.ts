@@ -361,7 +361,7 @@ describe('the sell point', () => {
   it('exposes the settings its guide is written against, buying gold ore by default', () => {
     const { params, error } = getScriptParams(read(`${FOLDER}/scripts/sell-point.ts`))
     expect(error).toBeUndefined()
-    expect(Object.keys(params)).toEqual(['prices', 'currency', 'sellVerb', 'range'])
+    expect(Object.keys(params)).toEqual(['prices', 'currency', 'sellVerb', 'takeVerb', 'range'])
     expect(params.prices.value).toBe('Gold Ore > 10')
     expect(params.currency.value).toBe('')
   })

@@ -1146,8 +1146,12 @@ project copy filed to the library cannot vanish with it.
   card). So the prompt, the range, the phone buttons and "does not go here"
   are carry's. On the server it listens to its own station's `put`, takes the
   item back off with `takeFromStation` and pays the price with `giveMoney`, in
-  `currency` or the Wallet's. `requiresSdk: "auth-server"`, self-driving,
-  needs a Wallet. Params: `prices`, `currency`, `sellVerb`, `range`.
+  `currency` or the Wallet's (`scripts/pure/sale.ts`, tested on its own). When
+  nothing was paid (no Wallet, a balance at its ceiling) the item goes back to
+  the seller's hand with `giveItem`, else onto the counter, and an error card
+  says why. A price must be 1 or more. Carry's station error cards say "Sell
+  Point" (`StationSpec.label`). `requiresSdk: "auth-server"`, self-driving,
+  needs a Wallet. Params: `prices`, `currency`, `sellVerb`, `takeVerb`, `range`.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and

@@ -1,10 +1,11 @@
 import { Name, type Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
-import { onStation, registerStation, takeFromStation } from '~runtime/carry'
+import { giveItem, onStation, putOnStation, registerStation, takeFromStation } from '~runtime/carry'
 import { reportProblem } from '~runtime/game'
 import { declareInteractButtons } from '~runtime/interactPrompt'
 import { parsePrices, priceOf } from '~runtime/pure/walletRules'
 import { giveMoney } from '~runtime/wallet'
+import { settleSale } from './pure/sale'
 
 // over the stall's awning (models/stall.glb tops out at 2.38 m), where the label is not hidden under it
 const PROMPT_HEIGHT = 2.75
@@ -19,15 +20,21 @@ export class SellPoint {
     public currency: string = '',
     /** The prompt word, followed by what the player holds. */
     public sellVerb: string = 'Sell',
+    /** The prompt word to take back an item it could not pay for. */
+    public takeVerb: string = 'Take',
     /** Metres a player can be from it to sell. */
     public range: number = 2
   ) {}
 
   start(): void {
     const name = Name.getOrNull(this.entity)?.value.trim() ?? ''
+    if (name === '') {
+      reportProblem('Sell Point', 'A Sell Point needs a Name — it is the id scripts use.')
+      return
+    }
     const list = parsePrices(this.prices)
     if (list.bad.length > 0) {
-      reportProblem('Sell Point', `"${name}" cannot read ${list.bad.map((entry) => `"${entry}"`).join(', ')} in its prices. Write each as "Kind > price".`)
+      reportProblem('Sell Point', `"${name}" cannot read ${list.bad.map((entry) => `"${entry}"`).join(', ')} in its prices. Write each as "Kind > price", the price a whole number of 1 or more.`)
     }
     if (list.prices.size === 0) {
       reportProblem('Sell Point', `"${name}" buys nothing: give it prices, e.g. "Gold Ore > 10".`)
@@ -43,8 +50,9 @@ export class SellPoint {
       range: this.range,
       itemHeight: 1.05,
       promptHeight: PROMPT_HEIGHT,
+      label: 'Sell Point',
       putVerb: this.sellVerb,
-      takeVerb: '',
+      takeVerb: this.takeVerb,
       workVerb: ''
     })
     if (!isServer()) {
@@ -57,9 +65,16 @@ export class SellPoint {
       const seller = event.player
       // after carry finishes telling everyone about the put, so the sale reads as one step after it
       void Promise.resolve().then(() => {
-        const kind = takeFromStation(name)
-        const price = kind === null ? null : priceOf(list, kind)
-        if (price !== null && price > 0) giveMoney(seller, price, currency)
+        const sale = settleSale({
+          take: () => takeFromStation(name),
+          priceOf: (kind) => priceOf(list, kind),
+          pay: (price) => giveMoney(seller, price, currency),
+          giveBack: (kind) => giveItem(seller, kind),
+          putBack: (kind) => putOnStation(name, kind)
+        })
+        if (sale.type === 'returned' && sale.reason === 'unpaid') {
+          reportProblem('Sell Point', `"${name}" could not pay for ${sale.kind}, so the player got it back: place a Wallet in the scene.`)
+        }
       })
     })
   }

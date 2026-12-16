@@ -94,8 +94,12 @@ describe('the wrap estimate', () => {
 // The top slot is HUD_COLUMN_WIDTH (340) wide: a toast drawn wider than that is cut off on a phone.
 describe('the toast width', () => {
   it('fits a short message with its padding, and stops at the slot width so a long one wraps', () => {
-    expect(toastWidth('+10 Coins', 22, 20, 340)).toBe(textWidth('+10 Coins', 22) + 40)
-    expect(toastWidth('+10 Coins', 22, 20, 340)).toBeLessThan(340)
+    // a glyph of slack past the estimate, so the engine's wider letters do not wrap "+10 Coins" onto two lines
+    for (const [font, pad] of [[16, 16], [22, 20]]) {
+      const width = toastWidth('+10 Coins', font, pad, 340)
+      expect(width).toBe(textWidth('+10 Coins', font) + font + 2 * pad)
+      expect(width).toBeLessThan(340)
+    }
     expect(toastWidth('A much longer message that cannot fit on one line', 22, 20, 340)).toBe(340)
   })
 })
