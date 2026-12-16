@@ -1,19 +1,7 @@
 import * as T from 'three'
-import { districtSample, type DistrictPlan } from '@dcl-editor/contract'
+import type { DistrictPlan } from '@dcl-editor/contract'
 import { seededRandom } from './model-geometry'
-
-function nearRoute(plan: DistrictPlan, x: number, z: number, r: number) {
-  for (const [i, a] of plan.route.entries()) {
-    if (Math.hypot(a.x - x, a.z - z) < a.radius + r) return true
-    const b = plan.route[i + 1]
-    if (!b) break
-    const dx = b.x - a.x,
-      dz = b.z - a.z
-    const t = T.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1)
-    if (Math.hypot(a.x + t * dx - x, a.z + t * dz - z) < plan.pathWidth / 2 + r) return true
-  }
-  return false
-}
+import { grassTuft, plantingSites } from './trail-plants'
 
 function frond() {
   const points: number[] = []
@@ -55,9 +43,9 @@ function frond() {
 }
 
 export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: number, z: number) => number) {
-  const { spec, route, pond, lots } = plan
-  const { border, seed, density, width, depth } = spec
-  const rng = seededRandom(seed + 739)
+  const { spec } = plan
+  const { border, seed } = spec
+  const rng = seededRandom(seed ^ 3907)
   const fan = border === 'fans',
     gem = border === 'crystals'
   const stem = new T.MeshStandardMaterial({
@@ -81,31 +69,7 @@ export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: numbe
   const bud = new T.OctahedronGeometry(1)
   const taper = new T.CylinderGeometry(0.45, 1, 1, 5, 1, fan).translate(0, 0.5, 0)
   const tip = new T.ConeGeometry(1, 1, 5).translate(0, 0.5, 0)
-  const focal = route[route.length - 1]
-  const stop = focal.z
-  const rate = fan || gem ? 1.4 : 5.4
-  const ring = Math.round(focal.radius * density * rate * 4)
-  const count = ring + Math.round((stop - route[0].z + 6) * density * rate)
-  for (let i = 0; i < Math.min(count, border === 'ferns' ? 105 : 200); i++) {
-    const a = Math.floor(i / 5) * 2.4 + rng() * 0.43
-    const d = focal.radius + 0.6 + rng() * 1.9
-    const z = i < ring ? stop + Math.cos(a) * d : route[0].z - 2 + (stop - route[0].z + 2) * rng()
-    const x =
-      i < ring
-        ? focal.x + Math.sin(a) * d
-        : districtSample(route, z).x + (i % 2 ? 1 : -1) * (plan.pathWidth * 0.5 + 0.5 + 5 * rng() ** 2)
-    const size = (0.65 + rng() * 0.8) * (fan || gem ? 1 : 0.69)
-    const r = size * 0.73
-    if (x < r || x > width - r || z < r || z > depth - r || nearRoute(plan, x, z, r)) continue
-    if (pond && Math.hypot(x - pond.x, z - pond.z) < pond.radius + r) continue
-    if (
-      lots.some(
-        (l) =>
-          Math.abs(x - l.x) < (l.yaw ? l.depth : l.width) / 2 + 1 + r &&
-          Math.abs(z - l.z) < (l.yaw ? l.width : l.depth) / 2 + 1 + r
-      )
-    )
-      continue
+  for (const [i, { x, z, size }] of plantingSites(plan).entries()) {
     const tuft = new T.Group()
     tuft.position.set(x, height(x, z) - 0.045, z)
     tuft.rotation.y = fan ? Math.sin(i) * 0.6 : rng() * 6.28
@@ -160,6 +124,20 @@ export function plantBorder(root: T.Group, plan: DistrictPlan, height: (x: numbe
         }
         piece(arm, bud, colors[1], 0, h + 0.036, 0.08, 0.068)
       } else piece(arm, orb, stem, 0, h * 0.28, 0.059, h * 0.35, 0.138)
+    }
+  }
+  if (!fan && !gem && spec.setting !== 'city' && spec.theme !== 'snow') {
+    const autumn = spec.theme === 'autumn'
+    const shades = (autumn ? ['#ad833c', '#867034'] : ['#8ea946', '#507a36']).map(
+      (color) => new T.MeshStandardMaterial({ color, roughness: 0.87, side: T.DoubleSide })
+    )
+    const clumps = [0, 1, 2, 3].map((i) => grassTuft(0.32, 0.24 + 0.07 * i, 10, i + 1))
+    for (const { x, z, size } of plantingSites(plan, true)) {
+      const patch = new T.Mesh(clumps[Math.floor(rng() * clumps.length)], shades[rng() < 0.42 ? 0 : 1])
+      patch.position.set(x, height(x, z) - 0.038, z)
+      patch.rotation.y = rng() * 6.28
+      patch.scale.setScalar(size)
+      root.add(patch)
     }
   }
 }

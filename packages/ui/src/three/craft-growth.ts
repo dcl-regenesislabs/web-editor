@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { basics } from './craft'
 import { bounded, count, seededRandom, type Point3 } from './model-geometry'
+import { grassTuft } from './trail-plants'
 import { point } from './craft-surfaces'
 
 type Material = T.Material | T.ColorRepresentation
@@ -163,5 +164,8 @@ export function growth({ group, oval, blade, mesh, wire, ring, box, rod, radial 
     oval(head, pollen, [0, 0.1 * radius, 0], [0.34 * radius, 0.19 * radius, 0.34 * radius])
     return g
   }
-  return { chain, gear, bough, bloom }
+  function grass(parent: Node, material: Material, base: Point3, radius: number, height: number, blades = 24, seed = 1) {
+    return mesh(parent, material, grassTuft(radius, height, blades, seed), base)
+  }
+  return { chain, gear, bough, bloom, grass }
 }
