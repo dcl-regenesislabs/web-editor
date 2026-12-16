@@ -2,6 +2,35 @@ import * as T from 'three'
 import { bounded, count, type Point3 } from './model-geometry'
 import { point } from './craft-surfaces'
 import { flipped, mergeParts } from './build-passes'
+import { varies } from './geometry-audit'
+
+const rests = new WeakSet<T.AnimationClip>()
+
+// A resting pose can be declared before the clips that define its moving parts.
+export function completeRestPoses(root: T.Group, clips: T.AnimationClip[]) {
+  const idle = clips.filter(clip => rests.has(clip))
+  if (!idle.length) return
+  let moving = false
+  const seen = new Set<string>()
+  for (const clip of clips) {
+    if (rests.has(clip)) continue
+    for (const track of clip.tracks) {
+      const { nodeName, propertyName } = T.PropertyBinding.parseTrackName(track.name)
+      if (propertyName !== 'position' && propertyName !== 'quaternion' && propertyName !== 'scale') continue
+      const node = T.PropertyBinding.findNode(root, nodeName)
+      if (!(node instanceof T.Object3D)) continue
+      moving ||= varies(track)
+      if (seen.has(track.name)) continue
+      const values = node[propertyName].toArray()
+      const Track = propertyName === 'quaternion' ? T.QuaternionKeyframeTrack : T.VectorKeyframeTrack
+      for (const rest of idle)
+        rest.tracks.push(new Track(track.name, [0, rest.duration], [...values, ...values]))
+      seen.add(track.name)
+    }
+  }
+  if (!moving) throw Error('A rest pose needs another clip with moving parts')
+  for (const rest of idle) rests.delete(rest)
+}
 
 type Axis = 'x' | 'y' | 'z'
 export function motion(root: T.Group, clips: unknown[]) {
@@ -107,13 +136,19 @@ export function motion(root: T.Group, clips: unknown[]) {
     }
   }
 
-  function loop(name: string, seconds: number, pose: (radians: number) => void) {
+  function loop(name: string, seconds: number, pose: 'rest' | ((radians: number) => void)): T.AnimationClip {
     bounded(seconds, 'duration', 0.05, 120)
+    if (name && pose === 'rest') {
+      const rest = new T.AnimationClip(name, seconds, [])
+      rests.add(rest)
+      clips.push(rest)
+      return rest
+    }
     if (!name || typeof pose !== 'function') throw Error('loop(name, seconds, radians => {...})')
     const frames = Math.min(96, Math.max(32, Math.ceil(seconds * 20)))
     const states: Array<{
       node: T.Object3D
-      start: T.Matrix4
+      start: { position: T.Vector3; quaternion: T.Quaternion; scale: T.Vector3 }
       position: number[]
       rotation: number[]
       scale: number[]
@@ -122,7 +157,7 @@ export function motion(root: T.Group, clips: unknown[]) {
       if (node !== root)
         states.push({
           node,
-          start: new T.Matrix4().compose(node.position, node.quaternion, node.scale),
+          start: { position: node.position.clone(), quaternion: node.quaternion.clone(), scale: node.scale.clone() },
           position: [],
           rotation: [],
           scale: []
@@ -147,15 +182,26 @@ export function motion(root: T.Group, clips: unknown[]) {
           ['scale', s.scale, 3]
         ] as const) {
           if (!values.every(Number.isFinite)) throw Error('Non-finite pose on ' + prop)
-          if (!values.some((v, i) => Math.abs(v - values[i % size]) > 1e-6)) continue
           const Track = prop === 'quaternion' ? T.QuaternionKeyframeTrack : T.VectorKeyframeTrack
-          tracks.push(new Track(named(s.node) + '.' + prop, times, values))
+          if (values.some((v, i) => Math.abs(v - values[i % size]) > 1e-6)) {
+            tracks.push(new Track(named(s.node) + '.' + prop, times, values))
+          } else if (s.start[prop].toArray().some((v, i) => Math.abs(v - values[i]) > 1e-6)) {
+            const fixed = values.slice(0, size)
+            tracks.push(new Track(named(s.node) + '.' + prop, [0, seconds], [...fixed, ...fixed]))
+          }
         }
       }
     } finally {
-      for (const s of states) s.start.decompose(s.node.position, s.node.quaternion, s.node.scale)
+      for (const { node, start } of states) {
+        node.position.copy(start.position)
+        node.quaternion.copy(start.quaternion)
+        node.scale.copy(start.scale)
+      }
     }
-    if (!tracks.length) throw Error('Empty motion: change a child transform in the loop')
+    if (!tracks.length) {
+      if (/^(idle|rest)$/i.test(name)) return loop(name, seconds, 'rest')
+      throw Error("Empty motion: change a child transform in the loop or use loop(name, seconds, 'rest') to restore another clip's pivots")
+    }
     const clip = new T.AnimationClip(name, seconds, tracks)
     clips.push(clip)
     return clip

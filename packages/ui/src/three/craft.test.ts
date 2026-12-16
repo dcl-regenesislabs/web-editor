@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { expect, it } from 'vitest'
 import { craft, prepareCraft } from './craft'
+import { completeRestPoses } from './craft-motion'
+import { varies } from './geometry-audit'
 import { canopy, shell } from './craft-surfaces'
 import { mergeStatic, toSceneAxes } from './build-passes'
 
@@ -110,6 +112,54 @@ it('rigs different parts to one skeleton, preserving the bind pose and forming a
   const out = prepareCraft(root, clips)
   expect(out).toBeInstanceOf(T.Scene)
   for (const mesh of meshes) expect(mesh.parent).toBe(out)
+})
+
+it.each([true, false])('restores a hidden group with a moving child across clip switches (idle first %s)', idleFirst => {
+  const root = new T.Group()
+  const clips: T.AnimationClip[] = []
+  const { group, loop } = craft(root, clips)
+  const stand = group(root)
+  const lamp = group(stand)
+  const rotor = group(lamp)
+  lamp.scale.setScalar(0)
+  if (idleFirst) loop('Idle', 2, () => { lamp.scale.setScalar(0) })
+  loop('Active', 1, phase => {
+    lamp.scale.setScalar(1)
+    rotor.rotation.y = Math.sin(phase)
+  })
+  if (!idleFirst) loop('Off', 2, 'rest')
+  completeRestPoses(root, clips)
+  const active = clips[idleFirst ? 1 : 0]
+  const idle = clips[idleFirst ? 0 : 1]
+  expect(active.tracks).toHaveLength(2)
+  expect(active.tracks[0].times).toHaveLength(2)
+  expect(idle.tracks.map(t => t.name)).toEqual([lamp.name + '.scale', rotor.name + '.quaternion'])
+  expect(idle.tracks.some(varies)).toBe(false)
+  expect(active.tracks.some(varies)).toBe(true)
+  const mixer = new T.AnimationMixer(root)
+  mixer.clipAction(active).play()
+  mixer.update(0.25)
+  expect(lamp.scale.x).toEqual(1)
+  expect(rotor.rotation.y).toBeCloseTo(1)
+  mixer.stopAllAction()
+  mixer.clipAction(idle).play()
+  mixer.update(0.25)
+  expect(lamp.scale.x).toEqual(0)
+  expect(lamp.quaternion.w).toBe(1)
+  expect(rotor.rotation.y).toBeCloseTo(0)
+})
+
+it('rejects an unpaired rest pose and a blank action', () => {
+  const root = new T.Group()
+  const clips: T.AnimationClip[] = []
+  const { loop } = craft(root, clips)
+  loop('Ready', 1, 'rest')
+  expect(() => completeRestPoses(root, clips)).toThrow(/another clip/)
+  expect(() => loop('Work', 1, () => {})).toThrow(/Empty motion/)
+  const child = new T.Group()
+  root.add(child)
+  loop('Still', 1, () => { child.position.y = 1 })
+  expect(() => completeRestPoses(root, clips)).toThrow(/moving parts/)
 })
 
 it('bakes only changed channels, preserving the pivot and restoring the neutral pose', () => {

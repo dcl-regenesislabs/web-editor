@@ -3,6 +3,7 @@ import { architecture } from './district-architecture'
 import type { DistrictLayer } from '@dcl-editor/contract'
 import { surfaceTime } from './surface-time'
 import { craft, prepareCraft } from './craft'
+import { completeRestPoses } from './craft-motion'
 // The editor's only copy of three.js: builds the assistant's models and draws the catalog preview.
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
@@ -241,6 +242,7 @@ async function build(code: string, model: string, surface?: WorkSurface): Promis
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)
+  completeRestPoses(root, animations)
   toSceneAxes(root, animations)
   const warnings = stripVertexColors(root)
   singleSided(root)

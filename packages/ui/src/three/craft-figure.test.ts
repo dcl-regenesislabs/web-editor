@@ -5,7 +5,8 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { craft, prepareCraft } from './craft'
 import { toSceneAxes } from './build-passes'
-import { geometryAudit } from './geometry-audit'
+import { geometryAudit, varies } from './geometry-audit'
+import { completeRestPoses } from './craft-motion'
 
 function figure(shaped: boolean) {
   const root = new T.Group()
@@ -69,4 +70,34 @@ it('rounds both joints, gives the muscle a belly and varies the hand pose withou
   expect(pose(1, 1).min.y).toBeGreaterThan(pose(1, 0).min.y + 0.04)
   expect(() => pose(1, NaN)).toThrow(/curl/)
   expect(root.scale.toArray()).toEqual([1, 1, 1])
+})
+
+it('exports both the rest pose and a moving part with its fixed parent pose', async () => {
+  const root = new T.Group()
+  const clips: T.AnimationClip[] = []
+  const { group, rod, loop } = craft(root, clips)
+  const pivot = group(root)
+  const wheel = group(pivot)
+  rod(wheel, 0x447799, [0, 0, 0], [0, 0.5, 0], 0.1)
+  pivot.scale.setScalar(0.001)
+  loop('Closed', 1, 'rest')
+  loop('Spin', 1, t => {
+    pivot.scale.setScalar(1)
+    wheel.rotation.z = t
+  })
+  completeRestPoses(root, clips)
+  toSceneAxes(root, clips)
+  const output = prepareCraft(root, clips)
+  const glb = await new GLTFExporter().parseAsync(output, { binary: true, animations: clips })
+  if (!(glb instanceof ArrayBuffer)) throw Error('Expected binary GLB')
+  const { scene, animations } = await new GLTFLoader().parseAsync(glb, '')
+  expect(animations.map(clip => [clip.name, clip.tracks.some(varies)])).toEqual([['Closed', false], ['Spin', true]])
+  const mixer = new T.AnimationMixer(scene)
+  const groupNode = scene.getObjectByName(pivot.name)
+  for (const i of [1, 0]) {
+    mixer.stopAllAction()
+    mixer.clipAction(animations[i]).play()
+    mixer.update(0.25)
+    expect(groupNode?.scale.x).toBeCloseTo(i ? 1 : 0.001, 5)
+  }
 })
