@@ -4,6 +4,32 @@ Use a matching web bundle and local assistant service following [the web editor 
 Generation uses the existing assistant session and the browser's Three.js workers. No separate
 rendering service, Blender installation or model-generation account is required.
 
+## Preview performance
+
+The browser transfers private copies of the GLB and each distinct texture to the preview
+worker. On incremental builds it reuses content digests for unchanged project buffers
+within that open project. Edits invalidate the changed buffers and compiler outputs
+are hashed on every publish. This does not reuse a previous prompt, script or scene.
+
+## Character parts
+
+Use `segment(parent, material, start, end, radius, tipRadius, fullness)` on each pivot
+of a `limb` for a rounded muscle profile. Use local coordinates. A
+`hand(parent, material, wrist, thumbSide, length, curl)` extends down the local Y axis.
+Choose -1 or 1 for the thumb side and 0 to 1 for an open to closed grip.
+The export audit flags repeated cylindrical links across moving joints for inspection.
+The visual reviewer decides whether mechanical links are intentional.
+
+## Capturing a runtime actor
+
+Queue models before calling `createPrefab`. The assistant waits for outstanding model builds,
+including review, before capturing a subtree directly or in a batch. Do independent layout
+work first. The scene source and the saved spawn copy can diverge. A retry cannot silently
+reuse a prefab with no mesh or GLB when its spawn-only source has one. Inspect the source
+and use `createPrefab` with `refresh:true` to replace the saved copy. Scene checks catch this
+mismatch on reopened projects too. Collider-only triggers remain valid. This check detects
+absent visuals, not every change to an existing model.
+
 ## Enable the experiment
 
 Run the editor scene export once after building the scene. Build the web bundle with
