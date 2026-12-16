@@ -412,7 +412,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           craftEnabled && process.env.DCL_FAST_MODELS === '1' ? 'low' : ASSISTANT_EFFORT),
         ...(craftEnabled ? { review: sessionWriter(runtime, model, () => current, REVIEW_PROMPT) } : {}),
         ...(craftEnabled && process.env.DCL_FAST_MODELS === '1' ? { revise: sessionWriter(runtime, model, () => current, REVISION_PROMPT) } : {}),
-        call: observedCall, logger, canStart: () => acceptingBuilds, design: () => district ? { ...design, look: [design?.look, district.look].filter(Boolean).join(' '), place: district.place } : design
+        call: observedCall, logger, canStart: () => acceptingBuilds,
+        design: () => district ? {
+          ...design,
+          look: [design?.look, district.look].filter(Boolean).join(' '),
+          place: design?.place
+            ? district.place + '\nUse this gameplay camera and approach for individual pieces, including their readable faces:\n' + design.place
+            : district.place
+        } : design
       })
       const modules = composition ? backgroundModules(moduleTool({
         design: () => design, call: observedCall, slot: builds.slot, charge: builds.charge, logger,

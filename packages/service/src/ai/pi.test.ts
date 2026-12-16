@@ -7,7 +7,7 @@ import type { FileEntry } from '@earendil-works/pi-coding-agent'
 import { createAssistantMessageEventStream, fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall, getCurrentTools } from '@earendil-works/pi-ai'
 import type { FauxResponseFactory, FauxResponseStep, Provider } from '@earendil-works/pi-ai'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
+import { object, type AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
@@ -1351,4 +1351,32 @@ it('dispatches all planned writers once after repairing one model and logs only 
   })) })
   expect(turn.writers).toBe(3)
   expect(info.mock.calls.filter(([s]) => s.includes('rejected plan'))).toEqual([['assistant rejected plan fields=models models=3']])
+})
+
+it('keeps the gameplay camera for every model in a district', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const district = { seed: 42, trim: '#318472' }
+    const request = { type: 'buildModel', into: 'Terrain', district }
+    const place = 'At the south counter the player looks south from positive Z at the instruments.'
+    const models = ['Scale', 'Dial'].map((into, i) => ({ into, brief: 'A readable instrument', at: [31 + i, 1, 30] }))
+    const turn = await gameTurn([...asks([
+      ['scene_request', { request }], ['plan_game', { ...DESIGN, place, models }], ...VALIDATED_GAME.slice(2)
+    ]), fauxAssistantMessage('Done.')], (name, args) => {
+      if (args.label === 'Placing model targets') {
+        return JSON.stringify({ results: models.map((_, i) => ({ ok: true, result: { id: String(512 + i) } })) })
+      }
+      if (name === 'scene_request' && object(args.request) && args.request.district) {
+        return JSON.stringify({ art: district, spawnApplied: true })
+      }
+      return answered(name, args)
+    })
+    expect(turn.briefs).toHaveLength(2)
+    for (const brief of turn.briefs) {
+      expect(brief).toContain(place)
+      expect(brief).toContain('#318472')
+      expect(brief).toContain(DESIGN.look)
+      expect(brief).toContain('district landmark')
+    }
+  } finally { vi.unstubAllEnvs() }
 })

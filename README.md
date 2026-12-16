@@ -339,6 +339,7 @@ ambiguous, it uses the full writer. These settings are independent of the scene 
 For the paired test procedure see [browser scene generation](docs/SCENE-GENERATION.md).
 
 Model writers can join paneled wall sections with `addons.craft` using `wallBay` and `portal`.
+In a district, model writers receive the gameplay camera alongside the district layout.
 For street views through openings use `addons.architecture(options).frontage` to reuse district buildings on flat ground.
 Use `shelf` to fill shelves with books, cases or vessels in the same materials.
 Use `pendants` for hanging lights that leave a clear center aisle. The model review

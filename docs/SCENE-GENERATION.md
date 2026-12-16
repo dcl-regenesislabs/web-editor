@@ -127,6 +127,11 @@ Cities mix them with smaller domes above storefronts. Their windows and surfaces
 of the canopy along the approach. `framing.secondary` suggests a second prop position when
 there is room. Check the size of the new prop against the space available.
 
+The district approach describes the landmark. The planned gameplay camera
+still determines which side of a prop a player sees. Set `face` on each
+independent item that needs it, including small objects placed on counters.
+An item that shares a location with another model has its own rotation.
+
 Place Ambient Particles from the prefab catalog for local effects. Raise snow emitters above
 the receiving surface. Use district weather for weather that follows the player.
 Snow terrain covers pitched roofs. The planner keeps a line of sight to the landmark

@@ -19,7 +19,7 @@ export function districtDirection(text: string) {
         JSON.stringify(spec) +
         '. Match these choices while making this piece distinctive.',
       place:
-        'The approach is from -Z. Ground and route in world metres: ' +
+        'The default approach to the district landmark is from -Z. Ground and route in world metres: ' +
         JSON.stringify({ route, arrival, entry }) +
         (entry ? `. At landmark center, the level path enters at LOCAL [0,0,-${spec.radius}] and continues along +Z. Connect the entrance or ramp foot directly to that line. Keep the approach clear.` : '') +
         '. The model origin is local to the requested position.'

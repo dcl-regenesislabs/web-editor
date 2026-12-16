@@ -636,3 +636,42 @@ budget advisory in all three. The final model added 37 ms to the build
 and 142 MiB to peak browser RSS in this sample. Request time includes
 delivery and excludes Play startup. These single observations do not
 establish a change in end-to-end generation speed.
+
+## A clock shop in a district
+
+On `13c88165` send “Make a clock repair game where I fix clocks for
+customers in a busy old town and earn better tools.” Start from an empty
+project. The assistant took 213.76 s. Send through Play took 219.72 s at
+5,070 MiB peak browser RSS. The editor exported the project in 1.18 s,
+built in 0.42 s and started Play in 2.15 s. All 19 GLBs in the ZIP passed
+validation without warnings. There were 18 placements of 14 distinct
+models. Seven referenced models had animation clips.
+
+A first plan was rejected in the models field. The next coordinator call
+took 9.55 s. The accepted plan had 2,377 characters of design, 1,736 of
+model orders and 2,247 of script instructions. The main script and HUD
+writers took 101.37 s and 16.08 s in parallel. The nine model jobs ran
+in a 41.30 s window inside the script work. About 60 s of script time
+remained after the last model. Faster geometry alone would not remove
+that wait.
+
+On reimport, the player faced a counter against a street with autumn
+leaves and lit windows. A click at an inactive slot did nothing. Clicking
+the counter took the oldest order. Walk to the gear bench at (27, 0, 49),
+click it, wait eight seconds, click again and return to the counter.
+The recorded order moved through held, working, ready and fixed. Returning
+it awarded ten coins and a 1.25× streak. Later orders, tool purchases and
+balance were not tested.
+
+The workbenches and customers had distinct rotations, but the three
+customers wore the same outfit. The clocks showed their backs to the
+player. The HUD tracked rewards and tools without explaining the next
+bench. There were no avatar emote files. The assistant chose a full
+district for the town.
+
+The service was replacing the planned gameplay camera with the district
+approach in every model brief. A later fix keeps both, limits the default
+approach to the landmark and prioritizes the planned view for individual
+pieces. Run `npm test -- packages/service/src/ai/pi.test.ts` to check that
+two writers receive the same camera and palette. The original project
+remains unchanged. Another generation is needed to assess real adoption.
