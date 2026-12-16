@@ -55,6 +55,10 @@
     "version": "1.2.0",
     "digest": "56d761754ad3f2d9b201c65b6cac6f0f319a6c9690007c8e39905df8b447b56a"
   },
+  "inventory": {
+    "version": "1.0.3",
+    "digest": "13574aeb85132681917ca67bc3db810170bcf8218ca4f56ce99da79fe0549642"
+  },
   "island": {
     "version": "1.0.0",
     "digest": "9c4919f3d032e3bc5a07d8257887e79ed4a626525e78b36c1149e70230ed1832"

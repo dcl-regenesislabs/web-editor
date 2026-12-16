@@ -1687,3 +1687,65 @@ describe('the evidence lines the editor reads', () => {
     ])
   })
 })
+
+interface InventoryModule {
+  registerInventory(spec: {
+    slots: number
+    stackSize: number
+    accepts: string
+    keepBetweenVisits: boolean
+    emptyEachRound: boolean
+    fullText: string
+    handsFullText: string
+    emptyHandsText: string
+  }): boolean
+  addItems(player: string, kind: string, count?: number): number
+  removeItems(player: string, kind: string, count?: number): boolean
+  countOf(player: string, kind: string): number
+}
+
+// A round-end award for someone who logged off mid-round: their record is not in
+// memory, so .get() answers {} and the award would become their whole bag, which
+// adoptQueuedWrites then lays over the 50 Wood they saved.
+describe('the Inventory and a player who left', () => {
+  async function loadInventory(): Promise<{ game: GameModule['game']; inventory: InventoryModule }> {
+    delete (globalThis as unknown as Record<string, unknown>).__dclInventory_v1
+    const { game } = await loadGame()
+    vi.doMock('../runtime-modules/carry', () => ({ ensureCarry: () => {}, giveItem: () => false, heldBy: () => null, takeItem: () => null }))
+    const inventory = await vi.importActual<InventoryModule>('../runtime-modules/inventory')
+    inventory.registerInventory({
+      slots: 8, stackSize: 99, accepts: '', keepBetweenVisits: true, emptyEachRound: false,
+      fullText: '', handsFullText: '', emptyHandsText: ''
+    })
+    return { game, inventory }
+  }
+
+  it('leaves the saved bag alone and forgets them, and a checksummed wallet reaches the same bag', async () => {
+    host.setServer(true)
+    host.storage.players.set('0xada|game', { inventory: [{ kind: 'Wood', count: 50 }] })
+    const { game, inventory } = await loadInventory()
+    const inLeave: number[] = []
+    game.onPlayerLeave((player) => void inLeave.push(inventory.addItems(player, 'Gem', 1)))
+    host.tick()
+    await settle() // boot
+
+    host.identity.create(700, { address: '0xAda' })
+    host.tick()
+    await settle()
+    expect(inventory.countOf('0xAda', 'Wood')).toBe(50)
+    expect(inventory.addItems('0xADA', 'Coin', 1)).toBe(1)
+
+    host.identity.values.delete(700)
+    host.tick()
+    await settle()
+    expect(inLeave).toEqual([0])
+    expect(inventory.addItems('0xAda', 'Coin', 5)).toBe(0)
+    expect(inventory.removeItems('0xAda', 'Wood', 1)).toBe(false)
+    await settle()
+
+    expect(host.storage.players.get('0xada|game')).toEqual({
+      inventory: [{ kind: 'Wood', count: 50 }, { kind: 'Coin', count: 1 }]
+    })
+    expect(game.state.inventory).toEqual({})
+  })
+})
