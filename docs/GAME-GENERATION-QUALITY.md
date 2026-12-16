@@ -1243,3 +1243,41 @@ Other generated versions refilled orders on delivery, so their ceiling cannot be
 interval. The planner can now check each team's supplied schedule and report all impossible targets in
 one reply. The regression exercises the recorded shortfalls for two, three and four players and accepts
 a two-player game with more frequent opportunities.
+
+## 2026-12-16: a complete win condition fixes the scope (#206)
+
+#195 refuses a first plan with fewer than 3 areas, a ground under 96 × 64 m or no `progression`, unless
+`creatorScope` names what the creator's own words fixed. Before #206 the agent applied that floor to every
+first plan, including requests that already say how the game is won: "Haceme un juego donde tengo que
+juntar 10 monedas." became a 24-parcel game with an invented time trial and ranking. #206 lets a complete
+win condition ("juntar 10 monedas", "survive five waves") fix the scope; a genre, a repeatable activity, a
+content count or a milestone on the way still does not.
+
+Two earlier measurements led to the change. Main against a full revert of #195 on the coins prompt (6 runs
+against 3): the floor made every plan exactly 96 × 64 m with an invented progression, at 312–525 s and
+$2.16–4.05 against the revert's 292–387 s and $1.52–2.73; on the zombie prompt (1 run against 2) it gave the
+only plan with progression, at lower cost. Plan-only runs of #206, each stopped at `plan_game`, then exempted
+the coins prompt 3/3 (64 × 64 m, no progression) and held the zombie prompt to the floor 3/3.
+
+The measurement below is separate: full creation with #206 against main, three runs per cell, interleaved,
+same editor build, Opus 5.5 at medium effort, real `pi.ts` on the editor. Costs are the turn's model cost.
+
+| Prompt | Arm | Plan | Median time | Cost (3 runs) |
+| --- | --- | --- | --- | --- |
+| Coins | main (6dff269c) | 96 × 64 m, 3–4 areas, progression 3/3 (magnet, gate, big coin) | 523 s | $9.88 |
+| Coins | #206 (a2484c4e) | 64 × 64 m, 3 areas, no progression 3/3, `creatorScope` quotes the request | 313 s | $6.12 |
+| "Create a zombie wave killer" | main | 96 × 64 m, 3 areas, progression 3/3 | 889 s | $26.17 |
+| "Create a zombie wave killer" | #206 | 96 × 64 m, 3–4 areas, progression 3/3 | 1091 s | $31.96 |
+
+The zombie arms plan alike; the cost gap is one #206 run at $14.37 that also had a plan refused for a
+`place` over 1000 characters, so it reads as noise at n = 3.
+
+A blind static review (GPT Astra, the six coin games' final code with shuffled labels, no play) scored the
+#206 games 7, 9 and 8 and the main games 8, 7 and 7, with 2–3 unrequested rules (timer, records) against 5
+(also magnets, gates, a big coin). It found one serious bug, in a #206 game: a coin request that fails is
+never retried, so the run cannot be won. The restart defects it found appear in both arms. Timers and
+records were added in all six games, so the exemption stops invented progression and land, not those.
+
+Not measured: play by a person or an oracle, other win-condition prompts, and the `quote=` log in
+production. The editor bundle in these runs may have carried #204's HUD kit, the same for both arms.
+

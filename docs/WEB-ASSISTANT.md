@@ -259,9 +259,12 @@ components; see the [service README](../packages/service/README.md).
   how discoveries persist. A race can define its start trigger, recovery and scoring. Each narrative
   field takes 40 to 1,000 characters. Older accepted plans with an `A ROUND` section can still be restored.
   A first plan is refused unless it lists at least three areas, a ground of at least 96 × 64 m and a
-  `progression` (what play earns and buys, a second tool, a reward for playing well), so a one-line request
-  gets a whole game. `creatorScope` lifts that for a creator who fixed a room, a plot, a size or the full
-  rules, or for land that cannot grow; a revision of a recorded design keeps its size.
+  `progression` (what play earns and buys, a second tool, a reward for playing well), so an open-ended request
+  ("a zombie wave killer") gets a whole game. `creatorScope` lifts that for a creator who fixed a room, a plot,
+  a size, the full rules or a complete win condition ("collect 10 coins", "survive five waves"; a genre, a
+  repeatable activity or a milestone on the way does not count), or for land that cannot grow; a revision of a
+  recorded design keeps its size. The service logs whether the words it quotes appear in the creator's message
+  of that turn, and refuses nothing on that ground.
   The receipt returns the planned width and depth. When the current land is flexible and needs to grow,
   `sceneSettings.fitArea` accepts those dimensions and optional local `x` and `z` offsets from the
   base. It adds intersecting parcels while preserving the existing parcel list and base. The usual
