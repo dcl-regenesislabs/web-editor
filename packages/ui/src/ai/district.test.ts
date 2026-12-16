@@ -11,6 +11,7 @@ function fixture() {
   return {
     terrain: { src: 'models/terrain-f2bddd39.glb' },
     occupied: () => false,
+    editing: vi.fn(() => true),
     weather: vi.fn(async () => ({
       id: '124',
       script: 'src/scripts/DistrictWeather.ts',
@@ -50,6 +51,17 @@ it('reports partial placement without changing spawn when a block fails', async 
   const result = await buildDistrict({}, host, signal)
   expect(result.layers).toHaveLength(1)
   expect(result).toMatchObject({ failed: 'District block 1', spawnApplied: false })
+  expect(host.settings).not.toHaveBeenCalled()
+})
+
+it('stops placing layers once Play starts, so none of them is left runtime-only', async () => {
+  const host = fixture()
+  host.editing.mockReturnValueOnce(true).mockReturnValue(false)
+  const result = await buildDistrict({ weather: 'rain' }, host, signal)
+  expect(host.build).toHaveBeenCalledTimes(1)
+  expect(result).toMatchObject({ failed: 'District block 1', error: expect.stringContaining('Play started'), spawnApplied: false })
+  expect(result.pending).toContain('District weather')
+  expect(host.weather).not.toHaveBeenCalled()
   expect(host.settings).not.toHaveBeenCalled()
 })
 

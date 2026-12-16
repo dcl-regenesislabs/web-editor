@@ -373,6 +373,8 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     return buildDistrict(request.district, {
       terrain: state.snapshot[entity('Terrain')]?.GltfContainer,
       occupied: name => Object.keys(state.snapshot).some(id => nameKey(entityName(state.snapshot, id) ?? '') === nameKey(name)),
+      // a district takes minutes: a layer placed after Play started would be runtime-only and gone on Stop
+      editing: () => state.frozen,
       build: part => buildModel(part, signal, settings, false),
       weather: async spec => {
         const { texture, source, svg } = weatherSource(spec)
