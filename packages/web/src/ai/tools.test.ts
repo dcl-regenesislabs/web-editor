@@ -27,6 +27,34 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('identifies aimed primary actions that need a near-player check in Play', async () => {
+    const { run, files, encoder } = setup()
+    const build = async () => JSON.parse(await run('build', { reviewMotion: true }))
+    const path = 'src/scripts/Door.ts'
+    const aimed = 'pointerEventsSystem.onPointerDown({ entity: door, opts: { button: InputAction.IA_PRIMARY } }, open)'
+    files.set(path, encoder.encode(aimed))
+    files.set('src/scripts/runtime/prompts.ts', encoder.encode('addInteractions(() => [])'))
+    expect((await build()).avatarMotion.aimedActions).toEqual([path])
+    files.set(path, encoder.encode(aimed + '\naddInteractions(() => [nearby])'))
+    expect((await build()).avatarMotion.aimedActions).toEqual([])
+    files.set(path, encoder.encode(aimed.replace('IA_PRIMARY', 'IA_POINTER')))
+    expect((await build()).avatarMotion.aimedActions).toEqual([])
+  })
+
+  it('reports missing body motion even when the prop moves and the runtime contains unused animation helpers', async () => {
+    const { run, files, encoder } = setup()
+    files.set('scene.json', encoder.encode('{}'))
+    files.set('src/scripts/Workshop.ts', encoder.encode('Transform.getMutable(tool).rotation = rotation'))
+    files.set('src/scripts/runtime/carry.ts', encoder.encode('triggerSceneEmote({ src, loop: true })'))
+    expect(JSON.parse(await run('build'))).not.toHaveProperty('avatarMotion')
+    const build = async () => JSON.parse(await run('build', { reviewMotion: true }))
+    expect(await build()).toMatchObject({ ok: true, avatarMotion: { permission: false, directPlayback: false, bundled: 0 } })
+    files.set('scene.json', encoder.encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+    files.set('custom/part/emotes/Task_emote.glb', new Uint8Array())
+    files.set('src/scripts/Workshop.ts', encoder.encode('on ? triggerSceneEmote({ src, loop: true }) : stopEmote({})'))
+    expect(await build()).toMatchObject({ avatarMotion: { permission: true, directPlayback: true, stop: true, bundled: 1 } })
+  })
+
   it.each(['hudLayout', 'hudLayout.ts', 'hudLayout.tsx'])('resolves the touch API from %s', async (name) => {
     const { run, files, encoder } = setup()
     const path = 'src/scripts/runtime/' + name
@@ -76,6 +104,26 @@ describe('assistant browser tools', () => {
     const fresh = JSON.parse(await run('read_file', { path: 'src/scripts/Door.ts' }))
     await run('write_file', { path: 'src/scripts/Door.ts', revision: fresh.revision, content: 'merged edit' })
     expect(new TextDecoder().decode(files.get('src/scripts/Door.ts'))).toBe('merged edit')
+  })
+
+  it('repairs misplaced runtime imports only in fresh top-level scripts with an unambiguous kit module', async () => {
+    const { run, files, written, encoder } = setup()
+    files.set('src/runtime/game.ts', encoder.encode('export const game = {}'))
+    const content = [
+      "import { game } from '../runtime/game'",
+      "import { onStation } from '../runtime/carry'",
+      "import { mountCompactHud } from '../runtime/hudKit'",
+      "import { unknown } from '../runtime/unknown'",
+      "const prose = \"import { onStation } from '../runtime/carry'\"",
+      "// import { mountCompactHud } from '../runtime/hudKit'"
+    ].join('\n')
+    const path = 'src/scripts/Orders.tsx'
+    const result = JSON.parse(await run('write_file', { path, revision: null, content }))
+    const corrected = content.replace('../runtime/carry', './runtime/carry').replace('../runtime/hudKit', './runtime/hudKit')
+    expect(written).toHaveBeenCalledWith(path, corrected)
+    expect(new TextDecoder().decode(files.get(path))).toBe(corrected)
+    await run('write_file', { path, revision: result.revision, content })
+    expect(new TextDecoder().decode(files.get(path))).toBe(content)
   })
 
   it('creates files without replacing existing files and requires a read before overwriting', async () => {

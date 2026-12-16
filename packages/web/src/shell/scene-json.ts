@@ -1,5 +1,6 @@
 // Reading and merge-writing a project's scene.json and main.composite.
 import { alignCompositeMetadata, type SceneSettings, type SpawnPointSetting } from '@dcl-editor/contract'
+import { terrainHeight } from './terrain-height'
 import type { AssistantSceneSettings } from '@ui/ai/scene'
 
 export const IMG_MIME: Record<string, string> = {
@@ -235,7 +236,7 @@ function point(v: unknown): { x: number; y: number; z: number } | null {
 }
 
 // Adds permissions, replaces the spawn points, the parcels and the thumbnail; throws on anything it would not write.
-export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings): RawSceneJson {
+export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings, files?: ReadonlyMap<string, Uint8Array>): RawSceneJson {
   const next: RawSceneJson = { ...raw }
   if (s.thumbnailPath !== undefined) {
     if (typeof s.thumbnailPath !== 'string' || !/^assets\/images\/[\w-]+\.(jpg|png)$/.test(s.thumbnailPath)) throw new Error('thumbnailPath must be an image under assets/images/')
@@ -276,10 +277,14 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
   }
   if (s.spawnPoints !== undefined) {
     if (!Array.isArray(s.spawnPoints) || s.spawnPoints.length > 16) throw new Error('spawnPoints must be a list of up to 16 points')
+    const path = files && COMPOSITE_CANDIDATES.find(p => files.has(p))
+    const height = files && path ? terrainHeight(files, parseSceneJson(files.get(path))?.components) : undefined
     next.spawnPoints = s.spawnPoints.map((p: unknown, i) => {
       const o = typeof p === 'object' && p !== null ? (p as Record<string, unknown>) : {}
       const position = point(o.position)
       if (position === null) throw new Error(`spawn point ${i + 1} needs a position {x,y,z} in scene metres`)
+      const ground = height?.(position)
+      if (ground !== undefined && position.y < ground) position.y = (Math.ceil(ground * 100) + 10) / 100
       const cameraTarget = o.cameraTarget === undefined ? undefined : point(o.cameraTarget)
       if (cameraTarget === null) throw new Error(`spawn point ${i + 1} has an invalid cameraTarget`)
       return {

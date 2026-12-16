@@ -237,10 +237,14 @@ describe('the pickup item and the work station', () => {
     const { params, error } = getScriptParams(read('work-station/scripts/work-station.ts'))
     expect(error).toBeUndefined()
     expect(Object.keys(params)).toEqual([
-      'mode', 'turns', 'seconds', 'accepts', 'combines', 'putVerb', 'takeVerb', 'workVerb', 'range', 'itemHeight'
+      'mode', 'turns', 'seconds', 'accepts', 'combines', 'putVerb', 'takeVerb', 'workVerb', 'range', 'itemHeight', 'workAnimation', 'workClip', 'faceWork'
     ])
     expect(params.mode.options).toEqual(['counter', 'hold to work', 'timed'])
     expect(params.mode.value).toBe('counter')
+    expect(params.workAnimation.options).toEqual(['none', 'chop', 'stir'])
+    expect(params.workAnimation.value).toBe('none')
+    expect(params.workClip.value).toBe('')
+    expect(params.faceWork.value).toBe(false)
   })
 })
 
@@ -505,7 +509,7 @@ describe('the line a placed item says it is driven by', () => {
   // an empty row on every one of these cards. Furniture is the bulk of it — you
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
-    'run-progress', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station', 'inventory',
+    'run-progress', 'task-point', 'ambient-particles', 'motion-path', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station', 'inventory',
     'resource-node', 'wallet', 'sell-point',
     'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
@@ -551,4 +555,18 @@ describe('the line a placed item says it is driven by', () => {
       expect(prose.trim().length, folder).toBeGreaterThan(40)
     }
   })
+})
+
+
+it('ships Task Point as a configurable, server-backed action on a single root', () => {
+  expect(data('task-point').requiresSdk).toBe('auth-server')
+  expect(scriptPath('task-point', '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/task-point.ts`)
+  const { params, error } = getScriptParams(read('task-point/scripts/task-point.ts'))
+  expect(error).toBeUndefined()
+  expect(params.shared.value).toBe(false)
+  expect(params.once.value).toBe(true)
+  expect(params.spend.value).toBe(false)
+  expect(params.after.value).toBe('')
+  expect(params.choice.value).toBe('')
+  expect(params.finish.value).toBe(false)
 })

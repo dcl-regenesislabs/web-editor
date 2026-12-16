@@ -1,0 +1,328 @@
+[
+  {
+    "slug": "brass-lantern",
+    "id": "a381c4c6-9a98-5bd4-a065-43b4a6cf2b1d",
+    "name": "Brass Lantern",
+    "model": "lamps",
+    "style": "citadel",
+    "description": "Street light with a hanging halo.",
+    "tags": [
+      "light",
+      "lantern",
+      "street",
+      "brass"
+    ]
+  },
+  {
+    "slug": "pier-lantern",
+    "id": "87123816-6c61-5f79-ade8-28a9de976226",
+    "name": "Pier Lantern",
+    "model": "lamps",
+    "style": "harbor",
+    "description": "Wooden dock light with rope braces.",
+    "tags": [
+      "light",
+      "lamp",
+      "nautical",
+      "port"
+    ]
+  },
+  {
+    "slug": "clockwork-owl",
+    "id": "591ea3ad-90af-5bca-809b-08c8cfb6a6f9",
+    "name": "Clockwork Owl",
+    "model": "owl",
+    "style": "citadel",
+    "description": "Mechanical bird with turning head, articulated wings and exposed gears.",
+    "tags": [
+      "owl",
+      "bird",
+      "animated",
+      "steampunk",
+      "companion"
+    ]
+  },
+  {
+    "slug": "celestial-telescope",
+    "id": "d61469c6-9dc0-5ecf-b9a4-692e17f8eaf3",
+    "name": "Celestial Telescope",
+    "model": "telescope",
+    "style": "citadel",
+    "description": "Brass optical tube on a rotating stand.",
+    "tags": [
+      "telescope",
+      "lens",
+      "astronomy",
+      "steampunk",
+      "animated"
+    ]
+  },
+  {
+    "slug": "armillary-pavilion",
+    "id": "6abf48ef-707a-56b5-999a-caad01140602",
+    "name": "Armillary Pavilion",
+    "model": "gallery",
+    "style": "citadel",
+    "description": "Open colonnade with an animated planetary mobile.",
+    "tags": [
+      "orrery",
+      "astronomy",
+      "mechanical",
+      "pavilion",
+      "dome"
+    ]
+  },
+  {
+    "slug": "market-awning",
+    "id": "7c17ca8d-17cb-5ab4-8e88-2ad63d95ea36",
+    "name": "Market Awning",
+    "model": "awning",
+    "style": "harbor",
+    "description": "Striped textile canopy on timber posts.",
+    "tags": [
+      "stall",
+      "shop",
+      "shade",
+      "fabric",
+      "booth"
+    ]
+  },
+  {
+    "slug": "cargo-stack",
+    "id": "7cc4ef52-8adc-552c-80c7-696e17bb5db3",
+    "name": "Cargo Stack",
+    "model": "supplies",
+    "style": "harbor",
+    "description": "Barrels, crate and rope for docks, workshops or a market.",
+    "tags": [
+      "barrel",
+      "crate",
+      "wood",
+      "cargo"
+    ]
+  },
+  {
+    "slug": "palm-grove",
+    "id": "b0b33291-d9b8-5c35-a2c6-8a78496c79c8",
+    "name": "Palm Grove",
+    "model": "flora",
+    "style": "harbor",
+    "description": "Curving coastal palms.",
+    "tags": [
+      "palm",
+      "tropical",
+      "plants",
+      "trees"
+    ]
+  },
+  {
+    "slug": "orchard-tree",
+    "id": "a09cbe67-8f1d-582b-a646-1e0a9a6ab511",
+    "name": "Orchard Tree",
+    "model": "flora",
+    "style": "citadel",
+    "description": "Ornamental trees with rounded crowns.",
+    "tags": [
+      "orchard",
+      "forest",
+      "garden",
+      "tree"
+    ]
+  },
+  {
+    "slug": "hollow-tree",
+    "id": "33d85c1b-e08c-5f56-90fa-05bc3fbeb215",
+    "name": "Hollow Tree",
+    "model": "flora",
+    "style": "catacombs",
+    "description": "Bare branches with luminous growths.",
+    "tags": [
+      "haunted",
+      "dead",
+      "tree",
+      "forest"
+    ]
+  },
+  {
+    "slug": "flower-bank",
+    "id": "21c4c6ae-9307-55bb-bfac-24aef9bc08a5",
+    "name": "Flower Bank",
+    "model": "bank",
+    "style": "citadel",
+    "description": "A cluster of flowering plants and ground cover.",
+    "tags": [
+      "flowers",
+      "garden",
+      "foliage"
+    ]
+  },
+  {
+    "slug": "dune-plants",
+    "id": "dad8cc68-5944-5b89-9386-4f76c2fe4ddc",
+    "name": "Dune Plants",
+    "model": "bank",
+    "style": "harbor",
+    "description": "Coastal foliage and rocks.",
+    "tags": [
+      "dune",
+      "beach",
+      "plants",
+      "rocks"
+    ]
+  },
+  {
+    "slug": "signal-flags",
+    "id": "5d30525a-681f-531d-81a0-6ee41da16d3b",
+    "name": "Signal Flags",
+    "model": "pennants",
+    "style": "harbor",
+    "description": "A line of animated fabric pennants.",
+    "tags": [
+      "flag",
+      "festival",
+      "banner",
+      "animated"
+    ]
+  },
+  {
+    "slug": "sailing-ship",
+    "id": "981dd4ba-3add-5cb2-8e1e-763191eb09c9",
+    "name": "Sailing Ship",
+    "model": "ship",
+    "style": "harbor",
+    "description": "Tall masts, rigging and sails on a rocking hull.",
+    "tags": [
+      "ship",
+      "boat",
+      "pirate",
+      "animated"
+    ]
+  },
+  {
+    "slug": "beacon-tower",
+    "id": "17250dd7-7f7c-50b8-a7b0-5f3f7ff8d07f",
+    "name": "Beacon Tower",
+    "model": "lighthouse",
+    "style": "harbor",
+    "description": "Striped lighthouse with a rotating lantern.",
+    "tags": [
+      "lighthouse",
+      "harbor",
+      "animated",
+      "beacon"
+    ]
+  },
+  {
+    "slug": "coffer-base",
+    "id": "a972b9ee-5d1b-53f8-9ebb-9e76f13f5e99",
+    "name": "Coffer Base",
+    "model": "chest",
+    "style": "harbor",
+    "description": "Open chest with a pile of coins. Parent Coffer Lid at local (0, 1.12, 0.65) to close it.",
+    "tags": [
+      "treasure",
+      "chest",
+      "box",
+      "reward",
+      "gold"
+    ]
+  },
+  {
+    "slug": "coffer-lid",
+    "id": "7f42be75-cf64-5f38-87bc-12386200232d",
+    "name": "Coffer Lid",
+    "model": "lid",
+    "style": "harbor",
+    "description": "Hinged lid for Coffer Base. Place at local (0, 1.12, 0.65) and rotate X to open.",
+    "tags": [
+      "treasure",
+      "chest",
+      "hinge",
+      "lock"
+    ]
+  },
+  {
+    "slug": "compass-marker",
+    "id": "4b7605b6-1cd8-5bb2-a8ba-e7633401d66e",
+    "name": "Compass Marker",
+    "model": "token",
+    "style": "harbor",
+    "description": "Rotating compass rose on a wooden post.",
+    "tags": [
+      "compass",
+      "waypoint",
+      "marker",
+      "animated"
+    ]
+  },
+  {
+    "slug": "prism-spire",
+    "id": "47dd4e81-55f3-5bf1-82fd-4292d887d092",
+    "name": "Prism Spire",
+    "model": "spire",
+    "style": "catacombs",
+    "description": "Crystalline beacon with an animated core.",
+    "tags": [
+      "crystal",
+      "magic",
+      "beacon",
+      "animated"
+    ]
+  },
+  {
+    "slug": "stone-memorial",
+    "id": "55b07d77-d2d2-5ae1-9e49-6035ebd2d3ed",
+    "name": "Stone Memorial",
+    "model": "grave",
+    "style": "catacombs",
+    "description": "Carved headstone with a luminous seal.",
+    "tags": [
+      "grave",
+      "tomb",
+      "memorial"
+    ]
+  },
+  {
+    "slug": "vault-entrance",
+    "id": "86d3acdf-15e0-56c3-ab9c-4f58035209ae",
+    "name": "Vault Entrance",
+    "model": "crypt",
+    "style": "catacombs",
+    "description": "Arched stone mausoleum with a spinning sigil.",
+    "tags": [
+      "crypt",
+      "vault",
+      "temple",
+      "portal",
+      "animated"
+    ]
+  },
+  {
+    "slug": "restless-spirit",
+    "id": "86610522-fc20-5271-9443-13cfc74007e0",
+    "name": "Restless Spirit",
+    "model": "revenant",
+    "style": "catacombs",
+    "description": "Articulated undead walker. Add behavior on a parent.",
+    "tags": [
+      "undead",
+      "zombie",
+      "actor",
+      "animated"
+    ]
+  },
+  {
+    "slug": "horned-warden",
+    "id": "1314a489-4890-5d34-82d7-00a3f44dc305",
+    "name": "Horned Warden",
+    "model": "warden",
+    "style": "catacombs",
+    "description": "Horned guardian with a swaying walk. Add behavior on a parent.",
+    "tags": [
+      "undead",
+      "boss",
+      "monster",
+      "animated"
+    ]
+  }
+]

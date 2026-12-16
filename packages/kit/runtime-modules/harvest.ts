@@ -343,7 +343,7 @@ function candidates(h: HarvestHub): PromptCandidate[] {
     if (isEmpty(row, rule) || row.by !== undefined) continue
     const at = entityWorld(node.entity)?.position ?? null
     if (at === null) continue
-    out.push({ key: `node:${node.id}`, position: at, range: node.range, height: node.barHeight + 0.4, actions: [{
+    out.push({ key: `node:${node.id}`, position: at, range: node.range, actions: [{
       verb: verbWith(node.gatherVerb, node.kind), button: 'primary',
       run: (pressed) => { if (pressed) gather(node) }
     }] })

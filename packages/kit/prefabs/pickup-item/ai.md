@@ -17,7 +17,7 @@ The project copy is normally custom/pickup_item/ — check what is on disk.
 Anything a player picks up and carries: a ball, a key, a box, a package, an
 ingredient. Place ONE per item, or ONE with `supply` "endless" for a crate that
 hands out the same thing forever. Never hand-roll AvatarAttach, a holder map, an
-E-key system or a "[E] Pick up" label: this prefab does all of it, on phones too.
+E-key system or an action label. The prefab handles input and HUD hints on desktop and phones.
 Putting items on counters, chopping and cooking is the Work Station prefab; if
 placed, read custom/work_station/ai.md.
 
@@ -25,17 +25,27 @@ placed, read custom/work_station/ai.md.
 
 Params (set them in the placePrefab request):
 
-- `kind`: what it is ("Tomato"). Stations, recipes and scripts match this word,
+- `kind`: what it is. Stations, recipes and scripts match this word,
   trimmed and case-insensitively.
 - `supply`: "one item" (this thing; hidden at home while someone has it),
   "endless" (a crate: each pick makes a new one, the crate stays), "look only"
-  (hidden; only gives its `kind` a look, e.g. the "Chopped Tomato" a station
-  makes — place one anywhere for every kind a station or script creates).
+  (hidden; only gives its `kind` a look. Place one for every new kind a station or script creates).
 - `pickVerb`, `dropVerb`, `throwVerb`: prompt words. "{item}" marks where the
   kind goes ("Coger {item}"), otherwise it follows the verb. Use the scene's language.
 - `throwable`: F (the phone's second button) throws it ~6 m ahead.
 - `range`: metres to pick it up (default 2).
 - `heldScale`: size in the hand relative to the placed size.
+
+For a large endless dispenser, place a separate Pickup Item with the SAME
+kind and supply "look only". That model and its heldScale take priority in the
+hand. The same model appears on stations at its natural size. Without this
+look the player carries a copy of the entire dispenser.
+
+For custom crafting and displays, put the finished object's GLB on a
+"look only" Pickup Item. On the client after registration, use
+`createItemDisplay(kind, parent, position, scale)` from `./runtime/carry`.
+It returns null if the model is missing. Animate the returned root and call
+remove() when done. No inventory or input is added.
 
 The hand holds a copy by its origin. A "look only" item is never seen standing,
 so build its model centred on its origin (not standing on it), about
@@ -57,8 +67,7 @@ The look is the entity's own model: give the Pickup Item entity the GltfContaine
 the item id. Every round start empties all hands and sends items home.
 
 Controls: E / the phone's main button picks up; with nothing near it drops.
-One floating label sits over the nearest usable thing ("[E] Pick up Tomato" on
-desktop, "Pick up Tomato" on a phone). The player sees the pick at once; if the
+The bottom HUD shows the nearest action and omits key names on phones. The player sees the pick at once; if the
 server refuses (someone was faster) it rolls back with a short notice.
 
 Phone buttons: each copy declares its own from its client start(), E with the

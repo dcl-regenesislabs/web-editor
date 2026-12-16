@@ -31,6 +31,7 @@ const STILL = JSON.stringify({ states: [{ clip: HOLD_CLIP, playing: false }] })
 // id -> the Animator the scene authored, captured before we overwrote it
 // (undefined when it had none, so release deletes ours instead of restoring one)
 const held = new Map<string, unknown>()
+let restoring: Promise<unknown> | undefined
 
 export function isAnimationHeld(id: string): boolean {
   return held.has(id)
@@ -41,6 +42,7 @@ export function isAnimationHeld(id: string): boolean {
 // that follows a restart, next to the pick overlay's own reset.
 export function resetAnimationHold(): void {
   held.clear()
+  restoring = undefined
 }
 
 // Drop the override from a freshly ingested snapshot so the tree, the inspector
@@ -57,40 +59,43 @@ export function stripAnimationHolds(snapshot: Record<string, Record<string, unkn
   }
 }
 
-// Called every frame from the viewport sync. Cheap when nothing changed: it only
-// writes on the transition, for entities that actually have a model.
 export function syncAnimationHold(): void {
-  const shouldHold = state.frozen
-  for (const [id, comps] of Object.entries(state.snapshot)) {
-    if (comps[GLTF] === undefined) continue
-    if (shouldHold === held.has(id)) continue
-    if (shouldHold) {
-      // capture what the scene authored BEFORE overwriting it: our write echoes
-      // back through /crdt_snapshot, and the strip above then removes it, so by
-      // release time the snapshot no longer remembers the authored value
+  if (state.frozen) {
+    for (const [id, comps] of Object.entries(state.snapshot)) {
+      if (comps[GLTF] === undefined || held.has(id)) continue
       held.set(id, comps[ANIMATOR])
-      write(id, STILL, 'hold')
-    } else {
-      release(id, held.get(id))
+      void write(id, STILL, 'hold')
+    }
+    return
+  }
+  if (held.size === 0 || restoring) return
+
+  // Set and delete each flush a replacement Animator batch to the scene root.
+  // Mixing them in one frame can drop the entire batch of playing clips.
+  const writes = []
+  for (const [id, authored] of held) {
+    if (state.snapshot[id]?.[GLTF] === undefined) {
       held.delete(id)
+      continue
     }
+    if (authored === undefined) continue
+    writes.push(write(id, JSON.stringify(authored), 'restore'))
+    held.delete(id)
   }
-  // entities that went away (or lost their model) while held
-  if (!shouldHold) {
-    for (const id of held.keys()) {
-      if (state.snapshot[id] === undefined) held.delete(id)
-    }
+  if (writes.length) {
+    const batch = Promise.all(writes)
+    restoring = batch
+    void batch.then(() => {
+      if (restoring === batch) restoring = undefined
+    })
+    return
   }
-}
-
-function release(id: string, authored: unknown): void {
-  if (authored === undefined) {
+  for (const id of held.keys()) {
     cmd.deleteComponent(id, ANIMATOR).catch((e) => log.debug('animator release failed', e))
-  } else {
-    write(id, JSON.stringify(authored), 'restore')
   }
+  held.clear()
 }
 
-function write(id: string, json: string, label: string): void {
-  cmd.setComponent(id, ANIMATOR, json).catch((e) => log.debug(`animator ${label} failed`, e))
+function write(id: string, json: string, label: string) {
+  return cmd.setComponent(id, ANIMATOR, json).catch((e) => log.debug(`animator ${label} failed`, e))
 }

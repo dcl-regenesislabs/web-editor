@@ -126,6 +126,7 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
   const hash = state.scene?.hash
   const serverLogs = previewServerLogReader()
   const serverSince = serverLogs === undefined ? 0 : (serverLogs(0).at(-1)?.seq ?? 0)
+  let watchingSince: number | undefined
   let reloaded = false
   let reason: string | undefined
   let stoppedPlay = false
@@ -144,6 +145,8 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
       await cmd.reload(hash)
       noteSceneUpToDate()
       resetGameView()
+      flushServerRestart()
+      watchingSince = Date.now()
       await sleep(RUN_SETTLE_MS)
       await reattach(hash)
       // a main() that threw never reached the editor's auto-freeze: back to edit mode either way
@@ -159,9 +162,10 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
     }
   }
   // the server errors below are the new bundle's only if the server restarted on it
-  flushServerRestart()
+  const restarted = flushServerRestart()
   const check = checkBuilt(serviceContext(args))
-  if (serverLogs !== undefined) await sleep(SERVER_SETTLE_MS)
+  const elapsed = Date.now() - Math.max(restarted, watchingSince ?? 0)
+  if (serverLogs !== undefined && elapsed < SERVER_SETTLE_MS) await sleep(SERVER_SETTLE_MS - Math.max(0, elapsed))
   const errors = errorLines(await cmd.sceneLogs(300).catch(() => ''))
   const serverErrors = serverLogs === undefined ? [] : serverLogs(serverSince).filter(isServerError).map((line) => line.msg)
   return { reloaded, ...(reason === undefined ? {} : { reason }), errors: errors.slice(0, 20), serverErrors: serverErrors.slice(0, 20), ...(stoppedPlay ? { stoppedPlay } : {}), check: await check }

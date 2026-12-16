@@ -178,6 +178,7 @@ describe('the built-in prefabs', () => {
       'sell-point',
       'server-clock',
       'spawner',
+      'task-point',
       'trigger-zone',
       'ui-theme',
       'wallet',

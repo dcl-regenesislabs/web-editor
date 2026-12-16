@@ -4,10 +4,10 @@ import { addHudItem, HUD_NOTICE_WIDTH } from './hudLayout'
 import { sceneUiTheme } from './uiTheme'
 import { UiNotice } from './uiComponents'
 
-export function mountInteractHint(read: () => string): () => void {
+export function mountInteractHint(read: () => string, elementId = 'interact-hint'): () => void {
   return addHudItem('bottom', () => {
     const text = read()
     if (text === '') return null
-    return <UiNotice theme={sceneUiTheme()} text={text} uiTransform={{ width: HUD_NOTICE_WIDTH, height: 64, elementId: 'interact-hint' }} />
+    return <UiNotice theme={sceneUiTheme()} text={text} uiTransform={{ width: HUD_NOTICE_WIDTH, height: 64, elementId }} />
   }, { order: 0 })
 }

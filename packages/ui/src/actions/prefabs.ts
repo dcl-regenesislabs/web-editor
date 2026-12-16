@@ -64,9 +64,11 @@ function withNotes(headline: string, notes: string[]): string {
 
 // A child uses local metres and defaults to its parent's origin; roots use world metres and the camera drop point.
 export interface PrefabPlacement {
+  deferScriptSave?: () => void
   parent?: number
   position?: { x: number; y: number; z: number }
   scale?: { x: number; y: number; z: number }
+  rotation?: { x: number; y: number; z: number; w: number }
   name?: string
   // filled with what went wrong, for a caller that reports the placement (the status bar is not read there)
   problems?: string[]
@@ -74,10 +76,11 @@ export interface PrefabPlacement {
 
 // Overrides undo with the placement, including the new parent relationship.
 async function applyPlacement(rootId: string, placement: PrefabPlacement): Promise<void> {
-  if (placement.scale !== undefined || placement.parent !== undefined) {
+  if (placement.rotation !== undefined || placement.scale !== undefined || placement.parent !== undefined) {
     const transform = state.snapshot[rootId]?.[TRANSFORM_COMPONENT]
     const base = typeof transform === 'object' && transform !== null ? transform : {}
     await writeComponent(rootId, TRANSFORM_COMPONENT, JSON.stringify({ ...base,
+      ...placement.rotation === undefined ? {} : { rotation: placement.rotation },
       ...placement.scale === undefined ? {} : { scale: placement.scale },
       ...placement.parent === undefined ? {} : { parent: placement.parent }
     }))
@@ -148,7 +151,8 @@ const placePrefab = async (
     // bundle — flushing the composite save starts that cycle right away
     // instead of at the next autosave tick (Play's waitForFreshBuild covers
     // the gap if the creator gets there first).
-    if (placed.hasScripts) {
+    if (placed.hasScripts && placement?.deferScriptSave) placement.deferScriptSave()
+    else if (placed.hasScripts) {
       await flushPendingSave()
       state.saveStatus = withNotes(`Placed ${placed.data.name}`, [...notes, 'rebuilding in the background — ready on next Play'])
     }

@@ -1,18 +1,22 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { varies } from './geometry-audit'
 import { modelStudio } from './model-studio'
 
 import type { ModelPreview } from '@dcl-editor/contract'
 
 const TILE = 384
 const POSE_TILE = 240
-const POSE_TIMES = [0.15, 0.5, 0.85]
+const POSE_TIMES = [0.15, 0.5, 0.98]
 
 function frame(camera: THREE.PerspectiveCamera, bounds: THREE.Box3, yaw: number, elevation: number): void {
   const center = bounds.getCenter(new THREE.Vector3())
   const radius = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, 0.01)
   const offset = new THREE.Vector3().setFromSphericalCoords(
-    radius * 3.3, THREE.MathUtils.degToRad(90 - elevation), THREE.MathUtils.degToRad(yaw))
+    radius * 3.3,
+    THREE.MathUtils.degToRad(90 - elevation),
+    THREE.MathUtils.degToRad(yaw)
+  )
   camera.near = radius / 100
   camera.far = radius * 20
   camera.updateProjectionMatrix()
@@ -20,32 +24,54 @@ function frame(camera: THREE.PerspectiveCamera, bounds: THREE.Box3, yaw: number,
   camera.lookAt(center)
 }
 
-function drawPoses(ctx: OffscreenCanvasRenderingContext2D, renderer: THREE.WebGLRenderer, scene: THREE.Scene,
-  model: THREE.Object3D, camera: THREE.PerspectiveCamera, clip: THREE.AnimationClip, canvas: OffscreenCanvas): void {
+function drawPoses(
+  ctx: OffscreenCanvasRenderingContext2D,
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  model: THREE.Object3D,
+  camera: THREE.PerspectiveCamera,
+  clips: THREE.AnimationClip[],
+  canvas: OffscreenCanvas
+): void {
   const mixer = new THREE.AnimationMixer(model)
-  mixer.clipAction(clip).play()
-  try {
-    // Frame all samples together so a moving root stays visible and its travel reads across the row.
-    const bounds = new THREE.Box3()
-    for (const fraction of POSE_TIMES) {
-      mixer.setTime(clip.duration * fraction)
-      model.updateWorldMatrix(true, true)
-      model.traverse(node => { if (node instanceof THREE.SkinnedMesh) node.computeBoundingBox() })
-      bounds.expandByObject(model)
+  const stride = clips.length === 1 ? TILE : (4 * TILE) / (2 * POSE_TIMES.length)
+  function sample(visit: (clip: THREE.AnimationClip, fraction: number, index: number) => void) {
+    let index = 0
+    for (const clip of clips) {
+      const action = mixer.clipAction(clip).reset().play()
+      for (const fraction of POSE_TIMES) {
+        mixer.setTime(clip.duration * fraction)
+        visit(clip, fraction, index++)
+      }
+      action.stop()
     }
+  }
+  try {
+    const bounds = new THREE.Box3()
+    sample(() => {
+      model.updateWorldMatrix(true, true)
+      model.traverse((node) => {
+        if (node instanceof THREE.SkinnedMesh) node.computeBoundingBox()
+      })
+      bounds.expandByObject(model)
+    })
     frame(camera, bounds, 225, 17)
     ctx.fillStyle = '#d6d9dc'
-    ctx.fillRect(0, TILE, 3 * TILE, POSE_TILE + 24)
+    ctx.fillRect(0, TILE, 4 * TILE, POSE_TILE + 24)
     ctx.fillStyle = '#272a30'
     ctx.font = '16px sans-serif'
     ctx.textAlign = 'center'
-    for (const [i, fraction] of POSE_TIMES.entries()) {
-      mixer.setTime(clip.duration * fraction)
+    sample((clip, fraction, i) => {
       renderer.render(scene, camera)
-      const middle = (i + 0.5) * TILE
+      const middle = (i + 0.5) * stride
       ctx.drawImage(canvas, middle - POSE_TILE / 2, TILE, POSE_TILE, POSE_TILE)
-      ctx.fillText(`${clip.name || 'Animation'} · ${Math.round(100 * fraction)}%`, middle, TILE + POSE_TILE + 17, TILE - 12)
-    }
+      ctx.fillText(
+        `${clip.name || 'Animation'} · ${Math.round(100 * fraction)}%`,
+        middle,
+        TILE + POSE_TILE + 17,
+        stride - 12
+      )
+    })
   } finally {
     mixer.stopAllAction()
     mixer.uncacheRoot(model)
@@ -53,7 +79,10 @@ function drawPoses(ctx: OffscreenCanvasRenderingContext2D, renderer: THREE.WebGL
 }
 
 // A studio contact sheet checks the exported asset; the scene's lighting still needs an in-world view.
-export async function renderModelPreview(bytes: ArrayBuffer, files: Record<string, ArrayBuffer>): Promise<ModelPreview> {
+export async function renderModelPreview(
+  bytes: ArrayBuffer,
+  files: Record<string, ArrayBuffer>
+): Promise<ModelPreview> {
   const blobs = new Map(Object.entries(files).map(([uri, data]) => [uri, URL.createObjectURL(new Blob([data]))]))
   const manager = new THREE.LoadingManager()
   manager.setURLModifier((url) => blobs.get(url) ?? url)
@@ -76,21 +105,48 @@ export async function renderModelPreview(bytes: ArrayBuffer, files: Record<strin
     scene.add(model)
     const bounds = new THREE.Box3().setFromObject(model)
     if (bounds.isEmpty()) throw new Error('The model has no visible geometry to preview.')
-    const clips = animations.filter(clip => clip.duration > 0 && Number.isFinite(clip.duration) && clip.tracks.length > 0)
-    const clip = clips.find(clip => !/^(idle|rest|bind[ _.-]?pose)(?:[ _.0-9-]|$)/i.test(clip.name)) ?? clips[0]
+    const clips = animations.filter(
+      (clip) => clip.duration > 0 && Number.isFinite(clip.duration) && clip.tracks.length > 0
+    )
+    const active = clips.filter((clip) => clip.tracks.some(varies))
+    const poses = active.length ? active : clips.slice(0, 1)
+    if (poses.length > 2) {
+      const rest = (clip: THREE.AnimationClip) => /^(idle|rest|sleep|bind[ _.-]?pose)(?:[ _.0-9-]|$)/i.test(clip.name)
+      poses.sort((a, b) => Number(rest(a)) - Number(rest(b)) || b.tracks.length - a.tracks.length)
+      poses.length = 2
+    }
     const camera = new THREE.PerspectiveCamera(38, 1)
-    const width = 3 * TILE
-    const height = clip ? TILE + POSE_TILE + 24 : TILE
+    const width = 4 * TILE
+    const height = poses.length ? TILE + POSE_TILE + 24 : TILE
     const sheet = new OffscreenCanvas(width, height)
     const ctx = sheet.getContext('2d')
     if (ctx === null) throw new Error('The model preview could not be drawn.')
-    const angles = [[45, 17], [-45, 55], [225, 17]] as const
+    const angles = [
+      [45, 17],
+      [-45, 55],
+      [225, 17]
+    ] as const
     for (const [i, [yaw, elevation]] of angles.entries()) {
       frame(camera, bounds, yaw, elevation)
       renderer.render(scene, camera)
       ctx.drawImage(canvas, i * TILE, 0)
     }
-    if (clip) drawPoses(ctx, renderer, scene, model, camera, clip, canvas)
+    // Keep a face-on detail crop alongside the full silhouettes and fixed-scale poses.
+    const focal = bounds.clone()
+    const size = bounds.getSize(new THREE.Vector3())
+    focal.translate(new THREE.Vector3(0, 0.15 * size.y, 0))
+    frame(camera, focal, 180, 7)
+    camera.zoom = 1.85
+    camera.updateProjectionMatrix()
+    renderer.render(scene, camera)
+    ctx.drawImage(canvas, TILE * 3, 0)
+    camera.zoom = 1
+    if (poses.length) drawPoses(ctx, renderer, scene, model, camera, poses, canvas)
+    if (poses.length === 1) {
+      frame(camera, bounds, 90, 3)
+      renderer.render(scene, camera)
+      ctx.drawImage(canvas, TILE * 3 + (TILE - POSE_TILE) / 2, TILE, POSE_TILE, POSE_TILE)
+    }
     const jpeg = await sheet.convertToBlob({ type: 'image/jpeg', quality: 0.85 })
     const image = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()

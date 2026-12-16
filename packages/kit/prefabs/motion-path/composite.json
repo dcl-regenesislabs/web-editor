@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "components": [
+    { "name": "core-schema::Name", "data": { "0": { "json": { "value": "Motion Path" } } } },
+    { "name": "asset-packs::Script", "data": { "0": { "json": { "value": [
+      { "path": "{assetPath}/scripts/motion-path.ts", "priority": 0, "layout": "{\"params\":{},\"actions\":[]}" }
+    ] } } } }
+  ]
+}

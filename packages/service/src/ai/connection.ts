@@ -15,6 +15,62 @@ import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep, TurnLimit } from './types.ts'
 import type { WalletImages } from './thumbnail.ts'
 
+const sceneOperations = new Set([
+  'buildModel', 'placeModel', 'optimizeModel', 'findModels', 'inspect', 'outline', 'check', 'sceneSettings',
+  'placePrefab', 'createPrefab', 'setParams', 'attachScript', 'createEntity', 'move', 'setComponent', 'deleteEntity'
+])
+
+export function sceneTiming(request: unknown): string {
+  if (!object(request)) return 'other'
+  if (request.type === 'batch' && Array.isArray(request.requests)) return 'batch size=' + request.requests.length
+  return typeof request.type === 'string' && sceneOperations.has(request.type) ? request.type : 'other'
+}
+
+function scriptFailure(text: string): string {
+  if (text.includes('Model build timed out')) return 'timeout'
+  if (!text.includes('The model script failed:')) return 'other'
+  if (/Unexpected token|Unexpected identifier|already been declared|missing \)|Unexpected end of input/.test(text)) return 'syntax'
+  if (/is not defined|before initialization/.test(text)) return 'reference'
+  if (/is not a function|is not a constructor/.test(text)) return 'call'
+  if (/Unknown finish|unknown shared material/i.test(text)) return 'material'
+  if (/must be between|must be an integer|positive dimensions|must have length/.test(text)) return 'dimensions'
+  if (/animation target|values per key|Duplicate axis/.test(text)) return 'animation'
+  return 'script'
+}
+
+export function modelTiming(request: unknown, ok: boolean, text: string): string {
+  if (!object(request) || request.type !== 'buildModel') return ''
+  if (!ok) {
+    const reason = text.includes('too steep to walk') ? 'grade'
+      : text.includes('trees must be') || text.includes('canopy must be') ? 'tree_count'
+      : text.includes('exceeds the authoring limits') ? 'size'
+      : text.includes('outside the terrain') || text.includes('outside the land') ? 'bounds'
+      : text.includes('unknown area') || text.includes('leaves the terrain') ? 'path'
+      : scriptFailure(text)
+    return ' model_failure=' + reason
+  }
+  let value: unknown
+  try { value = JSON.parse(text) } catch { return '' }
+  if (!object(value) || !object(value.delivery)) return ''
+  const { delivery } = value
+  const phases = ['saveMs', 'mapMs', 'placementMs'].map(key => {
+    const ms = delivery[key]
+    return typeof ms === 'number' && Number.isSafeInteger(ms) && ms >= 0 ? ' ' + key + '=' + ms : ''
+  }).join('')
+  return phases + (typeof delivery.mapped === 'boolean' ? ' mapped=' + delivery.mapped : '')
+}
+
+export function mobileTiming(text: string): string {
+  let result: unknown
+  try { result = JSON.parse(text) } catch { return '' }
+  if (!object(result) || !object(result.timingMs)) return ''
+  const phases = result.timingMs
+  return ['start', 'ready', 'hud', 'modals'].map(key => {
+    const ms = phases[key]
+    return typeof ms === 'number' && Number.isSafeInteger(ms) && ms >= 0 ? ` ${key}_ms=${ms}` : ''
+  }).join('')
+}
+
 export const MAX_TURN_RESULT_CHARS = 2_000_000
 // what a picture counts against that limit: it costs the model far less than its encoded size in text
 export const TURN_PICTURE_CHARS = 3_000
@@ -277,7 +333,9 @@ export function createConnection(options: {
           clearTimeout(timer)
           const toolMs = Date.now() - asked
           options.logger.info(`assistant step turn=${live.id} n=${step} tool=${tool}${by === undefined ? '' : ` by=${by}`} think=${thinking}ms ` +
-            `tool_ms=${toolMs} ok=${ok} chars=${text.length}` + (counted === undefined ? '' : ` counted=${counted}`))
+            `tool_ms=${toolMs} ok=${ok} chars=${text.length}` + (counted === undefined ? '' : ` counted=${counted}`) +
+            (tool === 'scene_request' ? ` operation=${sceneTiming(args.request)} queue_ms=${waitMs}` + modelTiming(args.request, ok, text) : '') +
+            (tool === 'mobile_check' ? mobileTiming(text) : ''))
           if (live.stepLog.length < MAX_STEPS_LOGGED) {
             live.stepLog.push({
               n: step, tool, thinkMs: thinking, toolMs, ok, chars: text.length, ...counted === undefined ? {} : { counted },

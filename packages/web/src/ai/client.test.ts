@@ -277,3 +277,17 @@ it('searches during scene edits, orders imports, and discards a cancelled search
     expect(Socket.instances[1].sent).toContainEqual(expect.objectContaining({ kind: 'prompt', turnId: next.turnId }))
   } finally { edit.resolve(); catalog.resolve({ models: [] }); assistant.dispose() }
 })
+
+it('identifies an individual prefab placement in the assistant timeline', async () => {
+  const { assistant, events } = setup()
+  try {
+    const { turnId } = await assistant.shell.aiSend({ provider: 'claude', text: 'Make a treasure hunt' })
+    Socket.instances[0].receive({
+      kind: 'call', turnId, callId: 'compose', tool: 'scene_request',
+      args: { request: { type: 'placePrefab', slug: 'beacon-tower' } }, label: 'Building the island'
+    })
+    await vi.waitFor(() => expect(events).toContainEqual({
+      kind: 'tool', turnId, tool: 'Prefab', detail: 'beacon-tower', label: 'Building the island'
+    }))
+  } finally { assistant.dispose() }
+})

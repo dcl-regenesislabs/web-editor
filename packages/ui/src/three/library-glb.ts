@@ -1,14 +1,31 @@
 import * as THREE from 'three'
+import { computeSurfaceTangents } from './surface-tangents'
 import { align4 as pad, encodeGlb } from './encode-glb'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { isLibraryName, materialFile, type LibraryName, type MaterialMap } from './materials'
+
+export function libraryProjection() {
+  const cache = new WeakMap<THREE.BufferGeometry, Map<string, THREE.BufferGeometry>>()
+  return (source: THREE.BufferGeometry, world: THREE.Matrix4, metresPerTile: number) => {
+    const variants = cache.get(source) ?? new Map<string, THREE.BufferGeometry>()
+    // Only box projection depends on orientation, scale and tile size.
+    const turn = source.userData.keepUVs === true ? null : world.clone().setPosition(0, 0, 0)
+    const key = turn ? metresPerTile + '|' + turn.elements.join(',') : 'uv'
+    const hit = variants.get(key)
+    if (hit) return hit
+    const mapped = libraryGeometry(source, turn ?? world, metresPerTile)
+    variants.set(key, mapped)
+    cache.set(source, variants)
+    return mapped
+  }
+}
 
 export function libraryGeometry(geometry: THREE.BufferGeometry, world: THREE.Matrix4, metresPerTile: number): THREE.BufferGeometry {
   const mapped = geometry.userData.keepUVs === true
     ? geometry.clone() : boxProjectUVs(geometry, world, metresPerTile)
   if (mapped.getAttribute('uv') === undefined) throw new Error('Preserved texture mapping needs UV coordinates.')
   const result = mergeVertices(mapped)
-  if (result.getAttribute('normal') !== undefined) result.computeTangents()
+  if (result.getAttribute('normal') !== undefined) computeSurfaceTangents(result)
   return result
 }
 

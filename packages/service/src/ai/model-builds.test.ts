@@ -1,4 +1,4 @@
-import { validateToolArguments } from '@earendil-works/pi-ai'
+import { validateToolArguments, type JsonValue } from '@earendil-works/pi-ai'
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds, MAX_MODEL_BUILDS, MODEL_WRITER_PROMPT } from './model-builds.ts'
 import type { ModelWriter } from './model-builds.ts'
@@ -15,6 +15,27 @@ async function start(builds: ReturnType<typeof createModelBuilds>, names: string
   const first = result.content[0]
   return first.type === 'text' ? first.text : ''
 }
+
+it('points the coordinator directly at the pending display model without polling', async () => {
+  const scene = { scene: { base: '0,0', parcels: ['0,0'] }, spawnPoints: [
+    { position: { x: 8, y: 0, z: 4 }, cameraTarget: { x: 8, y: 1, z: 10 } }
+  ] }
+  const builds = createModelBuilds({
+    composition: true,
+    write: async () => ({ text: 'build()', usage }),
+    call: async (tool, args) => {
+      if (tool === 'read_file') return JSON.stringify({ content: JSON.stringify(scene) })
+      if (JSON.stringify(args).includes('createEntity')) return JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] })
+      return built
+    }
+  })
+  const result = await builds.tool.execute('call', {
+    style: 'Oak', models: [{ into: 'Chest', brief: 'A small box with a lid', nearSpawn: true }]
+  }, undefined, undefined, {} as never)
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining('view with entity "512"') })
+  await builds.settled()
+  expect(builds.takeReport()?.text).toContain('1200 triangles')
+})
 
 it('answers at once, writes a few at a time, and turns each stand-in into its model as its script lands, fenced or not', async () => {
   let writing = 0
@@ -514,4 +535,203 @@ it('forgets a focal export deleted through a request sent as JSON text', async (
   await expect(builds.tool.execute('kit', { styleFrom: 'Beacon', style: 'Copper.', models: [{ into: 'Winch', brief: 'A spool.' }] },
     undefined, undefined, {} as never)).rejects.toThrow('styleFrom')
   expect(write).not.toHaveBeenCalled()
+})
+
+it('creates new model targets in one pass and uses the returned IDs for writing and animation repairs', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
+  let exports = 0
+  const call = vi.fn(async (_: string, args: Record<string, unknown>) => {
+    if (args.label === 'Placing model targets') {
+      return JSON.stringify({ results: [
+        { ok: true, result: { id: '704' } },
+        { ok: false, error: 'Parent not found' },
+        { ok: true, result: { id: '705', failed: ['Transform'] } }
+      ] })
+    }
+    return JSON.stringify({ id: '704', clips: ++exports > 1 ? ['Open'] : [] })
+  })
+  const builds = createModelBuilds({ write, call, composition: true,
+    design: () => ({ look: '', place: '', origins: [{ name: 'Grove', x: 20, z: 10, height: 3 }] }) })
+  const models: Array<Record<string, string | number[] | string[]>> = [
+    { into: 'Bloom', brief: 'Opening flower', area: 'Grove', at: [1, 0, -4], requiredClips: ['Open'] },
+    { into: 'Perch', brief: 'Shaded seat', parent: 'Branch', at: [0, 2, 0] },
+    { into: 'Arch', brief: 'Trellis', at: [3, 4, 5] }
+  ]
+  const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'test', name: 'build_models', arguments: { models, style: 'Aged' } })
+  const result = await builds.tool.execute('call', args, undefined, undefined, {} as never)
+  expect(JSON.stringify(result.content)).toContain('Parent not found')
+  expect(JSON.stringify(result.content)).toContain('Started 1 model build')
+  expect(call.mock.calls[0][1].request).toMatchObject({ type: 'batch', requests: [
+    { type: 'createEntity', name: 'Bloom', components: { Transform: { position: { x: 21, y: 3, z: 6 } } } },
+    { parent: 'Branch', components: { Transform: { position: { x: 0, y: 2, z: 0 } } } },
+    { name: 'Arch' }
+  ] })
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(2)
+  for (const [, request] of call.mock.calls.slice(1)) expect(request.request).toMatchObject({ type: 'buildModel', into: '704' })
+  expect(builds.takeReport()?.text).toContain('"Bloom": built')
+})
+
+it('places existing behaviors together and builds only confirmed children under the returned IDs', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
+  const call = vi.fn(async (_: string, args: Record<string, unknown>) => {
+    if (args.label === 'Placing model behaviors') return JSON.stringify({ results: [
+      { ok: true, result: { rootId: '710' } },
+      { ok: true, result: { rootId: '711', problems: ['Invalid cost'] } },
+      { ok: false, error: 'Placement failed' }
+    ] })
+    if (args.label === 'Placing model targets') return JSON.stringify({ results: [
+      { ok: true, result: { id: '712' } }, { ok: true, result: { id: '713' } }
+    ] })
+    return built
+  })
+  const builds = createModelBuilds({ write, call, composition: true,
+    design: () => ({ look: '', place: '', origins: [{ name: 'Pier', x: 6, z: 15, height: 2 }] }) })
+  const slug = 'builtin:task-point'
+  const params = { verb: 'Ring', gives: 'Signal', amount: 2 }
+  const models: JsonValue[] = [
+    { into: 'Bell', brief: 'Brass bell', area: 'Pier', at: [1, 0, 2], placePrefab: { slug, name: 'Call', params, offset: [0, 1, 0] } },
+    { into: 'Beam', brief: 'Oak', at: [5, 0, 2] },
+    { into: 'Sail', brief: 'Canvas', at: [4, 0, 2], placePrefab: { slug, name: 'Hoist' } },
+    { into: 'Knot', brief: 'Rope', at: [0, 0, 0], parent: 'Boat', placePrefab: { slug, name: 'Tie' } }
+  ]
+  const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'new', name: 'build_models', arguments: { models, style: 'Salt' } })
+  const result = await builds.tool.execute('call', args, undefined, undefined, {} as never)
+  expect(call.mock.calls[0][1].request).toMatchObject({ requests: [
+    { type: 'placePrefab', slug, name: 'Call', params, position: { x: 7, y: 2, z: 17 } },
+    { name: 'Hoist' }, { name: 'Tie', parent: 'Boat' }
+  ] })
+  expect(call.mock.calls[1][1].request).toMatchObject({ requests: [
+    { type: 'createEntity', name: 'Bell', parent: '710', components: { Transform: { position: { x: 0, y: 1, z: 0 } } } },
+    { name: 'Beam', components: { Transform: { position: { x: 5, y: 0, z: 2 } } } }
+  ] })
+  for (const note of ['711', 'Invalid cost', 'Placement failed']) expect(JSON.stringify(result.content)).toContain(note)
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(2)
+  const briefs = write.mock.calls.map(call => call[0][0].text)
+  expect(briefs.find(b => b.includes('Build: Beam.'))).toContain('["Bell",2,3,15]')
+  expect(briefs.find(b => b.includes('Build: Bell.'))).toContain('["Beam",-2,-3,-15]')
+  expect(briefs.join('')).not.toContain('Sail')
+})
+
+it('rejects invalid new model placements before edits or writer calls', async () => {
+  const call = vi.fn(async () => '{}')
+  const write = vi.fn<ModelWriter>(async () => ({ text: '', usage }))
+  const builds = createModelBuilds({ write, call, composition: true })
+  const placePrefab = { slug: 'builtin:task-point', name: 'Grow' }
+  for (const patch of [
+    { placePrefab }, { placePrefab, nearSpawn: true }, { at: [1, 2, 3], placePrefab: { ...placePrefab, name: ' leaf ' } },
+    { at: [1, 2, 3], placePrefab: { ...placePrefab, offset: [1] } }, { at: [1] }, { area: 'missing' }, { at: [1, 2, 3], script: 'models/src/leaf.js' }]) {
+    const args = { style: '', models: [{ into: 'Leaf', brief: 'A leaf', ...patch }] }
+    await expect(builds.tool.execute('call', args, undefined, undefined, {} as never)).rejects.toThrow()
+  }
+  expect(call).not.toHaveBeenCalled()
+  expect(write).not.toHaveBeenCalled()
+})
+
+it.each([
+  { edits: [['1.5', '2.5']], target: 'const height=2.5; root.position.y=height', full: 0 },
+  { edits: [['height', 'depth']], target: 'complete()', full: 1 },
+  { edits: [], target: 'complete()', full: 1 }
+])('revises saved scripts through unique replacements and falls back on ambiguity ($edits)', async ({ edits, target, full }) => {
+  const script = 'models/src/press.js'
+  const original = 'const height=1.5; root.position.y=height'
+  const revise = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'Adjust height', edits }), usage }))
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'complete()', usage }))
+  const saves: unknown[] = []
+  const builds = createModelBuilds({ write, revise, call: async (name, args) => {
+    if (name === 'read_file') return JSON.stringify({ content: original, revision: 'first' })
+    if (name === 'write_file') {
+      saves.push(args)
+      return JSON.stringify({ revision: 'second' })
+    }
+    return built
+  } })
+  await builds.tool.execute('patch', { style: 'Steel', models: [{ into: 'Press', script, brief: 'Raise the press' }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(revise.mock.calls[0][0][1].text).toContain(original)
+  expect(write).toHaveBeenCalledTimes(full)
+  expect(saves).toEqual([{ path: script, content: target, revision: 'first' }])
+  expect(builds.takeReport()?.text).toContain('built (1200 triangles')
+})
+
+it.each([
+  { slug: 'builtin:task-point', params: { successClip: 'Lift' }, motion: 'On success' },
+  { slug: 'builtin:work-station', params: { mode: 'hold to work', workClip: 'Lift', workAnimation: 'chop' }, motion: '0.6 s loop' }
+])('reserves the $slug animation for interaction and repairs constant motion', async ({ slug, params, motion }) => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const model = (changing: boolean) => JSON.stringify({ clips: ['Lift'], clipDetails: [{ name: 'Lift', tracks: 1, keyframes: 3, changing }] })
+  const station = slug === 'builtin:work-station'
+  const result = station ? { rootId: '700', visualId: '701' } : { rootId: '700' }
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result }] }))
+  if (!station) call.mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '701' } }] }))
+  call.mockResolvedValueOnce(model(false)).mockResolvedValueOnce(model(true))
+  const builds = createModelBuilds({ write, call, composition: true })
+  const placePrefab = { slug, name: 'Operate', params }
+  const models = [{ into: 'Gate', brief: 'A sluice', at: [3, 0, 4], placePrefab }]
+  await builds.tool.execute('job', { style: 'Iron', models }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write.mock.calls[0][0][0].text).toContain(motion)
+  if (station) expect(write.mock.calls[0][0][0].text).toContain('local [0,1.05,0]')
+  else expect(write.mock.calls[0][0][0].text).not.toContain('changing item')
+  expect(write.mock.calls[0][0][0].text).toContain('Required animation clips (exact names): Lift')
+  expect(write.mock.calls[1][0][2].text).toContain('missing required animation clips: Lift')
+  expect(call.mock.calls[station ? 1 : 2][1].request).toMatchObject({ type: 'buildModel', into: '701', autoplay: false })
+  expect(builds.takeReport()?.text).toContain('clips: Lift')
+})
+
+it('replaces the pickup box itself without keeping a scaled cube in the hand', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700' } }] }))
+    .mockResolvedValueOnce(JSON.stringify({ clips: [] }))
+  const builds = createModelBuilds({ write, call, composition: true })
+  const placePrefab = { slug: 'builtin:pickup-item', name: 'Parcel' }
+  const models = [{ into: 'Gift', brief: 'Folded paper', at: [3, 1, 4], placePrefab }]
+  await builds.tool.execute('job', { style: 'Paper', models }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call.mock.calls[1][1].request).toMatchObject({ type: 'buildModel', into: '700' })
+})
+
+it('reserves the live item position even for an offset counter without a clip', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700', visualId: '701' } }] }))
+    .mockResolvedValueOnce(JSON.stringify({ clips: [] }))
+  const builds = createModelBuilds({ write, call, composition: true })
+  const placePrefab = { slug: 'builtin:work-station', name: 'Press', offset: [0.1, 0.2, -0.3], params: { itemHeight: 0.9 } }
+  const models = [{ into: 'Surface', brief: 'Press', at: [3, 0, 4], placePrefab }]
+  await builds.tool.execute('job', { style: 'Iron', models }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write.mock.calls[0][0][0].text).toContain('local [-0.1,0.7,0.3]')
+})
+
+it('carries contact and motion from an earlier station batch into a separate model order', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const call = vi.fn().mockResolvedValue(JSON.stringify({ clips: ['Lift'], clipDetails: [{ name: 'Lift', changing: true }] }))
+  const builds = createModelBuilds({ write, call, composition: true })
+  const station = { type: 'placePrefab', slug: 'builtin:work-station', name: 'Press',
+    params: { itemHeight: 1.2, mode: 'hold to work', workClip: 'Lift' } }
+  const placed = { rootId: '811', visualId: '812' }
+  const order = async (into: string) => {
+    await builds.tool.execute('job', { style: 'Steel', models: [{ into, brief: 'Build the press' }] }, undefined, undefined, {} as never)
+    await builds.settled()
+    return write.mock.calls.at(-1)?.[0][0].text
+  }
+  builds.observeExport({ type: 'batch', requests: [station] }, JSON.stringify({
+    same: { placePrefab: { problems: [] } }, results: [{ ok: true, result: placed }]
+  }))
+  expect(await order('812')).toContain('local [0,1.2,0]')
+  expect(await order('811')).toContain('Required animation clips (exact names): Lift')
+  expect(call).toHaveBeenCalledTimes(2)
+  expect(call.mock.calls[0][1].request).toMatchObject({ type: 'buildModel', into: '812', autoplay: false })
+  builds.observeExport({ type: 'setParams', to: '811', params: { itemHeight: 0.8 } }, '{}')
+  expect(await order('812')).not.toContain('local [0,1.2,0]')
+  builds.observeExport(station, JSON.stringify({ ...placed, problems: ['bad clip'] }))
+  expect(await order('812')).not.toContain('Required animation clips')
+  builds.observeExport(station, JSON.stringify(placed))
+  expect(await order('Press')).toContain('local [0,1.2,0]')
+  builds.observeExport({ type: 'deleteEntity' }, JSON.stringify({ deleted: [{ id: '811' }] }))
+  expect(await order('812')).not.toContain('Required animation clips')
+  builds.observeExport(station, JSON.stringify(placed))
+  builds.resetImages()
+  expect(await order('812')).not.toContain('Required animation clips')
 })

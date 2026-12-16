@@ -17,7 +17,7 @@ vi.mock('../features/editor/scene-health', () => ({ awaitFreshBundle: vi.fn(), f
 vi.mock('../features/editor/scene-checks', () => ({ consumePlayOverride: vi.fn(), playBlockingFindings: vi.fn(), revealSceneChecks: vi.fn() }))
 vi.mock('../panels/authored-ids', () => ({ refreshAuthoredIds: vi.fn() }))
 vi.mock('./selection', () => ({ uiSetCamera: vi.fn() }))
-vi.mock('../boot/boot', () => ({ restartScene: (opts: unknown) => { host.restart(opts); state.frozen = true; return Promise.resolve() } }))
+vi.mock('../boot/boot', () => ({ moveToSpawn: vi.fn(), restartScene: (opts: unknown) => { host.restart(opts); state.frozen = true; return Promise.resolve() } }))
 vi.mock('../analytics', () => ({ trackCreator: (event: string) => host.track(event) }))
 
 beforeEach(() => { host.reload.mockReset(); host.hide.mockReset(); host.restart.mockReset(); host.track.mockReset(); state.snapshot = {} })

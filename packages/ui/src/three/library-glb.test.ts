@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { externalizeLibraryImages } from './library-glb'
+import * as T from 'three'
+import { libraryGeometry, externalizeLibraryImages } from './library-glb'
 
 // a GLB with geometry bytes, a library material's three maps and a model-own image, in that order in the BIN
 function glb(): ArrayBuffer {
@@ -58,4 +59,18 @@ describe('library images leaving a GLB', () => {
     expect(json.buffers[0].byteLength).toBe(12)
     expect(length).toBe(out.byteLength)
   })
+})
+
+it('exports a valid library tangent even at a collapsed UV face', () => {
+  const geo = new T.PlaneGeometry()
+  geo.userData.keepUVs = true
+  geo.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(8), 2))
+  const output = libraryGeometry(geo, new T.Matrix4(), 1)
+  const tangent = output.getAttribute('tangent')
+  for (let i = 0; i < tangent.count; i++) {
+    const v = new T.Vector3().fromBufferAttribute(tangent, i)
+    expect(v.length()).toBeCloseTo(1)
+    expect(v.z).toBeCloseTo(0)
+    expect(Math.abs(tangent.getW(i))).toBe(1)
+  }
 })

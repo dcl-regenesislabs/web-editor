@@ -158,6 +158,7 @@ const SERVER_RESTART_QUIET_MS = 3_000
 const SERVER_RESTART_MAX_DEFER_MS = 30_000
 let restartTimer: ReturnType<typeof setTimeout> | null = null
 let restartOwedSince = 0
+let lastServerRestart = 0
 
 function scheduleServerRestart(): void {
   if (restartTimer === null) restartOwedSince = Date.now()
@@ -171,8 +172,7 @@ function restartWhenQuiet(): void {
     restartTimer = setTimeout(restartWhenQuiet, SERVER_RESTART_QUIET_MS)
     return
   }
-  restartTimer = null
-  hostV1()?.previewChanged?.()
+  restartSceneServer()
 }
 
 function cancelServerRestart(): void {
@@ -181,16 +181,16 @@ function cancelServerRestart(): void {
 }
 
 // Restart the scene server now if a bundle is waiting for it.
-export function flushServerRestart(): void {
-  if (restartTimer === null) return
-  cancelServerRestart()
-  hostV1()?.previewChanged?.()
+export function flushServerRestart(): number {
+  if (restartTimer !== null) restartSceneServer()
+  return lastServerRestart
 }
 
 // Stop restarts the game, and a multiplayer game lives on the server too: without this the next
 // Play joined the server still in the last run's round, since the player never left it.
 export function restartSceneServer(): void {
   cancelServerRestart()
+  lastServerRestart = Date.now()
   hostV1()?.previewChanged?.()
 }
 
@@ -220,8 +220,9 @@ function startSession(): void {
   // a rebuild that belonged to a scene that is no longer open
   sceneStale = false
   compositeUnbuilt = false
-  // the next project's server starts on its own bundle
+  // The next project's server starts on its own bundle.
   cancelServerRestart()
+  lastServerRestart = Date.now()
   if (health !== null) set(null)
 }
 

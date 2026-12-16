@@ -1,4 +1,4 @@
-// Writes the Pickup Item's two scene emotes into prefabs/pickup-item/emotes/:
+// Bake the Pickup Item and Work Station clips on the same avatar rig.
 //   node packages/kit/scripts/make-pickup-emotes.mjs
 // They are keyframed here, not mocap: a short reach to a table, and a squat to the floor. The rig
 // (bones, rest pose, skin) is copied from the seat's emote, so the bone names and the skeleton
@@ -196,7 +196,7 @@ function sample(clip, t) {
   return { angles, hips: mix(a.hips ?? [0, 0, 0], b.hips ?? [0, 0, 0]) }
 }
 
-function build(clip) {
+function build(clip, out = OUT) {
   const json = structuredClone(rig.json)
   const ibm = rig.json.accessors[rig.json.skins[0].inverseBindMatrices]
   const ibmView = rig.json.bufferViews[ibm.bufferView]
@@ -241,10 +241,40 @@ function build(clip) {
   json.animations = [{ name: `${clip.name}_Avatar`, samplers, channels }]
   json.buffers = [{ byteLength: offset }]
   json.asset = { version: '2.0', generator: 'dcl-editor make-pickup-emotes' }
-  const file = path.join(OUT, `${clip.name}_emote.glb`)
+  const file = path.join(out, `${clip.name}_emote.glb`)
   writeGlb(file, json, Buffer.concat(parts))
   return `${path.relative(process.cwd(), file)}: ${frames} frames, ${fs.statSync(file).size} bytes`
 }
 
 fs.mkdirSync(OUT, { recursive: true })
 for (const clip of [TABLE, FLOOR]) console.log(build(clip))
+
+function workPose(lift, turn, reach) {
+  return {
+    Avatar_Spine: [10 - lift * 2, turn * 0.12, 0],
+    Avatar_Spine1: [5, 0, 0],
+    Avatar_Neck: [12, 0, 0],
+    Avatar_LeftArm: [-39, 0, -84],
+    Avatar_LeftForeArm: [-10, -25, -9],
+    Avatar_RightArm: [-37 - lift * 5 - reach, turn, 85],
+    Avatar_RightForeArm: [-10, 24 + lift * 32 - reach * 1.4, 17],
+    Avatar_RightHand: [0, -15 - lift * 6, 0],
+    ...grip(44)
+  }
+}
+
+const work = path.join(prefabs, 'work-station', 'emotes')
+fs.mkdirSync(work, { recursive: true })
+const clips = [
+  { name: 'Chop', keys: [[0, 0], [0.07, 0.08], [0.36, 1], [0.43, 0.97], [0.6, 0]]
+    .map(([t, lift]) => ({ t, pose: workPose(lift, 0, 0) })) },
+  { name: 'Stir', keys: Array.from({ length: 13 }, (_, i) => {
+    const a = Math.PI * i / 6
+    return { t: i / 12, pose: workPose(0.15, 12 * Math.cos(a), 13 * Math.sin(a)) }
+  }) }
+]
+for (const clip of clips) {
+  console.log(build(clip, work))
+  const file = clip.name + '_emote.glb'
+  fs.copyFileSync(path.join(work, file), path.join(here, '..', 'animations', file))
+}

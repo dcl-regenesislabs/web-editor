@@ -36,7 +36,8 @@ uses WebGPU).
    everything back the way you authored it.
 4. Your scene is a normal Decentraland scene project. Signed in, it syncs to
    your account; as a guest it stays in this browser. Export it as a `.zip` to
-   open it in other Decentraland tools.
+   open it in other Decentraland tools. Export, Duplicate and enabling a share
+   link wait for the open scene's pending edits to save.
 
 ## Editing a scene
 
@@ -56,15 +57,18 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **Spawner** | A built-in prefab that makes copies of another prefab appear while the game runs — the enemies, the crates, the pickups. The quickest way in is the right-click menu: right-click anything in the scene and pick **Add a spawner**, and a spawner drops onto it already wired — to a Trigger Area it fires when a player walks in, to anything else when a player clicks it. Then pick what appears from its dropdown. The rest of its settings are the whole design: on a timer, or when another script asks for it by name; how many copies may exist at once and how long each one sticks around — several copies spread out on their own so they don't stack. Copies appear the instant the trigger fires, only on this player's client — no wiring, no code. |
 | **Camera Rig** | A built-in prefab for games played on a board, an arena or a kitchen you want to see whole. Drop it in the middle of the play area and stretch it with the scale handles until its box covers the floor: while a player stands inside, their view glides to a fixed camera — **isometric** (angled, the default), **top-down**, or **follow** (the same angle, tracking the player) — far enough back that the whole box fits their screen, phones included. Turn it to choose which side is the top of the screen. Walking out gives the normal camera back; set **Active when** to **always** to keep it for the whole scene. |
 | **Multiplayer Server prefabs** | In the Prefabs tab, configurable systems for rounds, health, results and timed courses. **Game Flow** supports timed rounds and untimed shared objectives that stay open until a script completes them. It runs the game from start to end — a lobby with a Start button (or one that starts by itself once enough players are in), a countdown, rounds, and the winners between them; set the round length, or hand the ending to your own script and let the length be a ceiling. Choose **2D UI** to show its themed lobby countdown and round timer. **Health & Respawn** gives players hit points the server owns and sends them back to a point you pick, with a "die below height" plane for anything you can fall off; its **Health Bar** setting shows hit points on the Run Progress HUD; turn it off for a game without damage. **Leaderboard** shows scores on a 3D panel or themed screen overlay. Choose **Run best times** and match the Course Id to Run Progress for automatic, persisted rankings; choose **State key** for scores from custom server code. **Enemies** makes copies of an enemy prefab appear at its spot and chase the nearest player — the same enemies for everyone, with hit points the server keeps, touch damage through Health & Respawn, and an optional wait for Game Flow's rounds. **Prop Hunt** runs a whole prop hunt on Game Flow's rounds: hiders turn into one of nine props it ships (decoys of each come placed) or scene props you name, hunters wait blind, then hunt with a gun, and the server counts every hit and decides who won. **Announcer** shows a themed message when a player enters or leaves a Trigger Area selected in its inspector, or receives shared announcements from server code. Each one carries a guide the assistant reads before writing anything that touches it. To go past what they do on their own, [`docs/BUILD-A-MULTIPLAYER-GAME.md`](./docs/BUILD-A-MULTIPLAYER-GAME.md) builds one whole game — Tower of Madness — from these items plus nine files of your own. |
+| **Motion Path** | Move decorative child models around an ellipse or figure eight in Play. Adjust the speed, height and starting position. |
+| **Ambient Particles** | Place fireflies, bubbles, smoke, sparks or snowfall. Set the source width, drift and density per instance. |
+| **Task Point** | Place a nearby E or touch action. Connect points through resources, prerequisites and exclusive choices. Mark one or more endings as wins. Progress can be personal or shared. A replay verb on a finish lets the player or team try again and unlock a different route after a win. Set `successClip` to play a named animation on the child model when the action succeeds. |
 | **Run Progress** | A built-in course manager: pick start and finish Trigger Areas, then add and reorder checkpoints, safe spawn markers and collectible visuals in the inspector. Each player gets their own timer, progress, HUD, results and restart button; its **HUD** setting picks the full panel, one big centred timer, or none for a custom HUD. The shared HUD names its text and press targets for mobile layout checks and sizes its results panel for the device’s replay button. Pickups and HUD progress react locally, then reconcile server validation. Pair it with Health & Respawn to return fallen players to their latest checkpoint. Platforms and decorations remain ordinary editable entities. |
-| **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind ("Tomato"), make it an endless crate, let it be thrown. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). One floating label shows what E and F do on the nearest thing, in words you set for the scene's language; a game with a language button switches them while it runs. |
+| **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind and make it an endless source. A separate **look only** Pickup Item of the same kind supplies the model for hands and stations, so the fixture stays in place. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). Set **workClip** to loop a matching animation on its single direct GLB child during work. Enable **faceWork** with `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE` to turn the worker in place before a held emote. The HUD shows the nearest action in the scene’s language. Scripts can reuse the item model for rewards with [createItemDisplay](docs/SCENE-GENERATION.md#show-a-crafted-object). |
 | **Inventory** | Every player's bag: a count per kind ("Wood ×7, Stone ×3"). Press 1 (a bag button on phones) to open it, store what you carry or take one out into your hand to bring it to a Work Station. Set how many kinds fit and how many of each, which kinds it takes, and whether it is kept between visits (on by default) or emptied every round. Scripts add and spend items. The Multiplayer Server decides. |
 | **Wallet & Sell Point** | Money players earn and spend. A **Wallet** gives every player an amount of the scene's currency ("Coins") shown on screen, kept between visits (on by default) or reset every round, with a starting amount for a first visit. A **Sell Point** is a market stall that buys what a player carries: press E holding Gold Ore and get 10 Coins. Its prices say what it buys and for how much. Scripts give and spend money. The Multiplayer Server decides. |
 | **Resource Node** | A rock, tree or fishing spot players gather from. Press E (or the phone's main button) with empty hands, stay beside it while the bar fills, and what it gives ("Wood") lands in your hand as a carried item, ready for a Work Station. It runs out after a few uses and shows a countdown ("Back in 0:24") until it comes back, or disappears if you prefer. The Multiplayer Server decides, so two players never get the same one. |
 | **Terrain** | A new Blank scene is 4×4 parcels (64 m, a 160,000-triangle budget) and opens on a meadow already built, with a spawn point on its flat middle. Ground for the whole scene in one click. Open the **Terrain** group in the built-in Prefabs, pick a theme (meadow, tropical, autumn, desert, canyon, snow, volcanic, spooky, alien), and the editor builds hills, a coast or dunes over every parcel, replacing the terrain it built before, with trees and rocks that fit the theme and a new shape each time. A coast gets the **Sea** over its water, deep enough to swim. The **Sky** prefab sets the time of day and the light's mood (golden, dusk, snow, spooky, alien…) for the whole scene. The ground is a model script in `models/src/terrain.js`: edit it, or ask the assistant to add areas and paths, and build it again; once edited, the card leaves it alone. The assistant builds its ground the same way. The older landscape prefabs, the Ocean and the Island are no longer offered; scenes that placed them keep them. |
 | **UI Theme** | Place one from the library and choose an accent color and Dark or Light. Changes preview while paused without advancing gameplay; enable the scene UI toolbar toggle if the HUD is hidden. Run Progress, Announcer, and the 2D displays of Game Flow, Server Clock and Leaderboard share the same palette, including progress, buttons and results. These HUDs respect the Explorer sidebar and other reserved screen margins. Constructor parameters typed as `ColorHex`, `EntityName(s)` or `ZoneName(s)` get color or ordered entity pickers; custom UI can reuse the scene theme and components in `src/scripts/runtime/`. |
 | **Window** | A window on the player's screen in Decentraland's own look, or the scene's UI Theme colors when one is placed: a title, a short text, an optional image and up to three buttons. It opens when the scene starts, when a player walks into a Trigger Zone, or when a script asks; a button closes it, opens another window, or tells your scripts. Each player sees their own, and it fits on a phone. |
-| **Spawning prefabs** | Every prefab can be spawned by your game — the zombies, the pickups. Build the thing in the scene, right-click it and pick **Create prefab…**: the dialog asks a name and when it appears — *From the start*, or *When spawned* (it moves to the Prefabs tab and the game brings copies in while playing). Pick the prefab in the **Spawner**'s dropdown and that is the whole setup. *From the start* and a Spawner are not the same thing: the folder holds the one you built, placed once; a Spawner brings in a fresh copy each time, capped and timed. The scene tree shows the split: **From the start** holds what players see the moment the game begins, **When spawned** holds what you built for the game to bring in while it plays — ordinary entities either way, edited in place, moved between the folders from the right-click menu. The card's chips say what the game guarantees about those copies: what the server owns, and what each player's own client decides. |
+| **Spawning prefabs** | Every prefab can be spawned by your game — the zombies, the pickups. Build the thing in the scene, right-click it and pick **Create prefab…**: the dialog asks a name and when it appears — *From the start*, or *When spawned* (it moves to the Prefabs tab and the game brings copies in while playing). Pick the prefab in the **Spawner**'s dropdown and that is the whole setup. *From the start* and a Spawner are not the same thing: the folder holds the one you built, placed once; a Spawner brings in a fresh copy each time, capped and timed. The scene tree shows the split: **From the start** holds what players see the moment the game begins, **When spawned** holds what you built for the game to bring in while it plays — ordinary entities either way, edited in place, moved between the folders from the right-click menu. If a model arrives after capture and the saved copy is still invisible, Scene checks flags the source before Play. Use **Save over prefab** to update the copies. The card's chips say what the game guarantees about those copies: what the server owns, and what each player's own client decides. |
 | **Scene checks** | A card in the editor that checks entity positions against the live parcels and height limit, reads what you wired together, and says what cannot work — a wave spawning more enemies than the prefab allows alive at once, the same number set in two places, a script added to a spawn-only source that is missing from the copies its spawner makes. It also warns of what players cannot see or survive: a station or carried item that draws nothing, pick-up spots too close together, a roof edge that drops players out of the scene, a hazard over a goal. The serious ones hold Play until they are fixed, with **Play anyway** if you disagree. The assistant's build runs the same checks. When a game references a prefab missing from the generated spawn registry, the check names it and the build cannot count as clean. |
 | **Game Config** | A table of the numbers your game runs on — how many enemies in wave 5, how much damage a bite does. Open it from the table button at the top of the **Scene** panel; it is written out as one file every script reads. Change a number and it lands at the next round, without a code edit. |
 | **Folders** | Keep the tree tidy: select things that belong together and press `⌘G` (or right-click → **Group into a folder**) — the selection is wrapped in a folder, ready for you to name. Drag rows in or out any time; nothing moves in the world, because a folder organizes without placing: it has no position, no gizmo, nothing to click in the viewport. **Ungroup** (`⇧⌘G`) moves the contents up a level and removes the folder, and the folder button above the tree makes an empty one. Hiding or locking a folder carries everything inside it, and moving a folder between **From the start** and **When spawned** moves its whole group's place in the game. |
@@ -73,8 +77,11 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **`outside` badge** | The entity sits beyond the scene's parcels, where Decentraland won't render it in-world. |
 | **Overlays** | The ⋯ menu toggles the invisible collision and trigger shapes, and the scene's spawn points (from `scene.json`). |
 
-Stop/Play reloads the client scene. A multiplayer server can retain game progress;
-use the game's restart control when you need a fresh attempt.
+On first Play and after Stop, the editor uses the default spawn's camera target when one
+is set. Pause and resume keep your position. Stop reloads the client scene. A multiplayer
+server can retain progress, so use the game's restart control for a fresh attempt.
+The assistant defaults to native pointer feedback and highlighting on interactive objects.
+Nearby actions designed to work without aiming use the bottom HUD. Phones omit key names.
 
 **Shortcuts:** ⌘/Ctrl+**Q W E R** switch between the Select / Move / Rotate /
 Scale tools, ⌘/Ctrl+**F** focuses the selection, **Del** deletes it — it asks
@@ -312,6 +319,85 @@ section for the LOOP CHECK.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.
+The experimental service flag `DCL_MODEL_STUDIO=1` enables the browser craft toolkit guidance and a visual review of eligible first exports.
+Use a matching web build. The toolkit supports textured bands on curved surfaces, tapered fibers,
+veined blades, raised circular markings, blended and carved volumes, UV paint, stitched seams,
+curved skeletons and two-link inverse kinematics. For furred animals, combine a proportioned
+trunk, static paws or a four-leg gait, and a poseable portrait with painted coats and rigged tails.
+Use the gait blend to move from rest to a walk or trot. Writers can share finishes and proportions across
+batches, then vary details such as branch forks, gear teeth, doorway offsets and roof courses.
+With scene composition enabled, a single new model on level ground can use `nearSpawn: true`
+in place of coordinates. This uses the default spawn height and heading and checks the target parcel.
+For a small decorative model without size constraints, `showcase: true` with `nearSpawn`
+can enlarge the display instance. Reset its scale to 1 to restore the GLB's original size.
+Use explicit coordinates for sloped terrain, existing objects and groups. Selected finishes include normal and packed
+occlusion, roughness and metalness maps. The preview includes a magnified front view and
+three samples per clip for up to two moving clips. Generated models default to looping the first clip
+when the entity has no Animator. Set `autoplay: false` for script-controlled actions. With the studio enabled, `DCL_FAST_MODELS=1` uses
+low reasoning effort for the first text-only model draft and for visual review of a simple
+inline prop that exports without visual warnings or animation on the first try. Other visual reviews,
+reference images, revisions and retries keep medium effort. Fast mode asks for up to three unique replacements on
+saved scripts and rejected model drafts. An explicit retry on the reported entity ID
+can still patch a failed draft during the same turn. When the requested change needs a full script or the patch is
+ambiguous, it uses the full writer. These settings are independent of the scene coordinator.
+For the paired test procedure see [browser scene generation](docs/SCENE-GENERATION.md).
+
+Model writers can join paneled wall sections with `addons.craft` using `wallBay` and `portal`.
+In a district, model writers receive the gameplay camera alongside the district layout.
+For street views through openings use `addons.architecture(options).frontage` to reuse district buildings on flat ground.
+Use `shelf` to fill shelves with books, cases or vessels in the same materials.
+Use `pendants` for hanging lights that leave a clear center aisle. The model review
+flags low rows of bright fixtures crossing the middle of a floor edge.
+For fresh landscapes and settlements, the scene kit can build a district through the normal `buildModel` request
+on untouched card terrain. Settlements score six alternatives for the approach, lot count
+and balance. Domed cities mix towers and storefronts with smaller rooftop domes.
+A landscape leaves the lots open and supports planted borders and a shorter approach.
+Ferns and flowers follow bends and frame the clearing. Grassy borders add tufts between clusters.
+Choose up to 96 trees. Crowded stands use simpler branches and leaf clusters to fit the ground model.
+Both reserve a clearing for a separately authored landmark and set the starting camera after placement.
+Use the near approach to start beside a small subject and the vista approach to see a building from the path.
+New vista plans give writers a level entrance on the last stretch of the trail. Use `ramp` or
+`spiralRamp` from the existing craft tools for raised entrances. The model audit flags geometry
+across ramp openings. Scene inspection warns when a model's bounds surround the spawn.
+A failed decorative street layer is reported separately so weather and spawn can still be applied.
+Choose city or village streets independently of the avenue, switchback
+or crescent route. Buildings have level foundations. Mix roof, window,
+facade, palette, terrain, elevation, pond and weather settings. The district shares scanned
+materials and saves editable model scripts for the ground, building groups and street details.
+For rain, snow or leaves it attaches `src/scripts/DistrictWeather.ts` and a sprite under
+`assets/weather/`. The client runs a particle emitter near the player in Play. Existing projects
+keep their authored weather. Model writers receive the shared palette and route. Use explicit terrain
+and custom geometry for existing layouts. Omit the seed to get a new layout. The generated
+source records the seed used for that layout.
+
+With `DCL_SCENE_KIT=1`, the assistant can use the planned footprint and area table for terrain,
+bend paths around other planned areas and create model targets directly in `build_models`.
+For a new interactive prop it can place a catalog prefab and build the visual under that
+root in the same call. The behavior stays editable when the artwork changes.
+After a Scene Kit plan fails schema validation, the assistant can retry just the
+invalid fields or individual model rows in that turn. The complete plan must pass before any jobs start.
+The assistant can also draft one new script or up to four independent files with a shared interface. Including `modules` in `plan_game` starts those writes
+when the design is accepted. If a script depends on a catalog lookup the assistant can defer
+it to `write_modules`. When target positions on the current land are known, the same plan can
+start `models` through `build_models` alongside the scripts. Both share the existing writer pool.
+Script attachment and builds wait for pending files. Play also waits for model jobs.
+The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
+assistant and first script drafts when the scene kit is enabled. It leaves model and review effort unchanged.
+The browser checks static imports in new top-level game scripts. It corrects a misplaced
+`../runtime/` prefix for known kit modules when no matching project module exists there.
+These calls use the existing writer pool and subscription. All writes use the editor's normal file tools and run through build review.
+In Scene Kit, the model writer can reuse Work Station settings from a prior
+placement in the same turn. The browser samples centered work surfaces and
+flags large gaps between the model and the configured item height. It also
+checks whether a held work animation stays off to one side of the item.
+New models and prefab copies can [face a shared approach](docs/SCENE-GENERATION.md#face-an-approach) in their placement batch.
+Planned games also get static build feedback on held Work Station
+actions and Task Point progression. Checks cover selected clips, emote permission and reachable
+reward sources in the same player or team balance. The editor shows sample routes to endings
+and flags sequences of purchases or choices that can leave a player stranded. It reports
+when a scope exceeds the [search limits](docs/SCENE-GENERATION.md).
+The browser checks exported transform keys so automatic art corrections and simplification
+preserve previously detected motion. Custom scripts and actual contact still need review.
 Art guidance settles scene lighting before compensating with material changes.
 The [lighting review](packages/service/skills/game-feel/lighting-review.md) covers a verified mobile
 gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took effect.
@@ -324,8 +410,9 @@ such as "collect 10 coins"), a new game's plan has at least three areas, 96 × 6
 however short the request. When more land serves the route and the creator has left the layout flexible,
 `sceneSettings.fitArea` adds the intersecting parcels and keeps the existing land and base. For scored
 rounds, the assistant checks targets against the supplied opportunities and payouts for each team size.
-Every model writer receives the recorded art direction, setting and gameplay camera. The service preserves
-the design across summaries.
+Every model writer receives the recorded art direction, setting and gameplay camera.
+For new pieces in a batch, writers also receive offsets to nearby pieces in the same
+coordinate frame. The service preserves the design across summaries.
 In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
 passing phone layout check, a desktop gameplay picture and a phone-runtime picture. If the phone check fails,
 the assistant repairs the reported issues and checks once more. A successful HUD or input edit makes the previous
@@ -362,6 +449,10 @@ two contacts together. It can return two staggered images during a hold and one 
 feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
 touches follow the mobile input path but do not establish physical-device performance.
 
+With Scene Kit and Model Studio enabled, the assistant's desktop `view` during Play samples a
+second frame. It reports changes across the image and includes the second frame when it fits.
+Check the moving subject directly because camera and lighting changes count too.
+
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export.
 The browser compiler reports calls to missing methods on imported SDK components, with the source line and
 matching method names from its pinned SDK. This catches startup failures such as calling `GltfContainer.deleteOrIgnore`.
@@ -371,12 +462,14 @@ When a spawn prefab’s visible GLB and its dedicated box collider differ in hei
 Scene Checks flags a used spawn source whose behavior script is missing from the saved prefab. For Enemies,
 client scripts can use `enemyTargets()` to aim at the actual spawned actors.
 
-The model studio shows three poses from one exported clip beneath the regular views, using a fixed camera so movement is comparable. A missing clip or one with no tracks or keys gets a repair attempt. The report includes clip duration,
+The model studio shows three poses each from up to two exported clips beneath the regular views. One fixed camera makes changes in shape and scale comparable. A missing clip or one with no tracks or keys gets a repair attempt. The report includes clip duration,
 track and key counts when available, and the saved source for gameplay wiring. Refining an existing placed model keeps
 its scale, collision settings and separate collider; empty visual targets also preserve their authored
 transforms on first placement. Game guidance separates visuals from the gameplay root and proxy colliders.
 The assistant can explicitly disable model mesh collision, and an implicit scale reset of a primitive
-with children is refused. Explicit placement overrides still apply. Workstation scripts can use
+with children is refused. A floor-based generated model replacing a child box that rests on its
+parent's floor retains that floor contact, including copies. Explicit placement overrides still apply.
+For combined model and prefab placement, Pickup Item uses its root and Work Station uses the existing surface. Workstation scripts can use
 `stationActivity(name)` from the carry runtime to drive active, paused and completed effects without
 a second progress clock. Generation quality is evaluated across genres with fresh, unassisted builds;
 see [the generation review](docs/GAME-GENERATION-QUALITY.md) and
@@ -437,6 +530,7 @@ This repo is an npm-workspaces monorepo (React UI + the web target the explorer
 loads + an SDK7 scene that implements the editor gizmos, on top of an unmodified prebuilt
 bevy-explorer engine). To build from source or contribute:
 
+- [Browser scene generation](docs/SCENE-GENERATION.md) — model creation, editable districts and gameplay checks
 - [`docs/SETUP.md`](./docs/SETUP.md) — clone-to-running runbook
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md) — dev loop, conventions, docs index
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — how the pieces fit together

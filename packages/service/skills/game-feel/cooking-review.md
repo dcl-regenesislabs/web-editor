@@ -1,32 +1,30 @@
-# Cooking game: a worked brief
+# Cooking game interaction checks
 
-Use this example for a cooking game; adapt the workflow to the requested genre. The creator supplies the
-intent and style. The assistant owns these design decisions without requiring a long questionnaire.
+The creator supplies the intent and style. The assistant owns these design decisions without requiring a long questionnaire.
 
-## Example first request
+## Shared parts
 
-Build a browser cooking game with a polished dockside kitchen. Use believable wood, enamel and steel,
-with food and working tools that remain readable from the gameplay camera. Keep the room compact and
-the whole cooking route visible on desktop and phone. The representative order is tomato soup: take a
-tomato, place it, hold to chop, cook, pick up and serve. The menu also has salad, burgers and a
-two-ingredient special. Preserve the requested multiplayer support.
+Choose original dishes, layout and setting for each request. For carrying, processing and handoffs,
+look up Pickup Item and Work Station together before writing scripts. Use their guides. Reserve new
+code for rules, progression, game-specific feedback and UI. Give every transformation a distinct
+carryable look. Put permanent fixtures in the room model. Keep the interaction itself easy to recognize
+from across the room. Coordinate itemHeight, the local surface and the tool's contact point.
+For held and timed tool motion, bind workClip and the matching requiredClips entry in the first
+model order. Check body and equipment motion separately.
 
-A thick end-grain board and steel knife mark the prep area. A deep enamel pot with two loop handles shows
-its contents from above. Stacked plates and a heat lamp frame the pass. Carry a worn blue enamel accent
-between stations. Size the handles, blade and portions for the actual camera distance.
+## Design from the setting
 
-Group the tomato supply and board into a prep island with an exposed working edge. Across the aisle,
-turn the burners and pass into a service counter facing prep. Give the pass enough height to be visible
-over the board from spawn. A cook at prep can see the pot, and a teammate can collect the dish without
-blocking the board. Trace both approaches using the station footprints and the avatar's clearance.
+For an open request choose a distinctive place and a local specialty first. Derive the equipment,
+ingredients, room proportions, lighting and a later strategic change from that choice. Use the
+creator's choices when supplied. Treat example names in API documentation as syntax only.
 
-The first order teaches cooking. Later, while the tomato pot simmers, the cook chooses between chopping
-for another order and collecting the soup before it burns. Steam, a rattling lid and the order timer
-give time to decide. A second cook can take over the board or receive the dish at the pass.
-During chopping the knife contacts the tomato and the cut pieces appear on the board. Releasing the
-button or leaving pauses the work. A rejected delivery gives the dish back with a reason.
+Trace one order through the room. Group related work under a shared worktop, with an exposed
+edge at hand height. Frame the destination above the equipment. Leave enough space to pass
+another cook. Check what is visible from spawn, from each working edge and on the return trip.
 
-Use compact order cards with recognizable ingredients, one clear contextual action, and localized wording.
+Give the first order a clear starting action. Later make the player decide whether to finish
+an active task, start another order or hand work to a teammate. Surface readiness and risk in
+the scene itself. Use compact order cards and one contextual next action per player.
 
 ## What each moment has to show
 
@@ -43,13 +41,9 @@ Use these states to brief the model writers and wire the matching inputs, effect
 | Reject | A wrong or expired order hands the dish back to the cook with a useful reason; the station stays free. |
 | Restart | Clear work, carried items, effects and stale results; show the next valid objective. |
 
-Trace one tomato order in the code from pickup through serving. Check the input and its effects, the
-single reward for an accepted delivery, and who owns the dish after a rejection. For a co-op order, one
-cook chops and passes the tomato while the other tends the pot and serves. While the pot simmers,
-derive each cook's next suggestion from open tickets, their hands and free stations. Offer lettuce
-prep to an empty-handed cook when a salad is ordered and the board is free. Serving soup clears
-the shared ticket and shows both cooks the same team reward, awarded once. Advance the prep cook's
-tutorial when they hand off the ingredient.
+Trace an actual recipe in the code through serving and rejection. Check who owns the item at
+each step. A worker with empty hands may have just started a process or passed an item to a
+teammate. Use occupied stations and open orders as well as held items when suggesting the next step.
 Use the turn's desktop and phone pictures to judge the food, work surfaces, route and HUD at gameplay
 distance. Report which parts still need a human playthrough.
 

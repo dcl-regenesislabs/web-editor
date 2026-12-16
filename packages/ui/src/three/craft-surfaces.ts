@@ -1,0 +1,125 @@
+import * as T from 'three'
+import { count, keepUVs, type Point3 } from './model-geometry'
+import { flipped, mergeParts } from './build-passes'
+
+export type Section = readonly [number, number, number, number, number?]
+export function point(p: Point3): T.Vector3 {
+  if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)) throw Error('Use finite [x,y,z] points')
+  return new T.Vector3(...p)
+}
+
+function grid(rows: number, cols: number, sample: (u: number, v: number) => T.Vector3): T.BufferGeometry {
+  const pos: number[] = [],
+    uv: number[] = [],
+    index: number[] = []
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= cols; i++) {
+      const u = i / cols,
+        v = j / rows
+      pos.push(...sample(u, v).toArray())
+      uv.push(u, v)
+      if (i && j) {
+        const d = j * (cols + 1) + i,
+          a = d - cols - 2
+        index.push(a, a + 1, d, a, d, d - 1)
+      }
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setIndex(index)
+  g.computeVertexNormals()
+  return keepUVs(g)
+}
+
+export function shell(sections: Section[], sides = 24, steps = 4): T.BufferGeometry {
+  count(sections.length, 'sections', 2, 96)
+  count(sides, 'sides', 4, 80)
+  count(steps, 'steps', 1, 12)
+  const centers = sections.map(([x, y, z]) => point([x, y, z]))
+  const widths = sections.map(([, , , a, b = a]) => point([a, b, 0]))
+  if (widths.some((v) => v.x < 0 || v.y < 0)) throw Error('Section radii must be positive or zero at a tip')
+  if (centers.some((p, i) => i && p.distanceToSquared(centers[i - 1]) < 1e-12))
+    throw Error('Separate adjacent sections')
+  const curve = new T.CatmullRomCurve3(centers)
+  const spans = new T.CatmullRomCurve3(widths, false, 'catmullrom', 0.35)
+  const rows = (sections.length - 1) * steps
+  const tangent = curve.getTangent(0)
+  const up = Math.abs(tangent.y) > 0.94 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0)
+  up.addScaledVector(tangent, -tangent.dot(up)).normalize()
+  const frames = Array.from({ length: rows + 1 }, (_, i) => {
+    const t = i / rows,
+      next = curve.getTangent(t)
+    up.applyQuaternion(new T.Quaternion().setFromUnitVectors(tangent, next))
+    tangent.copy(next)
+    const size = spans.getPoint(t)
+    return {
+      p: curve.getPoint(t),
+      a: up.clone().multiplyScalar(Math.max(0.0001, size.x)),
+      b: next.clone().cross(up).multiplyScalar(Math.max(0.0001, size.y))
+    }
+  })
+  const g = grid(rows, sides, (u, v) => {
+    const f = frames[Math.round(v * rows)],
+      a = u * 2 * Math.PI
+    return f.p.clone().addScaledVector(f.a, Math.cos(a)).addScaledVector(f.b, Math.sin(a))
+  })
+  const n = g.getAttribute('normal')
+  const tex = g.getAttribute('uv')
+  const distance = [0]
+  for (let j = 1; j <= rows; j++) distance.push(distance[j - 1] + frames[j].p.distanceTo(frames[j - 1].p))
+  for (let j = 0; j <= rows; j++)
+    for (let i = 0; i <= sides; i++) tex.setY(j * (sides + 1) + i, distance[j] / distance[rows])
+  for (let j = 0; j <= rows; j++) {
+    const first = j * (sides + 1),
+      last = first + sides
+    const normal = new T.Vector3()
+      .fromBufferAttribute(n, first)
+      .add(new T.Vector3().fromBufferAttribute(n, last))
+      .normalize()
+    for (const k of [first, last]) n.setXYZ(k, normal.x, normal.y, normal.z)
+  }
+  const index = g.getIndex()!
+  const faces = Array.from(index.array)
+  const positions = Array.from(g.getAttribute('position').array),
+    normals = Array.from(n.array),
+    coords = Array.from(tex.array)
+  // Separate planar islands keep the caps inside the first and last painted bands.
+  for (const end of [0, 1]) {
+    const start = positions.length / 3
+    const offset = end * rows * (sides + 1)
+    for (let i = 0; i < sides; i++) {
+      const k = 3 * (offset + i)
+      positions.push(positions[k], positions[k + 1], positions[k + 2])
+      normals.push(normals[k], normals[k + 1], normals[k + 2])
+      const angle = (i * 2 * Math.PI) / sides
+      coords.push(0.5 + 0.48 * Math.cos(angle), end + (end ? -1 : 1) * 0.006 * (1 + Math.sin(angle)))
+    }
+    for (let i = 1; i < sides - 1; i++) {
+      if (end) faces.push(start, start + i, start + i + 1)
+      else faces.push(start, start + i + 1, start + i)
+    }
+  }
+  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(coords, 2))
+  return g.setIndex(faces)
+}
+
+export function canopy(left: Point3[], ridge: Point3[], right: Point3[]) {
+  const rails = [left, ridge, right].map((points) => {
+    count(points.length, 'rail points', 2, 64)
+    return new T.CatmullRomCurve3(points.map(point))
+  })
+  const sample = (u: number, v: number) => {
+    const [a, b, c] = rails.map((curve) => curve.getPoint(v))
+    // Interpolate the supplied midline, not a Bezier handle.
+    return b
+      .multiplyScalar(4 * u * (1 - u))
+      .addScaledVector(a, (1 - u) * (1 - 2 * u))
+      .addScaledVector(c, u * (2 * u - 1))
+  }
+  const side = grid(16, 8, sample)
+  return { geometry: keepUVs(mergeParts([side, flipped(side)])), sample }
+}

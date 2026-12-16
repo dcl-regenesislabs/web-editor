@@ -115,6 +115,60 @@ export function tree(options: TreeOptions): THREE.Group {
   return fitted(KINDS[kind].build(options), width, height)
 }
 
+export function scatteredTree(options: TreeOptions, triangles: number): THREE.Group {
+  const { width = 3.4, height = 5, branches = 5, leaves = 110, kind = 'broadleaf' } = options
+  let result: THREE.Group
+  if (kind === 'palm') result = palm(options, triangles)
+  else if (kind === 'conifer') result = conifer(options, triangles)
+  else if (kind === 'cactus') result = cactus(options, triangles)
+  else {
+    // Full limbs cost 252 faces each. Reserve the trunk, roots and two sides of each leaf.
+    const fixed = (kind === 'bare' ? 512 : 608) + 252 * branches
+    const cards = Math.min(leaves, Math.floor((triangles - fixed) / 4))
+    if (kind === 'bare' ? triangles >= fixed : cards >= branches * 12)
+      return tree({ ...options, leaves: Math.max(cards, branches * 6) })
+    result = woodland(options, triangles)
+  }
+  return fitted(result, width, height)
+}
+
+function woodland({ width = 3.4, height: h = 5, kind, trunkMaterial, leafMaterial, seed }: TreeOptions, triangles: number) {
+  const rng = seededRandom(seed)
+  const root = new THREE.Group()
+  const lean = h * (rng() - 0.5) * 0.15
+  const trunk = (t: number): Point3 => [lean * t * t, t * h, 0]
+  root.add(new THREE.Mesh(tube({
+    points: [trunk(0), trunk(0.11), trunk(0.6), trunk(0.95)],
+    radii: [h * 0.054, h * 0.032, h * 0.019, h * 0.002], segments: 7, sides: 6
+  }), trunkMaterial))
+  const limbs = Math.min(8, Math.max(4, Math.floor(triangles / 110)))
+  const bare = kind === 'bare'
+  const cards = Math.max(4, Math.floor((triangles - 96 - limbs * 24) / (4 * (limbs + 1))))
+  for (let i = 0; i < limbs; i++) {
+    const angle = i * 2.4 + rng() * 0.4
+    const t = i / limbs
+    const start = trunk(0.3 + t * 0.48)
+    const reach = width * (0.48 - 0.17 * t) * (0.8 + rng() * 0.3)
+    const rise = h * (0.12 + rng() * 0.11)
+    const at = (f: number, y: number): Point3 => [
+      start[0] + Math.cos(angle) * reach * f, start[1] + rise * y, Math.sin(angle) * reach * f
+    ]
+    const branch = [start, at(0.55, 0.32), at(1, 1)]
+    root.add(new THREE.Mesh(tube({ points: branch, radii: [h * 0.015, h * 0.009, h * 0.001], segments: 3, sides: 4, capped: false }), trunkMaterial))
+    if (bare) {
+      for (const side of [-1, 1]) {
+        const [x, y, z] = at(0.82, 1.22)
+        const tip: Point3 = [x - side * Math.sin(angle) * width * 0.17, y, z + side * Math.cos(angle) * width * 0.17]
+        root.add(new THREE.Mesh(tube({ points: [branch[1], tip], radii: [h * 0.006, h * 0.0008], segments: 2, sides: 3, capped: false }), trunkMaterial))
+      }
+    } else {
+      root.add(new THREE.Mesh(foliage({ path: [at(0.37, 0.22), ...branch.slice(1)], leaves: cards, leafLength: h * 0.21, seed: Math.floor(rng() * 1e7) }), leafMaterial))
+    }
+  }
+  if (!bare) root.add(new THREE.Mesh(foliage({ path: [trunk(0.72), trunk(0.95)], leaves: cards, leafLength: h * 0.18, seed }), leafMaterial))
+  return root
+}
+
 function broadleaf({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, bare: boolean): THREE.Group {
   count(branches, 'branches', 3, 16)
   // Reserve trunk, roots, leader leaves and each branch before allocating two-sided foliage.
@@ -166,11 +220,11 @@ function broadleaf({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, tr
         root.add(new THREE.Mesh(tube({ points: shoot, radii: [height * 0.0015, height * 0.0008, height * 0.0003], segments: 2, sides: 3, capped: false }), trunkMaterial))
         const shootSeed = Math.floor(random() * 2147483647)
         if (!bare) root.add(new THREE.Mesh(foliage({ path: shoot, leaves: Math.floor(twigLeaves / 2) + (k < twigLeaves % 2 ? 1 : 0),
-          leafLength: height * 0.075, seed: shootSeed }), leafMaterial))
+          leafLength: height * (leaves < 500 ? 0.11 : 0.075) * (sprigs.has(leafMaterial) ? 1.42 : 1), seed: shootSeed }), leafMaterial))
       }
     }
   }
-  if (!bare) root.add(new THREE.Mesh(foliage({ path: [trunkAt(0.78), trunkAt(0.94)], leaves: 24, leafLength: height * 0.05, seed }), leafMaterial))
+  if (!bare) root.add(new THREE.Mesh(foliage({ path: [trunkAt(0.78), trunkAt(0.94)], leaves: 24, leafLength: height * (sprigs.has(leafMaterial) ? 0.118 : 0.05), seed }), leafMaterial))
   return root
 }
 
@@ -186,13 +240,15 @@ function fitted(root: THREE.Group, width: number, height: number): THREE.Group {
 }
 
 // a leaning ringed trunk under a crown of drooping fronds
-function palm({ height = 6, seed = 1, trunkMaterial, leafMaterial }: TreeOptions): THREE.Group {
+function palm({ height = 6, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, triangles = Infinity): THREE.Group {
   const random = seededRandom(seed)
   const root = new THREE.Group()
+  const segments = triangles < 1984 ? 9 : 24
+  const leaflets = Math.max(4, Math.min(22, Math.floor((triangles - (segments + 1) * 16) / 72)))
   const lean = (0.12 + random() * 0.1) * height, turn = random() * Math.PI * 2
   const trunkAt = (t: number): Point3 => [Math.cos(turn) * lean * t * t, height * t, Math.sin(turn) * lean * t * t]
   root.add(new THREE.Mesh(tube({
-    points: [0, 0.25, 0.5, 0.75, 0.97].map(trunkAt), radii: [height * 0.035, height * 0.026, height * 0.022, height * 0.02, height * 0.018], segments: 24, sides: 8
+    points: [0, 0.25, 0.5, 0.75, 0.97].map(trunkAt), radii: [height * 0.035, height * 0.026, height * 0.022, height * 0.02, height * 0.018], segments, sides: 8
   }), trunkMaterial))
   const top = new THREE.Vector3(...trunkAt(0.97))
   const fronds = 9
@@ -202,17 +258,16 @@ function palm({ height = 6, seed = 1, trunkMaterial, leafMaterial }: TreeOptions
     const out = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
     const path = [0, 0.3, 0.6, 0.85, 1].map((t) => top.clone().addScaledVector(out, reach * t)
       .add(new THREE.Vector3(0, height * (0.08 * Math.sin(t * Math.PI) - 0.32 * t * t), 0)).toArray() as Point3)
-    root.add(new THREE.Mesh(frond(path, height * 0.16), leafMaterial))
+    root.add(new THREE.Mesh(frond(path, height * 0.16, leaflets), leafMaterial))
   }
   return root
 }
 
 // a palm frond: long narrow leaflets in pairs along a drooping rib, longest at its middle
-function frond(path: Point3[], length: number): THREE.BufferGeometry {
+function frond(path: Point3[], length: number, leaflets: number): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)))
   const positions: number[] = [], normals: number[] = [], uvs: number[] = [], indices: number[] = []
   const up = new THREE.Vector3(0, 1, 0)
-  const leaflets = 22
   for (let i = 0; i < leaflets; i++) {
     const t = 0.08 + 0.9 * i / (leaflets - 1)
     const at = curve.getPointAt(t), along = curve.getTangentAt(t)
@@ -220,7 +275,7 @@ function frond(path: Point3[], length: number): THREE.BufferGeometry {
     const size = length * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, t * 1.15)))
     for (const side of [-1, 1]) {
       const out = across.clone().multiplyScalar(side).addScaledVector(along, 0.55).addScaledVector(up, -0.3).normalize()
-      const width = along.clone().multiplyScalar(size * 0.09)
+      const width = along.clone().multiplyScalar(size * 0.09 * (22 / leaflets))
       const corners = [at, at.clone().addScaledVector(out, size * 0.45).add(width), at.clone().addScaledVector(out, size), at.clone().addScaledVector(out, size * 0.45).sub(width)]
       const normal = new THREE.Vector3().crossVectors(out, along).multiplyScalar(side).normalize()
       if (normal.y < 0) normal.negate()
@@ -241,11 +296,12 @@ function frond(path: Point3[], length: number): THREE.BufferGeometry {
 }
 
 // tiers of drooping boughs that narrow to a spire
-function conifer({ height = 7, seed = 1, trunkMaterial, leafMaterial }: TreeOptions): THREE.Group {
+function conifer({ height = 7, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, triangles = Infinity): THREE.Group {
   const random = seededRandom(seed)
   const root = new THREE.Group()
   root.add(new THREE.Mesh(tube({ points: [[0, 0, 0], [0, height * 0.5, 0], [0, height, 0]], radii: [height * 0.035, height * 0.02, height * 0.003], segments: 8, sides: 8 }), trunkMaterial))
   const tiers = 6
+  const leaves = Math.max(2, Math.min(14, Math.floor((triangles - 144) / 120)))
   for (let tier = 0; tier < tiers; tier++) {
     const t = tier / tiers
     const y = height * (0.18 + t * 0.74)
@@ -255,18 +311,19 @@ function conifer({ height = 7, seed = 1, trunkMaterial, leafMaterial }: TreeOpti
       const angle = i / boughs * Math.PI * 2 + tier * 0.7 + random() * 0.3
       const out = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
       const path = [0.05, 0.5, 1].map((k) => new THREE.Vector3(0, y - reach * 0.35 * k * k, 0).addScaledVector(out, reach * k).toArray())
-      root.add(new THREE.Mesh(foliage({ path, leaves: 14, leafLength: height * 0.1, seed: Math.floor(random() * 2147483647) }), leafMaterial))
+      root.add(new THREE.Mesh(foliage({ path, leaves, leafLength: height * 0.1 * Math.sqrt(14 / leaves), seed: Math.floor(random() * 2147483647) }), leafMaterial))
     }
   }
   return root
 }
 
 // a column with arms that bend up, skinned with the leaf material (a plain green one, not leaf cards)
-function cactus({ height = 3, seed = 1, leafMaterial }: TreeOptions): THREE.Group {
+function cactus({ height = 3, seed = 1, leafMaterial }: TreeOptions, triangles = Infinity): THREE.Group {
   const random = seededRandom(seed)
   const root = new THREE.Group()
+  const segments = Math.max(5, Math.min(12, Math.floor(triangles / 68) - 1))
   const r = height * 0.08
-  root.add(new THREE.Mesh(tube({ points: [[0, 0, 0], [0, height * 0.5, 0], [0, height * 0.97, 0], [0, height, 0]], radii: [r, r, r * 0.8, r * 0.2], segments: 12, sides: 10 }), leafMaterial))
+  root.add(new THREE.Mesh(tube({ points: [[0, 0, 0], [0, height * 0.5, 0], [0, height * 0.97, 0], [0, height, 0]], radii: [r, r, r * 0.8, r * 0.2], segments, sides: 10 }), leafMaterial))
   const arms = 1 + Math.floor(random() * 3)
   for (let i = 0; i < arms; i++) {
     const angle = i / arms * Math.PI * 2 + random()
@@ -275,42 +332,94 @@ function cactus({ height = 3, seed = 1, leafMaterial }: TreeOptions): THREE.Grou
     const elbow = height * (0.16 + random() * 0.06)
     const rise = height * (0.22 + random() * 0.15)
     const points = [[0, y, 0], [out.x * elbow * 0.7, y + rise * 0.05, out.z * elbow * 0.7], [out.x * elbow, y + rise * 0.3, out.z * elbow], [out.x * elbow, y + rise, out.z * elbow], [out.x * elbow, y + rise + r * 0.5, out.z * elbow]] as Point3[]
-    root.add(new THREE.Mesh(tube({ points, radii: [r * 0.6, r * 0.62, r * 0.6, r * 0.55, r * 0.15], segments: 12, sides: 8 }), leafMaterial))
+    root.add(new THREE.Mesh(tube({ points, radii: [r * 0.6, r * 0.62, r * 0.6, r * 0.55, r * 0.15], segments, sides: 8 }), leafMaterial))
   }
   return root
 }
 
+const sprigs = new WeakSet<THREE.Material>()
 const leafMaterials = new Map<string, THREE.MeshStandardMaterial>()
 
-export function leafMaterial(color: THREE.ColorRepresentation = '#607b38'): THREE.MeshStandardMaterial {
+function paintSprig(ctx: OffscreenCanvasRenderingContext2D, tint: THREE.Color) {
+  const vein = tint.clone().lerp(new THREE.Color('#dbcf82'), 0.22).getStyle()
+  ctx.strokeStyle = vein
+  ctx.lineWidth = 5
+  ctx.beginPath()
+  ctx.moveTo(128, 510)
+  ctx.lineTo(128, 80)
+  ctx.stroke()
+  function leaf(y: number, dx: number, dy: number, width: number, light: number) {
+    const length = Math.hypot(dx, dy)
+    ctx.save()
+    ctx.translate(128, y)
+    ctx.rotate(Math.atan2(dy, dx))
+    const gradient = ctx.createLinearGradient(0, -width, 0, width)
+    const base = tint.clone().multiplyScalar(light)
+    gradient.addColorStop(0, base.clone().multiplyScalar(0.68).getStyle())
+    gradient.addColorStop(0.49, base.clone().multiplyScalar(1.35).getStyle())
+    gradient.addColorStop(0.51, base.clone().multiplyScalar(0.65).getStyle())
+    gradient.addColorStop(1, base.getStyle())
+    ctx.fillStyle = gradient
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.bezierCurveTo(length * 0.18, -width, length * 0.64, -width, length, 0)
+    ctx.bezierCurveTo(length * 0.61, width, length * 0.19, width, 0, 0)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.moveTo(0, 0)
+    ctx.lineTo(length * 0.88, 0)
+    ctx.lineWidth = 1.7
+    ctx.stroke()
+    ctx.restore()
+  }
+  for (const sign of [-1, 1]) {
+    leaf(462, sign * 50, -83, 21, 0.79)
+    leaf(405, sign * 85, -77, 32, 1.16)
+    leaf(346, sign * 120, -71, 41, 0.96)
+    leaf(284, sign * 102, -57, 37, 1.47)
+    leaf(226, sign * 79, -48, 33, 1.24)
+    leaf(175, sign * 53, -57, 25, 1.66)
+  }
+  leaf(157, 0, -143, 31, 1.45)
+}
+
+export function leafMaterial(color: THREE.ColorRepresentation = '#607b38', pattern: 'single' | 'sprig' = 'single'): THREE.MeshStandardMaterial {
   const tint = new THREE.Color(color)
-  const key = tint.getHexString()
+  const clustered = pattern === 'sprig'
+  const key = (clustered ? 'sprig:' : '') + tint.getHexString()
   const cached = leafMaterials.get(key)
   if (cached !== undefined) return cached
-  const canvas = new OffscreenCanvas(128, 256)
+  const canvas = clustered ? new OffscreenCanvas(256, 512) : new OffscreenCanvas(128, 256)
   const ctx = canvas.getContext('2d')
   if (ctx === null) throw new Error('Leaf textures need a 2D canvas.')
-  const gradient = ctx.createLinearGradient(0, 0, 128, 0)
-  gradient.addColorStop(0, tint.clone().multiplyScalar(0.55).getStyle())
-  gradient.addColorStop(0.45, tint.getStyle())
-  gradient.addColorStop(1, tint.clone().multiplyScalar(0.72).getStyle())
-  ctx.fillStyle = gradient
-  ctx.fillRect(0, 0, 128, 256)
-  ctx.strokeStyle = tint.clone().lerp(new THREE.Color('#c4c886'), 0.3).getStyle()
-  ctx.lineWidth = 1.5
-  ctx.beginPath()
-  ctx.moveTo(64, 0)
-  ctx.lineTo(64, 256)
-  for (let y = 25; y < 240; y += 27) {
-    ctx.moveTo(64, y)
-    ctx.lineTo(0, y - 36)
-    ctx.moveTo(64, y)
-    ctx.lineTo(128, y - 36)
+  if (clustered) paintSprig(ctx, tint)
+  else {
+    const gradient = ctx.createLinearGradient(0, 0, 128, 0)
+    gradient.addColorStop(0, tint.clone().multiplyScalar(0.55).getStyle())
+    gradient.addColorStop(0.45, tint.getStyle())
+    gradient.addColorStop(1, tint.clone().multiplyScalar(0.72).getStyle())
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, 128, 256)
+    ctx.strokeStyle = tint.clone().lerp(new THREE.Color('#c4c886'), 0.3).getStyle()
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(64, 0)
+    ctx.lineTo(64, 256)
+    for (let y = 25; y < 240; y += 27) {
+      ctx.moveTo(64, y)
+      ctx.lineTo(0, y - 36)
+      ctx.moveTo(64, y)
+      ctx.lineTo(128, y - 36)
+    }
+    ctx.stroke()
   }
-  ctx.stroke()
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85, metalness: 0, side: THREE.DoubleSide })
+  if (clustered) {
+    material.alphaTest = 0.34
+    sprigs.add(material)
+  }
   leafMaterials.set(key, material)
   return material
 }

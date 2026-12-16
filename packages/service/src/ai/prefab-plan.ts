@@ -1,0 +1,397 @@
+import { MODEL_COLLISION_MODES } from '../../../contract/src/model-placement.ts'
+import { displayPlacement } from '../../../contract/src/display-placement.ts'
+import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
+import { modelSlug, object } from '../../../contract/src/assistant.ts'
+import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
+import { MODULE_SCHEMA } from './module-writer.ts'
+import type { BrowserCall } from './types.ts'
+
+export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Keep progression. Use areas for journeys. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
+
+const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
+
+export const MAX_MODEL_BUILDS = 16
+export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
+export const modelPosition = Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })
+export const modelFace = Type.Optional(Type.Array(Type.Number(), {
+  minItems: 2, maxItems: 2, description: 'Turn local -Z toward [x,z] in the same frame as at. Omit for an existing target.'
+}))
+export const modelArea = Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this planned area.' }))
+export const modelBehavior = Type.Optional(Type.Object({
+  slug: Type.String({ minLength: 1 }), name: Type.String({ minLength: 1, maxLength: 100 }),
+  params: Type.Optional(Type.Object({}, { additionalProperties: true })),
+  offset: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3 }))
+}, { additionalProperties: false, description: 'For a new interactive model, place a catalog behavior at the given coordinates and build its visual child at a local offset (default zero). Use a distinct root name and guide params. Never repeat on revisions.' }))
+export const modelMotion = {
+  autoplay: Type.Optional(Type.Boolean({ description: 'Set false for script-controlled actions. Otherwise the first clip loops on new targets.' })),
+  requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true }))
+}
+
+export const PART_PLAN_SCHEMA = Type.Object({
+  ...GAME_PLAN_SCHEMA.properties,
+  retry: Type.Optional(Type.Boolean({ description: 'Only after schema rejection in this turn. Send just corrected fields. Lists replace in full unless modelRows is given.' })),
+  modelRows: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: MAX_MODEL_BUILDS - 1 }), {
+    minItems: 1, maxItems: MAX_MODEL_BUILDS, uniqueItems: true,
+    description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
+  })),
+  singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Omit route areas. Include progression.' })),
+  footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
+    description: 'Width along X and depth along Z in metres. Fit singleView games on existing land when possible. For journeys allow 96 by 64 m or more unless the creator fixes the size.'
+  }),
+  modules: Type.Optional(MODULE_SCHEMA),
+  models: Type.Optional(Type.Array(Type.Object({
+    into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
+    at: modelPosition, area: modelArea, face: modelFace, placePrefab: modelBehavior, collisions: Type.Optional(COLLISIONS), ...modelMotion
+  }, { additionalProperties: false }), {
+    minItems: 1, maxItems: MAX_MODEL_BUILDS,
+    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Omit for edits, repeats or pending land changes.'
+  })),
+  game: intent('Title, player role, setting and concrete goal.'),
+  look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
+  place: intent('Camera, spatial composition and approach. Enter inside a world with depth, enclosure and a reveal. Area details below.'),
+  screen: intent('World cues and essential HUD, including touch controls and requested languages.'),
+  loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
+  content: intent('Opening action and a later twist that changes strategy. Give actual values and a discovery off the route.'),
+  session: intent('Progress across visits in an open-ended world or across rounds. Include relevant timing, scoring, recovery and retry.'),
+  feedback: intent('Action-specific body motion, prop contact, sound and visible result. Interrupted state and reset.'),
+  firstTenSeconds: intent('Visible goal, usable first action and response. Account for late joiners in a shared game.'),
+  parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
+    minItems: 1, maxItems: 24,
+    description: 'Search terms for individual behaviors and visual parts. Use short words. The plan returns matching prefab refs in one lookup.'
+  }))
+})
+
+function patchModels(failed: Record<string, unknown> | undefined, input: Record<string, unknown>) {
+  const { modelRows, models, ...fields } = input
+  const previous = failed?.models
+  if (input.retry !== true || !Array.isArray(previous) || previous.length > MAX_MODEL_BUILDS ||
+    !Array.isArray(modelRows) || !modelRows.length || !Array.isArray(models) || models.length !== modelRows.length ||
+    new Set(modelRows).size !== modelRows.length ||
+    !modelRows.every(i => Number.isInteger(i) && i >= 0 && i < previous.length)) {
+    throw Error('Use retry:true with distinct zero-based modelRows and one replacement model per index. Otherwise omit modelRows.')
+  }
+  const next = previous.slice()
+  modelRows.forEach((index, i) => { next[index] = models[i] })
+  return { ...failed, ...fields, models: next }
+}
+
+export function planDraft(logger?: { info(message: string): void }) {
+  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
+  let failed: Record<string, unknown> | undefined
+  return {
+    reset() { failed = undefined },
+    prepare(input: unknown) {
+      if (!object(input)) {
+        failed = undefined
+        return input
+      }
+      if (input.retry === true && !failed) throw Error('No rejected plan in this turn. Send a full plan without retry.')
+      const candidate = input.modelRows !== undefined ? patchModels(failed, input)
+        : input.retry === true ? { ...failed, ...input } : input
+      failed = undefined
+      // Check before dispatch so a rejected draft can be repaired without echoing it back.
+      try {
+        validateToolArguments(tool, { type: 'toolCall', id: '', name: tool.name, arguments: candidate as JsonObject })
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.startsWith('Validation failed')) throw error
+        failed = candidate
+        const reason = error.message.split('\n\nReceived arguments:')[0]
+        const fields = new Set<string>()
+        for (const [, field] of reason.matchAll(/^  - (\w+)[.:]/gm)) {
+          if (Object.hasOwn(PART_PLAN_SCHEMA.properties, field)) fields.add(field)
+        }
+        const rows = Array.isArray(candidate.models) ? candidate.models.length : 0
+        logger?.info('assistant rejected plan fields=' + [...fields].join(',') + ' models=' + rows)
+        const patch = rows <= MAX_MODEL_BUILDS && /^  - models\.\d+[.:]/m.test(reason)
+          ? ' For models.N errors send modelRows:[N] with models:[corrected row] for just that index. Use zero-based indices.'
+          : ''
+        throw Error(reason + '\nRetry plan_game with retry:true and only corrected fields. Replace lists in full.' + patch + ' Nothing started.')
+      }
+      return candidate
+    }
+  }
+}
+
+export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Join the foreground, stations and backdrop with continuous surfaces, connected groups of props and landmarks above head height. Describe the surrounding world from the player's eye level, including behind the starting camera. For interiors group fixtures within a few steps. Use wallBay, portal, filled shelf runs, overhead fixtures and a furnished view through openings. For street views place a frontage outside on flat land. Give rooms depth behind the play area. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
+In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. Give a group varied poses, silhouettes or clothing where it benefits recognition. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
+For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and the returned target ID for art. Pickup Item uses its own root. Work Station replaces the existing surface. No separate placement or duplicate input script. Use parent instead for a root that already exists.
+For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.
+Resolve build avatarMotion.actions.issues in the normal repair pass. Use actions.progress.endings as example Task Point paths by entity ID. Look for an unintended first-action victory. A stranded sequence needs a way back, such as a renewable input or a different reward. Check custom scripts before changing a flagged binding. Limited scopes have incomplete search results. These static checks cannot prove visible motion or a complete progression.
+For repeated assemblies use a single placePrefab with copies:[{name,at,area?,params?},...] and children:[{slug,name,at,params?,scale?},...]. Copies inherit common params and scale. Child names become "parent name / child name". Children use local offsets and can have children. The result lists ordinary placements parent first, with a separate outcome for each. Repair failed items only.`
+
+export async function partMatches(plan: unknown, call: BrowserCall, signal?: AbortSignal): Promise<string> {
+  if (!object(plan) || !Array.isArray(plan.parts) || !plan.parts.length) return ''
+  const terms = [...new Set(plan.parts.filter((s): s is string => typeof s === 'string').map(s => s.trim()).filter(Boolean))]
+  if (!terms.length) return ''
+  const answer = await call('asset_request', {
+    action: 'search_prefabs', query: terms.join(' | '), label: 'Finding reusable game parts'
+  }, signal)
+  const page: unknown = JSON.parse(answer)
+  if (!object(page) || !Array.isArray(page.results)) return '\nPrefab search unavailable. Check search_prefabs before placement.'
+  const entries = page.results.filter(object).map(({ ref, description, requiresSdk, requiredPermissions }) =>
+    [ref, typeof description === 'string' ? description.slice(0, 220) : '', requiresSdk, requiredPermissions].filter(Boolean))
+  return '\nPrefab matches (ref, description, requirements) ' + JSON.stringify(entries) +
+    (typeof page.nextOffset === 'number' ? ` More with search_prefabs offset ${page.nextOffset}.` : '')
+}
+
+type Entry = Record<string, unknown>
+const isLayout = (r: unknown): r is Entry => object(r) && (r.type === 'placePrefab' || r.type === 'createEntity') &&
+  ['area', 'at', 'face', 'copies', 'children'].some(k => k in r)
+const key = (name: string) => name.trim().toLowerCase()
+
+function position(entry: Entry, design: Pick<RecordedDesign, 'origins'> | undefined) {
+  if (entry.at === undefined && entry.area === undefined) return undefined
+  const at = entry.at ?? [0, 0, 0]
+  if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isFinite)) throw Error('at needs three finite coordinates.')
+  if (entry.position !== undefined) throw Error('Choose either position or at.')
+  const [x, y, z] = at as number[]
+  if (entry.area === undefined) return { x, y, z }
+  if (entry.parent !== undefined && entry.parent !== '0') throw Error('A child uses local coordinates. Remove area.')
+  const matches = design?.origins?.filter(p => typeof entry.area === 'string' && key(p.name) === key(entry.area))
+  if (matches?.length !== 1) throw Error('Unknown or ambiguous planned area. Use a unique area name or world coordinates.')
+  const center = matches[0]
+  return { x: center.x + x, y: center.height + y, z: center.z + z }
+}
+
+function facing(at: unknown, face: unknown) {
+  if (face === undefined) return 0
+  if (!Array.isArray(at) || !Array.isArray(face) || face.length !== 2 || !face.every(Number.isFinite))
+    throw Error('Use face:[x,z] with an explicit at:[x,y,z].')
+  const x = at[0] - face[0], z = at[2] - face[1]
+  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot(x, z) < 1e-6) throw Error('Face a point away from the target.')
+  return Math.atan2(x, z)
+}
+
+function orientation(at: unknown, face: unknown) {
+  if (face === undefined) return {}
+  const half = facing(at, face) / 2
+  return { rotation: { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) } }
+}
+
+export function expandLayout(request: unknown, design?: RecordedDesign): unknown {
+  if (!object(request)) return request
+  if (request.type === 'buildModel' && request.terrain !== undefined) return plannedTerrain(request, design)
+  const batch = request.type === 'batch' && Array.isArray(request.requests)
+  const input: unknown[] = batch ? request.requests as unknown[] : [request]
+  if (!input.some(item => isLayout(item) || (object(item) && item.type === 'buildModel' && item.terrain !== undefined))) return request
+  const requests: unknown[] = []
+  const names = new Set<string>()
+  function add(entry: Entry, depth = 0): void {
+    if (depth > 12 || requests.length >= 200) throw Error('Split this layout across smaller batches.')
+    const { at, area, face, copies, children, ...base } = entry
+    if (copies !== undefined) {
+      if (entry.type !== 'placePrefab' || !Array.isArray(copies) || copies.length === 0) throw Error('Give placePrefab at least one copy.')
+      for (const copy of copies) {
+        if (!object(copy) || typeof copy.name !== 'string' || !copy.name.trim() ||
+          Object.keys(copy).some(k => !['name', 'at', 'area', 'face', 'params', 'scale'].includes(k))) {
+          throw Error('Each copy needs a unique name and accepts at, area, face, scale or params.')
+        }
+        const params = { ...(object(entry.params) ? entry.params : {}), ...(object(copy.params) ? copy.params : {}) }
+        add({ ...base, at, area, face, children, ...copy, params }, depth)
+      }
+      return
+    }
+    const name = typeof entry.name === 'string' ? entry.name.trim() : ''
+    if (name) {
+      if (name.length > 100 || names.has(key(name))) throw Error('Use distinct layout names of at most 100 characters.')
+      names.add(key(name))
+    }
+    const point = position(entry, design)
+    const turn = orientation(at, face)
+    if (face !== undefined && entry.rotation !== undefined) throw Error('Choose either rotation or face.')
+    if (entry.type === 'createEntity' && point) {
+      const components = object(base.components) ? base.components : {}
+      const transform = object(components.Transform) ? components.Transform : {}
+      if (transform.position !== undefined) throw Error('Choose either Transform.position or at.')
+      if (face !== undefined && transform.rotation !== undefined) throw Error('Choose either Transform.rotation or face.')
+      base.components = { ...components, Transform: { ...transform, position: point, ...turn } }
+    } else if (point) Object.assign(base, { position: point }, turn)
+    requests.push(base)
+    if (children === undefined) return
+    if (entry.type !== 'placePrefab' || !name || !Array.isArray(children)) throw Error('Only a named prefab takes children.')
+    for (const child of children) {
+      if (!object(child) || typeof child.name !== 'string' || !child.name.trim() || typeof child.slug !== 'string' ||
+        child.parent !== undefined || child.copies !== undefined || child.type !== undefined) throw Error('A child needs its own slug and name.')
+      add({ ...child, type: 'placePrefab', parent: name, name: name + ' / ' + child.name.trim() }, depth + 1)
+    }
+  }
+  for (const item of input) {
+    if (isLayout(item)) add(item)
+    else if (object(item) && item.type === 'buildModel' && item.terrain !== undefined) requests.push(plannedTerrain(item, design))
+    else requests.push(item)
+  }
+  if (requests.length > 200) throw Error('Split this layout across smaller batches.')
+  return { type: 'batch', requests }
+}
+
+function plannedTerrain(request: Entry, design?: RecordedDesign) {
+  const { terrain, ...model } = request
+  if (!object(terrain) || !design?.footprint || !design.origins?.length ||
+      design.origins.some(a => !Number.isFinite(a.radius)) ||
+      new Set(design.origins.map(a => key(a.name))).size !== design.origins.length) {
+    throw Error('Planned terrain needs a footprint and distinct named areas with radii.')
+  }
+  if ('size' in terrain || 'areas' in terrain || ['script', 'code', 'parent', 'position', 'rotation', 'scale', 'at', 'area'].some(k => k in model)) {
+    throw Error('Planned terrain takes size and areas from plan_game and is placed at the origin. Use code for a custom transform.')
+  }
+  const areas = design.origins
+  const paths = areas.slice(1).map((a, i) => ({ from: areas[i].name, to: a.name }))
+  const wooded = typeof terrain.trees === 'number' && terrain.trees > 0 &&
+    (terrain.theme === 'meadow' || terrain.theme === 'autumn' || terrain.theme === 'snow' || terrain.theme === 'spooky')
+  const options = { paths, winding: terrain.paths === undefined,
+    ...(wooded ? { grove: areas[areas.length - 1].name } : {}), ...terrain, size: [design.footprint.width, design.footprint.depth], areas }
+  const code = 'const ground=addons.terrain(JSON.parse(' + JSON.stringify(JSON.stringify(options)) + '))\n' +
+    'root.add(ground.group)\naddons.note(ground.areas,ground.sea)'
+  return { ...model, code, position: { x: 0, y: 0, z: 0 } }
+}
+
+async function displayTransform(call: BrowserCall, signal: AbortSignal) {
+  const result: unknown = JSON.parse(await call('read_file', { path: 'scene.json' }, signal))
+  signal.throwIfAborted()
+  const scene: unknown = object(result) && typeof result.content === 'string' ? JSON.parse(result.content) : null
+  return displayPlacement(scene)
+}
+
+export interface TargetSpec {
+  placePrefab?: { slug: string; name: string; params?: Entry; offset?: number[] }
+  nearSpawn?: boolean
+  into: string
+  at?: number[]
+  face?: number[]
+  area?: string
+  parent?: string
+  script?: string
+}
+
+export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>) {
+  const points = models.flatMap(model => {
+    if (!model.at || !placed.has(model.into) || model.placePrefab?.params?.supply === 'look only') return []
+    const at = position({ ...model }, design)
+    if (!at) return []
+    const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
+    const yaw = facing(model.at, model.face)
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    return [{ name: model.into, parent: model.parent ?? '0', c, s, oriented: !!model.face,
+      x: at.x + c * x + s * z, y: at.y + y, z: at.z - s * x + c * z }]
+  })
+  const notes = new Map<string, string>()
+  for (const origin of points) {
+    const nearest = points.filter(p => p !== origin && p.parent === origin.parent)
+      .map(p => {
+        const x = p.x - origin.x, z = p.z - origin.z
+        return { name: p.name, delta: [origin.c * x - origin.s * z, p.y - origin.y, origin.s * x + origin.c * z] }
+      })
+      .sort((a, b) => Math.hypot(...a.delta) - Math.hypot(...b.delta)).slice(0, 6)
+    const direction = origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : ''
+    if (!nearest.length) {
+      if (direction) notes.set(origin.name, direction)
+      continue
+    }
+    const offsets = nearest.map(p => [p.name, ...p.delta.map(n => Number(n.toFixed(3)))])
+    notes.set(origin.name, direction + '\nOther pieces ordered separately [name,dx,dy,dz] in metres from your origin: ' +
+      JSON.stringify(offsets) + '. Leave room for them and their approaches. Build only your piece.')
+  }
+  return notes
+}
+
+export async function createTargets(models: TargetSpec[], design: Pick<RecordedDesign, 'origins'> | undefined,
+  call: BrowserCall, signal: AbortSignal) {
+  if (models.some(m => m.face !== undefined && !m.at)) throw Error('Give face with at on a new target only.')
+  const display = models.find(m => m.nearSpawn)
+  if (display && (models.length !== 1 || display.at !== undefined || display.area !== undefined ||
+    display.placePrefab !== undefined || display.parent !== undefined || display.script !== undefined)) throw Error('Use nearSpawn alone for one new model.')
+  const transform = display && await displayTransform(call, signal)
+  const targets = models.filter(m => m.placePrefab !== undefined || m.nearSpawn || m.at !== undefined || m.area !== undefined || m.parent !== undefined)
+  const ids = new Map<string, string>()
+  const failures = new Map<string, string>()
+  const roots = new Map<string, string>()
+  if (!targets.length) return { ids, failures, roots }
+  const names = new Set(models.map(m => key(m.into)))
+  const parents: Entry[] = []
+  const slugs = new Set<string>()
+  const prepared = targets.map(m => {
+    const slug = modelSlug(m.into)
+    if (!slug || slug.length > 60 || slugs.has(slug) || m.into.length > 100 || /^\d+$/.test(m.into)) {
+      throw Error('Give new models distinct nonnumeric names with unique source filenames.')
+    }
+    slugs.add(slug)
+    if (m.script || (!transform && !Array.isArray(m.at)) || (m.parent !== undefined && (typeof m.parent !== 'string' || !m.parent.trim()))) {
+      throw Error('Include at:[x,y,z] for a new target. Omit at, area and parent to refine an existing one.')
+    }
+    const frame = transform ?? { position: position({ ...m }, design), ...orientation(m.at, m.face) }
+    if (!m.placePrefab) return { model: m, frame }
+    const { slug: ref, name, params, offset } = m.placePrefab
+    if (typeof name !== 'string' || !name.trim() || name.length > 100 || names.has(key(name)) ||
+      typeof ref !== 'string' || !ref.trim() || (params !== undefined && !object(params))) {
+      throw Error('Give each placePrefab a distinct root name, a catalog slug and optional params object.')
+    }
+    if (ref === 'builtin:pickup-item' && offset?.some(v => v !== 0)) throw Error('Center pickup art on its root. Omit the offset.')
+    names.add(key(name))
+    const index = parents.push({ type: 'placePrefab', name, slug: ref, params, parent: m.parent, ...frame }) - 1
+    return { model: m, index, frame: { position: position({ at: offset ?? [0, 0, 0] }, undefined) } }
+  })
+  const used = new Set<string>()
+  const placed = parents.length ? await placeBatch(parents, 'placePrefab', call, signal, used) : []
+  const children: (Entry & { name: string })[] = []
+  for (const { model, frame, index } of prepared) {
+    let parent = model.parent
+    if (index !== undefined && model.placePrefab) {
+      const { id, visualId, error } = placed[index]
+      if (id) roots.set(model.placePrefab.name, id)
+      if (error !== undefined || !id) {
+        failures.set(model.into, error || 'Inspect the prefab before retrying.')
+        continue
+      }
+      const slug = model.placePrefab.slug
+      if (slug === 'builtin:pickup-item') {
+        ids.set(model.into, id)
+        continue
+      }
+      if (slug === 'builtin:work-station') {
+        if (visualId) ids.set(model.into, visualId)
+        else failures.set(model.into, 'Inspect the placed station. Build into its existing surface by ID.')
+        continue
+      }
+      parent = id
+    }
+    children.push({ type: 'createEntity', name: model.into, ...(parent ? { parent } : {}), components: { Transform: frame } })
+  }
+  const created = await placeBatch(children, 'createEntity', call, signal, used)
+  children.forEach(({ name }, i) => {
+    const { id, error } = created[i]
+    if (id && error === undefined) ids.set(name, id)
+    else failures.set(name, error || 'Inspect the target before retrying.')
+  })
+  return { ids, failures, roots }
+}
+
+async function placeBatch(requests: Entry[], type: 'createEntity' | 'placePrefab', call: BrowserCall,
+  signal: AbortSignal, used: Set<string>) {
+  if (!requests.length) return []
+  const prefab = type === 'placePrefab'
+  const result: unknown = JSON.parse(await call('scene_request', {
+    request: { type: 'batch', requests }, label: prefab ? 'Placing model behaviors' : 'Placing model targets'
+  }, signal))
+  signal.throwIfAborted()
+  if (!object(result) || !Array.isArray(result.results) || result.cutShort) {
+    throw Error('Unconfirmed placements. Inspect the scene before retrying.')
+  }
+  const rows: unknown[] = result.results
+  const shared = object(result.same) ? result.same[type] : undefined
+  return requests.map((_, i) => {
+    const row = rows[i]
+    const ok = object(row) && row.ok === true
+    const data = { ...(object(shared) ? shared : {}), ...(ok && object(row.result) ? row.result : {}) }
+    const raw = prefab ? data.rootId : data.id
+    const id = ok && typeof raw === 'string' && /^[1-9]\d*$/.test(raw) && !used.has(raw) ? raw : undefined
+    if (id) used.add(id)
+    const problems = prefab ? data.problems : data.failed
+    const error = object(row) && typeof row.error === 'string' ? row.error.slice(0, 200)
+      : Array.isArray(problems) && problems.length ? problems.join(', ').slice(0, 200)
+      : id ? undefined : 'Inspect the target and its Transform before retrying.'
+    const visualId = id && prefab && typeof data.visualId === 'string' && /^[1-9]\d*$/.test(data.visualId) &&
+      !used.has(data.visualId) ? data.visualId : undefined
+    if (visualId) used.add(visualId)
+    return { id, error, visualId }
+  })
+}

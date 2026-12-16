@@ -115,8 +115,11 @@ function decoded(files: ReadonlyMap<string, Uint8Array>): Array<[string, string]
 /** Measure every screen state of the scene's UI on a phone and check it; leaves the mobile playtest running. */
 export async function mobileCheck(signal: AbortSignal, sources: ProjectSources): Promise<unknown> {
   signal.throwIfAborted()
+  const began = Date.now()
   if (state.frozen || playtestPlatform() !== 'mobile') await playtest({ action: 'start', platform: 'mobile' }, signal)
+  const playing = Date.now()
   const first = await untilUi(signal)
+  const ready = Date.now()
   const blocked = unmeasurable(first)
   // nothing can be measured: the modals can't be found either, and a check of no nodes would pass
   const modals = blocked === null ? modalCount(first) : null
@@ -136,12 +139,14 @@ export async function mobileCheck(signal: AbortSignal, sources: ProjectSources):
   states.push(hud.result)
   issues.push(...hud.issues)
   let used: string[] = []
+  let inspected = ready
   const visible = visibleButtons(hud.snapshot['0']?.TouchScreenControls)
   try {
     // the touch rules are about the HUD: checked before a modal covers it, so its picture can show them
     used = usedActions(decoded(await sources()))
     issues.push(...touchIssues(used, visible))
     await picture(hud.result, issues, accept, signal)
+    inspected = Date.now()
     for (let k = 0; k < Math.min(modals ?? 0, MAX_MODALS); k++) {
       await writeCustomComponent('0', PREVIEW, { modal: k })
       await sleep(SETTLE_MS, signal)
@@ -154,6 +159,7 @@ export async function mobileCheck(signal: AbortSignal, sources: ProjectSources):
     if (modals !== null) await writeCustomComponent('0', PREVIEW, { modal: NO_PREVIEW })
   }
   return {
+    timingMs: { start: playing - began, ready: ready - playing, hud: inspected - ready, modals: Date.now() - inspected },
     passed: issues.length === 0,
     platform: 'mobile',
     canvas: canvasOf(hud.snapshot),
