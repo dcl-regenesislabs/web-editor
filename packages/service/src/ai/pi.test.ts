@@ -947,6 +947,7 @@ it.each(['0', '1'])('offers a measurable footprint and open-ended play with Scen
     expect(required.includes('moments')).toBe(mode === '1')
     expect(required).toEqual(expect.arrayContaining(['footprint', 'session', 'place', 'loop', 'content']))
     expect(properties.look.description).toMatch(/silhouette.*gameplay camera.*finish/)
+    expect(properties.screen.description?.includes('modules.marks')).toBe(mode === '1')
     expect(properties.loop.description).toMatch(/decision.*alternatives.*payoff.*co-op/i)
     expect(described.plan_game).toContain('copy it word for word')
     expect(properties.session.description).toContain('open-ended')

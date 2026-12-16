@@ -62,7 +62,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
   place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. For a fresh flat setting give the surrounding scenery model setSize covering the play area. Area details below.'),
-  screen: intent('World cues and essential HUD, including touch controls and requested languages.'),
+  screen: intent('World cues and essential HUD, touch controls and requested languages. For matching, use modules.marks to put the same shape on both objects and HUD. Check visibility from the decision point in low light.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
   content: intent('Opening action and a later twist that changes strategy. Give actual values and a discovery off the route.'),
   session: intent('Progress in an open-ended world or across rounds, scoring, recovery and retry. For timed jobs allow travel, work and a decision before expiry. Stagger competing deadlines unless a synchronized rush is intentional.'),
