@@ -6,9 +6,14 @@ import { PLAY_EMOTE_PERMISSION } from '@ui/avatar-animations'
 export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const decode = new TextDecoder()
   let permission: boolean | null = null
+  let canTurn = false
   try {
     const scene: unknown = JSON.parse(decode.decode(files.get('scene.json')))
-    if (object(scene)) permission = Array.isArray(scene.requiredPermissions) && scene.requiredPermissions.includes(PLAY_EMOTE_PERMISSION)
+    if (object(scene)) {
+      const declared = Array.isArray(scene.requiredPermissions) ? scene.requiredPermissions : []
+      permission = declared.includes(PLAY_EMOTE_PERMISSION)
+      canTurn = declared.includes('ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE')
+    }
   } catch {
     permission = null
   }
@@ -32,5 +37,5 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     : !directPlayback && bundled === 0
       ? 'No direct playback found. Check how manual actions move the avatar.'
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
-  return { aimedActions, actions: actionChecks(files, permission), permission, bundled, imported, directPlayback, stop, review }
+  return { aimedActions, actions: actionChecks(files, permission, canTurn), permission, bundled, imported, directPlayback, stop, review }
 }

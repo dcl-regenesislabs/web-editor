@@ -337,7 +337,10 @@ For a moving Work Station, set `placePrefab.slug` to `builtin:work-station` and
 and disables autoplay. The client plays it during held or timed work, including a
 teammate's work. Release, interruption and completion return the prop to rest.
 For held work, `workAnimation` controls the local avatar separately and requires
-`ALLOW_TO_TRIGGER_AVATAR_EMOTE`. The build checks the named prop clip on one direct
+`ALLOW_TO_TRIGGER_AVATAR_EMOTE`. Set `faceWork` on a Work Station to turn the local worker
+toward the station at the start of a held emote. This uses the current feet position
+and requires `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE`. It defaults off. It does not adjust
+reach or move the player closer. The build checks the named prop clip on one direct
 GLB child. Check reach, alignment and visible contact in Play.
 
 For example, a plan for a market can include the following field when the stall already fits.

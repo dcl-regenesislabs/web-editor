@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { actionChecks } from './action-checks'
+import { motionEvidence } from './motion-evidence'
 
 function scene(...scripts: Array<Record<string, unknown>>) {
   const data = Object.fromEntries(
@@ -29,6 +30,13 @@ it('checks each held action against the configured clip, permission and actual t
   expect(actionChecks(files, true)).toMatchObject({ issueCount: 1 })
   files.set(clip, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
   expect(actionChecks(files, true)).toMatchObject({ held: 1, issueCount: 0 })
+  const oriented = scene({ ...held, workAnimation: 'chop', faceWork: true })
+  oriented.set(clip, files.get(clip)!)
+  const permissions = ['ALLOW_TO_TRIGGER_AVATAR_EMOTE']
+  const declare = () => oriented.set('scene.json', new TextEncoder().encode(JSON.stringify({ requiredPermissions: permissions })))
+  expect(motionEvidence(declare()).actions.issues).toEqual([expect.stringContaining('ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE')])
+  permissions.push('ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE')
+  expect(motionEvidence(declare()).actions.issueCount).toBe(0)
   const disabled = scene(held)
   disabled.set(clip, files.get(clip)!)
   expect(actionChecks(disabled, true).issues?.[0]).toContain('no station motion')

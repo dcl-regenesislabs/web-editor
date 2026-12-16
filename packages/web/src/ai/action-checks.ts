@@ -184,7 +184,7 @@ function lockedTasks(tasks: Task[], issues: string[], report: ProgressReport): T
   return [...unseen]
 }
 
-export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission: boolean | null) {
+export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission: boolean | null, canTurn = false) {
   const path = COMPOSITE_CANDIDATES.find((p) => files.has(p))
   const scene = path && parseSceneJson(files.get(path))
   if (!scene || !Array.isArray(scene.components)) return { checked: false }
@@ -302,6 +302,8 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
             continue
           }
           if (permission !== true) issues.push('#' + id + ' needs avatar emote permission')
+          if (entry(params.faceWork) === true && !canTurn)
+            issues.push('#' + id + ' needs ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE to face the station. Otherwise disable faceWork.')
           const file = match[1] + '/emotes/' + (motion === 'chop' ? 'Chop' : 'Stir') + '_emote.glb'
           if (!moving(file).size) issues.push('#' + id + ' needs a readable animation with motion in ' + file)
         }

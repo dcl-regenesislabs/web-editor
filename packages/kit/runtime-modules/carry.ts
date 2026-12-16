@@ -68,7 +68,7 @@ import {
   type PBMeshRenderer
 } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
+import { movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
 import { isServer } from '@dcl/sdk/network'
 import { propMotion } from './propMotion'
 import { game, reportProblem, type Player } from './game'
@@ -149,6 +149,7 @@ export interface StationSpec {
   workVerb: string
   workEmote?: string
   workClip?: string
+  faceWork?: boolean
 }
 
 interface Pickup extends PickupSpec { id: string; name: string }
@@ -173,6 +174,8 @@ interface CarryHub {
   hidden: Map<Entity, boolean>
   lastSeen: Map<Player, Vec3>
   workMotion?: string
+  workTarget?: Entity
+  workRevision?: number
   motionQueue?: Promise<void>
   playingWork?: boolean
   holdUntil: number
@@ -921,19 +924,38 @@ function createBar(h: CarryHub, station: Station): Bar | null {
 function updateWorkMotion(h: CarryHub, view: CarryState, now: number): void {
   const local = myAddress()
   let src = ''
+  let target: Entity | undefined
   for (const station of h.stations.values()) {
     const emote = local && station.mode === 'hold' && station.workEmote
     if (!station.animate && !emote) continue
     const task = activityOf(view, h.rules, station.id, now)
     const active = task?.active && task.progress < 1
     station.animate?.(active ? 1 : undefined)
-    if (emote && active && task.worker === local) src = emote
+    if (emote && active && task.worker === local) {
+      src = emote
+      if (station.faceWork) target = station.entity
+    }
   }
-  if (src === (h.workMotion ?? '')) return
+  if (src === (h.workMotion ?? '') && target === h.workTarget) return
   h.workMotion = src
+  h.workTarget = target
+  const revision = (h.workRevision ?? 0) + 1
+  h.workRevision = revision
   // A late stop must finish before a rapid resume starts the next clip.
   h.motionQueue = (h.motionQueue ?? Promise.resolve()).then(async () => {
-    if (h.workMotion !== src || (!src && !h.playingWork)) return
+    if (h.workRevision !== revision || (!src && !h.playingWork)) return
+    if (target !== undefined) {
+      const feet = localPlayerPosition()
+      const at = worldPosition(target)
+      if (feet && at && Math.hypot(at.x - feet.x, at.z - feet.z) > 0.01) {
+        try {
+          await movePlayerTo({ newRelativePosition: feet, avatarTarget: at })
+        } catch {
+          console.log('[carry] could not face the station')
+        }
+        if (h.workRevision !== revision) return
+      }
+    }
     const result = src ? await triggerSceneEmote({ src, loop: true }) : await stopEmote({})
     if (result.success) h.playingWork = !!src
     else console.log('[carry] work animation unavailable')

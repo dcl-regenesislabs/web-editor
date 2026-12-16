@@ -34,6 +34,9 @@ Params (set them in the placePrefab request):
   while active. Keep the working edge
   about 0.4 m in front of the player at hand height (about 1 m).
   Chop repeats every 0.6 s, stir every 1 s.
+- Set `faceWork` true for held emotes approached from the side. Declare
+  ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE. This turns the worker in place once.
+  Keep it false for fixed facing or when the scene cannot request movement.
 - For moving equipment set `workClip` to the exact looping clip name on one
   direct GLB child. Use that child for the working surface and moving parts.
   Match the avatar period on held actions. The prop loops for everyone while

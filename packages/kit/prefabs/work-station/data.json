@@ -16,8 +16,12 @@
     "animation"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "changelog": [
+    {
+      "version": "1.3.0",
+      "notes": "Let the local worker face the station in place before a work emote."
+    },
     {
       "version": "1.2.1",
       "notes": "Explain item and recipe bindings without prescribing the scene’s menu."

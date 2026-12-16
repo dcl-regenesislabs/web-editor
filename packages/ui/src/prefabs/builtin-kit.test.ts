@@ -237,13 +237,14 @@ describe('the pickup item and the work station', () => {
     const { params, error } = getScriptParams(read('work-station/scripts/work-station.ts'))
     expect(error).toBeUndefined()
     expect(Object.keys(params)).toEqual([
-      'mode', 'turns', 'seconds', 'accepts', 'combines', 'putVerb', 'takeVerb', 'workVerb', 'range', 'itemHeight', 'workAnimation', 'workClip'
+      'mode', 'turns', 'seconds', 'accepts', 'combines', 'putVerb', 'takeVerb', 'workVerb', 'range', 'itemHeight', 'workAnimation', 'workClip', 'faceWork'
     ])
     expect(params.mode.options).toEqual(['counter', 'hold to work', 'timed'])
     expect(params.mode.value).toBe('counter')
     expect(params.workAnimation.options).toEqual(['none', 'chop', 'stir'])
     expect(params.workAnimation.value).toBe('none')
     expect(params.workClip.value).toBe('')
+    expect(params.faceWork.value).toBe(false)
   })
 })
 

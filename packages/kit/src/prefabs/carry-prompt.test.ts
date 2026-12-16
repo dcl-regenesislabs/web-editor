@@ -36,6 +36,7 @@ const host = vi.hoisted(() => {
     systems: [] as Array<() => void>,
     pressed: false,
     requests: [] as unknown[],
+    turn: vi.fn(async (_opts: unknown) => ({ success: true })),
     startMotion: vi.fn(async (_opts: unknown) => ({ success: true })),
     stopMotion: vi.fn(async () => ({ success: true })),
     answer: (_reply: unknown): void => {},
@@ -81,7 +82,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
 }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => false }))
-vi.mock('~system/RestrictedActions', () => ({ triggerSceneEmote: host.startMotion, stopEmote: host.stopMotion }))
+vi.mock('~system/RestrictedActions', () => ({ movePlayerTo: host.turn, triggerSceneEmote: host.startMotion, stopEmote: host.stopMotion }))
 vi.mock('../../runtime-modules/game', () => ({
   game: {
     state: host.state,
@@ -149,6 +150,7 @@ beforeEach(() => {
   for (const store of host.stores) store.clear()
   host.systems.length = 0
   host.requests.length = 0
+  host.turn.mockClear()
   host.startMotion.mockClear()
   host.stopMotion.mockClear()
   for (const key of Object.keys(host.state)) delete host.state[key]
@@ -307,9 +309,10 @@ it.each([true, false])('keeps the supply fixture in place and copies the item to
 })
 
 describe('work station avatar motion', () => {
-  function prepare(motion: 'chop' | 'stir'): void {
+  function prepare(motion: 'chop' | 'stir', faceWork = false): void {
     place(BOARD, 0, 0, 'Board')
     const board = new WorkStation('custom/work_station/scripts', BOARD, 'hold to work', 'Herbs > Garnish')
+    board.faceWork = faceWork
     board.workAnimation = motion
     board.start()
     standAt(0, -0.4)
@@ -332,6 +335,7 @@ describe('work station avatar motion', () => {
     await work('0xada')
     await work('0xada')
     expect(host.startMotion).toHaveBeenCalledTimes(1)
+    expect(host.turn).not.toHaveBeenCalled()
     expect(host.startMotion).toHaveBeenCalledWith({ src: 'custom/work_station/emotes/Chop_emote.glb', loop: true })
     await work()
     expect(host.stopMotion).toHaveBeenCalledTimes(1)
@@ -340,6 +344,34 @@ describe('work station avatar motion', () => {
     tick()
     await Promise.resolve()
     expect(host.stopMotion).toHaveBeenCalledTimes(2)
+  })
+
+  it('faces an opted-in station from the current feet once for local work only', async () => {
+    prepare('chop', true)
+    standAt(-0.4, -0.8)
+    await work('someone')
+    expect(host.turn).not.toHaveBeenCalled()
+    await work('0xada')
+    await work('0xada')
+    expect(host.turn).toHaveBeenCalledOnce()
+    expect(host.turn).toHaveBeenCalledWith({
+      newRelativePosition: { x: -0.4, y: 0, z: -0.8 }, avatarTarget: { x: 0, y: 0, z: 0 }
+    })
+    expect(host.startMotion).toHaveBeenCalledOnce()
+  })
+
+  it('ignores a late turn after release and still works if turning fails', async () => {
+    prepare('stir', true)
+    let finish = () => {}
+    host.turn.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ success: true }) }))
+    await work('0xada')
+    await work()
+    finish()
+    await work()
+    expect(host.startMotion).not.toHaveBeenCalled()
+    host.turn.mockRejectedValueOnce(Error('unavailable'))
+    await work('0xada')
+    expect(host.startMotion).toHaveBeenCalledOnce()
   })
 
   it('loops a direct child for every observer and returns to rest on release and reset', async () => {
