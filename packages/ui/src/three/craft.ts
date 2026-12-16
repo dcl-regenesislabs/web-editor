@@ -104,8 +104,15 @@ export function basics(root: T.Group, clips: unknown[]) {
     wrapFinish(part.geometry, part.material, 2 * Math.PI * thick)
     return part
   }
-  function turn(p: Node, m: Paint, at: Point3, profile: [number, number][], rot: Point3 = zero) {
-    const part = mesh(p, m, lathe(profile, 36), at, rot)
+  function turn(
+    p: Node,
+    m: Paint,
+    at: Point3 | readonly [number, number],
+    profile: [number, number][],
+    rot: Point3 | 0 = zero
+  ) {
+    const center: Point3 = at.length === 2 ? [at[0], at[1], 0] : at
+    const part = mesh(p, m, lathe(profile, 36), center, rot === 0 ? zero : rot)
     wrapFinish(part.geometry, part.material, 2 * Math.PI * Math.max(...profile.map(([r]) => r)))
     return part
   }

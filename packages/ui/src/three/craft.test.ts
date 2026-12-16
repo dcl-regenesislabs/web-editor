@@ -26,6 +26,25 @@ it('lofts smooth outward normals across the seam, also for vertical profiles', (
   }
 })
 
+it('turns a profile in the XY plane with the same mesh and UVs as an explicit transform', () => {
+  const root = new T.Group()
+  const { turn } = craft(root, [])
+  const profile: [number, number][] = [[0, 0], [0.3, 0], [0.2, 0.4], [0, 0.4]]
+  const full = turn(root, '#883322', [1, 2, 0], profile, [0, 0, 0])
+  const planar = turn(root, '#883322', [1, 2], profile)
+  const upright = turn(root, '#883322', [1, 2, -3], profile, 0)
+  expect(planar.position).toEqual(full.position)
+  expect(upright.position.toArray()).toEqual([1, 2, -3])
+  for (const part of [planar, upright]) {
+    expect(part.quaternion.toArray()).toEqual(full.quaternion.toArray())
+    for (const name of ['position', 'normal', 'uv']) {
+      expect(part.geometry.getAttribute(name).array).toEqual(full.geometry.getAttribute(name).array)
+    }
+  }
+  expect(() => turn(root, '#883322', [NaN, 1], profile)).toThrow(/finite/)
+  expect(() => Reflect.apply(turn, null, [root, '#883322', [1, 2, 3], profile, 0.5])).toThrow(/finite/)
+})
+
 it('interpolates three design rails and supplies both faces', () => {
   const panel = canopy(
     [

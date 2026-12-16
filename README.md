@@ -240,8 +240,9 @@ model counts while another entity still uses it. Exceeding the scene recommendat
 Material warnings recommend reusing model files; identical colors in separate exports still count separately.
 Budget counts do not establish runtime performance. Custom models default to believable proportions and natural detail,
 while following an explicitly requested art style. Reusable helpers build branched trees, shaped foliage,
-irregular rocks, curved parts and turned profiles with less modeling code. Tubes take one radius for a
-uniform pipe or one per path point for a taper. Curved parts keep their
+irregular rocks, curved parts and turned profiles with less modeling code. For turned profiles,
+`turn` takes a center of `[x,y,z]` or `[x,y]` at zero depth. Omit rotation or use `0` for an upright part.
+Tubes take one radius for a uniform pipe or one per path point for a taper. Curved parts keep their
 directional texture mapping, including when authored UVs are merged. Each build returns two opposing low
 views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
