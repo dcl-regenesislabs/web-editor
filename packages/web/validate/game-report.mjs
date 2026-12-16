@@ -5,7 +5,10 @@ import { unconfirmedClick } from '../../contract/src/editor-tools.ts'
 import { cleanBuild } from '../../service/src/ai/game-review.ts'
 
 const folders = process.argv.slice(2)
-if (folders.length === 0) throw new Error('Usage: node packages/web/validate/game-report.mjs RUN_DIR [RUN_DIR ...]')
+const paired = folders[0] === '--compare'
+if (paired) folders.shift()
+if (folders.length === 0) throw new Error('Usage: node packages/web/validate/game-report.mjs [--compare] RUN_DIR [RUN_DIR ...]')
+const targetMs = 7 * 60 * 1000
 
 function actions(tool) {
   if (tool.name !== 'playtest' || tool.error || !tool.result) return []
@@ -31,7 +34,8 @@ async function summarize(turn, folder) {
     .map(row => Number(row.split(/\s+/)[1])).filter(Number.isFinite)
   const play = capture?.play
   const elapsed = capture?.sendToPlayMs
-  const launched = !turn.failure && !capture?.failed && capture?.assistantMs === turn.totalMs && play?.playing === true &&
+  const launched = !turn.failure && !capture?.failed && Number.isFinite(turn.totalMs) && turn.totalMs >= 0 &&
+    capture?.assistantMs === turn.totalMs && play?.playing === true &&
     play.errors?.length === 0 && play.serverErrors?.length === 0 && Number.isFinite(elapsed) && elapsed >= turn.totalMs
   const trace = await optional(folder, 'metrics.log') ?? ''
   const deliveries = [...trace.matchAll(/assistant gameplay role=(\w+) revision=(\d+)(?: skill=(\S+) ms=([\d.]+))? sections=([\w,]*) chars=(\d+)(?: compact=([\w,]+))?/g)]
@@ -73,7 +77,7 @@ async function summarize(turn, folder) {
       source: turn.source, reference: turn.reference, toolOrdering: turn.toolOrdering } : undefined,
     postTurnPlay: capture ? {
       launched, seconds: Number.isFinite(elapsed) ? elapsed / 1000 : null,
-      underSixMinutes: launched && elapsed < 360000, withinEightMinutes: launched && elapsed <= 480000
+      underSevenMinutes: launched && elapsed < targetMs
     } : null,
     memory: samples.length ? { samples: samples.length, peakBrowserRssMB: Math.max(...samples) } : null,
     usage: { calls: turn.usage?.calls, tokens: turn.usage?.tokens, cost: turn.usage?.cost },
@@ -149,7 +153,7 @@ function armStats(arm, runs) {
   const total = field => runs.every(row => Number.isFinite(field(row))) ? runs.reduce((n, row) => n + field(row), 0) : null
   return {
     arm, revision: runs[0].trial.revision, attempts: runs.length, launched: times.length,
-    underSixMinutes: times.filter(t => t < 360).length,
+    underSevenMinutes: runs.filter(row => row.postTurnPlay?.underSevenMinutes).length,
     medianLaunchSeconds: times.length ? (times[middle] + times[Math.floor((times.length - 1) / 2)]) / 2 : null,
     slowestLaunchSeconds: times.at(-1) ?? null,
     calls: total(row => row.usage.calls), inputTokens: total(row => row.usage.tokens?.input),
@@ -185,7 +189,11 @@ function compare(runs) {
 
 const runs = await Promise.all(folders.map(async (folder) => summarize(JSON.parse(await fs.readFile(path.join(folder, 'turn.json'), 'utf8')), folder)))
 console.log(JSON.stringify({
-  scope: 'Browser-tool trials, not chat UI or physical-device tests. Compare repeated runs with the same prompt, model, effort and runtime.',
-  interpretation: 'Worker times overlap. A clean post-turn launch cannot establish playability. Missing post-turn evidence is unverified. Completed input means the tool returned, not that movement occurred. Assertions and captures need semantic and visual review; an image can show an error. These counts do not certify a working loop, polish or fun.',
-  comparison: compare(runs), runs
+  scope: 'Browser tool trials. Check the first action, visible feedback, next decision and recovery in each project.',
+  interpretation: 'Time runs from sending the prompt through a clean post-turn Play launch. Worker times overlap. Missing evidence is unverified. A returned input can miss. Review state changes and captures in context. Verify enjoyment with players and test signed-in chat and physical devices separately.',
+  delivery: {
+    attempts: runs.length, launched: runs.filter(row => row.postTurnPlay?.launched).length,
+    underSevenMinutes: runs.filter(row => row.postTurnPlay?.underSevenMinutes).length
+  },
+  comparison: paired ? compare(runs) : undefined, runs
 }, null, 2))

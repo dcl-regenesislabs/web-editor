@@ -341,6 +341,8 @@ cannot confirm which player received it or whether the feedback was visible.
 For a previously unclaimed object, `assigned: true` checks that its holder changed from
 null to a nonempty identifier. Builds warn about unknown literal HUD positions in
 scripts importing `addHudItem` from the shared layout.
+The [gameplay report](docs/GAMEPLAY-SKILLS.md#what-to-check-in-a-generated-game) records
+launches under seven minutes without stopping generation. Check player actions separately.
 For matching tasks, `modules.marks` can name pairs of objects and their catalog icons.
 The client can mount the same image on both surfaces with `surfaceMark` from
 `./runtime/surfaceMark`. This works on instances of one shared model. Native pointer

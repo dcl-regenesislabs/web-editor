@@ -54,8 +54,9 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
       'assistant coordinator ms=700 output=30 tools=0 wait_ms=600'
     ].join('\n'))
     const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
-    const { runs } = JSON.parse(execFileSync(process.execPath, [script, ...folders], { encoding: 'utf8' }))
-    expect(runs[0].postTurnPlay).toMatchObject({ launched: true, seconds: 502, withinEightMinutes: false })
+    const { runs, delivery } = JSON.parse(execFileSync(process.execPath, [script, ...folders], { encoding: 'utf8' }))
+    expect(delivery).toEqual({ attempts: 5, launched: 1, underSevenMinutes: 0 })
+    expect(runs[0].postTurnPlay).toMatchObject({ launched: true, seconds: 502, underSevenMinutes: false })
     expect(runs[0].counts).toMatchObject({ projectedClicks: 1, unconfirmedClicks: 1, unconfirmedClickImages: 1, passedStateAssertions: 0 })
     expect(runs[0].counts).toMatchObject({ playObservationsWithPointerWarnings: 1, mobileRuntimeImages: 1 })
     expect(runs[0].activityMs).toMatchObject({ playtest: 6200, unconfirmedClickWaits: 4010, views: 23100, phoneViews: 22200 })
@@ -123,7 +124,13 @@ it('keeps failures and refuses to pool unpaired attempts, changed settings or mi
     }
     const folders = await Promise.all([trial('B', 'one'), trial('A', 'one', 2000), trial('A', 'two', 4000), trial('B', 'two', 5000)])
     const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
-    const report = (paths: string[] = folders) => JSON.parse(execFileSync(process.execPath, [script, ...paths], { encoding: 'utf8' }))
+    const single = await Promise.all([trial('A', 'early', 419999), trial('A', 'boundary', 420000), trial('A', 'late', 420001)])
+    const current = JSON.parse(execFileSync(process.execPath, [script, ...single], { encoding: 'utf8' }))
+    expect(current.comparison).toBeUndefined()
+    expect(current.delivery).toEqual({ attempts: 3, launched: 3, underSevenMinutes: 1 })
+    expect(current.runs[0].postTurnPlay.underSevenMinutes).toBe(true)
+    expect(current.runs[1].postTurnPlay.underSevenMinutes).toBe(false)
+    const report = (paths: string[] = folders) => JSON.parse(execFileSync(process.execPath, [script, '--compare', ...paths], { encoding: 'utf8' }))
     const { comparison, runs } = report()
     expect(comparison.arms).toMatchObject([
       { arm: 'A', medianLaunchSeconds: 3, attempts: 2, launched: 2 },

@@ -34,8 +34,8 @@ Keep that sentence useful on its own. The delivery trace lists shortened section
 
 A short request can stay compact. A small mechanic that needs no new art or changes to the land may skip planning. Planning a journey requires thinking about where players can go. A journey, a three-stage economy and a timer are independent design choices. Repeated model instances share art while retaining distinct gameplay placements.
 
-Timing is observational. Compare results at six and eight minutes without stopping the game writer.
-Keep slow runs and failures in the comparison. The editor uses its existing service timeout behavior.
+Timing is observational. Aim for under seven minutes to Play and let the writer finish.
+Keep slow runs and failures. The editor uses its existing service timeout behavior.
 
 The game report records the first and last clean build and the first clean build that started with
 an explicitly empty model queue. Older traces without queue information leave the third time unknown.
@@ -85,7 +85,9 @@ and local configuration private.
 
 Use fresh blank projects, the same editor flags, model and effort and one muted headless client. Save each turn, exported project and player views separately. Run `node packages/web/validate/game-report.mjs RUN_DIR ...`. Optional sibling files are `summary.json` with assistantMs matching the turn, sendToPlayMs and the post-turn play result, `memory.tsv` with timestamp, browser RSS in MB and CPU percent, and `metrics.log` with the assistant's timing counters. Parallel writer totals overlap. Do not add them to elapsed time.
 
-For a comparison, save a `trial.json` alongside every turn. For example,
+The default report counts attempts, clean launches and launches strictly under seven minutes.
+Review the player actions in each run separately. For an optional paired analysis, pass
+`--compare` before the folders and save a `trial.json` alongside every turn. For example,
 `{"pair":"crossing-01","revision":"<commit>","runtime":"<client version and editor flags>"}`.
 Use a fresh pair ID per repetition and the same ID for both variants. Supply the exact tested revisions
 and runtime yourself. The report checks the recorded metadata, requires one revision per variant
