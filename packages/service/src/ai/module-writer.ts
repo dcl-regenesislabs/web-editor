@@ -202,7 +202,10 @@ function campaignGuidance(routes: boolean, server: boolean, source?: string, fin
   const restart = source.includes("event === 'restart'")
     ? ' For full replay use the restart event to return to stage zero with unlocks intact. Check who may restart shared play on the server.'
     : ''
-  return task + restart + ' Use newCampaign and advanceCampaign from ./runtime/pure/campaign. Stage is zero based. Validate the active goal, actor and revision. Award only on firstClear. Save cleared via playerData for personal play, game.saved for shared play. Keep progress on retry. Publish state together with attempt data.'
+  const selection = source.includes('export function selectStage(')
+    ? ' For direct entry to an earned stage use selectStage(current, count, stage, requestRevision). Derive the mode from the accepted stage on restore and transitions. Never force a rejected transition.'
+    : ''
+  return task + restart + selection + ' Use newCampaign and advanceCampaign from ./runtime/pure/campaign. Stage is zero based. Validate the active goal, actor and revision. Award only on firstClear. Save cleared via playerData for personal play, game.saved for shared play. Keep progress on retry. Publish state together with attempt data.'
 }
 
 function entryRule(race: boolean, trial: boolean, guide: boolean) {

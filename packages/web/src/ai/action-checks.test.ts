@@ -307,6 +307,10 @@ it('flags a campaign that only retries after winning and leaves dynamic handlers
   expect(check("'retry'")).toContainEqual(expect.stringContaining('starts the next stage'))
   expect(check("'continue'")).toBeUndefined()
   expect(check('event')).toBeUndefined()
+  expect(motionEvidence(new Map([['src/scripts/Stages.ts', new TextEncoder().encode(`
+    import { advanceCampaign, selectStage as enter } from './runtime/pure/campaign'
+    advanceCampaign(state, 3, 'win', revision)
+    enter(state, 3, chosen, revision)`)]])).scriptWarnings).toBeUndefined()
 })
 
 it('spots a replay request that advances the campaign instead of retrying the active stage', () => {
@@ -324,6 +328,21 @@ it('spots a replay request that advances the campaign instead of retrying the ac
   expect(inspect('continue', 'restart')).toContainEqual(expect.stringContaining('advances the campaign'))
   expect(inspect('retry', 'restart')).toBeUndefined()
   expect(inspect('continue', 'start')).toBeUndefined()
+})
+
+it('reports a two-stage campaign even when both follow-up checks are called', () => {
+  const inspect = (count: string) => motionEvidence(new Map([
+    ['src/scripts/Stages.ts', new TextEncoder().encode(`
+      import { newCampaign as init, advanceCampaign as step } from './runtime/pure/campaign'
+      const campaign = init(${count}, saved)
+      if (winsByAdaptation()) {
+        if (winsByMastery()) awardBadge()
+        step(campaign, ${count}, 'win', campaign.revision)
+      }`)]
+  ])).routes
+  expect(inspect('2')).toHaveProperty('twoStages', true)
+  expect(inspect('3')).not.toHaveProperty('twoStages')
+  expect(inspect('count')).not.toHaveProperty('twoStages')
 })
 
 it('flags replacing a reset with saved progress but permits a real restore or an explicit opening stage', () => {

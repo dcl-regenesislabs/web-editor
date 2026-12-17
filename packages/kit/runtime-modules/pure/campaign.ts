@@ -36,6 +36,15 @@ export function advanceCampaign(current: Campaign, count: number, event: Campaig
   return { state, accepted: true, firstClear: state.cleared > current.cleared }
 }
 
+// An unlocked destination may be selected even after restarting at the opening.
+export function selectStage(current: Campaign, count: number, stage: number, revision: number) {
+  const reject = { state: current, accepted: false, firstClear: false }
+  if (!Number.isSafeInteger(stage) || stage < 0 || stage >= count || stage > current.cleared) return reject
+  const result = advanceCampaign(current, count, 'retry', revision)
+  if (!result.accepted) return reject
+  return { ...result, state: { ...result.state, stage } }
+}
+
 export interface RouteCampaign extends Campaign {
   route: string | null
   finished: string[]

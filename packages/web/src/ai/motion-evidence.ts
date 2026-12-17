@@ -85,7 +85,7 @@ function overwrittenReset(call: ts.CallExpression, initializers: Set<string>) {
   if (saved && !(ts.isNumericLiteral(saved) && saved.text === '0')) return value
 }
 
-interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean; missingFinale?: boolean }
+interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean; missingFinale?: boolean; twoStages?: boolean }
 
 function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, pointers: Set<string>, warnings: string[], transfers: ReturnType<typeof transferChecks>, holds: HoldSignals) {
   if (!/movePlayerTo|winsBy|onPlayerLeave|holding|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.\s*(?:me|saved|request|toast|notice)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
@@ -94,6 +94,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
   const games = new Set<string>()
   const choices = new Set<string>()
   const campaigns = new Set<string>()
+  const stageSelectors = new Set<string>()
   const initializers = new Set<string>()
   const restorers = new Set<string>()
   const selectors = new Set<string>()
@@ -128,6 +129,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
         if (spec.endsWith('/runtime/pure/campaign')) {
           if (imported === 'newCampaign') initializers.add(item.name.text)
           if (imported === 'advanceCampaign') campaigns.add(item.name.text)
+          if (imported === 'selectStage') stageSelectors.add(item.name.text)
           if (imported === 'resumeRoutes') restorers.add(item.name.text)
           if (imported === 'selectRoute') selectors.add(item.name.text)
           if (imported === 'updateRoutes') updates.add(item.name.text)
@@ -218,6 +220,11 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
         if (next && ts.isExpressionStatement(next) && ts.isCallExpression(next.expression))
           warnings.push(location(node) + ' — Another call follows movePlayerTo immediately. If it announces arrival or grants credit, wait for the player to reach the correct floor. Use roundTransfer and handle missed moves.')
       }
+      if (ts.isIdentifier(fn) && initializers.has(fn.text)) {
+        const count = node.arguments[0]
+        if (count && ts.isNumericLiteral(count) && Number(count.text) === 2) routes.twoStages = true
+      }
+      if (ts.isIdentifier(fn) && stageSelectors.has(fn.text)) possibleContinue = true
       if (ts.isIdentifier(fn) && campaigns.has(fn.text)) {
         routes.advances = true
         const reset = overwrittenReset(node, initializers)

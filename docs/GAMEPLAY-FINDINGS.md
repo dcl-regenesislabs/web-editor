@@ -2012,6 +2012,31 @@ met the target. It gives no reliable margin.
 | IN-16 · aiming | Named clicks at the blue glaze and kiln missed. Clicking a visible surface worked. | Keep the camera clear and check the visible surface before widening interaction range. |
 | QA-37 · routing | The script handled departure even though the work advice omitted it. A single-file writer can use the shared API without asking to read its source. | Route guidance by role. Both exported projects publish held items and trigger the new solo recovery review. The reviewer asks for a trace. Only Play can confirm recovery. |
 
+### Flood Rescue · returning to a challenge
+
+“Make a game where I rescue animals from a flooded town.” The Assistant panel
+on `1ed27594` finished in 345.72 s. Play answered at 348.76 s. In a muted
+headless browser I followed the visible dog, clicked it, walked back and
+clicked the pen. The HUD moved to 1/8. After Assistant Stop and Play that
+score persisted. On `ef9955cd` the same inputs on the imported ZIP also scored
+1/8, then Stop and Play started a new preview at 0/8. This is the QA-35 check
+for an Assistant-owned run. It did not test a physical phone or saved records.
+
+**PLAY-24 · repeated strategy.** In a separate controlled replay of the
+exported server, take the dog, use the ladder for three cats, then the ring
+for both goats, the other dog and the duck. Return each to the pen. The same
+order won both rounds and awarded mastery at the second win. The replay used
+straight lines at 10 m/s and 750 ms per stop. It bypassed terrain and input,
+so it cannot establish that a player can finish in time.
+
+**RULE-22 · inconsistent return.** Win day, reload persisted progress and
+request the unlocked storm. The script reset stage to zero, then called retry
+while loading the storm. A storm win left the clear count at one. Derive the
+objective from the accepted stage on return. Use `selectStage` for earned
+access after restart. For planned sequences, trace any two-stage declaration
+through the final challenge. Verify a new attempt rejects the previous winning
+strategy and returns to the correct stage on a fresh server.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

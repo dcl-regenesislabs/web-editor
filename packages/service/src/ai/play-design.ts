@@ -357,14 +357,14 @@ export function playDirection(plan: Record<string, unknown>) {
   if (object(play.social)) rules.push('Late join. ' + play.social.arrival, 'When someone leaves. ' + play.social.departure)
   if (repeat) rules.push('When trying the opening tactic later. ' + repeat)
   if (follow) rules.push('After the win. ' + JSON.stringify(follow) +
-    ' Build both stages and mastery in this game. Keep an unlocked action available after retry and on return. Share the stage, objective and transition request in the contract.')
+    ' Build the follow-up and mastery in this game. Keep an unlocked action available after retry and on return. Share the stage, objective and transition request in the contract.')
   if (routes) rules.push('After the opening victory offer these paths with their tradeoffs. ' + JSON.stringify(routes) +
     ' Reuse the same world. Let players finish each in either order. Reward each once and reveal mastery after completing all paths.')
   if (last) rules.push('Final challenge. ' + JSON.stringify(last) +
     ' Implement it now using both earned abilities in one attempt. Announce on the last path win and offer it first on return. Never award for titles alone.')
   if (funding) rules.push(funding)
   if (adaptation) rules.push('Require the new action in the next server win predicate even with unlimited resources. ' +
-    JSON.stringify(adaptation) + ' For mastery offer a playable combination at the second win using the same world. Change the decision before asking for another identical trip. Check a real attempt state changed by this action. More waiting, a higher price or a score target alone is insufficient.')
+    JSON.stringify(adaptation) + ' Use separate attempts for opening, adaptation and mastery (stages 0, 1, 2). Give each new stage a decision the best prior inputs miss. Require its effect on this attempt before granting credit. Never grant mastery during the second win.')
   if (tests?.length) rules.push('Server must define and call a distinct predicate for each objective before granting credit. ' +
     tests.map(t => t.label + ' uses ' + t.name).join(', ') + '. Reject the planned miss. Show how to recover.')
   if (follow && !routes && play.sequence) rules.push('Reason for this sequence. ' + play.sequence)

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { advanceCampaign, newCampaign, resumeRoutes, routeOptions, selectRoute, updateRoutes } from '../runtime-modules/pure/campaign'
+import { advanceCampaign, newCampaign, resumeRoutes, routeOptions, selectStage, selectRoute, updateRoutes } from '../runtime-modules/pure/campaign'
 
 it('offers a new objective after a win, protects unlocks on retry and pays only once', () => {
   const start = newCampaign(3)
@@ -15,6 +15,25 @@ it('offers a new objective after a win, protects unlocks on retry and pays only 
   expect(next.state).toMatchObject({ stage: 1, cleared: 1, won: false })
   expect(advanceCampaign(next.state, 3, 'win', 3).accepted).toBe(false)
   expect(newCampaign(3, next.state.cleared)).toMatchObject({ stage: 1, cleared: 1 })
+})
+
+it('returns to an earned challenge after replaying the opening without duplicate credit', () => {
+  const restored = newCampaign(3, 1)
+  const opening = advanceCampaign(restored, 3, 'restart', 0).state
+  expect(advanceCampaign(opening, 3, 'retry', 1).state.stage).toBe(0)
+  for (const stage of [-1, 0.5, 2, 3, NaN]) {
+    expect(selectStage(opening, 3, stage, 1)).toMatchObject({ accepted: false, state: opening })
+  }
+  const next = selectStage(opening, 3, 1, 1)
+  expect(next).toMatchObject({ accepted: true, firstClear: false, state: { stage: 1, won: false, revision: 2 } })
+  expect(selectStage(next.state, 3, 0, 1).accepted).toBe(false)
+  const clear = advanceCampaign(next.state, 3, 'win', 2)
+  expect(clear).toMatchObject({ firstClear: true, state: { cleared: 2 } })
+  const again = selectStage(clear.state, 3, 0, 3)
+  expect(advanceCampaign(again.state, 3, 'win', 4).firstClear).toBe(false)
+  const final = selectStage(newCampaign(3, 2), 3, 1, 0)
+  expect(selectStage(final.state, 3, 2, 1).state.stage).toBe(2)
+  expect(selectStage(newCampaign(3, 3), 3, 3, 0).accepted).toBe(false)
 })
 
 it('restores only earned stages and leaves the final challenge replayable', () => {

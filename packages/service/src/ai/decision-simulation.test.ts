@@ -161,10 +161,15 @@ it('requires a new playable action in a sequence even when an old quota can be e
   const review = gameReview()
   review.begin()
   review.plan([], direction)
-  const build = (checked: string[]) => review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { goals: { checked, similar: [] } } }))
+  const build = (checked: string[], twoStages = false) => review.saw('build', {}, JSON.stringify({
+    ok: true, avatarMotion: { goals: { checked, similar: [] }, routes: { advances: true, twoStages } }
+  }))
   build(['winsByAdaptation'])
   expect(review.evidence()).toContain('Trace Alternate blends')
+  build(['winsByAdaptation', 'winsByMastery'], true)
+  expect(review.evidence()).toContain('two stages')
   build(['winsByAdaptation', 'winsByMastery'])
+  expect(review.evidence()).not.toContain('two stages')
   expect(review.evidence()).not.toContain('Trace Alternate blends')
   expect(direction.rules).toContain(test.masteryMiss)
   expect(direction.review).toContain(test.masteryMiss)

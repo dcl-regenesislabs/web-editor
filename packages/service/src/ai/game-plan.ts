@@ -88,7 +88,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
       'tool, a new ability, an opened route. Give the prices.'),
     tool: text('Besides the main action, something the player places, builds or uses on the world to change the situation: ' +
       'a barricade, a trap, a bridge, a lure.'),
-    mastery: text('What playing well gives beyond the base reward: a combo, streak or bonus, how it builds, how it breaks and where it shows.')
+    mastery: text('Optional skill reward within a round. A combo or streak belongs here. Put the playable challenge after the second win in play.afterWin.mastery.')
   }, { description: 'For games with an upgrade economy. Other games can progress through discovery, skill or changed circumstances in content.' })),
   creatorScope: Type.Optional(Type.String({ minLength: 3, maxLength: 300, description:
     'Quote explicit limits on scope, pace, land or winning. Keep the named places and actions. Omit for an open brief.' })),
@@ -252,7 +252,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   }
   const progression = plan.progression
   if (object(progression) && typeof progression.earn === 'string' && typeof progression.tool === 'string' && typeof progression.mastery === 'string') {
-    sections.push(`PROGRESSION. Earn and spend: ${progression.earn} Tool: ${progression.tool} Mastery: ${progression.mastery}`)
+    sections.push(`PROGRESSION. Earn and spend: ${progression.earn} Tool: ${progression.tool} Within-round reward: ${progression.mastery}`)
   }
   const size = plan.footprint
   if (object(size) && typeof size.width === 'number' && typeof size.depth === 'number' &&

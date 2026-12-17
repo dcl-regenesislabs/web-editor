@@ -749,11 +749,12 @@ it.each(['current', 'older', 'absent'])('sends only supported decision and repla
   call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/decision.ts'
     ? Promise.resolve(JSON.stringify({ content: available ? 'export function decide() {}' : null }))
     : args.path === 'src/scripts/runtime/pure/campaign.ts'
-      ? Promise.resolve(JSON.stringify({ content: kit === 'current' ? "export function advanceCampaign(event) { return event === 'restart' }" : available ? 'export function advanceCampaign() {}' : null }))
+      ? Promise.resolve(JSON.stringify({ content: kit === 'current' ? "export function advanceCampaign(event) { return event === 'restart' }\nexport function selectStage() {}" : available ? 'export function advanceCampaign() {}' : null }))
       : original(tool, args))
   await run([split, hud])
   expect(!!seen.get(server)?.campaignRule?.includes('advanceCampaign')).toBe(available)
   expect(seen.get(server)?.campaignRule?.includes('restart event')).toBe(kit === 'current')
+  expect(seen.get(server)?.campaignRule?.includes('selectStage')).toBe(kit === 'current')
   for (const name of [client, hud.path]) {
     expect(seen.get(name)?.campaignRule).toContain('post-win goal')
     expect(seen.get(name)?.campaignRule).not.toContain('advanceCampaign')

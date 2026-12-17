@@ -227,6 +227,9 @@ export function gameReview() {
             }
           }
           const routes = result.avatarMotion.routes
+          if (object(routes) && routes.twoStages && !direction.routes && direction.tests?.some(t => t.name === 'winsByAdaptation'))
+            findings.push('A campaign declares only two stages. Check that mastery opens a new playable attempt after the second win. ' +
+              'An optional badge during that win leaves the previous tactic unchanged. Check resume, retry and the new action before awarding mastery.')
           if (object(routes) && !direction.routes && routes.advances === false && !routes.updates)
             findings.push('Unknown continuation. No direct campaign transition found. Locate the custom win handler, the next action and its changed rule. A personal best or reshuffle alone leaves the original task. If missing, restore the planned goal or disclose it.')
           if (object(routes) && direction.routes) {

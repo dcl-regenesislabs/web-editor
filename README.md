@@ -204,9 +204,11 @@ An open-ended game can offer paths with different abilities and win conditions.
 Completing those paths can unlock a challenge that combines two learned skills.
 A linear story can keep its intended order. The review checks for a separate
 mastery rule after the follow-up goal. For a new sequence the planner asks
-which earlier strategy fails even when played perfectly. A full campaign restart returns to
-the opening while retaining earned clears. A fresh game still needs a player
-to evaluate its decisions. For games with work stations the rules
+which earlier strategy fails even when played perfectly. When that plan calls for
+three challenges and the script declares two stages, the reviewer asks how the
+player enters mastery. A full restart keeps earned access. Use `selectStage`
+to return to an unlocked challenge. Derive the objective from its accepted state.
+A fresh game still needs a player to evaluate its decisions. For games with work stations the rules
 and HUD can share [the next action when hands are full](docs/PLAY-DECISIONS.md#recovering-from-a-full-work-station).
 Test recovery after a spoiled item and a player leaving in Play.
 

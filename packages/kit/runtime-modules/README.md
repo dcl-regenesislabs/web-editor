@@ -113,7 +113,7 @@ Rules for modules in this folder:
 | `pure/reveal` and `revealMotion` | Server calls `setReveal(game, target, active, player?)` for a personal or shared change. Tick `revealMotion(game, [{ target, motion }])` on the client for a non-colliding root. Choose rise, lift or spin. Gameplay permission stays on the server. |
 | `pure/roundTransfer` | Publish short-lived, per-player rescue targets with `publishTransfer`. Read with `pendingTransfer` and feed the result to the client step so a later retry cannot pull a runner back. |
 | `pure/roundResult` | Publish a final result per player. Read it through intermission even after the roster clears. |
-| `pure/campaign` | Keep earned stages across attempts. Continue a sequence or switch between routes. Pass a separate finale label to `resumeRoutes` to unlock it after every route. Reward each first clear once. |
+| `pure/campaign` | Keep earned stages across attempts. Use `selectStage` for a direct return to an unlocked stage. Retry stays on the active stage. Pass a separate finale label to `resumeRoutes` to unlock it after every route. Reward each first clear once. |
 | `pure/decision` | Choose between two approaches, interrupt work or hand it to a teammate, and grant a capability once. Keep the history of previous choices on replay. |
 | `pure/taskDeadline` | Estimate a timed task from travel, work and decision time. Queue jobs sharing one worker or station. Skip jobs that cannot fit before the round ends. |
 | `pure/chase` | where an enemy is on its leg, the next step towards a target with crowd spacing, spawn spots, and the compact wire shape |
