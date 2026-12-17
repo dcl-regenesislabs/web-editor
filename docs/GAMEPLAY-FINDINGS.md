@@ -13,9 +13,11 @@ Keep private project archives, identities and conversation logs out of bug repor
 | Desktop explorer | [OBS-3](#park-reproduction) lost the first exception when the scene worker stopped. Preserve that error through teardown. The original HUD crash and idle win have separate editor fixes. |
 | Mobile explorer | Recheck [LIGHT-2](#flooded-jungle-camp--22972a7b) and QA-5 on the current build. The older client ignored the requested metadata time and displayed a graphics profile that could mislead reviewers. |
 | SDK and rendering | CAM-1 and ART-1 are feature requests. Review ART-4 and ART-5 for compatibility before changing material defaults. |
+| Model export and rendering | [ART-9](#material-and-preview-differences) removes vertex and instance colors during export. Test an unmodified GLB on current clients before changing that fallback. |
 | Editor and game generation | [RULE-6](#seaside-park-repeat--e783ff0c) reproduced a lobby win after rejoining. [RULE-7](#ski-resort--8e6e1555) found bypassed entry and reward checks in generated code. Keep CAM-2 and MOV-1 under investigation until the behavior reproduces in isolation. |
 | Gameplay and testing | The [descent replay](#descent-replay) confirmed a retry pulling runners back, a misaligned doorway and a false loss on the results screen. Check MOV-3, GEO-6 and RULE-8 together before treating a successful transfer as a win. |
 | Animation and game generation | [Avalanche rescue](#avalanche-rescue--ecba0086) reproduced missing animation bindings and verified the editor fix in Play. Follow up on PLAY-2, FX-3 and UI-5 in generated game logic. |
+| Terrain, scripting and HUD | [Floating islands](#floating-islands) reproduced a launch into open air, a false zero finish time and a storm distance inconsistent with the server. Start with GEO-7, FX-4 and UI-6. |
 | Generated scenery and motion | See the [factory replay](#steampunk-factory--c557ee46) for an obstructed spawn camera, unreachable animation setup and a jump misdiagnosed as a blocked walk. These are editor and generated game findings. |
 | Service and gameplay | See the [canyon replay](#canyon--4f375bba) for a missed return, lost persistence and missing effects. Check the [review queue experiment](#review-queue-experiment) before estimating a live time saving. |
 | Hazard and course authors | [Harbor replay](#pirate-harbor--ed31eb0a) reproduced damage far ahead of a moving hazard. Check server contact and the visible model together, including on a client joining mid-round. |
@@ -77,6 +79,7 @@ Repeat on mobile before assuming both clients convert materials the same way.
 
 | ID and owner | Evidence | Workaround and closure test |
 | --- | --- | --- |
+| ART-9 · editor export · source confirmed | Run `npm test -- packages/ui/src/three/build-passes.test.ts -t "drops vertex"`. The build worker calls `stripVertexColors` before GLB export. It deletes the color attribute and instance colors with a warning. This prevents relying on a vertex tint for a route cue. Current client behavior remains unverified. | Use distinct silhouettes and shared material colors. Compare a hand-authored GLB containing COLOR_0 and a material-only control in both desktop and mobile explorers. If both preserve it, evaluate lifting the export restriction separately from instancing. |
 | ART-4 · desktop renderer | At `bed5ad04`, `gltf_container.rs` cleared the imported occlusion texture for compatibility with existing content. | Keep creases legible through geometry and local color. Compare two copies of a material differing only in the occlusion map. Check existing scenes before opting into the map. |
 | ART-5 · desktop renderer | The same conversion set anisotropy strength to zero. A directional highlight in the authoring preview can disappear in Play. | Use roughness and surface markings for brushed finishes. Rotate a light over matched samples with zero and high anisotropy and verify the highlight direction. |
 | QA-5 · preview client | In the [local preview source trace](TEXELATLAS-REVIEW.md#same-asset-runtime-check), the footer read a default “Very Low” profile while the dynamic graphics manager skipped initialization. | Record effective resolution, lights and particle settings separately. Have the footer report the applied profile or an unknown state. Compare preview and normal startup with the same settings. |
@@ -150,6 +153,7 @@ a mistake and a reason to return. Keep failed runs. Eight minutes is a review ta
 | Factory | 161.7 s | 164.5 s | 7,581 MB | First jump landed. Spawn view obscured. Moving obstacle setup never runs. |
 | Pirate harbor | 215.0 s | 217.8 s | 7,529 MB | Crossed to the shipyard. The wave penalty preceded visible contact. |
 | Avalanche rescue | 178.9 s | 181.9 s | 7,058 MB | Pine Ridge checkpoint, first place in 22.5 s, return to camp and faster next round. |
+| Floating islands | 268.4 s | 271.3 s | 7,572 MB | Sun route gave a shield and a 29.6 s win. Moon route launched the player off the bridge. |
 
 RSS sums the isolated browser processes sampled about every four seconds during
 generation. It can double count shared memory and includes the explorer and editor.
@@ -582,6 +586,66 @@ There were no client or server errors. The camera at (8, 0.5, 4) clipped
 the default meadow rim, partially obscuring the model. For a clean repeat
 use the level center of the meadow. This check left the original race unchanged.
 
+### Floating islands
+
+> Make a Roblox-style race across floating islands where you choose between two paths to reach an airship before the storm catches you.
+
+Private desktop run on b9319607 with the first pennant implementation,
+before the landing and review changes below. The editor generated 160 × 224 m
+of sky terrain on 140 parcels. The plan took 46.0 s. The five prop writers
+took 15.0–26.3 s each. The longest script writer took 40.2 s. Jobs overlapped.
+The first build began at 90.3 s. Send to Play includes four builds, five edits,
+nine Play calls, two phone checks and two views. The Assistant reported fixing
+unused phone controls. Our phone capture showed loading, so mobile rendering
+remains unverified. No follow-up prompt or manual changes preceded the replays.
+
+**Observed in Play.** A checkered arch framed the choice. Gold suns and
+cyan moons at the exits matched the HUD and marked the corresponding
+landings. Both paths measured about 192 m through the centers. Follow the
+arch center before turning onto either bridge. The left branch registered
+Windmill and a shield after 15.0 s. Reaching (79.89, 22, 185.78) awarded
+one boarding in 29.6 s. Shield consumption was not tested. The right branch
+registered Gust and teleported the player. Both replays logged zero client
+or server errors. A clean console missed the following gameplay failures.
+
+| ID and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| GEO-7 · generator and script integration · reproduced | Take the moon bridge and enter the pad at (124, 18, 96). The client targets (108, 30, 140). We observed (107.87, 28.21, 140.35) above open air, then (120, 18, 90) back on Gust. The boost was spent. | Writers now receive measured deck landings. Use the outgoing one and aim along the bridge. Verify the player stays on the deck, advances and can finish after a fall. |
+| FX-4 · generated collision · source confirmed | StormRaceServer.ts calls sweepAt but eliminates anyone behind the front edge using a Z comparison. That ignores width and height. The Assistant reported an early catch and moved the start back 12 m. The initial cause is unconfirmed. | Build review now warns on scripts that sample a sweep and player positions without a hits call. Test a player beside the wall, above it, and in contact. Verify shield recovery on solid ground. |
+| UI-6 · generated result and warning · reproduced | At the dock the server and boarding message showed 29.6 s, while the ranking said 0.0 s. The server stored seconds and the HUD divided by 1,000 again. After recovering on Gust at z = 90 the HUD showed 0 m with the server wall at z = 80.45. The HUD assumed a starting Z of zero. | Writers now receive a common millisecond convention. Display the published sweep position. Compare results, ranking and gap to live state during a finish and a loss. |
+| UI-7 · generated objective · reproduced | After the launch the HUD still said to hit the pad. The lobby described Gust as shorter. Measured walking lengths agree to the nearest metre. | Update the instruction on crossing. Explain the earned boost. Claim a time saving only after completing both routes. |
+| ART-10 · world composition · reproduced | The export contained only terrain, arch, pad, storm, windmill and airship. The destination was an empty disk beneath an airship outside the finish camera. The arch blocked a direct diagonal run. | Keep an open approach from spawn to both exits. Put arrival detail at player height and show the boarding action. Check the first frame from each landing, including the finish. |
+| GEN-7 · scene assembly · separate reproduction | The original trace shows only five prop jobs. The initial cause is unknown. A separate test with a prop facing its own center reproduced rejection of the entire order, including two valid scenery jobs. | Start independent scenery if the order fails before any model request reaches the editor. Never issue the fallback after a possibly partial placement. Both cases are tested. Check the next fresh order and count the actual placed surroundings. |
+| QA-13 · test tooling · observed | Reopening Play on the private stack resumed round four, already 5.6 s into the run. A runner starting late can be caught while the tester expects a fresh countdown. | Observe phase, start time, position and roster before moving. Distinguish rejoining a running server from a clean first launch. |
+
+#### Bridge landing check
+
+The coordinator saw the full terrain notes, but before this change the script
+writers saw route lengths without the deck samples. Rebuilding the same layout
+in an isolated blank project confirmed there was no surface beneath (108, 140)
+in XZ. Each of the four new rounded targets had a surface within 2 cm of the
+reported height. Spawning half a metre above each in separate desktop Play
+checks left the avatar standing on the bridge. No client or server errors
+appeared.
+
+For the actual transfer, start on Gust at (124, 18, 96). With
+`ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE`, call `movePlayerTo` from a client script
+using the reported outgoing bridge center plus half a metre of clearance.
+The avatar landed at (95.16, 20.026, 134.87) and stayed there on another
+sample 2.8 s later. This establishes the SDK path on a separate terrain
+fixture. The original game remains unchanged. Check adoption and play
+through a full boost on a future prompt.
+
+#### Cost of the fork markers
+
+The isolated layout had eight standards. Indexing the geometry let static
+batching reduce the added mesh draws from six to three, with 3,008 extra
+triangles. Across 12 paired runs, median terrain construction plus merging
+in Node was 0.9 ms without the standards and 5.0 ms with them. This omits
+export, textures and the rest of the game. The browser worker reported
+103 ms for one complete terrain model build with the standards. This
+does not establish a change in total prompt time.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can
@@ -637,6 +701,8 @@ The terrain tests raycast the deck, the air gap, the underside and marker sites.
 ```sh
 npm test -- packages/ui/src/ai/scene.test.ts -t "binds exported clips"
 npm test -- packages/kit/src/raceRound.test.ts packages/kit/src/sweep.test.ts
+npm test -- packages/service/src/ai/pi.test.ts -t "keeps scenery"
+npm test -- packages/web/src/ai/tools.test.ts -t "spots a sweep"
 npm test -- packages/service/src/ai/prefab-plan.test.ts packages/service/src/ai/module-writer.test.ts packages/ui/src/three/model-terrain.test.ts packages/ui/src/ai/playtest.test.ts
 npm test -- packages/kit/src/sceneNames.test.ts packages/kit/src/roundTransfer.test.ts packages/service/src/ai/model-builds.test.ts packages/web/src/ai/action-checks.test.ts
 ```

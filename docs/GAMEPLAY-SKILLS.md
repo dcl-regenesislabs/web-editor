@@ -17,6 +17,26 @@ The build compares the chosen particle type with the distinct configurations in 
 Snow cannot satisfy a rain check. Disabled or untextured emitters contradict the planned setup.
 If a custom script draws the storm, leave `particles` out. Its visual result remains unknown until observed.
 
+### Give players a visible choice
+
+For a race, list the arrival first and finish last. Connect the two branches
+to separate checkpoint areas. Put their gameplay effects in the design so
+the server, client and HUD agree. The terrain builder follows any common
+approach to the first fork and ignores dead ends. When two exits lead to
+different checkpoints and both have room, it marks the first path in plan
+order with a gold sun and the second with a cyan moon. Shortest-path sorting
+does not change those assignments. No extra art job is required.
+
+Read the confirmed mapping before labeling the choice. At the fork, describe
+the advantage on each side. Grant the effect from the server's `gateId`
+on crossing. Show the next objective immediately. For sky bridges, use the
+reported point on the outgoing deck, including floor height. Check the
+landing after gravity settles. A player who teleports into a gap can end up
+back on the island with the benefit already spent.
+
+See the [floating island trial](GAMEPLAY-FINDINGS.md#floating-islands)
+for what worked, the failed transfer and the separate SDK reproduction.
+
 ### What changes the cost
 
 For a substantial shared game, set `split: true` on the main `Name.ts` job in `plan_game.modules.files` or `write_modules`. Describe both roles once and share state fields, request names, payloads and results in `contract`. The existing worker pool writes `NameServer.ts` and `NameClient.ts` at the same time. Both inherit the planned moments of `Name.ts`. Each exports a start function that returns an update function. The editor supplies the side dispatch in `Name.ts`. Attach that script once. Independent HUD jobs still use the ordinary interface.
