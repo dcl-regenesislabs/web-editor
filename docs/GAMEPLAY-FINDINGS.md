@@ -1590,6 +1590,118 @@ The detector replays used the original exported TypeScript files. Both games
 precede the final collection and UI checks. The warnings are review aids.
 They do not change the archived games or guarantee a future repair.
 
+### Decisions in fresh projects
+
+Each run used one sentence in the Assistant in a blank project. A second Play
+request after the Assistant finished measured startup. The subsequent checks
+used known targets and coordinates with a muted browser. They do not measure
+unaided discovery. Times include retries. The measurements overlap. Peak
+browser RSS sums sampled processes, counting shared pages more than once.
+
+| Prompt | Assistant | Send to Play | First build returned | Builds | Peak RSS (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Run a midnight parcel depot during a power cut. | 170.7 s | 173.0 s | 89.5 s | 2 | 5334 |
+| Build a tide pool where I can discover a hidden choir. | 201.1 s | 203.9 s | 94.7 s | 4 | 5930 |
+| Make a mountain rescue game where two people can take different routes. | 282.9 s | 285.8 s | 71.9 s | 6 | 5914 |
+| Build an airship smuggling game where I choose between a silent engine and a grappling hook. | 213.3 s | 215.6 s | 129.6 s | 2 | 5568 |
+| Build a game where I run a lighthouse. | 261.8 s | 264.6 s | 131.7 s | 2 | 6204 |
+
+The depot's longest script and art writers took 47.6 and 34.9 seconds.
+In the pool they took 30.9 and 25.5 seconds. The pool needed a terrain repair
+and a replacement model. The second half of each run included assembly,
+review and corrections. Neither plan used a mutually exclusive choice.
+Both precede the new investment check and per-turn token logging.
+
+| Finding and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| PLAY-11 · planning | Walk around the stack to get a star parcel. A second grab and the wrong bay left it in hand. Deliver correctly, restore power and deliver again. The score rose from zero to one to three. The work stayed identical. | For a scripted investment, request a changed action, a fixed upgrade plan or two commitments. Test the next use with the score hidden. |
+| PLAY-12 · discovery | Wake all five shells. The figures rose after five similar interactions. The HUD announced singing. The generated script used waves and a gem cue. | Ask for a playable sound tied to the action and a visible cue. Verify any claimed vocals by listening separately. Check whether returning to an earlier find reveals a new interaction. |
+| UI-15 · layout | At 1440 × 648, the right label began at 953 and its visible box began at 1018. Only 295 of 360 canvas units remained. | Keep padding and text within HUD_COLUMN_WIDTH. Replay the measured rectangles in the mobile rules test. Check the corrected scene separately on a phone. |
+| QA-25 · mobile preview | The independent phone capture did not reach the rendered pool. A layout preview alone cannot demonstrate camera framing or touch. | Check readiness and capture a loaded scene with an action on a phone. Leave this evidence open until then. |
+
+#### Summit Rescue
+
+The Assistant created 88 parcels, nine model jobs and three script jobs.
+The service reported 51 model calls, 156,174 input and 40,970 output tokens,
+with cache reads and writes counted separately. The longest art and script
+writers took 43.9 and 22.2 seconds. One phone view took 25.2 seconds. Four
+Play checks each took 13 to 16 seconds. The Assistant added click targets
+after a failed radio interaction.
+
+In the exported project the west trail led to a supply crate and the east
+trail to an anchor. Starting Play on the same server resumed an active mission.
+One avatar walked west, collected the blanket and delivered it at the summit.
+The server recorded the delivery with zero rescues. Walking down the east
+trail and connecting the rope enabled the final rescue. The next interaction
+with the hiker advanced the count to one. Seven seconds later, the count
+remained one and the mission returned to idle. This was a cooperative plan
+with complementary jobs, so it did not need a mutually exclusive choice.
+
+| Finding and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| UI-16 · objective selection | Deliver first, anchor second. The two objectives show complete but the game still requests delivery because the script uses the contributor as the active holder. | The new handoff helper gives completion precedence over credit. The nextAction test removes the finished task from guidance. Check the actual cue on a fresh cooperative generation. |
+| PLAY-13 · shared restart | The personal Restart returned the avatar to camp while the active mission survived in the next Play session. A player could miss the radio entirely. | Use an accurate label for returning to camp. Preserve other players’ work. Test starting a new mission separately from rejoining one. |
+| QA-26 · approach and cooperation | The anchor was behind the camera on descent. An aimed click failed. Walking around to the uphill approach worked. One player could do both jobs. | Approach from both sides. Test two real clients joining, splitting up and disconnecting. The in-process teamwork fixture exercises shared rules only. |
+
+#### Skyrunners · Contraband
+
+This extra equipment test used a prompt chosen by the developer. It was
+not a blind creator trial. The plan simulated both options before commissioning
+art. Estimated fast attempts took 9 and 6 seconds. The learning estimates were
+18 and 12.334 seconds. Neither option had an expiry. The export contained a
+direct decision import, ten model jobs, a single 69.5-second script writer and
+36 model calls with 186,152 input and 44,449 output tokens.
+
+Two desktop attempts crossed the customs bridge at (52, 8, 36). With the hook
+fitted the crate disappeared and the buyer gave no credit. After refitting with
+the silent engine the crate remained through five seconds at the same spot.
+Selling it changed the delivery count from zero to one. The second approach
+started with the prior hook still equipped. The generator added different
+abilities, but the script still ends three deliveries with a replay.
+
+| Finding and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| IN-7 · route and aiming | Follow the north path to (24, 10, 61). The required anchor at (71, 10, 69) is almost due east. A named click projected outside the camera. Headless drag did not change the measured camera direction. | Face the target along the arrival route or signal the turn. Verify the far pointer hit and safe landing in Play. The failed probe leaves the grapple unverified. |
+| PLAY-14 · rewards | The server fitted gear immediately and called claim at delivery. It did not use the accepted claim as a condition for issuing the equipment. The route worked as a free loadout, but the decision helper did not control that permission. | Separate free loadouts from paid abilities. Require a successful claim before granting anything paid. Verify rejection in play. |
+| PLAY-15 · ending | Both the rescue and the airship design reset the same jobs after success. A creator also reported finishing three rescues in about ten seconds in a different game. | Implement a changed rule after the first victory. Test a quick clear, continuation, retry and a return visit. See [play after victory](PLAY-DECISIONS.md#after-the-first-win). |
+
+#### Keeper of Gull Point · what happens after a win
+
+This last prompt alone ran with the new continuation plan. It contained no
+request for levels, a second night, resource management or multiplayer.
+The five development runs span different revisions. All reached desktop Play
+within five minutes. Median Send to Play was 215.6 seconds. These numbers
+describe this sample only. Usability, preference and an improvement over
+another revision are separate questions.
+
+The lighthouse plan landed after 48.5 seconds. Seven model jobs and three
+script writers produced a 36-parcel scene. A model needed a second attempt.
+The longest model and script writers took 32.4 and 59.0 seconds. One phone
+view took 27.2 seconds. The service counted 40 calls with 134,610 input
+and 42,928 output tokens. Desktop Play started 2.7 seconds after the reply.
+
+**Actual Play.** The driver used reported ship bearings to decide which
+crank to click. It moved on foot and used ordinary interactions. It did
+not set game state. The first shift lost three ships after rescuing three.
+The next shift took about 72 seconds from the first active sample to the
+win. Two trips to the shed and back refilled the lamp. The ship count was
+three at the first refill and six at the second. Eight ships survived,
+with no wrecks and 35 oil left.
+
+| Action | Observed server state and player feedback |
+| --- | --- |
+| Win the first shift | The victory dialog offered Start Night 2 and described pairs and oil drain. The server recorded one stage cleared. |
+| Press Start Night 2 | Night changed to two. Two ships arrived together at approximately +21° and −21°. The lamp burned three units per second instead of two. |
+| Turn the beam | The player rescued both ships. Oil then ran out and the third wreck ended the shift. |
+| Press Restart Shift | The score and wreck count cleared and oil returned to 100. The lever still offered Night 2. |
+| Stop and start Play | Night 2 remained available on the same server. A cold server restart and another wallet were not tested. |
+
+| Finding and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| GEO-16 · camera | Standing inside the shed aimed the oil barrel below the frame. The tower also fills the center of the view from the console. | Approaching the barrel near (37, 4.66, 27.33) worked. Offset large structures, check both the instrument and its distant target from the controls and reserve a clear view on return. Test aiming without game state. |
+| PLAY-16 · continuation | Reading the exported server shows that Restart Shift at victory also calls continue. The victory text for a second win still advertises Night 2. | The new script check flagged the original LighthouseServer.ts at line 204. Give retry and continue independent handlers and a separate last-stage outcome. Verify both paths on separate attempts. The tested retry followed a loss. |
+| QA-27 · evaluation | A second night was playable. One guided run cannot tell us whether the player would seek it out or find it fair. | Give a new player just the original sentence. Record the first action, any help, voluntary continuation and why they stopped. Verify a second client and cold persistence separately. |
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can
