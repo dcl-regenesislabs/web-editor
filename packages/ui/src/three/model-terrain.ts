@@ -36,6 +36,7 @@ export interface TerrainOptions {
   understory?: boolean
   nightTrails?: boolean
   sightline?: [string, string, ...string[]]
+  clearTrailViews?: boolean
   /** the kind of tree the scatter grows: the materials' tree builds it */
   tree?: TreeKind
   boulders?: number
@@ -458,10 +459,13 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   // Players aim for the visible entrance, which can be offset from the center of a clearing.
   const views = first ? areas.filter(a => a !== first && destinations?.includes(a.name))
     .map(b => ({ a: first, b, w: plants ? Math.min(7, b.radius * 0.55) : 0.8, bend: 0 })) : []
+  const sightlines = options.clearTrailViews
+    ? [...views, ...segments.filter(s => s.bend !== 0).map(s => ({ ...s, bend: 0, w: s.w / 2 }))]
+    : views
   const grove = areas.find((a) => a.name === options.grove)
   const clear = (x: number, z: number, margin: number): boolean =>
     (grove !== undefined && edgeKind !== 'sea' || heightAt(x, z) > (edgeKind === 'sea' ? seaLevel + 0.6 : 0.3)) &&
-    views.every(view => along(x, z, view).d >= margin + view.w) &&
+    sightlines.every(view => along(x, z, view).d >= margin + view.w) &&
     features.every((f) => f.kind === 'crater' || Math.hypot(x - f.x, z - f.z) > f.radius * 0.75) &&
     areas.every((a) => distance(a, x, z) > margin) && segments.every((s) => along(x, z, s).d > s.w / 2 + margin)
   const scatter = (amount: number, margin: number, place: (x: number, y: number, z: number, frame: boolean) => void, frames = 0): void => {

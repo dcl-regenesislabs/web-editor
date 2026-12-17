@@ -134,6 +134,14 @@ function patchModels(failed: Record<string, unknown> | undefined, input: Record<
   return { ...failed, ...fields, models: next }
 }
 
+class TerrainPlanError extends Error {
+  readonly field: 'paths' | 'areas' | 'edge' | 'features' | 'slope'
+  constructor(field: TerrainPlanError['field'], message: string) {
+    super(message)
+    this.field = field
+  }
+}
+
 export function planDraft(logger?: { info(message: string): void }) {
   const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
   let failed: Record<string, unknown> | undefined
@@ -143,8 +151,10 @@ export function planDraft(logger?: { info(message: string): void }) {
       failed = undefined
       starter = context?.includes(STARTER_SITE) ?? false
     },
-    rejectBeforeDispatch(args: unknown, reason: string, stage?: 'crossings' | 'modules' | 'terrain') {
-      if (stage) logger?.info('assistant plan rejected reason=' + stage)
+    rejectBeforeDispatch(args: unknown, failure: string | Error, stage?: 'crossings' | 'modules' | 'terrain') {
+      const reason = typeof failure === 'string' ? failure : failure.message
+      const detail = failure instanceof TerrainPlanError ? ' field=' + failure.field : ''
+      if (stage) logger?.info('assistant plan rejected reason=' + stage + detail)
       if (!object(args)) return Error(reason)
       failed = args
       return Error(reason + '\nRetry plan_game with retry:true and only corrected fields. Inside modules send only changed fields, replacing files as a list. Nothing started.')
@@ -369,14 +379,14 @@ export function layoutWarning(request: unknown): string | undefined {
 
 function journeyPaths(areas: AreaOrigin[], paths: unknown) {
   if (paths === undefined) return areas.slice(1).map((b, i) => [areas[i], b])
-  if (!Array.isArray(paths)) throw Error('List named trails in world.paths.')
+  if (!Array.isArray(paths)) throw new TerrainPlanError('paths', 'List named trails in world.paths.')
   const seen = new Set<string>()
   const edges = paths.map(path => {
-    if (!object(path)) throw Error('Each path needs two planned area names.')
+    if (!object(path)) throw new TerrainPlanError('paths', 'Each path needs two planned area names.')
     const a = areas.find(p => p.name === path.from), b = areas.find(p => p.name === path.to)
-    if (!a || !b || a === b) throw Error('Each path needs two different planned area names.')
+    if (!a || !b || a === b) throw new TerrainPlanError('paths', 'Each path needs two different planned area names.')
     const key = JSON.stringify([a.name, b.name].sort())
-    if (seen.has(key)) throw Error('List each two-way path only once.')
+    if (seen.has(key)) throw new TerrainPlanError('paths', 'List each two-way path only once.')
     seen.add(key)
     return [a, b]
   })
@@ -387,7 +397,7 @@ function journeyPaths(areas: AreaOrigin[], paths: unknown) {
       if (b === p) connected.add(a)
     }
   }
-  if (connected.size !== areas.length) throw Error('Connect every area to the arrival by a chain of trails.')
+  if (connected.size !== areas.length) throw new TerrainPlanError('paths', 'Connect every area to the arrival by a chain of trails.')
   return edges
 }
 
@@ -486,36 +496,42 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   const { width, depth } = design.footprint
   const route = ground === 'journey'
   const areas = design.origins ?? []
-  if (route && areas.length < 2) throw Error('A journey needs distinct destinations. Give each its own landmark and playable purpose in areas.')
+  if (route && areas.length < 2) throw new TerrainPlanError('areas', 'A journey needs distinct destinations. Give each its own landmark and playable purpose in areas.')
   const low = areas.some(a => a.height < 3.3)
   const water = floodSurface(plan, design)
   if (route && edge === 'sky') {
-    if (water || (Array.isArray(features) && features.length)) throw Error('Use a dry sky route. Commission landmarks as models on each island.')
+    if (water || (Array.isArray(features) && features.length)) throw new TerrainPlanError('edge', 'Use a dry sky route. Commission landmarks as models on each island.')
     for (const a of areas) {
       const r = a.radius ?? 0
       if (a.height < 5 || r < 5 || r > Math.min(a.x, a.z, width - a.x, depth - a.z))
-        throw Error('Fit each sky island within the site. Use height and radius of at least 5 m.')
+        throw new TerrainPlanError('areas', 'Fit each sky island within the site. Use height and radius of at least 5 m.')
       if (areas.some(b => a !== b && Math.hypot(a.x - b.x, a.z - b.z) < r + (b.radius ?? 0) + 3))
-        throw Error('Leave at least 3 m of air between sky islands.')
+        throw new TerrainPlanError('areas', 'Leave at least 3 m of air between sky islands.')
     }
   }
-  if (route && !water && low && edge === 'sea') throw Error('Raise every island clearing to at least 3.3 m or choose a dry edge.')
+  if (route && !water && low && edge === 'sea') throw new TerrainPlanError('edge', 'Raise every island clearing to at least 3.3 m or choose a dry edge.')
   if (route && Array.isArray(features)) {
     for (const { x, z } of features.filter(object)) {
       if (typeof x !== 'number' || typeof z !== 'number' || x < 0 || z < 0 || x > width || z > depth)
-        throw Error('Keep terrain feature centers inside the footprint.')
+        throw new TerrainPlanError('features', 'Keep terrain feature centers inside the footprint.')
     }
   }
-  if (!route && areas.some(a => a.height !== 0)) throw Error('Flat ground is at y=0. For changes in elevation choose journey or preserve.')
+  if (!route && areas.some(a => a.height !== 0)) throw new TerrainPlanError('areas', 'Flat ground is at y=0. For changes in elevation choose journey or preserve.')
   for (const a of areas) {
-    if (a.x < 0 || a.x > width || a.z < 0 || a.z > depth) throw Error('Keep area centers inside the footprint.')
+    if (a.x < 0 || a.x > width || a.z < 0 || a.z > depth) throw new TerrainPlanError('areas', 'Keep area centers inside the footprint.')
   }
   const paths = hasTrails(plan.world) ? journeyPaths(areas, plan.world.paths) : []
+  const slopes: string[] = []
   for (const [prev, a] of paths) {
-    const gap = Math.hypot(a.x - prev.x, a.z - prev.z) - (prev.radius ?? 0) - (a.radius ?? 0)
-    if (gap <= 0 || Math.abs(a.height - prev.height) > gap * 0.4)
-      throw Error('Space ' + prev.name + ' and ' + a.name + ' farther apart. Keep a clear approach at least 2.5 times their height difference.')
+    const radii = (prev.radius ?? 0) + (a.radius ?? 0)
+    const distance = Math.hypot(a.x - prev.x, a.z - prev.z)
+    const rise = Math.abs(a.height - prev.height)
+    if (distance <= radii || rise > (distance - radii) * 0.4) {
+      const needed = Math.ceil(radii + Math.max(1, 2.5 * rise))
+      slopes.push(prev.name + ' to ' + a.name + ' needs ' + needed + ' m between centers (now ' + distance.toFixed(1) + ' m)')
+    }
   }
+  if (slopes.length) throw new TerrainPlanError('slope', 'Space areas farther apart or reduce height differences. ' + slopes.join('. '))
   const dryEdge = low && (theme === 'tropical' || theme === 'volcanic') ? 'rim' : undefined
   const understory = typeof trees === 'number' && trees > 0 &&
     (plan.world.understory ?? (theme === 'tropical' || theme === 'meadow' || theme === 'autumn'))
@@ -525,7 +541,7 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
       ...(edge === 'sky' && { skyIslands: true, edge: 'open', trees: 0, boulders: 0, understory: false }),
       ...(water && { floodLevel: water.position.y, base: water.position.y - water.params.depth,
         edge: edge === 'open' || edge === 'sea' ? 'open' : 'rim', style: 'hills', relief: 0.45 }),
-      winding: true,
+      winding: true, clearTrailViews: true,
       sightline: [areas[0].name, ...neighborsOf(areas[0], paths).map(p => p.name)] }
     : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', winding: false,
       ...(paths.length && plan.world.nightTrails === true ? { nightTrails: true } : {}) }

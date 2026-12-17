@@ -259,6 +259,25 @@ it('leaves the direct view to each destination open even where the trails bend a
   for(const p of trunks) if(p.x>=5 && p.x<=32) expect(Math.abs(p.z-8)).toBeGreaterThanOrEqual(3.8)
 })
 
+it('keeps both direct views at a later fork clear of trees while retaining a forest', () => {
+  const field = terrain({
+    size: [96, 96], seed: 18, trees: 92, base: 2, sightline: ['Entry', 'Fork'], clearTrailViews: true,
+    areas: [
+      { name: 'Entry', x: 12, z: 10, height: 2, radius: 4 },
+      { name: 'Fork', x: 12, z: 42, height: 2, radius: 4 },
+      { name: 'Tower', x: 12, z: 88, height: 2, radius: 4 },
+      { name: 'Inn', x: 88, z: 42, height: 2, radius: 4 }
+    ],
+    paths: [{ from: 'Entry', to: 'Fork' }, { from: 'Tower', to: 'Fork', bend: 7 }, { from: 'Fork', to: 'Inn', bend: 11 }]
+  }, materials)
+  const trunks = field.group.children.filter(c => c instanceof THREE.Group).map(c => c.position)
+  expect(trunks.length).toBeGreaterThan(65)
+  for (const p of trunks) {
+    if (p.z >= 42 && p.z <= 88) expect(Math.abs(p.x - 12)).toBeGreaterThanOrEqual(5)
+    if (p.x >= 12 && p.x <= 88) expect(Math.abs(p.z - 42)).toBeGreaterThanOrEqual(5)
+  }
+})
+
 it('frames both sides of a woodland walk while keeping trunks separated', () => {
   const start = { name: 'Entry', x: 32, z: 9, height: 0, radius: 2 }
   const end = { name: 'Clearing', x: 32, z: 48, height: 2, radius: 7 }

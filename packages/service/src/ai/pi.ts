@@ -416,7 +416,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             resolved = draft ? resolveCrossings(args) : args
           } catch (error) {
             if (!draft || !(error instanceof Error)) throw error
-            throw draft.rejectBeforeDispatch(args, error.message, 'crossings')
+            throw draft.rejectBeforeDispatch(args, error, 'crossings')
           }
           const planned = designOf(resolved)
           const jobs = modules && object(args) ? args.modules : undefined
@@ -427,7 +427,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               modules.check(jobs)
             } catch (error) {
               if (!draft || !(error instanceof Error)) throw error
-              throw draft.rejectBeforeDispatch(args, error.message, 'modules')
+              throw draft.rejectBeforeDispatch(args, error, 'modules')
             }
           }
           let groundNotes = ''
@@ -454,7 +454,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               }
             } catch (error) {
               if (signal?.aborted || error instanceof ToolRefused || !(error instanceof Error)) throw error
-              throw draft.rejectBeforeDispatch(args, error.message, 'terrain')
+              throw draft.rejectBeforeDispatch(args, error, 'terrain')
             }
           }
           design = planned ?? design

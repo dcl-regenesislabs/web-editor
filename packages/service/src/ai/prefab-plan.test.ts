@@ -8,6 +8,27 @@ const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
 const design = { text: '', look: '', place: '', origins: [ridge] }
 
+it('reports all short approaches in one retry while logging only the constraint', () => {
+  const messages: string[] = []
+  const draft = planDraft({ info: line => messages.push(line) })
+  const plan = { models: [], world: { ground: 'journey' } }
+  const origins = [
+    { ...ridge, name: 'A', radius: 4, height: 0 },
+    { ...ridge, name: 'Private Peak', radius: 3, x: 46, height: 10 },
+    { ...ridge, name: 'C', radius: 5, x: 64, height: 4 }
+  ]
+  try {
+    worldGround(plan, { ...design, origins, footprint: { width: 96, depth: 96 } })
+    expect.fail('Expected a slope rejection')
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    const retry = draft.rejectBeforeDispatch(plan, error, 'terrain')
+    expect(retry.message).toContain('A to Private Peak needs 32 m')
+    expect(retry.message).toContain('Private Peak to C needs 23 m')
+    expect(messages).toEqual(['assistant plan rejected reason=terrain field=slope'])
+  }
+})
+
 describe('planned placements', () => {
   it('keeps the first named hitbox alongside its copies without doubling an explicit list', () => {
     const first = { type: 'createEntity', name: 'Target 1', at: [3, 0, 0], box: [1, 1, 1], collider: 'pointer' }
@@ -523,7 +544,7 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
     world: { ...world, paths } }
   const branched = designOf(draft.prepare(fork))!
   expect(parseTerrain(worldGround(fork, branched)!.code)).toMatchObject({
-    paths, winding: true, sightline: ['Harbor', 'Lock', 'Mill']
+    paths, winding: true, clearTrailViews: true, sightline: ['Harbor', 'Lock', 'Mill']
   })
   expect(branched.text).not.toContain('via areas')
   expect(branched.place).toContain('Mill ↔ Harbor')
