@@ -129,7 +129,12 @@ attempt reset and storage. For a returning player, use the saved count with
 `newCampaign` to resume at the next unlocked challenge. Separate personal
 records from shared team state. Review flags a retry or restart immediately
 overwritten by a direct restore of saved progress to the same variable.
-Check the active stage against the world and HUD after replay.
+Check the active stage against the world and HUD after replay. Even if two
+stages share a world or mode, show the current objective before the attempt.
+Review warns about immediately forcing a restored stage to zero. It also
+checks for campaigns that call `publishResult` without a visible
+`game.newRound()`. The first result for a player sticks within a round.
+Lose, retry and win, then check the published result against the HUD.
 
 To review an output, win using the fastest legal tactic. Look for the new
 opportunity from the victory camera. Try the old solution on the next goal,

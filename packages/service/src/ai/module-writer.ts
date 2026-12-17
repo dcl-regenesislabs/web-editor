@@ -197,7 +197,7 @@ function campaignGuidance(routes: boolean, server: boolean, source?: string, fin
     if (!server) return task + api + ' Buttons use routeOptions(state, labels). Send label and revision.'
     return task + api + ' Restore server state with resumeRoutes. Check actor and compare the request revision with the stored revision. Use selectRoute for selections and updateRoutes for verified wins and retries. Reward firstClear only. Save and publish the full state with attempt data. Stage 0 is the opening. Stage 1 uses route for gameplay. Reset the attempt only on accepted retry or selection.'
   }
-  const task = 'Build the post-win goal and mastery now. Offer the unlocked action immediately with its destination. Retry repeats this stage. Continue advances. Bind distinct requests. Offer a playable mastery objective at the second win. Verify the combination in winsByMastery. A record or a replay tip alone is insufficient.'
+  const task = 'Build the post-win goal and mastery now. Offer the unlocked action immediately with its destination. Retry repeats this stage. Continue advances. Bind distinct requests. Use the active stage to name the objective, button and failure hint, even when two stages share a mode. Offer a playable mastery objective at the second win. Verify the combination in winsByMastery. A record or a replay tip alone is insufficient.'
   if (!server || !source?.includes('export function advanceCampaign(')) return task
   const restart = source.includes("event === 'restart'")
     ? ' For full replay use the restart event to return to stage zero with unlocks intact. Check who may restart shared play on the server.'
@@ -205,7 +205,7 @@ function campaignGuidance(routes: boolean, server: boolean, source?: string, fin
   const selection = source.includes('export function selectStage(')
     ? ' For direct entry to an earned stage use selectStage(current, count, stage, requestRevision). Derive the mode from the accepted stage on restore and transitions. Never force a rejected transition.'
     : ''
-  return task + restart + selection + ' Use newCampaign and advanceCampaign from ./runtime/pure/campaign. Stage is zero based. Validate the active goal, actor and revision. Award only on firstClear. Save cleared via playerData for personal play, game.saved for shared play. Keep progress on retry. Publish state together with attempt data.'
+  return task + restart + selection + ' Use newCampaign and advanceCampaign from ./runtime/pure/campaign. Stage is zero based. Validate the active goal, actor and revision. Award only on firstClear. Save cleared via playerData for personal play, game.saved for shared play. Keep the restored stage on load. Keep progress on retry. If using publishResult, start each accepted attempt with game.newRound(). Publish state together with attempt data.'
 }
 
 function entryRule(race: boolean, trial: boolean, guide: boolean) {

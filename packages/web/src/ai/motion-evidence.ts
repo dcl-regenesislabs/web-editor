@@ -61,19 +61,42 @@ function goalChecks() {
   return { observe, report }
 }
 
-function overwrittenReset(call: ts.CallExpression, initializers: Set<string>) {
-  const [state, , event] = call.arguments
-  if (!event || !ts.isStringLiteralLike(event) || !['retry', 'restart'].includes(event.text) || !ts.isIdentifier(state)) return
-  if (!ts.isVariableDeclaration(call.parent)) return
-  const statement = call.parent.parent.parent
-  if (!ts.isVariableStatement(statement) || !ts.isBlock(statement.parent)) return
+function nextAssignment(statement: ts.Statement, name: string) {
+  if (!ts.isBlock(statement.parent)) return
   const block = statement.parent.statements
   const next = block[block.indexOf(statement) + 1]
   if (!next || !ts.isExpressionStatement(next)) return
   const assignment = next.expression
   if (!ts.isBinaryExpression(assignment) || assignment.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
-    !ts.isIdentifier(assignment.left) || assignment.left.text !== state.text) return
-  let value = assignment.right
+    !ts.isIdentifier(assignment.left) || assignment.left.text !== name) return
+  return assignment.right
+}
+
+function restoresProgress(call: ts.CallExpression) {
+  const saved = call.arguments[1]
+  return saved && !(ts.isNumericLiteral(saved) && saved.text === '0')
+}
+
+function forcedOpening(call: ts.CallExpression) {
+  const assignment = call.parent
+  if (!restoresProgress(call) || !ts.isBinaryExpression(assignment) || assignment.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
+    !ts.isIdentifier(assignment.left) || !ts.isExpressionStatement(assignment.parent)) return false
+  const name = assignment.left.text
+  const value = nextAssignment(assignment.parent, name)
+  return value && ts.isObjectLiteralExpression(value) &&
+    value.properties.some(p => ts.isSpreadAssignment(p) && ts.isIdentifier(p.expression) && p.expression.text === name) &&
+    value.properties.some(p => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'stage' &&
+      ts.isNumericLiteral(p.initializer) && p.initializer.text === '0')
+}
+
+function overwrittenReset(call: ts.CallExpression, initializers: Set<string>) {
+  const [state, , event] = call.arguments
+  if (!event || !ts.isStringLiteralLike(event) || !['retry', 'restart'].includes(event.text) || !ts.isIdentifier(state)) return
+  if (!ts.isVariableDeclaration(call.parent)) return
+  const statement = call.parent.parent.parent
+  if (!ts.isVariableStatement(statement)) return
+  let value = nextAssignment(statement, state.text)
+  if (!value) return
   if (ts.isObjectLiteralExpression(value)) {
     if (value.properties.some(p => p.name && ts.isIdentifier(p.name) && p.name.text === 'stage')) return
     const spread = value.properties.find(ts.isSpreadAssignment)
@@ -81,18 +104,20 @@ function overwrittenReset(call: ts.CallExpression, initializers: Set<string>) {
     value = spread.expression
   }
   if (!ts.isCallExpression(value) || !ts.isIdentifier(value.expression) || !initializers.has(value.expression.text)) return
-  const saved = value.arguments[1]
-  if (saved && !(ts.isNumericLiteral(saved) && saved.text === '0')) return value
+  if (restoresProgress(value)) return value
 }
 
 interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean; missingFinale?: boolean; twoStages?: boolean }
 
-function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, pointers: Set<string>, warnings: string[], transfers: ReturnType<typeof transferChecks>, holds: HoldSignals) {
-  if (!/movePlayerTo|winsBy|onPlayerLeave|holding|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.\s*(?:me|saved|request|toast|notice)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+interface RoundSignals { result?: string; starts: boolean }
+
+function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, pointers: Set<string>, warnings: string[], transfers: ReturnType<typeof transferChecks>, holds: HoldSignals, rounds: RoundSignals) {
+  if (!/movePlayerTo|winsBy|onPlayerLeave|holding|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign|roundResult)|\.(?:earned|route)\b|\.\s*(?:me|saved|request|toast|notice|newRound)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
   const choices = new Set<string>()
+  const publishers = new Set<string>()
   const campaigns = new Set<string>()
   const stageSelectors = new Set<string>()
   const initializers = new Set<string>()
@@ -126,6 +151,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
         if ((spec.endsWith('/runtime/pure/sweep') && imported === 'sweepAt') ||
           (spec.endsWith('/runtime/pure/trap') && imported === 'trapAt')) hazards.add(item.name.text)
         if (spec.endsWith('/runtime/pure/trap') && imported === 'trapContacts') contacts.add(item.name.text)
+        if (spec.endsWith('/runtime/pure/roundResult') && imported === 'publishResult') publishers.add(item.name.text)
         if (spec.endsWith('/runtime/pure/campaign')) {
           if (imported === 'newCampaign') initializers.add(item.name.text)
           if (imported === 'advanceCampaign') campaigns.add(item.name.text)
@@ -220,7 +246,11 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
         if (next && ts.isExpressionStatement(next) && ts.isCallExpression(next.expression))
           warnings.push(location(node) + ' — Another call follows movePlayerTo immediately. If it announces arrival or grants credit, wait for the player to reach the correct floor. Use roundTransfer and handle missed moves.')
       }
+      if (ts.isIdentifier(fn) && publishers.has(fn.text)) rounds.result ??= location(node)
+      if (ts.isPropertyAccessExpression(fn) && fn.name.text === 'newRound' &&
+        ts.isIdentifier(fn.expression) && games.has(fn.expression.text)) rounds.starts = true
       if (ts.isIdentifier(fn) && initializers.has(fn.text)) {
+        if (forcedOpening(node)) warnings.push(location(node) + ' — Check the restored stage. Resetting it to zero can hide earned challenges. Resume from saved clears and offer a separate replay.')
         const count = node.arguments[0]
         if (count && ts.isNumericLiteral(count) && Number(count.text) === 2) routes.twoStages = true
       }
@@ -371,6 +401,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const hudWarnings: string[] = []
   const scriptWarnings: string[] = []
   const transfers = transferChecks()
+  const rounds: RoundSignals = { starts: false }
   const holds: HoldSignals = { published: false, leave: false }
   const decision = { calls: 0, readsEarned: false }
   const goals = goalChecks()
@@ -386,7 +417,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
-    scriptChecks(path, source, decision, routes, goals, lookups, pointers, scriptWarnings, transfers, holds)
+    scriptChecks(path, source, decision, routes, goals, lookups, pointers, scriptWarnings, transfers, holds, rounds)
     const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -395,6 +426,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
   scriptWarnings.push(...transfers.warnings())
+  if (rounds.result && !rounds.starts && (routes.advances || routes.updates))
+    scriptWarnings.push(rounds.result + ' — publishResult keeps the first result per player each round. No game.newRound() call found. Start a new round on each accepted attempt and verify loss then win.')
   if (holds.write && holds.published && !holds.leave)
     scriptWarnings.push(holds.write + ' — Shared holding entries have no visible game.onPlayerLeave handler. Disconnect while carrying. Return temporary items, publish the change and preserve earned rewards.')
   const review = permission !== true

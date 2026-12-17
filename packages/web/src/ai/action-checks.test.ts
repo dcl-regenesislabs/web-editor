@@ -333,6 +333,34 @@ it('spots a replay request that advances the campaign instead of retrying the ac
   expect(inspect('continue', 'start')).toBeUndefined()
 })
 
+it('warns when campaign attempts can share a result, including across scripts', () => {
+  const inspect = (next: string) => motionEvidence(new Map([
+    ['src/scripts/Goal.ts', new TextEncoder().encode(`
+      import { advanceCampaign as step } from './runtime/pure/campaign'
+      import { publishResult as settle } from './runtime/pure/roundResult'
+      step(state, 3, 'retry', rev)
+      settle(game, player, outcome)`)],
+    ['src/scripts/Start.ts', new TextEncoder().encode(`import { game as session } from './runtime/game'
+      ${next}`)]
+  ])).scriptWarnings
+  expect(inspect('// session.newRound()')).toContainEqual(expect.stringContaining('first result'))
+  expect(inspect('session.newRound()')).toBeUndefined()
+})
+
+it('warns when the restored campaign is immediately forced back to the opening', () => {
+  const inspect = (next: string) => motionEvidence(new Map([
+    ['src/scripts/Start.ts', new TextEncoder().encode(`
+      import { newCampaign as restore } from './runtime/pure/campaign'
+      function resume() {
+        state = restore(count, saved)
+        ${next}
+      }`)]
+  ])).scriptWarnings
+  expect(inspect('state = { ...state, stage: 0 }')).toContainEqual(expect.stringContaining('restored stage'))
+  expect(inspect('other = { ...state, stage: 0 }')).toBeUndefined()
+  expect(inspect('state = { ...state, revision: 0 }')).toBeUndefined()
+})
+
 it('reports a two-stage campaign even when both follow-up checks are called', () => {
   const inspect = (count: string) => motionEvidence(new Map([
     ['src/scripts/Stages.ts', new TextEncoder().encode(`
