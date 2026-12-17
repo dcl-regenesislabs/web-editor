@@ -111,7 +111,7 @@ it('includes eligibility warnings only for the current build', () => {
   const review = gameReview()
   review.begin()
   review.plan([{ kind: 'weather', outcome: 'escape the storm' }])
-  review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { eligibilityWarnings: ['RaceServer.ts:3 — || true'] } }))
+  review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { scriptWarnings: ['RaceServer.ts:3 — || true'] } }))
   expect(review.evidence()).toContain('RaceServer.ts:3')
   review.saw('edit_file', { path: 'src/scripts/RaceServer.ts' }, '{}')
   expect(review.evidence()).toBe('')

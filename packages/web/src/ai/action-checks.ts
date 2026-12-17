@@ -184,11 +184,12 @@ function lockedTasks(tasks: Task[], issues: string[], report: ProgressReport): T
   return [...unseen]
 }
 
-export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission: boolean | null, canTurn = false) {
+export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission: boolean | null, canTurn = false, lookups?: ReadonlyMap<string, string>) {
   const path = COMPOSITE_CANDIDATES.find((p) => files.has(p))
   const scene = path && parseSceneJson(files.get(path))
   if (!scene || !Array.isArray(scene.components)) return { checked: false }
   const issues: string[] = []
+  const missing = new Map(lookups)
   const tasks: Task[] = []
   const labels = new Map<string, string>()
   const parents = new Map<string, string>()
@@ -198,8 +199,10 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
     if (component.name !== 'core-schema::Name' && component.name !== 'core::Transform') continue
     for (const [id, record] of Object.entries(component.data)) {
       if (!object(record) || !object(record.json)) continue
-      if (component.name === 'core-schema::Name' && typeof record.json.value === 'string')
+      if (component.name === 'core-schema::Name' && typeof record.json.value === 'string') {
         labels.set(id, record.json.value)
+        missing.delete(record.json.value)
+      }
       if (component.name === 'core::Transform') parents.set(id, String(record.json.parent))
     }
   }
@@ -212,6 +215,10 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
       group.push(record.json.src)
       models.set(parent, group)
     }
+  }
+  for (const [name, source] of missing) {
+    if (issues.length >= 4) break
+    issues.push(source + ' — No placed entity named ' + JSON.stringify(name.slice(0, 100)) + '. Verify runtime creation before lookup or bind the actual placed name. A GLB part is not a scene entity.')
   }
   const weather: { effect: string; follows: boolean; enabled: boolean; texture: boolean }[] = []
   const courses: { id: string; checkpoints: number; start: string; finish: string }[] = []

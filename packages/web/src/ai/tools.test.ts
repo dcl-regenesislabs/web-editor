@@ -32,7 +32,7 @@ describe('assistant browser tools', () => {
     const path = 'src/scripts/RaceServer.ts'
     const review = async (source: string) => {
       files.set(path, encoder.encode(source))
-      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.eligibilityWarnings
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.scriptWarnings
     }
     const header = "import { arenaRound as begin } from './runtime/pure/arenaRound'\n"
     const payout = 'winners = winners.filter(p => eligible.has(p) || true)'

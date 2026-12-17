@@ -147,9 +147,9 @@ export function routeEstimate(points: { x: number; z: number; height: number }[]
 
 export function gameplayEvidence(moments: Moment[], result: unknown) {
   if (!object(result) || result.ok !== true || !object(result.avatarMotion)) return []
-  const { scripts, actions, eligibilityWarnings } = result.avatarMotion
-  const facts: string[] = Array.isArray(eligibilityWarnings)
-    ? eligibilityWarnings.filter((s): s is string => typeof s === 'string').slice(0, 5) : []
+  const { scripts, actions, scriptWarnings = result.avatarMotion.eligibilityWarnings } = result.avatarMotion
+  const facts: string[] = Array.isArray(scriptWarnings)
+    ? scriptWarnings.filter((s): s is string => typeof s === 'string').slice(0, 5) : []
   for (const moment of moments) {
     const { kind, owner, outcome } = moment
     const claim = (moment.requested ? 'requested ' : 'planned ') + kind + ' ' + JSON.stringify(outcome)

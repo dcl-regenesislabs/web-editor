@@ -60,6 +60,18 @@ Display `roundResult(game, address)?.message` through intermission. A null
 result means the player has no outcome for this round. Never count a roster
 reset as a loss. The next `game.newRound()` invalidates the previous results.
 
+For a race, give the finish line an immediate payoff. End when all runners
+have finished or dropped out. Before the next start, move winners as well
+as eliminated players back to the starting area. Verify entry there before
+enabling the course. Try standing at the finish through a whole reset.
+Give each collapsing surface its own placed entity and match the visible
+break to its collision and server rule.
+
+Use `game.playerData<Stats>(player).get()` and `.set(patch)` on the server.
+Send a one-time cue to one client with `game.broadcast(name, data, player)`.
+Check saved totals after a server restart. A local counter can survive several
+rounds without ever reaching storage.
+
 ## Contract the code keeps
 
 Written for the placed prefab, so read its params as constructor values or constants in your copy.

@@ -5,20 +5,27 @@ import ts from 'typescript'
 
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
-function roundWarnings(path: string, source: string): string[] {
-  if (!source.includes('runtime/pure/arenaRound') || !source.includes('||')) return []
+function scriptChecks(path: string, source: string, lookups: Map<string, string>, warnings: string[]) {
+  if (!/runtime\/pure\/arenaRound|getEntityOrNullByName|\bas\s+unknown\s+as\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
   const names = new Set<string>()
+  const games = new Set<string>()
+  const engines = new Set<string>()
   for (const statement of file.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
-      !statement.moduleSpecifier.text.endsWith('/runtime/pure/arenaRound')) continue
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
+    const spec = statement.moduleSpecifier.text
     const bindings = statement.importClause?.namedBindings
     if (bindings && ts.isNamedImports(bindings)) {
-      for (const item of bindings.elements) if ((item.propertyName ?? item.name).text === 'arenaRound') names.add(item.name.text)
+      for (const item of bindings.elements) {
+        const imported = (item.propertyName ?? item.name).text
+        if (spec.endsWith('/runtime/pure/arenaRound') && imported === 'arenaRound') names.add(item.name.text)
+        if (spec.endsWith('/runtime/game') && imported === 'game') games.add(item.name.text)
+        if (spec === '@dcl/sdk/ecs' && imported === 'engine') engines.add(item.name.text)
+      }
     }
   }
-  if (!names.size) return []
-  const warnings: string[] = []
+  const location = (node: ts.Node) => path + ':' + (file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1)
+  let castReported = false
   function check(predicate: ts.Expression) {
     if (!ts.isArrowFunction(predicate) && !ts.isFunctionExpression(predicate)) return
     let expr = predicate.body
@@ -30,19 +37,32 @@ function roundWarnings(path: string, source: string): string[] {
     while (ts.isParenthesizedExpression(expr)) expr = expr.expression
     if (!ts.isBinaryExpression(expr) || expr.operatorToken.kind !== ts.SyntaxKind.BarBarToken ||
       expr.right.kind !== ts.SyntaxKind.TrueKeyword) return
-    const line = file.getLineAndCharacterOfPosition(expr.getStart(file)).line + 1
-    warnings.push(path + ':' + line + ' — || true makes this predicate always pass. Verify entry before escape, allow safe exits with the fourth arenaRound argument and award only finish() survivors.')
+    warnings.push(location(expr) + ' — || true makes this predicate always pass. Verify entry before escape, allow safe exits with the fourth arenaRound argument and award only finish() survivors.')
   }
   function visit(node: ts.Node) {
+    if (!castReported && ts.isAsExpression(node) && ts.isAsExpression(node.expression) &&
+      node.expression.type.kind === ts.SyntaxKind.UnknownKeyword && ts.isIdentifier(node.expression.expression) &&
+      games.has(node.expression.expression.text)) {
+      castReported = true
+      warnings.push(location(node) + ' — Casting game through unknown can hide missing methods. Use game.playerData(player).get() and .set(patch) on the server, and game.broadcast(name, data, player) for a targeted event.')
+    }
     if (ts.isCallExpression(node)) {
       const fn = node.expression
-      if (ts.isIdentifier(fn) && names.has(fn.text)) node.arguments.slice(2, 4).forEach(check)
-      if (ts.isPropertyAccessExpression(fn) && fn.name.text === 'filter' && node.arguments[0]) check(node.arguments[0])
+      if (ts.isIdentifier(fn) && names.has(fn.text)) {
+        const [start, ongoing] = node.arguments.slice(2, 4)
+        if (start && ongoing && ts.isIdentifier(start) && ts.isIdentifier(ongoing) && start.text === ongoing.text)
+          warnings.push(location(node) + ' — Entry and play use the same region. For a race, require a verified start and return winners before the next run. Test waiting at the finish.')
+        node.arguments.slice(2, 4).forEach(check)
+      }
+      if (ts.isPropertyAccessExpression(fn) && node.arguments[0]) {
+        if (names.size && fn.name.text === 'filter') check(node.arguments[0])
+        if (fn.name.text === 'getEntityOrNullByName' && ts.isIdentifier(fn.expression) && engines.has(fn.expression.text) &&
+          ts.isStringLiteralLike(node.arguments[0])) lookups.set(node.arguments[0].text, location(node))
+      }
     }
     ts.forEachChild(node, visit)
   }
   visit(file)
-  return warnings
 }
 
 function hudWarning(path: string, source: string): string | undefined {
@@ -96,7 +116,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   let imported = 0
   const scripts: string[] = []
   const hudWarnings: string[] = []
-  const eligibilityWarnings: string[] = []
+  const scriptWarnings: string[] = []
+  const lookups = new Map<string, string>()
   const aimedActions: string[] = []
   let directPlayback = false
   let stop = false
@@ -106,7 +127,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
-    if (eligibilityWarnings.length < 5) eligibilityWarnings.push(...roundWarnings(path, source).slice(0, 5 - eligibilityWarnings.length))
+    scriptChecks(path, source, lookups, scriptWarnings)
     const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -120,6 +141,6 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
       ? 'No direct playback found. Check how manual actions move the avatar.'
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
   return { ...(scripts.length <= 32 ? { scripts } : {}), ...(hudWarnings.length ? { hudWarnings } : {}),
-    ...(eligibilityWarnings.length ? { eligibilityWarnings } : {}),
-    aimedActions, actions: actionChecks(files, permission, canTurn), permission, bundled, imported, directPlayback, stop, review }
+    ...(scriptWarnings.length ? { scriptWarnings: scriptWarnings.slice(0, 5) } : {}),
+    aimedActions, actions: actionChecks(files, permission, canTurn, lookups), permission, bundled, imported, directPlayback, stop, review }
 }

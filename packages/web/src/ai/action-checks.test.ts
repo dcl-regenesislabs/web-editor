@@ -21,6 +21,26 @@ function scene(...scripts: Array<Record<string, unknown>>) {
   return new Map<string, Uint8Array>([['assets/scene/main.composite', new TextEncoder().encode(JSON.stringify(doc))]])
 }
 
+it('checks SDK bindings against the scene and separates game casts from state reads', () => {
+  const files = scene({ name: 'Lift' })
+  const source = `import { engine as ecs } from '@dcl/sdk/ecs'
+import { game as run } from './runtime/game'
+import { arenaRound } from './runtime/pure/arenaRound'
+const lift = ecs.getEntityOrNullByName('Lift')
+const trap = ecs.getEntityOrNullByName('Trap Door')
+const sender = run as unknown as Sender
+arenaRound(invited, p => run.positionOf(p), onTrack, onTrack)`
+  const path = 'src/scripts/Test.ts'
+  files.set(path, new TextEncoder().encode(source))
+  const report = motionEvidence(files)
+  expect(report.actions.issues).toEqual([expect.stringContaining('Trap Door')])
+  expect(report.scriptWarnings).toEqual([expect.stringContaining('game.playerData(player)'), expect.stringContaining('Entry and play')])
+  files.set(path, new TextEncoder().encode(source.replace("'Trap Door'", 'generatedName')
+    .replace('run as unknown', 'run.state as unknown').replace('onTrack, onTrack', 'inStart, onTrack')))
+  expect(motionEvidence(files).actions.issues).toEqual([])
+  expect(motionEvidence(files).scriptWarnings).toBeUndefined()
+})
+
 it('checks each held action against the configured clip, permission and actual tracks', () => {
   const held = { kind: 'work-station', mode: 'hold to work' }
   const files = scene({ ...held, workAnimation: 'chop' }, { ...held, mode: 'timed' })
