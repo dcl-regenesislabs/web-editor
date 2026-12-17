@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { count, keepUVs, type Point3 } from './model-geometry'
-import { flipped, mergeParts } from './build-passes'
+import { backedSheet } from './build-passes'
 
 export type Section = readonly [number, number, number, number, number?]
 export function point(p: Point3): T.Vector3 {
@@ -107,7 +107,7 @@ export function shell(sections: Section[], sides = 24, steps = 4): T.BufferGeome
   return g.setIndex(faces)
 }
 
-export function canopy(left: Point3[], ridge: Point3[], right: Point3[]) {
+export function canopy(left: Point3[], ridge: Point3[], right: Point3[], leaf = false) {
   const rails = [left, ridge, right].map((points) => {
     count(points.length, 'rail points', 2, 64)
     return new T.CatmullRomCurve3(points.map(point))
@@ -120,6 +120,6 @@ export function canopy(left: Point3[], ridge: Point3[], right: Point3[]) {
       .addScaledVector(a, (1 - u) * (1 - 2 * u))
       .addScaledVector(c, u * (2 * u - 1))
   }
-  const side = grid(16, 8, sample)
-  return { geometry: keepUVs(mergeParts([side, flipped(side)])), sample }
+  const side = leaf ? grid(6, 2, sample) : grid(16, 8, sample)
+  return { geometry: keepUVs(backedSheet(side)), sample }
 }

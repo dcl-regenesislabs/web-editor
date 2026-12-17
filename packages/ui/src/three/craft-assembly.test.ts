@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { expect, it } from 'vitest'
 import { craft, prepareCraft } from './craft'
-import { mergeStatic, toSceneAxes } from './build-passes'
+import { mergeStatic, singleSided, toSceneAxes } from './build-passes'
 
 it.each([0.35, 1, 3])('combines architectural, organic and moving parts at scale %s', (scale) => {
   const root = new T.Group(),
@@ -159,4 +159,47 @@ it('rejects overlapping pendants before building the first fixture', () => {
   expect(() => c.pendants(g, 1, 2, [0, 3, 0], 3, 8)).toThrow('width')
   expect(() => c.pendants(g, 1, 2, [0, 3, 0], 12, 12)).toThrow('pairs')
   expect(g.children).toHaveLength(0)
+})
+
+it('adds backs to ordinary foliage without duplicating the two faces of each frond leaflet', () => {
+  const root = new T.Group()
+  const leaf = new T.MeshStandardMaterial({ side: T.DoubleSide })
+  const c = craft(root, [])
+  c.frond(root, leaf, 0x553322, [0, 0, 0], [1, 1, 0], 0.25, 8)
+  const card = c.mesh(root, leaf, new T.PlaneGeometry())
+  toSceneAxes(root, [])
+  singleSided(root)
+  expect(card.children).toHaveLength(1)
+  expect(leaf.side).toBe(T.FrontSide)
+  let faces = 0
+  root.traverse(node => {
+    if (node instanceof T.Mesh && node.material === leaf) faces += node.geometry.index.count / 3
+  })
+  expect(faces).toBe(16 * 48 + 4)
+})
+
+it('keeps a twelve-bough crown detailed enough for a curved, two-sided leaf without exhausting a model', () => {
+  const root = new T.Group()
+  const c = craft(root, [])
+  const leaf = c.mat(0x558840)
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6
+    c.bough(root, 0x623322, leaf, [0, 0, 0], [Math.cos(a) * 7, 3, Math.sin(a) * 7], 0.3, 7, i)
+  }
+  let count = 0
+  let triangles = 0
+  root.traverse(node => {
+    if (!(node instanceof T.Mesh)) return
+    const geometry = node.geometry
+    triangles += (geometry.index?.count ?? geometry.attributes.position.count) / 3
+    if (node.material !== leaf) return
+    count++
+    if (count > 1) return
+    const uv = geometry.getAttribute('uv')
+    expect(new Set(Array.from({ length: uv.count }, (_, i) => uv.getX(i)))).toEqual(new Set([0, 0.5, 1]))
+    const normal = geometry.getAttribute('normal')
+    expect(new T.Vector3().fromBufferAttribute(normal, 4).dot(new T.Vector3().fromBufferAttribute(normal, 4 + normal.count / 2))).toBeCloseTo(-1)
+  })
+  expect(count).toBe(12 * 7 * 7)
+  expect(triangles).toBeLessThan(60000)
 })

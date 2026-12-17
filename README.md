@@ -394,6 +394,8 @@ curved skeletons and two-link inverse kinematics. For furred animals, combine a 
 trunk, static paws or a four-leg gait, and a poseable portrait with painted coats and rigged tails.
 Use the gait blend to move from rest to a walk or trot. Writers can share finishes and proportions across
 batches, then vary details such as branch forks, gear teeth, doorway offsets and roof courses.
+Leaves in a `bough` or `frond` use a lighter two-sided mesh so a crown can keep more branches.
+Standalone `blade` parts retain their finer surface for close views.
 With scene composition enabled, a single new model on level ground can use `nearSpawn: true`
 in place of coordinates. This uses the default spawn height and heading and checks the target parcel.
 For a small decorative model without size constraints, `showcase: true` with `nearSpawn`

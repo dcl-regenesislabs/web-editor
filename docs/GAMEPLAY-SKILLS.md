@@ -182,6 +182,20 @@ browser test the unchanged first script exported in 189 ms with 11 materials and
 12 texture images. Different paints shared matching normal and packed surface images.
 That test measures one model build without AI writing time.
 
+### Make room for the journey
+
+“Make a game where I explore a kingdom of giant trees and wake up its sleeping dragons.”
+first took 233 seconds to Play on the 64 × 64 m starter site. At `0b9db364` a fresh
+run took 248 seconds to Play on 128 × 128 m of new terrain. The four clearing centers
+span 148 m in route order. A player collected a seed, woke one dragon and reset.
+The entrance was missing and the terrace reused the last clearing's art.
+
+Eight previously rejected foliage scripts from those runs exported unchanged after
+reducing leaf geometry. Browser worker times ranged from 152 to 284 ms per export,
+excluding writing and placement. In an imported copy, restoring the arch and terrace
+put a trunk on the opening walk. A successful export cannot establish a clear view
+or a navigable path.
+
 ### Show what a player can use next
 
 Use Task Point on a discrete action. An optional `readyClip` loops on the child model

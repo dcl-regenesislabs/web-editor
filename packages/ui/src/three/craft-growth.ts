@@ -1,13 +1,14 @@
 import * as T from 'three'
 import type { basics } from './craft'
-import { bounded, count, seededRandom, type Point3 } from './model-geometry'
+import { bounded, count, seededRandom, tube, type Point3 } from './model-geometry'
 import { grassTuft } from './trail-plants'
 import { point } from './craft-surfaces'
+import { bladeRails } from './craft-detail'
 
 type Material = T.Material | T.ColorRepresentation
 type Node = T.Object3D
 
-export function growth({ group, oval, blade, mesh, wire, ring, box, rod, radial }: ReturnType<typeof basics>) {
+export function growth({ group, oval, mesh, wire, ring, box, rod, radial }: ReturnType<typeof basics>) {
   function chain(parent: Node, metal: Material, start: Point3, end: Point3, links = 12, sag = 0.12) {
     count(links, 'link count', 2, 160)
     bounded(sag, 'sag', 0, 50)
@@ -100,26 +101,28 @@ export function growth({ group, oval, blade, mesh, wire, ring, box, rod, radial 
       new T.Vector3(0, height, 0)
     )
     const points = trunk.getSpacedPoints(8)
-    wire(
-      g,
-      bark,
-      points.map((p) => p.toArray()),
-      points.map((_, i) => radius * (1 - 0.104 * i)),
-      10
-    )
+    mesh(g, bark, tube({
+      points: points.map((p) => p.toArray()),
+      radii: points.map((_, i) => radius * (1 - 0.104 * i)),
+      sides: 10, segments: 16
+    }))
     for (let i = 0; i < forks; i++) {
       const t = 0.23 + (0.73 * i) / forks
       const branch = group(g, trunk.getPointAt(t).toArray(), [0, i * 2.4 + rng() * 0.32, 0])
       const reach = height * (0.45 - 0.29 * t) * (0.85 + 0.29 * rng())
       const elbow: Point3 = [0.57 * reach, 0.24 * reach, 0.04 * reach]
       const end: Point3 = [reach, 0.76 * reach, 0]
-      wire(branch, bark, [[0, 0, 0], elbow, end], [radius * 0.45, radius * 0.24, radius * 0.05], 7)
+      mesh(branch, bark, tube({
+        points: [[0, 0, 0], elbow, end], radii: [radius * 0.45, radius * 0.24, radius * 0.05],
+        sides: 7, segments: 6
+      }))
       for (let j = 0; j < 7; j++) {
         const k = j / 7
         const start = point(elbow).lerp(point(end), k)
         const length = reach * (0.39 - 0.14 * k)
         const stop = start.clone().add(new T.Vector3(length * 0.6, length * (0.35 + k), length * (j % 2 ? 1 : -1)))
-        blade(branch, leaves, start.toArray(), stop.toArray(), length * 0.38, length * 0.25)
+        const leaf = bladeRails(start.toArray(), stop.toArray(), length * 0.38, length * 0.25, 0, true)
+        mesh(branch, leaves, leaf.geometry)
       }
     }
     return g

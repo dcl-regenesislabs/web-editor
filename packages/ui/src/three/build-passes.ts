@@ -114,6 +114,7 @@ export function toSceneAxes(root: THREE.Object3D, clips: readonly THREE.Animatio
     }
     // lines and points have no faces to turn, and their vertex order is their shape
     out = faces ? flipped(copy, false) : copy
+    if (backed.has(geometry)) backed.add(out)
     done.set(key, out)
     return out
   }
@@ -177,6 +178,14 @@ function mirroredU(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   return geometry
 }
 
+const backed = new WeakSet<THREE.BufferGeometry>()
+
+export function backedSheet(side: THREE.BufferGeometry) {
+  const sheet = mergeParts([side, flipped(side)])
+  backed.add(sheet)
+  return sheet
+}
+
 // Decentraland culls back faces, so a double-sided part gets a back copy and a back-sided one turns around
 export function singleSided(root: THREE.Object3D): void {
   const doubled: THREE.Mesh[] = []
@@ -195,6 +204,7 @@ export function singleSided(root: THREE.Object3D): void {
     return out
   }
   for (const mesh of doubled) {
+    if (backed.has(mesh.geometry)) continue
     // a child at its origin, so it follows the part and anything animating it
     const back = mesh.clone(false)
     back.name = ''

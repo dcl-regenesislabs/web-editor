@@ -2,10 +2,11 @@ import * as T from 'three'
 import type { basics } from './craft'
 import { bounded, count, type Point3 } from './model-geometry'
 import { point } from './craft-surfaces'
+import { bladeRails } from './craft-detail'
 
 type Paint = T.Material | T.ColorRepresentation
 
-export function parts({ group, rod, wire, ring, radial, blade, mesh, turn }: ReturnType<typeof basics>) {
+export function parts({ group, rod, wire, ring, radial, mesh, turn }: ReturnType<typeof basics>) {
   function shaft(parent: T.Object3D, a: Point3, b: Point3, sections: [Paint, number, number, number?][]) {
     count(sections.length, 'shaft sections', 1, 48)
     const offset = point(b).sub(point(a))
@@ -130,17 +131,15 @@ export function parts({ group, rod, wire, ring, radial, blade, mesh, turn }: Ret
         const end = sample(Math.min(1, t + 0.18))
           .addScaledVector(side, sign * reach)
           .addScaledVector(up, -reach * 0.16)
-        blade(
-          g,
-          leaf,
+        const leaflet = bladeRails(
           sample(t).toArray(),
           end.toArray(),
           Math.min(reach * 0.48, (len / pairs) * 0.93),
           reach * 0.21,
-          undefined,
-          0,
-          sign * 0.2
+          sign * 0.2,
+          true
         )
+        mesh(g, leaf, leaflet.geometry)
       }
     return g
   }

@@ -119,7 +119,7 @@ export function pile(sections: Section[], length: number) {
   return keepUVs(geo.setIndex(indices))
 }
 
-export function bladeRails(from: Point3, to: Point3, width: number, arch: number, roll: number) {
+export function bladeRails(from: Point3, to: Point3, width: number, arch: number, roll: number, clustered = false) {
   const start = point(from),
     end = point(to)
   const axis = end.clone().sub(start)
@@ -147,5 +147,5 @@ export function bladeRails(from: Point3, to: Point3, width: number, arch: number
         .toArray()
     })
   }
-  return canopy(rail(-1), rail(0), rail(1))
+  return canopy(rail(-1), rail(0), rail(1), clustered)
 }
