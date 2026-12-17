@@ -6,7 +6,7 @@ import { mulQuat, rotateVec, type Vec3 } from './worldTransform'
 type Base = { name: string; origin: Vec3; startsAt: number; periodMs: number; radius: number }
 export type Trap = Base & (
   | { kind: 'swing'; length: number; arcDegrees: number; yawDegrees?: number }
-  | { kind: 'jet'; height: number; warningMs: number; activeMs: number; spray?: 'fire' | 'steam' | 'none' }
+  | { kind: 'jet'; height: number; warningMs: number; activeMs: number; spray?: 'fire' | 'steam' | 'none'; embedded?: boolean }
 )
 
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
@@ -23,6 +23,18 @@ function valid(t: unknown): t is Trap {
 
 export function readTraps(raw: unknown): Trap[] {
   return Array.isArray(raw) ? raw.filter(valid) : []
+}
+
+/** One shared warning, burst and clear interval across a row of terrain vents. */
+export function jetRow(area: string, vents: readonly (readonly number[])[], startsAt: number,
+  options: { spray?: 'fire' | 'steam'; activeMs?: number; clearMs?: number; height?: number } = {}): Trap[] {
+  const warningMs = 600
+  const activeMs = options.activeMs ?? 1200
+  const periodMs = warningMs + activeMs + (options.clearMs ?? 1200)
+  return vents.map(([x, y, z], i) => ({
+    name: area + ' vent ' + (i + 1), kind: 'jet', embedded: true, origin: { x, y, z },
+    startsAt, warningMs, activeMs, periodMs, radius: 1, height: options.height ?? 3, spray: options.spray ?? 'fire'
+  }))
 }
 
 /** Reserve the full sweep, including inactive phases and the half-metre drop to the floor. */

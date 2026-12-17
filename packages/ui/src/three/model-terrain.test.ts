@@ -4,6 +4,7 @@ import { terrain, terrainField, type TerrainArea, type TerrainFeature, type Terr
 import { mergeStatic } from './build-passes'
 import { scatteredTree, type TreeKind } from './model-nature'
 import { MODEL_LIMITS } from './protocol'
+import { jetRow, readTraps, trapContacts } from '../../../kit/runtime-modules/pure/trap'
 
 const materials = {
   ground: new THREE.MeshStandardMaterial(), rock: new THREE.MeshStandardMaterial(), path: new THREE.MeshStandardMaterial(),
@@ -19,6 +20,37 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('covers the full marked lane during a burst and leaves a timed run to the stripe', () => {
+    const areas = [
+      { name: 'Bridge', x: 40, z: 72, height: 5, radius: 9 },
+      { name: 'Ledge', x: 40, z: 128, height: 12, radius: 6 },
+      { name: 'Keep', x: 60, z: 190, height: 13, radius: 10 }
+    ]
+    for (const width of [3, 4, 7]) {
+      const options = world({ size: [128, 224], areas, seed: 4242, raceTrails: true, gradedTrails: true, raceExits: true,
+        paths: [{ from: 'Bridge', to: 'Ledge' }, { from: 'Keep', to: 'Ledge', width, bend: -6 }] })
+      expect(terrain(options, materials).exits?.[0].vents).toBeUndefined()
+      const t = terrain({ ...options, jetRows: ['Ledge'] }, materials)
+      const exit = t.exits![0]
+      const vents = exit.vents!
+      expect(vents?.length).toBeGreaterThan(2)
+      expect(t.group.children.filter(m => m.name === 'Trail vent')).toHaveLength(vents.length * 2)
+      const row = readTraps(JSON.parse(JSON.stringify(jetRow('Ledge', vents, 0))))
+      const dx = 20 / Math.hypot(20, 62), dz = 62 / Math.hypot(20, 62)
+      const hits = (across: number, along: number, ms: number) => {
+        const x = 40 + dx * along + dz * across, z = 128 + dz * along - dx * across
+        return trapContacts(row, ms, ['runner'], () => ({ x, y: t.heightAt(x, z), z })).length
+      }
+      for (let across = -width / 2; across <= width / 2; across += 0.1) {
+        expect(hits(across, 5.5, 599)).toBe(0)
+        expect(hits(across, 5.5, 600)).toBe(1)
+        expect(hits(across, 5.5, 1800)).toBe(0)
+      }
+      for (let ms = 0; ms < 1200; ms += 50) expect(hits(0, ms / 100, 1800 + ms)).toBe(0)
+      expect(vents.every(([x, , z]) => Math.hypot(x - exit.x, z - exit.z) > exit.radius + 1)).toBe(true)
+    }
+  })
+
   it('budgets the fork posts before choosing tree detail without removing the forest', () => {
     const areas = [
       { name: 'Start', x: 64, z: 20, height: 2, radius: 10 },

@@ -19,6 +19,7 @@ import {
   dataLayerListFiles,
   dataLayerReadFile,
   dataLayerRealm,
+  dataLayerSaveFileBytes,
   dataLayerSaveFile
 } from '../engine/datalayer'
 import { log } from '../log'
@@ -37,6 +38,8 @@ import { prefabFoldersIn, readPrefabFolder } from './storage'
 import { healInertArtifacts } from './heal-inert'
 import { runtimeMaster, runtimeMasterPath } from './runtime-masters'
 import { vendorActionIcons } from './action-icons'
+import glow from '../../../kit/prefabs/ambient-particles/glow.png?inline'
+import mist from '../../../kit/prefabs/ambient-particles/mist.png?inline'
 import {
   importSpecifiers,
   isVendoredCopy,
@@ -298,8 +301,18 @@ export async function vendorScriptRuntime(files: string[]): Promise<ScriptRuntim
   if (entries.length === 0) return noModules()
   const masters = shippedMasters(entries)
   const result = await vendorModules(Object.keys(masters).sort(), (rel) => masters[rel])
-  const icons = await vendorActionIcons(Object.keys(masters), files)
-  return { ...result, vendored: [...result.vendored, ...icons] }
+  const assets = await vendorActionIcons(Object.keys(masters), files)
+  if (masters['trapMotion.ts']) {
+    for (const [name, sprite] of Object.entries({ glow, mist })) {
+      const path = 'assets/images/traps/' + name + '.png'
+      if (files.includes(path)) continue
+      const response = await fetch(sprite)
+      if (!response.ok) throw Error('Unable to load the bundled ' + name + ' sprite')
+      await dataLayerSaveFileBytes(path, new Uint8Array(await response.arrayBuffer()))
+      assets.push(path)
+    }
+  }
+  return { ...result, vendored: [...result.vendored, ...assets] }
 }
 
 // The generate pass runs on composite edits and at open — neither of which a

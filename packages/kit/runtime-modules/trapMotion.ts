@@ -12,12 +12,13 @@ function spray(jet: Jet, warning: boolean): Spray {
   const height = warning ? Math.min(0.5, jet.height / 4) : jet.height
   const life = warning ? 0.32 : 0.48
   const speed = height / life
-  const size = Math.min(jet.radius * 0.55, height * 0.3)
+  const size = Math.min(jet.radius * (steam ? 1 : 0.85), height * 0.6)
   const width = jet.radius * 1.35
   const color = steam ? { r: 0.66, g: 0.85, b: 1, a: 0.6 } : { r: 1, g: 0.6, b: 0.08, a: 1 }
   Transform.create(entity, { position: { ...jet.origin }, rotation: { x: -Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 } })
   ParticleSystem.create(entity, {
     active: true, loop: true, prewarm: true, billboard: true, lifetime: life,
+    texture: { src: steam ? 'assets/images/traps/mist.png' : 'assets/images/traps/glow.png' },
     rate: warning ? 90 : 220, maxParticles: warning ? 32 : 112,
     blendMode: steam ? PBParticleSystem_BlendMode.PSB_ALPHA : PBParticleSystem_BlendMode.PSB_ADD,
     shape: ParticleSystem.Shape.Box({ size: { x: width, y: width, z: 0.03 } }),
@@ -48,17 +49,19 @@ export function trapMotion(game: { now(): number; state: Record<string, unknown>
   return () => {
     const now = game.now()
     const traps = readTraps(game.state.traps)
-    if (traps.length !== names.length || traps.some((t, i) => names[i] !== t.name)) {
+    const roots = traps.filter(t => t.kind !== 'jet' || !t.embedded)
+    if (roots.length !== names.length || roots.some((t, i) => names[i] !== t.name)) {
       move(now, entity => { Transform.getMutable(entity).scale = { x: 0, y: 0, z: 0 } })
-      names = traps.map(t => t.name)
+      names = roots.map(t => t.name)
       move = namedMovers(names)
     }
-    const poses = traps.map(t => trapAt(t, now))
-    for (let i = 0; i < Math.max(traps.length, sprays.length); i++)
-      sprays[i] = updateSpray(sprays[i], traps[i], poses[i]?.warning)
+    for (let i = 0; i < Math.max(traps.length, sprays.length); i++) {
+      const t = traps[i]
+      sprays[i] = updateSpray(sprays[i], t, t?.kind === 'jet' ? trapAt(t, now)?.warning : undefined)
+    }
     sprays.length = traps.length
     move(now, (entity, _, index) => {
-      const pose = poses[index]
+      const pose = trapAt(roots[index], now)
       const transform = Transform.getMutable(entity)
       if (pose) {
         transform.position = { ...pose.position }

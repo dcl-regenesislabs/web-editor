@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { trapMotion } from '../runtime-modules/trapMotion'
-import { trapAt, type Trap } from '../runtime-modules/pure/trap'
+import { jetRow, trapAt, type Trap } from '../runtime-modules/pure/trap'
 
 const scene = vi.hoisted(() => new Map<number, { name: string; position?: unknown; rotation?: unknown; scale?: unknown }>())
 const fx = vi.hoisted(() => ({ create: vi.fn(), remove: vi.fn(), transform: vi.fn() }))
@@ -51,6 +51,25 @@ it('shows a low warning and an active spray on the contact clock even before the
   state.traps = []
   tick()
   expect(fx.remove).toHaveBeenCalledWith(102)
+})
+
+it('keeps embedded steam clear of similarly named roots when mixed with moving models', () => {
+  vi.clearAllMocks()
+  const row = jetRow('Gate', [[1, 0, 1], [2, 0, 1]], 0, { spray: 'steam' })
+  const ball: Trap = { name: 'Arm', origin: { x: 4, y: 7, z: 5 }, kind: 'swing', length: 5,
+    arcDegrees: 90, startsAt: 0, periodMs: 2500, radius: 1 }
+  scene.set(22, { name: 'Gate vent 1' })
+  scene.set(23, { name: 'Arm' })
+  const state = { traps: [...row, ball] }
+  const tick = trapMotion({ state, now: () => 700 })
+  tick()
+  expect(fx.create).toHaveBeenCalledTimes(2)
+  expect(scene.get(22)?.position).toBeUndefined()
+  expect(scene.get(23)?.position).toEqual(ball.origin)
+  state.traps = [ball]
+  tick()
+  expect(fx.remove).toHaveBeenCalledTimes(2)
+  expect(scene.get(23)?.position).toEqual(ball.origin)
 })
 
 it('drives named roots from the authoritative list across late loads, reordering and teardown', () => {

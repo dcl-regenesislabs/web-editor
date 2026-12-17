@@ -39,6 +39,7 @@ export interface TerrainOptions {
   gradedTrails?: boolean
   raceTrails?: boolean
   raceExits?: boolean
+  jetRows?: string[]
   pennants?: [string, string, string]
   sightline?: [string, string, ...string[]]
   clearTrailViews?: boolean
@@ -65,7 +66,7 @@ export interface Terrain {
   trails: { from: string; to: string; width: number; points: [number, number, number][] }[]
   markerSites: () => [number, number, number][]
   pennants?: boolean
-  exits?: { area: string; x: number; y: number; z: number; radius: number }[]
+  exits?: { area: string; x: number; y: number; z: number; radius: number; vents?: [number, number, number][] }[]
   steepestPath: number
   /** the sea's surface height and how deep the open water off the coast is, for the Sea that covers it */
   sea: { level: number; depth: number } | null
@@ -331,7 +332,19 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     if (segments.some(other => other !== edge && along(x, z, other).d < other.w / 2 + radius)) return []
     const a = center(d - 0.5), b = center(d + 0.5)
     const norm = Math.hypot(b.x - a.x, b.z - a.z)
-    return [{ area: area.name, x, y: heightAt(x, z), z, radius, dx: (b.x - a.x) / norm, dz: (b.z - a.z) / norm }]
+    const vents: [number, number, number][] = []
+    if (options.jetRows?.includes(area.name)) {
+      const span = edge.w + 2.4
+      const count = Math.ceil(span / 1.5)
+      for (let n = 0; n < count; n++) {
+        const across = span * ((n + 0.5) / count - 0.5)
+        const p = trailPoint(area, target, length, area.radius - 0.5, across)
+        vents.push([p.x, heightAt(p.x, p.z), p.z])
+      }
+      if (vents.some(([vx, vy, vz]) => vx < 1 || vz < 1 || vx > W - 1 || vz > D - 1 ||
+        Math.abs(vy - area.height) > 0.4 || Math.hypot(vx - x, vz - z) <= radius + 1)) vents.length = 0
+    }
+    return [{ area: area.name, x, y: heightAt(x, z), z, radius, dx: (b.x - a.x) / norm, dz: (b.z - a.z) / norm, vents }]
   }) : []
   type Kind = 'rock' | 'path' | 'shore' | 'ground'
   // how far each surface's own test passes at a corner (positive: it applies), in priority order
@@ -419,6 +432,9 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     tri([a, c, b]); tri([b, c, d])
   }
   const group = new THREE.Group()
+  const trim = options.raceTrails
+    ? new THREE.MeshStandardMaterial({ color: '#ffdf99', emissive: '#ffad52', emissiveIntensity: 0.85 })
+    : materials.path
   const tiles = { ground: 4, rock: 5, path: 3, shore: 4, trim: 1 }
   for (const kind of ['ground', 'rock', 'path', 'shore', 'trim'] as const) {
     const data = surfaces[kind]
@@ -438,9 +454,7 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     geometry = mergeVertices(geometry)
     geometry.computeVertexNormals()
-    const material = kind === 'trim'
-      ? new THREE.MeshStandardMaterial({ color: '#ffdf99', emissive: '#ffad52', emissiveIntensity: 0.85 })
-      : materials[kind]
+    const material = kind === 'trim' ? trim : materials[kind]
     const mesh = new THREE.Mesh(keepUVs(geometry), material)
     mesh.name = `Terrain ${kind}`
     group.add(mesh)
@@ -534,13 +548,24 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     group,
     heightAt,
     trails,
-    ...(exits.length && { exits: exits.map(({ area, x, y, z, radius }) => ({ area, x, y, z, radius })) }),
+    ...(exits.length && { exits: exits.map(({ area, x, y, z, radius, vents }) => ({ area, x, y, z, radius, ...(vents.length && { vents }) })) }),
     markerSites,
     areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z, height: a.height })),
     steepestPath,
     sea: edgeKind === 'sea'
       ? { level: seaLevel, depth: Math.round(10 * Math.max(...[[0, D / 2], [W, D / 2], [W / 2, 0], [W / 2, D]].map(([x, z]) => seaLevel - heightAt(x, z)))) / 10 }
       : null
+  }
+  for (const [x, , z] of exits.flatMap(e => e.vents)) {
+    for (const [ring, material] of [[new THREE.CircleGeometry(0.46, 12), materials.rock],
+      [new THREE.RingGeometry(0.46, 0.56, 12), trim]] as const) {
+      ring.rotateX(-Math.PI / 2).translate(x, 0, z)
+      const vertices = ring.attributes.position
+      for (let i = 0; i < vertices.count; i++) vertices.setY(i, heightAt(vertices.getX(i), vertices.getZ(i)) + 0.025)
+      const vent = new THREE.Mesh(ring, material)
+      vent.name = 'Trail vent'
+      group.add(vent)
+    }
   }
   if (options.pennants) markFork(ground, areas, options.size, options.pennants)
   const first = areas.find(a => a.name === options.sightline?.[0])

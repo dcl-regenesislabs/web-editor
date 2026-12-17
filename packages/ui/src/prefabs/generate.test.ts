@@ -356,6 +356,28 @@ describe('the modules a project script imports', () => {
 // The shipped tree has generic names — rng.ts, schedule.ts, outcomes.ts,
 // pure/normalize.ts. A creator who writes one of those in src/scripts/runtime/
 // and imports it must not have it swapped for ours the next time they save.
+it('ships soft jet textures only with trap motion and preserves custom sprites', async () => {
+  const mist = 'assets/images/traps/mist.png'
+  const glow = 'assets/images/traps/glow.png'
+  disk.set('src/scripts/race.ts', "import { jetRow } from './runtime/pure/trap'\n")
+  await regenerateSpawnables()
+  expect(disk.has(mist)).toBe(false)
+  disk.set(glow, 'custom')
+  disk.set('src/scripts/client.ts', "import { trapMotion } from './runtime/trapMotion'\n")
+  const data = readFileSync(new URL('../../../kit/prefabs/ambient-particles/mist.png', import.meta.url))
+  const bundled = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(data))
+  try {
+    expect((await regenerateSpawnables()).vendored).toContain(mist)
+    expect(bundled).toHaveBeenCalledWith(expect.stringContaining('mist.png'))
+    expect(disk.get(mist)).toBe('png:' + data.length)
+    expect(disk.get(glow)).toBe('custom')
+    expect((await regenerateSpawnables()).vendored).toEqual([])
+    expect(bundled).toHaveBeenCalledTimes(1)
+  } finally {
+    bundled.mockRestore()
+  }
+})
+
 describe('the action icons a script draws', () => {
   const icons = (): string[] => [...disk.keys()].filter((p) => p.startsWith('assets/images/action-icons/')).sort()
   const HINT = "import { actionIcon } from './runtime/actionIcons'\nexport const chop = actionIcon('chop')\n"
