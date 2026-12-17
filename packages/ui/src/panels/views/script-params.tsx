@@ -62,7 +62,8 @@ export function ParamField(props: {
               className="eui-num"
               inputMode="decimal"
               spellCheck={false}
-              defaultValue={String(param.value)}
+              defaultValue={String(param.value ?? '')}
+              placeholder={param.value === undefined ? 'Script default' : undefined}
               onFocus={(e) => e.target.select()}
               onBlur={(e) => {
                 const v = parseNumeric(e.target.value)

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { BUILTIN_SCENE_CHECKS } from './scene-check-rules'
-import { context } from './scene-check-fixtures'
+import { context, entityScripts, scriptRow } from './scene-check-fixtures'
 import {
   allowBlockedPlay,
   consumePlayOverride,
@@ -14,6 +14,19 @@ import {
   setSceneFindings,
   type SceneFinding
 } from './scene-checks'
+
+it('blocks corrupt scalar overrides without rejecting script defaults, zero or false', () => {
+  const row = scriptRow('src/scripts/Rules.ts', {
+    rockGold: { type: 'number', value: '' }, bagSize: { type: 'slider', value: '5' },
+    active: { type: 'boolean', value: 'false' }, computed: { type: 'number', value: undefined },
+    price: { type: 'number', value: 0 }, enabled: { type: 'boolean', value: false }
+  })
+  const findings = runSceneChecks(context({ snapshot: { '512': entityScripts([row]) } }))
+  const issue = findings.find(f => f.id === 'invalid-script-value')
+  expect(issue).toMatchObject({ level: 'blocker', entityId: '512' })
+  expect(issue?.detail).toContain('rockGold (number), bagSize (slider), active (boolean)')
+  expect(issue?.detail).not.toMatch(/computed|price|enabled/)
+})
 
 // --- registry ---
 
