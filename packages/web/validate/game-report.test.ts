@@ -5,6 +5,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
+const gameReport = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
+const report = (paths: string[], paired = false) => JSON.parse(execFileSync(process.execPath,
+  [gameReport, ...(paired ? ['--compare'] : []), ...paths], { encoding: 'utf8' }))
+
 it('separates a slow clean launch from missing, stale and failed evidence', async () => {
   const root = await mkdtemp(join(tmpdir(), 'game-report-'))
   const steps = [{ action: 'click', entity: 'Deck' }, { action: 'waitFor', path: 'cargo', changes: true }]
@@ -55,8 +59,7 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
       'assistant coordinator ms=5100 output=400 tools=1 wait_ms=1000',
       'assistant coordinator ms=700 output=30 tools=0 wait_ms=600'
     ].join('\n'))
-    const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
-    const { runs, delivery } = JSON.parse(execFileSync(process.execPath, [script, ...folders], { encoding: 'utf8' }))
+    const { runs, delivery } = report(folders)
     expect(delivery).toEqual({ attempts: 5, launched: 1, underSevenMinutes: 0, withinEightMinutes: 0 })
     expect(runs[0].postTurnPlay).toMatchObject({ launched: true, seconds: 502, underSevenMinutes: false })
     expect(runs[0].counts).toMatchObject({ projectedClicks: 1, unconfirmedClicks: 1, unconfirmedClickImages: 1, passedStateAssertions: 0 })
@@ -98,8 +101,7 @@ it('keeps a returned assignment separate from a score that was already zero', as
     ]
     const tools = [{ name: 'playtest', args: { action: 'steps', steps }, result: { ok: true, steps: results } }]
     await writeFile(join(folder, 'turn.json'), JSON.stringify({ kind: 'game', tools, totalMs: 7000 }))
-    const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
-    const { runs } = JSON.parse(execFileSync(process.execPath, [script, folder], { encoding: 'utf8' }))
+    const { runs } = report([folder])
     expect(runs[0].counts).toMatchObject({
       observedReturns: 0, returnsRechecked: 0, unchangedStateAssertions: 1,
       otherPathsReturned: 1, otherPathsHeld: 1, otherPathsLost: 0
@@ -120,8 +122,7 @@ it('distinguishes early builds with pending models from completed builds and lat
       build(4000, []), build(5000, []), build(6000, [], false)
     ]
     await writeFile(join(folder, 'turn.json'), JSON.stringify({ kind: 'game', tools, totalMs: 7000 }))
-    const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
-    const { runs } = JSON.parse(execFileSync(process.execPath, [script, folder], { encoding: 'utf8' }))
+    const { runs } = report([folder])
     expect(runs[0].seconds).toMatchObject({ firstCleanBuild: 1.2, firstCleanBuildWithoutPendingModels: 4.2, lastCleanBuild: 5.2 })
     expect(runs[0].counts.cleanBuildsWithPendingModels).toBe(1)
   } finally {
@@ -129,7 +130,9 @@ it('distinguishes early builds with pending models from completed builds and lat
   }
 })
 
-it('keeps failures and refuses to pool unpaired attempts, changed settings or mixed revisions', async () => {
+type Trial = (variant: string, pair: string, elapsed?: number) => Promise<string>
+
+async function withTrials(check: (trial: Trial) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'game-pairs-'))
   try {
     const trial = async (variant: string, pair: string, elapsed?: number) => {
@@ -147,40 +150,61 @@ it('keeps failures and refuses to pool unpaired attempts, changed settings or mi
       }))
       return folder
     }
-    const folders = await Promise.all([trial('B', 'one'), trial('A', 'one', 2000), trial('A', 'two', 4000), trial('B', 'two', 5000)])
-    const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
+    await check(trial)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+function pairedTrials(trial: Trial) {
+  return Promise.all([trial('B', 'one'), trial('A', 'one', 2000), trial('A', 'two', 4000), trial('B', 'two', 5000)])
+}
+
+it('counts delivery at the seven and eight minute boundaries', () =>
+  withTrials(async trial => {
     const single = await Promise.all([trial('A', 'early', 419999), trial('A', 'boundary', 420000), trial('A', 'late', 420001),
       trial('A', 'eight', 480000), trial('A', 'later', 480001)])
-    const current = JSON.parse(execFileSync(process.execPath, [script, ...single], { encoding: 'utf8' }))
+    const current = report(single)
     expect(current.comparison).toBeUndefined()
     expect(current.delivery).toEqual({ attempts: 5, launched: 5, underSevenMinutes: 1, withinEightMinutes: 4 })
     expect(current.runs[0].postTurnPlay.underSevenMinutes).toBe(true)
     expect(current.runs[1].postTurnPlay.underSevenMinutes).toBe(false)
     expect(current.runs[3].postTurnPlay.withinEightMinutes).toBe(true)
     expect(current.runs[4].postTurnPlay.withinEightMinutes).toBe(false)
-    const report = (paths: string[] = folders) => JSON.parse(execFileSync(process.execPath, [script, '--compare', ...paths], { encoding: 'utf8' }))
-    const { comparison, runs } = report()
+  }))
+
+it('keeps failures when summarizing paired attempts', () =>
+  withTrials(async trial => {
+    const { comparison, runs } = report(await pairedTrials(trial), true)
     expect(comparison.arms).toMatchObject([
       { arm: 'A', medianLaunchSeconds: 3, attempts: 2, launched: 2 },
       { arm: 'B', medianLaunchSeconds: 5, attempts: 2, launched: 1, calls: 8, inputTokens: 100 }
     ])
     expect(comparison.pairs[0].seconds).toEqual([2, null])
     expect(runs[0].counts).toMatchObject({ observedReturns: 1, returnsRechecked: 1, returnsLost: 1 })
-    expect(report(folders.slice(1)).comparison.issue).toContain('Missing')
-    const change = async (runtime: string, revision: string) => {
-      await writeFile(join(folders[0], 'trial.json'), JSON.stringify({ pair: 'one', runtime, revision }))
-      return report().comparison.issue
+  }))
+
+it.each([
+  ['missing arm', 'Missing'],
+  ['different runtime', 'settings differ'],
+  ['different revision', 'Multiple revisions'],
+  ['different prompt', 'identical text-only prompts']
+])('rejects an invalid comparison with a %s', (reason, message) =>
+  withTrials(async trial => {
+    const folders = await pairedTrials(trial)
+    const first = folders[0]
+    if (reason === 'missing arm') folders.shift()
+    if (reason === 'different runtime' || reason === 'different revision') {
+      await writeFile(join(first, 'trial.json'), JSON.stringify({
+        pair: 'one', runtime: reason === 'different runtime' ? 'mobile' : 'desktop',
+        revision: reason === 'different revision' ? 'C' : 'B'
+      }))
     }
-    expect(await change('mobile', 'B')).toContain('settings differ')
-    expect(await change('desktop', 'C')).toContain('Multiple revisions')
-    await writeFile(join(folders[0], 'turn.json'), JSON.stringify({
+    if (reason === 'different prompt') await writeFile(join(first, 'turn.json'), JSON.stringify({
       kind: 'game', tools: [], variant: 'B', model: 'model', effort: 'medium', prompt: 'Different game', totalMs: 500
     }))
-    expect(await change('desktop', 'B')).toContain('identical text-only prompts')
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
-})
+    expect(report(folders, true).comparison.issue).toContain(message)
+  }))
 
 it('separates changed state from a satisfied condition and incomplete older evidence', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'game-observations-'))
@@ -197,8 +221,7 @@ it('separates changed state from a satisfied condition and incomplete older evid
       { name: 'playtest', args: { action: 'steps', steps }, result: { ok: false, steps: outcomes } }
     ]
     await writeFile(join(folder, 'turn.json'), JSON.stringify({ kind: 'game', tools, totalMs: 10000 }))
-    const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
-    const { runs } = JSON.parse(execFileSync(process.execPath, [script, folder], { encoding: 'utf8' }))
+    const { runs } = report([folder])
     expect(runs[0].campaign.checksByBuild).toEqual([routes, null, null])
     expect(runs[0].counts).toMatchObject({
       passedStateAssertions: 4, changedStateAssertions: 2, unchangedStateAssertions: 1, unknownStateAssertions: 1

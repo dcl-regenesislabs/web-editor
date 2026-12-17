@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { unconfirmedClick } from '../../contract/src/editor-tools.ts'
-import { cleanBuild } from '../../service/src/ai/game-review.ts'
+import { cleanBuild, unconfirmedClick } from '../../contract/src/editor-tools.ts'
 
 const folders = process.argv.slice(2)
 const paired = folders[0] === '--compare'

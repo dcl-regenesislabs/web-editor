@@ -241,6 +241,18 @@ function picture(value: unknown): string {
   return value.image
 }
 
+// a build's run carries its scene check: a blocker there leaves it unclean, a warning or a check that could not run does not
+function clean(result: Record<string, unknown>): boolean {
+  return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0) &&
+    !(object(result.check) && Array.isArray(result.check.blockers) && result.check.blockers.length > 0)
+}
+/** A build answer that compiled, ran without errors and whose scene check found no blocker. */
+export function cleanBuild(text: string): boolean {
+  let result: unknown
+  try { result = JSON.parse(text) } catch { return false }
+  return object(result) && result.ok === true && (!object(result.run) || clean(result.run))
+}
+
 export function unconfirmedClick(answer: Record<string, unknown>): boolean {
   if (answer.ok !== false || !Array.isArray(answer.steps)) return false
   const click = answer.steps[answer.steps.length - 2]

@@ -1,8 +1,10 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
-import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
+import { cleanBuild, MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
 import { gameplayEvidence, type Moment } from './gameplay.ts'
 import { playEvidence, type Direction } from './play-design.ts'
 import { firstOpening, openingEvidence } from './opening.ts'
+
+export { cleanBuild }
 
 const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
 // A build runs nothing new after one of these is set or removed: only the entity's look changes. A model landing is
@@ -20,17 +22,6 @@ function sceneEffect(request: unknown): Effect {
   if (request.type === 'batch' && Array.isArray(request.requests)) return worst(request.requests.map(sceneEffect))
   const look = (request.type === 'setComponent' || request.type === 'removeComponent') && typeof request.component === 'string' && LOOK_COMPONENTS.has(request.component)
   return look ? 'look' : 'behaviour'
-}
-// a build's run carries its scene check: a blocker there leaves it unclean, a warning or a check that could not run does not
-function clean(result: Record<string, unknown>): boolean {
-  return result.ok !== false && !result.error && ['errors', 'serverErrors'].every((key) => !Array.isArray(result[key]) || result[key].length === 0) &&
-    !(object(result.check) && Array.isArray(result.check.blockers) && result.check.blockers.length > 0)
-}
-/** A build answer that compiled, ran without errors and whose scene check found no blocker. */
-export function cleanBuild(text: string): boolean {
-  let result: unknown
-  try { result = JSON.parse(text) } catch { return false }
-  return object(result) && result.ok === true && (!object(result.run) || clean(result.run))
 }
 function picture(value: unknown): value is { image: string; mimeType: string; framed?: unknown } {
   return object(value) && typeof value.image === 'string' && value.image.length > 0 && value.image.length <= 2_000_000 && value.mimeType === 'image/jpeg'
