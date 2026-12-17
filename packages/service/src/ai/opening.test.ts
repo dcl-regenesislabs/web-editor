@@ -103,3 +103,15 @@ it('forgets the observation across edits, plan changes and turns', () => {
   review.begin()
   expect(verify()).toBe('')
 })
+
+it('briefs the first work surface when the outcome has no model target, leaving scenery alone', () => {
+  const models = [{ into: 'Console', at: [10, 0, 5], placePrefab: { slug: 'builtin:work-station', name: opening.entity } },
+    { into: 'Backdrop', at: [15, 0, 8] }]
+  const moments = assignMoments({ models, moments: [{ ...moment, target: undefined, kind: 'work' }] })
+  const rows = placementTargets(models)
+  const notes = layoutNotes(rows, new Map(rows.map(m => [m.into, m.into])), { moments })
+  expect(notes.get('Console')).toContain('contact point')
+  expect(notes.get('Console')).toContain('stationary')
+  expect(notes.get('Console')).toContain('[-2,0,0]')
+  expect(notes.get('Backdrop')).not.toContain('contact point')
+})

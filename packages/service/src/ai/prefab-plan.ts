@@ -644,7 +644,10 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
           (lane.watch ? ' Keep the line from eye height at stand to watch free of scenery.' : '')
       } else if (origin === target || target?.copyOf === origin.name) {
         const point = origin === target ? ' from local ' + JSON.stringify(local(opening.stand)) : ' on every copy'
-        approach = '\nThe player acts here first. Make the moving or touchable part distinct and reachable' + point + '.'
+        approach = '\nThe player acts here first. Make the touchable part distinct and reachable' + point + '.' +
+          ' For hollow or moving machinery give the player a stationary control with a broad visible face.' +
+          (design?.moments?.some(m => m.opening === opening && m.kind === 'work')
+            ? ' Keep the contact point visible above the base and leave room for the tool to move.' : '')
       }
     }
     if (origin.arrival) approach += '\nPlayers arrive from local -Z. For an enterable structure keep a continuous clear opening at least 2 m wide and 3 m high from that side to the center, including through trim and steps.'
