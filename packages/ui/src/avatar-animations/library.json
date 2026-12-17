@@ -691,5 +691,49 @@
     "tags": ["catwalk", "fashion", "pose", "model", "runway", "show off"],
     "filename": "Catwalk_Moderate05_emote.glb",
     "sha256": "af87e42164aea5698d2ccd75d90e5db70222a1e839e6f06c41f54f2a674bd95b"
+  },
+  {
+    "ref": "editor:hammer_idle",
+    "name": "Hold a hammer",
+    "category": "actions",
+    "seconds": 1.46,
+    "loop": true,
+    "description": "Stands with feet wide and both hands low at the hip, gripping a hammer, ready to strike. Loops; the hammer is not included.",
+    "tags": ["hammer", "craft", "build", "tool", "hold", "idle"],
+    "filename": "Hammer_Idle_emote.glb",
+    "sha256": "7e34785e9bf0e11b6db5239c57c0029b807841c5ffa7f65e13810c6e7ee9bf8b"
+  },
+  {
+    "ref": "editor:zombie",
+    "name": "Zombie",
+    "category": "movement",
+    "seconds": 2,
+    "loop": true,
+    "description": "Stands with both arms stretched out in front and the wrists hanging limp, swaying like a zombie. Stays in place; loops.",
+    "tags": ["zombie", "undead", "monster", "halloween", "shamble", "horror"],
+    "filename": "Zombie_emote.glb",
+    "sha256": "e2b9c794161b13133200ca237cb55a4760a2deccd56fcc0b434157fd0b259abb"
+  },
+  {
+    "ref": "editor:eat_cake",
+    "name": "Eat cake",
+    "category": "social",
+    "seconds": 2.5,
+    "loop": false,
+    "description": "Lifts a slice of cake to the mouth and takes a bite, then wipes the mouth with the back of the hand; the slice comes with the clip.",
+    "tags": ["cake", "eat", "food", "party", "birthday", "celebrate", "prop"],
+    "filename": "Cake_emote.glb",
+    "sha256": "13f82c081c2747dee66d8474522d0623e76c4b5c32097784f6780b5f2688fe11"
+  },
+  {
+    "ref": "editor:power_up",
+    "name": "Power up",
+    "category": "expressions",
+    "seconds": 4.43,
+    "loop": false,
+    "description": "Crouches with fists clenched at the sides, then launches straight up off the ground, out of a close camera shot, and lands back in place.",
+    "tags": ["power up", "charge", "super", "transform", "energy", "boost", "jump", "launch"],
+    "filename": "Super_Power_Up_emote.glb",
+    "sha256": "a9d5e15841bd00470c44fb04e6ee889668a37f58799a0c82937ac1823b7c7192"
   }
 ]

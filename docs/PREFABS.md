@@ -1125,10 +1125,13 @@ project copy filed to the library cannot vanish with it.
   `readBag` keeps from storage. Every bag rides the one `inventory` state key,
   so it grows with the room: about 4 KB, the dev warning's threshold, at 16
   players with full 8-kind bags, and every bag change shares that key's
-  publish budget. The HUD (`runtime/inventoryHud.tsx`) is a Bag button with
-  the total in the right column and the shared `UiWindow` in the layout's
-  modal slot, fitted with `contentHeight`; scene UI does not scroll, so it
-  shows 4 kinds a page on a phone and 8 on desktop with arrows to the rest. Desktop captures
+  publish budget. The HUD (`runtime/inventoryHud.tsx`) is drawn with the
+  Decentraland UI kit (`dclKit.tsx`), like the Wallet: a pill in the right
+  column (`inventory-button`: the bag icon, the total, the title and, on
+  desktop, the 1 key) and the kit's `DclModal` in the layout's modal slot, a row
+  per kind with a Take out button, fitted with `contentHeight`; scene UI does
+  not scroll, so it shows 3 kinds a page on a phone and 8 on desktop with
+  arrows to the rest. Desktop captures
   the cursor for the camera and scene UI can't be clicked while it is, so the
   bag opens with the 1 key (`IA_ACTION_3`, declared as a touch button with the
   `bag` action icon on phones), frees the cursor through `PointerLock` while
@@ -1171,6 +1174,24 @@ project copy filed to the library cannot vanish with it.
   says why. A price must be 1 or more. Carry's station error cards say "Sell
   Point" (`StationSpec.label`). `requiresSdk: "auth-server"`, self-driving,
   needs a Wallet. Params: `prices`, `currency`, `sellVerb`, `takeVerb`, `range`.
+- **shop** ("Shop") — a shop stand where players spend the Wallet's money
+  (`models/shop.glb`, made by `scripts/generate-shop.mjs`: the Sell Point's
+  counter under a blue awning, with a shelf of goods), built on
+  `runtime/shop.ts` over `game`, `wallet`, `inventory` and `carry`. Its `items`
+  are a price list read by `parsePrices`. E beside it opens its window
+  (`runtime/shopHud.tsx`, `dclKit`'s modal: a row per item with a coin, its
+  price and a Buy button faded while the player cannot afford it; 3 a page on a
+  phone, 5 on desktop). Buy sends one `shop.buy` request; the server checks the
+  player is present and in range, then settles it with `settlePurchase`
+  (`pure/shopRules.ts`): the item is for sale, a Wallet is placed, the player
+  has the whole price and somewhere to put it (the bag when an Inventory is
+  placed and has room, else an empty hand), and only then spends and hands
+  over, giving the money back if the hand-over fails. `onPurchase` tells server
+  scripts. Its `models` ("Torch > models/torch.glb", read by `parseLooks`) set
+  each item's look in a hand with carry's `setKindLook`; `torch.glb` and
+  `pickaxe.glb` come from the same generator, centred on their grip. `requiresSdk: "auth-server"`, self-driving, needs a Wallet. Params:
+  `items`, `models`, `currency`, `title`, `openVerb`, `buyVerb`, `notEnoughText`,
+  `fullText`, `cannotBuyText`, `range`.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and
