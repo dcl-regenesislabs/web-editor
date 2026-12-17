@@ -316,7 +316,14 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   const design = designOf(draft.prepare({ retry: true, world }))
   const extra = destinationModels(plan, design)
   expect(extra.map(m => m.area)).toEqual(['Harbor', 'Lock'])
-  expect(extra[1].brief).toContain('[-88,-128]')
+  expect(extra[0].face).toEqual([-88, -128])
+  expect(extra[0].brief).toContain('[[0,12]]')
+  expect(extra[1].brief).toContain('[[0,-12]]')
+  const bend = destinationModels(plan, { ...design!, origins: [...design!.origins!, { ...ridge, x: 126, z: 139 }] })
+  expect(bend[1].brief).toContain('[[0,-12],[12,0]]')
+  const layout = layoutNotes([...extra, { into: 'Marker', at: [24.2, 0, 25.2] }],
+    new Map([...extra.map(m => m.into), 'Marker'].map(name => [name, name])), design)
+  expect(layout.get(extra[0].into)).toContain('["Marker",0,0,3.883]')
   const authored = { ...plan, models: [{ ...plan.models[0], setSize: [12, 12] }] }
   expect(destinationModels(authored, design).map(m => m.area)).toEqual(['Lock'])
   expect(destinationModels({ ...plan, world: { ...world, ground: 'preserve' } }, design)).toEqual([])

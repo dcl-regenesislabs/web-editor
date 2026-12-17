@@ -451,7 +451,9 @@ a journey between named destinations before dispatch. Use `preserve` for fixed l
 districts, custom ground and edits. Plans without jobs leave the site alone. On a fresh
 journey with a model order, clearings with at least a five-metre radius can receive
 scenery jobs alongside gameplay models. An existing planned set in a clearing takes
-precedence. The area landmark and mood guide each writer.
+precedence. The entrance frames the outgoing trail and later sets face the arriving
+player. Writers receive the trail openings in local coordinates. When a rejected
+draft is patched by ID in the same turn, it keeps the layout and collision choice.
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a Scene Kit plan fails schema validation, the assistant can retry just the

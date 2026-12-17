@@ -331,14 +331,27 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
     const into = 'Surroundings ' + (i + 1) + ' ' + modelSlug(area.name).slice(0, 36)
     if (slugs.has(modelSlug(into))) continue
     const size = Math.floor(area.radius * 1.35)
-    const approaches = [design.origins[i - 1], design.origins[i + 1]].filter(Boolean)
-      .map(p => [p.x - area.x, p.z - area.z])
+    const previous = design.origins[i - 1], next = design.origins[i + 1]
+    if (!previous && !next) continue
+    // At arrival the avatar looks along +Z. Later sets face the incoming player.
+    const face = previous ? [previous.x - area.x, previous.z - area.z] : [area.x - next.x, area.z - next.z]
+    const yaw = facing([0, 0, 0], face)
+    const trails = [previous, next].filter(Boolean).map(p => {
+      const x = p.x - area.x, z = p.z - area.z
+      const scale = area.radius! / Math.hypot(x, z)
+      return [Math.cos(yaw) * x - Math.sin(yaw) * z, Math.sin(yaw) * x + Math.cos(yaw) * z]
+        .map(v => Number((v * scale).toFixed(2)))
+    })
     additions.push({
-      into: into.trim(), at: [0, 0, 0], area: area.name, setSize: [size, size], collisions: 'none',
+      into: into.trim(), at: [0, 0, 0], area: area.name, face, setSize: [size, size], collisions: 'none',
       brief: 'Build the inhabited surroundings of ' + area.name + '. Landmark: ' + location.landmark +
         '. Atmosphere: ' + location.mood + '. Frame the separately modeled action: ' + location.introduces +
-        '. Layer distinctive silhouette, mid-height structures and close detail. Keep the middle and trails open toward local [x,z] ' +
-        JSON.stringify(approaches) + '. Scenery only. Omit the ground, traversal surfaces and separate objects.'
+        '. Layer a distinctive silhouette, mid-height structures and close detail. ' +
+        (previous ? 'The player approaches from -Z. ' :
+          'The opening camera looks down +Z from behind the origin. Frame both edges. Keep |x| < 2 clear across the set. ') +
+        'Reserve a 4 m wide lane from local [0,0] to each trail mouth [x,z] ' + JSON.stringify(trails) +
+        '. Keep trunks, roots and supports outside it. Span overhead only above 5 m. Leave distant landmarks visible. ' +
+        'Use a moving detail to draw the eye through the opening. Scenery only. Omit ground and gameplay objects.'
     })
   }
   return additions
