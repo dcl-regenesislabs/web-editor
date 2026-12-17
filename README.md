@@ -250,6 +250,8 @@ directional texture mapping, including when authored UVs are merged. Each build 
 views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
 preview is unavailable, the saved model remains usable and the assistant is told to inspect it in the scene.
+When writers are queued, an exported model yields its slot before visual review.
+The batch still waits for those reviews and any edits.
 Parallel builds deliver labelled previews with their next tool response or end-of-turn follow-up,
 so the assistant can inspect the exported assets before deciding what to revise.
 Each tool answer carries at most four model previews within a shared payload limit;
@@ -328,7 +330,9 @@ export in `mountHud` so that the entry starts it once on the client.
 When a plan is rejected before dispatch, a retry can replace `modules.files`
 while retaining the shared contract and matching symbols. The log identifies
 failures in crossing layout, script assignments and terrain preparation.
-The split server writer receives the arena helper source for assigned encounters.
+For assigned encounters and weather the split writers receive the server
+arena and client transfer helpers. A reviewed build checks for unplaced names
+in direct entity lookups and casts that bypass the game runtime's types.
 The script review can flag moves in broadcast handlers, including a call through
 a named local function. Check both arrival and return in Play.
 Planned terrain reports trail waypoints and differences between planned prop heights and the
@@ -379,6 +383,8 @@ can allow escape routes and exits after the initial entry check. See the
 for entry and payout rules.
 For client transfers, `roundTransfer` from `./runtime/pure/roundTransfer` checks
 arrival every tick and stops retrying once a player has reached the destination.
+For moving scenery, `namedMovers` in `./runtime/sceneNames` keeps each object's
+original local pose and retries missing bindings independently on the client.
 For per-player endings, `pure/roundResult` lets the HUD show the server's public
 result after the active roster clears, until the next `game.newRound()`.
 For games with changing light, call `bindSky(game, 'phase', { day: 'morning', night: 'night' })`

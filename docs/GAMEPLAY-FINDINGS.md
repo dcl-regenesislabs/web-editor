@@ -14,6 +14,8 @@ Keep private project archives, identities and conversation logs out of bug repor
 | SDK and rendering | CAM-1 and ART-1 are feature requests. Review ART-4 and ART-5 for compatibility before changing material defaults. |
 | Editor and game generation | [RULE-6](#seaside-park-repeat--e783ff0c) reproduced a lobby win after rejoining. [RULE-7](#ski-resort--8e6e1555) found bypassed entry and reward checks in generated code. Keep CAM-2 and MOV-1 under investigation until the behavior reproduces in isolation. |
 | Gameplay and testing | The [descent replay](#descent-replay) confirmed a retry pulling runners back, a misaligned doorway and a false loss on the results screen. Check MOV-3, GEO-6 and RULE-8 together before treating a successful transfer as a win. |
+| Generated scenery and motion | See the [factory replay](#steampunk-factory--c557ee46) for an obstructed spawn camera, unreachable animation setup and a jump misdiagnosed as a blocked walk. These are editor and generated game findings. |
+| Service and gameplay | See the [canyon replay](#canyon--4f375bba) for a missed return, lost persistence and missing effects. Check the [review queue experiment](#review-queue-experiment) before estimating a live time saving. |
 
 When reporting a bug, use the ID and symptom as the title. Include the tested
 build, smallest repeatable steps, expected and actual results, workaround and
@@ -106,6 +108,8 @@ a mistake and a reason to return. Keep failed runs. Eight minutes is a review ta
 | Park repeat | 199.4 s | 202.8 s | 7,749 MB | Round completed, idle returning player earned a win |
 | Park with connected areas | 304.7 s | 307.4 s | 7,651 MB | Two solo meteor knockouts ended promptly. One lobby return failed. |
 | Ski resort | 222.3 s | 224.9 s | 8,354 MB | Avalanche caught the player and returned them to the village. No earned escape verified. |
+| Canyon | 164.7 s | 167.5 s | 6,755 MB | First finish and HUD award verified. Winner started the next race at the dock. |
+| Factory | 161.7 s | 164.5 s | 7,581 MB | First jump landed. Spawn view obscured. Moving obstacle setup never runs. |
 
 RSS sums the isolated browser processes sampled about every four seconds during
 generation. It can double count shared memory and includes the explorer and editor.
@@ -323,7 +327,7 @@ attributed to the terrain change alone.
 | QA-6 · preview lifecycle · investigate | The first desktop capture after mobile checks showed two living players. A later desktop-only replay showed one. | Compare the roster before, during and after closing mobile Play and waiting for leave events. Establish whether the other preview was still connected before filing a presence bug. |
 | GEN-2 · model writer · recurring | The tent failed reference and size checks. Reusing the rejected source in a later repair took another 15.1 s and exported the tent. | Retain the original brief and source for repair. Verify dimensions before placing adjacent scenery. |
 | OBS-4 · service diagnostics | The first plan failed before any jobs started. The log identified only execution. The corrected plan took another 19.7 s to arrive. | New logs distinguish crossings, modules and terrain without copying the request. A retry may now replace just the script file assignments and keep the contract. The cause of this earlier failure remains unknown. |
-| PERF-2 · writer scheduling | The server and client waited 15.1 and 17.1 s while art occupied the shared slots. | Measure completion of the whole batch. A local eight-slot simulation using six runs' job durations made two earlier park batches slower with unconditional script priority. Scheduling is unchanged. |
+| PERF-2 · writer scheduling | The server and client waited 15.1 and 17.1 s while art occupied the shared slots. | A local eight-slot simulation using six runs' job durations made two earlier park batches slower with unconditional script priority. See the [review queue experiment](#review-queue-experiment) for the change we kept. |
 | AUDIO-1 · sound search | The Assistant reported substituting a start cue and an explosion for a siren and wind. The catalog already had alarm and wind loops under ambience. Searching for “siren” missed the alarm. | Search now recognizes “siren” and suggests the matching kind when a filter excludes all hits. Test both filtered and unfiltered searches. The muted run established nothing about the mix. |
 | QA-7 · test harness | Signing the isolated test wallet before the editor iframe was available failed. Waiting for the frame and trying again worked before sending the prompt. | Wait for editor readiness before initializing the fixture. Keep browser setup separate from Send-to-Play measurements. |
 
@@ -403,6 +407,85 @@ were tested together. Neither run demonstrates a correctly displayed reward.
 npm test -- packages/kit/src/{roundTransfer,game-harness}.test.ts packages/service/src/ai/{prefab-plan,module-writer}.test.ts packages/ui/src/{ai/playtest,prefabs/hosted-runtime}.test.ts
 ```
 
+### Canyon · 4f375bba
+
+> Make a Roblox-style game where we race through a collapsing canyon to escape on the last airship each round.
+
+This fresh Assistant run built a 64 × 192 m course, five areas, a fork and
+nine GLB sources. Planning took 41.8 s. The first build began at 100 s.
+One edit, another build, one phone layout check, three Play calls and two
+views were part of the turn. The Assistant reported a successful restart
+after being caught. The exported client and server used all three round
+helpers. The following observations are from a separate desktop replay.
+
+After seeing a loss, I followed the marked route through the gully
+and rope bridge. With 34.8 s left in the 60 s race, the avatar was at
+(32, 12, 167.7). The server listed one escape at departure. The HUD showed
+“Escaped! +1 win (total 1)” and the displayed total was one. The next lobby
+correctly cleared the result. This is a positive check for RULE-8. It does
+not prove persistence across sessions or fairness between players.
+
+| ID and owner | Reproduction and evidence | Action and closure test |
+| --- | --- | --- |
+| MOV-4 and RULE-6 · reproduced | After winning, leave the controls untouched. At 59.1 s left in the next race the avatar was still on the dock, active and told to stay there. Server line 137 used the whole course as both the entry and play region. A second award was not tested. | Return winners during the lobby. Verify a separate start region and require progress before payout. Reviewed builds now flag an identical named predicate for both regions. Some stationary arenas legitimately use the same region. |
+| RULE-9 · generated persistence · source confirmed | CanyonRunServer.ts lines 28–49 cast the runtime to an invented interface. It tests for `playerData.get` and `playerData.set` on a function. The cache updates while storage is skipped. | Use `game.playerData(player).get()` and `.set(patch)`. A new build check flags the cast. Restart the server with the same wallet and read back the score before awarding again. |
+| NET-2 · generated messages · source confirmed | The same cast looks for nonexistent `sendTo` or `send` methods. Targeted messages disappear. Some effects are also driven by local checks. | Use `game.broadcast(name, data, player)` for transient cues. For a required knockback, use shared state. Verify a real hit and a bystander in a second client. |
+| GEN-5 · missing placement · source confirmed | CanyonRunClient.ts line 87 looks for “High Ledge Floor”. The composite contains a surrounding set but no entity by that name. The server can still penalize the area. | Direct literal SDK lookups are now checked against placed names. Verify runtime creation before adding an entity. Test the visible collapse and its collision in Play. |
+| PLAY-1 · pacing | The solo player waited about 35 s at the dock. The previous loss also left the avatar waiting for the running clock. | Use travel time and reaction time to set deadlines. Settle each finish immediately, then end when the last runner finishes or is out. Test with two runners so the first finish does not end the other's run. |
+| ART-6 · camera | At the finish the gameplay view showed an empty platform and canyon walls. The airship was above the frame. Camp scenery had large smooth columns and flat tent panels. | Check the hero attraction from the final approach and destination as well as spawn. Keep the objective in view while awaiting departure. |
+| QA-9 · estimator | The Assistant called High Ledge a shortcut. Summing the 3D segments through the clearing centers gave 172.8 m via High Ledge and 161.6 m via the rope bridge. Only the bridge was played. | Time both routes with the same movement. Include terrain, hazards and avoidance costs before promising a shortcut. |
+
+On the unchanged export, the updated reviewed build found the cast, duplicate
+entry test and missing floor. It also found both resort bypasses. The connected
+park produced none of those warnings. These checks cannot infer an earned
+finish from script text.
+
+### Steampunk factory · c557ee46
+
+> Make a Roblox-style escape game where we race out of a giant steampunk factory before it explodes each round.
+
+The fresh desktop project used 22 parcels within a 64 × 96 m footprint and
+five GLB sources. Planning took 32.1 s. The first build began at 69.8 s.
+The turn included three builds, five Play calls and two phone layout checks.
+Play reported zero client and server errors. A separate replay used the
+unchanged project. The exit, payout and a complete second round remain unverified.
+Follow-ups `6110791f` and `f07ea70a` add the motion helper and camera guidance.
+Their automated checks passed. Adoption and visual improvement in a new prompt
+still need a Play check.
+
+| ID and owner | Reproduction and evidence | Action and closure test |
+| --- | --- | --- |
+| CAM-3 · generated scenery | Start at (24, 0.5, 6) facing +Z. A bright surface fills almost the whole frame. Walk to z = 10.7 and the room becomes visible. The shell has no collision and its glowing boiler sits behind spawn. Which surface obscures the camera still needs isolation. | Move rear scenery aside or move the start forward. Setting writers now receive an estimated trailing view when the approach is known. Check spawn and restart before moving at two camera distances. If a clear camera path still clips, isolate a client repro. |
+| AN-2 · generated client · source confirmed | FactoryEscapeClient.ts lines 65–90 initialize empty arrays. The only setup call depends on some element being null. Both empty arrays return false, so the separate gears, pistons, vents and shaking platforms never bind. The shell's embedded clip is independent. | Bind each moving object from the first tick. The new namedMovers helper retains original poses and retries missing props independently. Check a piston at two clock phases, a late prop and an actual vent launch in Play. |
+| QA-10 · Playtest | Walk toward (24, 2, 17). Pit logic at line 168 returns the avatar to z = 6 and the walk reports a possible obstruction. On a fresh start walk to (24, 2, 11), then hold W and Space for 630 ms and coast 650 ms. The avatar landed at (24, 2, 13.97). | Check for a reset before diagnosing a wall. Reproduce with a camera-relative jump from the lip. This verifies one crossing only. |
+| RULE-10 · generated server · source risk | FactoryEscapeServer.ts accepts an escape using phase, previous escape and current X/Z. It does not verify the start, height or course progress. The server grants points immediately but waits for the deadline to change phase. | Require an earned approach and check elevation. Try reaching the exit from below or by skipping the course, then finish normally. No illicit payout observed in this test. |
+
+### Review queue experiment
+
+PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can
+start before visual inspection. The model remains pending through review.
+Replaying recorded job durations on a virtual clock with eight slots gave
+these times to finish the **batch**, in seconds. The control kept the review
+duration inside the writer slot. Both schedules used the same jobs and reviewed
+every model. Tests cover completion and cancellation with queued reviews.
+
+| Batch | Hold slot | Yield for waiting writers |
+| --- | ---: | ---: |
+| Camp | 59.7 | 59.7 |
+| Garden | 57.0 | 50.7 |
+| Garden repeat | 69.5 | 63.7 |
+| Park | 43.9 | 39.5 |
+| Park repeat | 43.8 | 38.3 |
+| Connected park | 61.4 | 56.6 |
+| Resort | 54.4 | 47.6 |
+| Canyon | 54.8 | 49.3 |
+
+Median estimated saving across the unrounded pairs was 5.4 s. Network latency,
+corrections and post-build play can change the actual result. The live factory
+batch had seven jobs and eight slots, so it could not measure a queue benefit.
+For a live comparison, record review wait, last job completion and Send to
+Play on new projects with more jobs than slots.
+
 ### Separate desktop lighting check
 
 On a blank project the server alternated a string field every 10 s. The client
@@ -417,10 +500,19 @@ establish automatic adoption by a fresh game, phone behavior or late join.
 
 ### Local regression checks
 
+**QA-11 · shared build directory**. A second validation started while the
+web smoke suite was running. After check 24, the next editor load returned
+404 for `/editor/editor.js`. The web build removes everything except `scene`
+in `packages/web/dist` before writing the new bundle. Run `npm run validate`
+and then `npm run validate -w @dcl-editor/web` sequentially within a worktree.
+If parallel runs are needed, give each one a separate build directory.
+The sequential rerun passed all 31 browser checks after the 4,440-test gate.
+
 Run from the editor repository root. Placement tests cover the missing original,
 an explicit list and nested prefabs. Play tests simulate both worker errors.
 The terrain tests raycast the deck, the air gap, the underside and marker sites.
 
 ```sh
 npm test -- packages/service/src/ai/prefab-plan.test.ts packages/service/src/ai/module-writer.test.ts packages/ui/src/three/model-terrain.test.ts packages/ui/src/ai/playtest.test.ts
+npm test -- packages/kit/src/sceneNames.test.ts packages/kit/src/roundTransfer.test.ts packages/service/src/ai/model-builds.test.ts packages/web/src/ai/action-checks.test.ts
 ```
