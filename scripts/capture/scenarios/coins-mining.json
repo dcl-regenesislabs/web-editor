@@ -1,0 +1,384 @@
+{
+  "scene": {
+    "player": "Miner"
+  },
+  "steps": [
+    {
+      "place": "wallet",
+      "name": "Wallet",
+      "params": {
+        "currency": "Coins",
+        "startingAmount": 0
+      }
+    },
+    {
+      "place": "inventory",
+      "params": {
+        "title": "Bag",
+        "slots": 8,
+        "keepBetweenVisits": true
+      }
+    },
+    {
+      "place": "resource-node",
+      "name": "Gold Rock",
+      "position": {
+        "x": 29.6,
+        "y": 0,
+        "z": 33
+      },
+      "params": {
+        "kind": "Gold Ore",
+        "gatherVerb": "Mine",
+        "seconds": 5,
+        "uses": 3,
+        "respawnSeconds": 30,
+        "fasterWith": "Better Pickaxe",
+        "fasterPercent": 50
+      }
+    },
+    {
+      "place": "resource-node",
+      "name": "Gold Rock 2",
+      "position": {
+        "x": 34.6,
+        "y": 0,
+        "z": 33.5
+      },
+      "params": {
+        "kind": "Gold Ore",
+        "gatherVerb": "Mine",
+        "seconds": 5,
+        "uses": 3,
+        "respawnSeconds": 30,
+        "fasterWith": "Better Pickaxe",
+        "fasterPercent": 50
+      }
+    },
+    {
+      "place": "sell-point",
+      "name": "Ore Buyer",
+      "position": {
+        "x": 26.5,
+        "y": 0,
+        "z": 38
+      },
+      "params": {
+        "prices": "Gold Ore > 10"
+      }
+    },
+    {
+      "place": "shop",
+      "name": "Tool Shop",
+      "position": {
+        "x": 37.5,
+        "y": 0,
+        "z": 38
+      },
+      "params": {
+        "title": "Tool Shop",
+        "items": "Torch > 20",
+        "models": "Torch > models/torch.glb",
+        "upgrades": "Better Pickaxe > 30 / 80 / 200"
+      }
+    },
+    {
+      "place": "daily-reward",
+      "name": "Daily Chest",
+      "position": {
+        "x": 32,
+        "y": 0,
+        "z": 42
+      },
+      "params": {
+        "rewards": "50 / 75 / 100 / 150 / 200",
+        "hours": 24
+      }
+    },
+    {
+      "shot": "0-editor"
+    },
+    {
+      "play": true
+    },
+    {
+      "wait": 4000
+    },
+    {
+      "aim": {
+        "x": 32,
+        "y": 1,
+        "z": 40
+      },
+      "from": {
+        "x": 32,
+        "y": 0,
+        "z": 26
+      }
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "1-spawn"
+    },
+    {
+      "aim": {
+        "x": 29.6,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 29.6,
+        "y": 0,
+        "z": 31.2
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "shot": "2-mining-level-0-at-3.7s"
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "shot": "3-ore-in-hand"
+    },
+    {
+      "aim": {
+        "x": 26.5,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 26.5,
+        "y": 0,
+        "z": 36.2
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 1200
+    },
+    {
+      "shot": "4-sold"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "aim": {
+        "x": 29.6,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 29.6,
+        "y": 0,
+        "z": 31.2
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 6500
+    },
+    {
+      "aim": {
+        "x": 26.5,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 26.5,
+        "y": 0,
+        "z": 36.2
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "aim": {
+        "x": 29.6,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 29.6,
+        "y": 0,
+        "z": 31.2
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 6500
+    },
+    {
+      "aim": {
+        "x": 26.5,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 26.5,
+        "y": 0,
+        "z": 36.2
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "aim": {
+        "x": 37.5,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 37.5,
+        "y": 0,
+        "z": 36.2
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "shot": "5-shop"
+    },
+    {
+      "click": [
+        0.587,
+        0.571
+      ]
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "shot": "6-upgraded"
+    },
+    {
+      "click": [
+        0.615,
+        0.4
+      ]
+    },
+    {
+      "wait": 800
+    },
+    {
+      "aim": {
+        "x": 34.6,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 34.6,
+        "y": 0,
+        "z": 31.7
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "shot": "7-mining-level-1-at-3.7s"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "aim": {
+        "x": 26.5,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 26.5,
+        "y": 0,
+        "z": 36.2
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "aim": {
+        "x": 25.3,
+        "y": 1,
+        "z": 48.7
+      },
+      "from": {
+        "x": 33.3,
+        "y": 0,
+        "z": 40.7
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "shot": "8-chest-claimed"
+    },
+    {
+      "aim": {
+        "x": 37.5,
+        "y": 1,
+        "z": 50
+      },
+      "from": {
+        "x": 37.5,
+        "y": 0,
+        "z": 36.2
+      }
+    },
+    {
+      "key": "E"
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "click": [
+        0.587,
+        0.51
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "9-torch-into-the-bag"
+    }
+  ]
+}

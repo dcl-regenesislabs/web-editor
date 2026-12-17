@@ -1,0 +1,51 @@
+{
+  "ecs7": true,
+  "runtimeVersion": "7",
+  "display": {
+    "title": "Gold Mine",
+    "description": "Mine gold ore, sell it for coins, buy a better pickaxe to mine faster, and claim a daily chest."
+  },
+  "main": "bin/index.js",
+  "scene": {
+    "parcels": [
+      "0,0",
+      "1,0",
+      "0,1",
+      "1,1",
+      "2,0",
+      "3,0",
+      "2,1",
+      "3,1",
+      "0,2",
+      "1,2",
+      "2,2",
+      "3,2",
+      "0,3",
+      "1,3",
+      "2,3",
+      "3,3"
+    ],
+    "base": "0,0"
+  },
+  "spawnPoints": [
+    {
+      "name": "Start",
+      "default": true,
+      "position": {
+        "x": 32,
+        "y": 0,
+        "z": 26
+      },
+      "cameraTarget": {
+        "x": 32,
+        "y": 1,
+        "z": 40
+      }
+    }
+  ],
+  "authoritativeMultiplayer": true,
+  "requiredPermissions": [
+    "ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE",
+    "ALLOW_TO_TRIGGER_AVATAR_EMOTE"
+  ]
+}

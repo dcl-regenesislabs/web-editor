@@ -87,7 +87,7 @@ agent-browser --cdp 9222 mouse move 245 379 && agent-browser --cdp 9222 mouse do
 ```
 
 From a fresh profile to a scene, with no wallet: **Play as guest**, **Continue**, type a name,
-tick the terms box, **Jump in**; on the Create page, **New scene**, a starter, **Create scene**.
+tick the terms box, **Jump in**; on the Create page, **+ New scene**, which opens a new Blank scene in the editor.
 Positions depend on the window size, so read them from your own screenshot. The editor is
 ready when the left panel shows Scene, Prefabs and Assets, the toolbar is across the top, the
 Inspector is on the right and the scene renders between them.
@@ -116,8 +116,8 @@ context and makes a new scene, so runs do not depend on each other. A failed ste
 `failed-step-<n>-<window>.png` and exits 1; Ctrl-C and a crash stop what the run started too. Rebuild after editing the editor before capturing: the
 page must carry this checkout's `packages/web/src/shell/automation.ts`.
 
-A scenario is JSON: `scene` (`template`, the starter's name, default `Blank`; `player`, the host's
-name) and `steps`, each with one action. Points are metres from the scene's base parcel corner, as
+A scenario is JSON: `scene` (`player`, the host's name; the scene is always a new Blank one, as
+"+ New scene" makes) and `steps`, each with one action. Points are metres from the scene's base parcel corner, as
 the inspector shows a root entity.
 
 | Step | Does |

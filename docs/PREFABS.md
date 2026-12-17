@@ -680,6 +680,7 @@ the BroadcastChannel bus mirror come for free.
 | `packages/kit/runtime-modules/rng.ts` | seeded draws and the draw-order invariant |
 | `packages/ui/src/prefabs/runtime-masters.ts` | the bundled runtime-module masters, read by the vendoring path |
 | `scripts/sync-runtime-modules.mjs` | resolves `~runtime/` across the built-ins; its test asserts which prefabs use the runtime and fails on a specifier naming no master |
+| `scripts/sync-mining-template.mjs` | rewrites the Gold Mine example's copies (prefab folders, their runtime modules, icons, stub) from their masters, the way the editor writes them; its test fails while they differ |
 | `packages/kit/src/runtime-spawner.test.ts` | the Spawner against the SDK's own `runtime-script.js` |
 | `packages/ui/src/panels/Prefabs.tsx` | the Prefabs panel (a left-dock tab), drop layer, instance strip |
 | `packages/ui/src/panels/PrefabUpdate.tsx` | the update dialog both chips open |
@@ -1218,6 +1219,22 @@ project copy filed to the library cannot vanish with it.
   "auth-server"`, self-driving, needs a Wallet. Params: `rewards`, `currency`,
   `hours`, `claimVerb`, `readyText`, `waitText`, `claimedText`, `notNowText`,
   `range`.
+
+  The coin prefabs meet in the **Gold Mine** example,
+  `packages/kit/templates/mining/`: a whole scene folder, opened with Import → A
+  scene folder (every new scene is still Blank). Two Resource Nodes give Gold
+  Ore with `fasterWith` "Better Pickaxe", a Sell Point buys it at 10, a Shop
+  sells a Torch (into the Inventory's bag) and the upgrade at 30 / 80 / 200,
+  and a Daily Reward pays every 24 hours, with no script of its own. It was
+  placed and exported from the editor, plus the `inspector::SceneMetadata` row
+  the editor does not save. `packages/kit/src/mining-template.test.ts` keeps its
+  params agreeing (the stall buys what the rocks give, the shop sells the
+  upgrade they name, the chest is on 24 hours, nothing within another's range)
+  and its prefabs at the kit's versions. Being an export, it carries copies of
+  its prefabs and of the runtime modules they use: `node
+  scripts/sync-mining-template.mjs` rewrites them from the masters, and
+  `scripts/sync-mining-template.test.mjs` fails while they differ, so a master
+  edit reaches the example in the same change.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and

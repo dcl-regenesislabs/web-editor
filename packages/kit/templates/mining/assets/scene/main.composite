@@ -1,0 +1,1060 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "name": "inspector::Nodes",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "entity": {
+                  "type": "integer",
+                  "serializationType": "entity"
+                },
+                "open": {
+                  "type": "boolean",
+                  "serializationType": "optional",
+                  "optionalJsonSchema": {
+                    "type": "boolean",
+                    "serializationType": "boolean"
+                  }
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "serializationType": "entity"
+                  },
+                  "serializationType": "array"
+                }
+              },
+              "serializationType": "map"
+            },
+            "serializationType": "array"
+          }
+        },
+        "serializationType": "map"
+      },
+      "data": {
+        "0": {
+          "json": {
+            "value": [
+              {
+                "entity": 0,
+                "children": [
+                  512,
+                  513,
+                  514,
+                  515,
+                  516,
+                  517,
+                  518,
+                  519
+                ]
+              },
+              {
+                "entity": 512,
+                "children": []
+              },
+              {
+                "entity": 513,
+                "children": []
+              },
+              {
+                "entity": 514,
+                "children": []
+              },
+              {
+                "entity": 515,
+                "children": []
+              },
+              {
+                "entity": 516,
+                "children": []
+              },
+              {
+                "entity": 517,
+                "children": []
+              },
+              {
+                "entity": 518,
+                "children": []
+              },
+              {
+                "entity": 519,
+                "children": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "asset-packs::Script",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "serializationType": "utf8-string"
+                },
+                "priority": {
+                  "type": "number",
+                  "serializationType": "float32"
+                },
+                "layout": {
+                  "type": "string",
+                  "serializationType": "optional",
+                  "optionalJsonSchema": {
+                    "type": "string",
+                    "serializationType": "utf8-string"
+                  }
+                }
+              },
+              "serializationType": "map"
+            },
+            "serializationType": "array"
+          }
+        },
+        "serializationType": "map"
+      },
+      "data": {
+        "0": {
+          "json": {
+            "value": [
+              {
+                "path": "src/scripts/spawnables.ts",
+                "priority": -100,
+                "layout": "{\"params\":{},\"actions\":[]}"
+              }
+            ]
+          }
+        },
+        "513": {
+          "json": {
+            "value": [
+              {
+                "path": "custom/wallet/scripts/wallet.ts",
+                "priority": 0,
+                "layout": "{\"params\":{\"currency\":{\"type\":\"string\",\"value\":\"Coins\",\"description\":\"The scene's money, e.g. \\\"Coins\\\" or \\\"Gems\\\": what scripts and Sell Points give when they name no other.\",\"optional\":true},\"startingAmount\":{\"type\":\"number\",\"value\":0,\"description\":\"What a player has on their first visit.\",\"optional\":true},\"keepBetweenVisits\":{\"type\":\"boolean\",\"value\":true,\"description\":\"The wallet is saved with the player's data and is still there on their next visit.\",\"optional\":true},\"resetEachRound\":{\"type\":\"boolean\",\"value\":false,\"description\":\"Every player goes back to the starting amount when a new round starts.\",\"optional\":true},\"showOnScreen\":{\"type\":\"boolean\",\"value\":true,\"description\":\"Shows the player's money on screen.\",\"optional\":true},\"label\":{\"type\":\"string\",\"value\":\"\",\"description\":\"Beside the amount on screen; empty shows the currency's name.\",\"optional\":true}},\"actions\":[]}"
+              }
+            ]
+          }
+        },
+        "514": {
+          "json": {
+            "value": [
+              {
+                "path": "custom/inventory/scripts/inventory.ts",
+                "priority": 0,
+                "layout": "{\"params\":{\"slots\":{\"type\":\"number\",\"value\":8,\"description\":\"How many different kinds fit at once; 0 is as many as a bag keeps (64).\",\"optional\":true},\"stackSize\":{\"type\":\"number\",\"value\":99,\"description\":\"The most of one kind a player can keep; 0 is no limit.\",\"optional\":true},\"accepts\":{\"type\":\"string\",\"value\":\"\",\"description\":\"Kinds the bag takes, comma-separated, e.g. \\\"Wood, Stone\\\"; empty takes anything.\",\"optional\":true},\"keepBetweenVisits\":{\"type\":\"boolean\",\"value\":true,\"description\":\"The bag is saved with the player's data and is still there on their next visit.\",\"optional\":true},\"emptyEachRound\":{\"type\":\"boolean\",\"value\":false,\"description\":\"Every bag empties when a new round starts.\",\"optional\":true},\"title\":{\"type\":\"string\",\"value\":\"Bag\",\"description\":\"The Bag button's and window's title.\",\"optional\":true},\"storeVerb\":{\"type\":\"string\",\"value\":\"Store\",\"description\":\"The window's button that puts what the player holds into the bag.\",\"optional\":true},\"takeVerb\":{\"type\":\"string\",\"value\":\"Take out\",\"description\":\"Shown under each kind in the window: tap it to take one into the hand.\",\"optional\":true},\"emptyText\":{\"type\":\"string\",\"value\":\"Nothing here yet\",\"description\":\"Shown in the window while the bag is empty.\",\"optional\":true},\"fullText\":{\"type\":\"string\",\"value\":\"Your bag is full\",\"description\":\"Shown when something does not fit.\",\"optional\":true},\"handsFullText\":{\"type\":\"string\",\"value\":\"Your hands are full\",\"description\":\"Shown when a player takes one out while holding something.\",\"optional\":true},\"emptyHandsText\":{\"type\":\"string\",\"value\":\"Nothing in your hands\",\"description\":\"Shown when a player stores with nothing in their hands.\",\"optional\":true}},\"actions\":[]}"
+              }
+            ]
+          }
+        },
+        "515": {
+          "json": {
+            "value": [
+              {
+                "path": "custom/resource_node/scripts/resource-node.ts",
+                "priority": 0,
+                "layout": "{\"params\":{\"kind\":{\"type\":\"string\",\"value\":\"Gold Ore\",\"description\":\"What a player gets, e.g. \\\"Wood\\\". Work Stations, recipes and scripts match items by this word.\",\"optional\":true},\"gatherVerb\":{\"type\":\"string\",\"value\":\"Mine\",\"description\":\"The prompt's verb, e.g. \\\"Chop\\\", \\\"Mine\\\", \\\"Fish\\\"; \\\"{item}\\\" marks where the kind goes, otherwise it follows the verb.\",\"optional\":true},\"seconds\":{\"type\":\"number\",\"value\":5,\"description\":\"Seconds a player stays beside it for one; 0 is instant.\",\"optional\":true},\"uses\":{\"type\":\"number\",\"value\":3,\"description\":\"How many it gives before it runs out; 0 never runs out.\",\"optional\":true},\"respawnSeconds\":{\"type\":\"number\",\"value\":30,\"description\":\"Seconds from running out to coming back; 0 waits for the next round.\",\"optional\":true},\"whenEmpty\":{\"type\":\"enum\",\"value\":\"show timer\",\"options\":[\"show timer\",\"hide\"],\"description\":\"While it is empty: \\\"show timer\\\" keeps it in place with a floating countdown; \\\"hide\\\" makes it disappear until it is back.\",\"optional\":true},\"emptyText\":{\"type\":\"string\",\"value\":\"Back in {time}\",\"description\":\"The countdown line; \\\"{time}\\\" marks where the wait goes (\\\"0:24\\\"), otherwise it follows the text.\",\"optional\":true},\"emptyRoundText\":{\"type\":\"string\",\"value\":\"Back next round\",\"description\":\"The line shown instead when it only comes back with the next round (respawnSeconds 0).\",\"optional\":true},\"range\":{\"type\":\"number\",\"value\":2,\"description\":\"Metres a player can be from it to gather, and must stay within while gathering.\",\"optional\":true},\"barHeight\":{\"type\":\"number\",\"value\":1.6,\"description\":\"Height above the node's origin where the progress bar floats.\",\"optional\":true},\"heldModel\":{\"type\":\"string\",\"value\":\"models/ore.glb\",\"description\":\"What the kind looks like in a hand, on a station or on the floor when no Pickup Item of that kind gives it a look: a file in this prefab's folder or a project path (assets/...).\",\"optional\":true},\"tool\":{\"type\":\"string\",\"value\":\"models/pickaxe.glb\",\"description\":\"Model in the gatherer's right hand while the bar fills: a file in this prefab's folder or a project path (assets/...); empty for bare hands.\",\"optional\":true},\"swingEmote\":{\"type\":\"string\",\"value\":\"emotes/Mine_emote.glb\",\"description\":\"Emote the gatherer plays in a loop while the bar fills; empty for none.\",\"optional\":true},\"takeEmote\":{\"type\":\"string\",\"value\":\"emotes/Pickup_Table_emote.glb\",\"description\":\"Emote the gatherer plays once as the item lands in their hand; empty for none.\",\"optional\":true},\"hitSound\":{\"type\":\"string\",\"value\":\"sounds/mining.mp3\",\"description\":\"Sound of each strike, once a second while the bar fills; empty for none.\",\"optional\":true},\"doneSound\":{\"type\":\"string\",\"value\":\"sounds/pop.mp3\",\"description\":\"Sound as the item lands in the hand; empty for none.\",\"optional\":true},\"chipColor\":{\"type\":\"string\",\"value\":\"#8C847A\",\"control\":\"color\",\"description\":\"Colour of the chips that fly off it on each strike.\",\"optional\":true},\"fasterWith\":{\"type\":\"string\",\"value\":\"Better Pickaxe\",\"description\":\"An upgrade a Shop sells that makes players gather here faster, e.g. \\\"Better Pickaxe\\\"; empty for none.\",\"optional\":true},\"fasterPercent\":{\"type\":\"number\",\"value\":50,\"description\":\"How much faster each level of that upgrade makes gathering, in percent: 50 makes level 1 take 1/1.5 of the time, level 2 half.\",\"optional\":true}},\"actions\":[]}"
+              }
+            ]
+          }
+        },
+        "516": {
+          "json": {
+            "value": [
+              {
+                "path": "custom/resource_node/scripts/resource-node.ts",
+                "priority": 0,
+                "layout": "{\"params\":{\"kind\":{\"type\":\"string\",\"value\":\"Gold Ore\",\"description\":\"What a player gets, e.g. \\\"Wood\\\". Work Stations, recipes and scripts match items by this word.\",\"optional\":true},\"gatherVerb\":{\"type\":\"string\",\"value\":\"Mine\",\"description\":\"The prompt's verb, e.g. \\\"Chop\\\", \\\"Mine\\\", \\\"Fish\\\"; \\\"{item}\\\" marks where the kind goes, otherwise it follows the verb.\",\"optional\":true},\"seconds\":{\"type\":\"number\",\"value\":5,\"description\":\"Seconds a player stays beside it for one; 0 is instant.\",\"optional\":true},\"uses\":{\"type\":\"number\",\"value\":3,\"description\":\"How many it gives before it runs out; 0 never runs out.\",\"optional\":true},\"respawnSeconds\":{\"type\":\"number\",\"value\":30,\"description\":\"Seconds from running out to coming back; 0 waits for the next round.\",\"optional\":true},\"whenEmpty\":{\"type\":\"enum\",\"value\":\"show timer\",\"options\":[\"show timer\",\"hide\"],\"description\":\"While it is empty: \\\"show timer\\\" keeps it in place with a floating countdown; \\\"hide\\\" makes it disappear until it is back.\",\"optional\":true},\"emptyText\":{\"type\":\"string\",\"value\":\"Back in {time}\",\"description\":\"The countdown line; \\\"{time}\\\" marks where the wait goes (\\\"0:24\\\"), otherwise it follows the text.\",\"optional\":true},\"emptyRoundText\":{\"type\":\"string\",\"value\":\"Back next round\",\"description\":\"The line shown instead when it only comes back with the next round (respawnSeconds 0).\",\"optional\":true},\"range\":{\"type\":\"number\",\"value\":2,\"description\":\"Metres a player can be from it to gather, and must stay within while gathering.\",\"optional\":true},\"barHeight\":{\"type\":\"number\",\"value\":1.6,\"description\":\"Height above the node's origin where the progress bar floats.\",\"optional\":true},\"heldModel\":{\"type\":\"string\",\"value\":\"models/ore.glb\",\"description\":\"What the kind looks like in a hand, on a station or on the floor when no Pickup Item of that kind gives it a look: a file in this prefab's folder or a project path (assets/...).\",\"optional\":true},\"tool\":{\"type\":\"string\",\"value\":\"models/pickaxe.glb\",\"description\":\"Model in the gatherer's right hand while the bar fills: a file in this prefab's folder or a project path (assets/...); empty for bare hands.\",\"optional\":true},\"swingEmote\":{\"type\":\"string\",\"value\":\"emotes/Mine_emote.glb\",\"description\":\"Emote the gatherer plays in a loop while the bar fills; empty for none.\",\"optional\":true},\"takeEmote\":{\"type\":\"string\",\"value\":\"emotes/Pickup_Table_emote.glb\",\"description\":\"Emote the gatherer plays once as the item lands in their hand; empty for none.\",\"optional\":true},\"hitSound\":{\"type\":\"string\",\"value\":\"sounds/mining.mp3\",\"description\":\"Sound of each strike, once a second while the bar fills; empty for none.\",\"optional\":true},\"doneSound\":{\"type\":\"string\",\"value\":\"sounds/pop.mp3\",\"description\":\"Sound as the item lands in the hand; empty for none.\",\"optional\":true},\"chipColor\":{\"type\":\"string\",\"value\":\"#8C847A\",\"control\":\"color\",\"description\":\"Colour of the chips that fly off it on each strike.\",\"optional\":true},\"fasterWith\":{\"type\":\"string\",\"value\":\"Better Pickaxe\",\"description\":\"An upgrade a Shop sells that makes players gather here faster, e.g. \\\"Better Pickaxe\\\"; empty for none.\",\"optional\":true},\"fasterPercent\":{\"type\":\"number\",\"value\":50,\"description\":\"How much faster each level of that upgrade makes gathering, in percent: 50 makes level 1 take 1/1.5 of the time, level 2 half.\",\"optional\":true}},\"actions\":[]}"
+              }
+            ]
+          }
+        },
+        "517": {
+          "json": {
+            "value": [
+              {
+                "path": "custom/sell_point/scripts/sell-point.ts",
+                "priority": 0,
+                "layout": "{\"params\":{\"prices\":{\"type\":\"string\",\"value\":\"Gold Ore > 10\",\"description\":\"What it buys and for how much, e.g. \\\"Gold Ore > 10, Wood > 2\\\". Anything else is refused.\",\"optional\":true},\"currency\":{\"type\":\"string\",\"value\":\"\",\"description\":\"The currency it pays in; empty pays in the Wallet's currency.\",\"optional\":true},\"sellVerb\":{\"type\":\"string\",\"value\":\"Sell\",\"description\":\"The prompt word, followed by what the player holds.\",\"optional\":true},\"takeVerb\":{\"type\":\"string\",\"value\":\"Take\",\"description\":\"The prompt word to take back an item it could not pay for.\",\"optional\":true},\"range\":{\"type\":\"number\",\"value\":2,\"description\":\"Metres a player can be from it to sell.\",\"optional\":true}},\"actions\":[]}"
+              }
+            ]
+          }
+        },
+        "518": {
+          "json": {
+            "value": [
+              {
+                "path": "custom/shop/scripts/shop.ts",
+                "priority": 0,
+                "layout": "{\"params\":{\"items\":{\"type\":\"string\",\"value\":\"Torch > 20\",\"description\":\"What it sells and for how much, e.g. \\\"Iron Pickaxe > 50, Torch > 5\\\".\",\"optional\":true},\"models\":{\"type\":\"string\",\"value\":\"Torch > models/torch.glb\",\"description\":\"What each item looks like in a hand, e.g. \\\"Torch > models/torch.glb\\\". An item not listed shows as a box, unless a Pickup Item of that kind gives it a look.\",\"optional\":true},\"upgrades\":{\"type\":\"string\",\"value\":\"Better Pickaxe > 30 / 80 / 200\",\"description\":\"Upgrades it sells, each with a price per level, e.g. \\\"Better Pickaxe > 50 / 120 / 300\\\" (three levels). A player keeps their level; a Resource Node with that upgrade in fasterWith gathers faster for them. Empty for none.\",\"optional\":true},\"currency\":{\"type\":\"string\",\"value\":\"\",\"description\":\"The currency it charges in; empty charges in the Wallet's currency.\",\"optional\":true},\"title\":{\"type\":\"string\",\"value\":\"Tool Shop\",\"description\":\"The window's title.\",\"optional\":true},\"openVerb\":{\"type\":\"string\",\"value\":\"Shop\",\"description\":\"The prompt word beside the stand.\",\"optional\":true},\"buyVerb\":{\"type\":\"string\",\"value\":\"Buy\",\"description\":\"Each item's button.\",\"optional\":true},\"upgradeVerb\":{\"type\":\"string\",\"value\":\"Upgrade\",\"description\":\"Each upgrade's button.\",\"optional\":true},\"notEnoughText\":{\"type\":\"string\",\"value\":\"Not enough money\",\"description\":\"Shown when the player cannot pay for it.\",\"optional\":true},\"fullText\":{\"type\":\"string\",\"value\":\"Your hands are full\",\"description\":\"Shown when their bag and hands are full.\",\"optional\":true},\"cannotBuyText\":{\"type\":\"string\",\"value\":\"You cannot buy that right now\",\"description\":\"Shown when the purchase fails for any other reason: no answer from the server, or no Wallet in the scene.\",\"optional\":true},\"maxText\":{\"type\":\"string\",\"value\":\"Max\",\"description\":\"An upgrade's price once a player has its last level.\",\"optional\":true},\"levelText\":{\"type\":\"string\",\"value\":\"Level {level}/{max}\",\"description\":\"An upgrade's level under its name: \\\"{level}\\\" and \\\"{max}\\\" mark where the numbers go.\",\"optional\":true},\"range\":{\"type\":\"number\",\"value\":2,\"description\":\"Metres a player can be from it to shop.\",\"optional\":true}},\"actions\":[]}"
+              }
+            ]
+          }
+        },
+        "519": {
+          "json": {
+            "value": [
+              {
+                "path": "custom/daily_reward/scripts/daily-reward.ts",
+                "priority": 0,
+                "layout": "{\"params\":{\"rewards\":{\"type\":\"string\",\"value\":\"50 / 75 / 100 / 150 / 200\",\"description\":\"What each day in a row pays, e.g. \\\"50 / 75 / 100 / 150 / 200\\\". The last repeats; missing a day starts over.\",\"optional\":true},\"currency\":{\"type\":\"string\",\"value\":\"\",\"description\":\"The currency it pays in; empty pays in the Wallet's currency.\",\"optional\":true},\"hours\":{\"type\":\"number\",\"value\":24,\"description\":\"Hours between claims; one minute (0.0167) at least, to try a streak in a playtest.\",\"optional\":true},\"claimVerb\":{\"type\":\"string\",\"value\":\"Claim\",\"description\":\"The prompt word. {amount}, {currency} and {day} are replaced.\",\"optional\":true},\"readyText\":{\"type\":\"string\",\"value\":\"Day {day}: {amount} {currency}\",\"description\":\"The line over the chest while a reward waits. {amount}, {currency} and {day} are replaced.\",\"optional\":true},\"waitText\":{\"type\":\"string\",\"value\":\"Next reward in {time}\",\"description\":\"The line over the chest until the next one. {time} is replaced.\",\"optional\":true},\"claimedText\":{\"type\":\"string\",\"value\":\"+{amount} {currency} \u00b7 Day {day}\",\"description\":\"Shown when a player claims. {amount}, {currency} and {day} are replaced.\",\"optional\":true},\"notNowText\":{\"type\":\"string\",\"value\":\"You cannot claim that right now\",\"description\":\"Shown when the claim fails: no answer from the server, or no Wallet in the scene.\",\"optional\":true},\"range\":{\"type\":\"number\",\"value\":2,\"description\":\"Metres a player can be from it to claim.\",\"optional\":true}},\"actions\":[]}"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "core::GltfContainer",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {},
+        "serializationType": "protocol-buffer",
+        "protocolBuffer": "PBGltfContainer"
+      },
+      "data": {
+        "512": {
+          "json": {
+            "src": "models/terrain-f2bddd39.glb",
+            "visibleMeshesCollisionMask": 3
+          }
+        },
+        "515": {
+          "json": {
+            "src": "custom/resource_node/models/rock.glb",
+            "visibleMeshesCollisionMask": 3,
+            "invisibleMeshesCollisionMask": 0
+          }
+        },
+        "516": {
+          "json": {
+            "src": "custom/resource_node/models/rock.glb",
+            "visibleMeshesCollisionMask": 3,
+            "invisibleMeshesCollisionMask": 0
+          }
+        },
+        "517": {
+          "json": {
+            "src": "custom/sell_point/models/stall.glb",
+            "visibleMeshesCollisionMask": 3,
+            "invisibleMeshesCollisionMask": 0
+          }
+        },
+        "518": {
+          "json": {
+            "src": "custom/shop/models/shop.glb",
+            "visibleMeshesCollisionMask": 3,
+            "invisibleMeshesCollisionMask": 0
+          }
+        },
+        "519": {
+          "json": {
+            "src": "custom/daily_reward/models/chest.glb",
+            "visibleMeshesCollisionMask": 3,
+            "invisibleMeshesCollisionMask": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "core::Transform",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            }
+          },
+          "scale": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            }
+          },
+          "rotation": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              },
+              "w": {
+                "type": "number"
+              }
+            }
+          },
+          "parent": {
+            "type": "integer"
+          }
+        },
+        "serializationType": "transform"
+      },
+      "data": {
+        "512": {
+          "json": {
+            "parent": 0,
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rotation": {
+              "w": 1,
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          }
+        },
+        "513": {
+          "json": {
+            "position": {
+              "x": 32,
+              "y": 0,
+              "z": 29
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "514": {
+          "json": {
+            "position": {
+              "x": 32,
+              "y": 0,
+              "z": 29
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "515": {
+          "json": {
+            "position": {
+              "x": 29.6,
+              "y": 0,
+              "z": 33
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "516": {
+          "json": {
+            "position": {
+              "x": 34.6,
+              "y": 0,
+              "z": 33.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "517": {
+          "json": {
+            "position": {
+              "x": 26.5,
+              "y": 0,
+              "z": 38
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "518": {
+          "json": {
+            "position": {
+              "x": 37.5,
+              "y": 0,
+              "z": 38
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "519": {
+          "json": {
+            "position": {
+              "x": 32,
+              "y": 0,
+              "z": 42
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "core-schema::Name",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "serializationType": "utf8-string"
+          }
+        },
+        "serializationType": "map"
+      },
+      "data": {
+        "512": {
+          "json": {
+            "value": "Terrain"
+          }
+        },
+        "513": {
+          "json": {
+            "value": "Wallet"
+          }
+        },
+        "514": {
+          "json": {
+            "value": "Inventory"
+          }
+        },
+        "515": {
+          "json": {
+            "value": "Gold Rock"
+          }
+        },
+        "516": {
+          "json": {
+            "value": "Gold Rock 2"
+          }
+        },
+        "517": {
+          "json": {
+            "value": "Ore Buyer"
+          }
+        },
+        "518": {
+          "json": {
+            "value": "Tool Shop"
+          }
+        },
+        "519": {
+          "json": {
+            "value": "Daily Chest"
+          }
+        }
+      }
+    },
+    {
+      "name": "inspector::CustomAsset",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "serializationType": "utf8-string"
+          }
+        },
+        "serializationType": "map"
+      },
+      "data": {
+        "513": {
+          "json": {
+            "assetId": "9615c7b8-c324-400e-9579-2474857d23b0"
+          }
+        },
+        "514": {
+          "json": {
+            "assetId": "f1541479-5d03-4749-970b-23b1d75d74bc"
+          }
+        },
+        "515": {
+          "json": {
+            "assetId": "41772084-57ed-4dc6-a6f5-5761df651e91"
+          }
+        },
+        "516": {
+          "json": {
+            "assetId": "41772084-57ed-4dc6-a6f5-5761df651e91"
+          }
+        },
+        "517": {
+          "json": {
+            "assetId": "f9bd100c-8ec9-4255-bb75-ddc89aef847b"
+          }
+        },
+        "518": {
+          "json": {
+            "assetId": "4be36bff-3b18-41af-8ea1-dc668f9e4c4e"
+          }
+        },
+        "519": {
+          "json": {
+            "assetId": "a4eaa743-a6b7-45f7-b07a-95124b1a9222"
+          }
+        }
+      }
+    },
+    {
+      "name": "inspector::SceneMetadata-v5",
+      "jsonSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "string",
+              "serializationType": "utf8-string"
+            }
+          },
+          "description": {
+            "type": "string",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "string",
+              "serializationType": "utf8-string"
+            }
+          },
+          "thumbnail": {
+            "type": "string",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "string",
+              "serializationType": "utf8-string"
+            }
+          },
+          "ageRating": {
+            "type": "string",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "string",
+              "enum": [
+                "T",
+                "A"
+              ],
+              "default": "A",
+              "serializationType": "enum-string",
+              "enumObject": {
+                "Teen": "T",
+                "Adult": "A"
+              }
+            }
+          },
+          "categories": {
+            "type": "array",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "art",
+                  "game",
+                  "casino",
+                  "social",
+                  "music",
+                  "fashion",
+                  "crypto",
+                  "education",
+                  "shop",
+                  "business",
+                  "sports"
+                ],
+                "default": "game",
+                "serializationType": "enum-string",
+                "enumObject": {
+                  "ART": "art",
+                  "GAME": "game",
+                  "CASINO": "casino",
+                  "SOCIAL": "social",
+                  "MUSIC": "music",
+                  "FASHION": "fashion",
+                  "CRYPTO": "crypto",
+                  "EDUCATION": "education",
+                  "SHOP": "shop",
+                  "BUSINESS": "business",
+                  "SPORTS": "sports"
+                }
+              },
+              "serializationType": "array"
+            }
+          },
+          "author": {
+            "type": "string",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "string",
+              "serializationType": "utf8-string"
+            }
+          },
+          "email": {
+            "type": "string",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "string",
+              "serializationType": "utf8-string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "serializationType": "utf8-string"
+              },
+              "serializationType": "array"
+            }
+          },
+          "layout": {
+            "type": "object",
+            "properties": {
+              "base": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "integer",
+                    "serializationType": "int32"
+                  },
+                  "y": {
+                    "type": "integer",
+                    "serializationType": "int32"
+                  }
+                },
+                "serializationType": "map"
+              },
+              "parcels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "integer",
+                      "serializationType": "int32"
+                    },
+                    "y": {
+                      "type": "integer",
+                      "serializationType": "int32"
+                    }
+                  },
+                  "serializationType": "map"
+                },
+                "serializationType": "array"
+              }
+            },
+            "serializationType": "map"
+          },
+          "silenceVoiceChat": {
+            "type": "boolean",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "boolean",
+              "serializationType": "boolean"
+            }
+          },
+          "disablePortableExperiences": {
+            "type": "boolean",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "boolean",
+              "serializationType": "boolean"
+            }
+          },
+          "spawnPoints": {
+            "type": "array",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "serializationType": "utf8-string"
+                  },
+                  "default": {
+                    "type": "boolean",
+                    "serializationType": "optional",
+                    "optionalJsonSchema": {
+                      "type": "boolean",
+                      "serializationType": "boolean"
+                    }
+                  },
+                  "position": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "object",
+                        "properties": {
+                          "single": {
+                            "type": "number",
+                            "serializationType": "float32"
+                          },
+                          "range": {
+                            "type": "array",
+                            "items": {
+                              "type": "number",
+                              "serializationType": "float32"
+                            },
+                            "serializationType": "array"
+                          }
+                        },
+                        "serializationType": "one-of"
+                      },
+                      "y": {
+                        "type": "object",
+                        "properties": {
+                          "single": {
+                            "type": "number",
+                            "serializationType": "float32"
+                          },
+                          "range": {
+                            "type": "array",
+                            "items": {
+                              "type": "number",
+                              "serializationType": "float32"
+                            },
+                            "serializationType": "array"
+                          }
+                        },
+                        "serializationType": "one-of"
+                      },
+                      "z": {
+                        "type": "object",
+                        "properties": {
+                          "single": {
+                            "type": "number",
+                            "serializationType": "float32"
+                          },
+                          "range": {
+                            "type": "array",
+                            "items": {
+                              "type": "number",
+                              "serializationType": "float32"
+                            },
+                            "serializationType": "array"
+                          }
+                        },
+                        "serializationType": "one-of"
+                      }
+                    },
+                    "serializationType": "map"
+                  },
+                  "cameraTarget": {
+                    "type": "object",
+                    "serializationType": "optional",
+                    "optionalJsonSchema": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "serializationType": "float32"
+                        },
+                        "y": {
+                          "type": "number",
+                          "serializationType": "float32"
+                        },
+                        "z": {
+                          "type": "number",
+                          "serializationType": "float32"
+                        }
+                      },
+                      "serializationType": "map"
+                    }
+                  }
+                },
+                "serializationType": "map"
+              },
+              "serializationType": "array"
+            }
+          },
+          "skyboxConfig": {
+            "type": "object",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "object",
+              "properties": {
+                "fixedTime": {
+                  "type": "integer",
+                  "serializationType": "optional",
+                  "optionalJsonSchema": {
+                    "type": "integer",
+                    "serializationType": "int32"
+                  }
+                },
+                "transitionMode": {
+                  "type": "integer",
+                  "serializationType": "optional",
+                  "optionalJsonSchema": {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      1
+                    ],
+                    "default": 0,
+                    "serializationType": "enum-int",
+                    "enumObject": {
+                      "0": "TM_FORWARD",
+                      "1": "TM_BACKWARD",
+                      "TM_FORWARD": 0,
+                      "TM_BACKWARD": 1
+                    }
+                  }
+                }
+              },
+              "serializationType": "map"
+            }
+          },
+          "creator": {
+            "type": "string",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "string",
+              "serializationType": "utf8-string"
+            }
+          },
+          "disableNearbyVoiceChat": {
+            "type": "boolean",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "boolean",
+              "serializationType": "boolean"
+            }
+          },
+          "hideLandscapeTerrain": {
+            "type": "boolean",
+            "serializationType": "optional",
+            "optionalJsonSchema": {
+              "type": "boolean",
+              "serializationType": "boolean"
+            }
+          }
+        },
+        "serializationType": "map"
+      },
+      "data": {
+        "0": {
+          "json": {
+            "name": "Gold Mine",
+            "description": "Mine gold ore, sell it for coins, buy a better pickaxe to mine faster, and claim a daily chest.",
+            "ageRating": "A",
+            "categories": [],
+            "author": "",
+            "email": "",
+            "tags": [],
+            "layout": {
+              "base": {
+                "x": 0,
+                "y": 0
+              },
+              "parcels": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 0
+                },
+                {
+                  "x": 0,
+                  "y": 1
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                },
+                {
+                  "x": 2,
+                  "y": 0
+                },
+                {
+                  "x": 3,
+                  "y": 0
+                },
+                {
+                  "x": 2,
+                  "y": 1
+                },
+                {
+                  "x": 3,
+                  "y": 1
+                },
+                {
+                  "x": 0,
+                  "y": 2
+                },
+                {
+                  "x": 1,
+                  "y": 2
+                },
+                {
+                  "x": 2,
+                  "y": 2
+                },
+                {
+                  "x": 3,
+                  "y": 2
+                },
+                {
+                  "x": 0,
+                  "y": 3
+                },
+                {
+                  "x": 1,
+                  "y": 3
+                },
+                {
+                  "x": 2,
+                  "y": 3
+                },
+                {
+                  "x": 3,
+                  "y": 3
+                }
+              ]
+            },
+            "skyboxConfig": {
+              "fixedTime": 36000,
+              "transitionMode": 0
+            },
+            "spawnPoints": [
+              {
+                "name": "Start",
+                "default": true,
+                "position": {
+                  "x": {
+                    "$case": "single",
+                    "value": 32
+                  },
+                  "y": {
+                    "$case": "single",
+                    "value": 0
+                  },
+                  "z": {
+                    "$case": "single",
+                    "value": 26
+                  }
+                },
+                "cameraTarget": {
+                  "x": 32,
+                  "y": 1,
+                  "z": 40
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { levelLine, parseLooks, readPurchase, settlePurchase, shopCoin, shopColumnNeeds, shopLayout, shopLevelFont, shopPriceText, shopRows, type PurchaseSteps } from '../runtime-modules/pure/shopRules'
+import { levelLine, parseLooks, purchaseNotice, readPurchase, settlePurchase, shopCoin, shopColumnNeeds, shopLayout, shopLevelFont, shopPriceText, shopRows, type PurchaseSteps } from '../runtime-modules/pure/shopRules'
 import { fasterMs, nextPrice, parseUpgrades, readAllLevels, readLevels, settleUpgrade, type UpgradeSteps } from '../runtime-modules/pure/upgradeRules'
 import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, sansTextWidth } from '../runtime-modules/pure/dclModalLayout'
 
@@ -239,5 +239,22 @@ describe('upgrades a Shop sells', () => {
     const layout = shopLayout(rows.length, 0, true, { button: modal.button, gap: 12, inner, buyWidth: 2 * modal.button, nameNeed: needs.name, priceNeed: needs.price })
     expect(sansTextWidth('Better Pickaxe', modal.body)).toBeLessThanOrEqual(layout.columns.name)
     expect(sansTextWidth('Level 3/3', shopLevelFont(modal.body))).toBeLessThanOrEqual(layout.columns.name)
+  })
+})
+
+describe('purchaseNotice', () => {
+  it('says nothing over the bag\'s own "+1" when the item went into the bag', () => {
+    expect(purchaseNotice({ ok: true, to: 'bag' })).toBe('none')
+  })
+
+  it('names the item put in the hand and the level an upgrade reached', () => {
+    expect(purchaseNotice({ ok: true, to: 'hand' })).toBe('item')
+    expect(purchaseNotice({ ok: true, to: 'upgrade' })).toBe('level')
+  })
+
+  it('says why a purchase was refused, except to a player who walked away', () => {
+    expect(purchaseNotice({ ok: false, reason: 'short' })).toBe('refusal')
+    expect(purchaseNotice({ ok: false, reason: 'error' })).toBe('refusal')
+    expect(purchaseNotice({ ok: false, reason: 'far' })).toBe('none')
   })
 })

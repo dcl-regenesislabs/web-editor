@@ -1,0 +1,10 @@
+{
+  "ai.md": "21f86b21e9209401a5581ed0002b2f75d5ec843637852c5f7240e434c26c8a83",
+  "composite.json": "05edbab48d138da113b7b582d71bce40f96941654d8f610b2b497433ae9e74c8",
+  "data.json": "ae68c89fdc0064938ce3ffe287b0f2240336f2149a0bb51b423cb99ed14a5504",
+  "models/pickaxe.glb": "47aa84ec04e3736fdfc3d2747bd8ac8a91036d068da0b08ae6b49868ad511fd7",
+  "models/shop.glb": "7b878ecf2d6d01f7d9fe8b76db2e869730da93bbb7bdc3a61e18cf53327dccf6",
+  "models/torch.glb": "500864696b839cef5aebab3f911e46b27280518ffb99783fdf9dce07f6abb521",
+  "scripts/shop.ts": "665c136e5149d13fef76245c73293cbed32fe0a55c13058dec3995c18acc6f63",
+  "thumbnail.png": "3cc4074d9c54274b831097e1e250bf366c5735a93749ed1cb9bffebc94bd985f"
+}

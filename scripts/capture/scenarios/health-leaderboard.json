@@ -1,5 +1,5 @@
 {
-  "scene": { "template": "Blank", "player": "Host" },
+  "scene": { "player": "Host" },
   "steps": [
     { "place": "health-respawn", "params": { "maxHealth": 100 } },
     { "place": "run-progress" },
