@@ -58,6 +58,7 @@ For a repeated stroke, raise the working edge clear of the full item on recovery
 Put clips in the provided clips array; keep the stationary structure out of moving groups. A static tool
 shape does not fulfil a motion brief. The coordinator will connect these clips to gameplay state.
 
+For an item carried in hand put the grip at local origin. Apply hover height in the scene transform.
 The script: ${MODEL_SCRIPT_RULES}`
 
 export interface WriterUsage { cost: number; input: number; output: number; cacheRead: number; cacheWrite: number }

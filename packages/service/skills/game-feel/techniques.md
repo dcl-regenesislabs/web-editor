@@ -16,7 +16,7 @@ Allow travel, work and a decision before expiry. Call taskDeadline once per offe
 Sync hands, parts and sound to work (stationActivity for Work Station). Align contact. Stop loops on release, lost range or restart. Complete exactly once.
 
 ## display
-For custom cargo use createItemDisplay(unitEntity, parent, position, scale) from ./runtime/carry on the client. Reuse one unit, never a pile. Call remove() on release.
+For custom cargo use createItemDisplay(unitEntity, parent, position, scale) from ./runtime/carry on the client. Reuse one grip-centered unit, never a pile. Call remove() on release.
 
 ## puzzle
 Choose reachable starts by solving backwards. Shuffle length can overstate difficulty. Teach one relationship, then change what a familiar action affects. Keep clues available and allow recovery.
@@ -25,10 +25,10 @@ Choose reachable starts by solving backwards. Shuffle length can overstate diffi
 Use sound, silhouette or movement to reveal a destination. Let an earlier observation change what the player understands or reaches later. Preserve discoveries across detours. Respect quiet play.
 
 ## social
-Give late arrivals a useful action and free abandoned roles on departure. Share progress and cues. Prevent duplicate rewards. Keep deliberate cooperation.
+Give late arrivals a useful action and free abandoned roles on departure. Share progress and cues. A personal retry keeps team progress. Prevent duplicate rewards.
 
 ## motion
-Place pivots at the point of contact. Separate moving parts, keep named clips and make idle and active poses readable from the gameplay camera. Parent visible parts to the animated root.
+Place pivots at the point of contact. Separate moving parts, keep named clips and make idle and active poses readable from the gameplay camera. For rides, mark a safe side dock outside the path. Wait for boarding, show departure and confirm arrival.
 
 ## signals
 In TS or TSX call ./runtime/hudKit mountCompactHud(()=>({objective,action:{label:'Start',onClick:start}})) once on client. Use goals:[{label,done}], bright names, image icons. Custom UI via ./runtime/hudLayout addHudItem(slot,render) left/top/right/bottom/modal. Give text/buttons unique uiTransform.elementId, width, height. Phone text ≥20, buttons ≥80×80. Use hudLayout declareTouchButtons for controls read, [InputAction.IA_JUMP] for movement and pointer only. Native pointer feedback.

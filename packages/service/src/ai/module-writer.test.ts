@@ -281,6 +281,8 @@ it('assigns round eligibility to the server and late-join recovery to the client
   expect(assignments.get(server)).toContain('require confirmed entry before a win')
   expect(assignments.get(server)).toContain('arenaRound(')
   expect(assignments.get(server)).toContain('game.playerData<Stats>(player).get()')
+  expect(assignments.get(server)).toContain('game.saved.get(key) inside game.onReady')
+  expect(assignments.get(server)).toContain('personal retries separate from team resets')
   expect(assignments.get(server)).toContain('game.broadcast(name, data, player)')
   expect(assignments.get(server)).toContain('start zone excluding the finish')
   expect(assignments.get(client)).toContain('including winners at the next lobby')

@@ -225,6 +225,10 @@ it('only binds earned motion to a dedicated visual and explains its pivot to the
   const plan = { moments: [moment], modules, models: [root] }
   const select = writerGuidance(await createSkillsComponent())
   const moments = assignMoments(plan)
+  const ride = select({ role: 'script', name: 'Lift.ts', side: 'Client' }, [{ kind: 'motion', outcome: 'Ride the lift' }])
+  expect(ride).toContain('safe side dock')
+  expect(ride).toContain('confirm arrival')
+  expect(ride).toContain('personal retry keeps team progress')
   expect(select({ role: 'art', name: 'Beacon' }, moments)).toContain('vertical spin axis')
   for (const change of [{ collisions: 'model' }, { also: [{ into: 'Copy' }] }, { requiredClips: ['Open'] },
     { setSize: [5, 5] }, { placePrefab: { name: 'Relay' } }]) {
