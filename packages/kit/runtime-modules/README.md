@@ -102,6 +102,7 @@ Rules for modules in this folder:
 | `enemies` | enemies that chase the nearest player, the same for everyone: server-decided legs in `game.state.enemies`, client copies interpolated on the shared clock, and the script API (`enemyTargets`, `hitEnemy`, `onEnemyDefeated`…); the Enemies prefab registers into it |
 | `pure/encounter` | One target, a visible warning, an active interval and recovery. The server advances eligibility. Clients read the same phase from game time. |
 | `pure/arenaRound` | Track strict elimination after a lobby transfer. Verify position at entry, during play and at payout. |
+| `pure/raceRound` | Use the Run Progress rules to verify a staged start, ordered landings with optional forks and a finish per runner. |
 | `pure/roundTransfer` | On the client, remember arrival across frames so a later retry cannot pull a runner back. |
 | `pure/roundResult` | Publish a final result per player. Read it through intermission even after the roster clears. |
 | `pure/taskDeadline` | Estimate a timed task from travel, work and decision time. Queue jobs sharing one worker or station. Skip jobs that cannot fit before the round ends. |

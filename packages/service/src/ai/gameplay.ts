@@ -12,6 +12,7 @@ export const momentsSchema = Type.Array(Type.Object({
   outcome: Type.String({ minLength: 3, maxLength: 140, description: 'Trigger and perceptible result.' }),
   requested: Type.Boolean({ description: 'True for an explicit creator request. False for a design choice.' }),
   opening: Type.Optional(openingSchema),
+  race: Type.Optional(Type.Boolean({ description: 'True on the route moment for round-based races and escapes with a finish line. The server verifies starts, checkpoint landings and finishes. Omit for free exploration or survival in place.' })),
   particles: Type.Optional(Type.Union([Type.Literal('rain'), Type.Literal('snow')], {
     description: 'On fresh flat or journey terrain the editor places one continuous player-following Ambient Particles effect. Scripts handle the consequences. Omit for custom, intermittent or localized precipitation.'
   })),
@@ -22,7 +23,7 @@ export const momentsSchema = Type.Array(Type.Object({
   minItems: 1, maxItems: 8, description: 'Cover each requested mechanic and effect. Use social for cooperation or competition. Naming an owner only routes advice. Start new scripts via modules in this plan.'
 })
 
-export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening }
+export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean }
 
 export function readMoments(value: unknown): Moment[] {
   if (!Array.isArray(value)) return []

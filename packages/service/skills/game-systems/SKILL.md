@@ -32,9 +32,12 @@ Publish the invitation, destination and round ID together. Allow time to enter.
 Use `pure/roundTransfer.ts` on the client for entry and return. Check arrival
 every frame. See [rounds](references/rounds.md#participation-and-rewards).
 After transfer, before players can flee, create `arenaRound(invited, p => game.positionOf(p), inside)`.
-Exclude the lobby from `inside`. For escape games a fourth predicate can allow both
-the course and safe exits after verified entry. Call `eliminate(p)` on knockout or leave.
+Exclude the lobby from `inside`. Call `eliminate(p)` on knockout or leave.
 Check `remaining()` at hazard updates and end when empty. Reward only `finish()`.
+
+For races and escape rounds with a finish line use `pure/raceRound.ts`.
+Set `race:true` on the route moment. Name the checkpoint landmarks and let
+both paths through a fork count. See [rounds](references/rounds.md#participation-and-rewards).
 
 ## Timed tasks
 

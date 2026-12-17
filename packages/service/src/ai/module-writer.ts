@@ -156,9 +156,12 @@ export class ${name} {
 `
 }
 
-function sideJob(side: Side, job: string, hud?: Part) {
+function sideJob(side: Side, job: string, hud: Part | undefined, race: boolean) {
+  const eligibility = race
+    ? 'Use raceRound from ./runtime/pure/raceRound at GO after staging. Create raceRound(invited, p => game.positionOf(p), {start, checkpoints, finish}, game.now()). Gates are {x,y,z,radius} at walkable heights. Use distinct visible landings with space to react. Allow both forks in a single nested checkpoint array. Call eliminate(player) on death or leave. After hazards sample(game.now()) each server tick before timeout. Publish passed progress, award only newly finished runners, end on done. At timeout settle remaining() as losses. No client finish request.'
+    : 'For strict elimination require confirmed entry before a win. After the transfer window create const round = arenaRound(invited, p => game.positionOf(p), inside) from ./runtime/pure/arenaRound. Exclude lobby from inside. For races and escape, check the start zone excluding the finish before releasing players and pass a fourth predicate allowing course and exits. Call round.eliminate(p) on death or leave, end when round.remaining() empties, reward only round.finish(). Never bypass a check with || true.'
   const work = side === 'Server'
-    ? 'Own authoritative rules, requests, range checks, durable shared state and reset. Use game.playerData<Stats>(player).get() and .set(patch) on the server. Target an event with game.broadcast(name, data, player). Never cast game to a guessed interface. For nearby actions check inReach({position, range}, game.positionOf(player)) from ./runtime/pure/interactPick with a server-owned scene position. Reject missing positions. Never scan avatars for server reach. Reject a wrong target before spending, unless a penalty is designed. Reward once. For strict elimination require confirmed entry before a win. After the transfer window create const round = arenaRound(invited, p => game.positionOf(p), inside) from ./runtime/pure/arenaRound. Exclude lobby from inside. For races and escape, check the start zone excluding the finish before releasing players and pass a fourth predicate allowing course and exits. Call round.eliminate(p) on death or leave, end when round.remaining() empties, reward only round.finish(). Never bypass a check with || true. Clear round-local event IDs. Initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. Reset the caller’s transient world changes too. Preserve other players’ work. No local input, visuals or HUD.'
+    ? 'Own authoritative rules, requests, range checks, durable shared state and reset. Use game.playerData<Stats>(player).get() and .set(patch) on the server. Target an event with game.broadcast(name, data, player). Never cast game to a guessed interface. For nearby actions check inReach({position, range}, game.positionOf(player)) from ./runtime/pure/interactPick with a server-owned scene position. Reject missing positions. Never scan avatars for server reach. Reject a wrong target before spending, unless a penalty is designed. Reward once. ' + eligibility + ' Clear round-local event IDs. Initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. Reset the caller’s transient world changes too. Preserve other players’ work. No local input, visuals or HUD.'
     : 'Own local input, player feedback, motion and effects. For day/night play bindSky(game,"phase",{day:"morning",night:"night"}) once from ./runtime/sky using the agreed state key and values. Apply the current phase on join and on changes. For transfers reconcile entry AND return from shared state once per transition ID, including winners at the next lobby. Keep everyone eligible to start together. Create const transfer = roundTransfer() from ./runtime/pure/roundTransfer once. Each frame call transfer(game.now(), feet, destination) where destination is {id:uniqueTransitionId,position} or null outside the transfer window. Only issue movePlayerTo on "move". Cancel retries immediately on arrival or phase change. Broadcasts can be missed. Show what changed and give a recovery cue on rejection. No authoritative writes or request handlers.' +
       (hud ? ' The entry mounts ' + hud.mountHud + '(). Do not mount it yourself.' : ' Import and mount any separate client HUD once, with its agreed arguments.')
   return `Only the ${side} portion of this job: ${job}. ${work} Write a helper with this signature: export function start${side}(entity: Entity): (dt: number) => void. Return a synchronous tick function (empty if event driven). The editor supplies the attached class and calls your function only on the correct side. No module-scope setup, entry class or imports from the opposite side.`
@@ -216,12 +219,18 @@ export function moduleTool(options: {
         ? sides.map(side => ({ path: sidePath(file.path, side), owner: file, side }))
         : [{ path: file.path, owner: file }])
       const symbols = marks && await importMarks(marks, options.call, signal)
-      const rounds = /\b(?:arenaRound|roundTransfer|movePlayerTo|newRound|roundResult|publishResult)\b/.test(contract + ' ' + entry?.job)
+      const assignment = contract + ' ' + entry?.job
+      const route = design.moments?.find(m => m.kind === 'route' && m.race === true && (!m.owner || m.owner === entry?.path))
+      const race = !!route || /\braceRound\b/.test(assignment)
+      const rounds = race || /\b(?:arenaRound|roundTransfer|movePlayerTo|newRound|roundResult|publishResult)\b/.test(assignment)
       const hazard = design.moments?.some(m => (m.kind === 'encounter' || m.kind === 'weather') && (!m.owner || m.owner === entry?.path))
       const resultRule = rounds || hazard
         ? 'For elimination with game.newRound() at round start, import from ./runtime/pure/roundResult. Server calls publishResult(game, player, {won, message}) once on loss or payout. Include actual reward and total in the short public message. HUD reads roundResult(game, myAddress) returning {won, message} or null. Keep through intermission. Never infer a loss from an empty roster or calculate awards locally.'
         : undefined
-      const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key), resultRule }
+      const raceRule = race
+        ? 'Start every runner together. Show the next landmark and response on crossing. During countdown bring everyone including previous winners to the start and verify arrival before GO. Share progress and results through intermission. A spectator can enter the next round. Award immediately on the server, then end as soon as nobody remains.'
+        : undefined
+      const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key), resultRule, raceRule }
       const failure = (path: string, error: unknown) => ({
         path, created: false, error: error instanceof Error ? error.message.slice(0, 250) : 'Module generation failed'
       })
@@ -229,7 +238,8 @@ export function moduleTool(options: {
         try {
           const names = new Set(owner.runtime)
           if (side && (rounds || hazard)) {
-            names.add(side === 'Server' ? 'pure/arenaRound.ts' : 'pure/roundTransfer.ts')
+            if (side === 'Server') names.add(race ? 'pure/raceRound.ts' : 'pure/arenaRound.ts')
+            else names.add('pure/roundTransfer.ts')
             if (side === 'Client') names.add('sceneNames.ts')
           }
           const runtime = await Promise.all([...names].map(async name => {
@@ -246,7 +256,7 @@ export function moduleTool(options: {
             const motion = side === 'Client' && runtime.some(ref => ref.name === 'sceneNames.ts' && ref.source.includes('export function namedMovers('))
               ? ' For moving placed objects use namedMovers from ./runtime/sceneNames once per group. Run its callback every tick from frame one. Move from base, never accumulate offsets.'
               : ''
-            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud) + motion }
+            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud, race) + motion }
               : owner.mountHud ? { assignment: `Export function ${owner.mountHud}() with no arguments for this HUD. The entry calls it once on the client. No module-scope setup. Use mountCompactHud from ./runtime/hudKit even in TSX for ordinary play. Return the next concrete action as objective, the carried item as status, and an optional action:{label,onClick}. For a collection use goals:[{label,done}] with stable names. If a custom layout is essential use <HudGoals goals={items} /> from the same module for completion marks. Never dim unfinished names. Present a win dialog separately.` } : {}
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
             const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, writeOnly: path, runtime, guidance: guidance || undefined }) }], signal)

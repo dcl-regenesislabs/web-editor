@@ -383,6 +383,10 @@ can allow escape routes and exits after the initial entry check. See the
 for entry and payout rules.
 For client transfers, `roundTransfer` from `./runtime/pure/roundTransfer` checks
 arrival every tick and stops retrying once a player has reached the destination.
+For a race or escape round, set `race:true` on the route moment. The server
+writer gets `pure/raceRound`, which applies the Run Progress rules to a shared
+start, ordered landings and individual finishes. Either path at a fork can
+count toward the same checkpoint. The client still handles moves and feedback.
 For moving scenery, `namedMovers` in `./runtime/sceneNames` keeps each object's
 original local pose and retries missing bindings independently on the client.
 For per-player endings, `pure/roundResult` lets the HUD show the server's public

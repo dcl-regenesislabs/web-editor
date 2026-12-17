@@ -109,6 +109,21 @@ const client = 'src/scripts/RulesClient.ts'
 
 const hud = { path: 'src/scripts/ShiftHud.tsx', job: 'Current shift', mountHud: 'mountShiftHud' }
 
+it('gives a staged race one shared result rule and keeps finish detection on the server', async () => {
+  const seen = new Map<string, { raceRule: string; assignment: string; runtime: { name: string }[] }>()
+  const { run } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    seen.set(payload.writeOnly, payload)
+    return { text: 'export const entry = true', usage }
+  }, undefined, { ...design(), moments: [{ kind: 'route', race: true, outcome: 'Reach the last ferry', owner: split.path }] })
+  await run([split, hud])
+  expect(seen.get(server)?.runtime.map(r => r.name)).toEqual(['game.ts', 'pure/raceRound.ts'])
+  expect(seen.get(server)?.assignment).toContain('raceRound(invited')
+  expect(seen.get(server)?.assignment).not.toContain('arenaRound(')
+  expect(seen.get(client)?.assignment).toContain('roundTransfer()')
+  for (const path of [client, server, hud.path]) expect(seen.get(path)?.raceRule).toContain('previous winners')
+})
+
 it('assigns round eligibility to the server and late-join recovery to the client', async () => {
   const assignments = new Map<string, string>()
   const { run } = setup(async turns => {

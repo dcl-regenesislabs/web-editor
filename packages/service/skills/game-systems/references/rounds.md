@@ -44,11 +44,25 @@ drops missing or out-of-bounds players for this attempt. End when empty. Award
 only the players returned by `finish()` at the end. A second call returns none.
 Games allowing reentry or a grace period need their own eligibility rules.
 
-For an escape, verify starts before releasing players to run. Use
-`arenaRound(invited, p => game.positionOf(p), inStart, p => onCourse(p) || atExit(p))`.
-Include the start in the course. Someone waiting at the exit cannot earn entry.
-If reaching the exit is mandatory, narrow the result of `finish()` to confirmed
-finishers. Never union it with the original roster or replace a failed check with a pass.
+For a race or escape round, use `raceRound` from `./runtime/pure/raceRound`.
+Stage players at the start during the countdown. At GO create the race once.
+
+```ts
+const course = { start, checkpoints: [[upperTrail, lowerTrail], pass], finish }
+const race = raceRound(invited, p => game.positionOf(p), course, game.now())
+```
+
+Each gate uses `{x, y, z, radius}` in scene metres. Put it on visible ground
+where the player lands. Allow for different paths and network sampling.
+Here either trail leads to the pass, then the finish. Keep gates separated.
+On death or leave call `race.eliminate(player)`. For recovery on the same
+attempt move back to a safe landing and keep earned checkpoints.
+Each server tick before the deadline and after hazards, read
+`const { passed, finished, done } = race.sample(game.now())`.
+Use each `{player, count}` in passed to show the next landmark. Reward each
+`{player, elapsedMs}` in finished immediately. End on done or settle
+`race.remaining()` as losses at timeout. A late join waits for the next race.
+For a free-running course with individual restarts use the Run Progress prefab.
 
 For personal outcomes import `publishResult` on the server and `roundResult`
 on the client from `./runtime/pure/roundResult`. Start a new round with
