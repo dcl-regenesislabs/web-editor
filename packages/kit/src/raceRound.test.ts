@@ -8,6 +8,31 @@ const crest = { ...start, y: 12, z: 60 }
 const finish = { ...crest, z: 90 }
 const course = { start, checkpoints: [[left, right], crest], finish }
 
+it('returns to the last earned branch without resetting time or granting a second bonus', () => {
+  const landing = { x: 13, y: 4.5, z: 32 }
+  const positions = new Map<string, typeof landing>([['a', start], ['b', start]])
+  const race = raceRound(positions.keys(), p => positions.get(p) ?? null,
+    { ...course, checkpoints: [[left, { ...right, returnTo: landing, bonusMs: 3000 }]], endsAt: 16000 }, 1000)
+  expect(race.recoveryOf('observer', 2000)).toBeNull()
+  expect(race.recoveryOf('a', 2000)).toEqual({ x: start.x, y: start.y + 0.5, z: start.z })
+  positions.set('a', right)
+  positions.set('b', left)
+  race.sample(4000)
+  positions.set('a', start)
+  race.sample(6000)
+  expect(race.recoveryOf('a', 6100)).toEqual(landing)
+  expect(race.recoveryOf('b', 6100)?.x).toBe(left.x)
+  positions.set('a', landing)
+  expect(race.sample(7000).passed).toEqual([])
+  positions.set('a', finish)
+  race.sample(13000)
+  expect(race.recoveryOf('a', 13000)).toBeNull()
+  expect(race.recoveryOf('b', 16000)).toBeNull()
+  race.eliminate('b')
+  expect(race.recoveryOf('b', 14000)).toBeNull()
+  expect(race.takeStandings()).toEqual([{ player: 'a', elapsedMs: 12000, adjustedMs: 9000 }])
+})
+
 it('settles adjusted places once after the later finisher earns a time advantage', () => {
   const positions = new Map([['early', start], ['bonus', start], ['late', start]])
   const fork = [left, { ...right, id: 'expert', bonusMs: 3000 }]

@@ -2,7 +2,7 @@
 import { inReach, type Vec3 } from './interactPick'
 import { advanceRun, freshRun, type RunState } from './runState'
 
-export type Gate = Vec3 & { radius: number; id?: string; bonusMs?: number }
+export type Gate = Vec3 & { radius: number; id?: string; bonusMs?: number; returnTo?: Vec3 }
 export type RaceCourse = {
   start: Gate
   checkpoints: readonly (Gate | readonly Gate[])[]
@@ -21,18 +21,24 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
   const gates = course.checkpoints.map(g => 'radius' in g ? [g] : g)
   if (!gates.length || gates.some(row => !row.length)) throw Error('A race needs a checkpoint on each leg.')
   const rules = { checkpoints: gates.map((_, i) => String(i)), collectibles: [] }
-  const active = new Map<string, RunState>()
-  const bonuses = new Map<string, number>()
+  const active = new Map<string, { state: RunState; gate: Gate; bonusMs: number }>()
   const results: { player: string; elapsedMs: number; adjustedMs: number }[] = []
   let settled = false
   for (const player of new Set(invited)) {
     const p = positionOf(player)
     if (!inside(p, course.start) || inside(p, course.finish)) continue
-    active.set(player, advanceRun(freshRun(), { type: 'start' }, startedAt, rules).state)
+    const state = advanceRun(freshRun(), { type: 'start' }, startedAt, rules).state
+    active.set(player, { state, gate: course.start, bonusMs: 0 })
   }
   return {
     eliminate: (player: string) => active.delete(player),
     remaining: () => [...active.keys()],
+    /** Server destination for a return without restarting. Set returnTo to a clear spot near a solid gate. */
+    recoveryOf(player: string, now: number): Vec3 | null {
+      const gate = active.get(player)?.gate
+      if (!gate || !Number.isFinite(now) || now < startedAt || (course.endsAt !== undefined && now >= course.endsAt)) return null
+      return gate.returnTo ? { ...gate.returnTo } : { x: gate.x, y: gate.y + 0.5, z: gate.z }
+    },
     /** For checkpoint bonusMs, award places from this list only. Null until done and after first collection. */
     takeStandings() {
       if (active.size || settled) return null
@@ -47,7 +53,8 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
         expired.push(...active.keys())
         active.clear()
       }
-      for (const [player, state] of active) {
+      for (const [player, runner] of active) {
+        const { state } = runner
         const p = positionOf(player)
         const step = gates[state.checkpoint]
         if (step) {
@@ -56,9 +63,9 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
           if (!gate || inside(p, course.start) || inside(p, course.finish) ||
               previous?.some(g => inside(p, g))) continue
           const next = advanceRun(state, { type: 'checkpoint', index: state.checkpoint }, now, rules).state
-          active.set(player, next)
-          if (gate.bonusMs && Number.isFinite(gate.bonusMs) && gate.bonusMs > 0)
-            bonuses.set(player, (bonuses.get(player) ?? 0) + gate.bonusMs)
+          runner.state = next
+          runner.gate = gate
+          if (gate.bonusMs && Number.isFinite(gate.bonusMs) && gate.bonusMs > 0) runner.bonusMs += gate.bonusMs
           passed.push({ player, count: next.checkpoint, gateId: gate.id })
         } else if (inside(p, course.finish)) {
           const result = advanceRun(state, { type: 'finish' }, now, rules)
@@ -66,7 +73,7 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
           active.delete(player)
           const { elapsedMs } = result.state
           finished.push({ player, elapsedMs })
-          results.push({ player, elapsedMs, adjustedMs: Math.max(0, elapsedMs - (bonuses.get(player) ?? 0)) })
+          results.push({ player, elapsedMs, adjustedMs: Math.max(0, elapsedMs - runner.bonusMs) })
         }
       }
       return { finished, passed, expired, done: active.size === 0 }

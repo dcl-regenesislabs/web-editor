@@ -62,6 +62,10 @@ attempt move back to a safe landing and keep earned checkpoints. For
 individual time trials ignore the start trigger while a run is active,
 even before checkpoint one. Keep its clock and hits until explicit restart
 or completion. Test a first hit followed by another start crossing.
+For a recoverable race put the clear destination in `returnTo` on each gate.
+On the server use `race.recoveryOf(player, game.now())` and refuse null.
+Send that destination with `publishTransfer`. Keep recovery separate from
+restarting. Never accept coordinates or a gate ID from the client.
 Each tick take one `now = game.now()`. Resolve hazards only before the
 deadline. Then read `const { passed, finished, expired, done } = race.sample(now)`.
 Use each `{player, count, gateId}` in passed to show the next landmark and
