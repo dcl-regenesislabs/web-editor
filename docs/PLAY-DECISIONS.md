@@ -50,6 +50,13 @@ only once on success, then make the ability usable. A retry clears the current c
 keeps the choices already tried. Store lasting discoveries through playerData. History in
 a live server alone does not establish progress after a reconnect.
 
+For a single click at a destination, set work to zero and call work then claim.
+Count carrying time as travel. For a sustained action, start work once and
+claim on a later tick after checking contact. Save the result state even on
+expiry. On rejection, stop before changing inventory, score or retry state.
+Check the next commitment before pressing Restart. The build warning covers a
+direct retry of a claim result in the same block. Review wrappers separately.
+
 ## Reproduce locally
 
 Run the following commands at the editor root.

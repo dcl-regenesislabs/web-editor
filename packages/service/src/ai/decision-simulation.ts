@@ -11,7 +11,7 @@ const option = Type.Object({
   effect: text('Distinct capability or change in the world.'),
   use: text('A later action that actually uses this effect.'),
   metres: Type.Number({ minimum: 0, description: 'Distance travelled after choosing, before work.' }),
-  work: Type.Number({ minimum: 0, description: 'Required action or animation seconds. Use zero for instant actions.' }),
+  work: Type.Number({ minimum: 0, description: 'Seconds of sustained work at the destination. Use 0 for a single click, delivery or handoff. Travel and one-shot visual effects do not require waiting.' }),
   window: Type.Optional(Type.Number({ exclusiveMinimum: 0, description: 'Only for real time pressure. Seconds from choosing until expiry, including travel and work.' })),
   cost: Type.Optional(quantity)
 }, { additionalProperties: false })
@@ -87,6 +87,8 @@ export function simulateChoice(rules: Choice) {
   const describe = (row: typeof safe) => row.fast + '/' + row.learning + 'ms' +
     (row.slack === null ? '' : ' with ' + row.slack + 'ms learning margin')
   const notes = ['Approach estimates at 10 m/s vs 6 m/s plus 3s to decide. Safe ' + describe(safe) + ', alternative ' + describe(alternative) + '.']
+  if (rules.safe.work || rules.alternative.work)
+    notes.push('For positive work start on arrival and claim from a later server tick after the required seconds. Never grant on a rejected claim.')
   if (safe.slack !== null && safe.slack <= 0) notes.push('Protect a first attempt with practice or delay the pressure.')
   if (!safe.canSwitch || !alternative.canSwitch) notes.push('Show how to replenish funds to try the other option on replay.')
   return { safe, alternative, issues, advice: notes.join(' ') }

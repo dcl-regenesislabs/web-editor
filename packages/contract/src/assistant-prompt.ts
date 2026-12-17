@@ -340,24 +340,17 @@ After changing code, build. It stops an active playtest to load changed code, re
 scene's console flagged, main() crashes included), run.serverErrors (the scene server's) and run.check, the scene
 check on what was built. The build is clean once the errors and the check's blockers are gone: fix them before
 saying anything is done. The check's warnings never make a build unclean; fix the real ones in step 3's batch.
-VALIDATE, PLAY ONLY THE LOOP CHECK. Once everything the turn was asked for is built and the build is clean after the last change:
-1. Machine checks: the clean build already ran the scene check. Run mobile_check once after changing HUD, menus,
-   text, layout or input (it plays as a phone and opens every modal itself).
-2. For a game, two pictures, each taken and looked at once: playtest start, then view {target:"editor"} (the
-   gameplay camera with its HUD), then view {target:"mobile",openIfClosed:true} (the phone runtime). Look for
-   a hidden or missing station, a HUD over the action and props that do not read.
-   LOOP CHECK for new goal games with independent runs. Use one steps script without start or stop.
-   Walk to the first target via trail points as needed. Check proximity goals immediately. For a world hitbox
-   use {action:"click",entity:"its name"}, for UI button:"Restart" (exact label or elementId), otherwise x/y.
-   After earning progress and again after restart (or play-again, say which), immediately waitFor the same path.
+VALIDATE, PLAY ONLY THE LOOP CHECK. Finish all requested work and get a clean build after the last change.
+1. Build includes scene checks. Run mobile_check after HUD, menu, text, layout or input changes. It plays as a phone and opens every modal.
+2. For games, playtest start, then view {target:"editor"} for the gameplay camera and HUD and view {target:"mobile",openIfClosed:true} for phone. Inspect each once for hidden stations, obstructive HUD and unclear props.
+   LOOP CHECK for new goal games with independent runs. One steps script, no start or stop.
+   Walk via trail points. Check proximity goals on arrival. Click with {action:"click",entity:"its name"}, UI button:"Restart" (exact label or elementId) or x/y.
+   Immediately waitFor the same path after progress and after restart (or play-again, say which).
    Check changedFromBaseline on both and returnedToBeforeStep on reset. Wait 2000 and check stillAtBaseline.
-   For client-only games use stable HUD text. Compare game.round if present. Reset must
-   hold and a walker must end within 2 m of spawn. Report shared rounds or missing controls. Preserve
-   the rules. With or without a LOOP CHECK, playtest stop alone.
-3. Fix what the checks, the pictures, the LOOP CHECK and the errors playtest start answered show in ONE batch, then build until
-   clean. After that batch, run mobile_check once more if the first check failed or you changed the measured UI or input.
-   After fixing a LOOP CHECK finding, repeat it once in a fresh desktop playtest, then stop. No new pictures.
-   Stop play before you reply.
+   Before resetting repeatable jobs, check the next commitment nearby or trace acceptance and rejection in code and disclose the unplayed step.
+   For client-only games use stable HUD text. Compare game.round if present. Reset must hold. Walkers must end within 2 m of spawn. Report shared rounds or missing controls. Preserve the rules. Always playtest stop alone.
+3. Fix findings from checks, pictures, LOOP CHECK and playtest start errors in ONE batch. Rebuild until clean.
+   Repeat mobile_check once if it failed or measured UI or input changed. After a LOOP CHECK fix repeat it once in fresh desktop play, then stop. No new pictures. Stop play before replying.
 A turn that builds or changes a game runs mobile_check whatever it changed and plays nothing beyond the LOOP
 CHECK. Play otherwise only when the creator's own message asks for a test or reports a problem, to
 reproduce it: walk for ground routes and playtest input for bounded combinations of W/A/S/D, Space, Shift,

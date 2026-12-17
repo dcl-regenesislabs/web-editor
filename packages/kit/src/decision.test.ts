@@ -43,3 +43,34 @@ it('releases interrupted work, rejects stale and late claims and permits a diffe
   const ready = decide(rescue, resumed, { type: 'work' }, 'B', 4, 5000).state
   expect(decide(rescue, ready, claim, 'C', 5, 6000)).toMatchObject({ accepted: true, state: { earned: 'alternative' } })
 })
+
+it('shows why credit on a rejected claim can strand the next pickup', () => {
+  const pick = { type: 'choose', pick: 'safe' } as const
+  const withItem = decide(forge, newDecision(), pick, 'A', 0, 0)
+  const start = decide(forge, withItem.state, { type: 'work' }, 'A', 1, 5000)
+  const early = decide(forge, start.state, { type: 'claim' }, 'A', 2, 5000)
+  expect(early).toMatchObject({ accepted: false, charge: 0, state: { earned: null } })
+  const stuck = decide(forge, early.state, { type: 'retry' }, 'A', early.state.revision, 5000)
+  expect(stuck.accepted).toBe(false)
+  expect(decide(forge, stuck.state, pick, 'A', stuck.state.revision, 7000).accepted).toBe(false)
+
+  const paid = decide(forge, early.state, { type: 'claim' }, 'A', early.state.revision, 6000)
+  expect(paid.accepted).toBe(true)
+  const ready = decide(forge, paid.state, { type: 'retry' }, 'A', paid.state.revision, 6000)
+  expect(decide(forge, ready.state, pick, 'A', ready.state.revision, 7000).accepted).toBe(true)
+})
+
+it('delivers twice without a round reset or a second click on an instant handoff', () => {
+  const rules = { ...forge, safe: { ...forge.safe, work: 0 }, alternative: { ...forge.alternative, work: 0 } }
+  let state = newDecision()
+  for (const pick of ['safe', 'alternative'] as const) {
+    const now = state.revision * 5000
+    const held = decide(rules, state, { type: 'choose', pick }, 'A', state.revision, now, 2)
+    const start = decide(rules, held.state, { type: 'work' }, 'A', held.state.revision, now + 4000, 2)
+    const win = decide(rules, start.state, { type: 'claim' }, 'A', start.state.revision, now + 4000, 2)
+    expect(win.accepted).toBe(true)
+    expect(win.state.earned).toBe(pick)
+    state = decide(rules, win.state, { type: 'retry' }, 'A', win.state.revision, now + 4000).state
+  }
+  expect(state.history).toEqual(['safe', 'alternative'])
+})

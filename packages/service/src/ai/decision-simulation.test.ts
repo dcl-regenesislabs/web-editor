@@ -27,6 +27,8 @@ it('calculates skill margins, missed windows, interruption, partner handoff and 
   expect(direction.rules).toContain(play.social.departure)
   expect(direction.art).toContain('Hoist sail')
   expect(direction.review).toContain('Outrun squall')
+  expect(direction.rules).toContain('later server tick')
+  expect(direction.review).toContain('without restarting')
 })
 
 it('flags unplayable options without forcing a deadline, currency or choice on a visit', () => {

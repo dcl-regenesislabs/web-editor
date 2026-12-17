@@ -1859,6 +1859,30 @@ requests another move and waits for the correct elevation. The original
 HUD bypassed this helper. This test does not establish the phone’s position
 or prove that the engine can recover from the observed condition.
 
+### Flood Rescue · test the second commitment
+
+“Make a game where I rescue animals from a flooded town.”
+
+The first blank project on `6c0f310b` reached Play in **343.89 s**.
+The Assistant took 340.96 s. The run used 100 parcels, 18 model jobs,
+three script jobs, three builds and 7,384 MB sampled summed peak browser RSS.
+Play actions took 73.66 s, views 28.63 s, phone checks 10.96 s and builds
+11.95 s. The plan was recorded after 56.24 s. Art jobs overlapped.
+Local code validation overlapped part of generation.
+
+The intended follow-up required rescuing two low-lying animals before
+the flood reached them. The release check picked up a cat, delivered it
+and restarted. In independent Play I delivered the cat and then clicked
+the rabbit without restarting. The server refused the pickup. The first
+score of 1/5 did not establish a working loop. I could not earn the storm.
+
+| Finding and owner | Evidence | Change and closure test |
+| --- | --- | --- |
+| RULE-19 · false credit | `FloodRescueServer.ts:185` starts one second of work and claims it immediately. The refusal falls through to scoring. Retry requires earned progress. The active choice remains and the next pickup returns “Check current choice”. | Build review now flags the unconditional retry in the original ZIP. Store the claim result and return on refusal. Use zero work for instant handoffs. Keep a timed task active until the server confirms it. Test the next commitment before reset. |
+| IN-13 · occlusion | Straight on, the avatar covered the cat. A side approach worked. Clicking the boat by entity missed. Clicking its visible hull worked. Trees and props obstructed the view of the rabbit. | Check the approach from the gameplay camera. Confirm the actual server response. A native highlight proves neither visibility nor acceptance. |
+| ART-15 · carried base | The held cat included its support and hung upside down. | Separate portable geometry from scenery and verify orientation at the attachment point. |
+| QA-34 · mixed build | The next blank run encountered a worker integrity mismatch during a concurrent web build. Zero model or script jobs completed. The assistant correctly disclosed failure after 95.35 s. The empty starter opened after 97.91 s. | Count as a failed generation. Finish the export before loading a new editor. Keep integrity checks. A direct worker refusal before placement no longer triggers automatic validation of untouched land. A failed batch or earlier edits still require review. |
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

@@ -724,7 +724,9 @@ rounds, the assistant checks targets against the supplied opportunities and payo
 For collection games with new script jobs, the plan describes how a later find
 responds to the opening tactic. During game review, Build flags potential issues
 such as changing billboard text competing with the HUD or a dialog that hides
-itself during phone preview. These warnings require an in-game check.
+itself during phone preview. Build can also spot a decision that retries even
+when the server rejects a claim. For repeated tasks check that another task
+can start before resetting. These warnings require an in-game check.
 Every model writer receives the recorded art direction, setting and gameplay camera.
 For new pieces in a batch, writers also receive offsets to nearby pieces in the same
 coordinate frame. On level ground a scenery model can specify `setSize: [width, depth]`

@@ -328,7 +328,7 @@ export function playDirection(plan: Record<string, unknown>) {
       (check ? ' When reachable use waitFor ' + JSON.stringify({ path: check.path, equals: check.equals }) +
         ' immediately after ' + (check.request ? 'the action sending ' + check.request : 'the action') + '.' : '') +
       (choice ? ' Trace what each branch enables: ' + choice.safe.use + ' versus ' + choice.alternative.use +
-        '. Verify the earned capability affects those actions. A changed label, price or score alone is insufficient. Check recovery: ' + choice.recovery : '') +
+        '. For repeated tasks verify a second commitment after success without restarting. Check that a rejected claim cannot grant credit or strand the next choice. Verify the earned capability affects those actions. A changed label, price or score alone is insufficient. Check recovery: ' + choice.recovery : '') +
       (routes ? ' Check each route has a working selection and a distinct server win rule. Trace each miss after visiting every target. Reject a shared count with different names. Check switching and prior clears.' : '') +
       (funding ? ' ' + funding : '') +
       (adaptation ? ' Test the old tactic with ample resources. ' + adaptation.miss + ' Verify the server requires ' + adaptation.action + '.' : '') +

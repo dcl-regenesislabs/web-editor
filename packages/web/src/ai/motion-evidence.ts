@@ -1,3 +1,4 @@
+import { claimWarning } from './decision-claims'
 import { pointerBindings } from './pointer-bindings'
 import { actionChecks } from './action-checks'
 import { object } from '@dcl-editor/contract'
@@ -176,12 +177,8 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
       if (ts.isIdentifier(fn) && updates.has(fn.text)) routes.updates = true
       if (ts.isIdentifier(fn) && choices.has(fn.text)) {
         decision.calls++
-        const event = node.arguments[2], time = node.arguments[5]
-        if (event && ts.isObjectLiteralExpression(event) && event.properties.some(p =>
-          ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) &&
-          p.name.text === 'type' && ts.isStringLiteralLike(p.initializer) && p.initializer.text === 'claim') &&
-          time && ts.isBinaryExpression(time) && time.operatorToken.kind === ts.SyntaxKind.PlusToken)
-          warnings.push(location(node) + ' — Check the claim clock. Adding work time can grant credit instantly. Wait for the real server clock and check interruption before granting an effect.')
+        const issue = claimWarning(node)
+        if (issue) warnings.push(location(node) + ' — ' + issue)
       }
       if (ts.isIdentifier(fn) && hazards.has(fn.text)) sampled ??= node
       if (ts.isIdentifier(fn) && contacts.has(fn.text)) checksContact = true

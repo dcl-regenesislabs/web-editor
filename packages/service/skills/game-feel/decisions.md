@@ -32,11 +32,16 @@ same fuel spent on a furnace can melt a new passage. Let players see what each w
 what they give up and how to earn another chance. A price difference alone is weak.
 Keep a free visit, a simple hunt or an open puzzle free of artificial commitments.
 
-For each branch give travel in metres from the choice, work including motion in seconds,
+For each branch give travel in metres from the choice, sustained work at the destination in seconds,
 and a window only when the activity has real pressure. Include the guaranteed balance for
 priced options. The editor tries both branches, an interruption, expiry and a replay locally.
 If a learning attempt is tight, teach through a safe trial. Keep a skill shortcut dependent
 on earning progress. Introduce later pressure by changing what competes for attention.
+
+For single-click handoffs use zero work. Carrying time belongs to travel. A visual
+payoff can continue after success. If the player must hold a tool, start work on
+arrival and claim later. Save the returned state on refusal and stop before
+granting credit or clearing the held item. Try a second pickup without resetting.
 
 Use pure/decision when available. Keep one server state per player or crew. Only charge when
 the effect is earned. Connect the effect to a later server action, a visible change and its

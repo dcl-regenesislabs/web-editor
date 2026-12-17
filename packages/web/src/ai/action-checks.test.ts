@@ -435,3 +435,22 @@ it('flags immediate feedback after a move without treating a later arrival check
   expect(inspect('if (status === "arrived") showToast("Arrived")')).toBeUndefined()
   expect(inspect('')).toBeUndefined()
 })
+
+it('spots retries that run even on a failed claim in a generated handler', () => {
+  const inspect = (guard: string, retry = 'save(again())') => motionEvidence(new Map([
+    ['src/scripts/Server.ts', new TextEncoder().encode(`
+      import { decide as step } from './runtime/pure/decision'
+      function submit() {
+        const result = step(rules, d, {type:'claim'}, p, d.revision, game.now())
+        save(result.state)
+        ${guard}
+        ${retry.replace('again()', "step(rules, result.state, {type:'retry'}, p, result.state.revision, game.now()).state")}
+      }`)]
+  ])).scriptWarnings
+  expect(inspect('if (result.accepted) save(result.state); else save(d); award()'))
+    .toContainEqual(expect.stringContaining('rejected claim'))
+  expect(inspect('if (!result.accepted) { return result.message }; award()')).toBeUndefined()
+  expect(inspect('', 'if (result.accepted) save(again())')).toBeUndefined()
+  expect(inspect('', 'result.accepted && save(again())')).toBeUndefined()
+  expect(inspect('', 'schedule(() => save(again()))')).toBeUndefined()
+})
