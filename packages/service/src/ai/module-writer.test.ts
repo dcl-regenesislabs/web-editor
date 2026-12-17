@@ -108,6 +108,18 @@ const client = 'src/scripts/RulesClient.ts'
 
 const hud = { path: 'src/scripts/ShiftHud.tsx', job: 'Current shift', mountHud: 'mountShiftHud' }
 
+it('assigns round eligibility to the server and late-join recovery to the client', async () => {
+  const assignments = new Map<string, string>()
+  const { run } = setup(async turns => {
+    const { writeOnly, assignment } = JSON.parse(turns[0].text)
+    assignments.set(writeOnly, assignment)
+    return { text: 'export const entry = true', usage }
+  })
+  await run([split])
+  expect(assignments.get(server)).toContain('require confirmed entry before a win')
+  expect(assignments.get(client)).toContain('Apply the current phase on join and on changes')
+})
+
 it.each([true, false])('reports missing integration in the original split batch (connected %s)', async connected => {
   const { run } = setup(async turns => {
     const { writeOnly } = JSON.parse(turns[0].text)

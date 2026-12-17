@@ -2,6 +2,20 @@
 
 Lobby, countdown, timed or script-ended rounds, intermission and a podium line. The pure state machine is in flow.ts; game-flow.ts wires it to `game` on the server and paints a sign on clients.
 
+## Participation and rewards
+
+For elimination games with a safe lobby, track actual participation on the server.
+Reserve a place at countdown, then confirm the player reached the arena with
+`game.positionOf(player)` before adding them to the active roster. Keep late
+spectators separate. Disconnected, eliminated or unlocated players cannot earn
+a survival reward by remaining on a list. Apply each reward once per round.
+Clear round-local state, including resolved hazard IDs, between rounds.
+
+On the client reconcile the current phase and roster at startup and on changes.
+Use a round ID to avoid moving a player twice. A missed transition must leave
+a way to play or a clearly communicated wait for the next round. In Play test
+a player who stays in the lobby, one elimination, and one earned finish.
+
 ## Contract the code keeps
 
 Written for the placed prefab, so read its params as constructor values or constants in your copy.
