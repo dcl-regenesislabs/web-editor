@@ -1,3 +1,5 @@
+export const SCRIPT_DEFAULTS_RULE = 'Use typed literal defaults for editable inspector settings. Read shared or computed values inside methods instead of duplicating them as constructor parameters.'
+
 export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); add meshes to root (THREE.Group).
   THREE is r180; addons has
   RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
@@ -150,6 +152,7 @@ Behaviors belong in src/scripts/<Name>.ts, with one exported class. Keep helpers
 constructor(public src: string, public entity: Entity, ...parametersWithDefaults).
 Entity comes from '@dcl/sdk/ecs'. Other constructor parameters become inspector inputs:
 string, number, boolean, Entity, PrefabRef, PrefabRef[], or a union of string literals.
+${SCRIPT_DEFAULTS_RULE}
 For creator-editable colors and named references, use ColorHex, EntityName, EntityNames, ZoneName or ZoneNames
 from './runtime/authoring'. These remain strings but render color/entity pickers; plural references preserve order.
 Implement start() and/or update(dt: number); dt is seconds. Operate on this.entity.
