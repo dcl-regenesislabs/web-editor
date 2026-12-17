@@ -335,7 +335,7 @@ it('places a single traveling effect on new terrain and leaves custom or existin
   expect(await placeWeather({ models: [{ placePrefab: prefab }] }, fresh, call)).toBe('')
   expect(await placeWeather({}, fresh, call)).toContain('712')
   expect(requests).toMatchObject([{ type: 'placePrefab', slug: prefab.slug,
-    params: { effect: 'snow', followPlayer: true, spread: 20, density: 3 } }])
+    params: { effect: 'snow', followPlayer: true, spread: 20, density: 3, storm: true } }])
   expect(fresh.text).toContain('Do not draw precipitation')
   expect(await placeWeather({}, fresh, async () => '{"problems":["not placed"]}')).toContain('repair just the weather')
 })

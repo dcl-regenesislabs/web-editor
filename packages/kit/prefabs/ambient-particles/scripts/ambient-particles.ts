@@ -23,7 +23,9 @@ export class AmbientParticles {
     /** Multiplier for the emission rate. Set to zero to switch it off. */
     public density: number = 1,
     /** Track the local avatar. Place at scene root with a spread of 20 for traveling weather. */
-    public followPlayer: boolean = false
+    public followPlayer: boolean = false,
+    /** For rain or snow, add windblown mist. Use with a wide source. */
+    public storm: boolean = false
   ) {}
 
   start(): void {
@@ -35,6 +37,8 @@ export class AmbientParticles {
     const rain = this.effect === 'rain'
     const snow = this.effect === 'snow'
     const smoke = this.effect === 'smoke'
+    const storm = this.storm && (snow || rain) && this.density > 0
+    const size = snow && storm ? .15 : p.size
     const source = this.src.replace(/\/scripts\/?$/, '')
     const sprite = rain ? 'rain' : this.effect === 'bubbles' ? 'bubble' : smoke ? 'mist' : 'glow'
     const rotation = Quaternion.fromEulerDegrees(rain || snow ? 90 : -90, 0, 0)
@@ -55,10 +59,30 @@ export class AmbientParticles {
       // A runner leaves a thin overhead snow source before slow flakes reach eye level.
       shape: ParticleSystem.Shape.Box({ size: Vector3.create(width, width, snow && this.followPlayer ? 7 : .04) }),
       initialVelocitySpeed: { start: minSpeed, end: p.speed },
-      initialSize: { start: p.size * .55, end: p.size * 1.3 },
+      initialSize: { start: size * .55, end: size * 1.3 },
       additionalForce: Vector3.create(this.drift, this.effect === 'sparks' ? -2.4 : 0, 0),
       sizeOverTime: { start: smoke ? .4 : 1, end: smoke ? 2.8 : this.effect === 'sparks' ? .12 : .9 },
       colorOverTime: { start: Color4.create(r, g, b, rain ? .68 : smoke ? .4 : 1), end: Color4.create(r, g, b, rain ? .32 : snow ? .55 : 0) }
+    })
+    if (storm) this.addMist(source, width)
+  }
+
+  private addMist(source: string, width: number): void {
+    const mist = engine.addEntity()
+    const wind = Math.sign(this.drift)
+    // The falling emitter's local Z points down. Start the mist upwind so it crosses the trail.
+    Transform.create(mist, { parent: this.entity, position: Vector3.create(-wind * 4, 0, this.effect === 'rain' ? 5 : 1.5) })
+    ParticleSystem.createOrReplace(mist, {
+      active: true, loop: true, prewarm: true, billboard: true,
+      simulationSpace: PBParticleSystem_SimulationSpace.PSS_WORLD,
+      blendMode: PBParticleSystem_BlendMode.PSB_ALPHA,
+      rate: 12, maxParticles: 48, lifetime: 4, texture: { src: source + '/mist.png' },
+      shape: ParticleSystem.Shape.Box({ size: Vector3.create(width, width, 6) }),
+      initialVelocitySpeed: { start: 0, end: .2 },
+      initialSize: { start: 5, end: 10 },
+      additionalForce: Vector3.create(1.8 * wind, 0, 0),
+      sizeOverTime: { start: .6, end: 1.6 },
+      colorOverTime: { start: Color4.create(.72, .82, .93, .32), end: Color4.create(.65, .78, .9, 0) }
     })
   }
 

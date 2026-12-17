@@ -15,7 +15,7 @@ export const momentsSchema = Type.Array(Type.Object({
   particles: Type.Optional(Type.Union([Type.Literal('rain'), Type.Literal('snow')], {
     description: 'On fresh flat or journey terrain the editor places one continuous player-following Ambient Particles effect. Scripts handle the consequences. Omit for custom, intermittent or localized precipitation.'
   })),
-  storm: Type.Optional(Type.Boolean({ description: 'With particles, increase density and crosswind for a storm or blizzard.' })),
+  storm: Type.Optional(Type.Boolean({ description: 'With particles, add drifting mist, density and crosswind for a storm or blizzard.' })),
   owner: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: 'Responsible script filename.' })),
   target: Type.Optional(Type.String({ minLength: 1, maxLength: 100, description: 'Exact planned model name if needed.' }))
 }, { additionalProperties: false }), {

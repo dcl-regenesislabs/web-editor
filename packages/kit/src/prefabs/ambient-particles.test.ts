@@ -4,6 +4,8 @@ import { AmbientParticles } from '../../prefabs/ambient-particles/scripts/ambien
 
 const fx = vi.hoisted(() => ({
   server: true,
+  add: vi.fn(() => 778),
+  child: vi.fn(),
   player: vi.fn(),
   read: vi.fn(),
   create: vi.fn(),
@@ -11,8 +13,8 @@ const fx = vi.hoisted(() => ({
 }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => fx.server }))
 vi.mock('@dcl/sdk/ecs', () => ({
-  engine: { PlayerEntity: 1 },
-  Transform: { getMutable: fx.transform, getOrNull: fx.player, get: fx.read },
+  engine: { PlayerEntity: 1, addEntity: fx.add },
+  Transform: { create: fx.child, getMutable: fx.transform, getOrNull: fx.player, get: fx.read },
   PBParticleSystem_BlendMode: { PSB_ALPHA: 1, PSB_ADD: 2 },
   PBParticleSystem_SimulationSpace: { PSS_WORLD: 1 },
   ParticleSystem: { createOrReplace: fx.create, Shape: { Box: (shape: unknown) => shape } }
@@ -105,4 +107,26 @@ it('tracks local weather through elevation changes, independent of world altitud
   weather.density = 0
   weather.update()
   expect(fx.transform).toHaveBeenCalledTimes(1)
+})
+
+it('keeps mist attached to storm sources and leaves ordinary or disabled effects alone', () => {
+  fx.add.mockClear()
+  fx.child.mockClear()
+  fx.create.mockClear()
+  fx.server = true
+  const storm = new AmbientParticles('custom/winter/scripts', 559 as Entity, 'snow', 20, -.35, 3, true, true)
+  storm.start()
+  fx.server = false
+  new AmbientParticles('custom/quiet', 560 as Entity, 'snow', 20, 0, 0, true, true).start()
+  new AmbientParticles('custom/spring', 561 as Entity, 'rain', 20).start()
+  new AmbientParticles('custom/pond', 562 as Entity, 'bubbles', 20, 0, 1, false, true).start()
+  expect(fx.add).not.toHaveBeenCalled()
+  storm.start()
+  storm.update()
+  expect(fx.add).toHaveBeenCalledTimes(1)
+  expect(fx.child).toHaveBeenCalledWith(778, expect.objectContaining({ parent: 559, position: { x: 4, y: 0, z: 1.5 } }))
+  expect(fx.create.mock.calls.at(-1)).toMatchObject([778, {
+    texture: { src: 'custom/winter/mist.png' }, maxParticles: 48, additionalForce: { x: -1.8, y: 0, z: 0 },
+    simulationSpace: 1, colorOverTime: { end: { a: 0 } }
+  }])
 })

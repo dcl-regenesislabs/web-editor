@@ -476,7 +476,7 @@ export async function placeWeather(plan: unknown, design: RecordedDesign, call: 
   const request = {
     type: 'placePrefab', slug: 'builtin:ambient-particles', name: 'Traveling ' + effect,
     position: { x: 0, y: 8, z: 0 },
-    params: { effect, followPlayer: true, spread: 20, density: storm ? (effect === 'snow' ? 3 : 2) : 1,
+    params: { effect, followPlayer: true, spread: 20, ...(storm ? { storm } : {}), density: storm ? (effect === 'snow' ? 3 : 2) : 1,
       drift: storm ? (effect === 'snow' ? 0.35 : 3) : 0.055 }
   }
   design.text += '\nThe editor handles visible ' + effect + ' with Ambient Particles. Do not draw precipitation in scripts. Implement the gameplay and feedback it drives.'
@@ -484,7 +484,8 @@ export async function placeWeather(plan: unknown, design: RecordedDesign, call: 
     const result: unknown = JSON.parse(await call('scene_request', { request, label: 'Adding traveling ' + effect }, signal))
     if (object(result) && typeof result.rootId === 'string' &&
       (result.problems === undefined || (Array.isArray(result.problems) && !result.problems.length)))
-      return '\nPlaced ' + request.name + ' (entity ' + result.rootId + ') with Ambient Particles. Keep one emitter. Check visibility in Play.'
+      return '\nPlaced ' + request.name + ' (entity ' + result.rootId + ') with Ambient Particles. Keep one weather prefab. Check visibility in Play.' +
+        (storm ? ' Mist moves with the wind. For a cold night storm set Sky hour:21.5, ambient:"#b1cee8", brightness:1.12. Respect requested time and existing lighting controls.' : '')
   } catch (error) {
     if (signal?.aborted || error instanceof ToolRefused) throw error
   }

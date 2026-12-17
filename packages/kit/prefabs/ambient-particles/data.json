@@ -3,7 +3,7 @@
   "name": "Ambient Particles",
   "category": "custom",
   "group": "Landscape",
-  "description": "Local particle emitter in Play. Set effect to fireflies, bubbles, smoke, sparks, rain or snow. Tune spread in metres, density and drift. Place above the area for rain or snow, or set followPlayer on a root emitter with spread 20.",
+  "description": "Local particle emitter in Play. Set effect to fireflies, bubbles, smoke, sparks, rain or snow. Tune spread in metres, density and drift. Place above the area for rain or snow, or set followPlayer on a root emitter with spread 20. Enable storm for windblown mist.",
   "tags": [
     "effects",
     "particles",
@@ -21,8 +21,12 @@
   "origin": {
     "source": "builtin"
   },
-  "version": "1.2.0",
+  "version": "1.3.0",
   "changelog": [
+    {
+      "version": "1.3.0",
+      "notes": "Add optional drifting mist to rain and snow storms."
+    },
     {
       "version": "1.2.0",
       "notes": "Emit traveling snow through a volume that includes the player's view while running."
