@@ -10,6 +10,7 @@
 // - objective: a short hint under the timer, what to do now (short: about 30 characters fit on a phone);
 // - score: the player's score in the right column, `scoreLabel` beside it (default 'Score') and optional `scoreIcon` image;
 // - status: one short line in the left column (what you hold, lives, round 2/3), tinted by `tone`.
+// - goals: [{ label: 'Moon', icon: moonPng, done: hasMoon }]. Keep labels short. Long lists show a count.
 // - action: one short button below the score, e.g. action: ready ? { label: 'Start', onClick: start } : null.
 // The pieces, to place yourself with addHudItem:
 //   <HudChip label="Coins" value="12" icon={actionIcon('pick-up')} tone="good" id="hud-coins" />
@@ -27,6 +28,7 @@ import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight, sansFits } from './pure/dclModalLayout'
 import { hudChipWidth, hudTextLayout } from './pure/hudChip'
 import { sceneUiTheme } from './uiTheme'
+import { ActionIcon } from './actionIcons'
 import { ThemedEntity, UiButton, UiText, uiSizes } from './uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from './hudLayout'
 import type { UiColor, UiTheme } from './pure/uiTheme'
@@ -109,7 +111,38 @@ export function HudIconButton(props: { icon: string; label: string; onClick(): v
   </ThemedEntity>
 }
 
+export interface HudGoal { label: string; icon?: string; done: boolean }
+
+export function HudGoals(props: { goals: readonly HudGoal[]; theme?: UiTheme; id?: string }) {
+  const { goals, id = 'hud-goals' } = props
+  if (!goals.length) return null
+  const theme = props.theme ?? sceneUiTheme()
+  const { pad, gap, small } = uiSizes('hud')
+  const width = Math.floor((HUD_COLUMN_WIDTH - (goals.length - 1) * gap) / goals.length)
+  if (goals.length > 3 || goals.some(g => !sansFits(g.label, small, width - pad))) {
+    const done = goals.filter(g => g.done).length
+    return <HudChip id={id} theme={theme} value={`${done}/${goals.length}`} tone={done === goals.length ? 'good' : 'normal'} />
+  }
+  const icon = Math.round(small * 1.5)
+  const height = icon + labelHeight(1, small, BODY_LINE) + 2 * pad
+  return <UiEntity uiTransform={{ width: HUD_COLUMN_WIDTH, height, flexDirection: 'row', justifyContent: 'space-between', pointerFilter: 'none' }}>
+    {goals.map((goal, i) => (
+      <ThemedEntity key={i} uiTransform={{ width, height, borderRadius: theme.radius, flexDirection: 'column',
+        alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }} uiBackground={{ color: goal.done ? theme.tint : theme.panel }}>
+        <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', height: icon, pointerFilter: 'none' }}>
+          {goal.icon && <UiEntity uiTransform={{ width: icon, height: icon, pointerFilter: 'none' }}
+            uiBackground={{ texture: { src: goal.icon }, textureMode: 'stretch', color: theme.text }} />}
+          {goal.done && <ActionIcon name="check" color={theme.success} size={icon} />}
+          {!goal.done && !goal.icon && <UiText value={String(i + 1)} color={theme.text} size={small} align="middle-center" uiTransform={{ elementId: `${id}-index-${i}`, width: icon }} />}
+        </UiEntity>
+        <UiText value={goal.label} color={theme.text} size={small} align="middle-center" nowrap uiTransform={{ elementId: `${id}-label-${i}`, width }} />
+      </ThemedEntity>
+    ))}
+  </UiEntity>
+}
+
 export interface CompactHudState {
+  goals?: readonly HudGoal[] | null
   timer?: number | null
   warnBelow?: number
   objective?: string | null
@@ -128,6 +161,7 @@ export function mountCompactHud(read: () => CompactHudState): () => void {
   const refresh = () => { hud = read() }
   engine.addSystem(refresh)
   const removals = [
+    addHudItem('left', () => hud.goals?.length ? <HudGoals goals={hud.goals} /> : null, { order: -60 }),
     addHudItem('top', () => shown(hud.timer) ? <HudTimer seconds={hud.timer} warnBelow={hud.warnBelow} /> : null, { order: -50 }),
     addHudItem('top', () => shown(hud.objective) ? <HudObjective text={hud.objective} /> : null, { order: -40 }),
     addHudItem('right', () => shown(hud.score) ? <HudChip label={hud.scoreLabel ?? 'Score'} icon={hud.scoreIcon} value={String(hud.score)} id="hud-score" /> : null, { order: -50 }),

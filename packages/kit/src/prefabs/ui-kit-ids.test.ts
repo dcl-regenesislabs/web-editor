@@ -65,6 +65,25 @@ function checked(node: unknown, out: Drawn[] = []): Drawn[] {
 const unnamed = (node: unknown) => checked(node).filter((drawn) => drawn.id === undefined && drawn.image === undefined)
 const ids = (node: unknown) => checked(node).filter((drawn) => drawn.image === undefined).map((drawn) => drawn.id)
 
+it.each([true, false])('keeps pending goals visible and marks a pickup independently of colour (phone %s)', phone => {
+  host.phone = phone
+  const goals = ['Leaf', 'Sun', 'Star'].map(label => ({ label, icon: label + '.png', done: false }))
+  const remove = mountCompactHud(() => ({ goals }))
+  const draw = () => checked(host.items.map(render => render()))
+  expect(draw().flatMap(d => d.text ?? [])).toEqual(['Leaf', 'Sun', 'Star'])
+  expect(draw().filter(d => d.image)).toHaveLength(3)
+  goals[1].done = true
+  host.systems.forEach(tick => tick())
+  expect(draw().flatMap(d => d.image ?? [])).toEqual(['Leaf.png', 'Sun.png', 'assets/images/action-icons/check.png', 'Star.png'])
+  expect(draw().every(d => !d.pressable && (d.id || d.image))).toBe(true)
+  goals.push({ label: 'Water', icon: 'water.png', done: false })
+  expect(draw()).toMatchObject([{ id: 'hud-goals', text: '1/4' }])
+  goals.length = 0
+  expect(draw()).toEqual([])
+  remove()
+  expect(host.items).toHaveLength(0)
+})
+
 it.each([true, false])('measures a compact action and removes it between rounds (phone %s)', phone => {
   host.phone = phone
   let label = 'Start'

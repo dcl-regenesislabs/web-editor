@@ -333,6 +333,9 @@ Custom interactions can reuse a placed model in a hand or display slot. Pass its
 to `createItemDisplay` in `./runtime/carry`. Each copy uses the same GLB without collisions.
 For a single Start or Retry button, return `action: { label: 'Start', onClick: start }`
 from the client’s `mountCompactHud` callback. Return `action: null` to hide it.
+For collectibles return `goals: [{ label: 'Leaf', icon: leafPath, done: foundLeaf }]`.
+Up to three short labels stay visible with optional icons and completion checks.
+Larger sets and long labels use a count. Custom layouts can render `HudGoals` directly.
 The compact HUD expands the objective and status panels for wrapped text. Keep hints short
 so they leave room for the play area and touch controls.
 An optional opening interaction shares spawn and a standing spot with the scenery writer.
