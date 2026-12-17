@@ -171,11 +171,13 @@ it('shares trap poses across both sides and routes settlement to the server only
   const original = call.getMockImplementation()!
   call.mockImplementation((tool, args) => {
     if (args.path === 'src/scripts/runtime/pure/trap.ts') return Promise.resolve(JSON.stringify({ content: 'export function trapAt() {}\nexport function trapContacts() {}' }))
-    if (args.path === 'src/scripts/runtime/pure/raceRound.ts') return Promise.resolve(JSON.stringify({ content: 'takeStandings() {}' }))
+    if (args.path === 'src/scripts/runtime/pure/raceRound.ts') return Promise.resolve(JSON.stringify({ content: 'takeStandings() {} recoveryOf(player, now) {}' }))
     return original(tool, args)
   })
   await run([split, hud])
   expect(seen.get(server)?.assignment).toContain('takeStandings()')
+  expect(seen.get(server)?.assignment).toContain('race.recoveryOf(player, game.now())')
+  expect(seen.get(client)?.assignment).not.toContain('recoveryOf(')
   expect(seen.get(client)?.assignment).not.toContain('takeStandings()')
   expect(seen.get(server)?.trapRule).toContain('trapAt(t, game.now())')
   expect(seen.get(server)?.trapRule).toContain('trapContacts(traps, game.now()')
@@ -183,6 +185,29 @@ it('shares trap poses across both sides and routes settlement to the server only
   expect(seen.get(client)?.trapRule).toEqual(seen.get(server)?.trapRule)
   expect(seen.get(hud.path)?.trapRule).toBeUndefined()
   expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/pure/trap.ts')).toHaveLength(1)
+})
+
+it('binds moving traps in a time trial entry and keeps starts independent', async () => {
+  const seen = new Map<string, { assignment: string; trapRule?: string; raceRule: string }>()
+  const { run, call, project } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    seen.set(payload.writeOnly, payload)
+    const name = payload.writeOnly === hud.path ? hud.mountHud : payload.writeOnly === server ? 'startServer' : 'startClient'
+    return { text: 'export function ' + name + '() { return () => {} }', usage }
+  }, undefined, { ...design(), moments: [
+    { kind: 'encounter', trap: 'swing', outcome: 'Swing overhead' },
+    { kind: 'route', race: 'trial', outcome: 'Beat a personal best' }
+  ] })
+  const original = call.getMockImplementation()!
+  call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/trapMotion.ts'
+    ? Promise.resolve(JSON.stringify({ content: 'export function trapMotion(game) {}' }))
+    : original(tool, args))
+  await run([split, hud])
+  expect(seen.get(client)?.trapRule).toContain('entry already animates')
+  expect(seen.get(server)?.assignment).toContain('raceRound([player]')
+  expect(seen.get(hud.path)?.raceRule).toContain('Independent starts')
+  expect(project.get(split.path)).toContain('const animate = trapMotion(game)')
+  expect(project.get(split.path)).toContain('tick(dt); animate()')
 })
 
 it('keeps recovery on a shared transport when the project has the helper', async () => {
