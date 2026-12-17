@@ -137,3 +137,25 @@ it('checks the saved approach against rotated solid boxes without treating point
   expect(check(10, -0.5, 2, 0)).toBe(false)
   expect(check(10, 3, 2, 0)).toBe(false)
 })
+
+it('checks the distant cue from the controls against scaled, rotated scenery between them', () => {
+  const files = new Map([['models/pier.glb', model]])
+  const view = (x: number, z: number, y = 0) => {
+    const rotation = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }
+    files.set('assets/scene/main.composite', bytes({ components: [
+      { name: 'core::GltfContainer', data: { 514: { json: { src: 'models/pier.glb' } } } },
+      { name: 'core::Transform', data: {
+        514: { json: { position: { x, y, z }, scale: { x: 1, y: 3, z: 8 }, rotation } }
+      } }
+    ] }))
+    const result = sceneInspection(files, { spawn: [6, 0, 0], stand: [0, 0, 0], watch: [0, 1.6, 20] })
+    if (!('hints' in result)) throw Error('Expected inspection')
+    return result.hints.some(h => h.includes('#514 bounds may hide'))
+  }
+  expect(view(1, 10)).toBe(true)
+  expect(view(2, 10)).toBe(false)
+  expect(view(1, 10, 2)).toBe(false)
+  expect(view(0, 0)).toBe(false)
+  expect(view(0, 20)).toBe(false)
+  expect(view(0, 25)).toBe(false)
+})

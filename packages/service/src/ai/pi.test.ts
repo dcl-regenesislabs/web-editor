@@ -1283,7 +1283,7 @@ it('keeps the physical surface in the art brief and leaves unrelated plans uncha
 it('carries one opening through the existing plan, build and Play calls', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {
-    const opening = { spawn: [9, 0, 1], stand: [10, 0, 4], entity: 'Bell',
+    const opening = { spawn: [9, 0, 1], stand: [10, 0, 4], watch: [10, 4, 27], entity: 'Bell',
       check: { request: 'ring', path: 'rung', equals: true } }
     const plan = { ...DESIGN, moments: [{ ...DESIGN.moments[0], opening }] }
     const steps: Array<Record<string, string | boolean>> = [
@@ -1303,7 +1303,7 @@ it('carries one opening through the existing plan, build and Play calls', async 
       return answered(tool, args)
     })
     expect(turn.errors).toEqual([])
-    expect(builds).toEqual([{ spawn: opening.spawn, stand: opening.stand }])
+    expect(builds).toEqual([{ spawn: opening.spawn, stand: opening.stand, watch: opening.watch }])
     expect(recordedDesign(turn.snapshot)?.moments?.[0].opening).toEqual(opening)
     expect(JSON.stringify(turn.snapshot)).toContain('changed to the planned value')
   } finally { vi.unstubAllEnvs() }

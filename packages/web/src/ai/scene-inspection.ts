@@ -68,8 +68,8 @@ function coordinate(value: unknown) {
     return Vector3.create(value[0], value[1], value[2])
 }
 
-// Sweep an approximate upright player through the three pairs of faces of a transformed unit box.
-function crossesBox(from: Vector3.MutableVector3, to: Vector3.MutableVector3, transform: Matrix.ReadonlyMatrix) {
+// Walk checks sweep an upright player. View checks ignore bounds containing either endpoint.
+function crossesBox(from: Vector3.MutableVector3, to: Vector3.MutableVector3, transform: Matrix.ReadonlyMatrix, mode: 'walk' | 'view') {
   const center = Vector3.transformCoordinates(Vector3.create(0, 0, 0), transform)
   const axes = [Vector3.create(1, 0, 0), Vector3.create(0, 1, 0), Vector3.create(0, 0, 1)]
     .map(axis => Vector3.subtract(Vector3.transformCoordinates(axis, transform), center))
@@ -78,8 +78,8 @@ function crossesBox(from: Vector3.MutableVector3, to: Vector3.MutableVector3, tr
     const n = Vector3.cross(axes[(i + 1) % 3], axes[(i + 2) % 3])
     const extent = Math.abs(Vector3.dot(n, axes[i])) / 2
     if (extent < 1e-8) return false
-    const reach = extent + 0.32 * Math.hypot(n.x, n.z) + 0.7 * Math.abs(n.y)
-    const offset = Vector3.dot(n, Vector3.subtract(from, center)) + n.y
+    const reach = mode === 'walk' ? extent + 0.32 * Math.hypot(n.x, n.z) + 0.7 * Math.abs(n.y) : extent
+    const offset = Vector3.dot(n, Vector3.subtract(from, center)) + (mode === 'walk' ? n.y : 0)
     const delta = Vector3.dot(n, Vector3.subtract(to, from))
     if (Math.abs(delta) < 1e-8) {
       if (Math.abs(offset) > reach) return false
@@ -90,7 +90,7 @@ function crossesBox(from: Vector3.MutableVector3, to: Vector3.MutableVector3, tr
     leave = Math.min(leave, Math.max(a, b))
     if (enter > leave) return false
   }
-  return true
+  return mode === 'walk' || (enter > 0 && leave < 1)
 }
 
 export function sceneInspection(files: ReadonlyMap<string, Uint8Array>, opening?: unknown) {
@@ -125,8 +125,11 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>, opening?
   const ground = pads(files)
   let footprint: { id: string; corners: Vector3.MutableVector3[]; area: number } | undefined
   const sightline = playerSightline(files)
+  const stand = object(opening) && coordinate(opening.stand)
+  const watch = object(opening) && coordinate(opening.watch)
+  const eye = stand && watch && Vector3.add(stand, Vector3.create(0, 1.6, 0))
   if (sightline && object(opening)) {
-    const spawn = coordinate(opening.spawn), stand = coordinate(opening.stand)
+    const spawn = coordinate(opening.spawn)
     if (spawn && stand) {
       if (Vector3.distance(sightline.at, spawn) > 0.5)
         hints.push('Saved spawn differs from the planned opening. Check the approach from the saved spawn.')
@@ -135,7 +138,7 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>, opening?
         const { mesh, collisionMask } = row.json
         if (!object(mesh) || !object(mesh.box) || (typeof collisionMask === 'number' && !(collisionMask & 2))) continue
         const matrix = world(id)
-        if (matrix && crossesBox(sightline.at, stand, matrix)) {
+        if (matrix && crossesBox(sightline.at, stand, matrix, 'walk')) {
           hints.push('#' + id + ' physics box may cross the straight walk from spawn to the first action. Check clearance in Play before moving it.')
           if (hints.length >= 3) break
         }
@@ -187,6 +190,11 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>, opening?
     const min = Vector3.create(Infinity, Infinity, Infinity),
       max = Vector3.create(-Infinity, -Infinity, -Infinity)
     const { min: lo, max: hi } = info.bounds
+    if (eye && watch) {
+      const bounds = Matrix.compose(Vector3.subtract(hi, lo), Quaternion.Identity(), Vector3.lerp(lo, hi, 0.5))
+      if (crossesBox(eye, watch, Matrix.multiply(bounds, m), 'view'))
+        hints.unshift('#' + id + ' bounds may hide the distant cue from the controls. Check the view during use in Play.')
+    }
     const corners: Vector3.MutableVector3[] = []
     for (let i = 0; i < 8; i++) {
       const p = Vector3.transformCoordinates(

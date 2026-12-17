@@ -356,7 +356,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const opening = composition && name === 'build' ? firstOpening(design?.moments) : undefined
           const request = name === 'build' ? {
             ...args, modelBuilds: builds.status(), written: review.written(),
-            ...(opening ? { opening: { spawn: opening.spawn, stand: opening.stand } } : {}),
+            ...(opening ? { opening: { spawn: opening.spawn, stand: opening.stand, ...(opening.watch && { watch: opening.watch }) } } : {}),
             ...(composition && (craftEnabled || opening) ? { reviewArt: true } : {}),
             ...(composition && (design || district) ? { reviewMotion: true } : {})
           } : composition && craftEnabled && name === 'view' ? { ...args, compareFrames: true }

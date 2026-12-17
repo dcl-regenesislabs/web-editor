@@ -633,7 +633,7 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     if (opening && origin.parent === '0') {
       if (origin.setSize) {
         const lane = { spawn: local(opening.spawn), stand: local(opening.stand),
-          target: target && local([target.x, target.y, target.z]) }
+          watch: opening.watch && local(opening.watch), target: target && local([target.x, target.y, target.z]) }
         const [x, y, z] = lane.spawn
         const toward = (p: number[]) => Math.hypot(p[0] - x, p[2] - z)
         const aim = toward(lane.stand) > 0.1 ? lane.stand : lane.target
@@ -644,7 +644,8 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
             ' to the player and first action. Move walls, foliage, glowing surfaces and overhead details outside this view.'
         }
         approach += '\nOpening in your local metres ' + JSON.stringify(lane) +
-          '. Keep a 1.5 m wide walking lane from spawn to stand, with a clear view and reach to the target. Put furniture beside the lane.'
+          '. Keep a 1.5 m wide walking lane from spawn to stand, with a clear view and reach to the target. Put furniture beside the lane.' +
+          (lane.watch ? ' Keep the line from eye height at stand to watch free of scenery.' : '')
       } else if (origin === target || target?.copyOf === origin.name) {
         const point = origin === target ? ' from local ' + JSON.stringify(local(opening.stand)) : ' on every copy'
         approach = '\nThe player acts here first. Make the moving or touchable part distinct and reachable' + point + '.'
