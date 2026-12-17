@@ -1439,6 +1439,7 @@ it('counts coordinator time before the provider emits the first response event',
 
 it('keeps the design and model jobs when a HUD assignment is refused before dispatch', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
+  const info = vi.fn<(line: string) => void>()
   try {
     const files = [{ path: 'src/scripts/Signal.ts', job: 'Rules' }, { path: 'src/scripts/Panel.tsx', job: 'HUD' }]
     const modules = { contract: 'export go()', files }
@@ -1447,7 +1448,7 @@ it('keeps the design and model jobs when a HUD assignment is refused before disp
     const written: unknown[] = []
     const turn = await gameTurn([...asks([
       ['plan_game', { ...DESIGN, models, modules: invalid }],
-      ['plan_game', { retry: true, modules }],
+      ['plan_game', { retry: true, modules: { files } }],
       ['plan_game', { retry: true, modules }],
       ...VALIDATED_GAME.slice(2)
     ]), fauxAssistantMessage('Done.')], (tool, args) => {
@@ -1457,7 +1458,8 @@ it('keeps the design and model jobs when a HUD assignment is refused before disp
         return JSON.stringify({ path: args.path, created: true, revision: 'one' })
       }
       return answered(tool, args)
-    })
+    }, [], { info })
+    expect(info.mock.calls.filter(([line]) => line.includes('plan rejected'))).toEqual([['assistant plan rejected reason=modules']])
     expect(turn.errors).toEqual([expect.stringMatching(/mountHud.*retry:true/), expect.stringContaining('No rejected plan')])
     expect(turn.writers).toBe(1)
     expect(written.sort()).toEqual(files.map(f => f.path).sort())

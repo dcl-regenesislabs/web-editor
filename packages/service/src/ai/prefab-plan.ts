@@ -84,7 +84,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
   world: Type.Union([world, Type.Null()], { description: 'Stage a first impression and a destination for every new world. Null only for edits or a request without a 3D setting.' }),
   moments: momentsSchema,
-  retry: Type.Optional(Type.Boolean({ description: 'Only after a rejected plan before any job starts in this turn. Send just corrected fields. Lists replace in full unless modelRows is given.' })),
+  retry: Type.Optional(Type.Boolean({ description: 'Only after a rejected plan before any job starts in this turn. Send just corrected fields. Inside modules keep unchanged fields by omitting them. Lists replace in full unless modelRows is given.' })),
   modelRows: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: MAX_MODEL_BUILDS - 1 }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS, uniqueItems: true,
     description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
@@ -94,7 +94,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     description: 'Width and depth in metres. Plan for 10 m/s, double jump and glide. For outdoor rounds fit several reachable routes in the warning time and longer crossings between them. For exploration use the depth of the site, e.g. 240x320 with branches 100–160 m apart and a choice on each long leg. Leave room behind the final landmark for expansion. Keep short handoffs close and respect fixed land.'
   }),
   modules: Type.Optional(Type.Object({ ...MODULE_SCHEMA.properties, marks: marksSchema }, {
-    description: 'Include both contract and files even for a single script. Put the shared rules and API in contract.'
+    description: 'Include both contract and files even for a single script. Put the shared rules and API in contract. On retry send only changed fields.'
   })),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
@@ -143,10 +143,11 @@ export function planDraft(logger?: { info(message: string): void }) {
       failed = undefined
       starter = context?.includes(STARTER_SITE) ?? false
     },
-    rejectBeforeDispatch(args: unknown, reason: string) {
+    rejectBeforeDispatch(args: unknown, reason: string, stage?: 'crossings' | 'modules' | 'terrain') {
+      if (stage) logger?.info('assistant plan rejected reason=' + stage)
       if (!object(args)) return Error(reason)
       failed = args
-      return Error(reason + '\nRetry plan_game with retry:true and only corrected fields. Replace modules in full if changed. Nothing started.')
+      return Error(reason + '\nRetry plan_game with retry:true and only corrected fields. Inside modules send only changed fields, replacing files as a list. Nothing started.')
     },
     prepare(input: unknown) {
       if (!object(input)) {
@@ -157,7 +158,10 @@ export function planDraft(logger?: { info(message: string): void }) {
       const draft: Record<string, unknown> = input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? { ...failed, ...input } : input
       const candidate: Record<string, unknown> = { world: null, ...draft }
-      if (object(draft.modules) && draft.modules.marks === undefined) candidate.modules = { ...draft.modules, marks: [] }
+      if (object(input.modules)) {
+        const previous = input.retry === true && object(failed?.modules) ? failed.modules : {}
+        candidate.modules = { marks: [], ...previous, ...input.modules }
+      }
       failed = undefined
       // Check before dispatch so a rejected draft can be repaired without echoing it back.
       try {
