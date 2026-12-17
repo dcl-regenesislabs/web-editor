@@ -1,4 +1,5 @@
 import { rememberBounds } from './model-framing'
+import { fitStarterGround } from './starter-ground'
 import { buildDistrict } from './district'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
@@ -397,7 +398,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       settings
     }, signal)
   }
-  if (request.type === 'buildModel') return buildModel(request, signal, settings)
+  if (request.type === 'buildModel') return buildModel(request, signal, settings, request.starterGround === undefined)
   if (request.type === 'createEntity') {
     if (typeof request.name !== 'string' || !request.name.trim() || request.name.length > 100) throw new Error('Choose an entity name of 1–100 characters.')
     const parent = request.parent === undefined || request.parent === '0' ? 0 : Number(entity(request.parent))
@@ -661,6 +662,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   await ignoreModelScripts()
   const source = new TextEncoder().encode(code)
   const sourceHash = await sha256Hex(source)
+  if (request.starterGround !== undefined)
+    await fitStarterGround(request, target ? state.snapshot[target] : undefined, signal, settings)
   if (request.reviewOf !== undefined) {
     const previous = request.reviewOf
     const original = await dataLayerReadFileBytes(scriptPath)

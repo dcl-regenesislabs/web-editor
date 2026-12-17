@@ -12,6 +12,19 @@ import type { BrowserCall } from './types.ts'
 export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Use one area for a compact outdoor clearing or several for a journey. Start with moments. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
+const direction = (description: string) => Type.String({ minLength: 8, maxLength: 240, description })
+
+const world = Type.Object({
+  arrival: direction('Name the moving focal attraction, its scale and foreground framing from player eye height.'),
+  horizon: direction('What lies beyond the action? Describe layered silhouettes and how routes visibly disappear or continue.'),
+  reveal: direction('After the first success, what visibly changes and what can the player do differently here or beyond it?'),
+  ground: Type.Union(['preserve', 'flat', 'journey'].map(mode => Type.Literal(mode)), {
+    description: 'For a fresh build on the unedited starter meadow use journey for distinct destinations joined by paths, flat for a continuous level set. Both grow the site and build ground now. Use preserve for existing land, fixed size, custom terrain, districts or planning only.'
+  }),
+  theme: Type.Union(['meadow', 'tropical', 'autumn', 'desert', 'canyon', 'snow', 'volcanic', 'spooky', 'alien'].map(t => Type.Literal(t))),
+  seed: Type.Integer({ minimum: 1, maximum: 1000000 }),
+  trees: Type.Integer({ minimum: 0, maximum: 96 })
+}, { additionalProperties: false })
 
 export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
@@ -40,6 +53,7 @@ export const modelMotion = {
 
 export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
+  world: Type.Union([world, Type.Null()], { description: 'Stage a first impression and a destination for every new world. Null only for edits or a request without a 3D setting.' }),
   moments: momentsSchema,
   retry: Type.Optional(Type.Boolean({ description: 'Only after a rejected plan before any job starts in this turn. Send just corrected fields. Lists replace in full unless modelRows is given.' })),
   modelRows: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: MAX_MODEL_BUILDS - 1 }), {
@@ -48,7 +62,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   })),
   singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Use at most one outdoor area.' })),
   footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
-    description: 'Width along X and depth along Z in metres. Fit singleView games on existing land when possible. Size journeys from desired pace at 10 m/s with double jump and glide. Include decisions and recovery.'
+    description: 'Width and depth in metres. For new destinations use the available land, e.g. 160x160 or 96x256, and wind the route across it. Allow room behind landmarks for a further reveal. Plan for 10 m/s, double jump and glide. Keep a requested small space intimate.'
   }),
   modules: Type.Optional(Type.Object({ ...MODULE_SCHEMA.properties, marks: marksSchema })),
   models: Type.Optional(Type.Array(Type.Object({
@@ -65,7 +79,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. For a fresh flat setting give the surrounding scenery model setSize covering the play area. Area details below.'),
   screen: intent('World cues and essential HUD, touch controls and requested languages. For matching, use modules.marks to put the same shape on both objects and HUD. Check visibility from the decision point in low light.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
-  content: intent('Opening action and a later use that changes what it achieves. Give concrete trade-offs, values and a discovery off the route. For quiet play let one discovery reveal another.'),
+  content: intent('What changes the strategy during play? Make a first success reveal a different action, constraint or route. A counter, shuffle on restart or another identical target alone cannot do that. Respect deliberately simple play.'),
   session: intent('Progress in an open-ended world or across rounds, scoring, recovery and retry. For timed jobs allow travel, work and a decision before expiry. Stagger competing deadlines unless a synchronized rush is intentional.'),
   feedback: intent('Body motion, prop contact, sound and visible result. For one likely mistake say what the player keeps, what signals the cause and how to recover. Handle interruption and reset.'),
   firstTenSeconds: intent('Visible cue, first choice and response. Put spawn, standing spot and interaction name in the first applicable moment.opening. Account for late joiners.'),
@@ -107,9 +121,8 @@ export function planDraft(logger?: { info(message: string): void }) {
       if (input.retry === true && !failed) throw Error('No rejected plan in this turn. Send a full plan without retry.')
       const draft: Record<string, unknown> = input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? { ...failed, ...input } : input
-      const candidate: Record<string, unknown> = object(draft.modules) && draft.modules.marks === undefined
-        ? { ...draft, modules: { ...draft.modules, marks: [] } }
-        : draft
+      const candidate: Record<string, unknown> = { world: null, ...draft }
+      if (object(draft.modules) && draft.modules.marks === undefined) candidate.modules = { ...draft.modules, marks: [] }
       failed = undefined
       // Check before dispatch so a rejected draft can be repaired without echoing it back.
       try {
@@ -293,6 +306,30 @@ export function layoutWarning(request: unknown): string | undefined {
   }
 }
 
+export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
+  if (!object(plan) || !object(plan.world) || !design?.footprint || (!plan.modules && !plan.models)) return
+  const { ground, seed, theme, trees } = plan.world
+  if (ground !== 'flat' && ground !== 'journey') return
+  const { width, depth } = design.footprint
+  const route = ground === 'journey'
+  const areas = design.origins ?? []
+  if (route && areas.length < 2) throw Error('A journey needs distinct destinations. Give each its own landmark and playable purpose in areas.')
+  if (!route && areas.some(a => a.height !== 0)) throw Error('Flat ground is at y=0. For changes in elevation choose journey or preserve.')
+  for (const [index, a] of areas.entries()) {
+    if (a.x < 0 || a.x > width || a.z < 0 || a.z > depth) throw Error('Keep area centers inside the footprint.')
+    const prev = areas[index - 1]
+    if (!prev || !route) continue
+    const gap = Math.hypot(a.x - prev.x, a.z - prev.z) - (prev.radius ?? 0) - (a.radius ?? 0)
+    if (gap <= 0 || Math.abs(a.height - prev.height) > gap * 0.4)
+      throw Error('Space ' + prev.name + ' and ' + a.name + ' farther apart. Keep a clear approach at least 2.5 times their height difference.')
+  }
+  const terrain = route
+    ? { theme, seed, trees, relief: 4, edge: 'open', boulders: 18 }
+    : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', paths: [] }
+  const origins = areas.length ? areas : [{ name: 'Center', x: width / 2, z: depth / 2, height: 0, radius: 2 }]
+  return plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain }, { ...design, origins })
+}
+
 function plannedTerrain(request: Entry, design?: RecordedDesign) {
   const { terrain, ...model } = request
   if (!object(terrain) || !design?.footprint || !design.origins?.length ||
@@ -405,7 +442,8 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     const setting = origin.setSize
       ? '\nBuild one continuous setting centred at local zero, ' + origin.setSize[0] + ' m wide by ' + origin.setSize[1] +
         ' m deep. Ground is y=0. Tie the separate props together with themed paths or flooring just above grade. ' +
-        'Frame the approach with clusters at different heights and a distinct landmark. Keep walking lanes, entrances and sightlines clear.'
+        'Frame the approach with clusters at different heights and a distinct landmark. Keep walking lanes, entrances and sightlines clear. ' +
+        'Give receding routes a destination, bend or portal. Build a layered silhouette behind the action and foreground details close to the player. Leave exits open for expansion.'
       : ''
     let approach = ''
     if (opening && origin.parent === '0') {

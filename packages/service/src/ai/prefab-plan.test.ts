@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
-import { createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft } from './prefab-plan.ts'
+import { createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, worldGround } from './prefab-plan.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -199,7 +199,7 @@ it('corrects individual model rows without dropping their siblings or dispatchin
   expect(() => draft.prepare({ retry: true, modelRows: [2, 2], models: models.slice(2, 4) })).toThrow('modelRows')
   expect(() => patch([2])).toThrow('models.9.at')
   const fixed = draft.prepare({ retry: true, modelRows: [9], models: [models[9]] })
-  expect(fixed).toEqual({ ...design, retry: true, models })
+  expect(fixed).toEqual({ ...design, world: null, retry: true, models })
   expect(() => patch([9])).toThrow('No rejected plan')
 })
 
@@ -246,7 +246,7 @@ it('allows a single outdoor workspace with themed ground and no implicit route',
     moments: [{ kind: 'puzzle', outcome: words, requested: true }],
     areas: [{ name: 'Stage', x: 16, z: 16, radius: 10, height: 0, landmark: words, introduces: words, gate: '', mood: words }]
   }
-  expect(planDraft().prepare(design)).toEqual(design)
+  expect(planDraft().prepare(design)).toEqual({ ...design, world: null })
   const planned = designOf(design)
   const result = expandLayout({ type: 'buildModel', into: 'Terrain', terrain: { theme: 'desert' } }, planned) as { code: string }
   expect(result.code).toContain('desert')
@@ -294,4 +294,33 @@ it('allows a pickup to own its model in a mixed batch without weakening cross-ta
     const conflict = { ...coin, placePrefab: { ...coin.placePrefab, ...patch } }
     await expect(createTargets([conflict, chest], undefined, async () => '', signal)).rejects.toThrow(/distinct/)
   }
+})
+
+it('builds a fresh journey from the shared locations and gives the reveal to both writers', () => {
+  const prose = 'The tower rises behind the floodgates at the mouth of the valley.'
+  const world = { ground: 'journey', arrival: 'A turning water wheel', horizon: 'A stepped aqueduct',
+    reveal: 'Draining the valley exposes an alternate path', seed: 3, theme: 'autumn', trees: 60 }
+  const area = { landmark: prose, mood: prose, introduces: prose, gate: '', radius: 12 }
+  const plan = {
+    world, game: prose, look: prose, place: prose, screen: prose, loop: prose, content: prose,
+    session: prose, feedback: prose, firstTenSeconds: prose,
+    moments: [{ kind: 'route', outcome: prose, requested: true }],
+    models: [{ into: 'Mill', at: [22, 0, 22], brief: prose }],
+    footprint: { width: 144, depth: 176 },
+    areas: [{ ...area, name: 'Harbor', x: 22, z: 22, height: 0 }, { ...area, name: 'Lock', x: 110, z: 150, height: 22 }]
+  }
+  const design = designOf(planDraft().prepare(plan))
+  for (const text of [design?.text, design?.place])
+    for (const cue of [world.arrival, world.horizon, world.reveal]) expect(text).toContain(cue)
+  const ground = worldGround(plan, design)
+  expect(ground).toMatchObject({ starterGround: plan.footprint, position: { x: 0, y: 0, z: 0 } })
+  expect(ground?.code).toContain('Trail')
+  expect(ground?.code).toContain('autumn')
+  expect(worldGround({ ...plan, models: undefined }, design)).toBeUndefined()
+  expect(worldGround({ ...plan, world: { ...world, ground: 'preserve' } }, design)).toBeUndefined()
+  expect(() => worldGround(plan, { ...design!, origins: [ridge, { ...ridge, name: 'West', x: 34, height: 25 }] })).toThrow('farther apart')
+  const level = { ...plan, areas: [], world: { ...world, ground: 'flat' } }
+  const flat = worldGround(level, designOf(level))
+  expect(flat?.code).toContain('relief')
+  expect(flat?.code).not.toContain('Trail')
 })

@@ -22,7 +22,7 @@ import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
-import { expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
+import { expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE, worldGround } from './prefab-plan.ts'
 import { writerGuidance } from './gameplay.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, inconsistentLayout } from './game-plan.ts'
@@ -80,9 +80,10 @@ function accountResponses(accounts: AccountPool): Extension {
 // the shared prompt: the desktop assistant runs on the creator's own account.
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
 Start independent jobs together. Keep the full game and validate. For a new game:
-1. Resolve skills and catalog together. For a compact shared workspace or board use singleView:true, skip terrain routes and start writers in the plan. Spend one short clause per design field and keep the plan numerical. The brief, area table and design are shared automatically.
+1. Resolve skills and catalog together. Design the player's first view first. Give the setting as much attention as the rules. For an open brief with travel, attractions or unlockable places, plan a substantial world with distinct destinations. A busy opening should offer a useful move immediately, a visible moving landmark and a glimpse of the next destination. Use height, bends, occlusion and earned crossings so gliding straight across the site cannot finish the game. Give each destination a different playable purpose and leave a visible way to extend it. Respect fixed land or explicitly simple play.
+For a new blank site choose world.ground journey with several areas, or flat for a continuous floor at y=0. These build the terrain and grow the parcel footprint in plan_game when launching jobs. Use multiples of 16 m, at most 100 parcels, e.g. 144x176. Do not place another ground. Preserve for edits or custom land. Reserve singleView for real tabletop or close work. Even there surround the action with a believable place. Keep fields concise and numerical.
 2. In plan_game include modules for new scripts and models for independent new art at known positions on confirmed land. Omit both for planning only. For matching, plan modules.marks once so HUD and props share a symbol per pair. Keep intentional mysteries hidden. If blocked on prefab APIs, launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
-3. Start build_models immediately for the remaining art as soon as land and parents are ready. Never resubmit started models. Write distinct briefs for all needed assets in the same batch. Keep the shared look, scenery, layering, textured materials, articulated animation and focal detail. Light a readable foreground at spawn.
+3. Commission the setting in parallel layers in the first model batch. Give the moving hero attraction, inhabited foreground, architecture at each destination and distant skyline separate jobs where useful. Use repeated modular details to connect them. Carry roads and tracks through arches, behind buildings or around bends. Keep real walkable gaps and room for expansion. Light faces and actions at spawn. Start build_models immediately for remaining art. Never resubmit started models.
 4. During both jobs, place parts, terrain, sounds and guidance. For local animated atmosphere place builtin:ambient-particles with params effect (fireflies, bubbles, smoke, sparks, rain or snow), spread, drift, density. For traveling weather place one at the scene root with followPlayer:true, spread:20. Avoid duplicating district weather. Match the Sky lighting to the event. The snow preset is bright daylight. For a storm use cool dim ambient light, readable paths and moving precipitation. Then attach scripts, review bindings and validate. For avatarMotion.aimedActions point at the object in range before pressing its control. For nearby controls walk within range. Confirm the intended state or HUD change. Inspect the returned exports. Repair only failures.
 ${MODULE_RULE}
 Compose original games from independent parts. Use the editor's prefab catalog for both visuals and reusable behaviors.
@@ -420,6 +421,22 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               throw draft.rejectBeforeDispatch(args, error.message)
             }
           }
+          let groundNotes = ''
+          if (draft && planned) {
+            try {
+              const ground = worldGround(args, planned)
+              if (ground) {
+                const result: unknown = JSON.parse(await observedCall('scene_request', { request: ground, label: 'Building the playable landscape' }, signal))
+                if (!object(result) || typeof result.model !== 'string')
+                  throw Error('Terrain was not confirmed. Inspect the site and choose preserve for existing ground.')
+                planned.groundBuilt = true
+                if (Array.isArray(result.notes)) groundNotes = '\nGround heights and trails: ' + JSON.stringify(result.notes)
+              }
+            } catch (error) {
+              if (signal?.aborted || error instanceof ToolRefused || !(error instanceof Error)) throw error
+              throw draft.rejectBeforeDispatch(args, error.message)
+            }
+          }
           design = planned ?? design
           review.plan(design?.moments)
           revision++
@@ -458,7 +475,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           if (composition) next += openingAdvice(firstOpening(planned?.moments))
           const details = object(args) && args.retry === true && composition ? { resolvedPlan: args } : {}
-          return { content: [{ type: 'text', text: gamePlanReceipt(design) + matches + next }], details }
+          return { content: [{ type: 'text', text: gamePlanReceipt(design) + groundNotes + matches + next }], details }
         }
       })
       tools.push({

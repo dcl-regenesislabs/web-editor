@@ -1321,7 +1321,7 @@ it('starts planned visuals without waiting for the script to finish', async () =
       return answered(tool, args)
     }, [], { info })
     const sizes = info.mock.calls.map(([line]) => line).find(line => line.startsWith('assistant plan sections'))
-    expect(sizes).toBe('assistant plan sections design=' + JSON.stringify(DESIGN).length +
+    expect(sizes).toBe('assistant plan sections design=' + JSON.stringify({ world: null, ...DESIGN }).length +
       ' models=' + JSON.stringify(models).length + ' modules=' + JSON.stringify(modules).length +
       ' contract=' + JSON.stringify(modules.contract).length)
     expect(turn.errors).toEqual([])

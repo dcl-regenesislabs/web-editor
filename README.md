@@ -427,6 +427,9 @@ Use the near approach to start beside a small subject and the vista approach to 
 New vista plans give writers a level entrance on the last stretch of the trail. Use `ramp` or
 `spiralRamp` from the existing craft tools for raised entrances. The model audit flags geometry
 across ramp openings. Scene inspection warns when a model's bounds surround the spawn.
+For the largest broad, level model base it also samples the center and four points near the
+corners against the generated terrain or an unedited Terrain card. A warning about ground
+above the base is a prompt to check the floor in Play. Slopes and buried foundations can be intentional.
 A failed decorative street layer is reported separately so weather and spawn can still be applied.
 Choose city or village streets independently of the avenue, switchback
 or crescent route. Buildings have level foundations. Mix roof, window,
@@ -440,6 +443,10 @@ source records the seed used for that layout.
 
 With `DCL_SCENE_KIT=1`, the assistant can use the planned footprint and area table for terrain,
 bend paths around other planned areas and create model targets directly in `build_models`.
+New game plans share the arrival view, horizon and first visible change with art and script
+writers. On the untouched blank meadow, `world.ground` can fit and build a flat site or
+a journey between named destinations before dispatch. Use `preserve` for fixed land,
+districts, custom ground and edits. Plans without jobs leave the site alone.
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a Scene Kit plan fails schema validation, the assistant can retry just the

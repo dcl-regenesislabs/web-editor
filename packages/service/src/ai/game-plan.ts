@@ -59,7 +59,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
   footprint: Type.Object({ width: positive, depth: positive }, { description: 'Ground footprint in metres along local X and Z, including ' +
     'the playable route, approaches and scenery visible along it. Size it for travel, reveals and the player camera. The starter scene\'s ' +
-    '2x2 parcels are not a target. Estimate travel separately from encounters, recovery and decisions. Size the ' +
+    '4x4 parcels are not a target. Estimate travel separately from encounters, recovery and decisions. Size the ' +
     'space a multiplayer game is fought over by how often players should meet: at 10 m/s, players who must keep meeting need a ' +
     'space they cross in a few seconds, and a game of searching, chasing or sneaking needs routes and cover that take longer than that. ' +
     'Respect any land or size the creator specifies. ' +
@@ -126,6 +126,7 @@ request. Preserve the creator's design. In both cases build the whole game and f
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
 export interface RecordedDesign {
+  groundBuilt?: boolean
   moments?: Moment[]
   origins?: AreaOrigin[]
   groundTargets?: { into: string; at: number[]; area?: string }[]
@@ -140,6 +141,7 @@ const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrai
   'positions, radii and heights, and keep that table in src/scripts/world.ts for the game code (world-building skill).'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined): string {
+  if (design?.groundBuilt) return GAME_PLAN_RECORDED + '\nThe editor fitted the land and built Terrain. Keep it. Set the opening spawn and camera on the first approach.'
   if (design?.origins?.length === 1) return receipt(design) +
     '\nUse the planned clearing for fresh outdoor terrain. Frame the first interaction with nearby scenery and a visible destination.'
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
@@ -170,8 +172,14 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   const moments = assignMoments(plan)
   const marks = object(plan.modules) && readMarks(plan.modules.marks)
-  const place = !marks ? plan.place : plan.place + '\nLeave a large dark flat face for the script to mount each sign. Keep symbols off shared GLBs. Surfaces: ' +
+  let place = !marks ? plan.place : plan.place + '\nLeave a large dark flat face for the script to mount each sign. Keep symbols off shared GLBs. Surfaces: ' +
     marks.map(mark => mark.pair).join(' / ')
+  const world = plan.world
+  if (object(world) && typeof world.arrival === 'string' && typeof world.horizon === 'string' && typeof world.reveal === 'string') {
+    const staging = 'Arrival: ' + world.arrival + '\nBeyond the action: ' + world.horizon + '\nChange during play: ' + world.reveal
+    place += '\n' + staging
+    sections.push(staging)
+  }
   if (moments.length) sections.push('Playable moments. Implement your assigned outcomes: ' + JSON.stringify(moments))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
