@@ -1966,6 +1966,34 @@ condition. A fresh live generation and first-time player evaluation are
 still needed to measure their effect. The benchmark report now preserves
 named win checks per build when full tool results are available.
 
+### Blacksmith shop · can a solo player follow the recovery prompt?
+
+“Make a game where I run a medieval blacksmith shop.”
+
+On `1e47cabe`, the first plan arrived after 33.73 s. Seven model jobs
+overlapped with one 92.49 s script job. The assistant finished in 213.08 s.
+Independent Play responded at **215.87 s**. Peak summed browser RSS was
+6,499 MB, including possible double counting. The assistant tested pickup.
+The following observations used the exported game's original rules and
+ordinary controls in a muted headless browser. The driver knew where to
+walk and could read the server clock.
+
+| Finding and owner | Observation | Change and closure test |
+| --- | --- | --- |
+| UI-20 · recovery | The forge showed “Take ore” while heating. After a burn it explicitly requested new ore. I fetched some. The occupied forge refused to clear with full hands. | Share the legal next action between the HUD and server. Give players a way to put items down. Try a second pickup and recover solo without restarting. |
+| IN-15 · phone | Tapping the bin directly left one hold on the server. Aiming and pressing the native prompt produced two. | Keep native controls. Repeat on a physical phone. This was an embedded preview. |
+| RULE-22 · departure | Both ore entries persisted in two desktop samples 19.45 seconds apart after closing the phone preview. Supply was unlimited. | Review temporary holds on disconnect. Verify that a depleted resource becomes available again while paid rewards stay intact. |
+| PLAY-26 · progression | The three initial orders shared a deadline with less than one second left at first independent sampling. A later restart allowed a sale. Four strikes, a quench and delivery paid 20 of 150 gold. The next prompt was another trip to the ore bin. | Stagger competing deadlines and test the next decision. Check that purchasing an upgrade early still leaves a basic job available. |
+| QA-36 · review | The original scan saw zero win checks. The game called all three through `this`. | Rechecking the unchanged export found three predicates and flagged the missing departure handler at line 123. Verify wins in Play separately. |
+
+Restart cleared the blocked station. On my first attempt at the full
+sequence I could not hit the counter from the quench point. Approaching
+from the front on the next attempt worked. The interval from the sampled
+restart to that sale was 22.77 s. The game did display the shortfall
+after a refused purchase. Source inspection suggests a separate risk.
+Buying steel replaces the only ore source while basic orders still
+require iron. I did not test that purchase or complete the campaign.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

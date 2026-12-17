@@ -302,7 +302,7 @@ export function playDirection(plan: Record<string, unknown>) {
   if (choice && simulation) {
     rules.push('Decision after the opening. ' + JSON.stringify(choice), simulation.advice)
   }
-  if (kind === 'investment') rules.push('Count opening stock before respawns. Fund a useful first choice or give a productive alternative while restocking. Show the shortfall on refusal. After automation, keep a choice that surplus currency cannot solve.')
+  if (kind === 'investment') rules.push('Count opening stock before respawns. Fund a useful first choice or give a productive alternative while restocking. Show the shortfall on refusal. Keep old inputs selectable when an upgrade unlocks a new one. After automation, keep a choice that surplus currency cannot solve.')
   if (play.tradeoff) rules.push('Decision independent of points. ' + play.tradeoff)
   if (typeof play.learning === 'string') rules.push('Practice and mastery. ' + play.learning)
   if (object(play.social)) rules.push('Late join. ' + play.social.arrival, 'When someone leaves. ' + play.social.departure)
@@ -348,7 +348,7 @@ export function playDirection(plan: Record<string, unknown>) {
       (play.ongoing ? ' Check that free play remains available on return. Flag a terminal goal or earned title without a playable follow-up.' : '') +
       (play.social ? ' Trace late join and release on departure. A single client cannot prove cooperation. Preserve shared progress. Use a reversible check and report any retained changes.' : '') +
       (repeat ? ' Check the response to the original tactic after access is earned. ' + repeat : '') +
-      (kind === 'investment' ? ' Spend the opening stock before any refill. Check for a useful action when short and a use for the final upgrade.' : '') +
+      (kind === 'investment' ? ' Spend the opening stock before any refill. Check for a useful action when short and a use for the final upgrade. Try buying early and completing a basic job afterward.' : '') +
       ' Separate observed outcomes from untested ones. No additional playthrough.'
   }
 }

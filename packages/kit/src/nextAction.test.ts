@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { handoffStatus, nextAction } from '../runtime-modules/pure/nextAction'
+import { handoffStatus, nextAction, stationAction } from '../runtime-modules/pure/nextAction'
 
 const dock = { id: 'dock', destination: 'North pier', verb: 'Board', distance: 24.2, range: 4 }
 const repeat = { ...dock, id: 'shed', verb: 'Restock', distance: 1, repeat: true }
@@ -35,4 +35,17 @@ it('retires a delivered job even when selected and its contributor is still cred
     expect(nextAction([delivery])).toBeNull()
     expect(nextAction([{ ...delivery, repeat: true }])?.ready).toBe(true)
   }
+})
+
+it('keeps a solo path through a busy or spoiled station even after an extra pickup', () => {
+  expect(stationAction('empty', 'working')).toBe('wait')
+  expect(stationAction('empty', 'ready')).toBe('collect')
+  for (const hands of ['input', 'other'] as const) {
+    for (const state of ['working', 'ready', 'spoiled'] as const)
+      expect(stationAction(hands, state)).toBe('putDown')
+  }
+  expect(stationAction('empty', 'spoiled')).toBe('clear')
+  expect(stationAction('other', 'empty')).toBe('putDown')
+  expect(stationAction('empty', 'empty')).toBe('fetch')
+  expect(stationAction('input', 'empty')).toBe('load')
 })

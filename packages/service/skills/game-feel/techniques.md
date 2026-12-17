@@ -13,7 +13,7 @@ Keep moving weather in view along the route. Sound alone misses it. For travelin
 Allow travel, work and a decision before expiry. Call taskDeadline once per offer on the server. Queue competing jobs, skip null results and preserve shared clocks on join.
 
 ## work
-Sync hands, parts and sound to work (stationActivity for Work Station). Align contact. Stop loops on release, lost range or restart. Complete exactly once.
+Sync contact, sound and hands (stationActivity for Work Station). Stop on release, range loss or reset. Finish once. Allow put-down with full hands. Clear waste before refill.
 
 ## display
 Use createItemDisplay(unitEntity, parent, position, scale) from ./runtime/carry for one portable GLB. Keep fixed supports separate. Wrist +Y points down at rest. Check the held pose. Call remove() on release.
@@ -25,7 +25,7 @@ Choose reachable starts by solving backwards. Shuffle length can overstate diffi
 Use sound, silhouette or movement to reveal a destination. Let an earlier observation change what the player understands or reaches later. Preserve discoveries across detours. Respect quiet play.
 
 ## social
-Give late arrivals a useful action and free abandoned roles on departure. Share progress and cues. A personal retry keeps team progress. Prevent duplicate rewards.
+Help late arrivals and free abandoned roles and items on game.onPlayerLeave. A personal retry keeps team progress. Share cues. Pay once.
 
 ## motion
 Place pivots at the point of contact. Separate moving parts, keep named clips and make idle and active poses readable from the gameplay camera. For rides, mark a safe side dock outside the path. Wait for boarding, show departure and confirm arrival.

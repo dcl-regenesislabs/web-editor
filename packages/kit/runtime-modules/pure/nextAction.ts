@@ -17,6 +17,14 @@ export function handoffStatus(done: boolean, holder: string | null | undefined, 
   return me && holder === me ? 'mine' : 'teammate'
 }
 
+// For a one-slot station, check the next legal step before offering more input.
+export function stationAction(hand: 'empty' | 'input' | 'other', station: 'empty' | 'working' | 'ready' | 'spoiled') {
+  if (station === 'empty') return hand === 'empty' ? 'fetch' : hand === 'input' ? 'load' : 'putDown'
+  if (hand !== 'empty') return 'putDown'
+  if (station === 'working') return 'wait'
+  return station === 'ready' ? 'collect' : 'clear'
+}
+
 // Client guidance only. Filter hidden or exhausted goals before calling. Validate all actions on the server.
 export function nextAction(options: readonly Opportunity[], selected?: string) {
   let best: Opportunity | undefined

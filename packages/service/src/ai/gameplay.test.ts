@@ -242,3 +242,13 @@ it('only binds earned motion to a dedicated visual and explains its pivot to the
   expect(assignMoments({ ...plan, moments: [moment, moment] }).every(m => !m.reveal)).toBe(true)
   expect(readMoments([{ ...moment, reveal: 'unknown' }])[0].reveal).toBeUndefined()
 })
+
+it('routes departure and recovery advice to single-file shared work games', async () => {
+  const select = writerGuidance(await createSkillsComponent())
+  const worker = { role: 'script' as const, name: 'Shop.ts', runtime: ['game.ts'] }
+  const text = select(worker, [{ kind: 'work', outcome: 'Process a batch' }])
+  expect(text).toContain('onPlayerLeave')
+  expect(text).toContain('full hands')
+  expect(select(worker)).not.toContain('full hands')
+  expect(select({ ...worker, runtime: [] }, [{ kind: 'work', outcome: 'Turn a wheel' }])).not.toContain('onPlayerLeave')
+})

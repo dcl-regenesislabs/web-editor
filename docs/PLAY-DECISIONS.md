@@ -216,9 +216,40 @@ one activity with variations.
 
 Writers receive the predicate names, such as `winsByTiming` and
 `winsByPosition`. The build review checks for direct calls and function
-declarations in project scripts. It compares the syntax of the bodies without
+declarations in project scripts. It also pairs a call like `this.winsByTiming()`
+with a method on the same class. It compares the syntax of the bodies without
 names or literal values. Two functions that only vary the target and quota
 will look alike. Distinct helpers called through similar wrappers can look
 alike too. An indirect callback can go undetected. These are reasons to
 inspect the winning and losing actions. They cannot establish that the server
 enforces the check or that the activity is enjoyable.
+
+
+### Recovering from a full work station
+
+A player can spoil a pot in a kiln or burn food in an oven. Telling them
+to collect another input can fill their hands and prevent them from
+emptying the station. For a single slot, `stationAction(hand, station)`
+in [nextAction](../packages/kit/runtime-modules/pure/nextAction.ts) gives
+the server and the HUD the same next step. Recompute it on the server
+from current state before accepting a request.
+
+| Station | Empty hands | Matching input | Something else |
+| --- | --- | --- | --- |
+| Empty | Fetch | Load | Put down |
+| Working | Wait | Put down | Put down |
+| Ready | Collect | Put down | Put down |
+| Spoiled | Clear | Put down | Put down |
+
+The writer supplies a safe place to put things down, validates ownership
+and distance, and releases temporary holds on departure. Keep paid upgrades
+and earned rewards. For multi-slot machines and shared jobs, decide which
+slots each player can use before offering an action.
+
+In Play, take another input during processing. Let the first one spoil.
+Follow only the displayed prompts. Can a solo player finish one more job
+without restarting? Then disconnect while carrying and check from a second
+client. The build warning looks for indexed writes to a published
+`holding` field without a visible leave handler. It can miss other names
+or a leave handler that does unrelated work. A clean scan cannot confirm
+that another player can resume.

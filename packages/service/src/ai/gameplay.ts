@@ -136,6 +136,7 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
     if (art && (job.animated || cues.length)) selected.add('motion')
     if (job.role === 'script') {
       for (const name of job.runtime ?? []) if (Object.hasOwn(byModule, name)) selected.add(byModule[name])
+      if (selected.has('work') && job.runtime?.includes('game.ts')) selected.add('social')
       if (job.side !== 'Server' && selected.has('work')) selected.add('display')
     }
     if (route && (job.role === 'coordinator' || (job.role === 'script' && !job.name.endsWith('.tsx')))) selected.add('route')

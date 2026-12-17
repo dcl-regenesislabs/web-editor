@@ -796,3 +796,38 @@ it.each([true, false])('shares route selection between server and HUD when suppo
     expect(seen.get(path)?.includes('THIRD argument')).toBe(available)
   }
 })
+
+it.each(['ts', 'tsx'])('briefs a single .%s writer on both sides of a refused action', async extension => {
+  const direction = playDirection({ play: {
+    kind: 'investment', first: 'Trade a shell', turn: 'Buy a net', later: 'Haul a catch', cue: 'The net opens'
+  } })
+  let rule = ''
+  let count = 0
+  const { run } = setup(async turns => {
+    count++
+    rule = JSON.parse(turns[0].text).playRule
+    return { text: 'export function install() {}', usage }
+  }, undefined, { ...design(), direction })
+  await run([{ ...files[0], path: 'src/scripts/Shop.' + extension }])
+  expect(count).toBe(1)
+  expect(rule).toContain('authoritative')
+  expect(rule).toContain('reply.ok')
+  expect(rule).toContain('Expire')
+})
+
+it.each([true, false])('shares station rules only with compatible work scripts (%s)', async available => {
+  const rules = new Map<string, string>()
+  const { run, call } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    rules.set(payload.writeOnly, payload.actionRule ?? '')
+    const name = payload.writeOnly === hud.path ? hud.mountHud : payload.writeOnly === server ? 'startServer' : 'startClient'
+    return { text: 'export function ' + name + '() { return () => {} }', usage }
+  }, undefined, { ...design(), moments: [{ kind: 'work', outcome: 'Fire a pot' }] })
+  const original = call.getMockImplementation()!
+  call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/nextAction.ts'
+    ? Promise.resolve(JSON.stringify({ content: 'export function nextAction() {}' + (available ? ' export function stationAction() {}' : '') }))
+    : original(tool, args))
+  await run([split, hud])
+  for (const path of [client, server, hud.path]) expect(rules.get(path)?.includes('stationAction')).toBe(available)
+  expect(rules.get(server)).not.toContain('competing visible goals')
+})

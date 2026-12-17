@@ -175,6 +175,16 @@ export class ${name} {
 `
 }
 
+function playGuidance(side: Side | undefined, whole: boolean, hud: boolean) {
+  const rules = 'Implement the PLAY change in authoritative rules. Validate before charging. Return the new capability or a refusal with recovery to that player.'
+  if (side === 'Server') return rules
+  const feedback = 'For action replies check reply.ok when provided. Show the reason and recovery to that player. Catch handles transport failures separately.'
+  const next = 'Expire notices so the next action, price or urgent cue stays visible. Avoid giving away discoveries.'
+  if (whole) return rules + ' ' + feedback + ' ' + next
+  return (hud ? 'Show the current decision, refusal and what became usable after PLAY changes.' :
+    'Drive the next action and world cue from actual state. ' + feedback) + ' ' + next
+}
+
 function campaignGuidance(routes: boolean, server: boolean, source?: string, finale?: string) {
   if (routes) {
     const task = 'Show post-win options with tradeoffs. Follow the named PLAY predicates. Each path needs different player inputs and server logic. Never implement every path as the same count of clicks at different props. Keep completed routes. Offer the other path after success. Retry the same route.'
@@ -273,6 +283,7 @@ export function moduleTool(options: {
       const primary = entry ?? (files.length === 1 ? files[0] : candidates.length === 1 ? candidates[0] : undefined)
       const assignment = contract + ' ' + primary?.job
       const moments = design.moments?.filter(m => !m.owner || m.owner === primary?.path) ?? []
+      const sharedWork = (entry || design.direction || primary?.runtime?.includes('game.ts')) && moments.some(m => m.kind === 'work')
       const route = moments.some(m => m.kind === 'route' && m.race === true)
       const fronts = design.moments?.filter(m => m.sweep === true) ?? []
       const sweep = fronts.length > 0 || /\bsweepAt\b/.test(assignment)
@@ -320,7 +331,8 @@ export function moduleTool(options: {
           if (follow && (owner === primary && side !== 'Client' || routes && (sweepHud || !hud && owner === primary)))
             names.add('pure/campaign.ts')
           if (decision && owner === primary && side !== 'Client') names.add('pure/decision.ts')
-          if ((kind === 'collection' || kind === 'discovery' || kind === 'investment' || kind === 'cooperation') && (sweepHud || owner === primary && side !== 'Server'))
+          const work = sharedWork && (owner === primary || sweepHud)
+          if (work || (kind === 'collection' || kind === 'discovery' || kind === 'investment' || kind === 'cooperation') && (sweepHud || owner === primary && side !== 'Server'))
             names.add('pure/nextAction.ts')
           if (trial && (sweepHud || owner === primary && (side !== 'Client' || !hud))) names.add('pure/trialRecords.ts')
           const usesSweep = sweep && (owner === primary || sweepHud || fronts.some(m => m.owner === owner.path))
@@ -401,8 +413,11 @@ export function moduleTool(options: {
             const handoff = kind === 'cooperation' && guidanceSource?.includes('export function handoffStatus(')
               ? ' Use handoffStatus(done, holder, me) for inventory and objectives. Only mine means carrying. A completed job leaves guidance even when its contributor is still credited. Offer the remaining task or the final interaction.'
               : ''
-            const actionRule = guidanceSource?.includes('export function nextAction(')
-              ? 'Use nextAction from ./runtime/pure/nextAction for competing visible goals. Exclude secrets, absent instances and completed one-offs. Set repeat for duplicates and blocked to the recovery instruction. Use the actual interaction range. Show server refusal and recovery before normal directions.' + handoff
+            const station = work && guidanceSource?.includes('export function stationAction(')
+              ? ' For single-slot work use stationAction(hand, station) from ./runtime/pure/nextAction for both legal actions and hints. Offer a safe put-down, wait while busy and clear waste before fetching more. Verify solo recovery from full hands and a full station.'
+              : ''
+            const actionRule = side === 'Server' ? station.trim() || undefined : guidanceSource?.includes('export function nextAction(')
+              ? 'Use nextAction from ./runtime/pure/nextAction for competing visible goals. Exclude secrets, absent instances and completed one-offs. Set repeat for duplicates and blocked to the recovery instruction. Use the actual interaction range. Show server refusal and recovery before normal directions.' + handoff + station
               : undefined
             const campaignRule = follow && campaignGuidance(!!routes, owner === primary && side !== 'Client',
               runtime.find(r => r.name === 'pure/campaign.ts')?.source, design.direction?.finale?.label)
@@ -410,11 +425,7 @@ export function moduleTool(options: {
               runtime.some(r => r.name === 'pure/decision.ts' && r.source.includes('export function decide('))
               ? 'Server uses decide and newDecision from ./runtime/pure/decision with the planned decision. Hold one state per owner or crew. Check range, skill and membership. Choose on commitment, work on arrival, claim on completion. Use server funds and actual game.now() at every step. Never advance time to claim or simulate work after awarding. Store result.state even on expiry. Immediately return on !result.accepted before releasing a held item, awarding, or retrying. For instant delivery use work:0 and call work then claim together. For positive work claim on a later tick. Apply charge and capability once on accepted claim. Cancel on interruption or owner leave. Only retry after using the effect. Keep history through replay and use playerData for lasting records. Publish the chosen effect and its concrete use to the client.'
               : undefined
-            const playRule = !design.direction ? undefined : side === 'Server'
-              ? 'Implement the PLAY change in authoritative rules. Validate the prerequisite before charging. Publish the new capability or a refusal with recovery to that player.'
-              : sweepHud
-                ? 'Show the current decision and what became usable after PLAY changes. Show the refusal and recovery briefly. Expire notices so the current objective, price or urgent cue stays visible. Never let a stored toast permanently override directions.'
-                : 'Make the PLAY change affect the next action. For action replies check reply.ok when provided. On refusal show that player why and how to recover. Catch handles transport failures separately. Expire notices and keep the next action visible alongside counters. Avoid giving away discoveries.'
+            const playRule = design.direction && playGuidance(side, whole, sweepHud)
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
             const referencesForWriter = linked ? runtime.filter(r => r.name !== 'trapMotion.ts' && r.name !== 'pure/trap.ts') : runtime
             const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, playRule, campaignRule, decisionRule, actionRule, revealRule, guideRule, recordRule, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)
