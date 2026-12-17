@@ -9,11 +9,13 @@ Keep private project archives, identities and conversation logs out of bug repor
 
 | Team | Evidence and next action |
 | --- | --- |
+| Avatar and desktop explorer | [IK-1](#ik-1--blank-project-crash) crashed the entire world before a prompt could be sent. The same panic reproduces in the two-bone solver with coincident joints. A local guard passed four checks. |
 | Desktop explorer | [OBS-3](#park-reproduction) lost the first exception when the scene worker stopped. Preserve that error through teardown. The original HUD crash and idle win have separate editor fixes. |
 | Mobile explorer | Recheck [LIGHT-2](#flooded-jungle-camp--22972a7b) and QA-5 on the current build. The older client ignored the requested metadata time and displayed a graphics profile that could mislead reviewers. |
 | SDK and rendering | CAM-1 and ART-1 are feature requests. Review ART-4 and ART-5 for compatibility before changing material defaults. |
 | Editor and game generation | [RULE-6](#seaside-park-repeat--e783ff0c) reproduced a lobby win after rejoining. [RULE-7](#ski-resort--8e6e1555) found bypassed entry and reward checks in generated code. Keep CAM-2 and MOV-1 under investigation until the behavior reproduces in isolation. |
 | Gameplay and testing | The [descent replay](#descent-replay) confirmed a retry pulling runners back, a misaligned doorway and a false loss on the results screen. Check MOV-3, GEO-6 and RULE-8 together before treating a successful transfer as a win. |
+| Animation and game generation | [Avalanche rescue](#avalanche-rescue--ecba0086) reproduced missing animation bindings and verified the editor fix in Play. Follow up on PLAY-2, FX-3 and UI-5 in generated game logic. |
 | Generated scenery and motion | See the [factory replay](#steampunk-factory--c557ee46) for an obstructed spawn camera, unreachable animation setup and a jump misdiagnosed as a blocked walk. These are editor and generated game findings. |
 | Service and gameplay | See the [canyon replay](#canyon--4f375bba) for a missed return, lost persistence and missing effects. Check the [review queue experiment](#review-queue-experiment) before estimating a live time saving. |
 | Hazard and course authors | [Harbor replay](#pirate-harbor--ed31eb0a) reproduced damage far ahead of a moving hazard. Check server contact and the visible model together, including on a client joining mid-round. |
@@ -31,6 +33,41 @@ such. Retain failed attempts when a retry works.
 | CAM-2 · preview clients · unconfirmed | A creator saw a cropped cooking board. The [desktop replay](COOKING-GAME-REVIEW.md) framed the whole kitchen. The old report's missing FOV field does not apply to the current web SDK. | Record viewport, HUD inset, Camera Rig settings and client build. Compare 35° and 60° on the same scene in desktop and phone Play before filing a rendering issue. |
 | MOV-1 · explorer and game rules · investigate | In the creator’s climb, jump boosts let the player reach a summit in seconds. The goal checked only the final position. The editor’s railway screenshot also showed an unrelated Hyper Jump prompt. | Require earned checkpoints and measure shortcuts. Recheck boost input and HUD in an otherwise empty test scene, with and without neighboring scenes. Identify which scene owns the prompt before assigning an engine issue. |
 | ART-1 · SDK and renderer · capability gap | Inspect the browser SDK component list for an arbitrary vertex shader component. This build has ParticleSystem and Tween, but no general shader component. | Author rigged or moving GLBs for local animation and use native particles for weather. A portable foliage deformer would need matching depth, shadow and culling behavior on each client. |
+
+### IK-1 · Blank project crash
+
+**Observed in the web explorer.** Open a new blank project on the local
+desktop preview as a test user. The first attempt stopped on “The world
+crashed” before the editor became ready. Rust reported
+`min > max, or either was NaN. min = 0.0001, max = -0.0001` in
+`core/src/num/f32.rs:1505`. A fresh page loaded and accepted the prompt.
+This is intermittent. Reloading was the only workaround tried.
+
+The served `webgpu_build_bg.wasm` had SHA-256
+`74ada9f00760ca3860c2661a1bbb6a53e93daa4bc7d1c38b81e6c6376f4d5198`.
+The first WASM stack entries were 171597, 54548 and 106812.
+The nearby explorer source checkout was `d0812f8577`. The binary's
+source revision and symbolized browser call site remain unverified.
+
+**Independent reproduction.** In `crates/avatar/src/two_bone_ik.rs`,
+run this test beside `solve_two_bone` in the avatar crate.
+
+```rust
+#[test]
+fn coincident_bones() {
+    assert!(solve_two_bone(Vec3::ZERO, Vec3::ZERO, Vec3::ZERO,
+        Vec3::X, 0.0, 0.0, Vec3::Y).is_none());
+}
+```
+
+Using the unmodified solver with glam 0.30.10, this panicked with the same
+two bounds. A normal chain passed. Line 29 clamps the target distance to
+`[1e-4, l_root_mid + l_mid_end - 1e-4]`, which is empty in this case.
+An isolated copy returned `None` before clamping when the target distance
+or either segment length was non-finite or below 1e-4. Coincident joints,
+one bad segment, a NaN target and a regular chain all passed. The explorer
+checkout is unchanged. Check both foot and pointing IK during avatar
+initialization, then repeat blank-project launches with a symbolized build.
 
 ### Material and preview differences
 
@@ -112,6 +149,7 @@ a mistake and a reason to return. Keep failed runs. Eight minutes is a review ta
 | Canyon | 164.7 s | 167.5 s | 6,755 MB | First finish and HUD award verified. Winner started the next race at the dock. |
 | Factory | 161.7 s | 164.5 s | 7,581 MB | First jump landed. Spawn view obscured. Moving obstacle setup never runs. |
 | Pirate harbor | 215.0 s | 217.8 s | 7,529 MB | Crossed to the shipyard. The wave penalty preceded visible contact. |
+| Avalanche rescue | 178.9 s | 181.9 s | 7,058 MB | Pine Ridge checkpoint, first place in 22.5 s, return to camp and faster next round. |
 
 RSS sums the isolated browser processes sampled about every four seconds during
 generation. It can double count shared memory and includes the explorer and editor.
@@ -483,6 +521,52 @@ loading. The following desktop replay used the unchanged project.
 | ART-7 · framing and route cues | The first view showed a ship, dock and sheds. Trees hid the lighthouse and the HUD gave only a timer and finisher count. A player at the shipyard saw a plain shed, unmarked paths and no apparent wave. | Reserve a view to the final landmark through scattered vegetation on a race route. Test the actual view including scenery, elevation and fog. Show the next landmark after crossing. |
 | PERF-1 and QA-1 · Assistant report | The report counted 97 textures against a suggested 59. The phone screenshot showed only loading. | Reuse surface maps across props and check the loaded scene on a device before drawing performance conclusions. |
 
+### Avalanche rescue · ecba0086
+
+> Make a Roblox-style game where we race to a rescue helicopter before an avalanche sweeps us away each round.
+
+The first blank project crashed before Send ([IK-1](#ik-1--blank-project-crash)).
+These times start at the first Send on a fresh page. Planning took 42.2 s.
+The first build began at 85.5 s. Server, client and HUD writing took 26.7,
+29.5 and 16.8 s respectively, with work overlapping. The turn included
+two builds, four Play calls, one phone check and two views. The 96 × 192 m
+project had four areas on 72 parcels, nine authored model sources plus
+terrain, repeated trail beacons and four scripts.
+
+**Assistant report.** Ice Ravine took 21.9 s. The next avalanche ran at 7 m/s.
+
+**Independent desktop replay.** In the unchanged game, waiting at camp gave
+“Swept away” and ended the round. On a fresh run from Go, following the
+right branch reached Pine Ridge at (69.93, 12, 94.75) with one checkpoint
+after 11.57 s. At (48.09, 6.32, 162.75) the server recorded 22.501 s,
+the HUD showed “RESCUED #1” and the round ended immediately. The lobby
+returned the runner to (48, 16, 22), kept the best time and increased
+the next wall speed from 6.5 to 7 m/s. No client or server errors appeared.
+Multiplayer, persistence across sessions and phone gameplay remain unverified.
+
+| ID and owner | Reproduction and evidence | Action and closure test |
+| --- | --- | --- |
+| PLAY-2 · route design | The HUD presents a fast icy path and a safer ridge. Sampled 3D routes measured 154.77 and 158.29 m. Both use the same movement and hazard rules. No route-specific risk or reward appeared in the scripts. | Give each choice a visible consequence. Run both with the same starting state, demonstrate the risk and the advantage, then verify the recovery path. |
+| ART-8 · first impression | The camp view showed a blocky cabin, snow and flags. The red helicopter marked the finish, but the fork gave little visual indication of what each route would cost. | Show the difference from the approach to the fork. Test whether a player can choose with the HUD hidden. |
+| AN-3 · editor · fixed for new builds | Helicopter #514 exported Spin and Idle without an Animator. AvalancheRaceClient.ts lines 98–108 guard Spin with Animator.has. Building a fresh animated model with autoplay disabled reproduced the missing binding in a regression test. | Register stopped clips on the original and copies. See the [rotor check](#rotor-check). Older saves need an explicit Animator or a model rebuild. |
+| FX-3 · generated rules · source review | Client and server use sweepAt. The server also eliminates runners more than 3 m behind the wall regardless of height or lateral position. It samples finishes before checking timeout and calls every timeout a sweep. The client can keep the wall visible during results. | Test out-of-volume positions, late arrivals and the last results frame. Distinguish contact, falling behind and time expiry. Clear the hazard at round end. |
+| UI-5 · generated feedback · source review | Restart during a run calls sweepPlayer with “Swept away”. The player receives no visible explanation of a refused restart. | Separate voluntary withdrawal from hazard damage. Check feedback for accepted and refused requests without opening logs. |
+| QA-12 · test harness | The first replay waited for the maximum round duration and missed the change of phase after an early elimination. | Read the live round state. Polling every 1.25 s caught the finish and the return to camp. Keep the result even if a round ends early. |
+
+#### Rotor check
+
+In a separate blank project build an animated model with Spin and Idle using
+`autoplay: false` and place a second entity through `also`. The Assistant's
+`read_file` excludes the scene composite. Export the project ZIP and inspect
+`assets/scene/main.composite` instead. Both entities had both states with
+`playing: false`. Attach a client script only to the original. Five seconds
+after Play call `Animator.playSingleAnimation(entity, 'Spin', false)`.
+Two earlier frames showed stationary blades. Three later frames showed
+different blade angles on the original while the copy stayed still.
+There were no client or server errors. The camera at (8, 0.5, 4) clipped
+the default meadow rim, partially obscuring the model. For a clean repeat
+use the level center of the meadow. This check left the original race unchanged.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can
@@ -536,6 +620,7 @@ an explicit list and nested prefabs. Play tests simulate both worker errors.
 The terrain tests raycast the deck, the air gap, the underside and marker sites.
 
 ```sh
+npm test -- packages/ui/src/ai/scene.test.ts -t "binds exported clips"
 npm test -- packages/service/src/ai/prefab-plan.test.ts packages/service/src/ai/module-writer.test.ts packages/ui/src/three/model-terrain.test.ts packages/ui/src/ai/playtest.test.ts
 npm test -- packages/kit/src/sceneNames.test.ts packages/kit/src/roundTransfer.test.ts packages/service/src/ai/model-builds.test.ts packages/web/src/ai/action-checks.test.ts
 ```
