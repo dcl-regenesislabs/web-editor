@@ -771,6 +771,9 @@ viewport being controlled, even when a separate mobile preview is open.
 Standalone keyboard input with `view: true` attempts two staggered captures during holds of at
 least 500 ms and one after release, which together fit one tool result. Capture timestamps identify frames inside the actual key hold;
 inspect the action itself because a held key can outlast the work. Captures never extend the key hold.
+When the assistant starts a playtest and walks, clicks or sends keys, Stop restarts the local
+multiplayer round for everyone in that preview. Saved records survive. Switching the simulated
+phone layout or taking screenshots alone keeps the round running.
 Desktop playtests temporarily restore normal viewport activity while they run, so the embedded
 preview's background frame cap does not disrupt walking. The current preview policy resumes afterward.
 For the actual mobile runtime,

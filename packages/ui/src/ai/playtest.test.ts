@@ -9,8 +9,9 @@ import { setViewportCovered } from '../engine/viewport-activity'
 const mock = vi.hoisted(() => ({
   project: vi.fn(),
   files: vi.fn(async () => ['src/index.ts', 'src/scripts/runtime/game.ts']),
+  generation: 0,
   viewportActive: true,
-  state: { frozen: false, saveStatus: '', snapshot: {} as Record<string, Record<string, unknown>> },
+  state: { frozen: false, scene: { hash: 'test' }, saveStatus: '', snapshot: {} as Record<string, Record<string, unknown>> },
   capture: vi.fn(async (request: Record<string, unknown>) => ({ mimeType: 'image/jpeg', image: request.target === 'editor' ? 'editor-image' : 'phone-image', width: 2, height: 2, framed: request.target === 'editor' ? null : 'mobile preview' })),
   play: vi.fn(async () => {}), restart: vi.fn(async () => {}),
   command: vi.fn(async (_command: string, _args?: string[]) => '(1, 2, 3)'),
@@ -30,7 +31,7 @@ const mock = vi.hoisted(() => ({
 }))
 vi.mock('@scene/state', () => ({ state: mock.state }))
 vi.mock('@scene/inspector', () => ({ syncFrozenState: async () => {}, writeCustomComponent: mock.probe }))
-vi.mock('../actions/playback', () => ({ uiPlay: mock.play }))
+vi.mock('../actions/playback', () => ({ uiPlay: mock.play, playbackGeneration: () => mock.generation }))
 vi.mock('../boot/boot', () => ({ restartScene: mock.restart }))
 vi.mock('../engine/datalayer', () => ({ dataLayerListFiles: mock.files }))
 vi.mock('../engine/console', () => ({ consoleCommand: mock.command }))
@@ -51,6 +52,10 @@ function answer(state: Record<string, unknown>, extra: Record<string, unknown> =
 
 beforeEach(async () => {
   setViewportCovered(false)
+  mock.play.mockImplementation(async () => {
+    mock.generation++
+    mock.state.frozen = false
+  })
   mock.state.frozen = true // stopped: edit mode, so the stop below reads no game
   mock.state.saveStatus = ''
   mock.serverLogs = []
@@ -214,6 +219,7 @@ describe('assistant playtesting', () => {
 
   it('refuses a blocked Play and never sends player input in edit mode', async () => {
     mock.state.frozen = true
+    mock.play.mockImplementationOnce(async () => {})
     mock.state.saveStatus = 'Missing checkpoint'
     await expect(playtest({ action: 'start' }, new AbortController().signal)).rejects.toThrow('Missing checkpoint')
     await expect(playtest({ action: 'input', keys: ['E'] }, new AbortController().signal)).rejects.toThrow('Start playtesting')
@@ -335,6 +341,49 @@ describe('assistant playtesting', () => {
     await leavePhone()
     expect(mock.restart).toHaveBeenCalledTimes(1)
     await expect(playtest({ action: 'start', platform: 'tablet' }, new AbortController().signal)).rejects.toThrow('desktop or mobile')
+  })
+
+  it('resets the preview round after playing, but leaves camera-only checks and the next run alone', async () => {
+    vi.useFakeTimers()
+    const run = async (request: Record<string, unknown>) => {
+      const pending = playtest(request, new AbortController().signal)
+      await vi.runAllTimersAsync()
+      await pending
+    }
+    mock.state.frozen = true
+    await run({ action: 'start' })
+    await run({ action: 'steps', steps: [{ action: 'input', keys: ['E'] }, { action: 'stop' }] })
+    expect(mock.restart).toHaveBeenLastCalledWith({ server: true })
+
+    mock.restart.mockClear()
+    mock.state.frozen = true
+    await run({ action: 'start' })
+    await run({ action: 'wait', durationMs: 100 })
+    await run({ action: 'stop' })
+    expect(mock.restart).not.toHaveBeenCalledWith({ server: true })
+
+    mock.state.frozen = true
+    await run({ action: 'start' })
+    await run({ action: 'input', keys: ['W'] })
+    await run({ action: 'start', platform: 'mobile' })
+    expect(mock.restart).not.toHaveBeenCalledWith({ server: true })
+    await leavePhone()
+    expect(mock.restart).toHaveBeenLastCalledWith({ server: true })
+  })
+
+  it.each(['already playing', 'manual replay'])('protects the creator’s round on the same scene (%s)', async scenario => {
+    vi.useFakeTimers()
+    mock.state.frozen = scenario === 'manual replay'
+    const signal = new AbortController().signal
+    const play = playtest({ action: 'start' }, signal)
+    await vi.runAllTimersAsync()
+    await play
+    const action = playtest({ action: 'input', keys: ['W'], durationMs: 100 }, signal)
+    await vi.runAllTimersAsync()
+    await action
+    if (scenario === 'manual replay') mock.generation += 2
+    await playtest({ action: 'stop' }, signal)
+    expect(mock.restart).not.toHaveBeenCalledWith({ server: true })
   })
 
   it('holds scene edits from the moment a stop begins until the scene has restarted', async () => {

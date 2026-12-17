@@ -29,6 +29,7 @@ let prePlayCam: CameraMode | null = null
 const TRANSITION_DEADLINE_MS = 45_000
 let transition: { done: Promise<void>; since: number } | null = null
 let generation = 0
+export const playbackGeneration = (): number => generation
 function exclusive(task: (gen: number) => Promise<void>): Promise<void> {
   if (transition !== null && Date.now() - transition.since < TRANSITION_DEADLINE_MS) return transition.done
   const gen = ++generation

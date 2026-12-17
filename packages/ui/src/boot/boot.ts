@@ -398,9 +398,7 @@ export function isRestarting(): boolean {
 // A call that lands while a restart is under way may be for a newer save than the
 // reload already sent: one more restart follows it, however many callers ask.
 //
-// `server` restarts the Multiplayer Server as well, so the game starts over and not
-// only the client: the creator's Stop asks for it. Other callers (the assistant's
-// playtest, a code save) leave it, since a server boot keeps players waiting.
+// Stop can restart the Multiplayer Server too. Client reloads for platform changes keep the round.
 export function restartScene(opts: { server?: boolean } = {}): Promise<void> {
   if (opts.server === true) serverOwed = true
   if (restart === null) {

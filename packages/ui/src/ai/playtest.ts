@@ -1,7 +1,7 @@
 import { object, PLAYTEST_KEYS, unconfirmedClick } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { syncFrozenState, writeCustomComponent } from '@scene/inspector'
-import { uiPlay } from '../actions/playback'
+import { beginRound, markInput, endRound } from './playtest-round'
 import { restartScene } from '../boot/boot'
 import { consoleCommand } from '../engine/console'
 import { cmd } from '../engine/cmd'
@@ -106,10 +106,7 @@ export function playtestPlatform(): 'desktop' | 'mobile' {
 // a turn that ended on the phone leaves the creator's scene as it was before: desktop, editing
 export async function leavePhone(): Promise<void> {
   if (platform === 'desktop') return
-  await playChange(async () => {
-    await usePlatform('desktop')
-    await restartScene()
-  })
+  await stopPlay()
 }
 
 function playerPosition(value: string): { x: number; y: number; z: number } | null {
@@ -270,6 +267,7 @@ function inputAction(keys: unknown, hold: { ms: number; note?: string }, waitFor
       return pressing(async () => {
         const press = async () => {
           try {
+            markInput()
             for (const key of held) target.dispatchEvent(new KeyboardEvent('keydown', { ...KEYS[key], bubbles: true }))
             await wait(hold.ms, signal)
           } finally {
@@ -291,6 +289,7 @@ function walkAction(to: unknown): PlayerAction {
   if (!object(to) || ![to.x, to.y, to.z].every((v) => typeof v === 'number' && Number.isFinite(v))) throw new Error('walk requires a finite to: {x, y, z} in world metres, or entity: a name from the scene outline.')
   return {
     run: async () => {
+      markInput()
       await consoleCommand('walk_player_to', [String(to.x), String(to.y), String(to.z), '5']).catch(async () => {
         const at = await consoleCommand('player_position').catch(() => 'unknown')
         throw new Error(`The walk stopped before ${to.x} ${to.y} ${to.z}: something blocks the way or the target is higher than a step. The player is at ${at}. Walk around it in shorter legs, or test a jump with input keys ["W", "Space"] relative to the gameplay camera.`)
@@ -328,6 +327,7 @@ function walkToEntity(name: string, within: number, ms: number): PlayerAction {
         const target = { x: goal.x - (goal.x - from.x) * short, y: Math.min(from.y, goal.y), z: goal.z - (goal.z - from.z) * short }
         const seconds = Math.max(1, Math.min(ms, budgetMs) / 1000)
         // a walk that ends against the entity's own collider fails yet arrives: the distance decides
+        markInput()
         walked = await consoleCommand('walk_player_to', [String(metres(target.x)), String(metres(target.y)), String(metres(target.z)), String(seconds)]).then(() => true, () => false)
       }
       const end = playerPosition(await consoleCommand('player_position'))
@@ -355,6 +355,7 @@ function clickAction(x: unknown, y: unknown, signal: AbortSignal, measure: boole
       target.dispatchEvent(new PointerEvent('pointermove', point))
       return pressing(async () => {
         try {
+          markInput()
           target.dispatchEvent(new PointerEvent('pointerdown', { ...point, button: 0, buttons: 1 }))
           await wait(100, signal)
         } finally {
@@ -455,10 +456,11 @@ function platformOf(value: unknown): 'desktop' | 'mobile' {
 function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise<void> {
   return playChange(async () => {
     forget()
+    const play = beginRound()
     await usePlatform(on)
     await restartScene()
     signal.throwIfAborted()
-    await uiPlay()
+    await play()
     await syncFrozenState()
     if (state.frozen) throw new Error(`Play did not start: ${state.saveStatus}`)
     // A standalone scene still gets a short probe for custom runtimes.
@@ -474,7 +476,7 @@ export function stopPlay(): Promise<void> {
   return playChange(async () => {
     forget()
     await usePlatform('desktop')
-    await restartScene()
+    await restartScene({ server: endRound() })
   })
 }
 
