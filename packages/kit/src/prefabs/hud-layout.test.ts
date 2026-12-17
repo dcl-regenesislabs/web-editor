@@ -224,6 +224,7 @@ it('draws windows in their own full-screen layer in front of the HUD', () => {
   expect(host.renderers.map((renderer) => renderer.options)).toEqual([
     { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'interactable' },
     { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'none' },
+    { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'none' },
     { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'none', zIndex: 10 }
   ])
 })

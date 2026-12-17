@@ -81,6 +81,8 @@ describe('the wrap estimate', () => {
   it('breaks at words and on a typed \\n, and splits a word longer than a line', () => {
     expect(wrapText('one two\\nthree', 1000, 20)).toEqual(['one two', 'three'])
     expect(wrapText('x'.repeat(40), 200, 20).every((line) => line.length <= 17)).toBe(true)
+    expect(wrapText('Score 10   ·   Best combo x1   ·   Coins earned +2', 544, 24)).toEqual(['Score 10 · Best combo x1', 'Coins earned +2'])
+    expect(wrapText('one two three four five six seven eight nine ten', 300, 20).every((line) => sansTextWidth(line, 20) + 20 <= 300)).toBe(true)
     expect(fitText('short', 400, 20, 3)).toEqual({ text: 'short', lines: 1 })
     expect(fitText('', 400, 20, 3)).toEqual({ text: '', lines: 0 })
   })

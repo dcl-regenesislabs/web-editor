@@ -133,26 +133,52 @@ export function paragraphs(text: string): string[] {
   return text.replace(/\\n/g, '\n').split('\n')
 }
 
-/** The lines a text wraps to at this width, a word at a time, a word longer than a line split across lines. */
+function wrapParagraph(words: string[], perLine: number, fits: (line: string) => boolean): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const word of words) {
+    let rest = word
+    while (rest.length > perLine) {
+      if (line !== '') { lines.push(line); line = '' }
+      lines.push(rest.slice(0, perLine))
+      rest = rest.slice(perLine)
+    }
+    if (line === '') line = rest
+    else if (line.length + 1 + rest.length <= perLine && fits(`${line} ${rest}`)) line = `${line} ${rest}`
+    else { lines.push(line); line = rest }
+  }
+  lines.push(line)
+  return lines
+}
+
+/** The lines a text wraps to at this width, a word at a time, a word longer than a line split across lines. A line
+ *  is kept a glyph short of the width by the font's own advances, so the engine never wraps it again; a paragraph
+ *  that takes several lines is balanced, so its last line is not one word left alone under a centred block. */
 export function wrapText(text: string, width: number, fontSize: number): string[] {
   const perLine = Math.max(8, Math.floor(width / (fontSize * GLYPH_EM)))
+  const fits = (line: string) => sansTextWidth(line, fontSize) + fontSize <= width
   const lines: string[] = []
   for (const paragraph of paragraphs(text)) {
-    let line = ''
-    for (const word of paragraph.split(/\s+/).filter((w) => w !== '')) {
-      let rest = word
-      while (rest.length > perLine) {
-        if (line !== '') { lines.push(line); line = '' }
-        lines.push(rest.slice(0, perLine))
-        rest = rest.slice(perLine)
-      }
-      if (line === '') line = rest
-      else if (line.length + 1 + rest.length <= perLine) line = `${line} ${rest}`
-      else { lines.push(line); line = rest }
+    const words = paragraph.split(/\s+/).filter((w) => w !== '')
+    const first = wrapParagraph(words, perLine, fits)
+    let best = first
+    for (let narrower = perLine - 1; first.length > 1 && narrower >= 8; narrower--) {
+      const tried = wrapParagraph(words, narrower, fits)
+      if (tried.length > first.length) break
+      if (cleanBreaks(tried) >= cleanBreaks(best)) best = tried
     }
-    lines.push(line)
+    lines.push(...best.map((line, i) => i < best.length - 1 ? line.replace(SEPARATOR_END, '') : line))
   }
   return lines
+}
+
+// A list written on one line ("Score 10 · Best x1 · Coins +2") breaks between its items, and the separator left at
+// the end of a line is dropped.
+const SEPARATOR_END = /\s+[·•|/–—-]$/
+const BREAK_AFTER = /([·•|/–—-]|[,.;:!?])$/
+
+function cleanBreaks(lines: string[]): number {
+  return lines.slice(0, -1).filter((line) => BREAK_AFTER.test(line)).length
 }
 
 /** Lines a text wraps to at this width. */

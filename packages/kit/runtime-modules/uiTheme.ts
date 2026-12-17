@@ -55,5 +55,6 @@ export function sceneUiTheme(fallbackAccent = '#FF2D55') {
   for (const [entity, config] of engine.getEntitiesWith(ThemeConfigComponent)) {
     if (selected === undefined || entity < selected.entity) selected = { entity, config }
   }
-  return createUiTheme(selected?.config.accent ?? fallbackAccent, selected?.config.appearance === 'Light' ? 'Light' : 'Dark', fallbackAccent)
+  if (selected === undefined) return createUiTheme(fallbackAccent, 'Brand', fallbackAccent)
+  return createUiTheme(selected.config.accent, selected.config.appearance === 'Light' ? 'Light' : 'Dark', fallbackAccent)
 }
