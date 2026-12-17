@@ -420,8 +420,9 @@ describe('assistant tool bridge', () => {
     }
     const log = createSessionLog(dir)
     const events: AssistantServerMessage[] = []
+    const info = vi.fn()
     const connection = createConnection({
-      factory, logger: { error: vi.fn(), info: vi.fn() }, send: (e) => events.push(e), allowTurn: () => true, sessions: log.forWallet(wallet)
+      factory, logger: { error: vi.fn(), info }, send: (e) => events.push(e), allowTurn: () => true, sessions: log.forWallet(wallet)
     })
     try {
       connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'kitchen', params, memory: { id: memoryId, key: Buffer.alloc(32, 2).toString('base64url') } })
@@ -430,6 +431,7 @@ describe('assistant tool bridge', () => {
       if (call?.kind !== 'call') throw new Error('No call')
       connection.receive({ kind: 'result', turnId: 'one', callId: call.callId, ok: false, text: 'Build failed' })
       await vi.waitFor(() => expect(events.some((e) => e.kind === 'event' && e.event.kind === 'done')).toBe(true))
+      expect(info).toHaveBeenCalledWith(expect.stringContaining('calls=2 input=1 output=200 cacheRead=3000 cacheWrite=40'))
       expect(events.at(-1)).toEqual({
         kind: 'event', event: { kind: 'done', turnId: 'one', ok: true, usage: { input: 1, output: 200, cacheRead: 3000, cacheWrite: 40, cost: 0.25, calls: 2 } }
       })

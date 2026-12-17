@@ -507,6 +507,7 @@ export function createConnection(options: {
       }
       // a slow turn shows where it went: no prompt or scene content, only shape and timing
       options.logger.info(`assistant turn=${turnId} ms=${Date.now() - startedAt} ok=${ok} steps=${turn.steps}` +
+        (spent?.tokens ? ` calls=${spent.calls ?? 0} input=${spent.tokens.input} output=${spent.tokens.output} cacheRead=${spent.tokens.cacheRead} cacheWrite=${spent.tokens.cacheWrite}` : '') +
         (turn.limit === undefined ? '' : ` limit=${turn.limit}`))
       if (tracked !== undefined) {
         options.operations?.turnFinished(tracked, { outcome, ...turn.tools, usage: spent })
