@@ -41,6 +41,13 @@ other income and later purchases need game-specific review. Rejected Scene Kit
 plans use the existing partial retry. These checks cannot judge fun or detect
 paraphrases.
 
+For collection plans that launch script jobs, `play.repeat` describes what happens
+when the player tries the opening tactic on a later find after gaining access.
+Give a recovery cue or record the creator's reason for a simple repeated action.
+The service checks that the writer has this instruction. The [Tidesong trial](GAMEPLAY-FINDINGS.md#tidesong)
+shows why an unlocked area alone can leave play repetitive. The [salvage trial](GAMEPLAY-FINDINGS.md#skyhook-salvage)
+shows the same problem with an upgrade.
+
 During the existing Play check compare the expected change with what the player
 sees and can do. An optional `play.check` uses a specific `waitFor` path and value.
 The observer needs the value to change from baseline. This reports a state

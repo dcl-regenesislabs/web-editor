@@ -707,6 +707,10 @@ at most one outdoor clearing. A journey can use multiple areas and an estimate o
 time from running speed, shortcuts and glide. When more land serves the route and the creator has left the layout flexible,
 `sceneSettings.fitArea` adds the intersecting parcels and keeps the existing land and base. For scored
 rounds, the assistant checks targets against the supplied opportunities and payouts for each team size.
+For collection games with new script jobs, the plan describes how a later find
+responds to the opening tactic. During game review, Build flags potential issues
+such as changing billboard text competing with the HUD or a dialog that hides
+itself during phone preview. These warnings require an in-game check.
 Every model writer receives the recorded art direction, setting and gameplay camera.
 For new pieces in a batch, writers also receive offsets to nearby pieces in the same
 coordinate frame. On level ground a scenery model can specify `setSize: [width, depth]`

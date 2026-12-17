@@ -16,6 +16,8 @@ like engine failures.
 
 | Team | Evidence and next action |
 | --- | --- |
+| Collection, camera and UI | [Tidesong](#tidesong) finished 5/5 on desktop. Check obstructed approaches, duplicate feedback and an unmeasurable phone dialog. |
+| Progression, identity and storage | [Skyhook Salvage](#skyhook-salvage) unlocked the bridge with ten earned credits. Check the repeated route, missing held state and final reward. |
 | Collection games, HUD and export | [Wildlight Field Journal](#wildlight-field-journal) completed 6/6. A valid rejection never reached the player, the tracker sent them to duplicates and 12 archived GLBs were outside the placed model list. |
 | Interaction, movement and world design | [Starfall Observatory](#starfall-observatory) used the shared unlock. Check the collision mask on the first pickup, the held model pivot, ferry boarding and ownership of a shared restart. |
 | Multiplayer runtime | [NET-3](#net-3--entry-before-position-loads) reproduced a server entry callback before the avatar was visible. The local fix requires a verified position. Check a slow join on two clients. |
@@ -1522,6 +1524,71 @@ The straight-line walk into the Trailhead shrine stopped at its collider.
 Going around it worked. A later off-trail shortcut and reversed route in
 the harness reached a steep embankment. Jumping back to the marked path
 worked. Those failed walks do not establish a broken trail.
+
+### Skyhook Salvage
+
+> Make a game where I run a floating salvage yard.
+
+One fresh prompt in the signed browser Assistant during Phase 3. The investment
+plan arrived at 36.3 s. The first build returned at about 100 s. The Assistant
+finished in 235.3 s and independent desktop Play returned at 238.0 s.
+Peak summed browser RSS was 6,976 MB. The ZIP is the original output before
+the new earning and final-use guidance and identity and save diagnostics.
+
+The Assistant left one credit. In a separate muted desktop replay I followed
+the curved bridge from Yard Deck to Wreck Reef and delivered scrap to the
+Crusher until the HUD showed ten credits. At the Yard Terminal the server
+changed bridge to true and credits to zero. The HUD showed the next price
+of 25. Browser phone preview showed the new target. I did not test that
+purchase, another player or a new server.
+
+Feeding the original exported SalvageYard.ts to the updated motionEvidence
+check produced the save API warning at line 72 and the missing identity
+warning at line 299. The original generic cast warning was at line 54.
+The new diagnostics warn during Build. They do not rewrite a project.
+
+| Finding and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| PLAY-9 · progression | Each early delivery pays one credit. All ten required the same approach. The last magnet upgrade multiplies income and leaves only a reset at the terminal. | Plan a choice while earning and a use for the final upgrade. Verify both in a new game. The planner can check arithmetic and required fields, while a player must assess the choices. |
+| UI-13 · script writer | Grab iron. A second grab reports full hands. The player's carry display and objective stay empty. The script reads a nonexistent game.me through a cast. | Read PlayerIdentityData on the local avatar. Check both hands and HUD with two players. The web build now flags this access in the imported game API. |
+| RULE-19 · generated persistence | The script assigns values to the game.saved API through a cast. Credits survived a Play restart on the same test stack, which cannot establish durable storage. | Call saved.get in onReady and saved.set on the server. Check a fresh server. The targeted build diagnostic has a regression test. |
+| QA-23 · test camera | Straight-line movement stopped at the outer edge of the winding bridge. From behind the terminal, named clicks projected outside the camera. | Follow the deck bends. Approach the terminal from the spawn side facing it. This produced a successful purchase. |
+| MOV-8 · arrival | The Assistant reported a brief fall through the deck on reload. An independent start returned at the correct height. | Keep recovery available while the ground loads. Reproduce a fall with position samples before assigning this to the engine. |
+
+### Tidesong
+
+> Make a game where I collect lost songs in a sunken city.
+
+One fresh signed browser Assistant prompt during Phase 3. The collection plan
+started work at 46.7 s. The first build returned around 103 s. The Assistant
+finished at 240.8 s and independent desktop Play returned at 244.0 s.
+Peak summed browser RSS was 8,250 MB. Both trials include shared pages
+in each process's RSS. These peaks do not measure memory attributable to
+the game alone. Times exclude the follow-up tests. Neither project was edited.
+
+The generated city covered 110 parcels. The server, client and HUD writers
+worked in parallel. SongsHud used the new nextAction helper. Approaching the
+first song changed a 10 m destination into an action. Collecting it changed
+the target to Coral Market, 68 m away. After both market songs, the tracker
+showed Choir Hall at 90 m and the gate as open. A pickup there counted.
+I finished at Bell Tower with five server-recorded songs and a desktop
+result panel. The displayed 6m04s includes idle time and retries. It is
+neither a generation time nor a measure of intended play length.
+
+The browser ran headless and muted. I did not establish that the gate visibly
+moved, the melodies played, a personal best survived reconnect, or the ending
+worked on a physical phone. Neither trial establishes a typical generation time.
+
+| Finding and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| PLAY-10 · collection design | Collect 1, 3, 4, 5 and 2. New access works, but the same click works for every song. | New collection script plans describe the result of repeating the opening tactic after access is earned. Check a fresh game for a meaningful change or a deliberate simple hunt. |
+| GEO-16 · camera and interaction | The HUD indicated range near (80, 5, 152) and (26, 3, 82). A projected click at each left the count unchanged. The Bell Tower camera cut into masonry. | Approach off-centre near (82, 5, 153) and (29, 3, 80). Both counted. Leave clear camera space at later stops and verify state after input. The cause of each miss is unconfirmed. |
+| UI-14 · HUD and script writer | At 5/5 a floating victory message crossed the result dialog. The HUD also repeated the song count. | Give each cue one owner. Use native pointer feedback for interactions. Build flagged the changing billboard in the original SunkenSongsClient.ts line 88. Check a new finish from the gameplay camera. |
+| QA-24 · mobile validation | The Assistant described the phone layout as passed. The tool returned passed=false and M1 for modal 0. SongsHud.tsx returned null before victory, so preview could not measure the panel. | Pass visibility through the open option and render the full dialog with fallback data when asked. The new Build warning reproduced at line 103 of the original script. Require an actual passing mobile check on a new output. |
+
+The detector replays used the original exported TypeScript files. Both games
+precede the final collection and UI checks. The warnings are review aids.
+They do not change the archived games or guarantee a future repair.
 
 ### Review queue experiment
 
