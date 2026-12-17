@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
 import { STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
-import { bridgeLandings, placeFlood, placeLandscape, placeWeather, raceFork, racePace, trailMarkers } from './journey-scenery.ts'
+import { bridgeLandings, placeFlood, placeLandscape, placeWeather, raceFork, racePace, recoverySpots, trailMarkers } from './journey-scenery.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -483,6 +483,28 @@ it('builds a level outdoor fork with timed paths, scenic coverage and exits shar
   expect(() => worldGround({ ...plan, world: { ...plan.world, paths: paths.slice(1) } }, design)).toThrow('Connect every area')
 })
 
+it('reserves checkpoint returns off solid landmarks, including copied models and reversed bridges', () => {
+  const origins = [
+    { name: 'Start', x: 88, height: 8, z: 20, radius: 11 },
+    { name: 'Lantern', x: 136, height: 10, z: 96, radius: 9 },
+    { name: 'Dock', x: 88, height: 14, z: 172, radius: 11 }
+  ]
+  const world = { ground: 'journey', edge: 'sky', paths: [{ from: 'Lantern', to: 'Start' }, { from: 'Lantern', to: 'Dock' }] }
+  const shrine = { into: 'Shrine', area: 'Lantern', at: [0, 0, 0] }
+  const layout = { ...design, origins }
+  const first = recoverySpots({ world, models: [shrine] }, layout)
+  const [, x, y, z] = first[0]
+  expect(first[0][0]).toBe('Lantern')
+  expect(y).toBe(10)
+  expect(z).toBeLessThan(96)
+  expect(Math.hypot(x - 136, z - 96)).toBeGreaterThan(3)
+  expect(Math.hypot(x - 136, z - 96)).toBeLessThan(7)
+  const blocked = { ...shrine, also: [{ into: 'Second', at: [x, y, z] }] }
+  expect(recoverySpots({ world, models: [blocked] }, layout)[0][3]).toBeGreaterThan(96)
+  expect(recoverySpots({ world, models: [{ ...blocked, collisions: 'none' }] }, layout)).toEqual(first)
+  expect(recoverySpots({ world: { ...world, ground: 'preserve' } }, layout)).toEqual([])
+})
+
 it('keeps sky scenery out of the collision mesh and reports only confirmed placements', async () => {
   const world = { ground: 'journey', edge: 'sky', theme: 'snow', seed: 92 }
   const plan = { world, models: [{ into: 'Sky scenery' }] }
@@ -502,6 +524,9 @@ it('keeps sky scenery out of the collision mesh and reports only confirmed place
     paths: parseTerrain(terrain.code).paths, seed: 92, theme: 'snow' } })
   expect(placed.notes).toContain('Entity 10')
   expect(planned.place).toContain('noncolliding')
+  expect(planned.place).toContain('checkpoint returns')
+  expect(planned.text).toContain('walk out after recovery')
+  expect(placed.notes).toContain('checkpoint returns')
   const failed = await placeLandscape(plan, layout, terrain, [], async () => JSON.stringify({ model: 'terrain.glb' }))
   expect(failed.notes).toContain('Could not confirm')
   expect(layout.place).not.toContain('noncolliding')

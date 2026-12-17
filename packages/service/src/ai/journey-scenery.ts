@@ -2,6 +2,7 @@ import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { MAX_MODEL_COPIES } from '../../../contract/src/model-placement.ts'
 import { hasTrails, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
 import type { CopyTarget } from './prefab-plan.ts'
+import { position } from './placement-frame.ts'
 import { type BrowserCall, ToolRefused } from './types.ts'
 
 export function occupiedTargets(models: Record<string, unknown>[]) {
@@ -49,6 +50,44 @@ export function raceFork(areas: AreaOrigin[], paths: AreaOrigin[][]) {
   return [fork, routes[0].name, routes[1].name]
 }
 
+export function recoverySpots(plan: unknown, design: RecordedDesign) {
+  const spots: [string, number, number, number][] = []
+  const areas = design.origins
+  if (!areas || !object(plan) || !object(plan.world) || plan.world.ground !== 'journey') return spots
+  const paths = Array.isArray(plan.world.paths) ? plan.world.paths.filter(object) :
+    areas.slice(1).map((b, i) => ({ from: areas[i].name, to: b.name }))
+  const props: { x: number; z: number }[] = []
+  for (const model of Array.isArray(plan.models) ? plan.models.filter(object) : []) {
+    for (const row of [model, ...(Array.isArray(model.also) ? model.also.filter(object) : [])]) {
+      if ((row.collisions ?? model.collisions) === 'none' || (row.parent && row.parent !== '0')) continue
+      try {
+        const at = position(row, design)
+        if (at) props.push(at)
+      } catch {
+        // Model validation reports malformed targets independently of terrain placement.
+      }
+    }
+  }
+  for (const area of areas.slice(1)) {
+    if (!area.radius || area.radius < 5) continue
+    const offset = Math.min(area.radius - 2, area.radius * 0.6)
+    for (const path of paths) {
+      const next = path.from === area.name ? path.to : path.to === area.name ? path.from : undefined
+      const neighbor = areas.find(a => a.name === next)
+      if (!neighbor) continue
+      const dx = neighbor.x - area.x, dz = neighbor.z - area.z
+      const distance = Math.hypot(dx, dz)
+      if (!distance) continue
+      const x = +(area.x + dx * offset / distance).toFixed(2)
+      const z = +(area.z + dz * offset / distance).toFixed(2)
+      if (props.some(p => Math.hypot(x - p.x, z - p.z) < 3)) continue
+      spots.push([area.name, x, area.height, z])
+      break
+    }
+  }
+  return spots
+}
+
 export function bridgeLandings(plan: unknown, notes: unknown[]) {
   if (!object(plan) || !object(plan.world) || plan.world.edge !== 'sky' || !Array.isArray(plan.areas)) return ''
   const areas = plan.areas
@@ -92,7 +131,7 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
   return '\nShortest trail estimates from ' + areas[0].name + ' to ' + areas[areas.length - 1].name + ' via ' +
     routes.map(r => r.name + ' ' + Math.round(r.metres) + ' m (~' + (r.metres / 10).toFixed(1) + ' s running)').join(', ') +
     '. Includes bends and slopes through centers. Add time for obstacles and decisions. Start pressure during the run.' + marked +
-    (similar ? ' Similar distances. Give each fork a distinct server effect on crossing, e.g. one protects from a hit, the other multiplies the finish reward. Signal the choice before the split. Avoid claiming a shortcut without a timed advantage.' : '')
+    (similar ? ' Similar distances. Treat this as a tie. Give BOTH branches a distinct server benefit on crossing, e.g. shield vs reward multiplier. Show both effects before the split. Do not advertise a fast path without an actual boost.' : '')
 }
 
 async function placeEffect(request: Record<string, unknown>, label: string, call: BrowserCall, signal?: AbortSignal) {
@@ -195,6 +234,14 @@ export async function placeLandscape(plan: unknown, planned: RecordedDesign, gro
   if (!object(result) || typeof result.model !== 'string')
     throw Error('Terrain was not confirmed. Inspect the site and choose preserve for existing ground.')
   planned.groundBuilt = true
+  const spots = recoverySpots(plan, planned)
+  if (spots.length) {
+    const reserve = '\nReserve a 1.5 m clear radius and headroom at checkpoint returns [area,world X,floor Y,world Z] ' + JSON.stringify(spots) + '.'
+    const recovery = reserve + ' Use these XZ with Y + 0.5 for recovery at unlocked stops. Keep gate centers separate. Never teleport into a landmark. These avoid planned origins only. Verify a walk out after recovery.'
+    planned.place += reserve
+    planned.text += recovery
+    groundNotes += recovery
+  }
   if (Array.isArray(models) && extra.length) models = [...models, ...extra]
   if (Array.isArray(result.notes)) {
     const marked = Array.isArray(models) && trailMarkers(plan, models, result.notes)

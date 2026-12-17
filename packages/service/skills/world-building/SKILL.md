@@ -78,6 +78,9 @@ height on arrival, including when the main attraction is high overhead.
 Check each support against the circular edge using its radial distance from
 the center plus the base radius. A square bounding box can include open air.
 Return a player who falls to an unlocked landing and preserve earned progress.
+Use the reserved return spot on the trail. A gate can register progress at
+a solid landmark, so never use its center for a rescue without checking clearance.
+After a fall or shield hit, walk out of the landing toward the next objective.
 For a continuous high plateau use `drop`. In custom terrain use `skyIslands:true`.
 
 For flooded forests, marshes and shallow wetlands on a new journey use `world.flooded:true`.

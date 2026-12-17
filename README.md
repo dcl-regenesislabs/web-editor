@@ -399,6 +399,9 @@ can add gold sun and cyan moon pennants at the trail mouths. The two symbols
 distinguish the choices without floating text. The terrain reports successful
 placement to the script writers before they assign effects and label the HUD.
 The pennants share materials and require no extra model writer.
+On journeys, the art and script writers share suggested checkpoint returns
+along the trails away from planned solid prop origins. These depend on the
+layout. Test walking out after a rescue once the final models are in place.
 For sky islands, script writers also receive a measured landing on each
 bridge for boosts and recovery. If a planned prop fails validation before
 any model request reaches the browser, the editor orders the independent
