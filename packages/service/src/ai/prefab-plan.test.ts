@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
-import { createTargets, expandLayout, layoutNotes, layoutWarning, planDraft } from './prefab-plan.ts'
+import { createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft } from './prefab-plan.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -166,6 +166,22 @@ it('shares nearby targets in the same coordinate frame without listing hidden te
   const notes = layoutNotes(models, new Map(models.map((m, i) => [m.into, String(i)])))
   expect([...notes.keys()]).toEqual(['A', 'B'])
   expect(notes.get('A')).toContain('[["B",1,0,0]]')
+})
+
+it('asks new module plans to choose cues and accepts older jobs without an icon batch', () => {
+  expect(PART_PLAN_SCHEMA.properties.modules.required).toContain('marks')
+  const prose = 'A dark glass stage with lanterns at the entrance.'
+  const fields = ['game', 'look', 'place', 'screen', 'loop', 'content', 'session', 'feedback', 'firstTenSeconds']
+  const modules = { contract: 'Signal the next note', files: [{ path: 'src/scripts/Song.ts', job: 'Play the notes' }] }
+  const plan = { modules, moments: [{ kind: 'signals', requested: true, outcome: prose }],
+    ...Object.fromEntries(fields.map(field => [field, prose])), footprint: { width: 24, depth: 24 } }
+  const legacy = planDraft().prepare(plan)
+  expect(legacy).toMatchObject({ modules: { marks: [] } })
+  expect(designOf(legacy)?.place).toBe(prose)
+  expect(modules).not.toHaveProperty('marks')
+  const marks = [{ key: 'sun', icon: 'tabler:sun-filled', pair: 'Bell and mallet' }]
+  const placed = planDraft().prepare({ ...plan, modules: { ...modules, marks } })
+  expect(designOf(placed)?.place).toContain('Bell and mallet')
 })
 
 it('corrects individual model rows without dropping their siblings or dispatching an invalid plan', () => {

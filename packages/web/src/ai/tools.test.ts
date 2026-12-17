@@ -39,6 +39,17 @@ describe('assistant browser tools', () => {
     expect(await warnings(header + "show('left', draw); show(slot, draw); // show('unknown',draw)")).toBeUndefined()
     expect(await warnings("import { addHudItem } from './custom'\naddHudItem('panel', render)")).toBeUndefined()
   })
+  it('flags decorative font symbols in kit HUDs and preserves localized text and comments', async () => {
+    const { run, files, encoder } = setup()
+    const warnings = async (body: string) => {
+      const source = "import { addHudItem } from './runtime/hudLayout'\n" + body
+      files.set('src/scripts/Map.tsx', encoder.encode(source))
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.hudWarnings
+    }
+    expect(await warnings("const route = { icon: '☾' }; addHudItem('top', render)")).toEqual([expect.stringContaining('empty boxes')])
+    expect(await warnings("const name = '月 · Árbol'; addHudItem('top', render) // ☾")).toBeUndefined()
+    expect(await warnings("const icon = '❦'; addHudItem('missing', render)")).toEqual([expect.stringContaining('unknown slot')])
+  })
   it('identifies aimed primary actions that need a near-player check in Play', async () => {
     const { run, files, encoder } = setup()
     const build = async () => JSON.parse(await run('build', { reviewMotion: true }))

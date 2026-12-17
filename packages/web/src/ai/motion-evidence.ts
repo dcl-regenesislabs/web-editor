@@ -5,7 +5,7 @@ import ts from 'typescript'
 
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
-function invalidHudSlot(path: string, source: string): string | undefined {
+function hudWarning(path: string, source: string): string | undefined {
   if (!source.includes('addHudItem') || !source.includes('runtime/hudLayout')) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
   const names = new Set<string>()
@@ -18,7 +18,10 @@ function invalidHudSlot(path: string, source: string): string | undefined {
     }
   }
   if (!names.size) return
+  let symbol: ts.Node | undefined
   function visit(node: ts.Node): string | undefined {
+    if (!symbol && (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) && /[\u25a0-\u27bf\u{1f300}-\u{1faff}]/u.test(node.text)) symbol = node
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && names.has(node.expression.text)) {
       const slot = node.arguments[0]
       if (slot && ts.isStringLiteralLike(slot) && !hudSlots.includes(slot.text)) {
@@ -28,7 +31,10 @@ function invalidHudSlot(path: string, source: string): string | undefined {
     }
     return ts.forEachChild(node, visit)
   }
-  return visit(file)
+  const slot = visit(file)
+  if (slot || !symbol) return slot
+  const line = file.getLineAndCharacterOfPosition(symbol.getStart(file)).line + 1
+  return path + ':' + line + ' — decorative symbols can appear as empty boxes on phones. Check HUD text. Prefer a shared image or a short name for essential cues.'
 }
 
 // Static signals only. Neither an imported clip nor a call proves the hands meet the target in Play.
@@ -59,7 +65,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
-    const warning = hudWarnings.length < 5 && invalidHudSlot(path, source)
+    const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
         !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)

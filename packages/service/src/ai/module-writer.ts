@@ -17,7 +17,7 @@ export const MODULE_PROMPT = `Write one new TypeScript file for a Decentraland S
 A script attached to an entity must have exactly one exported class with constructor(public src:string, public entity:Entity) and start() and/or update(dt:number). Helpers imported by it need no class. Use @dcl/sdk/ecs, @dcl/sdk/math and @dcl/sdk/players. Never import SDK internals. Import isServer from @dcl/sdk/network. Inside start and update use a positive if (isServer()) branch that returns before client work. Register game.onRequest only in that server branch. Use game.request and game.onStateChange only on the client. Import { game } from './runtime/game'. Use typed game.onRequest<Payload>(name,(data,player)=>...) and game.request<Result>(name,data). Validate player and range server-side. Publish only changed keys with game.setState({score}). Never spread the whole state back. game.state.round is reserved for game.newRound(). Read game.state for late joins. Use game.now() in ms. For replayable runs, the client handling an accepted restart calls movePlayerTo({newRelativePosition,cameraTarget}) from '~system/RestrictedActions' once, using the agreed safe spawn. Never move other players on a personal retry. Use precise types and narrow unknown values. Make player actions legible with synchronized motion, contact, feedback and interruption. Do not duplicate registered prefab behavior. For simple HUDs call mountCompactHud from ./runtime/hudKit once on the client in .ts, including an optional action button. Use addHudItem from ./runtime/hudLayout for custom UI. Never install a global UI renderer. JSX only in tsx with ReactEcs from @dcl/sdk/react-ecs. ${OBJECT_INTERACTION_RULE} ${PROXIMITY_RULE} For custom held goods, slots and trophies use createItemDisplay(kindOrEntity, parent, position, scale) from ./runtime/carry on the client. Pass a registered item kind or the Entity of one placed GLB unit, never the whole pile. Entity copies use the original GLB size times scale. Retry null after setup. Keep {root, remove()} until replacement or reset. Never guess a filename or substitute a box. For workflows with carried items, consult heldBy and stationActivity from ./runtime/carry. Base guidance on current work, including placed items, active and paused processing, ready output and pending goals. Never repeat an opening instruction just because score is zero or hands are empty. Use the supplied runtime source for exact APIs. Do not assume unsupported helpers.`
 
 export const MODULE_SCHEMA = Type.Object({
-  marks: marksSchema,
+  marks: Type.Optional(marksSchema),
   contract: Type.String({ minLength: 1, description: 'Cross-file interfaces and facts absent from the plan. Name the exact entity receiving each custom click, including any child hitbox. Planned positions, clips, behavior names and parameters are supplied automatically.' }),
   files: Type.Array(Type.Object({
     path: Type.String({ description: 'New src/scripts/Name.ts or .tsx file.' }),
@@ -60,7 +60,7 @@ function moduleJobs(args: unknown) {
     throw Error('Each module needs a distinct import path.')
   }
   const marks = readMarks(args.marks)
-  if (args.marks !== undefined && !marks) throw Error('Use distinct keys and distinct catalog icon IDs for matching pairs.')
+  if (args.marks !== undefined && !marks && !(Array.isArray(args.marks) && args.marks.length === 0)) throw Error('Use distinct keys and distinct catalog icon IDs for matching pairs.')
   return { contract: args.contract, files, marks }
 }
 

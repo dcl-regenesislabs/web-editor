@@ -386,6 +386,15 @@ it('never points a script at a missing or unexpected texture and keeps unrelated
   }
 })
 
+it('skips the icon batch for a custom cue', async () => {
+  const { call, tool } = setup(async turns => {
+    expect(JSON.parse(turns[0].text)).not.toHaveProperty('symbols')
+    return { text: 'export function light() {}', usage }
+  })
+  await tool.execute('test', { contract, marks: [], files: [files[0]] }, undefined, undefined, {} as never)
+  expect(call.mock.calls.some(([name]) => name === 'scene_request')).toBe(false)
+})
+
 it('rejects collisions and invalid icon IDs before side effects', () => {
   const { call, tool } = setup(async () => ({ text: '', usage }))
   for (const override of [{ key: ' DUSK ' }, { icon: marks[0].icon }, { icon: 'tabler:../escape' }, { pair: ' ' }])

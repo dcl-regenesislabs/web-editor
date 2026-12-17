@@ -1298,7 +1298,7 @@ it('starts planned visuals without waiting for the script to finish', async () =
   const ready = new Promise<void>(resolve => { landed = resolve })
   const events: string[] = []
   try {
-    const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+    const modules = { marks: [], contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
     const info = vi.fn<(line: string) => void>()
     const models = [{ into: 'Bell', at: [12, 0, 10], brief: 'A tarnished brass market bell' }]
     const turn = await gameTurn([

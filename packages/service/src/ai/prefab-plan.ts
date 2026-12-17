@@ -5,6 +5,7 @@ import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { momentsSchema } from './gameplay.ts'
 import { firstOpening } from './opening.ts'
+import { marksSchema } from './matching.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -49,7 +50,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
     description: 'Width along X and depth along Z in metres. Fit singleView games on existing land when possible. Size journeys from desired pace at 10 m/s with double jump and glide. Include decisions and recovery.'
   }),
-  modules: Type.Optional(MODULE_SCHEMA),
+  modules: Type.Optional(Type.Object({ ...MODULE_SCHEMA.properties, marks: marksSchema })),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
     at: modelPosition, area: modelArea, face: modelFace, setSize, placePrefab: modelBehavior,
@@ -104,8 +105,11 @@ export function planDraft(logger?: { info(message: string): void }) {
         return input
       }
       if (input.retry === true && !failed) throw Error('No rejected plan in this turn. Send a full plan without retry.')
-      const candidate = input.modelRows !== undefined ? patchModels(failed, input)
+      const draft: Record<string, unknown> = input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? { ...failed, ...input } : input
+      const candidate: Record<string, unknown> = object(draft.modules) && draft.modules.marks === undefined
+        ? { ...draft, modules: { ...draft.modules, marks: [] } }
+        : draft
       failed = undefined
       // Check before dispatch so a rejected draft can be repaired without echoing it back.
       try {

@@ -154,7 +154,7 @@ measures them; this is the look:
 
 Match items and destinations by shape in the darkest playable light. Use `modules.marks`
 for one icon per pair. Give both face offsets. Share the icon across `surfaceMark` and HUD.
-Keep hidden clues secret until discovery.
+Use [] for no visible matches or an intentional shape clue. Avoid symbols in HUD text on phones.
 
 ## 7. The first minute (F6)
 

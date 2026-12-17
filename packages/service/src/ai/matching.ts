@@ -4,14 +4,14 @@ import { ToolRefused, type BrowserCall } from './types.ts'
 
 const iconId = /^(?:game-icons|tabler|lucide|pixelarticons|kenney):[a-z0-9][a-z0-9-]*$/
 const field = Type.String({ minLength: 1, maxLength: 100 })
-export const marksSchema = Type.Optional(Type.Array(Type.Object({
+export const marksSchema = Type.Array(Type.Object({
   key: field,
   icon: Type.String({ pattern: iconId.source, maxLength: 100 }),
   pair: Type.String({ minLength: 1, maxLength: 160 })
 }, { additionalProperties: false }), {
-  minItems: 1, maxItems: 12,
-  description: 'When matching objects or routes, give each state key a distinct icon and name the pair of surfaces it belongs on. Imports once for world and HUD. Ready IDs include tabler:moon-filled, tabler:bolt-filled, tabler:heart-filled, tabler:leaf-filled and tabler:star-filled. Or use findIcons results. Omit for intentionally hidden relationships.'
-}))
+  maxItems: 12, default: [],
+  description: 'When matching objects or routes, give each state key a distinct icon and name the pair of surfaces it belongs on. Imports once for world and HUD. Ready IDs include tabler:moon-filled, tabler:bolt-filled, tabler:heart-filled, tabler:leaf-filled and tabler:star-filled. Or use findIcons results. Use [] for no matches, intentional mysteries or a custom physical cue. When promising matching icons, list them here.'
+})
 
 interface Mark { key: string; icon: string; pair: string }
 
