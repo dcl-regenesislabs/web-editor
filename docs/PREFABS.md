@@ -1189,9 +1189,19 @@ project copy filed to the library cannot vanish with it.
   over, giving the money back if the hand-over fails. `onPurchase` tells server
   scripts. Its `models` ("Torch > models/torch.glb", read by `parseLooks`) set
   each item's look in a hand with carry's `setKindLook`; `torch.glb` and
-  `pickaxe.glb` come from the same generator, centred on their grip. `requiresSdk: "auth-server"`, self-driving, needs a Wallet. Params:
-  `items`, `models`, `currency`, `title`, `openVerb`, `buyVerb`, `notEnoughText`,
-  `fullText`, `cannotBuyText`, `range`.
+  `pickaxe.glb` come from the same generator, centred on their grip.
+  Its `upgrades` ("Better Pickaxe > 50 / 120 / 300", read by `parseUpgrades` in
+  `pure/upgradeRules.ts`) sell levels a player keeps: each follows the items as a
+  row with its name over the player's level (`levelText`, "Level 1/3"), the next
+  level's price and an `upgradeVerb` button, `maxText` at the last level. The same `shop.buy`
+  request settles one with `settleUpgrade` (a Wallet, not at the last level, the
+  whole price, then spend and raise, refunding if the level cannot be stored).
+  Levels live in `runtime/upgrades.ts`: `game.playerData` key `upgrades` for
+  present players, published as `game.state.upgrades`, told as `upgrades.event`.
+  `requiresSdk: "auth-server"`, self-driving, needs a Wallet. Params: `items`,
+  `models`, `upgrades`, `currency`, `title`, `openVerb`, `buyVerb`,
+  `upgradeVerb`, `notEnoughText`, `fullText`, `cannotBuyText`, `maxText`,
+  `levelText`, `range`.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and
@@ -1232,7 +1242,15 @@ project copy filed to the library cannot vanish with it.
   Params: `kind`, `gatherVerb`, `seconds`, `uses`, `respawnSeconds`,
   `whenEmpty`, `emptyText`, `emptyRoundText`, `range`, `barHeight`,
   `heldModel`, `tool`, `swingEmote`, `takeEmote`, `hitSound`, `doneSound`,
-  `chipColor`.
+  `chipColor`, `fasterWith`, `fasterPercent`. With `fasterWith` naming an
+  upgrade a Shop sells, the server reads the gatherer's level as they start and
+  stores their own gather length in the node's row (`ms`, from `fasterMs`:
+  `fasterPercent`% faster per level, never under 0.2 s); the bar and the
+  hand-over follow it. The default swing has faster copies
+  (`emotes/Mine_{150,200,250}_emote.glb`, `scripts/generate-fast-swings.mjs`
+  divides its keyframe times): `pickSwing` (`pure/harvestRules.ts`) picks the fastest one
+  that does not outrun the gather and times the strikes to it. A gather takes
+  5 s by default and an upgrade 50% a level (5, 3.3, 2.5, 2 s).
 
 **Right-click → Add a spawner.** The one gesture that configures a prefab for
 you (`actions/prefabs.ts` `uiAddSpawnerFor`, the menu item directly under
