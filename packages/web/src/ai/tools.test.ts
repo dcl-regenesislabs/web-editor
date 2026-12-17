@@ -27,6 +27,22 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('reports bypassed entry and payout predicates in a round without matching comments or unrelated files', async () => {
+    const { run, files, encoder } = setup()
+    const path = 'src/scripts/RaceServer.ts'
+    const review = async (source: string) => {
+      files.set(path, encoder.encode(source))
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.eligibilityWarnings
+    }
+    const header = "import { arenaRound as begin } from './runtime/pure/arenaRound'\n"
+    const payout = 'winners = winners.filter(p => eligible.has(p) || true)'
+    expect(await review(header + 'begin(ids, get, pos => pos.z > 4 || true)\n' + payout))
+      .toEqual([expect.stringContaining(path + ':2'), expect.stringContaining(path + ':3')])
+    expect(await review(payout)).toBeUndefined()
+    expect(await review(header + 'begin(ids, get, start, p => track(p) || exit(p)) // ' + payout)).toBeUndefined()
+    expect(await review(header + 'const example = "' + payout + '"')).toBeUndefined()
+  })
+
   it('flags a panel ID passed as the slot of a kit HUD without guessing dynamic slots', async () => {
     const { run, files, encoder } = setup()
     const path = 'src/scripts/Map.tsx'

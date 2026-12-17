@@ -107,6 +107,16 @@ it('compares travel with a direct descent without pretending either was traverse
   expect(route).toContain('120 m')
 })
 
+it('includes eligibility warnings only for the current build', () => {
+  const review = gameReview()
+  review.begin()
+  review.plan([{ kind: 'weather', outcome: 'escape the storm' }])
+  review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { eligibilityWarnings: ['RaceServer.ts:3 — || true'] } }))
+  expect(review.evidence()).toContain('RaceServer.ts:3')
+  review.saw('edit_file', { path: 'src/scripts/RaceServer.ts' }, '{}')
+  expect(review.evidence()).toBe('')
+})
+
 it('distinguishes a missing owner, configured weather and unknown custom behavior, invalidating stale results', () => {
   const review = gameReview()
   review.begin()

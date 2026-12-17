@@ -29,8 +29,9 @@ Leave decorative actors alone. See `npcs/references/behavior-selection.md` for c
 
 For survival with a separate lobby use `pure/arenaRound.ts` on the server.
 Publish the invitation, destination and round ID together. Allow time to enter.
-At hazard start create `arenaRound(invited, p => game.positionOf(p), inside)`.
-Exclude the lobby from `inside`. Call `eliminate(p)` on knockout or leave.
+After transfer, before players can flee, create `arenaRound(invited, p => game.positionOf(p), inside)`.
+Exclude the lobby from `inside`. For escape games a fourth predicate can allow both
+the course and safe exits after verified entry. Call `eliminate(p)` on knockout or leave.
 Check `remaining()` at hazard updates and end when empty. Reward only `finish()`.
 
 ## Timed tasks

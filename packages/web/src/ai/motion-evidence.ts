@@ -5,6 +5,46 @@ import ts from 'typescript'
 
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
+function roundWarnings(path: string, source: string): string[] {
+  if (!source.includes('runtime/pure/arenaRound') || !source.includes('||')) return []
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
+  const names = new Set<string>()
+  for (const statement of file.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
+      !statement.moduleSpecifier.text.endsWith('/runtime/pure/arenaRound')) continue
+    const bindings = statement.importClause?.namedBindings
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const item of bindings.elements) if ((item.propertyName ?? item.name).text === 'arenaRound') names.add(item.name.text)
+    }
+  }
+  if (!names.size) return []
+  const warnings: string[] = []
+  function check(predicate: ts.Expression) {
+    if (!ts.isArrowFunction(predicate) && !ts.isFunctionExpression(predicate)) return
+    let expr = predicate.body
+    if (ts.isBlock(expr)) {
+      const last = expr.statements[expr.statements.length - 1]
+      if (!last || !ts.isReturnStatement(last) || !last.expression) return
+      expr = last.expression
+    }
+    while (ts.isParenthesizedExpression(expr)) expr = expr.expression
+    if (!ts.isBinaryExpression(expr) || expr.operatorToken.kind !== ts.SyntaxKind.BarBarToken ||
+      expr.right.kind !== ts.SyntaxKind.TrueKeyword) return
+    const line = file.getLineAndCharacterOfPosition(expr.getStart(file)).line + 1
+    warnings.push(path + ':' + line + ' — || true makes this predicate always pass. Verify entry before escape, allow safe exits with the fourth arenaRound argument and award only finish() survivors.')
+  }
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node)) {
+      const fn = node.expression
+      if (ts.isIdentifier(fn) && names.has(fn.text)) node.arguments.slice(2, 4).forEach(check)
+      if (ts.isPropertyAccessExpression(fn) && fn.name.text === 'filter' && node.arguments[0]) check(node.arguments[0])
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return warnings
+}
+
 function hudWarning(path: string, source: string): string | undefined {
   if (!source.includes('addHudItem') || !source.includes('runtime/hudLayout')) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
@@ -56,6 +96,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   let imported = 0
   const scripts: string[] = []
   const hudWarnings: string[] = []
+  const eligibilityWarnings: string[] = []
   const aimedActions: string[] = []
   let directPlayback = false
   let stop = false
@@ -65,6 +106,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
+    if (eligibilityWarnings.length < 5) eligibilityWarnings.push(...roundWarnings(path, source).slice(0, 5 - eligibilityWarnings.length))
     const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -78,5 +120,6 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
       ? 'No direct playback found. Check how manual actions move the avatar.'
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
   return { ...(scripts.length <= 32 ? { scripts } : {}), ...(hudWarnings.length ? { hudWarnings } : {}),
+    ...(eligibilityWarnings.length ? { eligibilityWarnings } : {}),
     aimedActions, actions: actionChecks(files, permission, canTurn), permission, bundled, imported, directPlayback, stop, review }
 }

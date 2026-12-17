@@ -120,15 +120,17 @@ it('assigns round eligibility to the server and late-join recovery to the client
   expect(assignments.get(server)).toContain('require confirmed entry before a win')
   expect(assignments.get(server)).toContain('arenaRound(')
   expect(assignments.get(client)).toContain('Apply the current phase on join and on changes')
+  expect(assignments.get(client)).toContain('Cancel retries immediately on arrival or phase change')
+  expect(assignments.get(server)).toContain('fourth predicate allowing course and exits')
 })
 
-it.each([true, false])('includes eligibility source once for the server handling the encounter (explicit %s)', async explicit => {
+it.each([['encounter', true], ['encounter', false], ['weather', false]] as const)('includes eligibility source once for the server handling %s (explicit %s)', async (kind, explicit) => {
   const seen = new Map<string, string[]>()
   const { run, call } = setup(async turns => {
     const { writeOnly, runtime } = JSON.parse(turns[0].text)
     seen.set(writeOnly, runtime.map((file: { name: string }) => file.name))
     return { text: 'export const entry = true', usage }
-  }, undefined, { ...design(), moments: [{ kind: 'encounter', outcome: 'Evade the attack', owner: split.path }] })
+  }, undefined, { ...design(), moments: [{ kind, outcome: 'Evade the hazard', owner: split.path }] })
   const helper = 'pure/arenaRound.ts'
   await run([explicit ? { ...split, runtime: ['game.ts', helper] } : split, hud])
   expect(seen.get(server)).toEqual(['game.ts', helper])

@@ -28,6 +28,21 @@ it('drops eliminated, disconnected and out-of-bounds players for the rest of thi
   expect(create().remaining()).toHaveLength(4)
 })
 
+it('allows escape only after verified entry and still checks positions at the end', () => {
+  const positions = new Map([['idle', deck], ['runner', plaza], ['left', plaza], ['outside', plaza]])
+  const round = arenaRound(positions.keys(), p => positions.get(p) ?? null, inside,
+    pos => inside(pos) || (pos.z >= 0 && pos.z <= 10))
+  positions.set('idle', plaza)
+  positions.set('late', deck)
+  positions.set('runner', deck)
+  positions.set('outside', { ...plaza, z: -5 })
+  expect(round.remaining()).toEqual(['runner', 'left'])
+  positions.delete('left')
+  positions.set('outside', plaza)
+  expect(round.finish()).toEqual(['runner'])
+  expect(round.finish()).toEqual([])
+})
+
 it('rechecks positions at payout and lets a solo game end on the last knockout', () => {
   let location: typeof plaza | null = plaza
   const create = () => arenaRound(['solo'], () => location, inside)

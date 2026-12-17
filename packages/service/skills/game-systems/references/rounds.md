@@ -16,6 +16,8 @@ The client applies all keys received this frame before calling listeners. Separa
 keys can still arrive in separate frames. Put the round ID, phase and eligible
 roster in one shared object when the transition needs all three together.
 Keep required destinations in shared state. A broadcast may be missed on rejoin.
+Check arrival from the first frame after a move. Stop retrying once the player
+arrives or the transition changes. A delayed first check can pull a runner back.
 Use a round ID to avoid moving a player twice. A missed transition must leave
 a way to play or a clearly communicated wait for the next round. In Play test
 a player who stays in the lobby, one elimination, and one earned finish.
@@ -27,6 +29,12 @@ Call `eliminate(p)` for knockout and leave. Each `remaining()` check permanently
 drops missing or out-of-bounds players for this attempt. End when empty. Award
 only the players returned by `finish()` at the end. A second call returns none.
 Games allowing reentry or a grace period need their own eligibility rules.
+
+For an escape, verify starts before releasing players to run. Use
+`arenaRound(invited, p => game.positionOf(p), inStart, p => onCourse(p) || atExit(p))`.
+Include the start in the course. Someone waiting at the exit cannot earn entry.
+If reaching the exit is mandatory, narrow the result of `finish()` to confirmed
+finishers. Never union it with the original roster or replace a failed check with a pass.
 
 ## Contract the code keeps
 
