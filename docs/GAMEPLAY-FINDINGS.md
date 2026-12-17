@@ -18,6 +18,8 @@ Keep private project archives, identities and conversation logs out of bug repor
 | Gameplay and testing | The [descent replay](#descent-replay) confirmed a retry pulling runners back, a misaligned doorway and a false loss on the results screen. Check MOV-3, GEO-6 and RULE-8 together before treating a successful transfer as a win. |
 | Animation and game generation | [Avalanche rescue](#avalanche-rescue--ecba0086) reproduced missing animation bindings and verified the editor fix in Play. Follow up on PLAY-2, FX-3 and UI-5 in generated game logic. |
 | Terrain, scripting and HUD | [Floating islands](#floating-islands) reproduced a launch into open air, a false zero finish time and a storm distance inconsistent with the server. Start with GEO-7, FX-4 and UI-6. |
+| Explorer preview and world art | [ART-11](#sky-backdrop-and-collision-check) shows red ground and trees beyond the floating course. Compare an empty site and a site with neighbors before assigning ownership. |
+| Checkpoints and collision | [GEO-8](#floating-islands-repeat--f7c322b6) returned a shielded player inside a solid shrine. Start with the generated recovery coordinates. An SDK teleport defect has not been established. |
 | Generated scenery and motion | See the [factory replay](#steampunk-factory--c557ee46) for an obstructed spawn camera, unreachable animation setup and a jump misdiagnosed as a blocked walk. These are editor and generated game findings. |
 | Service and gameplay | See the [canyon replay](#canyon--4f375bba) for a missed return, lost persistence and missing effects. Check the [review queue experiment](#review-queue-experiment) before estimating a live time saving. |
 | Hazard and course authors | [Harbor replay](#pirate-harbor--ed31eb0a) reproduced damage far ahead of a moving hazard. Check server contact and the visible model together, including on a client joining mid-round. |
@@ -154,6 +156,7 @@ a mistake and a reason to return. Keep failed runs. Eight minutes is a review ta
 | Pirate harbor | 215.0 s | 217.8 s | 7,529 MB | Crossed to the shipyard. The wave penalty preceded visible contact. |
 | Avalanche rescue | 178.9 s | 181.9 s | 7,058 MB | Pine Ridge checkpoint, first place in 22.5 s, return to camp and faster next round. |
 | Floating islands | 268.4 s | 271.3 s | 7,572 MB | Sun route gave a shield and a 29.6 s win. Moon route launched the player off the bridge. |
+| Floating islands repeat | 261.3 s | 264.1 s | 6,979 MB | Gale win in 27.90 s. Lantern shield absorbed the storm, then recovery put the avatar inside a shrine. |
 
 RSS sums the isolated browser processes sampled about every four seconds during
 generation. It can double count shared memory and includes the explorer and editor.
@@ -636,6 +639,36 @@ sample 2.8 s later. This establishes the SDK path on a separate terrain
 fixture. The original game remains unchanged. Check adoption and play
 through a full boost on a future prompt.
 
+#### Sky backdrop and collision check
+
+**ART-11 · desktop preview · source of the background unconfirmed.** In a
+blank project on 0cd51c5e with the scenery changes, build the floating
+island layout above. Look toward (80, 23, 205) from (95.16, 20.02, 134.87).
+The original view included a bright red ground plane and trees beyond the
+playable course. The first cloud layer hid the foreground. A strip of red
+and neighboring trees remained visible on the horizon. The terrain GLB
+had no red plane. Check what draws it before filing a renderer bug.
+
+The editor now builds a separate model for clouds, edge plants and bridge
+lamps. The walkable model uses a visible mesh collision mask of 3. Adding
+the clouds there would let players land on the backdrop. Set both collision
+masks to zero on the scenery model and leave fall recovery in the game.
+Use `world.skyScenery: false` to compare the same layout without this layer.
+If moving the paths after generation, rebuild both scripts with the same
+layout. The scenery does not follow hand edits automatically.
+
+The first isolated fixture took 0.71 s for the scenery request, including
+46 ms of geometry and 9 ms of GLB export. The fixture used 40,496 triangles
+and eight materials. Three desktop Play starts settled at the intended
+heights of 10, 20.026 and 22 m with no client or server errors. Those
+measurements predate branching trees and raised perimeter clouds.
+
+To close, repeat from the bridge and the finish with neighboring parcels
+visible and hidden. Check the same views on a phone. Walk off the deck
+in a test scene with recovery temporarily disabled and verify the avatar
+passes through the clouds. Track a request for an isolated preview backdrop
+separately if this is expected world content.
+
 #### Cost of the fork markers
 
 The isolated layout had eight standards. Indexing the geometry let static
@@ -645,6 +678,55 @@ in Node was 0.9 ms without the standards and 5.0 ms with them. This omits
 export, textures and the rest of the game. The browser worker reported
 103 ms for one complete terrain model build with the standards. This
 does not establish a change in total prompt time.
+
+### Floating islands repeat · f7c322b6
+
+Repeat the [floating islands prompt](#floating-islands) in a new blank
+project. The first build started at 114.5 s. Four builds, thirteen edits,
+six Play calls and two phone checks preceded the reply. Total time from
+Send through desktop Play was 4 min 24 s. No follow-up prompt or manual
+model placement. This single sample cannot establish a speedup.
+
+The 176 × 192 m export contained twelve distinct model scripts. Four
+surroundings sets and five other models had animation clips. The separate
+scenery GLB used 48,992 triangles, eight materials and 2,560,976 bytes.
+Both collision masks were zero. The terrain retained its visible mask of 3.
+The opening showed a striped arch, route symbols, lit bridges and a
+windmill. The airship was visible from Gale. A boarding pad, ramp and
+decorations framed the finish. Part of the ship was still above the
+camera. A red strip remained visible from the dock approach (ART-11).
+Phone rendering and playback of each individual clip were not verified.
+
+**Gale route.** Press Start. At GO cross the left bridge to (44, 12, 92)
+and the next bridge to (88, 14, 172). The checkpoint registered at 14.26 s.
+The results and award both showed 27.90 s and one finish. This run did
+not reproduce UI-6. The new server used the sweep's contact test. Both
+routes logged zero client and server errors, including during the failed
+recovery below.
+
+| ID and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| GEO-8 · game generation · reproduced | Take the right bridge, stop at (132, 10, 96) and wait for the storm. The shield registered at 14.65 s and was spent by 28.89 s. The server returned the player to (136, 11, 96). The solid shrine at (136, 10, 96) spans 1.5 × 3.14 × 1.5 m. Walking toward (131.19, 10, 103.61) stopped at (135.84, 11.79, 96.28). | In 9aac1093 the writers share suggested returns away from solid model origins. Keep the gate location separate. Confirm the final mesh, trigger a rescue, walk back onto the outgoing deck and finish. Do this again with a copied landmark. |
+| UI-8 · generated HUD · observed | Wait at Lantern after the shield fires. The display still read “Storm 0 m behind” at 31.15 s, after the moving front passed the player. | Show whether the front is ahead, behind or in contact. Derive signed separation and contact from the same sweep as the server. Test both sides after a shield hit. |
+| PLAY-3 · route balance · observed | The Sun path promised speed. Centerline estimates were 180.7 and 184.7 m. Only the longer branch granted a special ability. A direct Gale run had a 66 m lead approaching the dock. | Treat near-equal lengths as a tie. The updated writer guidance asks for two meaningful benefits. Measure both choices and check that hesitation creates pressure before the finish. |
+| ART-12 · opening camera · assistant report | The assistant reported shifting spawn around a tree. In the final frame at (91, 8, 19), the arch post and a foreground roof crowded the right-hand exit. The original obstruction was not independently reproduced. | Check the view before moving spawn. Keep the trailing camera and both exits clear of foreground structures. Confirm the finish landmark is identifiable before the player chooses. |
+
+**Recovery check.** Replaying the layout calculation with the exported
+solid model positions gives (133.12, 10, 91.43) as the Lantern floor point.
+Add 0.5 m to Y for the transfer. The horizontal clearance from the shrine
+is at least 4.34 m using the enclosing circle of its rest bounds. This
+checks one prop. An oversized mesh, a child transform, later edits or a
+moving hazard could still obstruct the return.
+
+**Controlled replay on 9aac1093.** Import a disposable copy of the same
+export. In `SkyRaceServer.ts` change only `LANTERN_SAFE` from (136, 11, 96)
+to (133.12, 10.5, 91.43). Repeat the same walk and wait at the checkpoint.
+The shield fired. At 28.90 s and 31.14 s the avatar stood at the proposed
+point at y=10. Walking to the same bridge succeeded. The player reached
+the dock and earned first place in 45.10 s without a client or server error.
+UI-8 still appeared. This isolates the recovery coordinate as a sufficient
+fix for this walk. The original project is unchanged. Verify that a new
+game uses the suggested return before marking generator adoption complete.
 
 ### Review queue experiment
 
@@ -700,6 +782,7 @@ The terrain tests raycast the deck, the air gap, the underside and marker sites.
 
 ```sh
 npm test -- packages/ui/src/ai/scene.test.ts -t "binds exported clips"
+npm test -- packages/ui/src/three/sky-scenery.test.ts packages/service/src/ai/prefab-plan.test.ts
 npm test -- packages/kit/src/raceRound.test.ts packages/kit/src/sweep.test.ts
 npm test -- packages/service/src/ai/pi.test.ts -t "keeps scenery"
 npm test -- packages/web/src/ai/tools.test.ts -t "spots a sweep"
