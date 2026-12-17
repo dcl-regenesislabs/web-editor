@@ -31,6 +31,7 @@ export interface TerrainOptions {
   trees?: number
   grove?: string
   understory?: boolean
+  nightTrails?: boolean
   sightline?: [string, string, ...string[]]
   /** the kind of tree the scatter grows: the materials' tree builds it */
   tree?: TreeKind
@@ -237,11 +238,14 @@ export function terrainField(options: TerrainOptions) {
       h += rim.height * swell * smooth(1 - edge / rim.width) * (0.7 + 0.6 * fbm(x * 1.7, z * 1.7))
       h += 1.5 * smooth(1 - edge / rim.width)
     }
-    let weight = 0, target = 0, inArea = false
+    let weight = 0, target = 0, inArea = false, pad = Infinity
     for (const a of areas) {
-      const k = 1 - smooth(distance(a, x, z) / (a.blend ?? 5))
+      const edgeDistance = distance(a, x, z)
+      const k = 1 - smooth(edgeDistance / (a.blend ?? 5))
       if (k > weight) { weight = k; target = a.lake === true ? a.height - 1.2 : a.height }
-      if (k > 0.98 && !a.through) inArea = true
+      if (a.through) continue
+      if (options.nightTrails && !a.lake && !a.footprint) pad = Math.min(pad, edgeDistance + a.radius * 0.55)
+      else if (k > 0.98) inArea = true
     }
     // onPath: metres inside the nearest path's edge, negative outside, so a boundary can be placed between samples
     let onPath = -Infinity
@@ -249,9 +253,9 @@ export function terrainField(options: TerrainOptions) {
       const { d, h: ph } = along(x, z, s)
       const k = 1 - smooth((d - s.w / 2) / 6)
       if (k > weight) { weight = k; target = ph }
-      onPath = Math.max(onPath, s.w / 2 + 0.75 - d)
+      onPath = Math.max(onPath, s.w / 2 + (options.nightTrails ? 0 : 0.75) - d)
     }
-    return { h: Math.max(0, h + (target - h) * weight), onPath: inArea ? -1 : onPath }
+    return { h: Math.max(0, h + (target - h) * weight), onPath: inArea ? -1 : Math.min(pad, onPath) }
   }
 
   // 1 m cells up to 96 m a side, then coarser so the ground stays near 18k triangles
@@ -357,7 +361,15 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     geometry = mergeVertices(geometry)
     geometry.computeVertexNormals()
-    const mesh = new THREE.Mesh(keepUVs(geometry), materials[kind])
+    let material = materials[kind]
+    if (kind === 'path' && options.nightTrails && material instanceof THREE.MeshStandardMaterial) {
+      const path = material.clone()
+      path.name += '_Moonlit'
+      path.emissiveMap = path.map
+      path.emissive.set('#1c2741')
+      material = path
+    }
+    const mesh = new THREE.Mesh(keepUVs(geometry), material)
     mesh.name = `Terrain ${kind}`
     group.add(mesh)
   }

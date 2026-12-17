@@ -465,6 +465,9 @@ hills. An explicit sea requires all area heights to be at least 3.3 m.
 New tropical, meadow and autumn journeys with trees include clusters of low plants.
 Tropical canopy mixes broadleaf trees with palms. Set `world.understory: false` for
 open parks and beaches. The same option is available on `addons.terrain`.
+For dark journeys, `world.nightTrails` lights the path surface and extends it into
+the edges of clearings. It defaults on for new spooky journeys. Use `false` for
+hidden paths. Custom `addons.terrain` scripts opt in with `nightTrails: true`.
 
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.

@@ -268,6 +268,34 @@ Adding even an unnamed authored entity must disable automatic fitting.
 The same rejected terrain request succeeded in another blank browser project after
 the fix. It returned samples for all four trails. This replay rebuilt only the ground.
 
+### The same prompt in a fresh project
+
+At `c901cc96` the forest prompt built a different 128 × 128 m world. The first build
+passed at 79.5 seconds with models still pending. All 11 model jobs, including four
+surroundings, finished before the clean build at 132.5 seconds. The assistant took
+197.5 seconds and desktop Play started at 199.9 seconds. Peak sampled browser RSS was
+8,460 MB. These are two different generations. Their timing difference includes
+different plans, repairs and service delays.
+
+The player collected a Stag shard and restarted. In a separate replay using trail
+coordinates, the player reached the approaches to Owl Grove, Stag Ford and Serpent
+Hollow. For the last walk the direct line hit the altar. Walking four metres west
+of it cleared the obstacle. The three paths measure about 49, 49 and 67 m between
+area centers. An experienced player can cover that distance quickly. In the saved
+server code the last shard needs both earlier restorations. Completion, resistance
+to shortcuts and the experience of finding each path unaided remain unverified.
+
+Both runs used a custom TSX HUD. The second left pending names dim. HUD writers now
+get the collection API in the assignment even when the file uses JSX. Adoption still
+needs a fresh run.
+
+To isolate visibility, we rebuilt the second project’s terrain with only
+`nightTrails: true` added. The first material was too bright. A subtler emissive
+texture kept all three trail samples and game scripts unchanged. The player followed
+the path to the ford, picked up the shard and restarted. Original and revised terrain
+workers took 186 and 191 ms respectively, with 53,396 and 53,592 triangles. These
+single measurements exclude writing and Play. The replay used desktop Play only.
+
 ### Show what a player can use next
 
 Use Task Point on a discrete action. An optional `readyClip` loops on the child model

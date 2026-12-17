@@ -48,6 +48,11 @@ For wooded journeys, tropical, meadow and autumn themes include low plants under
 The tropical canopy mixes broadleaf trees and palms. Use `world.understory: false` for
 open parks or beaches. In a custom terrain script opt in with `understory: true`.
 
+For dusk or night, use `world.nightTrails: true` to light the path texture and show
+where the exits start. This defaults on for spooky journeys. Turn it off for hidden
+routes. Keep the route around a central attraction open. Walk around its collider
+before aiming at the first trail point. Place distinct landmarks at the forks.
+
 ## 2. Build the ground with addons.terrain
 
 One buildModel script makes the ground for the whole scene: noise relief, an edge (hills, sea, a drop or open land) that

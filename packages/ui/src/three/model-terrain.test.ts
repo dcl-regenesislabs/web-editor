@@ -17,6 +17,20 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('reveals the exits at night without changing the walk or lighting other gravel', () => {
+    const day = terrain(world(), materials)
+    const options = world({ nightTrails: true })
+    const night = terrain(options, materials)
+    expect(night.trails).toEqual(day.trails)
+    const { sample } = terrainField(options)
+    expect(sample(20, 20).onPath).toBeLessThan(0)
+    expect(sample(24, 24).onPath).toBeGreaterThan(0)
+    expect(terrainField(world()).sample(24, 24).onPath).toBeLessThan(0)
+    const path = night.group.getObjectByName('Terrain path') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+    expect(path.material.emissive.getHex()).toBe(0x1c2741)
+    expect(materials.path.emissive.getHex()).toBe(0)
+  })
+
   it.each([-9, 0, 9, undefined])('returns walk targets on the actual ramp for bend %s', bend => {
     const options = world({ winding: true, paths: [{ from: 'Camp', to: 'Peak', width: 3, bend }] })
     const ground = terrain(options, materials)

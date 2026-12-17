@@ -339,6 +339,11 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   const shaped = draft.prepare({ ...plan, world: { ...world, features, relief: 7, edge: 'drop', style: 'terraces' } })
   const landscape = worldGround(shaped, designOf(shaped))
   const parseTerrain = (code: string) => JSON.parse(JSON.parse(code.split('\n')[0].slice('const ground=addons.terrain(JSON.parse('.length, -2)))
+  const twilight = { ...world, theme: 'spooky' }
+  for (const [setting, enabled] of [[twilight, true], [{ ...twilight, nightTrails: false }, false], [world, false], [{ ...world, nightTrails: true }, true]] as const) {
+    const prepared = draft.prepare({ ...plan, world: setting })
+    expect(parseTerrain(worldGround(prepared, designOf(prepared))!.code).nightTrails).toBe(enabled)
+  }
   expect(parseTerrain(landscape!.code)).toMatchObject({
     features, edge: 'drop', style: 'terraces', relief: 7, sightline: ['Harbor', 'Lock']
   })
