@@ -51,12 +51,42 @@ JS
 | QA-2 · web test tooling | A signed request can succeed while a guest's panel stays hidden. A direct service run also omits the composer and signed socket path. | Use an isolated temporary test wallet and the actual composer. This verifies signing and delivery. A personal wallet login and two simultaneous players require separate checks. |
 | WEB-1 · web shell · fixed in `5cf9ed81` | Return 503 from the first provider request for a signed test wallet, restore service and reconnect. The old editor never asked again. | The shell retries on reconnect or tab return. A browser replay showed 503 → 200 → 200 and the composer returned in the same project without a reload. |
 
+### Existing workarounds to keep when changing the engine
+
+These come from the checked-in runtime, tests and earlier reviews. They have
+different evidence from the new Play runs below.
+
+| ID and owner | Reproduction or constraint | Current workaround and closure test |
+| --- | --- | --- |
+| IN-3 · trigger events | The [membership helper](../packages/kit/runtime-modules/pure/membership.ts) records a bounded trigger buffer. Many STAY events can evict an ENTER. Check the current client with several avatars in a doorway. | Reassert occupancy on STAY and debounce exit. Require one entry per crossing, no duplicate reward and a real exit. See [membership tests](../packages/kit/src/runtime-pure.test.ts). |
+| NET-1 · position updates | The client sees a trigger before the server has the new avatar position. Reading local avatar colliders on the server is unreliable. | [Zone claims](../packages/kit/runtime-modules/game.ts) recheck position on the server. Retry a stale outside response up to three times at 250 ms intervals while still inside. Verify a quick exit cancels the retry. Never accept missing coordinates. |
+| OBS-1 · runtime diagnostics | Request a large game state with many short strings. Escaping increases the printed size. A missing key in the result may have exceeded the log line size. | The probe budgets 6,000 bytes for state under an 8 KiB line and names omitted fields. Request the specific path. Test large maps and quoted strings with a structured inspector transport. |
+| OBS-2 · server log relay | Ordinary notices and errors can share a stream and a similar prefix. | Emit an explicit `[studio] problem` marker. Keep severity and source on each relayed entry. Verify a real error survives while a notice stays informational. See [log classification](../packages/ui/src/features/editor/log-roles.ts). |
+| QA-4 · preview shell | A link warning intercepted the first click in earlier [bakery and ferry runs](GAMEPLAY-SKILLS.md#aiming-after-walking). A scene-only screenshot missed the overlay. | Capture the whole window. The private runner dismisses the link warning before sending. Repeat with a creator link and verify the first native interaction reaches the game. |
+| GEN-3 · editor · fixed | A child prefab placed with `parent` used to stay at the origin. Hazard triggers needed separate Transform patches. | [Run the parenting fixture](../packages/web/validate/fixtures/prefab-parent/README.md). Move and rotate the parent and confirm both attachments follow. Avoid scaling gameplay children through a deck collider. |
+| GEN-4 · model and script integration | The [cooking review](COOKING-GAME-REVIEW.md) found a tutorial target without a GLB and a chop action with sound but no sustained stroke. | Verify each tutorial target on the actual placed entity. Animate the tool during the hold, check contact and stop it on release. Use native pointer feedback for aims. |
+| RULE-4 · generated rules | That review also found order expiry checked on a sweep, consumption before validation and a timer running under a welcome screen. | Check the deadline at submission. Validate before consuming inventory. Confirm the user can act before timed scoring starts. Test expired, incorrect and valid deliveries. |
+| TOOL-1 · authoring environment | The browser assistant cannot install arbitrary navigation packages or run desktop content pipelines. Ground path tests do not cover flying agents. | Use shipped runtime helpers, authored GLBs, paths and explicit flight logic. Check attacks from the player's route. Add a browser-compatible dependency deliberately if a new capability is needed. |
+
 ## Private gameplay trials
 
 Use one short prompt per new blank project. Time Send through desktop Play with repairs included.
 Record what was seen separately from script inspection and what the assistant said.
 For each test check the opening view, an earned result, a consequential next choice,
 a mistake and a reason to return. Keep failed runs. Eight minutes is a review target.
+
+| New project | Send to reply | Send to Play | Peak sampled browser RSS | Strongest observed result |
+| --- | ---: | ---: | ---: | --- |
+| Garden | 324.5 s | 327.2 s | 8,348 MB | Two flowers sold, continuous ground |
+| Camp | 219.9 s | 222.9 s | 8,777 MB | A player built a wall and enemies damaged an unprotected fire |
+| Park | 208.3 s | 251.6 s with retry | 7,938 MB | Lobby visible, scene worker stopped |
+| Garden repeat | 234.5 s | 236.9 s | 8,593 MB | Recovery after falling, bridge crossing and sale |
+
+RSS sums the isolated browser processes sampled about every four seconds during
+generation. It can double count shared memory and includes the explorer and editor.
+The runs started at different memory levels. These are observations from single
+projects. They do not measure the isolated cost of a feature. The separate
+replays below used known entity names and coordinates after generation.
 
 ### Floating garden · 5cf9ed81
 
@@ -121,3 +151,50 @@ No successful full round, knockout or earned win was verified.
 | RULE-3 · generated server and client | A later Play at the same spawn showed eight wins after an earlier two, without a verified drop. The script skips collisions on the lobby deck or without a position. It rewards everyone still in the alive list. The client moves players only on a lobby → warning transition. | Require confirmed entry into the arena before eligibility. Reconcile current phase on join and reconnect. Handle missing positions explicitly. Test idle, disconnected, late, eliminated and active players separately. The counter alone cannot prove why wins accrued. |
 | GEO-3 · art and layout | The lobby looks over a compact collection of rides. The surrounding ground does not read as a coastline. | Plan the permanent shoreline independently of temporary hazards. Verify both from spawn and the plaza. Check that the camera clears the canopy and each ride has a playable purpose. |
 | GEN-2 · model writer | The build log recorded one dimensions rejection and one size rejection before the final export. The meteor writer also revised event processing after generation. | Capture exact model validation messages in the next trial. Resolve each impact once and expire old IDs. The park script keeps a set of every resolved meteor indefinitely. Test across many rounds. |
+
+### Floating garden repeat · 5a9a3cd2
+
+Same short prompt, fresh project. Planning took 61.7 s. The terrain call took
+1.74 s. Ten art jobs ran alongside the scripts. Five Play calls totaled 11.1 s
+and two views totaled 26.5 s. The original garden had 61.1 s of Play calls.
+Fewer checks account for some of the difference. The jobs overlap.
+
+The planner chose three floating islands without extra instructions. The opening
+showed a glowing mushroom, a path through the beds and a distant crystal island.
+I planted a Glowcap in Plot 2 and walked south off the rim. The avatar dropped
+from 8 m to 5.06 m and returned to (32, 8, 20). The crop remained planted and
+the seed count stayed at two. I harvested it, crossed the winding bridge at
+8.49 m, reached the market at 10 m and sold the crop. The basket went from
+one to zero and the balance went from 10 to 16. No client or server errors
+appeared in these samples. The second bridge, cooperative play and goal remain open.
+
+| ID and owner | Reproduction and evidence | Workaround or next check |
+| --- | --- | --- |
+| GEO-2 · terrain · verified on desktop | A side view showed separate undersides and clear air below the bridge. Walking confirmed support on the first crossing. | The terrain generator builds closed decks. The generated client returns a falling player below 3 m. Check narrower crossings, phone controls and recovery after later checkpoints. |
+| ART-3 · scenery writer | From the bridge, shrubs and a lamp floated beyond the rim. The garden script put a lamp at local (−15, −3) on an island of radius 14 m. Red preview ground was visible below. | The writer now gets a numeric radial limit for supports. This is guidance. Check the bases from the side on a new project. Treat empty-parcel ground separately from the GLB material. |
+| IN-4 · batch placement | Nine visible beds had exact click names only for Plot 2 through Plot 9. The client searches for Plot 1 every second. Separately, passing an explicit name and at with additional copies dropped the original in two regression tests. The original placement payload was unavailable. | Named, positioned originals now survive expansion unless listed explicitly in copies. Check the first and last targets. The original failed game was left untouched. |
+| LIGHT-3 · terrain | The generated plan selected nightTrails. The new island path initially bypassed the moonlit material used on ordinary paths. | Both paths now share the same material handling. Unit coverage checks emission, unchanged walk points and no changes to shared gravel. A night crossing still needs visual review. |
+| UI-2 · mobile review | The Assistant reported overlapping seed controls and small text, then an unresolved warning for keys 1–3 with on-screen equivalents. | Verify all three choices by touch, including the selected state and server effect. Confirm equivalent controls before suppressing a warning. |
+| RULE-2 · server writer · improvement | The second garden read game.positionOf, rejected null and called inReach for plot and counter actions. | The replay verified valid actions. Missing positions and a remote sale still need a negative integration test. |
+
+### Separate desktop lighting check
+
+On a blank project the server alternated a string field every 10 s. The client
+called `bindSky(game, 'skyPhase', {sun:'day', moon:'night'})` once. Two Play
+runs observed moon → sun → moon. The first run had a host warning over the
+scene for the `editor-mobile` and `editorAutomation` URL parameters (QA-4).
+After dismissing it, one early moon sample still showed blue sky and new shadows.
+At roughly 4.7 s into each phase the same camera showed a dark starry sky and
+bright daylight respectively. Both observations reported zero client and server
+errors. Allow for visual settling when checking LIGHT-1. This fixture does not
+establish automatic adoption by a fresh game, phone behavior or late join.
+
+### Local regression checks
+
+Run from the editor repository root. Placement tests cover the missing original,
+an explicit list and nested prefabs. Play tests simulate both worker errors.
+The terrain tests raycast the deck, the air gap, the underside and marker sites.
+
+```sh
+npm test -- packages/service/src/ai/prefab-plan.test.ts packages/service/src/ai/module-writer.test.ts packages/ui/src/three/model-terrain.test.ts packages/ui/src/ai/playtest.test.ts
+```
