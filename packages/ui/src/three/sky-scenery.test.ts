@@ -33,6 +33,19 @@ it('keeps sky detail inside the site and off the playable route, including bends
   expect(group.children.length).toBeLessThan(15)
 })
 
+it('leaves a view from the trailing camera through the starting island', () => {
+  const group = skyScenery({ ...options, cameraSide: [0, -1] })
+  group.updateMatrixWorld(true)
+  const ray = new THREE.Raycaster()
+  ray.ray.direction.set(0, -1, 0)
+  for (let x = 78; x <= 82; x++) {
+    for (let z = 11; z <= 39; z++) {
+      ray.ray.origin.set(x, 30, z)
+      expect(ray.intersectObject(group)[0].point.y).toBeLessThan(10)
+    }
+  }
+})
+
 it('batches long skyways within the GLB export budget', () => {
   const areas = Array.from({ length: 29 }, (_, i) => ({
     name: String(i), x: i % 2 ? 120 : 26, height: 14, z: 20 + i * 12, radius: 9

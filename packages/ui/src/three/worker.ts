@@ -158,7 +158,7 @@ const addons = {
     generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial),
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
-  skyScenery: (options: TerrainOptions & { theme?: string }) =>
+  skyScenery: (options: Parameters<typeof skyScenery>[0]) =>
     skyScenery(options, (kind, color) => kind === 'broadleaf' ? leafMaterial(color, 'sprig') : leavesFor(kind, color)),
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
   tree: (options: Partial<TreeOptions> = {}) => tree({

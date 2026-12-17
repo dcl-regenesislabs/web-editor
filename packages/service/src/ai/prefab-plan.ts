@@ -401,6 +401,16 @@ export function resolveCrossings(plan: unknown) {
   return { ...plan, areas, world: { ...plan.world, paths } }
 }
 
+function arrivalFace(area: AreaOrigin, neighbors: AreaOrigin[], design: RecordedDesign) {
+  const spawn = firstOpening(design.moments)?.spawn
+  if (spawn && Math.hypot(spawn[0] - area.x, spawn[2] - area.z) > 0.5) return [spawn[0] - area.x, spawn[2] - area.z]
+  const first = [area.x - neighbors[0].x, area.z - neighbors[0].z]
+  if (neighbors.length !== 2) return first
+  const other = [area.x - neighbors[1].x, area.z - neighbors[1].z]
+  const mid = first.map((v, i) => v / Math.hypot(...first) + other[i] / Math.hypot(...other))
+  return Math.hypot(...mid) > 0.5 ? mid : first
+}
+
 export function destinationModels(plan: unknown, design?: RecordedDesign) {
   if (!object(plan) || !Array.isArray(plan.models) || !object(plan.world) || !hasTrails(plan.world) ||
     !Array.isArray(plan.areas) || !design?.origins) return []
@@ -408,7 +418,6 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
   const { rows, slugs } = occupiedTargets(models)
   const sets = models.filter(m => Array.isArray(m.setSize)).map(m => position(m, design))
   const paths = journeyPaths(design.origins, plan.world.paths)
-  const spawn = firstOpening(design.moments)?.spawn
   const additions = []
   for (const [i, area] of design.origins.entries()) {
     if (models.length + additions.length >= MAX_MODEL_BUILDS || rows.length + additions.length >= 200) break
@@ -421,9 +430,7 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
     const neighbors = neighborsOf(area, paths)
     if (!neighbors.length) continue
     const approach = neighbors[0]
-    const arrival = !i && spawn && Math.hypot(spawn[0] - area.x, spawn[2] - area.z) > 0.5
-    const face = arrival ? [spawn[0] - area.x, spawn[2] - area.z]
-      : i ? [approach.x - area.x, approach.z - area.z] : [area.x - approach.x, area.z - approach.z]
+    const face = i ? [approach.x - area.x, approach.z - area.z] : arrivalFace(area, neighbors, design)
     const yaw = facing([0, 0, 0], face)
     const trails = neighbors.map(p => {
       const x = p.x - area.x, z = p.z - area.z
@@ -441,7 +448,7 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
             ' m of local [0,0] by radial distance Math.hypot(x,z). Only canopies may overhang. ' : '') +
         (i === design.origins.length - 1 ? 'Show the destination at eye height from the approach AND from the center. Frame the far side with a recognizable part of the attraction even when the main landmark is overhead. ' : '') +
         (i ? 'The player approaches from -Z. ' :
-          'The opening camera looks down +Z from behind the origin. Frame both edges. Keep |x| < 2 clear across the set. ') +
+          'The opening camera looks down +Z from behind the origin. Frame both edges. Keep |x| < 2 clear across the set. No roof, tree canopy or sign between the camera and either exit. ') +
         'Reserve a 4 m wide lane from local [0,0] to each trail mouth [x,z] ' + JSON.stringify(trails) +
         '. Keep trunks, roots and supports inside the set and off both sides of this lane. Keep low branches clear of the trailing camera on the return trip. Span overhead only above 5 m. Leave distant landmarks visible. ' +
         'Use a moving detail to draw the eye through the opening. Scenery only. Omit ground and gameplay objects.'
@@ -513,7 +520,8 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   const request = plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain: { ...terrain, paths: links, pennants } },
     { ...design, origins }, links.length > 0 && typeof plan.world.trailMarker === 'string')
   if (!route || edge !== 'sky' || plan.world.skyScenery === false) return request
-  const skyLayer = { size: [width, depth], areas: origins, paths: links, winding: terrain.winding, seed, theme }
+  const cameraSide = arrivalFace(areas[0], neighborsOf(areas[0], paths), design)
+  const skyLayer = { size: [width, depth], areas: origins, paths: links, winding: terrain.winding, seed, theme, cameraSide }
   return { ...request, skyLayer }
 }
 

@@ -483,6 +483,25 @@ it('builds a level outdoor fork with timed paths, scenic coverage and exits shar
   expect(() => worldGround({ ...plan, world: { ...plan.world, paths: paths.slice(1) } }, design)).toThrow('Connect every area')
 })
 
+it('estimates a chasing front from the playable route and covers the widest stop', () => {
+  const origins = [
+    { name: 'Start', x: 88, height: 8, z: 20, radius: 11 },
+    { name: 'Gale', x: 44, height: 12, z: 92, radius: 8 },
+    { name: 'Lantern', x: 136, height: 10, z: 96, radius: 9 },
+    { name: 'Dock', x: 88, height: 14, z: 172, radius: 11 }
+  ]
+  const route = { kind: 'route' as const, race: true, outcome: 'Reach the dock' }
+  const race = { ...design, origins, moments: [route, { kind: 'weather' as const, sweep: true, outcome: 'Storm wall' }] }
+  const distances = ['RaceDistances [[0,1,86],[1,3,95],[0,2,94],[2,3,91]]']
+  const notes = racePace(race, distances)
+  expect(notes).toContain('152 m downrange')
+  expect(notes).toContain('114 m across')
+  expect(notes).toContain('29 s after GO')
+  expect(notes).toContain('Similar distances')
+  expect(racePace({ ...race, moments: [route] }, distances)).not.toContain('downrange')
+  expect(racePace({ ...race, origins: [...origins.slice(0, 3), { ...origins[3], z: 80 }] }, distances)).not.toContain('downrange')
+})
+
 it('reserves checkpoint returns off solid landmarks, including copied models and reversed bridges', () => {
   const origins = [
     { name: 'Start', x: 88, height: 8, z: 20, radius: 11 },
@@ -521,7 +540,10 @@ it('keeps sky scenery out of the collision mesh and reports only confirmed place
   expect(calls[0]).not.toHaveProperty('skyLayer')
   expect(calls[1]).toMatchObject({ name: 'Sky scenery 2', type: 'buildModel', collisions: 'none', code: expect.stringContaining('addons.skyScenery') })
   expect(terrain).toMatchObject({ skyLayer: { size: [64, 80], areas: layout.origins,
-    paths: parseTerrain(terrain.code).paths, seed: 92, theme: 'snow' } })
+    paths: parseTerrain(terrain.code).paths, seed: 92, theme: 'snow', cameraSide: [0, -52] } })
+  const fork = { ...plan, world: { ...world, paths: [{ from: 'Ridge', to: 'Left' }, { from: 'Ridge', to: 'Right' }] } }
+  const origins = [start, { ...start, name: 'Left', x: 15, z: 28 }, { ...start, name: 'Right', x: 45, z: 28 }]
+  expect(worldGround(fork, { ...layout, origins })).toMatchObject({ skyLayer: { cameraSide: [0, -1.6] } })
   expect(placed.notes).toContain('Entity 10')
   expect(planned.place).toContain('noncolliding')
   expect(planned.place).toContain('checkpoint returns')

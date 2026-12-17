@@ -6,7 +6,7 @@ import { terrainField, type TerrainOptions } from './model-terrain'
 import { bridgeFrame } from './sky-islands'
 import { terrainTheme } from './terrain-themes'
 
-export function skyScenery(options: TerrainOptions & { theme?: string }, leaves?: (kind: TreeKind, color?: string) => THREE.Material) {
+export function skyScenery(options: TerrainOptions & { theme?: string; cameraSide?: number[] }, leaves?: (kind: TreeKind, color?: string) => THREE.Material) {
   const { areas, segments, W, D, rand, along } = terrainField({ ...options, edge: 'open' })
   if (!areas.length || areas.some(a => a.height < 5)) throw Error('Sky scenery needs raised island clearings.')
   const theme = terrainTheme(options.theme)
@@ -75,6 +75,7 @@ export function skyScenery(options: TerrainOptions & { theme?: string }, leaves?
   }
   const treeCount = Math.min(32, areas.length * 9)
   const treeDetail = Math.floor(30000 / treeCount)
+  const view = new THREE.Vector2().fromArray(options.cameraSide ?? [0, 0]).normalize()
   for (const area of areas) {
     const { radius, height } = area
     const n = Math.min(Math.max(1, Math.floor(treeCount / areas.length)), Math.floor(radius * 0.95))
@@ -83,6 +84,7 @@ export function skyScenery(options: TerrainOptions & { theme?: string }, leaves?
       const angle = phase + (i + 0.35 * rand()) * Math.PI * 2 / n
       const dx = Math.cos(angle), dz = Math.sin(angle)
       const x = area.x + dx * (radius - 1.8), z = area.z + dz * (radius - 1.8)
+      if (area === areas[0] && view.lengthSq() && Math.abs((x - area.x) * view.y - (z - area.z) * view.x) < 4) continue
       if (!clear(x, z, 1.7)) continue
       const h = Math.min(6, radius / 2) * (0.5 + rand() * 0.5)
       add(crag, stone, x + 0.6 * dx, height, z + 0.6 * dz, 1, h * 0.22, 0.9)
