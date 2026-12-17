@@ -157,3 +157,45 @@ it('asks for a useful action on both sides of a stock shortage in investment gam
   expect(investment.review).toContain('before any refill')
   expect(playDirection({ play: { ...play, kind: 'atmosphere' } }).rules).not.toContain('opening stock')
 })
+
+const prices = { start: 0, net: 5, bestNet: 8, price: 30, balancePath: 'shop.coins',
+  meanwhile: 'Reserve a slot for a fragile delivery or fill it immediately', finalUse: 'Meet a festival order' }
+
+it('checks the fastest and slowest paths to a purchase without assuming every job pays the maximum', () => {
+  const plan = (changes = {}) => ({ progression: { purchase: { ...prices, ...changes } } })
+  expect(designConflict(plan({ bestNet: 4 }))).toContain('bestNet')
+  expect(designConflict(plan({ chances: 3 }))).toContain('4 successes')
+  expect(designConflict(plan({ chances: 4 }))).toBeUndefined()
+  expect(playDirection(plan({ chances: 4 })).budget).toContain('not guaranteed')
+  expect(playDirection(plan()).budget).toContain('4 to 6 successes')
+  expect(playDirection(plan({ net: 0 })).budget).toContain('no guaranteed upper bound')
+  expect(designConflict(plan({ price: 8, meanwhile: '' }))).toContain('meanwhile')
+  expect(designConflict(plan({ price: 5, meanwhile: '' }))).toBeUndefined()
+})
+
+it('shows a measured shortfall on an earning action once and keeps the separate progress check intact', () => {
+  const review = gameReview()
+  const plan = () => review.plan([], playDirection({ play: { ...play, kind: 'investment' }, progression: { purchase: prices } }))
+  plan()
+  const see = (before: unknown, after: unknown, path = 'shop.coins') => {
+    review.saw('playtest', { action: 'steps' }, JSON.stringify({ playing: true, game: { changed: { [path]: { before, after } } },
+      steps: [{ action: 'waitFor', ok: true, changedFromBaseline: true, path: 'flooded', value: true }] }))
+    return review.interaction()
+  }
+  for (const [before, after, path] of [[0, 5, 'coins'], [5, 5], [12, 5], [0, 30], [0, '5']] as const)
+    expect(see(before, after, path)).not.toContain('short of')
+  const report = see(0, 5)
+  expect(report).toContain('25 short of')
+  expect(report).toContain('at least 4 more')
+  expect(report).toContain('planned state change')
+  expect(see(5, 10)).not.toContain('short of')
+  plan()
+  expect(see(0, 8)).toContain('at least 3 more')
+  plan()
+  expect(see(0, 12)).toContain('outside the planned range')
+})
+
+it('gives the script writer the balance path used by the live check', () => {
+  const game = { game: '', look: '', place: '', loop: '', content: '', screen: '', session: '', feedback: '', firstTenSeconds: '' }
+  expect(designOf({ ...game, progression: { purchase: prices } })?.text).toContain('game.state.shop.coins')
+})

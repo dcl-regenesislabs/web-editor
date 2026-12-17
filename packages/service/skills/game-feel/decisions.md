@@ -112,7 +112,11 @@ a perfect second-stage run that fails at the final challenge. For example, openi
 every lock in order still drains the reservoir unless the player diverts flow.
 Keep a faster repeat as an optional record.
 
-For purchases, count stock before the first refill. A player one unit short
+For a first earned upgrade give progression.purchase the lowest net payout
+and bestNet for the highest. Use balancePath for a shared spendable balance.
+If the first payout falls short, make another move worthwhile immediately.
+A courier might reserve a fragile parcel for a team delivery or pack a
+small one for a shortcut. Count stock before the first refill. A player one unit short
 should know how to get it. Check a refusal, then see whether a productive choice
 remains once automatic income covers the price. A timed event near the end of
 a round needs its full response window or a clear cancellation rule.

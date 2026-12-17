@@ -4,7 +4,7 @@ import { object } from '../../../contract/src/assistant.ts'
 import { refused } from './opening.ts'
 
 const patterns = {
-  investment: 'Give a choice before the first purchase. Reinvest to change what you can do. Give the last upgrade a use before reset.',
+  investment: 'For earned upgrades use progression.purchase with the real opening payouts. Give a choice before the first purchase. Reinvest to change what you can do. Give the last upgrade a use before reset.',
   collection: 'Teach a behavior by observation. Later finds need a different approach. Point to reachable missing goals before duplicates.',
   survival: 'Alternate warning, pressure and recovery. Let a scarce resource buy safety now or an escape later.',
   traversal: 'Teach a move safely, then combine it with a hazard. Make the risk and benefit visible before a fork.',
@@ -45,12 +45,15 @@ const supply = Type.Object({
 }, { additionalProperties: false })
 type Supply = { resource: string; start: number; cost: number; count: number; refund: number }
 
+function isAmount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
 function supplyCheck(value: unknown) {
   if (value === null || value === undefined) return
   if (!object(value) || typeof value.resource !== 'string' || !value.resource.trim()) return { issue: 'Name the required resource.' }
   const { start, cost, count, refund } = value
-  const valid = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
-  if (!valid(start) || !valid(cost) || !cost || !valid(count) || !count || !valid(refund))
+  if (!isAmount(start) || !isAmount(cost) || !cost || !isAmount(count) || !count || !isAmount(refund))
     return { issue: 'Check the opening balance, unit cost, required count and guaranteed refund.' }
   // The last refund arrives too late to fund the last purchase.
   const minimum = cost + (count - 1) * Math.max(0, cost - refund)
@@ -129,9 +132,13 @@ export const playSchema = Type.Object({
 
 export const purchaseSchema = Type.Object({
   start: amount, net: amount, price: amount, chances: Type.Optional(amount),
+  bestNet: Type.Optional(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER,
+    description: 'For variable payouts use net for the lowest successful payout and bestNet for the highest before unlocking, after costs.' })),
+  balancePath: Type.Optional(Type.String({ pattern: '^[a-zA-Z_]\\w*(?:\\.[a-zA-Z_]\\w*)*$', maxLength: 80,
+    description: 'Shared spendable balance path relative to game.state, e.g. wallet.coins. Omit for private or player-keyed funds.' })),
   meanwhile: Type.Optional(phrase('For more than one success before purchase, what choice or skill changes the next attempt? Honor explicit repetition.')),
   finalUse: phrase('Name a playable goal using the last upgrade. If it increases income, what can that income buy or accomplish?')
-}, { additionalProperties: false, description: 'For a first required purchase with fixed integer earnings, give opening funds, net gain per success after costs, price and, only if finite, total chances before purchase. Omit for variable rewards or other income.' })
+}, { additionalProperties: false, description: 'For the first earned upgrade give starting funds, integer net per success, price and any finite number of chances. Include only income from these jobs. Omit for passive or unrelated funding.' })
 
 interface Play {
   kind: Pattern
@@ -166,11 +173,16 @@ function validPlay(value: unknown): value is Play {
 function purchase(plan: Record<string, unknown>) {
   const cost = object(plan.progression) && plan.progression.purchase
   if (!object(cost)) return
-  const { start, net, price, chances } = cost
-  const valid = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
-  if (!valid(start) || !valid(net) || !valid(price) || !(chances === undefined || valid(chances))) return
-  const need = price <= start ? 0 : net === 0 ? Infinity : Math.ceil((price - start) / net)
-  return { start, net, price, chances, need,
+  const { start, net, bestNet = net, price, chances } = cost
+  if (!isAmount(start) || !isAmount(net) || !isAmount(bestNet) || !isAmount(price)) return
+  if (chances !== undefined && !isAmount(chances)) return
+  const gap = price - start
+  function jobs(income: number) {
+    if (gap <= 0) return 0
+    return income === 0 ? Infinity : Math.ceil(gap / income)
+  }
+  return { start, net, bestNet, price, chances, fewest: jobs(bestNet), most: jobs(net),
+    balancePath: typeof cost.balancePath === 'string' ? cost.balancePath : undefined,
     meanwhile: typeof cost.meanwhile === 'string' ? cost.meanwhile.trim() : '',
     finalUse: typeof cost.finalUse === 'string' ? cost.finalUse.trim() : '' }
 }
@@ -246,13 +258,16 @@ export function continuationConflict(plan: Record<string, unknown>) {
 export function designConflict(plan: unknown) {
   if (!object(plan)) return
   const cost = purchase(plan)
-  if (cost && (!Number.isFinite(cost.need) || cost.chances !== undefined && cost.need > cost.chances)) {
+  if (cost && cost.bestNet < cost.net) return 'Use the lowest successful payout for net and the highest for bestNet.'
+  if (cost && (!Number.isFinite(cost.fewest) || cost.chances !== undefined && cost.fewest > cost.chances)) {
     return 'The first required purchase is unreachable. ' +
-      (cost.net ? 'It needs ' + cost.need + ' successes but only ' + cost.chances + ' are possible.' : 'There is no net income.') +
+      (cost.net ? 'It needs ' + cost.fewest + ' successes but only ' + cost.chances + ' are possible.' : 'There is no net income.') +
       ' Fix progression and its matching rules. Keep explicit creator constraints.'
   }
-  if (cost && cost.need > 1 && !cost.meanwhile)
-    return 'The first purchase needs ' + cost.need + ' successes. Supply progression.purchase.meanwhile with a tactical choice available while earning, or record the requested repetition. Keep the rules consistent.'
+  if (cost && cost.most > 1 && !cost.meanwhile)
+    return (cost.net === cost.bestNet ? 'The first purchase needs ' + cost.fewest + ' successes.' :
+      'The lowest payout leaves the first purchase out of reach.') +
+      ' Supply progression.purchase.meanwhile with a playable decision after one success or the requested repetition. Keep the rules consistent.'
   const play = plan.play
   if (!validPlay(play)) return
   const invalidRoute = routeConflict(play)
@@ -275,13 +290,47 @@ export function designConflict(plan: unknown) {
     return 'The two tactics are identical. Give play.later a different use, condition or discovery, or use atmosphere for an intentionally simple experience.'
 }
 
+type Purchase = NonNullable<ReturnType<typeof purchase>>
+
+function purchaseBrief(cost: Purchase) {
+  const { start, net, bestNet, price, fewest, most, chances, meanwhile, finalUse } = cost
+  let brief = 'First purchase costs ' + price + ' with ' + start + ' initially and '
+  if (net === bestNet) {
+    brief += net + ' net per success. Earliest after ' + fewest + ' successes'
+  } else {
+    brief += net + ' to ' + bestNet + ' net per success. '
+    brief += Number.isFinite(most) ? fewest + ' to ' + most + ' successes if payouts stay in range' :
+      'At least ' + fewest + ' successes with no guaranteed upper bound'
+  }
+  if (chances !== undefined) {
+    brief += ' out of ' + chances
+    if (most > chances) brief += '. Access is not guaranteed. Provide a fallback'
+  }
+  brief += '.'
+  if (cost.balancePath) brief += ' Publish the spendable balance at game.state.' + cost.balancePath + '.'
+  if (meanwhile) brief += ' While earning, ' + meanwhile
+  if (finalUse) brief += ' After the last upgrade, ' + finalUse
+  return brief
+}
+
+export function purchaseEvidence(cost: Purchase, result: Record<string, unknown>) {
+  const { balancePath, price, net, bestNet } = cost
+  if (!balancePath || !object(result.game) || !object(result.game.changed)) return ''
+  const change = result.game.changed[balancePath]
+  if (!object(change) || 'paths' in change) return ''
+  const { before, after } = change
+  if (!isAmount(before) || !isAmount(after) || after <= before || after >= price || bestNet <= 0) return ''
+  const gap = price - after
+  const estimate = after - before > bestNet || after - before < net
+    ? 'This change is outside the planned range. Check for multiple payments or other income.'
+    : 'At the planned best rate that needs at least ' + Math.ceil(gap / bestNet) + (gap <= bestNet ? ' more success.' : ' more successes.')
+  return 'Observed balance rose from ' + before + ' to ' + after + ', ' + gap + ' short of the planned price ' + price + '. ' +
+    estimate + ' Check what the player can do differently now. ' + (cost.meanwhile || 'Repeat sales alone leave the same task.')
+}
+
 export function playDirection(plan: Record<string, unknown>) {
   const cost = purchase(plan)
-  const budget = cost && Number.isFinite(cost.need)
-    ? 'First purchase costs ' + cost.price + ' with ' + cost.start + ' initially and ' + cost.net + ' net per success. Earliest after ' + cost.need + ' successes' +
-      (cost.chances === undefined ? '.' : ' out of ' + cost.chances + '.') +
-      (cost.meanwhile ? ' While earning, ' + cost.meanwhile : '') +
-      (cost.finalUse ? ' After the last upgrade, ' + cost.finalUse : '') : ''
+  const budget = cost && Number.isFinite(cost.fewest) ? purchaseBrief(cost) : ''
   const play = plan.play
   if (!validPlay(play)) return { budget }
   const { kind, first, turn, later, cue, revisit, check } = play
@@ -325,7 +374,7 @@ export function playDirection(plan: Record<string, unknown>) {
   if (check) rules.push('Earned game.state after the change. ' + JSON.stringify(check))
   const continuation = follow ? routes ? 'routes' : 'sequence' : play.ending ? 'finite' : play.ongoing ? 'ongoing' : 'unspecified'
   return {
-    budget, kind, continuation, check, choice, simulation, follow, routes, finale: last, tests, rules: rules.join('\n'),
+    budget, purchase: cost, kind, continuation, check, choice, simulation, follow, routes, finale: last, tests, rules: rules.join('\n'),
     art: 'Show the relevant cue in the assigned object at play distance. ' + cue + ' Leave state changes to gameplay.' +
       (routes ? ' Make the paths recognizable through their tools. ' + routes.map(r => r.label + ' — ' + r.ability).join('. ') : '') +
       (last ? ' Reuse the setting for the combined challenge. ' + last.cue : '') +

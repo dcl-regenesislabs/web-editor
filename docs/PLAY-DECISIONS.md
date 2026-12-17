@@ -255,3 +255,18 @@ client. The build warning looks for indexed writes to a published
 `holding` field without a visible leave handler. It can miss other names
 or a leave handler that does unrelated work. A clean scan cannot confirm
 that another player can resume.
+
+### Before the first upgrade
+
+For an upgrade earned through work, `progression.purchase` takes the starting
+balance, price and net payout. Add `bestNet` when pay varies and use `net`
+for the lowest payout on success. A price of 30 with 5 to 8 earned per job
+takes four to six successful jobs from zero. If the player only has four
+chances, an expensive path can still need a fallback. Describe a useful
+decision available after the first job in `meanwhile`.
+
+Set `balancePath` to a shared field such as `shop.coins`. During normal Play
+the first observed increase below the price tells the assistant how much
+is still missing. A change can combine several transactions. Check the
+actual rules before attributing it to an action. Omit this estimate when
+other income or private balances determine what a player can afford.

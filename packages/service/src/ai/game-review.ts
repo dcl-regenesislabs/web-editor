@@ -1,7 +1,7 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { cleanBuild, MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
 import { gameplayEvidence, type Moment } from './gameplay.ts'
-import { playEvidence, type Direction } from './play-design.ts'
+import { playEvidence, purchaseEvidence, type Direction } from './play-design.ts'
 import { firstOpening, openingEvidence } from './opening.ts'
 
 export { cleanBuild }
@@ -97,6 +97,7 @@ export function gameReview() {
   let findings: string[] = []
   let interaction = ''
   let progress = ''
+  let reviewedPurchase = false
   let ui = false
   // code or behaviour changed since the last clean build, in this turn or an earlier one
   let unbuilt = false
@@ -113,6 +114,7 @@ export function gameReview() {
   let noPhonePicture: string | undefined
   return {
     begin(): void {
+      reviewedPurchase = false
       progress = interaction = ''
       direction = undefined
       moments = []
@@ -127,6 +129,7 @@ export function gameReview() {
     skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
     plan(next: Moment[] = [], play?: Direction): void {
       direction = play
+      reviewedPurchase = false
       progress = interaction = ''
       game = true
       moments = next
@@ -220,6 +223,13 @@ export function gameReview() {
           const evidence = playEvidence(direction.check, result)
           if (evidence) progress = evidence
           interaction = [interaction, evidence].filter(Boolean).join('\n')
+        }
+        if (!unbuilt && !failure && result.playing === true && !reviewedPurchase && direction?.purchase) {
+          const evidence = purchaseEvidence(direction.purchase, result)
+          if (evidence) {
+            reviewedPurchase = true
+            interaction = [interaction, evidence].filter(Boolean).join('\n')
+          }
         }
         playing = result.playing === true
         platform = typeof result.platform === 'string' ? result.platform : ''
