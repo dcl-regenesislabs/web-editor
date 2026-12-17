@@ -34,6 +34,15 @@ it('includes just the cells touched by the half-open footprint, including fracti
   }).requiredPermissions).toEqual(['USE_FETCH'])
 })
 
+it('fits a full terrain tile over the starting meadow without dropping a parcel', () => {
+  const start = { scene: { base: '2,-1', parcels: ['2,-1', '3,-1'] } }
+  const expanded = applyAssistantSettings(start, { fitArea: { width: 512, depth: 512 } })
+  expect(expanded.scene?.parcels).toHaveLength(1024)
+  expect(expanded.scene?.parcels).toContain('33,30')
+  expect(applyAssistantSettings(expanded, { fitArea: { width: 160, depth: 320 } })).toBe(expanded)
+  expect(start.scene.parcels).toHaveLength(2)
+})
+
 it('preserves imported parcel identifiers in a fit', () => {
   const start = { scene: { parcels: ['00,-0'], base: '00,-0' } }
   expect(applyAssistantSettings(start, { fitArea: { width: 32, depth: 16 } }).scene).toEqual({
@@ -47,8 +56,8 @@ it('rejects conflicting, disconnected, oversized and unrepresentable fits', () =
   expect(() => applyAssistantSettings(raw, { fitArea: area, parcels: ['0,0'] })).toThrow('separately')
   expect(() => applyAssistantSettings(raw, { fitArea: { ...area, x: 32 } })).toThrow('connected')
   expect(() => applyAssistantSettings(raw, { fitArea: { ...area, x: 1e60 } })).toThrow('representable')
-  expect(() => applyAssistantSettings(raw, { fitArea: { ...area, width: 1e14 } })).toThrow('100')
-  expect(() => applyAssistantSettings(raw, { fitArea: { ...area, width: 1600, x: 16 } })).toThrow('existing layout')
+  expect(() => applyAssistantSettings(raw, { fitArea: { ...area, width: 1e14 } })).toThrow('1024')
+  expect(() => applyAssistantSettings(raw, { fitArea: { width: 512, depth: 512, x: 16 } })).toThrow('existing layout')
   expect(() => applyAssistantSettings({ scene: { parcels: ['1,1'] } }, { fitArea: area })).toThrow('existing base')
   for (const fitArea of [null, [], { ...area, depth: 0 }, { ...area, x: null }, { ...area, x: NaN }, { ...area, z: Infinity }, { width: 5 }]) {
     expect(() => applyAssistantSettings(raw, { fitArea })).toThrow('fitArea')

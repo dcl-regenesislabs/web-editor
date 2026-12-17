@@ -17,6 +17,22 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('keeps a trail between grid lines visible across a 512 m landscape', () => {
+    const options = world({ size: [512, 512], nightTrails: true, areas: [
+      { name: 'Camp', x: 32, z: 255, height: 4, radius: 16 },
+      { name: 'Peak', x: 480, z: 255, height: 28, radius: 16 }
+    ] })
+    const ground = terrain(options, materials)
+    const path = ground.group.getObjectByName('Terrain path')
+    expect(path).toBeDefined()
+    if (!path) return
+    for (let x = 50; x < 464; x += 15) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, 100, 255), new THREE.Vector3(0, -1, 0))
+      const [hit] = ray.intersectObject(path)
+      expect(hit.point.y).toBeCloseTo(ground.heightAt(x, 255), 4)
+    }
+  })
+
   it('reveals the exits at night without changing the walk or lighting other gravel', () => {
     const day = terrain(world(), materials)
     const options = world({ nightTrails: true })

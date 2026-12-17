@@ -1,4 +1,5 @@
 export const MAX_CANOPY = 96
+export const MAX_TERRAIN_SIDE = 512
 
 export interface DistrictPoint {
   x: number

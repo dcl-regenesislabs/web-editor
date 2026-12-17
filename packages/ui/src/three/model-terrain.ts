@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
-import { MAX_CANOPY } from '../../../contract/src/district'
+import { MAX_CANOPY, MAX_TERRAIN_SIDE } from '../../../contract/src/district'
 import { MODEL_LIMITS } from './protocol'
 import { treeKind, understoryPlant, type TreeKind } from './model-nature'
 
@@ -79,7 +79,7 @@ function oneOf<T extends string>(choices: readonly T[], value: unknown, what: st
 // Ground for a whole scene, with x and z from the model's origin: place it at the scene's corner.
 export function terrainField(options: TerrainOptions) {
   const [W, D] = options.size
-  bounded(W, 'size', 8, 512); bounded(D, 'size', 8, 512)
+  bounded(W, 'size', 8, MAX_TERRAIN_SIDE); bounded(D, 'size', 8, MAX_TERRAIN_SIDE)
   const rand = seededRandom(options.seed ?? 1)
   const relief = bounded(options.relief ?? 1.2, 'relief', 0, 20)
   const edgeKind = oneOf(TERRAIN_EDGES, options.edge ?? (options.rim === false ? 'open' : 'rim'), 'edge')
@@ -125,11 +125,14 @@ export function terrainField(options: TerrainOptions) {
   if (edgeKind === 'sea') {
     for (const a of areas) if (a.height < seaLevel + 0.3) throw new Error(`Area ${a.name} at ${a.height} m is under the sea, whose level is ${seaLevel} m: raise it above ${seaLevel + 0.3} m.`)
   }
+  // Keep a path wider than the cell diagonal so even an off-grid bend gets sampled.
+  const step = Math.max(1, Math.ceil(Math.sqrt(W * D) / 96))
+  const trailWidth = Math.max(4, Math.ceil(step * Math.SQRT2))
   const routeRandom = seededRandom((options.seed ?? 1) ^ 0x18a65)
   const segments = (options.paths ?? []).map((p) => {
     const a = byName.get(p.from), b = byName.get(p.to)
     if (a === undefined || b === undefined) throw new Error(`Path ${p.from} to ${p.to} names an area that is not in areas.`)
-    const w = bounded(p.width ?? 4, 'path width', 1, 20)
+    const w = bounded(p.width ?? trailWidth, 'path width', 1, 20)
     const length = Math.hypot(b.x - a.x, b.z - a.z)
     const run = Math.max(0, length - a.radius - b.radius)
     const limit = Math.min(run * 0.2, 12)
@@ -258,8 +261,6 @@ export function terrainField(options: TerrainOptions) {
     return { h: Math.max(0, h + (target - h) * weight), onPath: inArea ? -1 : Math.min(pad, onPath) }
   }
 
-  // 1 m cells up to 96 m a side, then coarser so the ground stays near 18k triangles
-  const step = Math.max(1, Math.ceil(Math.max(W, D) / 96))
   const nx = Math.ceil(W / step), nz = Math.ceil(D / step)
   const grid: ReturnType<typeof sample>[] = []
   function vertex(i: number, j: number) {
@@ -288,14 +289,15 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   type Kind = 'rock' | 'path' | 'shore' | 'ground'
   // how far each surface's own test passes at a corner (positive: it applies), in priority order
   type Corner = { x: number; y: number; z: number; kind: Kind; rock: number; path: number; shore: number }
-  const PRIORITY: Kind[] = ['rock', 'path', 'shore', 'ground']
+  const PRIORITY: Kind[] = ['path', 'rock', 'shore', 'ground']
   const heightOf = (i: number, j: number): number => vertex(Math.max(0, Math.min(nx, i)), Math.max(0, Math.min(nz, j))).h
   const corner = (i: number, j: number): Corner => {
     const s = vertex(i, j)
     // slope at the vertex, over two cells, so rock follows the land's shape rather than single triangles
     const slope = Math.hypot(heightOf(i + 1, j) - heightOf(i - 1, j), heightOf(i, j + 1) - heightOf(i, j - 1)) / (2 * step)
     const rock = slope - cliff, path = s.onPath, shore = edgeKind === 'sea' ? seaLevel + 0.7 - s.h : -1
-    const kind: Kind = rock > 0 ? 'rock' : path > 0 ? 'path' : shore > 0 ? 'shore' : 'ground'
+    // The slope sample includes cliffs beside the walkable ramp.
+    const kind: Kind = path > 0 ? 'path' : rock > 0 ? 'rock' : shore > 0 ? 'shore' : 'ground'
     return { x: Math.min(W, i * step), y: s.h, z: Math.min(D, j * step), kind, rock, path, shore }
   }
   // where between two corners of different surfaces the boundary falls: where the stronger surface's test reaches 0

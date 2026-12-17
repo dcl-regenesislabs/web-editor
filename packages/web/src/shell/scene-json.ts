@@ -1,5 +1,5 @@
 // Reading and merge-writing a project's scene.json and main.composite.
-import { alignCompositeMetadata, type SceneSettings, type SpawnPointSetting } from '@dcl-editor/contract'
+import { alignCompositeMetadata, MAX_TERRAIN_SIDE, type SceneSettings, type SpawnPointSetting } from '@dcl-editor/contract'
 import { terrainHeight } from './terrain-height'
 import type { AssistantSceneSettings } from '@ui/ai/scene'
 
@@ -185,7 +185,7 @@ export const ASSISTANT_PERMISSIONS = [
 ]
 
 
-const MAX_ASSISTANT_PARCELS = 100
+const MAX_ASSISTANT_PARCELS = (MAX_TERRAIN_SIDE / 16) ** 2
 
 function parcelSpan(start: unknown, length: unknown, base: number): [number, number] {
   if (typeof start !== 'number' || !Number.isFinite(start) || typeof length !== 'number' || !Number.isFinite(length) || length <= 0) {
