@@ -12,7 +12,7 @@ export const momentsSchema = Type.Array(Type.Object({
   outcome: Type.String({ minLength: 3, maxLength: 140, description: 'Trigger and perceptible result.' }),
   requested: Type.Boolean({ description: 'True for an explicit creator request. False for a design choice.' }),
   opening: Type.Optional(openingSchema),
-  race: Type.Optional(Type.Boolean({ description: 'True on the route moment for round-based races and escapes with a finish line. List the start area first and finish last. The server verifies starts, checkpoint landings and finishes. Omit for free exploration or survival in place.' })),
+  race: Type.Optional(Type.Boolean({ description: 'True on the route moment for round-based races and escapes with a finish line. List start first and finish last. For a choice, fan two paths out toward distinct checkpoint areas before rejoining. Specify a different earned effect at each in introduces and modules. The terrain can mark the exits automatically. Omit for free exploration or survival in place.' })),
   sweep: Type.Optional(Type.Boolean({ description: 'For a traveling hazard front like a wave, avalanche or moving wall. Set target to its placed model, full width along local X and base at y=0. Use one shared sweepAt motion for art and hits.' })),
   particles: Type.Optional(Type.Union([Type.Literal('rain'), Type.Literal('snow')], {
     description: 'On fresh flat or journey terrain the editor places one continuous player-following Ambient Particles effect. Scripts handle the consequences. Omit for custom, intermittent or localized precipitation.'

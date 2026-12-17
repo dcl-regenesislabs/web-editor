@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
 import { STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
-import { placeFlood, placeWeather, racePace, trailMarkers } from './journey-scenery.ts'
+import { bridgeLandings, placeFlood, placeWeather, raceFork, racePace, trailMarkers } from './journey-scenery.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -532,6 +532,13 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   const sky = { ...plan, world: { ...world, edge: 'sky' }, areas: plan.areas.map(a => ({ ...a, height: 15 })) }
   const floating = draft.prepare(sky)
   expect(parseTerrain(worldGround(floating, designOf(floating))!.code)).toMatchObject({ skyIslands: true, trees: 0 })
+  expect(worldGround(floating, designOf(floating))!.code).toContain('BridgeLandings')
+  const sites = ['BridgeLandings [[0,57.24,15.03,90.54]]', 'BridgeLandings [[1,', 'BridgeLandings [[3,0,0,0]]']
+  expect(bridgeLandings(floating, sites)).toContain('[["Harbor","Lock",57.24,15.03,90.54]]')
+  expect(bridgeLandings({ ...sky, world: { ...sky.world, paths: [{ from: 'Lock', to: 'Harbor' }] } }, sites))
+    .toContain('[["Lock","Harbor",57.24,15.03,90.54]]')
+  expect(bridgeLandings(floating, sites.slice(1))).toBe('')
+  expect(bridgeLandings(plan, sites)).toBe('')
   expect(designOf(floating)?.place).toContain('solid bridges')
   expect(designOf(floating)?.text).toContain('safe unlocked landing')
   expect(destinationModels(floating, designOf(floating))[0].brief).toContain('within 11.5 m of local [0,0]')
@@ -574,6 +581,14 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   expect(branched.text).not.toContain('via areas')
   expect(branched.place).toContain('Mill ↔ Harbor')
   const race = { ...branched, moments: [{ kind: 'route' as const, race: true, outcome: 'Run for the mill' }] }
+  const course = { ...plan, moments: race.moments, areas: [plan.areas[0], { ...area, x: 36, z: 88, height: 9, name: 'Weir' },
+    { ...area, x: 96, z: 58, height: 5, name: 'Mill' }, plan.areas[1]], world: { ...world, paths: [
+    { from: 'Mill', to: 'Harbor' }, { from: 'Harbor', to: 'Weir' }, { from: 'Mill', to: 'Lock' }, { from: 'Lock', to: 'Weir' }
+  ] } }
+  const signposted = worldGround(course, designOf(course))!
+  expect(parseTerrain(signposted.code).pennants).toEqual(['Harbor', 'Mill', 'Weir'])
+  expect(signposted.code).toContain('if(ground.pennants) addons.note("RacePennants")')
+  expect(worldGround(course, designOf({ ...course, moments: plan.moments }))!.code).not.toContain('pennants')
   const linear = { ...fork, world: { ...world, paths: [paths[0], { from: 'Lock', to: 'Mill' }] } }
   const raced = worldGround(linear, race)!
   expect(parseTerrain(raced.code).sightline).toEqual(['Harbor', 'Lock', 'Mill'])
@@ -582,6 +597,13 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   expect(racePace(race, lengths)).toContain('Mill 100 m (~10.0 s running), Lock 101 m')
   expect(racePace(race, lengths)).toContain('Similar distances')
   const laterFork = { ...race, origins: ['Start', 'Gate', 'Ramp', 'Lift', 'Goal'].map((name, x) => ({ name, x, height: 0, z: 0 })) }
+  const [start, gate, ramp, lift, goal] = laterFork.origins
+  expect(raceFork(laterFork.origins, [[gate, start], [lift, gate], [ramp, gate], [ramp, goal], [goal, lift]]))
+    .toEqual(['Gate', 'Lift', 'Ramp'])
+  expect(raceFork(laterFork.origins, [[gate, start], [lift, gate], [ramp, gate], [goal, lift]])).toBeUndefined()
+  const reversed = ['RaceDistances [[1,0,45],[3,1,25],[2,1,40],[2,4,20],[4,3,55]]']
+  expect(racePace(laterFork, reversed)).not.toContain('gold sun')
+  expect(racePace(laterFork, [...reversed, 'RacePennants'])).toContain('Lift with a gold sun and Ramp with a cyan moon')
   expect(racePace(laterFork, ['RaceDistances [[1,0,45],[1,2,40],[1,3,25],[4,2,20],[3,4,55]]']))
     .toContain('Ramp 105 m (~10.5 s running), Lift 125 m')
   expect(racePace(race, ['RaceDistances [[0,1,1],[0,2,100]]'])).not.toContain('Lock')

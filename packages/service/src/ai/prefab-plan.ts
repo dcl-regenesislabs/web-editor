@@ -9,7 +9,7 @@ import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
-import { floodSurface, occupiedTargets } from './journey-scenery.ts'
+import { floodSurface, occupiedTargets, raceFork } from './journey-scenery.ts'
 
 export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Start with world for a new setting. Connected areas automatically get a scenery writer each unless already covered by setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. For outdoor rounds connect playable areas with world.paths. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
@@ -507,7 +507,8 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
       ...(paths.length && plan.world.nightTrails === true ? { nightTrails: true } : {}) }
   const origins = areas.length ? areas : [{ name: 'Center', x: width / 2, z: depth / 2, height: 0, radius: 2 }]
   const links = paths.map(([a, b]) => ({ from: a.name, to: b.name }))
-  return plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain: { ...terrain, paths: links } },
+  const pennants = finish && raceFork(areas, paths)
+  return plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain: { ...terrain, paths: links, pennants } },
     { ...design, origins }, links.length > 0 && typeof plan.world.trailMarker === 'string')
 }
 
@@ -539,6 +540,9 @@ function plannedTerrain(request: Entry, design?: RecordedDesign, markers = false
     'const ground=addons.terrain(JSON.parse(' + JSON.stringify(JSON.stringify(options)) + '))',
     'root.add(ground.group)',
     'addons.note(ground.areas,ground.sea)',
+    terrain.pennants && 'if(ground.pennants) addons.note("RacePennants")',
+    terrain.skyIslands && 'const decks=ground.trails.map(({points},i)=>[i,...points[Math.floor(points.length/2)].map(n=>+n.toFixed(2))])\n' +
+      'for(let i=0;i<decks.length;i+=12) addons.note("BridgeLandings",decks.slice(i,i+12))',
     areas.length > 1 && design.moments?.some(m => m.kind === 'route' && m.race === true) &&
       'const centers=ground.areas.map(a=>[a.x,a.height,a.z]),index=name=>ground.areas.findIndex(a=>a.name===name)\n' +
       'addons.note("RaceDistances",ground.trails.map(({from,to,points})=>{const a=index(from),b=index(to),p=[centers[a],...points,centers[b]];return [a,b,+p.slice(1).reduce((sum,q,i)=>sum+Math.hypot(q[0]-p[i][0],q[1]-p[i][1],q[2]-p[i][2]),0).toFixed(2)]}))',

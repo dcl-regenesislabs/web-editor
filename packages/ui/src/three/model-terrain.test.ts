@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { terrain, terrainField, type TerrainArea, type TerrainFeature, type TerrainOptions } from './model-terrain'
+import { mergeStatic } from './build-passes'
 import type { TreeKind } from './model-nature'
 
 const materials = {
@@ -17,6 +18,43 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it.each([false, true])('marks a race choice at both ends without blocking the lanes (sky %s)', skyIslands => {
+    const areas = [{ name: 'Hub', x: 48, z: 15 }, { name: 'West', x: 26, z: 76 }, { name: 'East', x: 72, z: 70 }]
+      .map(p => ({ ...p, height: 8, radius: 10 }))
+    const paths = [{ from: 'West', to: 'Hub' }, { from: 'Hub', to: 'East' }]
+    const options = world({ skyIslands, areas, paths, winding: true })
+    const t = terrain({ ...options, pennants: ['Hub', 'East', 'West'] }, materials)
+    expect(t.pennants).toBe(true)
+    expect(t.trails).toEqual(terrain(options, materials).trails)
+    t.group.updateMatrixWorld(true)
+    const posts = t.group.children.filter(p => p.userData.pennant)
+    for (const [name, side] of [['Sun', 1], ['Moon', -1]] as const) {
+      const matching = posts.filter(p => p.userData.pennant === name)
+      expect(matching.some(p => p.position.z < 30 && (p.position.x - 48) * side > 0)).toBe(true)
+      expect(matching.some(p => p.position.z > 50 && (p.position.x - 48) * side > 0)).toBe(true)
+    }
+    for (const p of posts) {
+      expect(t.heightAt(p.position.x, p.position.z)).toBeCloseTo(p.position.y)
+      expect(t.markerSites().every(([x, , z]) => Math.hypot(p.position.x - x, p.position.z - z) > 4)).toBe(true)
+    }
+    for (const area of areas.slice(1)) {
+      const direction = new THREE.Vector3(area.x - 48, 0, area.z - 15).normalize()
+      for (const offset of [-1.8, 0, 1.8]) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(48 + offset * direction.z, 9.2, 15 - offset * direction.x), direction)
+        expect(ray.intersectObjects(posts)).toHaveLength(0)
+      }
+    }
+    const surfaces = t.group.children.length - posts.length
+    mergeStatic(t.group, [])
+    expect(t.group.children).toHaveLength(surfaces + 3)
+  })
+
+  it('omits both cues if only one exit fits', () => {
+    const t = terrain(world({ pennants: ['Camp', 'Peak', 'Missing'] }), materials)
+    expect(t.pennants).toBeUndefined()
+    expect(t.group.children.some(p => p.userData.pennant)).toBe(false)
+  })
+
   it('paints both arms of a level fork without lifting the lane or paving the shortcut', () => {
     const areas = [{ name: 'Station', x: 30, z: 30 }, { name: 'Dry dock', x: 130, z: 30 },
       { name: 'Cranes', x: 30, z: 110 }].map(p => ({ ...p, height: 0, radius: 12 }))

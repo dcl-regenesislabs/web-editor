@@ -5,6 +5,7 @@ import { MAX_CANOPY, MAX_TERRAIN_SIDE } from '../../../contract/src/district'
 import { MODEL_LIMITS } from './protocol'
 import { treeKind, understoryPlant, type TreeKind } from './model-nature'
 import { skyIslands } from './sky-islands'
+import { markFork } from './trail-pennants'
 
 export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
 export interface TerrainPath { from: string; to: string; width?: number; bend?: number }
@@ -35,6 +36,7 @@ export interface TerrainOptions {
   grove?: string
   understory?: boolean
   nightTrails?: boolean
+  pennants?: [string, string, string]
   sightline?: [string, string, ...string[]]
   clearTrailViews?: boolean
   /** the kind of tree the scatter grows: the materials' tree builds it */
@@ -59,6 +61,7 @@ export interface Terrain {
   areas: { name: string; x: number; z: number; height: number }[]
   trails: { from: string; to: string; width: number; points: [number, number, number][] }[]
   markerSites: () => [number, number, number][]
+  pennants?: boolean
   steepestPath: number
   /** the sea's surface height and how deep the open water off the coast is, for the Sea that covers it */
   sea: { level: number; depth: number } | null
@@ -296,7 +299,13 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     path.emissive.set('#1c2741')
     materials = { ...materials, path }
   }
-  if (options.skyIslands) return skyIslands(terrainField({ ...options, edge: 'open' }), materials)
+  const ground = options.skyIslands ? skyIslands(terrainField({ ...options, edge: 'open' }), materials)
+    : landscape(options, materials)
+  if (options.pennants) markFork(ground, options.areas ?? [], options.size, options.pennants)
+  return ground
+}
+
+function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrain {
   const { W, D, rand, areas, features, segments, along, distance, steepestPath, edgeKind, base, seaLevel, cliff,
     step, nx, nz, vertex, heightAt } = terrainField(options)
   type Kind = 'rock' | 'path' | 'shore' | 'ground'

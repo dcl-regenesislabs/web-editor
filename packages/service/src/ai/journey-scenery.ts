@@ -1,6 +1,6 @@
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { MAX_MODEL_COPIES } from '../../../contract/src/model-placement.ts'
-import { hasTrails, type RecordedDesign } from './game-plan.ts'
+import { hasTrails, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
 import type { CopyTarget } from './prefab-plan.ts'
 import { type BrowserCall, ToolRefused } from './types.ts'
 
@@ -11,16 +11,7 @@ export function occupiedTargets(models: Record<string, unknown>[]) {
   return { rows, slugs }
 }
 
-export function racePace(design: RecordedDesign, notes: unknown[]) {
-  const areas = design.origins
-  if (!areas || areas.length < 2 || !design.moments?.some(m => m.kind === 'route' && m.race === true)) return ''
-  const line = notes.find((n): n is string => typeof n === 'string' && n.startsWith('RaceDistances '))
-  if (!line) return ''
-  let links: unknown
-  try { links = JSON.parse(line.slice('RaceDistances '.length)) } catch { return '' }
-  if (!Array.isArray(links) || !links.every(e => Array.isArray(e) && e.length === 3 &&
-    [e[0], e[1]].every(i => Number.isInteger(i) && i >= 0 && i < areas.length) &&
-    e[0] !== e[1] && Number.isFinite(e[2]) && e[2] > 0)) return ''
+function raceRoutes(areas: AreaOrigin[], links: number[][]) {
   // Compare the first real fork, including any shared approach. Block U-turns through that approach.
   const blocked = new Set<number>()
   let fork = 0, approach = 0
@@ -40,7 +31,7 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
       const next = a === fork ? b : b === fork ? a : -1
       return Number.isFinite(cost[next]) ? [{ next, length }] : []
     })
-    if (!options.length) return ''
+    if (!options.length) break
     if (options.length > 1 || options[0].next === finish) {
       for (const { next, length } of options) routes.push({ name: areas[next].name, metres: approach + length + cost[next] })
       break
@@ -48,12 +39,59 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
     approach += options[0].length
     fork = options[0].next
   }
-  routes.sort((a, b) => a.metres - b.metres)
+  return { fork: areas[fork].name, routes }
+}
+
+export function raceFork(areas: AreaOrigin[], paths: AreaOrigin[][]) {
+  if (!paths.length) return
+  const { fork, routes } = raceRoutes(areas, paths.map(([a, b]) => [areas.indexOf(a), areas.indexOf(b), 1]))
+  if (routes.length !== 2 || routes.some(r => r.name === areas.at(-1)?.name)) return
+  return [fork, routes[0].name, routes[1].name]
+}
+
+export function bridgeLandings(plan: unknown, notes: unknown[]) {
+  if (!object(plan) || !object(plan.world) || plan.world.edge !== 'sky' || !Array.isArray(plan.areas)) return ''
+  const areas = plan.areas
+  const paths = Array.isArray(plan.world.paths) ? plan.world.paths :
+    areas.slice(1).map((b, i) => ({ from: areas[i].name, to: b.name }))
+  const targets = []
+  for (const note of notes) {
+    if (typeof note !== 'string' || !note.startsWith('BridgeLandings ')) continue
+    let rows: unknown
+    try { rows = JSON.parse(note.slice('BridgeLandings '.length)) } catch { continue }
+    if (!Array.isArray(rows)) continue
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== 4 || !row.every(Number.isFinite) || !Number.isInteger(row[0])) continue
+      const path = paths[row[0]]
+      if (!object(path) || typeof path.from !== 'string' || typeof path.to !== 'string') continue
+      targets.push([path.from, path.to, ...row.slice(1)])
+    }
+  }
+  if (!targets.length) return ''
+  return '\nMeasured bridge landings [from,to,x,floorY,z] ' + JSON.stringify(targets) +
+    '. These override estimated targets. Bridges curve over open air. For boosts and rescues use the exact XZ on the outgoing deck with Y + 0.5 or an unlocked island. Never extrapolate a straight offset. Confirm the player stays on solid ground after landing.'
+}
+
+export function racePace(design: RecordedDesign, notes: unknown[]) {
+  const areas = design.origins
+  if (!areas || areas.length < 2 || !design.moments?.some(m => m.kind === 'route' && m.race === true)) return ''
+  const line = notes.find((n): n is string => typeof n === 'string' && n.startsWith('RaceDistances '))
+  if (!line) return ''
+  let links: unknown
+  try { links = JSON.parse(line.slice('RaceDistances '.length)) } catch { return '' }
+  if (!Array.isArray(links) || !links.every(e => Array.isArray(e) && e.length === 3 &&
+    [e[0], e[1]].every(i => Number.isInteger(i) && i >= 0 && i < areas.length) &&
+    e[0] !== e[1] && Number.isFinite(e[2]) && e[2] > 0)) return ''
+  const { fork, routes } = raceRoutes(areas, links)
   if (!routes.length) return ''
+  const marked = routes.length === 2 && notes.includes('RacePennants') ?
+    ' At ' + fork + ' the terrain marks ' + routes[0].name + ' with a gold sun and ' + routes[1].name +
+    ' with a cyan moon. Use those names on the HUD with the benefit of each before the choice. Apply it on the server at the matching landing and confirm it immediately.' : ''
+  routes.sort((a, b) => a.metres - b.metres)
   const similar = routes.some((r, i) => i > 0 && r.metres < routes[i - 1].metres * 1.1)
   return '\nShortest trail estimates from ' + areas[0].name + ' to ' + areas[areas.length - 1].name + ' via ' +
     routes.map(r => r.name + ' ' + Math.round(r.metres) + ' m (~' + (r.metres / 10).toFixed(1) + ' s running)').join(', ') +
-    '. Includes bends and slopes through centers. Add time for obstacles and decisions. Start pressure during the run.' +
+    '. Includes bends and slopes through centers. Add time for obstacles and decisions. Start pressure during the run.' + marked +
     (similar ? ' Similar distances. Give each fork a distinct server effect on crossing, e.g. one protects from a hit, the other multiplies the finish reward. Signal the choice before the split. Avoid claiming a shortcut without a timed advantage.' : '')
 }
 
@@ -143,4 +181,28 @@ export function trailMarkers(plan: unknown, models: unknown[], notes: unknown[])
   }
   if (!copies.length) return
   return { count: copies.length, models: models.map(m => m === marker ? { ...marker, also: [...also, ...copies] } : m) }
+}
+
+export async function placeLandscape(plan: unknown, planned: RecordedDesign, ground: Record<string, unknown>,
+  extra: unknown[], call: BrowserCall, signal?: AbortSignal) {
+  let models = object(plan) ? plan.models : undefined
+  let groundNotes = ''
+  const result: unknown = JSON.parse(await call('scene_request', { request: ground, label: 'Building the playable landscape' }, signal))
+  if (!object(result) || typeof result.model !== 'string')
+    throw Error('Terrain was not confirmed. Inspect the site and choose preserve for existing ground.')
+  planned.groundBuilt = true
+  if (Array.isArray(models) && extra.length) models = [...models, ...extra]
+  if (Array.isArray(result.notes)) {
+    const marked = Array.isArray(models) && trailMarkers(plan, models, result.notes)
+    if (marked) {
+      models = marked.models
+      groundNotes = '\nOrdered ' + marked.count + ' decorative trail marker copies with the existing model.'
+    }
+    const pacing = racePace(planned, result.notes) + bridgeLandings(plan, result.notes)
+    planned.text += pacing
+    groundNotes += pacing + '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !/^(MarkerSites |RaceDistances |BridgeLandings |RacePennants$)/.test(n)))
+  }
+  groundNotes += await placeFlood(plan, planned, call, signal)
+  groundNotes += await placeWeather(plan, planned, call, signal)
+  return { models, notes: groundNotes }
 }
