@@ -354,7 +354,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   })
   const sharing = services?.services.projects == null ? null : createSharing({ base: services.services.projects, signedFetch: (url, init) => services.signedFetch(url, init), store, sync, wallet, prepareCopy, install: (id, files) => previews.install(id, files) })
   const assistantOffer = createAssistantOffer({ wallet, providers: () => assistant.shell.aiProviders(), changed: notify })
-  void assistantOffer.probe()
+  const stopAssistantChecks = assistantOffer.start()
   // signing in or out changes whose copy the projects are compared with
   let signedInAs = wallet()
   const accountPoll = setInterval(() => {
@@ -790,6 +790,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       leave()
       previews.dispose()
       clearInterval(accountPoll)
+      stopAssistantChecks()
       document.removeEventListener('visibilitychange', onHidden)
       // what is still waiting is sent before the engine stops listening
       void sync.flush().finally(() => sync.dispose())

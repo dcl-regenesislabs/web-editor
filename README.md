@@ -194,6 +194,9 @@ The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
+If the service was unavailable when you opened the editor, switch back to
+the editor tab after it recovers. The editor checks again when the tab
+becomes visible or your browser comes back online.
 For a new game it first writes a full design of its own (nine headings, each with a bar to meet, every name
 and number decided; a design you wrote is copied instead) and then builds the whole requested game in one turn. It asks when a consequential choice cannot be inferred. It validates what it built: a
 clean build, the scene check, the phone layout check, one desktop and one phone picture of the running game,
