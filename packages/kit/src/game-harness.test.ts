@@ -18,6 +18,7 @@ import {
 } from '../runtime-modules/pure/gameCore'
 import { createRng } from '../runtime-modules/pure/rng'
 import { publishResult, roundResult } from '../runtime-modules/pure/roundResult'
+import { trialBest, trialRecords } from '../runtime-modules/pure/trialRecords'
 
 // The multi-peer world simulator: one server core + N client cores wired
 // through a simulated transport with the real budgets. In-process and
@@ -822,6 +823,32 @@ describe('regression: a boot that does not finish', () => {
 })
 
 describe('harness scenario: durable memory (saved + playerData)', () => {
+  it('keeps adjusted bests distinct across shared display names, retries and reconnects', async () => {
+    const save = trialRecords(world.server)
+    const a = '0xabcdef001234', b = '0xabcdef111234'
+    const ana = world.join(a), bo = world.join(b)
+    world.server.presentPlayers([a, b])
+    let finish = 100735
+    world.server.onRequest('finish', (_, player) => ({ improved: save(player, finish) }), 'race.ts')
+    expect(await ana.request('finish', {})).toEqual({ improved: true })
+    expect(trialBest(ana, a.toUpperCase())).toBe(100735)
+    expect(trialBest(bo, b)).toBeNull()
+    finish = 103735
+    expect(await ana.request('finish', {})).toEqual({ improved: false })
+    expect(await bo.request('finish', {})).toEqual({ improved: true })
+    expect(trialBest(ana, a)).toBe(100735)
+    expect(trialBest(bo, b)).toBe(103735)
+    expect(trialBest(bo, b, 'other')).toBeNull()
+    world.server.presentPlayers([b])
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(trialBest(bo, a)).toBeNull()
+    const again = world.join(a)
+    world.server.presentPlayers([a, b])
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(trialBest(again, a)).toBe(100735)
+    expect(cards()).toEqual([])
+  })
+
   it('playerData written before a restart reads back after boot, and set patches the record', async () => {
     world.server.onRequest('collect', (_d, player) => {
       const data = world.server.playerData(player)
