@@ -15,7 +15,7 @@ export const BINDINGS = Type.Object({
     id: name, target: name, input: detail, result: detail,
     via: detail, tool: Type.Optional(name), motion: Type.Optional(detail), contact: Type.Optional(detail),
     clip: Type.Optional(clip), cancel: Type.Optional(detail)
-  }), { minItems: 1, description: 'One per required action. via names its producer (kit slug or script). For physical work give tool, body motion and contact. clip is an exact GLB clip on target.' }),
+  }), { minItems: 1, description: 'One per required action. via names its producer (kit slug, script or runtime:module without extension to share its API with writers). For physical work give tool, body motion and contact. clip is an exact GLB clip on target.' }),
   race: Type.Optional(Type.Object({
     payout: positive, goal: positive, sale: name, work: name,
     workSeconds: positive, tripSeconds: Type.Number({ minimum: 0 }),
