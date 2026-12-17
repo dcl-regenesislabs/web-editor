@@ -31,7 +31,9 @@ describe('sceneRows', () => {
     const snapshot: Snapshot = { ...base(), 512: { [NAME]: { value: 'Terrain' }, Transform: { parent: 0 },
       GltfContainer: { src: 'models/terrain-f2bddd39.glb' } } }
     expect(buildSceneSummary(snapshot)).toContain('starter meadow')
-    expect(sceneOutline(snapshot).lines[0]).toContain('starter meadow')
+    expect(buildSceneSummary(snapshot)).not.toContain('64 m')
+    expect(sceneOutline(snapshot).lines[0]).toContain('64 m')
+    expect(sceneOutline(snapshot).lines[0]).toContain('(32,32)')
     snapshot[513] = { Transform: {} }
     expect(buildSceneSummary(snapshot)).not.toContain('starter meadow')
     expect(sceneOutline(snapshot, { match: 'Terrain' }).lines[0]).not.toContain('starter meadow')

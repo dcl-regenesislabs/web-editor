@@ -194,7 +194,8 @@ export function sceneOutline(
   const offset = Math.max(0, Math.floor(opts.offset ?? 0))
   const limit = Math.max(1, Math.floor(opts.limit ?? OUTLINE_PAGE))
   const lines = rows.slice(offset, offset + limit).map(lineFor)
-  if (lines.length && rows.length === 1 && starterMeadow(snapshot, rows[0].id)) lines[0] += ' — ' + STARTER_SITE
+  if (lines.length && rows.length === 1 && starterMeadow(snapshot, rows[0].id))
+    lines[0] += ' — ' + STARTER_SITE + ' Current ground is 64 m across, level for 13 m around (32,32).'
   return { total: rows.length, offset, lines }
 }
 

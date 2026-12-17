@@ -1,6 +1,6 @@
 import type { AiEvent, AiProviderInfo, AiSendParams } from './shell'
 
-export const STARTER_SITE = 'Blank template. Its only model is the 64 m starter meadow, level for 13 m around (32,32). New world plans can grow this site and replace its ground.'
+export const STARTER_SITE = 'Blank template with an expandable starter meadow. Size a new world from the playable routes. The editor can grow the site and replace the ground. Inspect the outline to keep the meadow.'
 export const ASSISTANT_MAX_FILE_BYTES = 256 * 1024
 export const ASSISTANT_MAX_IMAGE_BYTES = 2 * 1024 * 1024
 export const ASSISTANT_MAX_MESSAGE_BYTES = 12 * 1024 * 1024
