@@ -1,5 +1,6 @@
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { MAX_MODEL_COPIES } from '../../../contract/src/model-placement.ts'
+import { hasRace } from './gameplay.ts'
 import { hasTrails, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
 import type { CopyTarget } from './prefab-plan.ts'
 import { position } from './placement-frame.ts'
@@ -131,7 +132,7 @@ function pursuit(areas: AreaOrigin[], routes: { metres: number }[]) {
 
 export function racePace(design: RecordedDesign, notes: unknown[]) {
   const areas = design.origins
-  if (!areas || areas.length < 2 || !design.moments?.some(m => m.kind === 'route' && m.race === true)) return ''
+  if (!areas || areas.length < 2 || !hasRace(design.moments)) return ''
   const line = notes.find((n): n is string => typeof n === 'string' && n.startsWith('RaceDistances '))
   if (!line) return ''
   let links: unknown
@@ -154,8 +155,8 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
     routes.map(r => r.name + ' ' + Math.round(r.metres) + ' m (~' + (r.metres / 10).toFixed(1) + ' s running)').join(', ') +
     '. Includes bends and slopes through centers. Add time for obstacles and decisions. Start pressure during the run.' +
     (gates.length ? ' Keep gate centers inside these landings [area,x,z,max horizontal offset in m] ' + JSON.stringify(gates) +
-      '. Mark each turn on the ground. Offer return to last checkpoint after a fall without resetting time.' : '') +
-    (design.moments.some(m => m.sweep) ? pursuit(areas, routes) : '') + marked +
+      '. Mark each turn on the ground. Offer return to last checkpoint after a fall without resetting time. For recoverable courses include a HUD action "Return" using game.request("recover") with no coordinates. Server checks active runner and cooldown before returning them to their own earned landing. Respect elimination rules.' : '') +
+    (design.moments?.some(m => m.sweep) ? pursuit(areas, routes) : '') + marked +
     (similar ? ' Similar distances. Treat this as a tie. Give BOTH branches a distinct server benefit on crossing, e.g. shield vs reward multiplier. Show both effects before the split. Do not advertise a fast path without an actual boost.' : '')
 }
 
@@ -272,7 +273,7 @@ export async function placeLandscape(plan: unknown, planned: RecordedDesign, gro
     const marked = Array.isArray(models) && trailMarkers(plan, models, result.notes)
     if (marked) {
       models = marked.models
-      groundNotes = '\nOrdered ' + marked.count + ' decorative trail marker copies with the existing model.'
+      groundNotes += '\nOrdered ' + marked.count + ' decorative trail marker copies with the existing model.'
     }
     const pacing = racePace(planned, result.notes) + bridgeLandings(plan, result.notes)
     planned.text += pacing

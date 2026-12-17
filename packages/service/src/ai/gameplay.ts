@@ -12,7 +12,7 @@ export const momentsSchema = Type.Array(Type.Object({
   outcome: Type.String({ minLength: 3, maxLength: 140, description: 'Trigger and perceptible result.' }),
   requested: Type.Boolean({ description: 'True for an explicit creator request. False for a design choice.' }),
   opening: Type.Optional(openingSchema),
-  race: Type.Optional(Type.Boolean({ description: 'True on the route moment for round-based races and escapes with a finish line. List start first and finish last. For a choice, fan two paths out toward distinct checkpoint areas before rejoining. Specify a different earned effect at each in introduces and modules. The terrain can mark the exits automatically. Omit for free exploration or survival in place.' })),
+  race: Type.Optional(Type.Union([Type.Boolean(), Type.Literal('trial')], { description: 'On the route moment use true for races with a shared start or "trial" for independent starts and time trials. List start first and finish last. For a choice, fan two paths out toward distinct checkpoint areas before rejoining. Specify a different earned effect at each in introduces and modules. The terrain can mark the exits automatically. Omit for free exploration or survival in place.' })),
   sweep: Type.Optional(Type.Boolean({ description: 'For a traveling front like a wave, avalanche or moving wall. Set target to its placed model, full width along local X and base at y=0. Use shared sweepAt for art, hits and HUD. For other moving hazards order the damaging part as a separate root model. GLB children cannot be found by ECS name.' })),
   trap: Type.Optional(Type.Union([Type.Literal('swing'), Type.Literal('jet')], {
     description: 'Timed encounter. Target only the moving model, separate from supports. Specify name, scene pivot xyz, radius, swing length or jet height in metres in both model brief and module contract. Use trapAt and no motion clip.'
@@ -27,7 +27,11 @@ export const momentsSchema = Type.Array(Type.Object({
   minItems: 1, maxItems: 8, description: 'Cover each requested mechanic and effect. Use social for cooperation or competition. Naming an owner only routes advice. Start new scripts via modules in this plan.'
 })
 
-export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean; sweep?: boolean; trap?: 'swing' | 'jet' }
+export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean | 'trial'; sweep?: boolean; trap?: 'swing' | 'jet' }
+
+export function hasRace(moments?: Moment[]) {
+  return moments?.some(m => m.kind === 'route' && (m.race === true || m.race === 'trial')) ?? false
+}
 
 export function readMoments(value: unknown): Moment[] {
   if (!Array.isArray(value)) return []

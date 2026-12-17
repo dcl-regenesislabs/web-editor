@@ -18,6 +18,72 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('keeps the sampled race surface walkable through off-grid bends over steep ground', () => {
+    const areas = [
+      { name: 'Start', x: 64, z: 20, radius: 10, height: 2 },
+      { name: 'Fork', x: 64, z: 80, radius: 12, height: 4 },
+      { name: 'West', x: 40, z: 140, radius: 12, height: 7 },
+      { name: 'East', x: 100, z: 130, radius: 6, height: 6 },
+      { name: 'Finish', x: 64, z: 200, radius: 12, height: 10 }
+    ]
+    const paths = [[0, 1], [1, 2], [2, 4], [1, 3], [3, 4]].map(([a, b]) => ({ from: areas[a].name, to: areas[b].name }))
+    const field = terrainField({ size: [128, 224], style: 'ridges', relief: 4, seed: 4127, edge: 'rim',
+      features: [{ kind: 'volcano', x: 14, z: 70, radius: 22, height: 28 }],
+      winding: true, raceTrails: true, areas, paths })
+    const { heightAt } = field
+    let steepest = 0
+    for (const s of field.segments) {
+      const dx = s.b.x - s.a.x, dz = s.b.z - s.a.z
+      const length = Math.hypot(dx, dz)
+      for (let z = 0.13; z < field.D; z += 0.5) for (let x = 0.17; x < field.W; x += 0.5) {
+        const along = ((x - s.a.x) * dx + (z - s.a.z) * dz) / length
+        if (along < s.a.radius - 1 || along > length - s.b.radius + 1 || field.along(x, z, s).d > s.w / 2 - 0.25) continue
+        const h = heightAt(x, z)
+        const slope = Math.hypot(heightAt(x + 0.025, z) - h, heightAt(x, z + 0.025) - h) / 0.025
+        steepest = Math.max(steepest, slope)
+      }
+    }
+    expect(steepest).toBeGreaterThan(0)
+    expect(steepest).toBeLessThanOrEqual(0.6)
+  })
+
+  it('sets two race edges into the ramp through a bend and into each landing', () => {
+    const options = world({ size: [128, 224], style: 'ridges', relief: 6, seed: 37,
+      areas: [{ name: 'Camp', x: 64, z: 20, radius: 12, height: 2 },
+        { name: 'Peak', x: 64, z: 112, radius: 12, height: 12 }],
+      paths: [{ from: 'Camp', to: 'Peak', bend: 12, width: 5 }] })
+    const plain = terrain(options, materials)
+    expect(plain.group.getObjectByName('Terrain trim')).toBeUndefined()
+    const t = terrain({ ...options, raceTrails: true }, materials)
+    const trim = t.group.getObjectByName('Terrain trim')
+    expect(trim).toBeDefined()
+    if (!trim) return
+    const surface = t.group.children.filter(obj => /^Terrain (path|ground|rock|trim)$/.test(obj.name))
+    t.group.updateMatrixWorld(true)
+    const cast = (x: number, z: number) => new THREE.Raycaster(new THREE.Vector3(x, 40, z),
+      new THREE.Vector3(0, -1, 0)).intersectObjects(surface)
+    for (const [x, z] of [[64, 29], [76, 66], [64, 103]]) {
+      expect(cast(x, z)[0].object.name).toBe('Terrain path')
+      for (const sign of [-1, 1]) {
+        const edge = x + sign * 2.4
+        const [hit] = cast(edge, z)
+        expect(hit.object).toBe(trim)
+        expect(hit.point.y).toBeCloseTo(t.heightAt(edge, z), 4)
+      }
+    }
+    expect(cast(64, 66)[0].object.name).not.toBe('Terrain path')
+    for (let z = 27.13; z < 104; z += 0.73) {
+      const u = Math.max(0, Math.min(1, (z - 32) / 68))
+      for (const side of [-1.98, 0.03, 1.97]) {
+        const x = 64 + 192 * u ** 2 * (1 - u) ** 2 + side
+        const hits = cast(x, z)
+        expect(hits).toHaveLength(1)
+        expect(hits[0].point.y).toBeCloseTo(t.heightAt(x, z), 4)
+        expect(Math.abs(hits[0].face!.normal.y)).toBeGreaterThan(0.85)
+      }
+    }
+  })
+
   it.each([false, true])('marks a race choice at both ends without blocking the lanes (sky %s)', skyIslands => {
     const areas = [{ name: 'Hub', x: 48, z: 15 }, { name: 'West', x: 26, z: 76 }, { name: 'East', x: 72, z: 70 }]
       .map(p => ({ ...p, height: 8, radius: 10 }))

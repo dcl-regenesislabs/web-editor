@@ -433,6 +433,18 @@ it('places a single traveling effect on new terrain and leaves custom or existin
   expect(await placeWeather({}, fresh, async () => '{"problems":["not placed"]}')).toContain('repair just the weather')
 })
 
+it('keeps recovery coordinates when the terrain also places trail markers', async () => {
+  const world = { ground: 'journey', trailMarker: 'Bell' }
+  const plan = { world, models: [{ into: 'Bell', at: [2, 0, 4], collisions: 'none' }] }
+  const origins = [{ ...ridge, radius: 6 }, { ...ridge, radius: 6, name: 'Peak', z: 60 }]
+  const layout = { ...design, footprint: { width: 64, depth: 80 }, origins }
+  const placed = await placeLandscape(plan, layout, worldGround(plan, layout)!, [], async () =>
+    JSON.stringify({ model: 'terrain.glb', notes: ['MarkerSites [[4,2,6]]'] }))
+  expect(placed.notes).toContain('1 decorative trail marker')
+  expect(placed.notes).toContain('checkpoint returns')
+  expect(placed.notes).toContain('Peak')
+})
+
 it('shares one decorative model along a journey without copying gameplay or overwriting placements', () => {
   const world = { ground: 'journey', trailMarker: 'Bell' }
   const notes = ['MarkerSites truncated', 'MarkerSites [[4,2,6],[7,3,10],["bad"]]']
@@ -666,6 +678,13 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   const linear = { ...fork, world: { ...world, paths: [paths[0], { from: 'Lock', to: 'Mill' }] } }
   const raced = worldGround(linear, race)!
   expect(parseTerrain(raced.code).sightline).toEqual(['Harbor', 'Lock', 'Mill'])
+  expect(parseTerrain(raced.code).raceTrails).toBe(true)
+  expect(parseTerrain(worldGround(linear, branched)!.code).raceTrails).toBeUndefined()
+  expect(parseTerrain(worldGround(linear, branched)!.code).gradedTrails).toBe(true)
+  const trial = { ...branched, moments: [{ kind: 'route' as const, race: 'trial' as const, outcome: 'Beat your best' }] }
+  expect(parseTerrain(worldGround(linear, trial)!.code).raceTrails).toBe(true)
+  const obstacle = { ...branched, moments: [{ kind: 'encounter' as const, trap: 'swing' as const, outcome: 'Dodge' }] }
+  expect(parseTerrain(worldGround(linear, obstacle)!.code).raceTrails).toBe(true)
   expect(raced.code).toContain('RaceDistances')
   const lengths = ['RaceDistances [[1,0,41],[2,1,60],[0,2,100]]']
   expect(racePace(race, lengths)).toContain('Mill 100 m (~10.0 s running), Lock 101 m')

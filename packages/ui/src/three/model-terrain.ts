@@ -36,6 +36,8 @@ export interface TerrainOptions {
   grove?: string
   understory?: boolean
   nightTrails?: boolean
+  gradedTrails?: boolean
+  raceTrails?: boolean
   pennants?: [string, string, string]
   sightline?: [string, string, ...string[]]
   clearTrailViews?: boolean
@@ -255,16 +257,18 @@ export function terrainField(options: TerrainOptions) {
       const k = 1 - smooth(edgeDistance / (a.blend ?? 5))
       if (k > weight) { weight = k; target = a.lake === true ? a.height - 1.2 : a.height }
       if (a.through) continue
-      if (options.nightTrails && !a.lake && !a.footprint) pad = Math.min(pad, edgeDistance + a.radius * 0.55)
+      if ((options.nightTrails || options.raceTrails) && !a.lake && !a.footprint) pad = Math.min(pad, edgeDistance + a.radius * 0.55)
       else if (k > 0.98) inArea = true
     }
     // onPath: metres inside the nearest path's edge, negative outside, so a boundary can be placed between samples
     let onPath = -Infinity
     for (const s of segments) {
       const { d, h: ph } = along(x, z, s)
-      const k = 1 - smooth((d - s.w / 2) / 6)
+      // Keep the samples just outside a race lane on grade so a grid diagonal can't cut into the turn.
+      const shoulder = options.gradedTrails || options.raceTrails ? step : 0
+      const k = 1 - smooth((d - s.w / 2 - shoulder) / 6)
       if (k > weight) { weight = k; target = ph }
-      onPath = Math.max(onPath, s.w / 2 + (options.nightTrails ? 0 : 0.75) - d)
+      onPath = Math.max(onPath, s.w / 2 + (options.nightTrails || options.raceTrails ? 0 : 0.75) - d)
     }
     return { h: Math.max(0, h + (target - h) * weight), onPath: inArea ? -1 : Math.min(pad, onPath) }
   }
@@ -330,10 +334,10 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     const fu = first[key], fv = other[key]
     const t = Number.isFinite(fv) && fu !== fv ? Math.min(0.95, Math.max(0.05, fu / (fu - fv))) : 0.5
     const lerp = (a: number, b: number) => a + (b - a) * t
-    return { ...first, x: lerp(first.x, other.x), y: lerp(first.y, other.y), z: lerp(first.z, other.z) }
+    return { ...first, x: lerp(first.x, other.x), y: lerp(first.y, other.y), z: lerp(first.z, other.z), path: 0 }
   }
-  const surfaces = { ground: [] as number[], rock: [] as number[], path: [] as number[], shore: [] as number[] }
-  const emit = (kind: Kind, p: Corner[]): void => {
+  const surfaces = { ground: [] as number[], rock: [] as number[], path: [] as number[], shore: [] as number[], trim: [] as number[] }
+  const write = (kind: keyof typeof surfaces, p: Corner[]): void => {
     const [a, b, c] = p
     const e1 = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z), e2 = new THREE.Vector3(c.x - a.x, c.y - a.y, c.z - a.z)
     const n = e1.cross(e2)
@@ -342,13 +346,31 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     const across = Math.abs(n.x) > Math.abs(n.z) ? 'z' : 'x'
     for (const v of p) surfaces[kind].push(v.x, v.y, v.z, vertical ? v[across] : v.x, vertical ? v.y : v.z)
   }
+  // Cut the stripe into the terrain itself. Overlay geometry flickers on slopes and adds collision faces.
+  function emit(kind: Kind, p: Corner[]) {
+    if (kind !== 'path' || !options.raceTrails) return write(kind, p)
+    const width = 0.22
+    const sides = p.map(v => v.path < width)
+    if (sides.every(side => side === sides[0])) return write(sides[0] ? 'trim' : 'path', p)
+    const i = sides[0] === sides[1] ? 2 : sides[0] === sides[2] ? 1 : 0
+    const a = p[i], b = p[(i + 1) % 3], c = p[(i + 2) % 3]
+    const cut = (v: Corner) => {
+      const t = (width - a.path) / (v.path - a.path)
+      return { ...v, x: a.x + t * (v.x - a.x), y: a.y + t * (v.y - a.y), z: a.z + t * (v.z - a.z) }
+    }
+    const x = cut(b), y = cut(c)
+    const rest = sides[i] ? 'path' : 'trim'
+    if (a.path !== width) write(sides[i] ? 'trim' : 'path', [a, x, y])
+    if (b.path !== width) write(rest, [x, b, c])
+    if (c.path !== width) write(rest, [x, c, y])
+  }
   // a triangle whose corners differ is cut where the surfaces meet, so their borders run smooth instead of
   // stepping along the grid's diagonals
   const tri = (p: Corner[]): void => {
     const [a, b, c] = p
     if (a.kind === b.kind && b.kind === c.kind) return emit(a.kind, p)
     if (a.kind !== b.kind && b.kind !== c.kind && a.kind !== c.kind) {
-      const g: Corner = { ...a, x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 }
+      const g: Corner = { ...a, x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3, path: 0 }
       const ab = boundary(a, b), bc = boundary(b, c), ca = boundary(c, a)
       emit(a.kind, [a, ab, g]); emit(a.kind, [a, g, ca])
       emit(b.kind, [b, bc, g]); emit(b.kind, [b, g, ab])
@@ -366,8 +388,8 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     tri([a, c, b]); tri([b, c, d])
   }
   const group = new THREE.Group()
-  const tiles = { ground: 4, rock: 5, path: 3, shore: 4 }
-  for (const kind of ['ground', 'rock', 'path', 'shore'] as const) {
+  const tiles = { ground: 4, rock: 5, path: 3, shore: 4, trim: 1 }
+  for (const kind of ['ground', 'rock', 'path', 'shore', 'trim'] as const) {
     const data = surfaces[kind]
     if (data.length === 0) continue
     const vertices = data.length / 5
@@ -385,7 +407,10 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     geometry = mergeVertices(geometry)
     geometry.computeVertexNormals()
-    const mesh = new THREE.Mesh(keepUVs(geometry), materials[kind])
+    const material = kind === 'trim'
+      ? new THREE.MeshStandardMaterial({ color: '#ffdf99', emissive: '#ffad52', emissiveIntensity: 0.85 })
+      : materials[kind]
+    const mesh = new THREE.Mesh(keepUVs(geometry), material)
     mesh.name = `Terrain ${kind}`
     group.add(mesh)
   }

@@ -3,7 +3,7 @@ import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object, STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { designOf, GAME_PLAN_SCHEMA, hasTrails, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
-import { momentsSchema } from './gameplay.ts'
+import { hasRace, momentsSchema } from './gameplay.ts'
 import { facing, orientation, placementYaw, position, type PlacementDesign } from './placement-frame.ts'
 import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
@@ -503,7 +503,7 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   const dryEdge = low && (theme === 'tropical' || theme === 'volcanic') ? 'rim' : undefined
   const understory = typeof trees === 'number' && trees > 0 &&
     (plan.world.understory ?? (theme === 'tropical' || theme === 'meadow' || theme === 'autumn'))
-  const finish = design.moments?.some(m => m.kind === 'route' && m.race === true) ? areas.at(-1) : undefined
+  const finish = hasRace(design.moments) ? areas.at(-1) : undefined
   const terrain = route
     ? { theme, seed, trees, understory, nightTrails: plan.world.nightTrails ?? theme === 'spooky',
       relief: relief ?? 4, edge: edge ?? dryEdge, style, features, boulders: 18,
@@ -511,6 +511,8 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
       ...(water && { floodLevel: water.position.y, base: water.position.y - water.params.depth,
         edge: edge === 'open' || edge === 'sea' ? 'open' : 'rim', style: 'hills', relief: 0.45 }),
       winding: true, clearTrailViews: true,
+      ...(edge !== 'sky' && !water && { gradedTrails: true,
+        ...((finish || design.moments?.some(m => m.trap)) && { raceTrails: true }) }),
       sightline: [...new Set([areas[0].name, ...neighborsOf(areas[0], paths).map(p => p.name), ...(finish ? [finish.name] : [])])] }
     : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', winding: false,
       ...(paths.length && plan.world.nightTrails === true ? { nightTrails: true } : {}) }
@@ -556,7 +558,7 @@ function plannedTerrain(request: Entry, design?: RecordedDesign, markers = false
     terrain.pennants && 'if(ground.pennants) addons.note("RacePennants")',
     terrain.skyIslands && 'const decks=ground.trails.map(({points},i)=>[i,...points[Math.floor(points.length/2)].map(n=>+n.toFixed(2))])\n' +
       'for(let i=0;i<decks.length;i+=12) addons.note("BridgeLandings",decks.slice(i,i+12))',
-    areas.length > 1 && design.moments?.some(m => m.kind === 'route' && m.race === true) &&
+    areas.length > 1 && hasRace(design.moments) &&
       'const centers=ground.areas.map(a=>[a.x,a.height,a.z]),index=name=>ground.areas.findIndex(a=>a.name===name)\n' +
       'addons.note("RaceDistances",ground.trails.map(({from,to,points})=>{const a=index(from),b=index(to),p=[centers[a],...points,centers[b]];return [a,b,+p.slice(1).reduce((sum,q,i)=>sum+Math.hypot(q[0]-p[i][0],q[1]-p[i][1],q[2]-p[i][2]),0).toFixed(2)]}))',
     markers && 'const sites=(ground.markerSites?.()??[]).slice(0,' + MAX_MODEL_COPIES + ')\n' +
