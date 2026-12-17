@@ -15,7 +15,8 @@ Maintainer guide: CI builds and releases of the web editor and the project servi
 
 Publishing a release in the GitHub UI publishes the web editor
 (`@dcl-regenesislabs/web-editor`) as `X.Y.Z` on npm `latest`, which the
-explorer loads. Every push to `main` also publishes a snapshot on the `ci` tag;
+explorer loads. It builds with `DCL_SCENE_KIT=1`, to match the deployed service's flags
+(`GET /health` lists them); turning the service's Scene Kit off means building without it too. Every push to `main` also publishes a snapshot on the `ci` tag;
 to republish a release, run the workflow on its tag.
 
 ### `deploy-service.yml` — publishing a release
