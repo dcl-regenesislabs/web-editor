@@ -764,8 +764,8 @@ it.each([true, false])('shares route selection between server and HUD when suppo
     afterWin: { win: 'Light a kiln', unlock: 'New craft', next: 'Supply the valley',
       rule: 'Choose one tool', cue: 'The workshop opens', mastery: 'Combine crafts' },
     routes: [
-      { label: 'Potter', ability: 'Spin a wheel', objective: 'Make bowls', tradeoff: 'Spend clay' },
-      { label: 'Optician', ability: 'Shape glass', objective: 'Focus sunlight', tradeoff: 'Need clear sky' }
+      { method: 'Timing', miss: 'Early release cracks the bowl. Rewet the clay.', label: 'Potter', ability: 'Spin a wheel', objective: 'Make bowls', tradeoff: 'Spend clay' },
+      { method: 'Position', miss: 'Beam misses. Turn the mirror.', label: 'Optician', ability: 'Shape glass', objective: 'Focus sunlight', tradeoff: 'Need clear sky' }
     ]
   } })
   const { run, call } = setup(async turns => {

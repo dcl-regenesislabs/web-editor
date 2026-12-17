@@ -340,3 +340,18 @@ it('distinguishes route selection from an actual field read and ignores unused i
     if (state.route === 'West' && arrived) step(state, 'win', rev)`))
     .toEqual({ advances: false, selects: true, updates: true, readsRoute: true })
 })
+
+it('flags matching win checks after a change of labels, local names or quotas', () => {
+  const facts = (body: string) => motionEvidence(new Map([
+    ['src/scripts/State.ts', new TextEncoder().encode(`
+      function winsByOrder(state) { return state.books.length >= 3 }
+      function winsByTiming(r) { ${body} }
+      function winsByBudget() { return false }
+      // winsByBudget()
+    `)],
+    ['src/scripts/Game.ts', new TextEncoder().encode('if (winsByOrder(data) || winsByTiming(data)) finish()')]
+  ])).goals
+  const checked = ['winsByOrder', 'winsByTiming']
+  expect(facts('return r.drums.length >= 5')).toEqual({ checked, similar: checked })
+  expect(facts('return Math.abs(r.beat - r.now) < 150')).toEqual({ checked, similar: [] })
+})

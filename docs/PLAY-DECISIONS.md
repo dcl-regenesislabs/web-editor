@@ -138,3 +138,26 @@ paths, switch after a failure and verify that a return preserves the earlier
 win. For remote controls an optional `opening.watch` point lets the editor
 flag model bounds crossing the view from the standing spot. Check the actual
 camera in Play, especially around arches, windows and moving targets.
+
+### Distinguishing different rules from different props
+
+In an early trial, three careers offered different equipment and destinations.
+The server awarded every title for clicking three objects. Test the design by
+imagining that all the props have been replaced with plain markers. Which
+decision would a player still have to make?
+
+Each planned path now names the main win condition in `method` and a concrete
+failed attempt in `miss`. A timing challenge might reject a release before a
+bell sounds. A position challenge might reject a mirror that points away from
+the receiver. Describe how players see the mistake and try again. Use
+`Custom` for a different rule. Treat intentional variants of the same task as
+one activity with variations.
+
+Writers receive the predicate names, such as `winsByTiming` and
+`winsByPosition`. The build review checks for direct calls and function
+declarations in project scripts. It compares the syntax of the bodies without
+names or literal values. Two functions that only vary the target and quota
+will look alike. Distinct helpers called through similar wrappers can look
+alike too. An indirect callback can go undetected. These are reasons to
+inspect the winning and losing actions. They cannot establish that the server
+enforces the check or that the activity is enjoyable.

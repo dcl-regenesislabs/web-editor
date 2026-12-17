@@ -173,6 +173,16 @@ export function gameReview() {
         findings = unbuilt ? [] : gameplayEvidence(moments, result)
         if (!unbuilt && direction?.review) findings.push(direction.review)
         if (!unbuilt && direction?.follow && object(result) && object(result.avatarMotion)) {
+          const goals = result.avatarMotion.goals
+          if (direction.tests?.length && object(goals) && Array.isArray(goals.checked) && Array.isArray(goals.similar)) {
+            const { checked, similar } = goals
+            for (const test of direction.tests) {
+              const problem = !checked.includes(test.name) ? 'No direct declaration and call found for ' :
+                similar.includes(test.name) ? 'Similar rule structure for ' : ''
+              if (problem) findings.push(problem + test.name + '. Trace ' + test.label + ' on this attempt. ' + test.miss +
+                ' Verify the server refuses it. If only labels differ, implement the distinct rule and recovery.')
+            }
+          }
           const routes = result.avatarMotion.routes
           if (object(routes) && !direction.routes && routes.advances === false && !routes.updates)
             findings.push('Unknown continuation. No direct campaign transition found. Locate the custom win handler, the next action and its changed rule. A personal best or reshuffle alone leaves the original task. If missing, restore the planned goal or disclose it.')

@@ -177,7 +177,7 @@ export class ${name} {
 
 function campaignGuidance(routes: boolean, server: boolean, source?: string) {
   if (routes) {
-    const task = 'Show the post-win options with tradeoffs. Each selection changes an ability, the world and the win condition. Keep completed routes. Offer the other path after success. Retry the same route.'
+    const task = 'Show post-win options with tradeoffs. Follow the named PLAY predicates. Each path needs different player inputs and server logic. Never implement every path as the same count of clicks at different props. Keep completed routes. Offer the other path after success. Retry the same route.'
     if (!source?.includes('export function selectRoute(')) return task
     const api = ' Import from ./runtime/pure/campaign. Use the same ordered label strings as PLAY.'
     if (!server) return task + api + ' Buttons use routeOptions(state, labels). Send label and revision.'

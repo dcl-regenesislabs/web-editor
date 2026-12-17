@@ -19,15 +19,22 @@ const patterns = {
 
 type Pattern = keyof typeof patterns
 const phrase = (description: string) => Type.String({ minLength: 3, maxLength: 160, description })
+const methods = ['Order', 'Timing', 'Budget', 'Delivery', 'Coordination', 'Avoidance', 'Position', 'Construction', 'Deduction', 'Collection', 'Custom'] as const
 const route = Type.Object({
+  method: Type.Union(methods.map(name => Type.Literal(name)), {
+    description: 'Primary rule the server checks. Choose different methods across paths. Visiting icons in different places is still Collection. Use Custom for another mechanic.'
+  }),
+  miss: phrase('A concrete attempt this rule rejects even after visiting every target. Explain recovery.'),
   label: Type.String({ minLength: 2, maxLength: 30, description: 'Short name shown on the choice.' }),
   ability: phrase('What new tool, action or relationship becomes usable.'),
   objective: phrase('What the player must actually do with it to win.'),
   tradeoff: phrase('What this approach gives up. Indicate the tradeoff before selection.')
 }, { additionalProperties: false })
-interface Route { label: string; ability: string; objective: string; tradeoff: string }
+interface Route { method?: typeof methods[number]; miss?: string; label: string; ability: string; objective: string; tradeoff: string }
 function validRoutes(value: unknown): value is Route[] {
   return Array.isArray(value) && value.length >= 2 && value.every(v => object(v) &&
+    (v.method === undefined || methods.some(method => method === v.method)) &&
+    (v.miss === undefined || typeof v.miss === 'string') &&
     [v.label, v.ability, v.objective, v.tradeoff].every(field => typeof field === 'string' && field.trim()))
 }
 const afterWin = Type.Object({
@@ -124,8 +131,12 @@ function routeConflict(play: Play) {
   if (play.sequence) return 'Use play.routes for a choice of paths or play.sequence for a fixed order. Pick one.'
   if (!followUp(play.afterWin) || !validRoutes(play.routes) || play.ending)
     return 'Pair play.routes with play.afterWin and provide a label, ability, objective and tradeoff for each route.'
-  for (const key of ['label', 'ability', 'objective'] as const) {
-    const names = play.routes.map(r => comparable(r[key]))
+  if (play.routes.some(r => !r.method || !r.miss?.trim()))
+    return 'Give each path a method and a recoverable miss.'
+  if (new Set(play.routes.map(r => r.method)).size !== play.routes.length)
+    return 'Choose different winning rules across routes. Clicking different sets of objects or changing equipment names still repeats the same action. Update the module contract to match.'
+  for (const key of ['label', 'ability', 'objective', 'miss'] as const) {
+    const names = play.routes.map(r => comparable(r[key] ?? ''))
     if (new Set(names).size !== names.length)
       return 'Give each route a different ' + key + '. Changing a number alone leaves the same challenge.'
   }
@@ -195,6 +206,7 @@ export function playDirection(plan: Record<string, unknown>) {
   const repeat = typeof play.repeat === 'string' && play.repeat.trim()
   const follow = followUp(play.afterWin) ? play.afterWin : undefined
   const routes = follow && validRoutes(play.routes) ? play.routes : undefined
+  const tests = routes?.flatMap(r => r.method && r.miss ? [{ name: 'winsBy' + r.method, label: r.label, miss: r.miss }] : [])
   const choice = readChoice(play.choice)
   const simulation = choice && simulateChoice(choice)
   const rules = [change, 'Signal to the player. ' + cue, patterns[kind]]
@@ -209,12 +221,14 @@ export function playDirection(plan: Record<string, unknown>) {
     ' Build both stages and mastery in this game. Keep an unlocked action available after retry and on return. Share the stage, objective and transition request in the contract.')
   if (routes) rules.push('After the opening victory offer these paths with their tradeoffs. ' + JSON.stringify(routes) +
     ' Reuse the same world. Let players finish each in either order. Reward each once and reveal mastery after completing all paths.')
+  if (tests?.length) rules.push('Server must define and call a distinct predicate for each objective before granting credit. ' +
+    tests.map(t => t.label + ' uses ' + t.name).join(', ') + '. Reject the planned miss. Show how to recover.')
   if (follow && !routes && play.sequence) rules.push('Reason for this sequence. ' + play.sequence)
   if (play.ending) rules.push('Respect the ending. ' + play.ending)
   if (revisit) rules.push('On return. ' + revisit)
   if (check) rules.push('Earned game.state after the change. ' + JSON.stringify(check))
   return {
-    budget, kind, check, choice, simulation, follow, routes, rules: rules.join('\n'),
+    budget, kind, check, choice, simulation, follow, routes, tests, rules: rules.join('\n'),
     art: 'Show the relevant cue in the assigned object at play distance. ' + cue + ' Leave state changes to gameplay.' +
       (routes ? ' Make the paths recognizable through their tools. ' + routes.map(r => r.label + ' — ' + r.ability).join('. ') : '') +
       (follow ? ' Stage the post-win reveal using these same assets. ' + follow.cue : '') +
@@ -226,7 +240,7 @@ export function playDirection(plan: Record<string, unknown>) {
         ' immediately after ' + (check.request ? 'the action sending ' + check.request : 'the action') + '.' : '') +
       (choice ? ' Trace what each branch enables: ' + choice.safe.use + ' versus ' + choice.alternative.use +
         '. Verify the earned capability affects those actions. A changed label, price or score alone is insufficient. Check recovery: ' + choice.recovery : '') +
-      (routes ? ' Check each route has a working selection and a distinct server win rule. Check switching and prior clears.' : '') +
+      (routes ? ' Check each route has a working selection and a distinct server win rule. Trace each miss after visiting every target. Reject a shared count with different names. Check switching and prior clears.' : '') +
       (follow ? ' Trace the shortest win through ' + follow.unlock + ' into ' + follow.next +
         '. Required change: ' + follow.rule + '. Keep this through repairs. Check access from victory and retry. Report unplayed stages.' : '') +
       (play.social ? ' Trace late join and release on departure. A single client cannot prove cooperation.' : '') +

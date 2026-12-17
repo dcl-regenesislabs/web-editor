@@ -142,3 +142,24 @@ it('reopens the continuation review when a repair drops the campaign transition'
   expect(repaired).toContain(afterWin.rule)
   expect(review.progress()).toBe('')
 })
+
+it('returns the concrete counterexample for a missing or duplicated check without awarding a pass', () => {
+  const review = gameReview()
+  review.begin()
+  const afterWin = { win: 'Return to shore', unlock: 'Boat', next: 'Open a sea lane',
+    rule: 'Choose a mission', cue: 'The tide turns', mastery: 'Complete both' }
+  const routes = [
+    { method: 'Timing', label: 'Race', ability: 'Boost', objective: 'Ride the wave', tradeoff: 'Fuel', miss: 'Early boost stalls' },
+    { method: 'Delivery', label: 'Trade', ability: 'Tow', objective: 'Unload', tradeoff: 'Speed', miss: 'Empty hull refused' }
+  ]
+  review.plan([], playDirection({ play: { ...play, afterWin, routes } }))
+  const inspect = (checked: string[], similar: string[]) => {
+    review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { goals: { checked, similar } } }))
+    return review.evidence()
+  }
+  const names = ['winsByTiming', 'winsByDelivery']
+  expect(inspect([], [])).toContain('Early boost stalls')
+  expect(inspect(names, names)).toContain('Similar rule structure for winsByDelivery')
+  expect(inspect(names, [])).not.toContain('Empty hull refused')
+  expect(review.progress()).toBe('')
+})

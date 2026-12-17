@@ -8,10 +8,36 @@ const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
 interface DecisionSignals { calls: number; readsEarned: boolean }
 
+function goalChecks() {
+  const bodies = new Map<string, string>()
+  const calls = new Set<string>()
+  const predicate = /^winsBy[A-Z][a-zA-Z]{1,24}$/
+  function observe(node: ts.Node) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && predicate.test(node.expression.text))
+      calls.add(node.expression.text)
+    if (!ts.isFunctionDeclaration(node) || !node.name || !node.body || !predicate.test(node.name.text)) return
+    // Compare syntax without local names, thresholds or theme-specific literals.
+    const parts: number[] = []
+    function shape(child: ts.Node) {
+      parts.push(child.kind)
+      ts.forEachChild(child, shape)
+      parts.push(-1)
+    }
+    shape(node.body)
+    bodies.set(node.name.text, parts.join(','))
+  }
+  function report() {
+    const checked = [...calls].filter(name => bodies.has(name))
+    const similar = checked.filter((name, i) => checked.some((other, j) => i !== j && bodies.get(other) === bodies.get(name)))
+    return { checked, similar }
+  }
+  return { observe, report }
+}
+
 interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean }
 
-function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
+  if (!/winsBy|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
@@ -89,6 +115,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
     warnings.push(location(expr) + ' — || true makes this predicate always pass. Verify entry before escape, allow safe exits with the fourth arenaRound argument and award only finish() survivors.')
   }
   function visit(node: ts.Node) {
+    goals.observe(node)
     if (ts.isPropertyAccessExpression(node)) {
       gameProperty(node)
       const write = ts.isBinaryExpression(node.parent) && node.parent.left === node &&
@@ -237,6 +264,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const scriptWarnings: string[] = []
   const transfers = transferChecks()
   const decision = { calls: 0, readsEarned: false }
+  const goals = goalChecks()
   const routes = { advances: false, selects: false, updates: false, readsRoute: false }
   const lookups = new Map<string, string>()
   const aimedActions: string[] = []
@@ -248,7 +276,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
-    scriptChecks(path, source, decision, routes, lookups, scriptWarnings, transfers)
+    scriptChecks(path, source, decision, routes, goals, lookups, scriptWarnings, transfers)
     const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -264,5 +292,5 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
   return { ...(scripts.length <= 32 ? { scripts } : {}), ...(hudWarnings.length ? { hudWarnings } : {}),
     ...(scriptWarnings.length ? { scriptWarnings: scriptWarnings.slice(0, 5) } : {}),
-    decision, routes, aimedActions, actions: actionChecks(files, permission, canTurn, lookups), permission, bundled, imported, directPlayback, stop, review }
+    decision, routes, goals: goals.report(), aimedActions, actions: actionChecks(files, permission, canTurn, lookups), permission, bundled, imported, directPlayback, stop, review }
 }

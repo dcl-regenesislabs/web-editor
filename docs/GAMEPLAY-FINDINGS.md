@@ -1726,6 +1726,30 @@ after the first win.
 | PLAY-17 · planning | A decision before the first win could excuse a missing reason for a fixed follow-up. Both exported games used a single sequence. | Require a choice of paths or a reason for a sequence on new scripted winning games on starter land. Test whether switching changes both the action and the winning condition. |
 | QA-28 · repairs | The hunt took four builds. One write took 52.7 seconds of model time and 12 milliseconds of file I/O. The final server had no campaign transition. We did not preserve the earlier script, so we cannot attribute the omission to that write. | Recheck planned changes after a repair. Static inspection detected direct campaign calls in the exported lighthouse and shop and none in the hunt. Inspect custom handlers before concluding anything is missing. Prefer small HUD edits. |
 
+### Captain careers
+
+Prompt · “Make a game where I choose what kind of pirate captain I become.”
+This was a targeted test of choice. The prompt supplied no roles, layout,
+rules or progression. The project started blank.
+
+**First trial** · Assistant 257.37 s, Play 260.82 s, 144 parcels, 13 art jobs,
+four builds and 5,427 MB peak summed browser RSS. Three paths were planned.
+The driver used known entity names and terrain waypoints. One account played
+on the same server across Stop and Play.
+
+| Action | Observed result |
+| --- | --- |
+| Click the Explorer banner | The HUD named a spyglass and sent the player north. |
+| Read stones 2, 1, 3 | The server credited each in any order and made the helm available. |
+| Take command | The player's title list gained Explorer. The HUD suggested another oath. |
+| Stop and start Play | The player returned to the dock with the same title. |
+| Swear Buccaneer and open a chest in the east | The HUD named a cutlass. The counter rose to one. Explorer stayed earned. |
+
+| Finding and owner | Evidence | Change and closure test |
+| --- | --- | --- |
+| PLAY-18 · variation | The same server handler added a clicked object to a list under every oath. All three win conditions counted three objects. Different destinations and equipment labels hid identical gameplay. | Require distinct methods and a missed attempt per path. Inspect named predicates for repeated structure. Try the same input sequence on two paths. Show how to recover when that sequence fails. |
+| QA-29 · persistence | One successful return kept the title. The original server rejects all previously completed careers. After completing all three, no further replay is apparent. | Test all paths and a cold rejoin. Keep first-clear awards separate from eligibility to replay. Do not infer account persistence from restarting Play. |
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can
