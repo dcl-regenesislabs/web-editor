@@ -481,6 +481,9 @@ These are authoring capabilities. Publishing requirements depend on the destinat
 Terrain scatter leaves a sightline toward each first destination. Themes use their own
 edges unless a sea would flood a clearing, in which case the implicit coast becomes
 hills. An explicit sea requires all area heights to be at least 3.3 m.
+On a journey `world.edge: 'sky'` gives each clearing a separate floating island.
+Connect them with paths for solid bridges. Allow 3 m between rims and at least
+5 m for each radius and height. Use area models for plants and script fall recovery.
 New tropical, meadow and autumn journeys with trees include clusters of low plants.
 Tropical canopy mixes broadleaf trees with palms. Set `world.understory: false` for
 open parks and beaches. The same option is available on `addons.terrain`.

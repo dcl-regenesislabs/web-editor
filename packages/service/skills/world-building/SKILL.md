@@ -61,6 +61,14 @@ and features to shape the skyline when available. Keep sea clearings at y ≥ 3.
 formation where a bend reveals it and keep the approach clear. A narrow pass can open onto
 a new district later. Preserve room to build beyond it.
 
+For floating islands use a journey with `world.edge:'sky'`. Each circular clearing
+becomes a separate rock mass with a flat top and a tapered underside. Keep every
+radius and height at least 5 m, fit each disk inside the map and leave at least
+3 m of air between rims. Connect neighbors with paths for solid bridges. Leave a
+view under a crossing from spawn. Use area models for vegetation and landmarks.
+Return a player who falls to an unlocked landing and preserve earned progress.
+For a continuous high plateau use `drop`. In custom terrain use `skyIslands:true`.
+
 For flooded forests, marshes and shallow wetlands on a new journey use `world.flooded:true`.
 Set the lowest clearing at 1.5 m or above and use a rim or open edge. The editor
 adds one animated Sea half a metre below that clearing. Keep the spawn on land

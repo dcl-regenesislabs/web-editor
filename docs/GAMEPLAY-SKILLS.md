@@ -337,6 +337,15 @@ marker sites. A supplied Sea keeps ownership of the water. The placement receipt
 flags an unconfirmed surface for inspection without regenerating the terrain.
 Use custom geometry and rules for changing flood levels, swimming or deep lakes.
 
+For a floating archipelago use a journey with `world.edge: 'sky'`. This generates
+separate flat landings, tapered rock undersides and solid bridges in the terrain GLB.
+Set height and radius to at least 5 m and leave 3 m between rims. Keep each island
+inside the site. Paths can bend and climb. Put plants and landmarks in the area art.
+The terrain writer reports bridge centers and marker positions on the deck.
+For custom terrain use `skyIslands:true` with circular areas. A height query in a
+gap returns zero. Verify the view below a bridge, both landings and fall recovery
+in Play. Returning a player to an earned checkpoint is a game rule.
+
 ### Make a trail recognizable in either direction
 
 On a new journey set `world.trailMarker` to the exact `into` of a narrow decorative

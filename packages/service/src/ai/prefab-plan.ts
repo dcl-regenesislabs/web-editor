@@ -33,8 +33,8 @@ const world = Type.Object({
     description: 'List each two-way trail once by exact area names. Connect every area. First area is arrival. For exploration add via to long trails for a decision, encounter or reveal. Omit paths only for a linear journey without intermediate stops.'
   })),
   theme: Type.Union(['meadow', 'tropical', 'autumn', 'desert', 'canyon', 'snow', 'volcanic', 'spooky', 'alien'].map(t => Type.Literal(t))),
-  edge: Type.Optional(Type.Union(['rim', 'open', 'sea', 'drop'].map(t => Type.Literal(t)), {
-    description: 'Journey skyline. Use rim for enclosing hills, open for plains, sea for islands with every area at y>=3.3 or drop for a high plateau.'
+  edge: Type.Optional(Type.Union(['rim', 'open', 'sea', 'drop', 'sky'].map(t => Type.Literal(t)), {
+    description: 'Journey skyline. Use rim for hills, open for plains, sea for coastal islands with every area at y>=3.3, drop for one plateau, sky for separate floating islands with bridges. Sky requires every clearing at y>=5, radius>=5 and a 3m gap. Assign scenery including trees to area writers and fall recovery to gameplay.'
   })),
   style: Type.Optional(Type.Union(['hills', 'dunes', 'ridges', 'terraces'].map(t => Type.Literal(t)))),
   relief: Type.Optional(Type.Number({ minimum: 0, maximum: 20, description: 'Journey ground variation in metres outside play areas.' })),
@@ -478,6 +478,16 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   if (route && areas.length < 2) throw Error('A journey needs distinct destinations. Give each its own landmark and playable purpose in areas.')
   const low = areas.some(a => a.height < 3.3)
   const water = floodSurface(plan, design)
+  if (route && edge === 'sky') {
+    if (water || (Array.isArray(features) && features.length)) throw Error('Use a dry sky route. Commission landmarks as models on each island.')
+    for (const a of areas) {
+      const r = a.radius ?? 0
+      if (a.height < 5 || r < 5 || r > Math.min(a.x, a.z, width - a.x, depth - a.z))
+        throw Error('Fit each sky island within the site. Use height and radius of at least 5 m.')
+      if (areas.some(b => a !== b && Math.hypot(a.x - b.x, a.z - b.z) < r + (b.radius ?? 0) + 3))
+        throw Error('Leave at least 3 m of air between sky islands.')
+    }
+  }
   if (route && !water && low && edge === 'sea') throw Error('Raise every island clearing to at least 3.3 m or choose a dry edge.')
   if (route && Array.isArray(features)) {
     for (const { x, z } of features.filter(object)) {
@@ -501,6 +511,7 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   const terrain = route
     ? { theme, seed, trees, understory, nightTrails: plan.world.nightTrails ?? theme === 'spooky',
       relief: relief ?? 4, edge: edge ?? dryEdge, style, features, boulders: 18,
+      ...(edge === 'sky' && { skyIslands: true, edge: 'open', trees: 0, boulders: 0, understory: false }),
       ...(water && { floodLevel: water.position.y, base: water.position.y - water.params.depth,
         edge: edge === 'open' || edge === 'sea' ? 'open' : 'rim', style: 'hills', relief: 0.45 }),
       paths: paths.map(([a, b]) => ({ from: a.name, to: b.name })), winding: true,

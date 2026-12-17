@@ -4,6 +4,7 @@ import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
 import { MAX_CANOPY, MAX_TERRAIN_SIDE } from '../../../contract/src/district'
 import { MODEL_LIMITS } from './protocol'
 import { treeKind, understoryPlant, type TreeKind } from './model-nature'
+import { skyIslands } from './sky-islands'
 
 export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
 export interface TerrainPath { from: string; to: string; width?: number; bend?: number }
@@ -14,6 +15,7 @@ export type TerrainEdge = (typeof TERRAIN_EDGES)[number]
 export type TerrainStyle = (typeof TERRAIN_STYLES)[number]
 export interface TerrainFeature { kind: (typeof FEATURE_KINDS)[number]; x: number; z: number; radius: number; height: number }
 export interface TerrainOptions {
+  skyIslands?: boolean
   size: [number, number]
   seed?: number
   relief?: number
@@ -286,6 +288,7 @@ export function terrainField(options: TerrainOptions) {
 }
 
 export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {
+  if (options.skyIslands) return skyIslands(terrainField({ ...options, edge: 'open' }), materials)
   const { W, D, rand, areas, features, segments, along, distance, steepestPath, edgeKind, base, seaLevel, cliff,
     step, nx, nz, vertex, heightAt } = terrainField(options)
   type Kind = 'rock' | 'path' | 'shore' | 'ground'

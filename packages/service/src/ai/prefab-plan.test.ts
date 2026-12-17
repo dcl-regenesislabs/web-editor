@@ -431,6 +431,14 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   const parseTerrain = (code: string) => JSON.parse(JSON.parse(code.split('\n')[0].slice('const ground=addons.terrain(JSON.parse('.length, -2)))
   const marsh = draft.prepare({ ...plan, world: { ...world, flooded: true }, areas: plan.areas.map(a => ({ ...a, height: 3 })) })
   expect(parseTerrain(worldGround(marsh, designOf(marsh))!.code).floodLevel).toBe(2.5)
+  const sky = { ...plan, world: { ...world, edge: 'sky' }, areas: plan.areas.map(a => ({ ...a, height: 15 })) }
+  const floating = draft.prepare(sky)
+  expect(parseTerrain(worldGround(floating, designOf(floating))!.code)).toMatchObject({ skyIslands: true, trees: 0 })
+  expect(designOf(floating)?.place).toContain('solid bridges')
+  expect(designOf(floating)?.text).toContain('safe unlocked landing')
+  expect(() => worldGround(floating, design)).toThrow('height and radius')
+  const near = { ...sky, areas: [sky.areas[0], { ...sky.areas[1], x: 48, z: 22 }] }
+  expect(() => worldGround(near, designOf(near))).toThrow('air between')
   const via = { name: 'Waterwheel', landmark: 'A turning wheel', action: 'Catch a lift or open the sluice for the next player.' }
   const link = { from: 'Harbor', to: 'Lock', via }
   const withStop = { ...plan, world: { ...world, paths: [link] } }

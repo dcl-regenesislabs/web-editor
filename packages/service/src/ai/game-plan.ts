@@ -181,6 +181,11 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const staging = 'Arrival: ' + world.arrival + '\nBeyond the action: ' + world.horizon + '\nChange during play: ' + world.reveal + landmarks
     place += '\n' + staging
     sections.push(staging)
+    if (world.ground === 'journey' && world.edge === 'sky') {
+      const islands = 'Separate floating islands with solid bridges. Frame open air between them. Include vegetation on the rims and keep bridge entrances clear.'
+      place += '\n' + islands
+      sections.push(islands + ' Return falling players below the lowest deck to a safe unlocked landing without resetting progress. Test a fall.')
+    }
   }
   if (moments.length) sections.push('Playable moments. Implement your assigned outcomes: ' + JSON.stringify(moments))
   const origins: AreaOrigin[] = []

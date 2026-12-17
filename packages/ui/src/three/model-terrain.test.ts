@@ -17,6 +17,27 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('leaves air below floating islands and supports both landings, markers and a winding uphill deck', () => {
+    const areas = [{ name: 'Camp', x: 20, z: 48, radius: 10, height: 12 }, { name: 'Peak', x: 76, z: 48, radius: 10, height: 18 }]
+    const options = world({ skyIslands: true, areas, paths: [{ from: 'Camp', to: 'Peak', width: 4, bend: 6 }] })
+    const t = terrain(options, materials)
+    expect(t.heightAt(20, 48)).toBe(12)
+    expect(t.heightAt(48, 48)).toBe(0)
+    expect(t.heightAt(48, 42)).toBeCloseTo(15.025)
+    for (const x of [29.9, 30, 66, 66.1]) for (const z of [46.1, 49.9]) expect(t.heightAt(x, z)).toBeGreaterThan(12)
+    expect(t.markerSites().length).toBeGreaterThan(0)
+    for (const [x, y, z] of [...t.markerSites(), ...t.trails[0].points]) expect(t.heightAt(x, z)).toBeCloseTo(y)
+    const up = new THREE.Raycaster(new THREE.Vector3(20, 0, 48), new THREE.Vector3(0, 1, 0))
+    const hit = up.intersectObject(t.group)[0]
+    expect(hit.point.y).toBeGreaterThan(0)
+    expect(hit.point.y).toBeLessThan(12)
+    for (const mesh of t.group.children) {
+      if (!(mesh instanceof THREE.Mesh)) throw Error('Expected a mesh')
+      for (const attr of ['position', 'uv', 'normal']) expect(mesh.geometry.getAttribute(attr).array.every(Number.isFinite)).toBe(true)
+    }
+    expect(() => terrain({ ...options, paths: [], areas: [areas[0], { ...areas[1], x: 42, height: 12 }] }, materials)).toThrow('air between')
+  })
+
   it('keeps forked wetland trails, landings and route markers above the animated water', () => {
     const level = 1.5
     const areas = [
