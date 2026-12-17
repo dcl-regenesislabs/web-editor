@@ -166,6 +166,51 @@ const master = { id: '512', model: 'models/stove-abcdea12.glb', script: 'models/
   stats: { triangles: 5200, materials: 7 }, kb: 80, modelBuildMs: 43, previewMs: 80,
   preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 } }
 
+it('starts waiting writers before visual reviews without losing the reviews', async () => {
+  const calls: string[] = []
+  let finish!: () => void
+  const ready = new Promise<void>(resolve => { finish = resolve })
+  const builds = createModelBuilds({
+    atOnce: 1,
+    write: async () => { calls.push('writer'); await ready; return { text: 'tree()', usage } },
+    call: async () => JSON.stringify({ ...master, sourceHash: 'test' }),
+    review: async () => { calls.push('review'); return { text: '{"finding":"OK","edits":[]}', usage } }
+  })
+  await start(builds, ['Elm', 'Fir'])
+  const pending = builds.slot(new AbortController().signal)
+  finish()
+  const lease = await pending
+  expect(lease.writers).toBe(0)
+  expect(calls).toEqual(['writer'])
+  let idle = false
+  const done = builds.settled().then(() => { idle = true })
+  await Promise.resolve()
+  expect(idle).toBe(false)
+  lease.release()
+  await done
+  expect(calls).toEqual(['writer', 'writer', 'review', 'review'])
+  expect(builds.takeUsage().calls).toBe(4)
+})
+
+it('cancels a deferred review while a script holds the only slot', async () => {
+  const review = vi.fn<ModelWriter>()
+  let finish!: () => void
+  const ready = new Promise<void>(resolve => { finish = resolve })
+  const builds = createModelBuilds({
+    atOnce: 1, review,
+    write: async () => { await ready; return { text: 'tree()', usage } },
+    call: async () => JSON.stringify({ ...master, sourceHash: 'test' })
+  })
+  await start(builds, ['Elm'])
+  const pending = builds.slot(new AbortController().signal)
+  finish()
+  const lease = await pending
+  builds.abort()
+  await builds.settled()
+  lease.release()
+  expect(review).not.toHaveBeenCalled()
+})
+
 it('checks off-center scenery during the existing review and reports only remaining overhangs', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'tree(12)', usage }))
   const review = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'Move tree', edits: [['tree(12)', 'tree(6)']] }), usage }))

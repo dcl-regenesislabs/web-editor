@@ -193,6 +193,7 @@ export function createModelBuilds(options: {
   const shared: SceneStyle = options.colors ?? {}
   const atOnce = options.atOnce ?? DEFAULT_AT_ONCE
   const waiting: Array<() => Promise<void>> = []
+  const reviews: Array<() => void> = []
   const finished: BuildResult[] = []
   let running = 0
   let placing = 0
@@ -416,6 +417,15 @@ export function createModelBuilds(options: {
         let selected = parsed
         let inspection = ''
         if (options.review && !script && object(parsed) && typeof parsed.model === 'string' && typeof parsed.sourceHash === 'string' && modelPreviewLimit()(parsed.preview)) {
+          if (slots.length || waiting.length || reviews.length) {
+            const queued = performance.now()
+            await new Promise<void>(resume => {
+              reviews.push(resume)
+              pump()
+            })
+            signal.throwIfAborted()
+            options.logger?.info('assistant review wait_ms=' + Math.round(performance.now() - queued))
+          }
           const since = performance.now()
           const quick = !!draft && attempt === 1 && Array.isArray(parsed.clips) && parsed.clips.length === 0 &&
             (parsed.budgetOnly === true || !parsed.warnings || (Array.isArray(parsed.warnings) && parsed.warnings.length === 0))
@@ -490,9 +500,11 @@ export function createModelBuilds(options: {
     idle = []
   }
 
+  // A queued review keeps its model pending but yields its writer slot.
+  const activeModels = () => running - reviews.length
   function pump(): void {
-    while (running + asides < atOnce && slots.length > 0) slots.shift()?.()
-    while (running + asides < atOnce && waiting.length > 0) {
+    while (activeModels() + asides < atOnce && slots.length > 0) slots.shift()?.()
+    while (activeModels() + asides < atOnce && waiting.length > 0) {
       const next = waiting.shift()
       if (next === undefined) break
       running++
@@ -502,6 +514,7 @@ export function createModelBuilds(options: {
         resolveIdle()
       })
     }
+    while (activeModels() + asides < atOnce && reviews.length) reviews.shift()?.()
   }
 
   const tool: ToolDefinition = {
@@ -748,6 +761,7 @@ export function createModelBuilds(options: {
       rejectedSources.clear()
       waiting.length = 0
       controller.abort()
+      for (const resume of reviews.splice(0)) resume()
       controller = new AbortController()
       resolveIdle()
     },
@@ -761,7 +775,7 @@ export function createModelBuilds(options: {
           signal.removeEventListener('abort', cancel)
           asides++
           let released = false
-          resolve({ writers: running, release: () => {
+          resolve({ writers: activeModels(), release: () => {
             if (released) return
             released = true
             asides--
