@@ -257,6 +257,8 @@ preview images and visual-check instructions. Its modeling skill covers camera d
 material scale and both realistic and stylized art. Usual model budgets (8,000 triangles, six materials,
 four custom textures) produce warnings; browser safeguards remain at 100,000 triangles, 16 materials,
 16 custom textures and a 20 MB GLB. Custom textures can be up to 1024 pixels per side.
+Within one model, finishes with matching relief patterns and resolution share normal and
+packed surface images. Paint colors and texture transforms stay independent.
 [Model quality analysis](docs/MODEL-QUALITY.md) distinguishes authoring choices from runtime constraints.
 Parallel model writers also receive construction and surface-finish guidance: shell
 thickness, openings, joined parts and material choices appropriate to paint, bare

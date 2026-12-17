@@ -20,7 +20,9 @@ const presets = {
   matte: [0.59, 0.02]
 } as const
 type Finish = keyof typeof presets
-const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined) {
+type ReliefCache = Map<string, ReturnType<typeof reliefMaps>>
+const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, reliefs: ReliefCache) {
+  const pattern = kind === 'steel' ? 'brass' : kind === 'patina' ? 'stone' : kind
   const size = (kind === 'steel' || kind === 'brass') && !accent ? 128 : 256,
     tau = 2 * Math.PI,
     rng = seededRandom(8161)
@@ -59,7 +61,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
           shade += 0.09 * ridge - 0.1 * Math.pow(Math.max(0, ridge), 6)
           relief = 0.13 * ridge
           mix = 0.35 + 0.31 * ridge
-        } else if (kind === 'stone' || kind === 'patina') {
+        } else if (pattern === 'stone') {
           const pore = rng() ** 8
           relief = 0.13 * wave - 0.33 * pore
           mix = T.MathUtils.clamp((wave + pore * 0.7 - 0.35) * 1.5, 0, 1)
@@ -74,7 +76,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
         } else if (kind === 'silk') {
           shade += 0.065 * Math.cos(tau * 14 * u) + 0.04 * Math.cos(tau * 103 * u)
           relief = 0.2 * Math.sin(tau * 14 * u)
-        } else if (kind === 'brass' || kind === 'steel') {
+        } else if (pattern === 'brass') {
           shade += grain + 0.016 * wave
           relief = grain * 0.55
         } else if (kind === 'leather') {
@@ -89,7 +91,16 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
       }
     }
   }, true)
-  return heights.some((h) => h !== 0) ? { map, ...reliefMaps(heights, size) } : { map }
+  if (!heights.some((h) => h !== 0)) return { map }
+  // Pigment changes the color map only. Share seeded images while keeping sampler settings independent.
+  const key = pattern + ':' + size
+  let maps = reliefs.get(key)
+  if (!maps) {
+    maps = reliefMaps(heights, size)
+    reliefs.set(key, maps)
+  }
+  const packed = maps.roughnessMap.clone()
+  return { map, normalMap: maps.normalMap.clone(), roughnessMap: packed, metalnessMap: packed, aoMap: packed }
 })
 
 const tiled = new WeakSet<T.Material>()
@@ -122,6 +133,7 @@ export function wrapFinish(geometry: T.BufferGeometry, material: T.Material, cir
 }
 
 export function finishes() {
+  const reliefs: ReliefCache = new Map()
   const textures = new Map<string, ReturnType<typeof bakedSurface>>()
   const cache = new Map<string, T.MeshStandardMaterial>()
   return (color: T.ColorRepresentation, kind: Finish = 'enamel', accent?: T.ColorRepresentation) => {
@@ -147,8 +159,8 @@ export function finishes() {
       if (!maps) {
         maps =
           accent === undefined
-            ? bakedSurface(kind, new T.Color(0xffffff), undefined)
-            : bakedSurface(kind, material.color, new T.Color(accent))
+            ? bakedSurface(kind, new T.Color(0xffffff), undefined, reliefs)
+            : bakedSurface(kind, material.color, new T.Color(accent), reliefs)
         textures.set(surfaceKey, maps)
       }
       Object.assign(material, maps)

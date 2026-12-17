@@ -164,6 +164,17 @@ unchanged. The same samples showed `travelers.0.escort` returning to its value b
 step 3 and still there after two seconds. The checker reports that field separately as
 `otherReturn`. It uses the existing state observations and cannot infer why a value changed.
 
+At `27912996`, “Make a game where I match magic keys to the right doors in a haunted hotel.”
+took 193.8 seconds for the assistant and 196.2 seconds through desktop Play. The HUD and
+door plaques used the same four icons. In an imported copy, choosing the wrong door cost
+ten seconds and returned the key. Picking it up again and matching the right door opened
+one of four doors. The tester knew the answer. Terrain crossed the far end of the hall.
+
+The original run included a rewrite after the hall used 18 textures. In a separate
+browser test the unchanged first script exported in 189 ms with 11 materials and
+12 texture images. Different paints shared matching normal and packed surface images.
+That test measures one model build without AI writing time.
+
 ### Show what a player can use next
 
 Use Task Point on a discrete action. An optional `readyClip` loops on the child model
