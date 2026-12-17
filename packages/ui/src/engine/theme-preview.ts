@@ -40,7 +40,7 @@ function themePreviewPatches(snapshot: Snapshot): ThemePatch[] {
     if (!isRecord(bindings)) continue
     for (const [role, binding] of Object.entries(bindings)) {
       if (!isRecord(binding) || typeof binding.token !== 'string' || typeof binding.fallbackAccent !== 'string') continue
-      const theme = createUiTheme(settings?.accent ?? binding.fallbackAccent, settings?.appearance ?? 'Dark')
+      const theme = createUiTheme(settings?.accent ?? binding.fallbackAccent, settings?.appearance ?? 'Brand')
       if (!Object.prototype.hasOwnProperty.call(theme, binding.token) || binding.token === 'radius' || binding.token === 'gap') continue
       const color = theme[binding.token as UiColorToken]
       const name = role === 'text' ? 'UiText' : role === 'background' ? 'UiBackground' : role === 'border' ? 'UiTransform' : undefined

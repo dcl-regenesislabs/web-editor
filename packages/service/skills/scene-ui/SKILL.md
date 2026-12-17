@@ -50,7 +50,7 @@ One size set covers both, per surface and platform (`uiSizes(surface, { dense })
 |---|---|---|---|---|---|
 | HUD, phone | 28 | 20 | 28 | 80 | 80 |
 | HUD, desktop | 24 | 16 | 24 | 48 | 48 |
-| Window, phone | 24 | 20 | 32 | 80 | 96 |
+| Window, phone | 24 | 20 | 32 | 80 | 80 |
 | Window, phone, dense | 20 | 20 | 28 | 80 | 80 |
 | Window, desktop | 20 | 16 | 28 | 48 | 56 |
 | Window, desktop, dense | 18 | 16 | 24 | 48 | 48 |
@@ -92,7 +92,7 @@ The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobi
 
 - **L1** Every pressable node lies fully inside the interactable area (mobile) / screen inset area (desktop).
 - **L2** No node of yours overlaps a native control that is still visible.
-- **L3** Touch targets ≥ 80 units on the short side on a phone (48 on desktop); a window's main action ≥ 96.
+- **L3** Touch targets ≥ 80 units on the short side on a phone (48 on desktop).
 - **L4** Text ≥ 20 on the mobile canvas (24 for a window's body, 28 for HUD values; 16 on desktop); no text clipped by its box.
 - **L5** No pressable node is covered by a later or higher node that also takes the pointer.
 - **L6** Area containers (`InteractableArea`, `ScreenInsetArea`) never get a width or height.
@@ -186,6 +186,14 @@ with `scene_request findIcons`, import the selected images with `addIcon`, and u
 `item.icon`. Keep the price and name beside the picture. Count the HUD pieces each placed prefab already
 registers before adding your own score, objective or timer to the same slot.
 
+These components move on their own: a window unfolds like a game menu (corner brackets fly out, the panel opens,
+its title lands and its content comes in), a button lifts under the cursor and dips when pressed, a window's main
+action shimmers now and then (pass `shimmer` to a `DclButton` of your own only for the one that moves the player
+on), a HUD chip's value kicks and counts up when it changes, a toast drops in. Build with them and the
+scene gets that motion for free; do not animate the kit's pieces yourself, and do not draw panels or buttons
+with bare `UiEntity` and `Label`, which stay still and look unlike the rest. For a piece of your own that should
+move the same way, `./runtime/uiMotion` gives its clock (its header is the API).
+
 ```tsx
 import ReactEcs from '@dcl/sdk/react-ecs'
 import { DclModal } from './runtime/dclKit'
@@ -218,7 +226,9 @@ that shows the same icon in a HUD hint from `./runtime/actionIcons` (C2, C3 and 
 call `TouchScreenControls` yourself). Every other icon (inventory, HUD stats, menus, gamepad and keyboard prompts) comes
 from the editor's icon catalog: `references/icons.md`. A modal's render draws the dialog whenever it is
 called, and its panel carries a `uiTransform` `elementId`. Style panels with
-`sceneUiTheme` from `./runtime/uiTheme` and the components from `./runtime/uiComponents`. In the editor,
+`sceneUiTheme` from `./runtime/uiTheme` and the components from `./runtime/uiComponents`. With no UI Theme
+placed, `sceneUiTheme`, the HUD kit, the windows and `DclModal` all share Decentraland's purple, so never hand-set
+colours to make one match another; a placed UI Theme restyles all of them. In the editor,
 `mobile_check` measures the HUD on a phone as it looks during play (every window closed, the declared touch
 buttons shown), then each modal open, and checks L1–L5, L8, H1–H4, W1, C1, C2 and C3 in code: run it once
 after the turn's UI and input changes, instead of judging a picture, fix its issues in the turn's one batch of
