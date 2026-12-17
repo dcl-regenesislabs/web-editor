@@ -37,7 +37,33 @@ function validRoutes(value: unknown): value is Route[] {
     (v.miss === undefined || typeof v.miss === 'string') &&
     [v.label, v.ability, v.objective, v.tradeoff].every(field => typeof field === 'string' && field.trim()))
 }
+const amount = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })
+const units = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })
+const supply = Type.Object({
+  resource: phrase('Name the limiting resource and how it is obtained during this challenge.'),
+  start: amount, cost: units, count: units, refund: amount
+}, { additionalProperties: false })
+type Supply = { resource: string; start: number; cost: number; count: number; refund: number }
+
+function supplyCheck(value: unknown) {
+  if (value === null || value === undefined) return
+  if (!object(value) || typeof value.resource !== 'string' || !value.resource.trim()) return { issue: 'Name the required resource.' }
+  const { start, cost, count, refund } = value
+  const valid = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
+  if (!valid(start) || !valid(cost) || !cost || !valid(count) || !count || !valid(refund))
+    return { issue: 'Check the opening balance, unit cost, required count and guaranteed refund.' }
+  // The last refund arrives too late to fund the last purchase.
+  const minimum = cost + (count - 1) * Math.max(0, cost - refund)
+  if (!Number.isSafeInteger(minimum)) return { issue: 'The required starting balance exceeds the safe integer range.' }
+  if (minimum > start) return { issue: 'The finale needs at least ' + minimum + ' upfront but starts with ' + start +
+    '. Fix play.finale.supply and modules.contract. Only include income the player can earn during the challenge.' }
+  return { proof: 'Finale resource check for ' + value.resource + '. Start with ' + start + ' on entry and retry. Spend ' +
+    cost + ' per use, refund ' + refund + ' after each, complete ' + count + ' uses. Minimum opening balance ' + minimum +
+    '. Trace the last use with capacity and travel. Keep server and HUD consistent.' }
+}
+
 const finale = Type.Object({
+  supply: Type.Union([supply, Type.Null()], { description: 'Fixed-cost repeated uses in this attempt. Give starting funds, cost per use, required count and guaranteed refund after each use. Exclude income locked during the finale. Null for no fixed spend.' }),
   label: Type.String({ minLength: 2, maxLength: 30, description: 'Distinct playable challenge unlocked by completing every path.' }),
   paths: Type.Array(Type.String({ minLength: 2, maxLength: 30 }), {
     minItems: 2, maxItems: 2, uniqueItems: true, description: 'Exact labels of two paths whose abilities interact here.'
@@ -47,7 +73,7 @@ const finale = Type.Object({
   cue: phrase('How players see the unlock and where to start it.'),
   replay: phrase('What changes the decision when replaying this challenge. Keep prior wins.')
 }, { additionalProperties: false })
-type Finale = { paths: string[] } & Record<Exclude<keyof typeof finale.properties, 'paths'>, string>
+type Finale = { paths: string[]; supply?: Supply | null } & Record<Exclude<keyof typeof finale.properties, 'paths' | 'supply'>, string>
 function validFinale(value: unknown): value is Finale {
   return object(value) && Array.isArray(value.paths) && value.paths.length === 2 &&
     value.paths.every(p => typeof p === 'string' && p.trim()) &&
@@ -99,7 +125,6 @@ export const playSchema = Type.Object({
   }, { additionalProperties: false, description: 'When the turn has an observable earned game.state change in the normal Play check, give its exact waitFor path and value. Omit for hidden or player-keyed state.' }))
 }, { additionalProperties: false, description: 'For new games decide this before assigning jobs. Keep it brief. Use atmosphere for intentionally simple scenes. Preserve explicit creator rules.' })
 
-const amount = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })
 export const purchaseSchema = Type.Object({
   start: amount, net: amount, price: amount, chances: Type.Optional(amount),
   meanwhile: Type.Optional(phrase('For more than one success before purchase, what choice or skill changes the next attempt? Honor explicit repetition.')),
@@ -165,6 +190,8 @@ function routeConflict(play: Play) {
     const labels = play.routes.map(r => r.label)
     if (!validFinale(end) || new Set(end.paths).size !== 2 || !end.paths.every(p => labels.includes(p)))
       return 'Use two different existing path labels in play.finale.paths.'
+    const funding = supplyCheck(end.supply)
+    if (funding?.issue) return funding.issue
     if (play.routes.some(r => comparable(r.label) === comparable(end.label) || comparable(r.objective) === comparable(end.objective))
       || comparable(end.replay) === comparable(end.objective))
       return 'Give the finale its own label, combined objective and replay decision. A new quota is insufficient.'
@@ -250,6 +277,7 @@ export function playDirection(plan: Record<string, unknown>) {
   const follow = followUp(play.afterWin) ? play.afterWin : undefined
   const routes = follow && validRoutes(play.routes) ? play.routes : undefined
   const last = routes && validFinale(play.finale) ? play.finale : undefined
+  const funding = supplyCheck(last?.supply)?.proof
   const adaptation = follow && !routes && play.sequence && play.adaptation
   const tests = adaptation ? [{ name: 'winsByAdaptation', label: follow.next, miss: adaptation.miss }] : routes?.flatMap(r => r.method && r.miss ? [{ name: 'winsBy' + r.method, label: r.label, miss: r.miss }] : [])
   if (last) tests?.push({ name: 'winsByMastery', label: last.label, miss: last.miss })
@@ -269,6 +297,7 @@ export function playDirection(plan: Record<string, unknown>) {
     ' Reuse the same world. Let players finish each in either order. Reward each once and reveal mastery after completing all paths.')
   if (last) rules.push('Final challenge. ' + JSON.stringify(last) +
     ' Implement it now using both earned abilities in one attempt. Announce on the last path win and offer it first on return. Never award for titles alone.')
+  if (funding) rules.push(funding)
   if (adaptation) rules.push('Require the new action in the next server win predicate even with unlimited resources. ' +
     JSON.stringify(adaptation) + ' Check a real attempt state changed by this action. More waiting, a higher price or a score target alone is insufficient.')
   if (tests?.length) rules.push('Server must define and call a distinct predicate for each objective before granting credit. ' +
@@ -292,6 +321,7 @@ export function playDirection(plan: Record<string, unknown>) {
       (choice ? ' Trace what each branch enables: ' + choice.safe.use + ' versus ' + choice.alternative.use +
         '. Verify the earned capability affects those actions. A changed label, price or score alone is insufficient. Check recovery: ' + choice.recovery : '') +
       (routes ? ' Check each route has a working selection and a distinct server win rule. Trace each miss after visiting every target. Reject a shared count with different names. Check switching and prior clears.' : '') +
+      (funding ? ' ' + funding : '') +
       (adaptation ? ' Test the old tactic with ample resources. ' + adaptation.miss + ' Verify the server requires ' + adaptation.action + '.' : '') +
       (last ? ' Check access before and after all paths. Trace the combined action and replay. ' + last.objective + ' ' + last.replay : '') +
       (follow ? ' Trace the shortest win through ' + follow.unlock + ' into ' + follow.next +

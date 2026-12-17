@@ -1,4 +1,4 @@
-import { fitDisplay, object } from '@dcl-editor/contract'
+import { fitDisplay, isModelCollisionMode, object } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { parseLayout } from '../script/parser'
 import type { inspectModel } from '../model-info'
@@ -114,7 +114,8 @@ export function fitModelHeight(bounds: Bounds, height: unknown, position?: unkno
 
 export function modelCollisions(value: unknown): Record<string, number> {
   if (value === undefined) return {}
-  if (value !== 'none' && value !== 'model') throw new Error('collisions is none (visual only) or model (the model meshes).')
+  if (!isModelCollisionMode(value)) throw new Error('Use collisions none (visual only), pointer (clickable) or model (solid and clickable).')
+  if (value === 'pointer') return { visibleMeshesCollisionMask: 1, invisibleMeshesCollisionMask: 0 }
   return { visibleMeshesCollisionMask: value === 'none' ? 0 : 3, invisibleMeshesCollisionMask: value === 'none' ? 0 : 3 }
 }
 

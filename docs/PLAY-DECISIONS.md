@@ -136,6 +136,14 @@ objective, a recoverable miss, an unlock cue and a changed replay. The server
 writer gets a separate `winsByMastery` check to implement. Earning the two
 abilities allows an attempt. It does not finish the challenge.
 
+Use `play.finale.supply` for a resource spent at a fixed rate. Set it to
+`null` for a challenge without a fixed spend. Three deliveries costing two
+each need six coins if selling is disabled. A guaranteed refund of one
+after each delivery lowers the required initial balance to four. The last
+refund arrives too late to fund the last delivery. The planner checks the
+declared numbers before launching work. Check generated balances, capacity,
+travel and deadlines separately. A script can still diverge from the plan.
+
 Use the route functions in the same campaign module.
 
 1. Restore the owner's server record with

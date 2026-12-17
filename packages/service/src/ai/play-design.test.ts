@@ -122,6 +122,15 @@ it('asks for a playable alternative after winning and keeps both routes visible 
     cue: 'Light the empty lighthouse', miss: 'Wrong angle. Reposition the base.', replay: 'Change the destination to illuminate' }
   const withFinale = { play: { ...plan.play, finale } }
   expect(designConflict(withFinale)).toBeUndefined()
+  const costs = { resource: 'Glass', start: 4, cost: 2, count: 3, refund: 0 }
+  const charged = (patch = {}) => ({ play: { ...plan.play, finale: { ...finale, supply: { ...costs, ...patch } } } })
+  expect(designConflict(charged())).toContain('at least 6 upfront but starts with 4')
+  expect(designConflict(charged({ start: 6 }))).toBeUndefined()
+  expect(designConflict(charged({ refund: 1 }))).toBeUndefined()
+  expect(designConflict(charged({ refund: 2, start: 1 }))).toContain('at least 2')
+  expect(designConflict(charged({ count: Number.MAX_SAFE_INTEGER }))).toContain('safe integer')
+  expect(playDirection(charged({ refund: 1 })).rules).toContain('Minimum opening balance 4')
+  expect(playDirection(charged({ refund: 1 })).review).toContain('last use')
   const end = playDirection(withFinale)
   expect(end.rules).toContain('Beacon uses winsByMastery')
   expect(end.review).toContain(finale.replay)

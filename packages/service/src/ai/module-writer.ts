@@ -179,9 +179,9 @@ function campaignGuidance(routes: boolean, server: boolean, source?: string, fin
   if (routes) {
     const task = 'Show post-win options with tradeoffs. Follow the named PLAY predicates. Each path needs different player inputs and server logic. Never implement every path as the same count of clicks at different props. Keep completed routes. Offer the other path after success. Retry the same route.'
     const finalRule = !finale ? '' : ' Keep ' + JSON.stringify(finale) + ' separate from the initial path labels. ' +
-      (source?.includes('finale?: string') ? 'Pass its name as the THIRD argument to resumeRoutes(labels, saved, finale). Include the newly unlocked option from routeOptions. ' :
+      (source?.includes('finale?: string') ? 'Pass its name as the THIRD argument to resumeRoutes(labels, saved, finale). Use routeOptions for access. Never force a route after selectRoute rejects. ' :
         'Unlock the extra challenge when all paths are complete. ') +
-      'Implement its own actions and winsByMastery. Retry preserves earned abilities. Offer a changed replay after victory.'
+      'Implement winsByMastery with both abilities. Offer changed replay. A selection offered on victory must work there, or give directions to the required location and explain refusal.'
     if (!source?.includes('export function selectRoute(')) return task + finalRule
     const api = finalRule + ' Import from ./runtime/pure/campaign. Use the same ordered label strings as PLAY.'
     if (!server) return task + api + ' Buttons use routeOptions(state, labels). Send label and revision.'

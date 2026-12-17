@@ -61,7 +61,8 @@ export function recoverySpots(plan: unknown, design: RecordedDesign) {
   const needAlternate = design.moments?.some(m => m.trap) && hasRace(design.moments)
   for (const model of Array.isArray(plan.models) ? plan.models.filter(object) : []) {
     for (const row of [model, ...(Array.isArray(model.also) ? model.also.filter(object) : [])]) {
-      if ((row.collisions ?? model.collisions) === 'none' || (row.parent && row.parent !== '0')) continue
+      const mode = row.collisions ?? model.collisions
+      if (mode === 'none' || mode === 'pointer' || (row.parent && row.parent !== '0')) continue
       try {
         const at = position(row, design)
         if (at) props.push(at)

@@ -184,7 +184,7 @@ function lockedTasks(tasks: Task[], issues: string[], report: ProgressReport): T
   return [...unseen]
 }
 
-export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission: boolean | null, canTurn = false, lookups?: ReadonlyMap<string, string>) {
+export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission: boolean | null, canTurn = false, lookups?: ReadonlyMap<string, string>, pointers?: ReadonlySet<string>) {
   const path = COMPOSITE_CANDIDATES.find((p) => files.has(p))
   const scene = path && parseSceneJson(files.get(path))
   if (!scene || !Array.isArray(scene.components)) return { checked: false }
@@ -194,8 +194,16 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
   const labels = new Map<string, string>()
   const parents = new Map<string, string>()
   const models = new Map<string, string[]>()
+  const colliders = new Set<string>()
   for (const component of scene.components) {
     if (!object(component) || !object(component.data)) continue
+    if (component.name === 'core::MeshCollider') {
+      for (const [id, record] of Object.entries(component.data)) {
+        if (!object(record) || !object(record.json)) continue
+        const mask = record.json.collisionMask
+        if (mask === undefined || (typeof mask === 'number' && (mask & 1))) colliders.add(id)
+      }
+    }
     if (component.name !== 'core-schema::Name' && component.name !== 'core::Transform') continue
     for (const [id, record] of Object.entries(component.data)) {
       if (!object(record) || !object(record.json)) continue
@@ -209,8 +217,14 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
   for (const component of scene.components) {
     if (!object(component) || component.name !== 'core::GltfContainer' || !object(component.data)) continue
     for (const [id, record] of Object.entries(component.data)) {
+      if (!object(record) || !object(record.json) || typeof record.json.src !== 'string') continue
+      const name = labels.get(id)
+      const { visibleMeshesCollisionMask: visible, invisibleMeshesCollisionMask: hidden } = record.json
+      if (name && pointers?.has(name) && !colliders.has(id) && typeof visible === 'number' &&
+        typeof hidden === 'number' && ((visible | hidden) & 1) === 0)
+        issues.push(JSON.stringify(name.slice(0, 100)) + ' has a pointer handler but no pointer collision on its placed meshes. Check runtime colliders. Use collisions:"pointer" for a clickable visual or bind the handler to the hitbox.')
       const parent = parents.get(id)
-      if (!parent || !object(record) || !object(record.json) || typeof record.json.src !== 'string') continue
+      if (!parent) continue
       const group = models.get(parent) ?? []
       group.push(record.json.src)
       models.set(parent, group)

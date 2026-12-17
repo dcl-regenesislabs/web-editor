@@ -513,6 +513,17 @@ describe('assistant scene requests', () => {
     expect(state.snapshot['511'].MeshCollider).toEqual({ mesh: { box: {} } })
   })
 
+  it('keeps an interactive visual clickable without blocking travel or enabling its invisible meshes', async () => {
+    const budget = await sceneBudget()
+    editing({ '600': { Transform: {} }, '601': { Transform: {} }, '602': { Transform: {} } })
+    buildOnce(budget)
+    await browserSceneRequest({ type: 'buildModel', into: '600', code: 'root', collisions: 'pointer',
+      also: [{ into: '601', collisions: 'none' }, { into: '602', collisions: 'pointer' }] }, new AbortController().signal)
+    for (const id of ['600', '602'])
+      expect(state.snapshot[id].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: 1, invisibleMeshesCollisionMask: 0 })
+    expect(state.snapshot['601'].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+  })
+
   it('refuses implicit rescaling of a primitive with attached gameplay entities before building or downloading', async () => {
     const snapshot = state.snapshot
     state.snapshot = {

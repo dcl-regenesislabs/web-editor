@@ -11,7 +11,7 @@ import { ASSISTANT_EFFORT, isModelScriptPath, object } from '../../../contract/s
 import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
 import { MODEL_LIMITS } from '../../../contract/src/model-budget.ts'
-import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCopy } from '../../../contract/src/model-placement.ts'
+import { isModelCollisionMode, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
@@ -527,7 +527,7 @@ export function createModelBuilds(options: {
       'brief says what it is, size in metres, distinctive silhouette and working surfaces from the gameplay camera, viewing angle, distance and facing (-z is front), in two ' +
       'or three sentences: the writer sees the brief, style, recorded look and camera, and only the images selected for this piece. For functional props include moving parts, ' +
       'pivots and rest pose in the brief, and requiredClips with exact animation names. Missing clips trigger a repair; returned clips ' +
-      'still need gameplay wiring. collisions:"none" disables all model mesh collision when separate gameplay colliders own contact; "model" enables it. Omit it to preserve existing model settings (new models collide by default). Empty targets keep their authored transforms. ' +
+      'still need gameplay wiring. collisions:"pointer" allows clicks on visible meshes without blocking movement. "none" disables all model mesh collision when separate gameplay colliders own contact; "model" enables it. Omit it to preserve existing model settings (new models collide by default). Empty targets keep their authored transforms. ' +
       'Omit triangles on the first pass for a focal or playable asset. Supply a per-piece allocation for an explicit creator limit, a measured performance issue, or a distant piece repeated throughout the scene. ' +
       'For an export over its explicit allocation, the browser simplifies a copy and reports its cost, time and original path. style: art direction and ' +
       'the shared palette and surface finishes (for example painted steel, exposed steel, glazed ceramic or raw oak). ' +
@@ -581,7 +581,7 @@ export function createModelBuilds(options: {
         (item.script === undefined || isModelScriptPath(item.script)) &&
         (item.referenceImage === undefined || typeof item.referenceImage === 'number' && Number.isInteger(item.referenceImage) && item.referenceImage >= 1 && item.referenceImage <= 4) &&
         (item.usePreview === undefined || typeof item.usePreview === 'boolean') &&
-        (item.collisions === undefined || item.collisions === 'none' || item.collisions === 'model') &&
+        (item.collisions === undefined || isModelCollisionMode(item.collisions)) &&
         (item.requiredClips === undefined || Array.isArray(item.requiredClips) && item.requiredClips.length <= 16 &&
           item.requiredClips.every((clip) => typeof clip === 'string' && clip.trim() !== '' && clip.length <= 64) &&
           new Set(item.requiredClips).size === item.requiredClips.length) &&

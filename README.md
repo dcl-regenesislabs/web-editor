@@ -787,8 +787,11 @@ The model studio shows three poses each from up to two exported clips beneath th
 track and key counts when available, and the saved source for gameplay wiring. Refining an existing placed model keeps
 its scale, collision settings and separate collider; empty visual targets also preserve their authored
 transforms on first placement. Game guidance separates visuals from the gameplay root and proxy colliders.
-The assistant can explicitly disable model mesh collision, and an implicit scale reset of a primitive
-with children is refused. A floor-based generated model replacing a child box that rests on its
+For an interactive model, `collisions:"pointer"` makes visible meshes clickable without
+blocking the player. Use `"model"` for solid interactive meshes and `"none"` for decoration
+or a separate hitbox. Copies can override the choice. Build review checks common native
+pointer bindings against explicit collision masks. Verify custom hitboxes in Play.
+An implicit scale reset of a primitive with children is refused. A floor-based generated model replacing a child box that rests on its
 parent's floor retains that floor contact, including copies. Explicit placement overrides still apply.
 For combined model and prefab placement, Pickup Item uses its root and Work Station uses the existing surface. Workstation scripts can use
 `stationActivity(name)` from the carry runtime to drive active, paused and completed effects without

@@ -1,4 +1,4 @@
-export const MODEL_COLLISION_MODES = ['none', 'model'] as const
+export const MODEL_COLLISION_MODES = ['none', 'pointer', 'model'] as const
 export type ModelCollisionMode = (typeof MODEL_COLLISION_MODES)[number]
 
 export const MODEL_TARGET_HAS_ATTACHMENTS = 'This scaled primitive has attached entities.'
@@ -6,7 +6,7 @@ export const MODEL_TARGET_HAS_ATTACHMENTS = 'This scaled primitive has attached 
 /** One more target of a built model, by name or id, with its own collisions when they differ from the model's. */
 export interface ModelCopy { into: string; collisions?: ModelCollisionMode }
 
-function collisionMode(value: unknown): value is ModelCollisionMode {
+export function isModelCollisionMode(value: unknown): value is ModelCollisionMode {
   return MODEL_COLLISION_MODES.some((mode) => mode === value)
 }
 
@@ -24,7 +24,7 @@ export function modelCopies(also: unknown): ModelCopy[] | null {
     else if (typeof item === 'object' && item !== null && 'into' in item && typeof item.into === 'string' && item.into.trim() !== '') {
       const collisions = 'collisions' in item ? item.collisions : undefined
       if (collisions === undefined) copies.push({ into: item.into })
-      else if (collisionMode(collisions)) copies.push({ into: item.into, collisions })
+      else if (isModelCollisionMode(collisions)) copies.push({ into: item.into, collisions })
       else return null
     }
     else return null

@@ -272,7 +272,7 @@ scene_request accepts one request:
   primitive with children requires an explicit scale or a separate empty visual target, so attachments are
   never implicitly rescaled. Empty target entities and existing GLBs keep their transforms and separate
   colliders. Existing GLBs also keep their collision masks. collisions:"none" disables visible and invisible
-  model mesh collision; collisions:"model" enables both. Use none for visual children of gameplay colliders.
+  model mesh collision. collisions:"pointer" lets players click visible meshes and walk through. collisions:"model" enables both. Use none for visual children of gameplay colliders.
   New models collide by default. Explicit position/rotation/scale still apply. height:5 fits a five-metre
   model from actual rotated bounds, grounded and centred at position. Catalog sizes/pivots can be wrong.
   Use height or scale, not both. Without height, position uses the original pivot. Returns SDK-local bounds,

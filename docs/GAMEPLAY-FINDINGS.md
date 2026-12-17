@@ -1807,6 +1807,32 @@ Term 2 or test touch.
 | UI-17 · guidance | With 55 mana the HUD still advised saving for a 15-mana tower. The phone said “Click” and showed a loading nameplate alongside the avatar. | Refresh hints at the purchase threshold. Check platform-neutral text, nameplates and actual touch separately. A readable layout does not confirm touch input. |
 | QA-31 · saved challenges | A correct win function can coexist with a missing finale argument in a restored campaign. This is a regression fixture, not an observed academy failure. | Flag direct restores missing the label for branching games that planned one. Recheck the option on return. Wrappers require inspection. |
 
+### Three careers and a blocked voyage
+
+Same captain prompt, new project on `36832694`. The Assistant finished in
+265.49 s. Independent Play took **268.73 s** from Send. The run used 64
+parcels, 12 art jobs, three script jobs, four builds and 4,951 MB peak
+sampled summed browser RSS. The scales succeeded on their second attempt.
+The Assistant tried swearing an oath and restarting. This left the first
+raid timer running during the initial independent Play request.
+
+| Test in the unedited game | Result |
+| --- | --- |
+| Recover from expiry | Restart put the player at the dock. Three different chests in the west awarded Buccaneer. |
+| Switch roles at victory | Choosing Merchant at the cove closed the dialog. The oath remained empty. The scales at the dock worked. |
+| Trade | Four coins bought two barrels. Three round trips ended with 10, 16 and 22 coins. The HUD announced the finale after two titles. |
+| Break the sequence | Lighting 2 then 1 cleared the marks. Lighting 2, 3, 1 earned Navigator. |
+| Stop and start Play | All three titles remained on this server. Clicking the visible hull left the active oath empty. |
+| Second player | The embedded phone preview joined with no titles. Direct taps did not select an oath. Using the touch joystick, adjusting the camera until “Swear Oath” appeared and pressing the hand button started Merchant. Desktop retained all titles. Closing the phone removed its player from the shared state. |
+
+| Finding and owner | Evidence | Change and closure test |
+| --- | --- | --- |
+| IN-11 · generated model binding | `Galleon` had zero for both GLB collision masks. The client registered a native pointer handler through a target table. Clicking the hull did not start play. | Build review found the disabled masks in this export. Use pointer-only meshes on clickable art that should allow passage. Test with an unobstructed camera. Dynamic colliders still require manual inspection. |
+| PLAY-21 · affordability | Source inspection found three mandatory deliveries, two coins apiece, four initial coins, no possible sale while delivering and no other funding. This was unreachable even without the deadline. | Check the cost of every use, including the first purchase before a refund. Confirm the final transaction in a new game. |
+| RULE-18 · unlock | `PirateCaptainServer.ts` line 364 forces a route when the selection helper rejects it. The HUD offered the voyage before Navigator. | Review flagged this line in the original export. Use the authoritative options and leave state unchanged on refusal. |
+| UI-18 · range | The victory menu offered a server request whose pedestal was out of range. | Offer travel guidance or allow selection at the place of victory. Show a refusal before dismissing the panel. |
+| QA-32 · multiplayer | The desktop and phone retained separate records. The touch prompt appeared after aiming. | Record this as a late join, independent input and departure on two local clients. Cooperative recovery, physical devices and cold account persistence remain separate checks. |
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

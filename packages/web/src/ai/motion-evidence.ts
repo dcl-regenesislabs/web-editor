@@ -1,3 +1,4 @@
+import { pointerBindings } from './pointer-bindings'
 import { actionChecks } from './action-checks'
 import { object } from '@dcl-editor/contract'
 import { PLAY_EMOTE_PERMISSION } from '@ui/avatar-animations'
@@ -36,7 +37,7 @@ function goalChecks() {
 
 interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean; missingFinale?: boolean }
 
-function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
+function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, pointers: Set<string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
   if (!/winsBy|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
@@ -49,6 +50,8 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
   let win: ts.Node | undefined
   let possibleContinue = false
   const engines = new Set<string>()
+  const systems = new Set<string>()
+  const checkPointer = pointerBindings(file, engines, systems, pointers)
   const labels = new Set<string>()
   const billboards = new Set<string>()
   const facing = new Set<string>()
@@ -79,6 +82,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
         if (spec.endsWith('/runtime/game') && imported === 'game') games.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'TextShape') labels.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'Billboard') billboards.add(item.name.text)
+        if (spec === '@dcl/sdk/ecs' && imported === 'pointerEventsSystem') systems.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'engine') engines.add(item.name.text)
       }
     }
@@ -118,6 +122,11 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
   }
   function visit(node: ts.Node) {
     goals.observe(node)
+    if (selectors.size && ts.isObjectLiteralExpression(node) && node.properties.some(ts.isSpreadAssignment)) {
+      const keys = new Set(node.properties.flatMap(p => p.name && ts.isIdentifier(p.name) ? [p.name.text] : []))
+      if (['route', 'stage', 'revision', 'won'].every(key => keys.has(key)))
+        warnings.push(location(node) + ' — Check for a forced route after a rejected selectRoute. Only commit an accepted state. Use routeOptions for availability on both server and HUD.')
+    }
     if (ts.isPropertyAccessExpression(node)) {
       gameProperty(node)
       const write = ts.isBinaryExpression(node.parent) && node.parent.left === node &&
@@ -132,6 +141,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
       warnings.push(location(node) + ' — Casting game through unknown can hide missing methods. Use game.playerData(player).get() and .set(patch) on the server, and game.broadcast(name, data, player) for a targeted event.')
     }
     if (ts.isCallExpression(node)) {
+      if (systems.size) checkPointer(node)
       const fn = node.expression
       if (ts.isIdentifier(fn) && campaigns.has(fn.text)) {
         routes.advances = true
@@ -282,6 +292,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const goals = goalChecks()
   const routes: RouteSignals = { advances: false, selects: false, updates: false, readsRoute: false }
   const lookups = new Map<string, string>()
+  const pointers = new Set<string>()
   const aimedActions: string[] = []
   let directPlayback = false
   let stop = false
@@ -291,7 +302,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
-    scriptChecks(path, source, decision, routes, goals, lookups, scriptWarnings, transfers)
+    scriptChecks(path, source, decision, routes, goals, lookups, pointers, scriptWarnings, transfers)
     const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -307,5 +318,5 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
   return { ...(scripts.length <= 32 ? { scripts } : {}), ...(hudWarnings.length ? { hudWarnings } : {}),
     ...(scriptWarnings.length ? { scriptWarnings: scriptWarnings.slice(0, 5) } : {}),
-    decision, routes, goals: goals.report(), aimedActions, actions: actionChecks(files, permission, canTurn, lookups), permission, bundled, imported, directPlayback, stop, review }
+    decision, routes, goals: goals.report(), aimedActions, actions: actionChecks(files, permission, canTurn, lookups, pointers), permission, bundled, imported, directPlayback, stop, review }
 }

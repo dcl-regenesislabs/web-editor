@@ -17,7 +17,9 @@ export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Fo
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
 export const MAX_MODEL_BUILDS = 16
-export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
+export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)), {
+  description: 'Use pointer on a clickable visual that should not block movement. Use model for solid and clickable. Use none for decoration or when another entity receives clicks.'
+})
 export const modelPosition = Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })
 export const modelFace = Type.Optional(Type.Union([
   Type.Object({ area: Type.String({ minLength: 1 }) }, { additionalProperties: false }),

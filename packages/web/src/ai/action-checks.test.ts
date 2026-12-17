@@ -380,3 +380,44 @@ it('flags decision claims that add future work to the clock', () => {
   expect(checks('claim', 'game.now()')).toBeUndefined()
   expect(checks('choose', 'start + elapsed')).toBeUndefined()
 })
+
+it('flags an explicitly unclickable placed target, including table-driven bindings', () => {
+  const check = (mask: number, collider?: number, direct = false) => {
+    const component = (name: string, json: unknown) => ({ name, data: { 513: { json } } })
+    const components = [
+      component('core-schema::Name', { value: 'Ferry' }),
+      component('core::GltfContainer', { src: 'models/ferry.glb', visibleMeshesCollisionMask: mask, invisibleMeshesCollisionMask: 0 })
+    ]
+    if (collider !== undefined) components.push(component('core::MeshCollider', { collisionMask: collider }))
+    const source = `
+      import { engine, pointerEventsSystem as clicks } from '@dcl/sdk/ecs'
+      const posts = [{ name: 'Ferry' }]
+      for (const post of posts) {
+        const e = engine.getEntityOrNullByName(${direct ? "'Ferry'" : "post.name"})
+        if (!e) continue
+        clicks.onPointerDown({entity:e}, () => board())
+      }`
+    const enc = new TextEncoder()
+    return motionEvidence(new Map([
+      ['assets/scene/main.composite', enc.encode(JSON.stringify({ components }))],
+      ['src/scripts/Board.ts', enc.encode(source)]
+    ])).actions
+  }
+  expect(check(0).issues?.[0]).toContain('"Ferry" has a pointer handler')
+  expect(check(2, 2, true).issues?.[0]).toContain('no pointer collision')
+  expect(check(1).issueCount).toBe(0)
+  expect(check(0, 1).issueCount).toBe(0)
+})
+
+it('warns when a script manually overrides route state after trying a selection', () => {
+  const inspect = (fallback: string) => motionEvidence(new Map([
+    ['src/scripts/Game.ts', new TextEncoder().encode(`
+      import {selectRoute as select} from './runtime/pure/campaign'
+      const chosen = select(c, names, label, revision)
+      if (chosen.accepted) next = chosen.state
+      else next = ${fallback}`)]
+  ])).scriptWarnings
+  expect(inspect('{ ...c, stage: 1, won: false, route: label, revision: revision + 1 }'))
+    .toContainEqual(expect.stringContaining('forced route'))
+  expect(inspect('c')).toBeUndefined()
+})
