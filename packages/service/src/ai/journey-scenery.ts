@@ -40,7 +40,7 @@ function raceRoutes(areas: AreaOrigin[], links: number[][]) {
     approach += options[0].length
     fork = options[0].next
   }
-  return { fork: areas[fork].name, routes }
+  return { fork: areas[fork].name, routes, approachStops: blocked }
 }
 
 export function raceFork(areas: AreaOrigin[], paths: AreaOrigin[][]) {
@@ -139,16 +139,22 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
   if (!Array.isArray(links) || !links.every(e => Array.isArray(e) && e.length === 3 &&
     [e[0], e[1]].every(i => Number.isInteger(i) && i >= 0 && i < areas.length) &&
     e[0] !== e[1] && Number.isFinite(e[2]) && e[2] > 0)) return ''
-  const { fork, routes } = raceRoutes(areas, links)
+  const { fork, routes, approachStops } = raceRoutes(areas, links)
   if (!routes.length) return ''
   const marked = routes.length === 2 && notes.includes('RacePennants') ?
     ' At ' + fork + ' the terrain marks ' + routes[0].name + ' with a gold sun and ' + routes[1].name +
     ' with a cyan moon. Use those names on the HUD with the benefit of each before the choice. Apply it on the server at the matching landing and confirm it immediately.' : ''
   routes.sort((a, b) => a.metres - b.metres)
   const similar = routes.some((r, i) => i > 0 && r.metres < routes[i - 1].metres * 1.1)
+  const gates = areas.flatMap((a, i) => {
+    const onRoute = approachStops.has(i) || i === areas.length - 1 || routes.some(r => r.name === a.name)
+    return onRoute && a.radius && a.radius > 2 ? [[a.name, a.x, a.z, a.radius - 2]] : []
+  })
   return '\nShortest trail estimates from ' + areas[0].name + ' to ' + areas[areas.length - 1].name + ' via ' +
     routes.map(r => r.name + ' ' + Math.round(r.metres) + ' m (~' + (r.metres / 10).toFixed(1) + ' s running)').join(', ') +
     '. Includes bends and slopes through centers. Add time for obstacles and decisions. Start pressure during the run.' +
+    (gates.length ? ' Keep gate centers inside these landings [area,x,z,max horizontal offset in m] ' + JSON.stringify(gates) +
+      '. Mark each turn on the ground. Offer return to last checkpoint after a fall without resetting time.' : '') +
     (design.moments.some(m => m.sweep) ? pursuit(areas, routes) : '') + marked +
     (similar ? ' Similar distances. Treat this as a tie. Give BOTH branches a distinct server benefit on crossing, e.g. shield vs reward multiplier. Show both effects before the split. Do not advertise a fast path without an actual boost.' : '')
 }

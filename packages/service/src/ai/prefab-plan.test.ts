@@ -497,6 +497,8 @@ it('estimates a chasing front from the playable route and covers the widest stop
   expect(notes).toContain('152 m downrange')
   expect(notes).toContain('114 m across')
   expect(notes).toContain('29 s after GO')
+  expect(notes).toContain('["Gale",44,92,6]')
+  expect(notes).toContain('return to last checkpoint')
   expect(notes).toContain('Similar distances')
   expect(racePace({ ...race, moments: [route] }, distances)).not.toContain('downrange')
   expect(racePace({ ...race, origins: [...origins.slice(0, 3), { ...origins[3], z: 80 }] }, distances)).not.toContain('downrange')
