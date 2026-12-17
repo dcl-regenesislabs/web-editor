@@ -22,6 +22,8 @@ Keep private project archives, identities and conversation logs out of bug repor
 | Checkpoints and collision | [GEO-8](#floating-islands-repeat--f7c322b6) returned a shielded player inside a solid shrine. Start with the generated recovery coordinates. An SDK teleport defect has not been established. |
 | Hazard feedback | [UI-8](#storm-warning-replay) showed zero distance after the front passed. The shared sweep now reports the side and clearance. Check the generated HUD against the same server state. |
 | Generated multiplayer scripts and animation | [Floating ruins](#floating-ruins--d4080b99) confirmed UI-8 on a new HUD. See MOV-5 for an ignored rescue message and FX-5 for animated traps running on different clocks. Both started in generated code. |
+| Desktop explorer and SDK integration | [FX-6](#fx-6--linked-node-stays-still) returned a ready GLB node with changing SDK transforms while its visible mesh stayed vertical. A separate moving root worked. Reproduce with a static child before investigating animation priority. |
+| Generated timing, contact and terrain | [Volcanic foundry](#volcanic-foundry) reproduced a timer reset on recovery and a poorly marked approach. RULE-14 covers server authority. QA-15 records the unavailable preview command and keyboard fallback. |
 | Generated scenery and motion | See the [factory replay](#steampunk-factory--c557ee46) for an obstructed spawn camera, unreachable animation setup and a jump misdiagnosed as a blocked walk. These are editor and generated game findings. |
 | Service and gameplay | See the [canyon replay](#canyon--4f375bba) for a missed return, lost persistence and missing effects. Check the [review queue experiment](#review-queue-experiment) before estimating a live time saving. |
 | Hazard and course authors | [Harbor replay](#pirate-harbor--ed31eb0a) reproduced damage far ahead of a moving hazard. Check server contact and the visible model together, including on a client joining mid-round. |
@@ -782,6 +784,84 @@ direction display on a fresh game. It also exposed a separate missed rescue.
 | QA-14 · desktop Play · observed | Stopping after the west run and starting again resumed the same race over 60 s in, with the west perk even when running east. The 86.36 s win from this attempt is excluded from route timing. | Check startAt, checkpoint and perk before moving. The next east run began at checkpoint zero. At the dock the walk command reported a stop at y=16.6 on the raised gate while the server had already awarded a win. Check the result alongside position. |
 | PLAY-4 · pacing · observed | The wave starts 3 s after GO. Its initial center is 10 m outside the south edge. At East Colonnade the runner had a lead of about 52 m. The front leaves the map at 39.5 s while the race runs for 90 s. A runner can wait behind the front after missing a rescue. | Keep the visible start inside the site. Test a deliberate pause, a fall and passage behind a spent front. Decide explicitly whether overtaken players can still escape. Check the deadline and HUD against that rule. |
 
+#### FX-6 · linked node stays still
+
+Observed in muted headless desktop Play on the gameplay branch based on
+`b5cf25fd`, local ECS package `7.22.6-25007982108.commit-83012ab`.
+Please route to the desktop explorer and SDK integration teams. The SDK
+exposes the link. Where the transform stops propagating is still open.
+
+1. Place an unscaled GLB with a fixed frame and a child named Arm. Put its
+   pivot 4.5 m above the base and hang a visible weight 3.3 m below it.
+   Keep the model in view from the side. Start with no animation tracks.
+2. On the client read `GltfContainerLoadingState.getOrNull(root)?.nodePaths`.
+   Find the exact path ending in `/Arm`. In this export it was
+   `GltfNode0/Arm`, one of 25 paths. Create one link for that path.
+3. Run this code after loading, with `root` the GLB entity and `path` from
+   step 2. Compare the chain against the fixed frame over three holds.
+
+```ts
+import { engine, GltfNode, GltfNodeState, Transform } from '@dcl/sdk/ecs'
+
+const link = engine.addEntity()
+Transform.create(link, { parent: root })
+GltfNode.create(link, { path })
+let elapsed = 0
+engine.addSystem(dt => {
+  if (GltfNodeState.getOrNull(link)?.state !== 2) return
+  elapsed += dt
+  const angle = [0, 1, -1][Math.floor(elapsed / 4.5) % 3] * Math.PI / 4
+  const t = Transform.getMutable(link)
+  t.position.y = angle ? 5.1 : 4.5
+  t.rotation = { x: 0, y: 0, z: Math.sin(angle / 2), w: Math.cos(angle / 2) }
+})
+```
+
+Expected the chain to hang down, swing right, then swing left. The link
+reported ready (2). SDK samples showed z rotation components of 0 and
+±0.38268, and the new pivot heights. The visible chain stayed vertical.
+The same symptom occurred with Swing paused and with Animator removed.
+All three runs had zero reported script errors. For the original animated
+model, use a static export as the control to exclude competing clip writes.
+
+**Workaround verified in Play.** Export just the hanging arm as its own
+model with the pivot at its origin. Keep the frame separate. Use
+`namedMovers` on the placed root and apply `trapAt` directly. In a copy
+of the ruins course the root visibly moved to all three positions. The
+server sampled two fixed test points with a 0.5 m contact radius.
+
+| Phase in a 3 s loop | Visible root | Center (78, 12, 101) | Right (80.33, 12, 101) |
+| --- | --- | --- | --- |
+| 0 ms | Down | Hit | Clear |
+| 750 ms | Right | Clear | Hit |
+| 2,250 ms | Left | Clear | Clear |
+
+These were held phases with synthetic player positions. Live network
+latency, mobile and a second player still need separate checks. To close
+FX-6, repeat with a linked child and verify both the raised pivot and
+rotation on screen. Check the scene-to-renderer transform update for the
+linked entity, then repeat with a paused clip. Ordinary ECS name lookup
+cannot resolve an internal mesh. That original authoring error is FX-5.
+
+**Editor checks.** Two regression tests failed before the review changes.
+When the planner marked one hazard as both a traveling front and a jet,
+the parser dropped the entire requested effect. It now keeps the front
+and ignores the conflicting hint. When a script sampled a trap but checked
+damage at its base, review returned no warning. Build review now flags a
+file that samples a trap and reads player positions without calling
+`hits()`. This check can miss a second incorrect hazard if another one in
+the file already calls `hits()`. Check each pose in Play.
+
+#### RULE-12 · time bonus settlement
+
+The shared race helper now records checkpoint bonuses once, waits for all
+runners to finish, expire or leave, and returns final places once. The
+test records finishes at 10 s and 11 s. The second runner earns 3 s at a
+fork, wins in 8 s and receives no duplicate credit for waiting at the gate.
+A third runner expires. A separate test breaks equal adjusted times by
+raw finish time. Check the generated server payout and results HUD in
+multiplayer before closing the original report.
+
 #### Shared transfer replay
 
 Keep the exported project untouched. In an imported copy replace the
@@ -801,6 +881,48 @@ fix. The original prompt did not use it. The checker also flagged the
 two original source lines when run on the exported scripts. It skips
 computed event names, unknown payloads and handlers that forward the
 whole object. A clean check does not prove a rescue.
+
+### Volcanic foundry
+
+> Make a huge volcanic foundry obstacle race with swinging hammers, steam jets and a risky shortcut that shaves three seconds off your time.
+
+One fresh Assistant prompt, muted headless desktop, local changes on
+`b5cf25fd` including `trapAt` and adjusted standings. The later server
+contact helper and gate placement changes were absent. No edits to the
+generated project. These are observations from one game.
+
+| From Send | Elapsed |
+| --- | ---: |
+| First build call | 113.5 s |
+| First Play check | 133.5 s |
+| Last of three build calls | 222.9 s |
+| Final reply | 264.4 s |
+| Independent Play start returned | 267.1 s |
+
+The editor produced 112 parcels (128 × 224 m), 13 model scripts including
+terrain and a 19,050,187 byte ZIP. Peak sampled browser process RSS summed
+to 7,267 MB. Shared pages can count multiple times. The first Play snapshot
+had zero client or server errors. Follow-up movement was outside the build
+measurement. The Assistant made eleven edits, seven Play calls and two
+phone checks. It reported reducing touch buttons and deepening triggers.
+It left actual hits and completion untested. It reported 96 textures against
+a suggested 68. Profile on a phone before inferring a performance problem.
+
+**FX-5 follow-up.** This new game used `trapAt` on both sides, separate
+moving models, four hammers and six jets. The first hammer moved and
+returned the avatar to (64, 2, 22) with a hit count of one. After taking
+the east route the HUD showed a three-second credit. Server state at
+(93.98, 5.49, 134.53) showed shortcut and creditMs 3000. The game chose
+individual time trials, so its own leaderboard subtracts the credit before
+sorting. No observed finish, jet hit, saved score or live multiplayer result.
+
+| ID and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| RULE-13 · generated start trigger · reproduced | Run through (64, 2, 29) and wait under the hammer at (64, 4, 72). After return cross the start again. Hits went from 1 to 0 and startMs advanced 51,897 ms. FoundryRaceServer.ts lines 116–124 allow an active run at checkpoint start to start again. | Ignore start while running, including before checkpoint one. Reset only on explicit restart or a fresh attempt after finishing. Verify the same startMs and hit count across the second crossing. |
+| RULE-14 · generated server · source confirmed | FoundryRaceClient.ts moves locally before asking for a hit. FoundryRaceServer.ts lines 185–206 wait for the request and accept proximity to a pivot or return point even without contact. This makes correction depend on client timing. | Use server tick sampling with `trapContacts` and a cooldown. Publish an accepted return through `publishTransfer`. Tests cover overlap, a missing player, harmless warnings and near misses. In a fresh game verify a hit with no client report and no damage while standing by a retracted jet. |
+| GEO-9 · terrain and checkpoints · observed | Hammer Hall is centered at (64, 80) in XZ with radius 12. Its checkpoint center at (64, 95) and return at (64, 96) lie outside. The walk stopped at (68.12, 3.70, 91.97) but the checkpoint registered. At (65.76, 94.33) the measured floor was 1.18 m, well below the intended 4 m. | Keep trigger centers on the landing and use measured returns. Route advice now supplies a suggested inset for approach, fork choices and finish, omitting dead ends. Verify the full trigger footprint and walk both exits. A center suggestion cannot prove traversability. |
+| PLAY-5 · guidance · observed | Travel toward the finish from the east checkpoint. At (65.94, 1.02, 182.12) the camera showed dark slopes and the HUD only said to reach the finish. Backtracking south escaped the hollow. Direct approaches fell back in. | Mark the traversable approach through the bends. Offer a way back to the last unlocked landing while preserving elapsed time. Walk to the finish from both sides before claiming either route is complete. |
+| QA-15 · desktop automation · observed | In this host `move_player_to 98 6.25 126` returned command not recognized. The local explorer source registers it only for preview. `walk_player_to` stopped on a slope near (75.19, 1.83, 98.81). | Check command availability in this host. Direction keys and Space reached the shortcut. A failed walk alone does not establish a blocked route. Recheck on a preview build. This is a test tool limitation, separate from scene movement permissions. |
 
 ### Review queue experiment
 
@@ -857,7 +979,8 @@ The terrain tests raycast the deck, the air gap, the underside and marker sites.
 ```sh
 npm test -- packages/ui/src/ai/scene.test.ts -t "binds exported clips"
 npm test -- packages/ui/src/three/sky-scenery.test.ts packages/service/src/ai/prefab-plan.test.ts
-npm test -- packages/kit/src/raceRound.test.ts packages/kit/src/sweep.test.ts
+npm test -- packages/kit/src/raceRound.test.ts packages/kit/src/sweep.test.ts packages/kit/src/trap.test.ts
+npm test -- packages/service/src/ai/gameplay.test.ts packages/web/src/ai/tools.test.ts -t "timed trap|trap hint"
 npm test -- packages/kit/src/roundTransfer.test.ts packages/web/src/ai/tools.test.ts packages/service/src/ai/module-writer.test.ts
 npm test -- packages/service/src/ai/pi.test.ts -t "keeps scenery"
 npm test -- packages/web/src/ai/tools.test.ts -t "spots a sweep"

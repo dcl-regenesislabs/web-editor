@@ -388,6 +388,8 @@ writer gets `pure/raceRound`, which applies the Run Progress rules to a shared
 start, ordered landings and individual finishes. Either path at a fork can
 count toward the same checkpoint. A gate's optional `id` is reported once as
 `gateId` on crossing so the server can give different effects for each route.
+For a checkpoint with `bonusMs`, finishes still report raw elapsed time.
+After the race ends, call `takeStandings()` once to award places by adjusted time.
 With an absolute `endsAt` deadline in milliseconds, the first sample at or
 after that time reports remaining runners in `expired` and closes the race.
 With start and finish listed first and last,
@@ -411,6 +413,15 @@ bridge for boosts and recovery. If a planned prop fails validation before
 any model request reaches the browser, the editor orders the independent
 surroundings separately. After a possible partial placement, inspect the
 scene before ordering missing pieces.
+For a swinging weight or pulsing plume, set `trap` to `swing` or `jet` on an
+encounter and target the moving model separately from its support. Give the
+art and script writers the same pivot and dimensions. The server can publish
+the trap list once. Both sides use `pure/trap` and the round clock for motion
+and contact, including the harmless warning before a jet erupts. The server
+can call `trapContacts` once per tick for active players and apply a cooldown.
+Build review warns when a script samples a moving hazard and reads player
+positions without calling `hits()` or `trapContacts()`. Check each hazard
+in Play because the review checks for contact calls at file level.
 For a traveling hazard, mark the moment with `sweep:true` and set its model
 target. The gameplay scripts can use `pure/sweep` to move the visible front
 and test contact at the same position, whether written together or separately.
