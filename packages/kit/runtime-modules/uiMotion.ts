@@ -5,14 +5,16 @@
 // pressed and the one that moves the player on shimmers, their values kick and count up when they change, their toasts drop in. A script that draws with the kit
 // gets all of it and calls nothing here.
 //
-// The layout's modal slot keeps a closing window on screen for a moment (drawLeaving) and draws a window the editor's
-// mobile check measures without motion (drawStill), so it is measured at its real size.
+// The layout's modal slot keeps a closing window on screen for a moment and draws a window the editor's mobile check
+// measures without motion, so it is measured at its real size: it puts a WindowMotion above each window it draws and a
+// WindowMotionEnd after the last.
 //
 // For a component of your own, keyed by its elementId:
 //   shownFor(key)          → seconds since it started being drawn (again after it went undrawn for a moment)
 //   markMotion(key)        → remember that something happened to it now; motionSince(key) → seconds since then
 //   changedFor(key, value) → seconds since `value` last changed (a large number before the first change)
 //   countedValue(key, text) → `text`, or while a whole number is changing, the number counting up to it
+import type { ReactEcs } from '@dcl/sdk/react-ecs'
 import { UNFOLD, WINDOW_OPEN, countUp, wholeNumber } from './pure/uiMotion'
 
 interface Change { value: string; at: number; from: number }
@@ -95,34 +97,30 @@ export function countedValue(key: string, text: string): string {
   return shown === null ? text : String(shown)
 }
 
-/** Draws `render` as a window closing for `elapsed` seconds (the layout's modal slot calls it). */
-export function drawLeaving<T>(elapsed: number, render: () => T): T {
+// React calls a component's children only after the component has returned, depth first, within the same frame's
+// render. So a value set around a call that merely builds the window's element is gone before the window's own body
+// runs; one set in the body of a component above it is still there, until the next WindowMotion or the
+// WindowMotionEnd after the last window.
+/** Draws its child as a window closing for `leaving` seconds, or settled while the mobile check measures it (`still`). */
+export function WindowMotion(props: { leaving: number | null; still: boolean; children?: ReactEcs.JSX.Element }): ReactEcs.JSX.Element | null {
   const state = motion()
-  const before = state.leaving
-  state.leaving = elapsed
-  try {
-    return render()
-  } finally {
-    state.leaving = before
-  }
+  state.leaving = props.leaving
+  state.still = props.still
+  return props.children ?? null
+}
+
+/** Ends the last WindowMotion's reach: what is drawn after it is an ordinary, open window again. */
+export function WindowMotionEnd(): null {
+  const state = motion()
+  state.leaving = null
+  state.still = false
+  return null
 }
 
 /** Seconds since the window being drawn began to close, or null while it is open. */
 export function leavingFor(): number | null {
   const state = motion()
   return state.still ? null : state.leaving
-}
-
-/** Draws `render` with no motion, as it looks settled (the layout calls it while a window is measured). */
-export function drawStill<T>(render: () => T): T {
-  const state = motion()
-  const before = state.still
-  state.still = true
-  try {
-    return render()
-  } finally {
-    state.still = before
-  }
 }
 
 /** True while the window being drawn is measured: draw it settled, with nothing moving. */

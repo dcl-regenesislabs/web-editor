@@ -83,6 +83,9 @@ describe('the wrap estimate', () => {
     expect(wrapText('x'.repeat(40), 200, 20).every((line) => line.length <= 17)).toBe(true)
     expect(wrapText('Score 10   ·   Best combo x1   ·   Coins earned +2', 544, 24)).toEqual(['Score 10 · Best combo x1', 'Coins earned +2'])
     expect(wrapText('one two three four five six seven eight nine ten', 300, 20).every((line) => sansTextWidth(line, 20) <= 300)).toBe(true)
+    // a run of wide glyphs is cut by their advances, not by a character count
+    expect(wrapText('M'.repeat(30), 544, 24).every((line) => sansTextWidth(line, 24) <= 544)).toBe(true)
+    expect(wrapText('M'.repeat(30), 544, 24).join('')).toBe('M'.repeat(30))
     expect(fitText('short', 400, 20, 3)).toEqual({ text: 'short', lines: 1 })
     expect(fitText('', 400, 20, 3)).toEqual({ text: '', lines: 0 })
   })

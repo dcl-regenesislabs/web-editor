@@ -46,7 +46,7 @@ import ReactEcs, { InteractableArea, ReactEcsRenderer, UiEntity } from '@dcl/sdk
 import { engine, InputAction, InputModifier, Schemas, TouchScreenControls, type LastWriteWinElementSetComponentDefinition } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { UI_CANVAS } from './uiTheme'
-import { drawLeaving, drawStill, motionNow, shownFor } from './uiMotion'
+import { WindowMotion, WindowMotionEnd, motionNow, shownFor } from './uiMotion'
 import { WINDOW_CLOSE, appear, windowOut } from './pure/uiMotion'
 import { PHONE_EXPLORER_BUTTONS, PHONE_LEFT_COLUMN, PHONE_SCREEN, PHONE_SCREEN_INSET, mainTouchAction, phoneShare, touchButtonHidden, visibleTouchButtons } from './pure/phoneControls'
 
@@ -340,18 +340,20 @@ function WindowLayer() {
     const leaving = closedAt === undefined ? null : now - closedAt
     if (leaving !== null && leaving >= WINDOW_CLOSE) closing.delete(item.id)
     if (!open && (leaving === null || leaving >= WINDOW_CLOSE)) return
-    const element = measuring ? drawStill(() => item.render()) : leaving !== null ? drawLeaving(leaving, () => item.render()) : item.render()
+    const element = item.render()
     if (element === null) return
     const close = leaving === null ? item.close : undefined
+    const moving = <WindowMotion leaving={measuring ? null : leaving} still={measuring}>{element}</WindowMotion>
     const dim = measuring ? 1 : leaving !== null ? windowOut(leaving) : appear(shownFor(`hud:modal:${item.id}`), 0, 0.2)
     out.push(<UiEntity key={item.id} uiTransform={{ elementId: `hud:modal:${index}`, positionType: 'absolute', width: '100%', height: '100%',
       pointerFilter: close === undefined ? 'none' : 'block' }} uiBackground={item.close === undefined ? undefined : { color: { ...WINDOW_DIM, a: WINDOW_DIM.a * dim } }}
       onMouseDown={close === undefined ? undefined : () => close()}>
       {item.centred === true
-        ? <UiEntity uiTransform={{ elementId: `hud:modal:${index}:centre`, width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{element}</UiEntity>
-        : isMobile() && fixedWidth(element) ? <PhoneWindowArea index={index}>{element}</PhoneWindowArea>
-        : <InteractableArea uiTransform={{ alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{element}</InteractableArea>}
+        ? <UiEntity uiTransform={{ elementId: `hud:modal:${index}:centre`, width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{moving}</UiEntity>
+        : isMobile() && fixedWidth(element) ? <PhoneWindowArea index={index}>{moving}</PhoneWindowArea>
+        : <InteractableArea uiTransform={{ alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{moving}</InteractableArea>}
     </UiEntity>)
   })
+  out.push(<WindowMotionEnd key="motion-end" />)
   return <UiEntity uiTransform={{ positionType: 'absolute', width: '100%', height: '100%', pointerFilter: 'none' }}>{out}</UiEntity>
 }

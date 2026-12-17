@@ -149,6 +149,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclEnemies_v1` | `enemies.ts` — registered groups, server enemies and roster, client copies |
 | `__dclInventory_v1` | `inventory.ts` — the Inventory's settings, server bags and the client view |
 | `__dclUiMotion_v1` | `uiMotion.ts` — when each piece of UI opened, was pressed or changed, and the window closing now |
+| `__dclFixedWidthWindows_v1` | `hudLayout.tsx` — the window components (`DclModal`) a phone centres on the screen rather than in the interactable area |
 | `__dclShop_v1` | `shop.ts` — the registered Shops and the `onPurchase` listeners |
 | `__dclUpgrades_v1` | `upgrades.ts` — present players' levels on the server, the published ones on a client, and the `onUpgrade` listeners |
 | `__dclWallet_v1` | `wallet.ts` — the wallet's settings, server wallets and the client view |

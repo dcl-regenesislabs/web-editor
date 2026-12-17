@@ -138,10 +138,14 @@ function wrapParagraph(words: string[], perLine: number, fits: (line: string) =>
   let line = ''
   for (const word of words) {
     let rest = word
-    while (rest.length > perLine) {
+    // a word wider than a line is cut where a piece still fits by the font's advances, not at a character count
+    while (rest.length > perLine || !fits(rest)) {
+      let cut = Math.min(perLine, rest.length)
+      while (cut > 1 && !fits(rest.slice(0, cut))) cut--
+      if (cut >= rest.length) break
       if (line !== '') { lines.push(line); line = '' }
-      lines.push(rest.slice(0, perLine))
-      rest = rest.slice(perLine)
+      lines.push(rest.slice(0, cut))
+      rest = rest.slice(cut)
     }
     if (line === '') line = rest
     else if (line.length + 1 + rest.length <= perLine && fits(`${line} ${rest}`)) line = `${line} ${rest}`
@@ -155,6 +159,20 @@ function wrapParagraph(words: string[], perLine: number, fits: (line: string) =>
  *  also fits the width by the font's own advances, so the engine does not wrap it again; a paragraph that takes
  *  several lines is balanced, so its last line is not one word left alone under a centred block. */
 export function wrapText(text: string, width: number, fontSize: number): string[] {
+  const key = `${width}|${fontSize}|${text}`
+  const known = WRAPPED.get(key)
+  if (known !== undefined) return [...known]
+  const lines = wrapUncached(text, width, fontSize)
+  if (WRAPPED.size >= WRAPPED_MAX) WRAPPED.clear()
+  WRAPPED.set(key, lines)
+  return [...lines]
+}
+
+// A window is drawn every frame with the same text, and balancing re-wraps a paragraph at every narrower width.
+const WRAPPED = new Map<string, string[]>()
+const WRAPPED_MAX = 256
+
+function wrapUncached(text: string, width: number, fontSize: number): string[] {
   const perLine = Math.max(8, Math.floor(width / (fontSize * GLYPH_EM)))
   const fits = (line: string) => sansTextWidth(line, fontSize) <= width
   const lines: string[] = []

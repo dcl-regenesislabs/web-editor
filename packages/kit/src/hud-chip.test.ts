@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sansFits, sansMeasured, sansTextWidth, textWidth } from '../runtime-modules/pure/dclModalLayout'
 import { HUD_CHIP_MIN_WIDTH, hudChipWidth } from '../runtime-modules/pure/hudChip'
+import { KICK } from '../runtime-modules/pure/uiMotion'
 
 // uiSizes('hud') and the icon a chip of that size holds (hudChipHeight() less its padding), and HUD_COLUMN_WIDTH
 const DEVICES = {
@@ -13,7 +14,7 @@ describe('a HUD chip', () => {
   it.each(Object.entries(DEVICES))('gives a short label its whole width, so "Treasure" stays on one line (%s)', (_device, { size, icon }) => {
     const fit = hudChipWidth({ label: 'Treasure', value: '0', icon: true }, size, icon, COLUMN)
     expect(fit.label).toBe(sansTextWidth('Treasure', size.small))
-    expect(fit.width).toBeGreaterThanOrEqual(3 * size.pad + icon + 2 * size.gap + fit.label + Math.ceil(size.text * 0.6))
+    expect(fit.width).toBeGreaterThanOrEqual(3 * size.pad + icon + 2 * size.gap + fit.label + Math.ceil(size.text * 0.6 * KICK.peak))
   })
 
   it('stays as wide as it always was with neither label nor icon', () => {
@@ -28,7 +29,7 @@ describe('a HUD chip', () => {
     const fit = hudChipWidth({ label, value: '3', icon: true }, size, icon, COLUMN)
     expect(fit.width).toBe(COLUMN)
     expect(fit.label).toBeLessThan(sansTextWidth(label, size.small))
-    expect(fit.label).toBe(COLUMN - (3 * size.pad + icon + 2 * size.gap + Math.ceil(size.text * 0.6)))
+    expect(fit.label).toBe(COLUMN - (3 * size.pad + icon + 2 * size.gap + Math.ceil(size.text * 0.6 * KICK.peak)))
     expect(fit.oneLine).toBe(false)
   })
 
@@ -40,7 +41,8 @@ describe('a HUD chip', () => {
 
   it('holds a label exactly at the column, and wraps it one pixel past', () => {
     const { size, icon } = DEVICES.phone
-    const rest = 3 * size.pad + icon + 2 * size.gap + Math.ceil(size.text * 0.6)
+    // the value keeps room for the size it kicks to
+    const rest = 3 * size.pad + icon + 2 * size.gap + Math.ceil(size.text * 0.6 * KICK.peak)
     const label = 'Monedas'
     const exact = rest + sansTextWidth(label, size.small)
     expect(hudChipWidth({ label, value: '3', icon: true }, size, icon, exact).oneLine).toBe(true)
