@@ -1750,6 +1750,35 @@ on the same server across Stop and Play.
 | PLAY-18 · variation | The same server handler added a clicked object to a list under every oath. All three win conditions counted three objects. Different destinations and equipment labels hid identical gameplay. | Require distinct methods and a missed attempt per path. Inspect named predicates for repeated structure. Try the same input sequence on two paths. Show how to recover when that sequence fails. |
 | QA-29 · persistence | One successful return kept the title. The original server rejects all previously completed careers. After completing all three, no further replay is apparent. | Test all paths and a cold rejoin. Keep first-clear awards separate from eligibility to replay. Do not infer account persistence from restarting Play. |
 
+**Repeat trial** · Same prompt and settings, fresh project after the rule
+change. Assistant 261.06 s, Play 263.54 s, 36 parcels, 13 art jobs, four
+builds and 6,756 MB peak summed browser RSS. The planner rejected a first
+design and accepted a revision. Time to Play increased by 2.73 s on this
+pair. Memory rose and the world shrank from 192 m to 96 m per side. This
+pair cannot establish a typical cost or a consistent improvement.
+
+The Assistant left Merchant active with an empty cargo list. The replay used
+the exported game's original project, ordinary inputs and known positions.
+The server recorded the following outcomes.
+
+| Action | Result |
+| --- | --- |
+| Load three crates, then click the hanging bell | Merchant title, two other titles offered. A click near the ground below the bell had missed. |
+| Return to the board and sign as Buccaneer | The objective changed to hitting a moving buoy. Merchant stayed earned. |
+| Fire outside the window and then on three crossings | Zero, one and two hits, then the Buccaneer title. Click timing used the game clock. |
+| Stop and enter Play again | Both titles remained on the same server. |
+| Choose Explorer, collect three fragments and dig at the rock | All three titles, Legend status. |
+| Return to the board and replay Merchant | New progress at zero, Legend and three titles retained. |
+
+| Finding and owner | Evidence | Change and closure test |
+| --- | --- | --- |
+| PLAY-19 · variation | Three named checks ran. The cannon tested timing. Cargo and map fragments both still required three pickups and one interaction. | Describe a meaningful delivery decision and reject simple relabeling in design. Inspect the player's strategy even when the checks differ. A title and replay are the only new goals after Legend. |
+| IN-9 · aiming | The board blocked a straight walk from the harbor. The bell center missed from (75.67, 3.5, 53.12). | Walking around the east side worked. Clicking the visible bell near (0.629, 0.516) worked. No evidence the earlier click with two crates reached the server. Check approach and aim separately. |
+| GEO-17 · aiming | From (46.06, 6, 73.73) the fort wall obscured the buoy. No clear alignment cue at the gun. | A clock-assisted test proves scoring only. Guidance now asks for a clear view and matching alignment cue. Verify with unaided inputs. |
+| UI-17 · stale directions | The prior signing message was still present after earning Legend. The first phone picture was dark. | Clear old prompts on objective changes. Recheck the phone image after the sky edit. Layout success alone leaves lighting unknown. |
+| QA-30 · clock and revision | CaptainGameServer.ts line 125 calls the decision helper with a future claim time. The custom achievement logic already checked the goal. The selection handler used the current revision even though the HUD sent one. | The new check flagged the original call. Writers now get explicit clock and revision guidance. Test interrupted actions and stale choices on a fresh output. |
+| PERF-8 · resource use | A smaller world had higher sampled RSS. A phone view call in the first trial occupied 28.83 seconds. | Retain summed RSS as a process sample. Separate shared pages and phone startup from scene cost before attributing the difference. |
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

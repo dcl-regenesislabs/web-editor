@@ -355,3 +355,14 @@ it('flags matching win checks after a change of labels, local names or quotas', 
   expect(facts('return r.drums.length >= 5')).toEqual({ checked, similar: checked })
   expect(facts('return Math.abs(r.beat - r.now) < 150')).toEqual({ checked, similar: [] })
 })
+
+it('flags decision claims that add future work to the clock', () => {
+  const checks = (event: string, clock: string) => motionEvidence(new Map([
+    ['src/scripts/Server.ts', new TextEncoder().encode(`
+      import { decide as step } from './runtime/pure/decision'
+      step(rules, state, { type: '${event}' }, player, state.revision, ${clock})`)]
+  ])).scriptWarnings
+  expect(checks('claim', 'now + rules[pick].work * 1000 + 1')).toContainEqual(expect.stringContaining('claim clock'))
+  expect(checks('claim', 'game.now()')).toBeUndefined()
+  expect(checks('choose', 'start + elapsed')).toBeUndefined()
+})

@@ -181,7 +181,7 @@ function campaignGuidance(routes: boolean, server: boolean, source?: string) {
     if (!source?.includes('export function selectRoute(')) return task
     const api = ' Import from ./runtime/pure/campaign. Use the same ordered label strings as PLAY.'
     if (!server) return task + api + ' Buttons use routeOptions(state, labels). Send label and revision.'
-    return task + api + ' Restore resumeRoutes(labels, saved). Check actor and revision. Use selectRoute for selections and updateRoutes for verified wins and retries. Reward firstClear only. Save and publish the full state with attempt data. Stage 0 is the opening. Stage 1 uses route for gameplay. Reset the attempt only on accepted retry or selection.'
+    return task + api + ' Restore resumeRoutes(labels, saved). Check actor and compare the request revision with the stored revision. Use selectRoute for selections and updateRoutes for verified wins and retries. Reward firstClear only. Save and publish the full state with attempt data. Stage 0 is the opening. Stage 1 uses route for gameplay. Reset the attempt only on accepted retry or selection.'
   }
   const task = 'Build the post-win goal and mastery now. Offer the unlocked action immediately with its destination. Retry repeats this stage. Continue advances. Bind distinct requests. On the last win show mastery and remaining goals.'
   if (!server || !source?.includes('export function advanceCampaign(')) return task
@@ -401,7 +401,7 @@ export function moduleTool(options: {
               runtime.find(r => r.name === 'pure/campaign.ts')?.source)
             const decisionRule = decision && owner === primary && side !== 'Client' &&
               runtime.some(r => r.name === 'pure/decision.ts' && r.source.includes('export function decide('))
-              ? 'Server uses decide and newDecision from ./runtime/pure/decision with the planned decision. Hold one state per owner or crew. Check range, skill and membership. Choose on commitment, work on arrival, claim on completion. Use server funds. Store returned state even on expiry. Apply charge and capability once on accepted claim. Cancel on interruption or owner leave. Only retry after using the effect. Keep history through replay and use playerData for lasting records. Publish the chosen effect and its concrete use to the client.'
+              ? 'Server uses decide and newDecision from ./runtime/pure/decision with the planned decision. Hold one state per owner or crew. Check range, skill and membership. Choose on commitment, work on arrival, claim on completion. Use server funds and actual game.now() at every step. Never advance time to claim or simulate work after awarding. Store returned state even on expiry. Apply charge and capability once on accepted claim. Cancel on interruption or owner leave. Only retry after using the effect. Keep history through replay and use playerData for lasting records. Publish the chosen effect and its concrete use to the client.'
               : undefined
             const playRule = !design.direction ? undefined : side === 'Server'
               ? 'Implement the PLAY change in authoritative rules. Validate the prerequisite before charging. Publish the new capability or a refusal with recovery to that player.'

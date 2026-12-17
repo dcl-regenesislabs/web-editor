@@ -101,3 +101,11 @@ Show what each approach lets players do and what they give up. Keep new tools vi
 at the places where they work. Give each approach its own success condition. An
 experienced player can switch without repeating the introduction. On a return visit,
 show which approach remains unexplored. A linear story can keep its sequence.
+
+For each path give a different winning method and a missed attempt that teaches
+a recovery. If every task can be solved by visiting all objects and clicking the
+last marker, change what players must do. Delivery should require a decision
+about cargo, destination or carrying it safely. For remote aiming, show the target
+from the firing position. Clear foreground walls and give an alignment cue near
+the control, driven by the same state as scoring. Clear old instructions on a
+hit, miss or change of objective.
