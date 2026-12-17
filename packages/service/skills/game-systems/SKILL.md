@@ -25,6 +25,14 @@ clear the record on restart and check eligibility again before committing. A new
 its own warning. Use a fixed phase cycle instead for events independent of the player.
 Leave decorative actors alone. See `npcs/references/behavior-selection.md` for choosing a controller.
 
+## Elimination rounds
+
+For survival with a separate lobby use `pure/arenaRound.ts` on the server.
+Publish the invitation, destination and round ID together. Allow time to enter.
+At hazard start create `arenaRound(invited, p => game.positionOf(p), inside)`.
+Exclude the lobby from `inside`. Call `eliminate(p)` on knockout or leave.
+Check `remaining()` at hazard updates and end when empty. Reward only `finish()`.
+
 ## Timed tasks
 
 For work with deadlines, ask the server writer for `pure/taskDeadline.ts`.

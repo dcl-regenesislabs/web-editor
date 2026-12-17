@@ -51,6 +51,16 @@ describe('vendoring the script runtime in the hosted editor', () => {
     setHost(null)
   })
 
+  it('includes the server arena helper and its position type in generated projects', async () => {
+    files.set('src/scripts/RulesServer.ts', new TextEncoder().encode(
+      "import { arenaRound } from './runtime/pure/arenaRound'\nexport const createRound = arenaRound\n"
+    ))
+    expect(await probeDataLayer()).toBe(true)
+    const result = await ensureScriptRuntime()
+    expect(result.vendored).toContain('src/scripts/runtime/pure/arenaRound.ts')
+    expect(files.has('src/scripts/runtime/pure/interactPick.ts')).toBe(true)
+  })
+
   it('copies a module a script imports, and its icons, through the project store the shell provides', async () => {
     files.set('src/scripts/hud.tsx', new TextEncoder().encode("import { actionIcon } from './runtime/actionIcons'\nexport const grab = actionIcon('pick-up')\n"))
     expect(await probeDataLayer()).toBe(true)

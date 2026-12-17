@@ -88,6 +88,10 @@ function splitReview(path: string, sources: Map<string, string>, hud?: Part) {
   const server = sources.get(sidePath(path, 'Server')) ?? ''
   const client = sources.get(sidePath(path, 'Client')) ?? ''
   const review: string[] = []
+  if (/\bgame\.broadcast\s*\(/.test(server) &&
+      /\bgame\.onBroadcast(?:<[^>]{1,160}>)?\s*\([^)]{0,180}\)?\s*=>\s*[^}]{0,400}\bmovePlayerTo\s*\(/.test(client)) {
+    review.push('A returning player can miss a move sent by broadcast. For required moves publish the destination and round ID in shared state. Check lobby exclusion at entry and payout on the server.')
+  }
   if (/\bgame\.positionOf\s*\(/.test(server) && /\bObject\.(keys|entries|values)\s*\(/.test(server) &&
       /\bgame\.every\s*\(/.test(server) && !/\bgame\.onPlayerJoin\s*\(/.test(server)) {
     review.push('Position loop without game.onPlayerJoin in the server helper. Check how the first player enters the roster before any restart. Keep intentional opt-in joins.')
@@ -132,8 +136,8 @@ export class ${name} {
 
 function sideJob(side: Side, job: string, hud?: Part) {
   const work = side === 'Server'
-    ? 'Own authoritative rules, requests, range checks, durable shared state and reset. For nearby actions check inReach({position, range}, game.positionOf(player)) from ./runtime/pure/interactPick with a server-owned scene position. Reject missing positions. Never scan avatars for server reach. Reject a wrong target before spending, unless a penalty is designed. Reward once. For arena rounds require confirmed entry before a win. Exclude spectators and players left in the lobby. Clear round-local event IDs. Initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. Reset the caller’s transient world changes too. Preserve other players’ work. No local input, visuals or HUD.'
-    : 'Own local input, player feedback, motion and effects. For day/night play bindSky(game,"phase",{day:"morning",night:"night"}) once from ./runtime/sky using the agreed state key and values. Apply the current phase on join and on changes. Reconcile missed transitions without repeating one-shot effects. Show what changed and give a recovery cue on rejection. No authoritative writes or request handlers.' +
+    ? 'Own authoritative rules, requests, range checks, durable shared state and reset. For nearby actions check inReach({position, range}, game.positionOf(player)) from ./runtime/pure/interactPick with a server-owned scene position. Reject missing positions. Never scan avatars for server reach. Reject a wrong target before spending, unless a penalty is designed. Reward once. For strict elimination require confirmed entry before a win. After the transfer window use arenaRound(invited, p => game.positionOf(p), inside) from ./runtime/pure/arenaRound. Exclude lobby from inside. Call eliminate(p) on death or leave, end when remaining() empties, reward only finish(). Clear round-local event IDs. Initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. Reset the caller’s transient world changes too. Preserve other players’ work. No local input, visuals or HUD.'
+    : 'Own local input, player feedback, motion and effects. For day/night play bindSky(game,"phase",{day:"morning",night:"night"}) once from ./runtime/sky using the agreed state key and values. Apply the current phase on join and on changes. Read required moves from shared state once per round ID. Broadcasts can be missed. Show what changed and give a recovery cue on rejection. No authoritative writes or request handlers.' +
       (hud ? ' The entry mounts ' + hud.mountHud + '(). Do not mount it yourself.' : ' Import and mount any separate client HUD once, with its agreed arguments.')
   return `Only the ${side} portion of this job: ${job}. ${work} Write a helper with this signature: export function start${side}(entity: Entity): (dt: number) => void. Return a synchronous tick function (empty if event driven). The editor supplies the attached class and calls your function only on the correct side. No module-scope setup, entry class or imports from the opposite side.`
 }

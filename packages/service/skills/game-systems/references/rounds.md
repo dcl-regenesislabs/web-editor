@@ -15,9 +15,18 @@ On the client reconcile the current phase and roster at startup and on changes.
 The client applies all keys received this frame before calling listeners. Separate
 keys can still arrive in separate frames. Put the round ID, phase and eligible
 roster in one shared object when the transition needs all three together.
+Keep required destinations in shared state. A broadcast may be missed on rejoin.
 Use a round ID to avoid moving a player twice. A missed transition must leave
 a way to play or a clearly communicated wait for the next round. In Play test
 a player who stays in the lobby, one elimination, and one earned finish.
+
+For strict survival, use `arenaRound` from `./runtime/pure/arenaRound` on the server
+once the entry window ends. Pass the invitees, `p => game.positionOf(p)` and a
+position predicate covering all playable areas and shelters, excluding the lobby.
+Call `eliminate(p)` for knockout and leave. Each `remaining()` check permanently
+drops missing or out-of-bounds players for this attempt. End when empty. Award
+only the players returned by `finish()` at the end. A second call returns none.
+Games allowing reentry or a grace period need their own eligibility rules.
 
 ## Contract the code keeps
 

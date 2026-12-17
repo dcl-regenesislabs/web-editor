@@ -117,7 +117,26 @@ it('assigns round eligibility to the server and late-join recovery to the client
   })
   await run([split])
   expect(assignments.get(server)).toContain('require confirmed entry before a win')
+  expect(assignments.get(server)).toContain('arenaRound(')
   expect(assignments.get(client)).toContain('Apply the current phase on join and on changes')
+})
+
+it.each(['movePlayerTo(destination)', 'playSound()'])('reviews broadcast relocation separately from transient effects (%s)', async action => {
+  const { run } = setup(async turns => {
+    const { writeOnly } = JSON.parse(turns[0].text)
+    const text = writeOnly === server
+      ? "export function startServer() { game.broadcast('start', destination, player) }"
+      : `export function startClient() {
+          game.onBroadcast<{ x: number; z: number }>('start', (d) => {
+            const destination = toScenePosition(d)
+            void ${action}
+          })
+          return () => {}
+        }`
+    return { text, usage }
+  })
+  const result = await run([split])
+  expect(JSON.stringify(result.content).includes('miss a move')).toBe(action.startsWith('movePlayerTo'))
 })
 
 it.each([true, false])('reports missing integration in the original split batch (connected %s)', async connected => {
