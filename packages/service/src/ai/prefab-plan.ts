@@ -42,6 +42,7 @@ const world = Type.Object({
   flooded: Type.Optional(Type.Boolean({ description: 'For a flooded journey, marsh or wetland. The editor adds shallow rippling water between dry trails. Use rim or open edges and clearing heights of at least 1.5 m. Omit for islands, deep water or changing water levels.' })),
   understory: Type.Optional(Type.Boolean({ description: 'Grow low plants in clusters beneath the trees. Defaults on for wooded tropical, meadow and autumn journeys. Set false for open parks and beaches.' })),
   nightTrails: Type.Optional(Type.Boolean({ description: 'Use for dusk or night journeys to bring softly lit paths into view at each exit. Defaults on for spooky. Disable for hidden routes.' })),
+  skyScenery: Type.Optional(Type.Boolean({ description: 'Sky journeys get a cloud bank, rim clusters and bridge lamps. Set false for a bare void or custom scenery.' })),
   trailMarker: Type.Optional(Type.String({ minLength: 1, maxLength: 100,
     description: 'On connected paths give the exact into of one decorative model in this order to repeat at forks and beside trails. Design a distinctive all-sided beacon, under 1 m wide and visible at 20 m. Use no behavior or collision. Omit for hidden paths.'
   })),
@@ -438,6 +439,7 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
         (plan.world.edge === 'sky'
           ? 'The ground ends in midair. Keep the entire base of each prop within ' + (area.radius - 0.5) +
             ' m of local [0,0] by radial distance Math.hypot(x,z). Only canopies may overhang. ' : '') +
+        (i === design.origins.length - 1 ? 'Show the destination at eye height from the approach AND from the center. Frame the far side with a recognizable part of the attraction even when the main landmark is overhead. ' : '') +
         (i ? 'The player approaches from -Z. ' :
           'The opening camera looks down +Z from behind the origin. Frame both edges. Keep |x| < 2 clear across the set. ') +
         'Reserve a 4 m wide lane from local [0,0] to each trail mouth [x,z] ' + JSON.stringify(trails) +
@@ -508,8 +510,11 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   const origins = areas.length ? areas : [{ name: 'Center', x: width / 2, z: depth / 2, height: 0, radius: 2 }]
   const links = paths.map(([a, b]) => ({ from: a.name, to: b.name }))
   const pennants = finish && raceFork(areas, paths)
-  return plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain: { ...terrain, paths: links, pennants } },
+  const request = plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain: { ...terrain, paths: links, pennants } },
     { ...design, origins }, links.length > 0 && typeof plan.world.trailMarker === 'string')
+  if (!route || edge !== 'sky' || plan.world.skyScenery === false) return request
+  const skyLayer = { size: [width, depth], areas: origins, paths: links, winding: terrain.winding, seed, theme }
+  return { ...request, skyLayer }
 }
 
 function plannedTerrain(request: Entry, design?: RecordedDesign, markers = false) {

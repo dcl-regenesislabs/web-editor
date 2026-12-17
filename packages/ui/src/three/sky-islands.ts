@@ -29,6 +29,21 @@ function surface(name: string, material: THREE.Material, group: THREE.Group) {
   return { triangle, finish }
 }
 
+export function bridgeFrame({ a, b, bend }: Field['segments'][number]) {
+  const length = Math.hypot(b.x - a.x, b.z - a.z)
+  const dx = (b.x - a.x) / length, dz = (b.z - a.z) / length
+  const run = length - a.radius - b.radius
+  function section(t: number, extension = 0) {
+    const along = a.radius + run * t + extension
+    const offset = bend * 16 * t * t * (1 - t) * (1 - t)
+    const height = a.height + (b.height - a.height) * t * t * (3 - 2 * t) + 0.025
+    return (side: number, drop = 0): Point => [
+      a.x + dx * along + dz * (offset + side), height - drop, a.z + dz * along - dx * (offset + side)
+    ]
+  }
+  return { run, section }
+}
+
 export function skyIslands(field: Field, materials: TerrainMaterials): Terrain {
   const { areas, segments, W, D, rand, steepestPath } = field
   const group = new THREE.Group()
@@ -67,10 +82,9 @@ export function skyIslands(field: Field, materials: TerrainMaterials): Terrain {
     }
   }
 
-  const trails = segments.map(({ a, b, w, bend }) => {
-    const length = Math.hypot(b.x - a.x, b.z - a.z)
-    const dx = (b.x - a.x) / length, dz = (b.z - a.z) / length
-    const run = length - a.radius - b.radius
+  const trails = segments.map(segment => {
+    const { a, b, w, bend } = segment
+    const { run, section } = bridgeFrame(segment)
     if (run < 3 || Math.min(a.radius, b.radius) < w / 2 + 0.5)
       throw Error('Bridge two distinct islands with room for the full bridge width at each landing.')
     const samples = Math.ceil(Math.max(run / 20, Math.sqrt(16 * Math.abs(bend) / w), 1))
@@ -82,12 +96,7 @@ export function skyIslands(field: Field, materials: TerrainMaterials): Terrain {
     const overlap = (radius: number) => radius - Math.sqrt(radius ** 2 - (w / 2) ** 2) + radius * 0.004 + 0.05
     for (let i = -1; i <= steps + 1; i++) {
       const t = Math.max(0, Math.min(1, i / steps))
-      const along = a.radius + run * t + (i < 0 ? -overlap(a.radius) : i > steps ? overlap(b.radius) : 0)
-      const offset = bend * 16 * t * t * (1 - t) * (1 - t)
-      const height = a.height + (b.height - a.height) * t * t * (3 - 2 * t) + 0.025
-      const point = (side: number, drop = 0): Point => [
-        a.x + dx * along + dz * (offset + side), height - drop, a.z + dz * along - dx * (offset + side)
-      ]
+      const point = section(t, i < 0 ? -overlap(a.radius) : i > steps ? overlap(b.radius) : 0)
       const half = w / 2
       const row = [point(-half), point(half), point(half, 0.32), point(-half, 0.32)]
       if (row.some(([x, , z]) => x < 0 || z < 0 || x > W || z > D)) throw Error('Keep the whole sky bridge inside the scene.')

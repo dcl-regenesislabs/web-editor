@@ -98,6 +98,9 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
 async function placeEffect(request: Record<string, unknown>, label: string, call: BrowserCall, signal?: AbortSignal) {
   try {
     const result: unknown = JSON.parse(await call('scene_request', { request, label }, signal))
+    if (request.type === 'buildModel') {
+      return object(result) && typeof result.model === 'string' && typeof result.id === 'string' ? result.id : null
+    }
     if (object(result) && typeof result.rootId === 'string' &&
       (result.problems === undefined || (Array.isArray(result.problems) && !result.problems.length))) return result.rootId
   } catch (error) {
@@ -187,7 +190,8 @@ export async function placeLandscape(plan: unknown, planned: RecordedDesign, gro
   extra: unknown[], call: BrowserCall, signal?: AbortSignal) {
   let models = object(plan) ? plan.models : undefined
   let groundNotes = ''
-  const result: unknown = JSON.parse(await call('scene_request', { request: ground, label: 'Building the playable landscape' }, signal))
+  const { skyLayer, ...request } = ground
+  const result: unknown = JSON.parse(await call('scene_request', { request, label: 'Building the playable landscape' }, signal))
   if (!object(result) || typeof result.model !== 'string')
     throw Error('Terrain was not confirmed. Inspect the site and choose preserve for existing ground.')
   planned.groundBuilt = true
@@ -201,6 +205,21 @@ export async function placeLandscape(plan: unknown, planned: RecordedDesign, gro
     const pacing = racePace(planned, result.notes) + bridgeLandings(plan, result.notes)
     planned.text += pacing
     groundNotes += pacing + '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !/^(MarkerSites |RaceDistances |BridgeLandings |RacePennants$)/.test(n)))
+  }
+  if (object(skyLayer)) {
+    const { slugs } = occupiedTargets(Array.isArray(models) ? models.filter(object) : [])
+    let name = 'Sky scenery'
+    for (let i = 2; slugs.has(modelSlug(name)); i++) name = 'Sky scenery ' + i
+    const id = await placeEffect({
+      type: 'buildModel', name, collisions: 'none', position: { x: 0, y: 0, z: 0 },
+      code: 'root.add(addons.skyScenery(JSON.parse(' + JSON.stringify(JSON.stringify(skyLayer)) + ')))'
+    }, 'Framing the islands and bridges', call, signal)
+    if (id) {
+      const note = '\n' + name + ' adds noncolliding clouds, low bridge lamps and scattered plants or rocks along island rims. Keep structures at least 2 m back from the rim. Recover falls in script.'
+      planned.place += note
+      planned.text += note
+      groundNotes += note + ' Entity ' + id + '.'
+    } else groundNotes += '\nCould not confirm ' + name + '. Inspect before adding clouds or bridge lights. Keep the playable terrain.'
   }
   groundNotes += await placeFlood(plan, planned, call, signal)
   groundNotes += await placeWeather(plan, planned, call, signal)

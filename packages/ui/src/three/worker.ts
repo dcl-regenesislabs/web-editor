@@ -22,6 +22,7 @@ import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
 import { foliage, leafMaterial, leavesFor, scatteredTree, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
 import { terrainTheme, type TerrainColor } from './terrain-themes'
 import { terrain, type TerrainOptions } from './model-terrain'
+import { skyScenery } from './sky-scenery'
 import { palette } from './model-palette'
 import { renderModelPreview } from './model-preview'
 import { modelStudio } from './model-studio'
@@ -157,6 +158,8 @@ const addons = {
     generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial),
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
+  skyScenery: (options: TerrainOptions & { theme?: string }) =>
+    skyScenery(options, (kind, color) => kind === 'broadleaf' ? leafMaterial(color, 'sprig') : leavesFor(kind, color)),
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
   tree: (options: Partial<TreeOptions> = {}) => tree({
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),

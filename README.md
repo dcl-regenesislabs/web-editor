@@ -539,7 +539,12 @@ edges unless a sea would flood a clearing, in which case the implicit coast beco
 hills. An explicit sea requires all area heights to be at least 3.3 m.
 On a journey `world.edge: 'sky'` gives each clearing a separate floating island.
 Connect them with paths for solid bridges. Allow 3 m between rims and at least
-5 m for each radius and height. Use area models for plants and script fall recovery.
+5 m for each radius and height. New sky journeys also build **Sky scenery** as
+an editable model with collisions off. It follows the terrain seed and bridge
+curves to place clouds, rim clusters and deck lights without another AI call.
+Set `world.skyScenery: false` to supply your own backdrop. Use area models
+for landmarks and script fall recovery. If you change the route later, update
+the saved scenery script to match the terrain's size, areas, seed and paths.
 New tropical, meadow and autumn journeys with trees include clusters of low plants.
 Tropical canopy mixes broadleaf trees with palms. Set `world.understory: false` for
 open parks and beaches. The same option is available on `addons.terrain`.

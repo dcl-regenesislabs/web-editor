@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
 import { STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
-import { bridgeLandings, placeFlood, placeWeather, raceFork, racePace, trailMarkers } from './journey-scenery.ts'
+import { bridgeLandings, placeFlood, placeLandscape, placeWeather, raceFork, racePace, trailMarkers } from './journey-scenery.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -481,6 +481,31 @@ it('builds a level outdoor fork with timed paths, scenic coverage and exits shar
   expect(destinationModels(preserved, design)).toEqual([])
   expect(worldGround(preserved, design)).toBeUndefined()
   expect(() => worldGround({ ...plan, world: { ...plan.world, paths: paths.slice(1) } }, design)).toThrow('Connect every area')
+})
+
+it('keeps sky scenery out of the collision mesh and reports only confirmed placements', async () => {
+  const world = { ground: 'journey', edge: 'sky', theme: 'snow', seed: 92 }
+  const plan = { world, models: [{ into: 'Sky scenery' }] }
+  const start = { ...ridge, radius: 6 }
+  const layout = { ...design, footprint: { width: 64, depth: 80 }, origins: [start, { ...start, name: 'Peak', z: 60 }] }
+  const terrain = worldGround(plan, layout)!
+  const calls: unknown[] = []
+  const planned = { ...layout }
+  const placed = await placeLandscape(plan, planned, terrain, [], async (_, args) => {
+    calls.push(args.request)
+    return JSON.stringify({ id: '10', model: 'model.glb' })
+  })
+  expect(calls).toHaveLength(2)
+  expect(calls[0]).not.toHaveProperty('skyLayer')
+  expect(calls[1]).toMatchObject({ name: 'Sky scenery 2', type: 'buildModel', collisions: 'none', code: expect.stringContaining('addons.skyScenery') })
+  expect(terrain).toMatchObject({ skyLayer: { size: [64, 80], areas: layout.origins,
+    paths: parseTerrain(terrain.code).paths, seed: 92, theme: 'snow' } })
+  expect(placed.notes).toContain('Entity 10')
+  expect(planned.place).toContain('noncolliding')
+  const failed = await placeLandscape(plan, layout, terrain, [], async () => JSON.stringify({ model: 'terrain.glb' }))
+  expect(failed.notes).toContain('Could not confirm')
+  expect(layout.place).not.toContain('noncolliding')
+  expect(worldGround({ ...plan, world: { ...world, skyScenery: false } }, layout)).not.toHaveProperty('skyLayer')
 })
 
 it('builds a fresh journey from the shared locations and gives the reveal to both writers', () => {

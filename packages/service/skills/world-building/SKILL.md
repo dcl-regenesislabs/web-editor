@@ -71,7 +71,10 @@ For floating islands use a journey with `world.edge:'sky'`. Each circular cleari
 becomes a separate rock mass with a flat top and a tapered underside. Keep every
 radius and height at least 5 m, fit each disk inside the map and leave at least
 3 m of air between rims. Connect neighbors with paths for solid bridges. Leave a
-view under a crossing from spawn. Use area models for vegetation and landmarks.
+view under a crossing from spawn. New journeys include noncolliding clouds,
+bridge lamps and scattered rim clusters unless `world.skyScenery:false`.
+Use area models for distinctive landmarks. Show the destination at player
+height on arrival, including when the main attraction is high overhead.
 Check each support against the circular edge using its radial distance from
 the center plus the base radius. A square bounding box can include open air.
 Return a player who falls to an unlocked landing and preserve earned progress.
