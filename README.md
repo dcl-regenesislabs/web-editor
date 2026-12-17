@@ -373,7 +373,8 @@ See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md) and the
 [SDK, engine and editor handoff log](docs/GAMEPLAY-FINDINGS.md).
 For strict elimination games with a separate lobby, the server can use
 `arenaRound` from `./runtime/pure/arenaRound` after a transfer window. It drops
-missing or out-of-bounds players on each check. See the
+missing or out-of-bounds players on each check. An optional fourth argument
+can allow escape routes and exits after the initial entry check. See the
 [rounds guide](packages/service/skills/game-systems/references/rounds.md#participation-and-rewards)
 for entry and payout rules.
 For games with changing light, call `bindSky(game, 'phase', { day: 'morning', night: 'night' })`
@@ -482,7 +483,9 @@ space without shrinking intentional overhangs or starting another review.
 Journey plans can shape the terrain with `world.edge`, `style`, `relief` and `features`.
 Use `world.paths` for forks, hubs or loops. On flat sites, explicit paths create straight
 lanes at y=0 with the same area scenery and markers. Without paths a flat floor stays
-clear and a journey connects areas in order.
+clear and a journey connects areas in order. For winding journeys the terrain
+generator keeps scattered trees and rocks away from direct views between linked
+areas. It reports all overly steep links together with suggested center distances.
 Set `world.trailMarker` to the name of a decorative model in the same order to
 repeat its GLB beside a journey’s trails. The terrain supplies grounded positions.
 The copies are editable, share the existing art job and have no collisions.

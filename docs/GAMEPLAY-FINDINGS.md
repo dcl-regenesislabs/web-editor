@@ -12,7 +12,7 @@ Keep private project archives, identities and conversation logs out of bug repor
 | Desktop explorer | [OBS-3](#park-reproduction) lost the first exception when the scene worker stopped. Preserve that error through teardown. The original HUD crash and idle win have separate editor fixes. |
 | Mobile explorer | Recheck [LIGHT-2](#flooded-jungle-camp--22972a7b) and QA-5 on the current build. The older client ignored the requested metadata time and displayed a graphics profile that could mislead reviewers. |
 | SDK and rendering | CAM-1 and ART-1 are feature requests. Review ART-4 and ART-5 for compatibility before changing material defaults. |
-| Editor and game generation | [RULE-6](#seaside-park-repeat--e783ff0c) reproduced a lobby win after rejoining. Check participation at the start and finish. Keep CAM-2 and MOV-1 under investigation until the behavior reproduces in isolation. |
+| Editor and game generation | [RULE-6](#seaside-park-repeat--e783ff0c) reproduced a lobby win after rejoining. [RULE-7](#ski-resort--8e6e1555) found bypassed entry and reward checks in generated code. Keep CAM-2 and MOV-1 under investigation until the behavior reproduces in isolation. |
 
 When reporting a bug, use the ID and symptom as the title. Include the tested
 build, smallest repeatable steps, expected and actual results, workaround and
@@ -103,6 +103,8 @@ a mistake and a reason to return. Keep failed runs. Eight minutes is a review ta
 | Park | 208.3 s | 251.6 s with retry | 7,938 MB | Lobby visible, scene worker stopped |
 | Garden repeat | 234.5 s | 236.9 s | 8,593 MB | Recovery after falling, bridge crossing and sale |
 | Park repeat | 199.4 s | 202.8 s | 7,749 MB | Round completed, idle returning player earned a win |
+| Park with connected areas | 304.7 s | 307.4 s | 7,651 MB | Two solo meteor knockouts ended promptly. One lobby return failed. |
+| Ski resort | 222.3 s | 224.9 s | 8,354 MB | Avalanche caught the player and returned them to the village. No earned escape verified. |
 
 RSS sums the isolated browser processes sampled about every four seconds during
 generation. It can double count shared memory and includes the explorer and editor.
@@ -281,10 +283,95 @@ the [rounds guide](../packages/service/skills/game-systems/references/rounds.md#
 uses an optional server helper. It removes players whose position is missing or
 outside the playable region when checked. Run the tests below for a missed
 move, departure, last knockout, payout and automatic inclusion in a hosted
-project. A fresh generation using this helper still needs verification.
+project. The ski resort below used the helper but bypassed both checks.
 
 ```sh
 npm test -- packages/kit/src/arenaRound.test.ts packages/service/src/ai/module-writer.test.ts packages/ui/src/prefabs/hosted-runtime.test.ts
+```
+
+### Park with connected areas · a6839ed0
+
+> Make a Roblox-style disaster survival game in a seaside amusement park.
+
+This independent desktop run reached Play in **5m 07s**. The Assistant chose
+a 96 × 96 m island with five areas, four winding paths and 13 GLB sources.
+From the boardwalk I could see a carousel framed by booths, the wheel
+on a hill, a lighthouse and water. At the park center, a large carousel and stalls
+obscured the way out. The HUD still offered “Back to lobby” in the lobby.
+
+The area centers spanned 185 m along the chain and 70 m directly from the first
+to the last. These are horizontal estimates. The round dropped players at the
+center, only 38–46 m from each outer attraction. At 10 m/s that leaves little of
+the six-second warning for reading the cue or climbing. One straight chain and
+more land alone do not demonstrate a compelling choice.
+
+The initial plan failed at 40 s and the retry finished planning at 61.9 s.
+The first build returned at about 127 s. Four builds, six Play calls, three
+mobile layout checks and one view took 18.7, 47.9, 14.4 and 26.5 s respectively.
+Those are summed call times. They can overlap with other work. This run took
+104.6 s longer than the previous park, including a model retry and script repairs.
+The projects differ in layout and mechanics, so that difference cannot be
+attributed to the terrain change alone.
+
+| ID and owner | Reproduction and evidence | Action and closure test |
+| --- | --- | --- |
+| GEO-4 · terrain planning · fixed | Submit a flat outdoor plan with two named exit paths. The old builder returned an empty path list and omitted the surrounding models. | Explicit level paths now share links with the writers and marker placement. Raycasts check both lanes and the unpaved diagonal. The live park chose a journey. Flat forks have automated coverage only. |
+| RULE-5 · solo recovery · observed improvement | In a desktop replay two meteor knockouts took the remaining roster to zero. Results appeared with time still left on each 45 s hazard. | Keep the early finish. Test that a second active player keeps a round alive. |
+| RULE-6 · eligibility · still open | The server used its own roster. An absent position bypassed damage and payout only checked presence. No idle win was observed in the two solo meteor attempts. | Split server writers now receive the helper source for assigned encounters. Check the actual payout code for verified entry and final position. |
+| MOV-2 · generated transfer · investigate | Remain idle through two meteor rounds. The first elimination returned the avatar to (48, 3.6, 14). After the second, the lobby countdown started at (49.1, 4.2, 50.4) on the carousel. The client recovered arena entry from state but relied on a broadcast to return. | Persist both destinations by transition ID. Verify player position after the HUD changes. The writer review now covers a named wrapper around movePlayerTo. Neither network loss nor an engine failure is established. |
+| QA-6 · preview lifecycle · investigate | The first desktop capture after mobile checks showed two living players. A later desktop-only replay showed one. | Compare the roster before, during and after closing mobile Play and waiting for leave events. Establish whether the other preview was still connected before filing a presence bug. |
+| GEN-2 · model writer · recurring | The tent failed reference and size checks. Reusing the rejected source in a later repair took another 15.1 s and exported the tent. | Retain the original brief and source for repair. Verify dimensions before placing adjacent scenery. |
+| OBS-4 · service diagnostics | The first plan failed before any jobs started. The log identified only execution. The corrected plan took another 19.7 s to arrive. | New logs distinguish crossings, modules and terrain without copying the request. A retry may now replace just the script file assignments and keep the contract. The cause of this earlier failure remains unknown. |
+| PERF-2 · writer scheduling | The server and client waited 15.1 and 17.1 s while art occupied the shared slots. | Measure completion of the whole batch. A local eight-slot simulation using six runs' job durations made two earlier park batches slower with unconditional script priority. Scheduling is unchanged. |
+| AUDIO-1 · sound search | The Assistant reported substituting a start cue and an explosion for a siren and wind. The catalog already had alarm and wind loops under ambience. Searching for “siren” missed the alarm. | Search now recognizes “siren” and suggests the matching kind when a filter excludes all hits. Test both filtered and unfiltered searches. The muted run established nothing about the mix. |
+| QA-7 · test harness | Signing the isolated test wallet before the editor iframe was available failed. Waiting for the frame and trying again worked before sending the prompt. | Wait for editor readiness before initializing the fixture. Keep browser setup separate from Send-to-Play measurements. |
+
+```sh
+npm test -- packages/service/src/ai/{prefab-plan,module-writer,pi}.test.ts packages/ui/src/three/model-terrain.test.ts packages/ui/src/ai/roster.test.ts
+```
+
+### Ski resort · 8e6e1555
+
+> Make a Roblox-style survival game where avalanches hit a mountain ski resort every round.
+
+The Assistant built a 128 × 176 m mountain with four locations, four paths,
+14 flags and 12 GLB sources. The village view had chalets, gates and distant
+lift towers. A tree obscured the center. From the summit a snow bank filled
+much of the view. The two routes to shelter were hard to distinguish.
+
+The initial plan failed at 54.7 s. The retry arrived 14.9 s later and planning
+finished at 71.4 s. The first build returned around 122 s. Two builds, two
+mobile checks, two views and four Play calls took 9.4, 9.0, 22.9 and 34.3 s
+in summed call time respectively. Some work overlapped. The desktop game
+was running at **3m 45s**. The following checks used the unchanged project.
+
+| ID and owner | Reproduction and evidence | Action and closure test |
+| --- | --- | --- |
+| RULE-7 · generated rules · source confirmed | In the exported AvalancheGameServer.ts, line 141 accepts any finite position at entry and line 99 accepts every candidate at payout. Both predicates end in `\|\| true`. The game keeps a separate alive list. No free win was observed here. | Server writers now receive the helper for weather as well as encounters. Confirm entry before releasing runners. Use the fourth argument to allow safe exits afterward. A reviewed build flags this literal bypass in inline round and filter predicates. Verify that an idle player, a late join and a missing position earn nothing while a legitimate escape pays once. |
+| MOV-3 · generated transfer · source risk | The client first checks arrival after 1.5 s and retries when over 6 m away. Someone running faster than 4 m/s could already have left. The replay did not demonstrate a forced second move. | Watch for arrival immediately and cancel retries on arrival or phase change. Hold forward through transfer and follow the position for at least two retry intervals. |
+| GEO-5 · route and harness · unresolved | With Lodge buried and Ridge open, start at (64, 30, 146) and walk toward Ridge Cave (96, 22, 98). The straight walk stopped near (76, 28, 128), 36.12 m short. The harness reported obstruction or timeout. The avalanche caught the player and the next intermission began at (64, 4, 20) with zero coins. | Retry using path bends and measure time to each shelter at each speed. Check beacon colors and sightlines from the summit. The failed direct walk leaves route viability open. |
+| QA-1 and QA-6 · preview | The Assistant reported 8 of 17 measured phone elements and a loading picture. The initial desktop HUD showed two players after phone inspection. A solo replay showed one. | Require visible gameplay before assessing phone presentation. Check preview disconnection and the resulting server roster independently. |
+| OBS-4 and PERF-2 · service | The new failure category identified terrain. The precise invalid field remains unknown. Server and client writers queued for 14.8 and 15.7 s alongside 11 art jobs. | New local validation logs a category for paths, areas, edges, features or slopes. The writer sees all steep links in one retry. Measure queue changes against the last completed job. |
+| UI-4 · generated feedback · Assistant report | The Assistant added a log when Restart is refused. A player without the log may still see nothing. | Force a rejection and verify an actionable cue in the game, then confirm a successful retry. |
+
+**Follow-up on RULE-7.** Running the updated build analysis on the unchanged
+export found both bypasses at lines 99 and 141. It does not detect every
+equivalent expression or establish that the writer will act on the warning.
+
+**Follow-up on GEO-5.** A separate seeded terrain test placed a tree trunk
+0.33 m from the direct view to a destination beyond the first fork. Generated
+journeys now reserve that view along every curved link. The same test keeps
+trunks at least 5 m away on both branches while retaining over 65 trees.
+This addresses scattered vegetation and rocks. Terrain relief and individual
+models can still block a view. The resort walk needs independent verification.
+
+Run the regression tests from the editor repository. They exercise the
+helper, writer inputs, build warnings and sound discovery. They do not
+demonstrate that a future generation will follow the guidance.
+
+```sh
+npm test -- packages/kit/src/arenaRound.test.ts packages/web/src/ai/tools.test.ts packages/service/src/ai/{gameplay,module-writer}.test.ts packages/ui/src/{sounds,ai/scene}.test.ts
+npm test -- packages/service/src/ai/prefab-plan.test.ts packages/ui/src/three/model-terrain.test.ts
 ```
 
 ### Separate desktop lighting check
