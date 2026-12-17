@@ -16,6 +16,7 @@ like engine failures.
 
 | Team | Evidence and next action |
 | --- | --- |
+| Collection games, HUD and export | [Wildlight Field Journal](#wildlight-field-journal) completed 6/6. A valid rejection never reached the player, the tracker sent them to duplicates and 12 archived GLBs were outside the placed model list. |
 | Interaction, movement and world design | [Starfall Observatory](#starfall-observatory) used the shared unlock. Check the collision mask on the first pickup, the held model pivot, ferry boarding and ownership of a shared restart. |
 | Multiplayer runtime | [NET-3](#net-3--entry-before-position-loads) reproduced a server entry callback before the avatar was visible. The local fix requires a verified position. Check a slow join on two clients. |
 | Animation and SDK integration | [AN-4 and AN-5](#animation-timing-and-reset) cover holding a clip at frame zero and estimating another player's swing. Both come from runtime source. Validate on both clients before filing a renderer issue. |
@@ -1478,6 +1479,49 @@ Two model attempts failed with categories `reference` and `script`.
 Both models finished on their second attempt. The provider reported one
 timeout after the view request. Processing resumed without a second prompt.
 Compare repeated steps by operation and result when investigating retries.
+
+### Wildlight Field Journal
+
+Fresh blank project through the Assistant panel on `e1ff2759`. No follow-up
+prompts or project edits. The request used a familiar creature-collecting
+game as a reference and asked for original creatures, a magical wilderness,
+tracking, catching and a field journal. Exploration uses avatar movement.
+The timing summary above for 21 launches predates this trial.
+
+The plan arrived at 68.7 s. Three script writers finished by 123.7 s and
+13 art jobs finished by 138.8 s. All six species exported on their first
+attempt, each with an Idle clip. The first Build started at 126.1 s while
+the final surroundings were in progress. Four builds consumed 16.5 s.
+Eight Play calls, three mobile checks and two view requests consumed
+67.9 s in aggregate. One view alone took 27.0 s. One edit failed. Final
+reply at 297.017 s and independent Play at 299.576 s. Peak summed browser
+RSS was 7,073 MB including shared pages. Measurements overlap.
+
+**Verified in muted headless desktop Play.** The harness used observed
+positions and path points for walking, then clicked targets and pressed E.
+It used no direct state writes. It visited five areas on 168 parcels.
+Mossbun fled after an 81% timing score. A second throw succeeded. The
+journal opened and closed. The Trailhead Wayshrine restored 8 orbs to 10.
+Starhorn rejected a throw at 1/6 without spending an orb. Lumowl,
+Cindertail and Puddlefin brought the count to four. The next Starhorn
+throw worked. Glimmoth completed the journal with three orbs left.
+Restart Journal returned to (96, 2, 20), 0/6 and ten orbs. No proof of
+multiplayer contention, wallet persistence across sessions or touch capture.
+
+| Finding and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| UI-12 · script and HUD writers | At Moonpetal Ruins try Starhorn before logging four species. The server replied that four were needed. The ring stayed active and the HUD still asked for a throw. WildsClient stores the reason for 3 s. WildsHud never reads `getToast()`. | The journal shows the lock. Display the reason in the encounter, disable premature throws and check the count stays unchanged. Check the missed-throw and refill messages too. |
+| PLAY-8 · tracking and restart | After the Assistant's own catch and reset, the starter was still inactive. The HUD advised clicking 75 m away, beyond the 12 m pointer range. At 5/6 the tracker recommended an already logged Lumowl. | Shared respawn is scheduled for 25 s, checked every 3 s. Walk closer or consult the journal. Give directions to reachable missing species, prefer the selected target and reserve click instructions for targets in range. Test with two players sharing the starter. |
+| IN-6 · targeting and test tools | Named target clicks missed small moving creatures. A click 0.086 viewport heights above the projected origin reached Glimmoth 2 at about 5 m. Its model body is 1 m above the root. One approach also put the camera behind a tree. The Assistant reported a separate initial pointer repair. All 11 exported creature masks include pointer input. | Aim at the visible body from a clear side. Use a fitted pointer surface or target the visible bounds. Compare moving and stationary targets across camera distances. A missed automation click alone does not establish an engine input bug. |
+| RULE-18 · generated encounter | The same 1.4 s meter drives all six species. A 95% timing score missed Puddlefin. The server adds 0.45 times client-supplied quality to a species base probability, capped at 0.97. It checks range and inventory but cannot independently verify that timing score. | Show the difference between timing and odds. For competition derive timing from a shared encounter start. Give species distinct behaviors. Verify an early, late and well-timed throw and different reactions. |
+| AN-6 · generated feedback | All four Wayshrines share a GLB with a stopped Refill clip. The generated refill handler changes inventory and writes a toast but never starts that clip. | Bind the clip to accepted refill and check the actual pose and inventory. Preserve rejection without an animation. |
+| PERF-7 · export | The 39,158,341-byte archive contains 26 GLBs. The placed GltfContainer components reference 14. The other 12 account for 14,546,308 compressed bytes. | Keep the source export intact. Check history, generated references, prefabs and dynamic loads before excluding old revisions. Compare import, rebuild and Play. Archive size does not measure runtime memory. |
+| QA-22 · mobile preview | The layout check passed. The mobile preview frame showed touch controls alongside a “Click” objective and a loading nameplate. | Use platform-appropriate verbs. Verify a touch catch on a device and recheck the nameplate after identity resolution. Do not attribute the temporary nameplate to gameplay. |
+
+The straight-line walk into the Trailhead shrine stopped at its collider.
+Going around it worked. A later off-trail shortcut and reversed route in
+the harness reached a steep embankment. Jumping back to the marked path
+worked. Those failed walks do not establish a broken trail.
 
 ### Review queue experiment
 
