@@ -34,6 +34,16 @@ reported point on the outgoing deck, including floor height. Check the
 landing after gravity settles. A player who teleports into a gap can end up
 back on the island with the benefit already spent.
 
+For a timed obstacle, distinguish arrival from clearing it. On dry trails
+the terrain can draw a bright stripe after the obstacle and report
+`Gate.exit` to the server writer. The gate marks the approach. Wait for
+`passed` from `race.sample(now, traps)` before changing the checkpoint,
+reward or return point. The HUD should direct players over the stripe
+and announce what they earned. A direct jump to that stripe must earn
+nothing. Walk into a trap, confirm recovery to the earlier checkpoint,
+then dodge it and cross. Keep the route, credit, time and best visible
+after the finish until the player starts the next attempt.
+
 For a traveling hazard the server, client and HUD share one Sweep.
 The HUD reads the same timeline as the visible wall. A warning reports the
 distance to the nearer edge along the direction of travel. A player above

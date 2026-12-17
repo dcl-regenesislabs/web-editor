@@ -402,10 +402,27 @@ can add gold sun and cyan moon pennants at the trail mouths. The two symbols
 distinguish the choices without floating text. The terrain reports successful
 placement to the script writers before they assign effects and label the HUD.
 The pennants share materials and require no extra model writer.
+Set a short `sign` on each branch gate. The server can publish
+`game.setState({ forkHint: forkHint(gates) })` with the helper from
+`pure/raceRound`. Read that string on the HUD. The displayed credit and
+the standings use the same `bonusMs`. Travel estimates exclude obstacles.
+
+On new terrain `world.lighting` places one editable Sky prefab for a
+fixed mood. The `night` preset gets brighter moonlit shadows for gameplay.
+New spooky starter worlds default to night. Choose `phase` for a script
+to drive changing light, or `preserve` for existing lighting. The planner
+skips its automatic placement when a Sky is already in the model plan.
+
 New dry journeys grade an extra grid cell along each side of a trail to
 keep steep ground from cutting into bends. Races, time trials and routes
 with timed traps also mark both lane edges through bends and into each
 clearing. The strips share one material and follow the terrain triangles.
+On trap courses the terrain can mark an exit across the outgoing lane.
+The planner reports measured stripes as `[area, Gate.exit]`. Set the gate
+at the obstacle approach, copy the reported exit onto it and call
+`race.sample(now, traps)` on the server. The first zone arms the crossing.
+The second earns the checkpoint and any reward. A sampled hit cancels
+the pending crossing. Leave `exit` unset for ordinary checkpoints.
 Floating and flooded courses keep their existing surfaces.
 On journeys, the art and script writers share suggested checkpoint returns
 along the trails away from planned solid prop origins. These depend on the
@@ -436,6 +453,9 @@ and contact, including the harmless warning before a jet erupts. The server
 can call `trapContacts` once per tick for active players and apply a cooldown.
 When the project includes `trapMotion`, split scripts for planned traps
 automatically animate the server's named roots from `game.state.traps`.
+Each jet also emits low warning sparks and a full burst during contact.
+Use `spray: 'steam'` for vapor or `spray: 'none'` for a custom animated plume.
+Keep stationary nozzles separate from the moving roots.
 Keep the same names in the server list and on the moving models.
 Build review warns when a script samples a moving hazard and reads player
 positions without calling `hits()` or `trapContacts()`. Check each hazard

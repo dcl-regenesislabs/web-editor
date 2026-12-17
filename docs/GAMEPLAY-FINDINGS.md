@@ -16,6 +16,8 @@ like engine failures.
 
 | Team | Evidence and next action |
 | --- | --- |
+| Terrain, effects and scoring | [Bamboo fortress](#bamboo-fortress) reproduced a model budget overrun, invisible damage, an open lane between jets and inconsistent finish times. |
+| Lighting and gameplay generation | [Haunted carnival](#haunted-carnival) verified the two-stage gate and exposed a false shortcut claim, independent client hit tests and missing lighting. A controlled Sky comparison restored the night scene. |
 | Checkpoints and editor runtime | [Pirate island](#pirate-island) reproduced repeated hits after recovery. GEO-12 has a regression test and a controlled replay. QA-17 explains why a ZIP can run different code after import. |
 | Avatar and desktop explorer | [IK-1](#ik-1--blank-project-crash) crashed the entire world before a prompt could be sent. The same panic reproduces in the two-bone solver with coincident joints. A local guard passed four checks. |
 | Desktop explorer | [OBS-3](#park-reproduction) lost the first exception when the scene worker stopped. Preserve that error through teardown. The original HUD crash and idle win have separate editor fixes. |
@@ -41,6 +43,14 @@ When reporting a bug, use the ID and symptom as the title. Include the tested
 build, smallest repeatable steps, expected and actual results, workaround and
 closure test. Link follow-ups by ID. Mark source-only and creator reports as
 such. Retain failed attempts when a retry works.
+
+Use one row per finding during each trial, even when a workaround succeeds.
+Use **reported** for a symptom seen by a creator, **source confirmed** for
+a code path, **reproduced** for a failing run and **verified** only for the
+specific build and client that passed a replay. For a suspected SDK gap,
+record the API and version tested. For a rendering bug, include what the
+SDK reported at the same location and time as the frame. If the generated
+script never made the call, keep the issue with generation.
 
 ## SDK and explorer
 
@@ -1094,6 +1104,118 @@ Run `npm test -- packages/kit/src/raceRound.test.ts -t "full swing"` for
 the original point and corrected point sampled every 10 ms for one period.
 The test also blocks both returns with a jet and checks fallback, no
 available landing and the final adjusted time.
+
+#### PLAY-6 · delayed checkpoint credit
+
+The trap course builder now cuts a 90 cm transverse stripe into the
+outgoing lane and reports its center, measured height and trigger radius.
+This uses the same emissive material as the edges. There is no new model
+job or raised collision surface. It assumes the areas are listed in
+progression order. It skips starts, finishes, forks, short links and
+ambiguous approaches. Sky and flooded layouts retain their existing decks.
+
+The shared race helper can require the approach first, then the exit.
+A sampled trap hit clears the pending crossing. The server must supply
+the traps and apply the reward only on `passed`. The helper checks server
+positions at sample time. It cannot establish continuous contact between
+samples or guarantee the model writer placed the hazard across the lane.
+Test the trigger height, try the exit first, then hit the obstacle, and
+finally clear the same branch without a hit.
+
+| Local geometry replay | Triangles added | Median without / with exit lines |
+| --- | ---: | ---: |
+| Pirate island | 60 | 33.52 / 33.24 ms |
+| Downhill clockwork | 58 | 40.75 / 40.34 ms |
+| Volcanic foundry | 62 | 44.51 / 44.37 ms |
+
+These are terrain builds in Node with stand-in materials and empty trees,
+two warm-ups and ten timed pairs alternating order. Both variants used
+graded, marked trails. Rays through all six coordinates struck the trim
+at the reported height within 2 mm. Differences below half a millisecond
+here do not demonstrate an improvement in end-to-end generation time.
+
+### Haunted carnival
+
+> Make a huge haunted carnival obstacle race with swinging scythes, a risky shortcut, and checkpoints so I can beat my best time.
+
+One fresh project on the local exit-stripe build, before automatic lighting
+and fork text. Muted headless desktop Play on Apple Metal. The 192 × 304 m
+course used 228 parcels and 12 model scripts. From Send, first Build
+request at 106.6 s, Play request at 114.8 s, final reply at 177.4 s,
+independent Play at 180.7 s. One build. The server writer waited 10.2 s
+then ran for 49.3 s alongside art. One view took 24.8 s. Peak summed
+browser process RSS was 7,432 MB, which includes shared memory.
+
+**PLAY-6 and GEO-12 follow-up.** The generated server used both measured
+exits, alternate landings and the full trap list for sampling and recovery.
+From Ghost Midway walk toward the eastern scythe at (150, 10, 172). One
+transfer returned the player to (96, 4, 95.6) at 1/3 with the same clock.
+On retry the player reached (143, 10, 180.67) beside the scythes still
+at 1/3. Reaching the marked exit near (142.87, 9.96, 189.56) earned 2/3.
+The finish registered 3/3, 71.102 s including diagnostic pauses, and 20
+credits. The result persisted for over a minute. Play Again returned to
+spawn with progress zero and the same best. No script errors were reported.
+The test never needed the alternate landing on this course.
+
+| Finding and owner | Evidence | Mitigation and closure check |
+| --- | --- | --- |
+| LIGHT-4 · planner | The spooky palette, emissive trails and lamps appeared under a bright blue daytime sky. Adding one Sky in a controlled replay produced a starry scene. The original night preset left the foreground very dark. | On fresh terrain select a fixed lighting mood or give changing light to the phase script. The second replay used night with ambient #bbcaff and brightness 1.2. Check the same spawn and fork after settling on desktop and phone. |
+| UI-9 · server and HUD writers | The fork promised about 10 s saved. The terrain waypoints via the two branches measured about 285.4 and 287.3 m including the approach. The advertised shortcut gave 20 credits. The other route carried a 3 s bonus in source. The HUD asked for the stripe after it had been crossed, then named Restart above a Play Again button. | Publish `forkHint` from the server gates and confirm the HUD uses the resulting string and the correct reward. Trigger stripe guidance before the award. Check both paths and keep route and payout visible at finish. |
+| FX-8 · contact ownership | The generated client recalculated blade tips on an independent clock and requested recovery on presumed hits. The server also ran `trapContacts`. A visible return alone cannot tell which path initiated it. The client also emitted a redundant dynamic import alongside its static movement import. | Give the linked client only feedback, manual recovery and transfer duties. Inspect both helpers and trigger a near miss followed by a hit. Confirm no movement request originates from a client hit test. |
+| GEO-14 · art and difficulty | Walking beside the eastern gantry reached the stripe without entering the blade sweep. The player stayed on solid ground despite a promised broken coaster. The track sat on continuous terrain and the script tested for a fall below y = 6. | Measure the walkable width against the sweep. For real gaps use an air crossing or authored collision surface. Check a fall before describing it as working. |
+| QA-1 and QA-14 · preview | The mobile layout check passed but the Assistant reported a loading frame. Stop and Play retained the earlier race result. | Verify loaded phone content separately. Use a new project for fresh-generation timing. A lighting replay can retain a best time. |
+| QA-18 · local test harness | The temporary wallet started before the app frame existed on a subsequent cold launch. The pending prompt waited. | Wait for the editor host and shell, then attach the temporary fixture to that frame. The same waiting runner sent one prompt without a second generation. |
+
+### Bamboo fortress
+
+> Make a nighttime ninja time trial through a huge bamboo fortress with flame traps, checkpoints and a risky shortcut to beat my best time.
+
+Fresh project on the local automatic lighting and fork build, before the
+jet effect and terrain budget fixes. Muted headless desktop Play on Apple
+Metal. The 128 × 224 m scene used 112 parcels and 11 model scripts. From
+Send, Build requests at 125.0 and 129.2 s, mobile check at 132.1 s, Play
+request at 135.9 s, final reply at 201.3 s and independent Play at 203.9 s.
+Peak summed browser process RSS was 7,516 MB including shared memory.
+The starry sky was visible at spawn. The generated code reported no
+client or server errors during the run.
+
+**Route check.** At (40, 5, 72) the HUD showed checkpoint 1 and the
+server's 15 s shortcut credit. Entering the jet at (38, 12, 125) returned
+the runner to (42.26, 5, 67.1) with the same clock. Walking between jets
+on retry kept the count at 1 until the stripe at (42.38, 12.03, 138.58).
+Finishing at (60, 13, 190) earned 3/3. Play Again restarted at zero.
+Inspection pauses contribute to the run time below.
+
+| Finding and owner | Evidence | Mitigation and closure check |
+| --- | --- | --- |
+| FX-9 · generated art and client runtime | Stand before the jet and observe a complete cycle, then enter during contact. The player took damage with no visible flame. The generated model contained only a 0.73 m nozzle. | Drive warning and burst particles from the same trap pose as server contact. Keep the support separate. Check warning, active height, direction and disappearance in Play before escalating to rendering. |
+| GEO-15 · obstacle design | Between z = 125 and 131 the jet centers alternated between x = 38 and 42. Each had radius 1.1 m. The 1.8 m center gap let the avatar walk straight through at x = 40 without timing a jump. | Compare the traversable width to the union of contact zones. Cover the center during at least one active phase and leave a safe time window. Check both the straight path and a fair timed crossing. |
+| UI-10 · generated scoring and HUD | Server raw time 112,331 ms, adjusted 97,331 ms. HUD showed 1:52.3 next to a best of 1:37.3 for the same run. Fork text persisted at finish and stripe instructions after passage. | The writers now share the adjusted finish field and directions for retiring stale prompts. Confirm on a fresh game that the personal best and result agree on the first credited run. Check a slower retry too. |
+| PERF-3 · editor terrain | Generation logged a size rejection and a successful retry with 20 trees after 3.58 s. The failed request's tree count is unknown. In a separate reproduction, using the saved terrain with 40 trees produced 102,166 triangles against the editor's 100,000 per-model guard. | Include signs before allocating tree detail. Keep six signs and all 40 trees. Check the exported triangle count and route markers in Play. This guard belongs to the editor. |
+| ART-13 · model and layout planning | The bamboo read as bare poles. Two gongs sat beside each other at the goal. | Assign one owner per landmark. Inspect the approach for duplicate silhouettes and check for leaf clusters at avatar height. |
+| QA-14 · preview state | A stopped and reopened Play session carried time into the next attempt. | Use Play Again for game retries and a separate imported copy for controlled replays. Keep replay build times separate from fresh generation. |
+
+#### FX-9 and PERF-3 · controlled replay
+
+Desktop replay build `7e1a077a` includes terrain fix `7235e96a` and
+jet fix `4ced85e3`. The two original trials used intermediate local builds.
+
+Import a copy of the original project with the updated managed runtime.
+Change only the terrain tree request to 40 and rebuild before Play. The
+same request that failed at 102,166 triangles now exported 99,926 in
+249 ms (148 ms geometry, 32 ms GLB). The editor still recommends checking
+the scene on mobile. The geometry regression counts 40 trees and six
+signs. This replay adds no generation timing sample.
+
+From (40.11, 11.99, 121.65) watch the near left jet at (38, 12, 125).
+The 2,200 ms cycle warns for 500 ms and burns for 1,100 ms. Desktop
+frames showed low sparks, a rising orange burst and then clear ground.
+The corresponding state samples were about 303, 1,001 and 1,717 ms
+into the cycle. Walking into the jet produced a transfer back to
+(42.26, 5, 67.1). No script errors. Screenshots follow the state sample
+and can straddle phase boundaries. The default particle sprite looks
+square up close. Check steam, phone rendering and the transition timing
+separately. There is no evidence here of an SDK failure.
 
 ### Review queue experiment
 
