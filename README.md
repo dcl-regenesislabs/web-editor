@@ -406,6 +406,10 @@ Set a short `sign` on each branch gate. The server can publish
 `game.setState({ forkHint: forkHint(gates) })` with the helper from
 `pure/raceRound`. Read that string on the HUD. The displayed credit and
 the standings use the same `bonusMs`. Travel estimates exclude obstacles.
+For a personal time trial, register `const record = trialRecords(game)`
+once on the server and call `record(player, adjustedMs)` on each finish.
+The HUD reads `trialBest(game, myAddress)` from `pure/trialRecords`.
+The best is stored per course and wallet, and visible during the visit.
 
 On new terrain `world.lighting` places one editable Sky prefab for a
 fixed mood. The `night` preset gets brighter moonlit shadows for gameplay.
@@ -454,9 +458,21 @@ can call `trapContacts` once per tick for active players and apply a cooldown.
 When the project includes `trapMotion`, split scripts for planned traps
 automatically animate the server's named roots from `game.state.traps`.
 Each jet also emits low warning sparks and a full burst during contact.
+The runtime copies the bundled mist and glow sprites to `assets/images/traps`
+when importing `trapMotion`, preserving any custom sprites already there.
 Use `spray: 'steam'` for vapor or `spray: 'none'` for a custom animated plume.
 Keep stationary nozzles separate from the moving roots.
 Keep the same names in the server list and on the moving models.
+
+For a barrier on a dry race trail, use a jet encounter with `rowAt`
+set to the name of an intermediate checkpoint with one path in and one
+out. Omit `target` and use a split entry. The terrain fits a row of vents
+across the outgoing trail before the exit stripe. For each confirmed row
+put `...jetRow(area, vents, startsAt, { spray: 'steam' })` from `pure/trap`
+in the server list. The client draws these jets without a model lookup.
+Verify a center run, a timed dodge and a recovery in Play. The terrain
+can skip a row on a steep slope, near an edge or without room for an exit.
+
 Build review warns when a script samples a moving hazard and reads player
 positions without calling `hits()` or `trapContacts()`. Check each hazard
 in Play because the review checks for contact calls at file level.
@@ -637,6 +653,9 @@ placement in the same turn. The browser samples centered work surfaces and
 flags large gaps between the model and the configured item height. It also
 checks whether a held work animation stays off to one side of the item.
 New models and prefab copies can [face a shared approach](docs/SCENE-GENERATION.md#face-an-approach) in their placement batch.
+If a target's position or facing is invalid, independent targets can
+still start. Check the failed placements before retrying. Copies of a
+rejected source wait for the corrected order.
 For repeated `createEntity` or `placePrefab` requests, a top-level `name` and `at`
 place the original alongside `copies`. If the list includes that name, its entry
 wins. Omit the top-level name to supply only shared defaults.

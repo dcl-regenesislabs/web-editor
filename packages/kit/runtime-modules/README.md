@@ -105,6 +105,8 @@ Rules for modules in this folder:
 | `pure/arenaRound` | Track strict elimination after a lobby transfer. Verify position at entry, during play and at payout. |
 | `pure/raceRound` | Verify ordered gates and optional exit stripes. Use `forkHint` for the actual credits. Pass traps to `sample` to cancel a crossing on contact. Recover outside the trap paths. Read adjusted times from `takeStandings`. |
 | `pure/trap` and `trapMotion` | Share timed swing and jet poses between server contacts and client models. Jets emit fire during warning and contact. Use `spray: 'steam'` for vapor or `'none'` for custom effects. |
+| `jetRow` in `pure/trap` | Turn measured terrain vents into one synchronized crossing. Spread the result into the shared trap list. Set `activeMs` and `clearMs` to tune the challenge. The row uses particles without named models. |
+| `pure/trialRecords` | Register `trialRecords(game, course)` once on the server. Pass adjusted finish times to the returned function. The HUD reads `trialBest(game, address, course)` in milliseconds. The course defaults to `main`. |
 | `pure/roundTransfer` | Publish short-lived, per-player rescue targets with `publishTransfer`. Read with `pendingTransfer` and feed the result to the client step so a later retry cannot pull a runner back. |
 | `pure/roundResult` | Publish a final result per player. Read it through intermission even after the roster clears. |
 | `pure/taskDeadline` | Estimate a timed task from travel, work and decision time. Queue jobs sharing one worker or station. Skip jobs that cannot fit before the round ends. |

@@ -16,6 +16,7 @@ like engine failures.
 
 | Team | Evidence and next action |
 | --- | --- |
+| Generated race scripts, rendering and model placement | [Summit bathhouse](#summit-bathhouse) tested a full-width steam row, a timed dodge and adjusted scoring. Follow up on the missing personal record, blocky particles and rejected model order. |
 | Terrain, effects and scoring | [Bamboo fortress](#bamboo-fortress) reproduced a model budget overrun, invisible damage, an open lane between jets and inconsistent finish times. |
 | Lighting and gameplay generation | [Haunted carnival](#haunted-carnival) verified the two-stage gate and exposed a false shortcut claim, independent client hit tests and missing lighting. A controlled Sky comparison restored the night scene. |
 | Checkpoints and editor runtime | [Pirate island](#pirate-island) reproduced repeated hits after recovery. GEO-12 has a regression test and a controlled replay. QA-17 explains why a ZIP can run different code after import. |
@@ -1216,6 +1217,80 @@ into the cycle. Walking into the jet produced a transfer back to
 and can straddle phase boundaries. The default particle sprite looks
 square up close. Check steam, phone rendering and the transition timing
 separately. There is no evidence here of an SDK failure.
+
+#### GEO-15 · crossing the center lane
+
+The original row alternated left and right, so waiting for a safe phase
+made no difference in the middle. To reproduce the geometry check run
+`npx vitest run packages/ui/src/three/model-terrain.test.ts -t "covers the full marked lane"`.
+The test builds the sloping turn toward the keep at 3, 4 and 7 m widths.
+It samples points every 10 cm across the lane, sends the positions through
+the shared trap API and checks a timed approach at 10 m/s.
+
+For a new dry race use `rowAt` on an encounter with `trap: "jet"`.
+The terrain places the row on the far side of a checkpoint before the
+stripe. It shares exact floor positions with the writers. Each vent gets
+the same warning, burst and clear window. The model includes stationary
+rings. Particles use the existing SDK. The planner can still choose
+separate custom models. Inspect which path it took. The geometry check
+only covers the marked lane. Walking around the edges or gliding over
+the jets depends on the surrounding level design.
+
+### Summit bathhouse
+
+> Make a huge mountaintop bathhouse race at sunset where I dodge jets of steam across the paths, take a risky shortcut and beat my best time.
+
+Fresh web editor project on the local terrain vent build before sprite,
+record and placement changes. One prompt, muted headless desktop on Apple
+Metal, 240 parcels, five destinations and nine model scripts including
+terrain. First Build at 90.7 s, first mobile check at 95.2 s and first
+Play request at 112.0 s. Three builds, seven Play requests and two mobile
+checks in total. Final reply at 205.7 s and independent Play at 208.7 s.
+Peak summed browser RSS 7,175 MB including shared memory. No client or
+server errors in the independent desktop run.
+
+**GEO-15 follow-up.** The Assistant selected the new row without any API
+instructions. The editor fitted five vents to Steam Ledge, all with one
+3 s cycle. From the base, walk through the gate and take the cyan moon
+trail at Switchback Landing. At (137.91, 26, 184.27) the warning, burst
+and clear phases were visible. Walking through the center during a burst
+returned the runner to (96, 16, 102.8) at checkpoint 1 with the same clock.
+On the next try, leaving as the burst ended reached the stripe near
+(133.95, 26.14, 193.77). The server granted checkpoint 2 and 3,000 ms
+once. The summit reached checkpoint 3. The 103,735 ms raw run included
+inspection pauses. The finish and top score agreed at 100,735 ms after
+credit. Run again returned to spawn at progress zero. The safe branch,
+gliding around the obstacle and phone gameplay remain unverified.
+
+| Finding and owner | Evidence | Mitigation and closure check |
+| --- | --- | --- |
+| UI-11 · split script writers | The HUD showed a blank best at finish, nine seconds later and after restart. The server wrote private player data and shortened addresses on the board. The HUD looked for a display name or a field the server never wrote. | Use `trialRecords` and `trialBest` with a full address. The two-peer harness checks the same shortened address, a slower retry and reconnect. Verify in Play on a fresh generated course. |
+| UI-10 · route directions | At checkpoint 2 the HUD still told the player to cross the stripe. At the vents it was still telling them which branch to take. | Distinguish approaching a gate from passing its exit. Confirm the instruction changes from choosing a branch to timing a crossing and then reaching the next landmark. |
+| FX-10 · editor assets | At close range active steam had obvious square edges. The runtime omitted a sprite. | Reuse the ambient particle mist and glow textures. Copy missing files only with the client runtime and keep custom images. Inspect the exported scene after reopening on desktop and mobile. |
+| PERF-4 · editor placement | The initial order failed before dispatch. Five settings started separately. Three other models succeeded on retry. The log did not identify the original invalid field. Two model writers also needed a patch. | Separate regression in `pi.test.ts` reproduces a bell facing its own center holding up an independent boat. Keep valid placements, skip orphan copies and report the failure. Never repeat an unconfirmed write. Verify a new order before attributing a time saving to this change. |
+| ART-14 · scenery writers | The launch gate framed the climb but parts of the hill were bare. The distant bathhouse was visible at the ledge. The finish was a sign beside the building with little to do there. | Design an arrival payoff tied to completion. Check the final view and an interaction in the destination before calling it an explorable interior. |
+
+#### UI-11 and FX-10 · controlled replay
+
+Local build `6459a9d0` includes the score helper in `eec8304f`, sprite
+delivery in `87822781` and placement isolation in `a2bf755b`. In an
+imported copy I wired the generated server and HUD to the record helper.
+The editor refreshed trap motion and supplied both sprites. The same
+steam row showed soft vapor on desktop. After a timed crossing, the
+server recorded 42,970 ms raw, 39,970 ms adjusted. The HUD showed 0:39.9
+for both the finish and the best. Run again restored the base position
+and kept the best. The exported ZIP contained both sprites and all three
+runtime files byte for byte. This tests the helper in Play. Adoption by
+the writers still needs a fresh prompt. No phone replay yet.
+
+**QA-19 · editor import and local testing.** The first replay ZIP added
+imports in two scripts but omitted the new helper. Opening the project
+failed with unresolved `./runtime/pure/trialRecords` before editor
+automation became ready. Including the helper in the imported ZIP let
+the project open. For an import test, compare opening a complete export
+with an external archive missing one shipped dependency. Check whether
+the editor should supply missing managed modules before the initial
+compile. Do not overwrite custom files. This was a modified test archive.
 
 ### Review queue experiment
 
