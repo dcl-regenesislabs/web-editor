@@ -123,6 +123,7 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>, opening?
   const active = records('Animator')
   const cache = new Map<string, ReturnType<typeof inspectModel>>()
   const ground = pads(files)
+  let footprint: { id: string; corners: Vector3.MutableVector3[]; area: number } | undefined
   const sightline = playerSightline(files)
   if (sightline && object(opening)) {
     const spawn = coordinate(opening.spawn), stand = coordinate(opening.stand)
@@ -186,16 +187,24 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>, opening?
     const min = Vector3.create(Infinity, Infinity, Infinity),
       max = Vector3.create(-Infinity, -Infinity, -Infinity)
     const { min: lo, max: hi } = info.bounds
+    const corners: Vector3.MutableVector3[] = []
     for (let i = 0; i < 8; i++) {
       const p = Vector3.transformCoordinates(
         { x: (i & 1 ? hi : lo).x, y: (i & 2 ? hi : lo).y, z: (i & 4 ? hi : lo).z },
         m
       )
+      if (!(i & 2)) corners.push(p)
       for (const axis of ['x', 'y', 'z'] as const) {
         min[axis] = Math.min(p[axis], min[axis])
         max[axis] = Math.max(p[axis], max[axis])
       }
     }
+    // Sample the largest broad, level base once per review, even in a scene full of props.
+    const width = Vector3.distance(corners[0], corners[1])
+    const depth = Vector3.distance(corners[0], corners[2])
+    if (Math.min(width, depth) >= 4 && width * depth > (footprint?.area ?? 0) &&
+      corners.every(p => Math.abs(p.y - min.y) < 0.05))
+      footprint = { id, corners, area: width * depth }
     const pad = ground.find(
       (p) =>
         Math.hypot(
@@ -216,8 +225,21 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>, opening?
     if (other) hints.push('#' + id + ' and #' + other.id + ' overlap deeply')
     boxes.push(box)
   }
-  if (sightline) {
-    const y = terrainHeight(files, components)?.(sightline.at)
+  const height = (sightline || footprint) && terrainHeight(files, components, { includeCard: true })
+  if (height && footprint) {
+    const { corners, id } = footprint
+    const center = Vector3.lerp(corners[0], corners[3], 0.5)
+    const samples = [center, ...corners.map(p => Vector3.lerp(center, p, 0.9))]
+    const differences = samples.map(p => (height(p) ?? -Infinity) - p.y)
+    const rise = Math.max(...differences)
+    if (rise > 0.3) {
+      const point = samples[differences.indexOf(rise)]
+      hints.unshift('#' + id + ' terrain is ' + rise.toFixed(2) + ' m above its base near x=' + point.x.toFixed(1) +
+        ', z=' + point.z.toFixed(1) + '. Check for ground through the floor in Play. For a level room, fit the full footprint on a flat clearing.')
+    }
+  }
+  if (height && sightline) {
+    const y = height(sightline.at)
     if (y !== undefined && sightline.at.y < y - 0.01)
       hints.unshift('Spawn is below terrain at ' + y.toFixed(2) + ' m. Set sceneSettings spawnPoints above the surface before Play.')
   }

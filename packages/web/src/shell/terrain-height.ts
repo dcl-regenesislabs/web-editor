@@ -1,4 +1,5 @@
 import { object } from '@dcl-editor/contract'
+import { cardTerrain } from '@ui/actions/terrain-ground'
 import { accessor, row, type Accessor } from '@ui/gltf-accessor'
 import { binChunk, gltfDocument } from '@ui/model-info'
 import { log } from '@ui/log'
@@ -55,10 +56,11 @@ function surfaces(bytes: Uint8Array) {
   }
 }
 
-export function terrainHeight(files: ReadonlyMap<string, Uint8Array>, components: unknown) {
+export function terrainHeight(files: ReadonlyMap<string, Uint8Array>, components: unknown, options?: { includeCard: boolean }) {
   const source = files.get('models/src/terrain.js')
   if (!source || !Array.isArray(components)) return
-  if (!new TextDecoder().decode(source.subarray(0, 64)).startsWith('const ground=addons.terrain(JSON.parse(')) return
+  const generated = new TextDecoder().decode(source.subarray(0, 64)).startsWith('const ground=addons.terrain(JSON.parse(')
+  if (!generated && !(options?.includeCard && cardTerrain(new TextDecoder().decode(source)))) return
   const records = (name: string) => {
     const part: unknown = components.find(c => object(c) && c.name === 'core::' + name)
     return object(part) && object(part.data) ? part.data : {}
