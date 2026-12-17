@@ -718,8 +718,19 @@ export async function createTargets(models: TargetSpec[], design: PlacementDesig
     if (m.script || (!transform && !Array.isArray(m.at)) || (m.parent !== undefined && (typeof m.parent !== 'string' || !m.parent.trim()))) {
       throw Error('Include at:[x,y,z] for a new target. Omit at, area and parent to refine an existing one.')
     }
-    const point = transform?.position ?? position({ ...m }, design)
-    const frame = transform ?? { position: point, ...orientation({ ...m }, point, design) }
+    if (m.copyOf && failures.has(m.copyOf)) {
+      failures.set(m.into, 'Retry with the corrected source model ' + m.copyOf)
+      return
+    }
+    let frame
+    try {
+      const point = transform?.position ?? position({ ...m }, design)
+      frame = transform ?? { position: point, ...orientation({ ...m }, point, design) }
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
+      failures.set(m.into, error.message)
+      return
+    }
     if (!m.placePrefab) return { model: m, frame }
     const { slug: ref, name, params, offset } = m.placePrefab
     const samePickup = ref === 'builtin:pickup-item' && typeof name === 'string' && key(name) === key(m.into)
@@ -732,10 +743,13 @@ export async function createTargets(models: TargetSpec[], design: PlacementDesig
     const index = parents.push({ type: 'placePrefab', name, slug: ref, params, parent: m.parent, ...frame }) - 1
     return { model: m, index, frame: { position: position({ at: offset ?? [0, 0, 0] }, undefined) } }
   })
+  if (failures.size === models.length) throw Error([...failures.values()].join(' '))
   const used = new Set<string>()
   const placed = parents.length ? await placeBatch(parents, 'placePrefab', call, signal, used) : []
   const children: (Entry & { name: string })[] = []
-  for (const { model, frame, index } of prepared) {
+  for (const item of prepared) {
+    if (!item) continue
+    const { model, frame, index } = item
     let parent = model.parent
     if (index !== undefined && model.placePrefab) {
       const { id, visualId, error } = placed[index]

@@ -246,6 +246,20 @@ it('corrects individual model rows without dropping their siblings or dispatchin
   expect(() => patch([9])).toThrow('No rejected plan')
 })
 
+it('leaves no orphan copies after rejecting a source frame and keeps independent placements', async () => {
+  const result = await createTargets([
+    { into: 'Lamp', area: 'Missing', at: [0, 0, 0] },
+    { into: 'Kiosk', area: 'Ridge', at: [2, 0, 1] },
+    { into: 'Lamp 2', copyOf: 'Lamp', area: 'Ridge', at: [0, 0, 0] }
+  ], design, async (_name, args) => {
+    expect(args.request).toMatchObject({ requests: [{ name: 'Kiosk' }] })
+    return JSON.stringify({ results: [{ ok: true, result: { id: '515' } }] })
+  }, new AbortController().signal)
+  expect([...result.ids]).toEqual([['Kiosk', '515']])
+  expect(result.failures.get('Lamp')).toContain('Unknown or ambiguous')
+  expect(result.failures.get('Lamp 2')).toContain('corrected source model Lamp')
+})
+
 it('turns model and prefab fronts toward an approach and leaves local artwork unturned', async () => {
   const models = [
     { into: 'Market', area: 'Ridge', at: [4, 0, 0], face: [0, 0] },
