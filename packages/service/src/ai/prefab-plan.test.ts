@@ -286,6 +286,8 @@ it('aims a facade and its writer at a world spawn even inside a distant area', a
     components: { Transform: { position: { x: 30, y: 6, z }, rotation: { y: 0, w: 1 } } }
   })) }])
   expect(layoutNotes(models, result.ids, planned).get('Hall')).toContain('["Door",0,0,-4]')
+  const set = [{ ...models[0], setSize: [16, 32] }, models[1]]
+  expect(layoutNotes(set, result.ids, planned).get('Hall')).toContain('estimated trailing camera at local [0,3,-17]')
   const sign = { ...place, area: 'Ridge', at: [6, 0, -6], face: 'spawn' }
   expect(expandLayout(sign, planned)).toMatchObject({ requests: [{ rotation: { y: expect.closeTo(Math.SQRT1_2) } }] })
   expect(() => expandLayout(sign, design)).toThrow('opening.spawn')

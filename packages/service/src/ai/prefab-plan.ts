@@ -624,7 +624,7 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     const setting = origin.setSize
       ? '\nBuild one continuous setting centred at local zero, ' + origin.setSize[0] + ' m wide by ' + origin.setSize[1] +
         ' m deep. Ground is y=0. Tie the separate props together with themed paths or flooring just above grade. ' +
-        'Frame the approach with clusters at different heights and a distinct landmark. Keep walking lanes, entrances and sightlines clear. ' +
+        'Frame the approach with clusters at different heights and a distinct landmark. Keep entrances clear. Reserve space behind spawn for the third-person camera, including through noncolliding scenery. ' +
         'Give receding routes a destination, bend or portal. Build a layered silhouette behind the action and foreground details close to the player. Leave exits open for expansion.'
       : ''
     let approach = ''
@@ -632,7 +632,16 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
       if (origin.setSize) {
         const lane = { spawn: local(opening.spawn), stand: local(opening.stand),
           target: target && local([target.x, target.y, target.z]) }
-        approach = '\nOpening in your local metres ' + JSON.stringify(lane) +
+        const [x, y, z] = lane.spawn
+        const toward = (p: number[]) => Math.hypot(p[0] - x, p[2] - z)
+        const aim = toward(lane.stand) > 0.1 ? lane.stand : lane.target
+        if (aim && toward(aim) > 0.1) {
+          const back = 6 / toward(aim)
+          const camera = [x + (x - aim[0]) * back, y + 3, z + (z - aim[2]) * back].map(n => Number(n.toFixed(2)))
+          approach = '\nKeep a 3 m wide sightline from the estimated trailing camera at local ' + JSON.stringify(camera) +
+            ' to the player and first action. Move walls, foliage, glowing surfaces and overhead details outside this view.'
+        }
+        approach += '\nOpening in your local metres ' + JSON.stringify(lane) +
           '. Keep a 1.5 m wide walking lane from spawn to stand, with a clear view and reach to the target. Put furniture beside the lane.'
       } else if (origin === target || target?.copyOf === origin.name) {
         const point = origin === target ? ' from local ' + JSON.stringify(local(opening.stand)) : ' on every copy'
