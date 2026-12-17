@@ -5,6 +5,11 @@ failed feature and missing API, including resolved ones. Record the client and b
 reproduction, expected and observed behavior, mitigation and the check that would close it.
 Keep private project archives, identities and conversation logs out of bug reports.
 
+**Triage first** · RUN-1 blocks desktop play and needs a reduced reproduction with
+the explorer team. RULE-3 can give idle players wins even if that crash is fixed.
+CAM-1 and ART-1 are SDK feature requests. Keep the remaining observations with
+their listed owners until there is an engine-only reproduction.
+
 ## SDK and explorer
 
 | ID and owner | How to reproduce and what happened | Current workaround and next check |
@@ -96,3 +101,23 @@ These were assisted solo runs. Cooperation, reinforcement and surviving the nigh
 | RULE-2 · recurring · server writer | This helper expected a position on the request player. The runtime passes a string address. Unresolved positions allowed the request. | The writer now receives game.positionOf and inReach. Generation flags avatar scans and likely permissive checks. This is advisory and cannot prove a server safe. |
 | UI-1 · generated HUD | DAY 33 reads like a day number. It counts down in seconds. The wall hint omits the stone cost in the pointer prompt. Temporary world text still appears on phase changes. | Label remaining time with units. Match native pointer feedback to resource checks. Use a single short HUD cue for events without an aimed object. |
 | PERF-1 · assets | The assistant reported 81 textures against a recommendation of 60. | Measure actual image reuse and device cost before drawing a conclusion. |
+
+### Seaside amusement park · 004f101e
+
+> Make a Roblox-style disaster survival game in a seaside amusement park.
+
+The signed editor replied in 208.3 s. The first desktop capture failed. Retrying
+Play on the same project returned a readable lobby at 251.6 s from Send, including
+the delay before retry. The 64 × 64 m park has 11 GLB sources. The raised spawn
+frames a lighthouse, wheel, carousel and coaster. A canopy cuts across the view.
+The export contains a flat tropical floor and a temporary tsunami model, with no
+permanent Sea. The first view showed a red perimeter beyond the attractions.
+No successful full round, knockout or earned win was verified.
+
+| ID and owner | Reproduction and evidence | Workaround or next check |
+| --- | --- | --- |
+| RUN-1 · explorer sandbox and generated client · blocking | Start desktop Play repeatedly in the same project. Wait through the 10 s lobby. A frame remained at 0:00 for over a minute. In one run the browser logged repeated `Error running onUpdate: Error: the scene reported an error` and worker shutdown within a second of scene readiness. Subsequent snapshots returned `failed to send snapshot request to scene` then `scene has no thread handle`. The scene log exposed only time sync and game startup. | Restarting sometimes restored the lobby briefly. Preserve the first worker exception and stack before shutdown. Reduce to a phase change, then add HUD reads, player relocation and hazard updates individually. Compare a fresh session with Stop → Play against a running round. The originating exception and responsible layer are unknown. |
+| QA-3 · editor diagnostics | The inspector asks the worker for a CRDT snapshot in `scene_inspector/src/active_scene.rs`. A disconnected sender or missing handle lost the final state check even with a visible HUD. In one replay, all 25 samples failed. | Play now names the failed verification and attaches recent scene and server errors if available. It does not repeat inputs. Check a failed worker with empty logs and a thrown client exception. Confirm time and player state advance before claiming success. |
+| RULE-3 · generated server and client | A later Play at the same spawn showed eight wins after an earlier two, without a verified drop. The script skips collisions on the lobby deck or without a position. It rewards everyone still in the alive list. The client moves players only on a lobby → warning transition. | Require confirmed entry into the arena before eligibility. Reconcile current phase on join and reconnect. Handle missing positions explicitly. Test idle, disconnected, late, eliminated and active players separately. The counter alone cannot prove why wins accrued. |
+| GEO-3 · art and layout | The lobby looks over a compact collection of rides. The surrounding ground does not read as a coastline. | Plan the permanent shoreline independently of temporary hazards. Verify both from spawn and the plaza. Check that the camera clears the canopy and each ride has a playable purpose. |
+| GEN-2 · model writer | The build log recorded one dimensions rejection and one size rejection before the final export. The meteor writer also revised event processing after generation. | Capture exact model validation messages in the next trial. Resolve each impact once and expire old IDs. The park script keeps a set of every resolved meteor indefinitely. Test across many rounds. |

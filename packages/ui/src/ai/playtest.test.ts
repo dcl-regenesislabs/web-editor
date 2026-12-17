@@ -65,6 +65,21 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers())
 
 describe('assistant playtesting', () => {
+  it.each(['scene has no thread handle', 'failed to send snapshot request to scene'])('keeps runtime errors when %s', async reason => {
+    mock.snapshot.mockRejectedValueOnce(new Error(reason))
+    mock.answers.push('[0.5] Error: player lookup failed')
+    mock.serverLogs = [{ seq: 1, level: 'error', msg: 'server failed' }]
+    await expect(playtest({ action: 'status' }, new AbortController().signal))
+      .rejects.toThrow(/Play verification failed.*scene worker[\s\S]*player lookup failed[\s\S]*server failed/)
+    expect(mock.snapshot).toHaveBeenCalledTimes(1)
+    expect(mock.restart).not.toHaveBeenCalled()
+  })
+
+  it('preserves unrelated snapshot errors', async () => {
+    mock.snapshot.mockRejectedValueOnce(new Error('missing camera'))
+    await expect(playtest({ action: 'status' }, new AbortController().signal)).rejects.toThrow(/^missing camera$/)
+  })
+
   it('spots an invisible child that can take input meant for its parent from the existing Play snapshot', async () => {
     mock.state.snapshot = { '610': { [NAME_COMPONENT]: { value: 'Parcel' } }, '611': { [NAME_COMPONENT]: { value: 'Shell' } } }
     onTestFinished(() => { mock.state.snapshot = {} })

@@ -743,7 +743,21 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
 export async function playtest(request: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
   signal.throwIfAborted()
   if (request.action === 'touch') return mobileTouch(request, signal)
-  return withActiveViewport(() => desktopPlaytest(request, signal))
+  try {
+    return await withActiveViewport(() => desktopPlaytest(request, signal))
+  } catch (error) {
+    const reason = message(error)
+    if (signal.aborted || !/scene has no thread handle|failed to send snapshot request to scene/i.test(reason)) throw error
+    // The log ring can outlive the scene worker. Never replay the input to get a snapshot.
+    const logs = await cmd.sceneLogs(100).catch(() => '')
+    const errors = errorLines(logs).slice(-3)
+    const server = previewServerLogReader()?.(0).filter(isServerError).slice(-3).map(line => line.msg) ?? []
+    throw new Error([
+      `Play verification failed (${reason}). The scene worker may have stopped. Input may already have run.`,
+      ...errors, ...server,
+      'Check runtime errors, then restart Play and confirm the game advances. A visible HUD alone is inconclusive.'
+    ].join('\n'))
+  }
 }
 
 async function desktopPlaytest(request: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
