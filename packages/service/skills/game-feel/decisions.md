@@ -38,6 +38,12 @@ Give a broke player a way to earn again. Explain refusals where the decision hap
 buying the item changes what can be done next. Use game.playerData for individual lasting progress,
 game.state for shared live facts. Revalidate prices, ownership and rewards on the server.
 
+For collection scripts include play.repeat. Imagine trying the first action on a later find
+after all access checks pass. Give the player a readable response that rewards adapting.
+For example, a creature that mimics the player's steps can be led onto a pad by walking away.
+Keep a simple hunt when requested. Put collectible objects off the approach centreline with
+a clear view from third person, including at later stops. Check the state after a pointer action.
+
 For custom guidance choose from visible, reachable objectives. Keep a selected option when usable.
 Offer a way out of a blocked state. Reveal intentional secrets only after their clues. Use
 pure/nextAction.ts for competing destinations when available.

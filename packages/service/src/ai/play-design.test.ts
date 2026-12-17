@@ -64,3 +64,13 @@ it('uses the existing play check and never promotes a stale or unrelated value t
   review.begin()
   expect(observe({})).toBe('')
 })
+
+it('asks collection writers what repeating the opening move would do later', () => {
+  const collection = { ...play, kind: 'collection' }
+  expect(designConflict({ play: collection })).toBeUndefined()
+  expect(designConflict({ play: collection, modules: {} })).toContain('play.repeat')
+  const plan = { play: { ...collection, repeat: 'A second cutting sinks in deep water' }, modules: {} }
+  expect(designConflict(plan)).toBeUndefined()
+  expect(playDirection(plan).rules).toContain(plan.play.repeat)
+  expect(playDirection(plan).review).toContain(plan.play.repeat)
+})
