@@ -28,8 +28,21 @@ For a long journey budget time separately for travel, decisions and encounters. 
 section asks of the player. Avoid padding time with empty ground or locks. For specific doubts consult
 `dcl-prototype/references/level-design-playbook.md`.
 
-Fit land with sceneSettings fitArea when needed. Align positions and dimensions with the area table.
-A compact indoor game can stay on its existing footprint.
+On an expandable starter meadow, if plan_game offers world, choose ground "journey" for a route
+or "flat" for a continuous level floor. Include the jobs in that plan. The editor fits the site
+and builds the ground. When the receipt confirms Terrain, keep it and skip a second ground build.
+Use "preserve" for existing sites or a custom build. Only fit land manually when needed.
+
+For a journey, stage a view the player would want to walk into. Put the first attraction in
+motion in the middle distance, with a close framing element on each side and a contrasting
+silhouette beyond. For a fork, hub or loop, give world.paths every two-way connection once
+as `{from, to}` with exact area names. Omitting paths builds one linear route. Put arrival
+first and connect every area. Aim the camera from spawn through the entrance toward the
+first route choice. Each area can receive scenery
+from its landmark and mood. Keep gameplay objects separate. Use world.edge, style, relief
+and features to shape the skyline when available. Keep sea clearings at y ≥ 3.3 m. Place a
+formation where a bend reveals it and keep the approach clear. A narrow pass can open onto
+a new district later. Preserve room to build beyond it.
 
 ## 2. Build the ground with addons.terrain
 
@@ -123,8 +136,7 @@ fine-tune one mood.
 Phones take the time of day but not the tint, so a mood must still read from the hour alone. Night and
 spooky are dark: light the landmarks, the path and every goal with point lights.
 
-A scene that already holds a placed landscape prefab (a `custom/landscape_*` folder) gets the terrain instead
-of it, not on top of it: remove the landscape entity before placing the terrain.
+Keep an existing landscape prefab unless the creator requests its replacement. Avoid overlapping terrain.
 
 ### Give the land its own shape
 

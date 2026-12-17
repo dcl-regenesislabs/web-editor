@@ -123,7 +123,7 @@ a substantial redesign, skip plan_game. Decide its owner, input, outcome and res
 For other new games and substantial redesigns call plan_game once before implementation, even for a one-line
 request. Preserve the creator's design. In both cases build the whole game and follow the VALIDATE section once.`
 
-interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
+export interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
 export interface RecordedDesign {
   groundBuilt?: boolean
@@ -141,7 +141,7 @@ const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrai
   'positions, radii and heights, and keep that table in src/scripts/world.ts for the game code (world-building skill).'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined): string {
-  if (design?.groundBuilt) return GAME_PLAN_RECORDED + '\nThe editor fitted the land and built Terrain. Keep it. Set the opening spawn and camera on the first approach.'
+  if (design?.groundBuilt) return GAME_PLAN_RECORDED + '\nThe editor fitted the land and built Terrain. Keep it. Use the planned spawn. Aim the camera through the first clearing toward the route. Check the opening for a visible landmark beyond the foreground.'
   if (design?.origins?.length === 1) return receipt(design) +
     '\nUse the planned clearing for fresh outdoor terrain. Frame the first interaction with nearby scenery and a visible destination.'
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
@@ -176,7 +176,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     marks.map(mark => mark.pair).join(' / ')
   const world = plan.world
   if (object(world) && typeof world.arrival === 'string' && typeof world.horizon === 'string' && typeof world.reveal === 'string') {
-    const staging = 'Arrival: ' + world.arrival + '\nBeyond the action: ' + world.horizon + '\nChange during play: ' + world.reveal
+    const landmarks = world.ground === 'journey' && Array.isArray(world.features) && world.features.length
+      ? '\nLandforms built into the ground in scene metres: ' + JSON.stringify(world.features) : ''
+    const staging = 'Arrival: ' + world.arrival + '\nBeyond the action: ' + world.horizon + '\nChange during play: ' + world.reveal + landmarks
     place += '\n' + staging
     sections.push(staging)
   }
@@ -193,7 +195,17 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const rows = plan.areas.filter(object).map((a) =>
       `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
       `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
-    sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`, routeEstimate(origins))
+    if (object(world) && world.ground === 'journey' && Array.isArray(world.paths)) {
+      const links = world.paths.filter(object).map(({ from, to }) => {
+        const a = origins.find(p => p.name === from), b = origins.find(p => p.name === to)
+        if (!a || !b) return ''
+        const distance = Math.hypot(a.x - b.x, a.z - b.z)
+        return `${a.name} ↔ ${b.name} (${Math.round(distance)} m, ~${(distance / 10).toFixed(1)} s running)`
+      })
+      const trails = 'Connected trails, straight-line estimates: ' + links.join(', ') + '. Keep required progress when jumping or gliding.'
+      sections.push('AREAS, arrival first:\n' + rows.join('\n'), trails)
+      place += '\n' + trails
+    } else sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`, routeEstimate(origins))
   }
   const groundTargets: NonNullable<RecordedDesign['groundTargets']> = []
   if (Array.isArray(plan.models)) {

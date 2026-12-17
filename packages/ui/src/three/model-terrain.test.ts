@@ -138,14 +138,16 @@ it('frames a level clearing with trees inside the rim and leaves the center open
   expect(distances.filter(d=>d<focus.radius+7.2).length).toBeGreaterThanOrEqual(6)
 })
 
-it('leaves the direct view to a destination open even where the trail bends away', () => {
+it('leaves the direct view to each destination open even where the trails bend away', () => {
   const field = terrain({
-    size: [64,64], seed: 87, trees: 36, base: 2, sightline: ['Entry', 'Gate'],
-    areas: [{name:'Entry',x:32,z:8,height:2,radius:2}, {name:'Gate',x:32,z:54,height:2,radius:5}]
+    size: [64,64], seed: 87, trees: 36, base: 2, sightline: ['Entry', 'Gate', 'Mill'],
+    areas: [{name:'Entry',x:32,z:8,height:2,radius:2}, {name:'Gate',x:32,z:54,height:2,radius:5},
+      {name:'Mill',x:5,z:8,height:2,radius:3}]
   }, materials)
   const trunks = field.group.children.filter(c => c instanceof THREE.Group).map(c => c.position)
   expect(trunks.length).toBeGreaterThan(15)
   for(const p of trunks) if(p.z>=8 && p.z<=54) expect(Math.abs(p.x-32)).toBeGreaterThanOrEqual(3.8)
+  for(const p of trunks) if(p.x>=5 && p.x<=32) expect(Math.abs(p.z-8)).toBeGreaterThanOrEqual(3.8)
 })
 
 it('frames both sides of a woodland walk while keeping trunks separated', () => {

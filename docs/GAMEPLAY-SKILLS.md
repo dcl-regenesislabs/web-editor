@@ -196,6 +196,23 @@ excluding writing and placement. In an imported copy, restoring the arch and ter
 put a trunk on the opening walk. A successful export cannot establish a clear view
 or a navigable path.
 
+At `fef18458` a third fresh run took 194.6 seconds through Play, including 50 seconds
+to the first model request. All nine model jobs finished, including scenery for five
+locations. The player walked to a shrine, collected an ember and woke the Moss dragon.
+Its state persisted into the capture. The intended fork was missing. Terrain connected
+the areas in order, 255 m via sampled trail points but only 90 m directly from the first
+center to the last. A trunk interrupted the opening view. The other dragons, shortcut
+resistance and multiplayer were not tested.
+
+For a hub, fork or loop the plan can now specify two-way `world.paths`. Terrain, the
+scenery briefs and walking estimates share those connections. Arrival scenery faces
+the planned spawn when offset from the center. Terrain keeps scattered trunks clear
+of the sightlines to the first destinations. Separate models can still obscure them.
+
+In a separate browser fixture on a new 144 × 176 m site, the planner connected Gate
+to Bay and Falls, then each branch to Peak, around a central spire. The editor returned
+all four trail samples and exported the ground in 253 ms. This measures terrain only.
+
 ### Show what a player can use next
 
 Use Task Point on a discrete action. An optional `readyClip` loops on the child model

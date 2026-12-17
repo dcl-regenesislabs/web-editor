@@ -2,7 +2,7 @@ import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES, type ModelCopy } from '../../.
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object, STARTER_SITE } from '../../../contract/src/assistant.ts'
-import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
+import { GAME_PLAN_SCHEMA, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
 import { momentsSchema } from './gameplay.ts'
 import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
@@ -21,7 +21,22 @@ const world = Type.Object({
   ground: Type.Union(['preserve', 'flat', 'journey'].map(mode => Type.Literal(mode)), {
     description: 'For a fresh build on the unedited starter meadow use journey for distinct destinations joined by paths, flat for a continuous level set. Both grow the site and build ground now. Use preserve for existing land, fixed size, custom terrain, districts or planning only.'
   }),
+  paths: Type.Optional(Type.Array(Type.Object({
+    from: Type.String({ minLength: 1 }), to: Type.String({ minLength: 1 })
+  }, { additionalProperties: false }), { minItems: 1, maxItems: 28,
+    description: 'For a fork, hub or loop list each two-way trail once using exact area names. Connect every area. First area is arrival. Omit only for a linear journey.'
+  })),
   theme: Type.Union(['meadow', 'tropical', 'autumn', 'desert', 'canyon', 'snow', 'volcanic', 'spooky', 'alien'].map(t => Type.Literal(t))),
+  edge: Type.Optional(Type.Union(['rim', 'open', 'sea', 'drop'].map(t => Type.Literal(t)), {
+    description: 'Journey skyline. Use rim for enclosing hills, open for plains, sea for islands with every area at y>=3.3 or drop for a high plateau.'
+  })),
+  style: Type.Optional(Type.Union(['hills', 'dunes', 'ridges', 'terraces'].map(t => Type.Literal(t)))),
+  relief: Type.Optional(Type.Number({ minimum: 0, maximum: 20, description: 'Journey ground variation in metres outside play areas.' })),
+  features: Type.Optional(Type.Array(Type.Object({
+    kind: Type.Union(['volcano', 'mesa', 'spire', 'crater'].map(t => Type.Literal(t))),
+    x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 200 }),
+    height: Type.Number({ minimum: 1, maximum: 80 })
+  }, { additionalProperties: false }), { maxItems: 12, description: 'Shape distinctive journey landmarks into the terrain. Place off the walking line, visible on approach.' })),
   seed: Type.Integer({ minimum: 1, maximum: 1000000 }),
   trees: Type.Integer({ minimum: 0, maximum: 96 })
 }, { additionalProperties: false })
@@ -314,6 +329,34 @@ export function layoutWarning(request: unknown): string | undefined {
   }
 }
 
+function journeyPaths(areas: AreaOrigin[], paths: unknown) {
+  if (paths === undefined) return areas.slice(1).map((b, i) => [areas[i], b])
+  if (!Array.isArray(paths)) throw Error('List named trails in world.paths.')
+  const seen = new Set<string>()
+  const edges = paths.map(path => {
+    if (!object(path)) throw Error('Each path needs two planned area names.')
+    const a = areas.find(p => p.name === path.from), b = areas.find(p => p.name === path.to)
+    if (!a || !b || a === b) throw Error('Each path needs two different planned area names.')
+    const key = JSON.stringify([a.name, b.name].sort())
+    if (seen.has(key)) throw Error('List each two-way path only once.')
+    seen.add(key)
+    return [a, b]
+  })
+  const connected = new Set([areas[0]])
+  for (const p of connected) {
+    for (const [a, b] of edges) {
+      if (a === p) connected.add(b)
+      if (b === p) connected.add(a)
+    }
+  }
+  if (connected.size !== areas.length) throw Error('Connect every area to the arrival by a chain of trails.')
+  return edges
+}
+
+function neighborsOf(area: AreaOrigin, paths: AreaOrigin[][]) {
+  return paths.flatMap(([a, b]) => a === area ? [b] : b === area ? [a] : [])
+}
+
 export function destinationModels(plan: unknown, design?: RecordedDesign) {
   if (!object(plan) || !Array.isArray(plan.models) || !object(plan.world) || plan.world.ground !== 'journey' ||
     !Array.isArray(plan.areas) || !design?.origins) return []
@@ -322,6 +365,8 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
   const slugs = new Set(rows.flatMap(row => [row.into, row.rootName, object(row.placePrefab) && row.placePrefab.name])
     .filter((name): name is string => typeof name === 'string').map(modelSlug))
   const sets = models.filter(m => Array.isArray(m.setSize)).map(m => position(m, design))
+  const paths = journeyPaths(design.origins, plan.world.paths)
+  const spawn = firstOpening(design.moments)?.spawn
   const additions = []
   for (const [i, area] of design.origins.entries()) {
     if (models.length + additions.length >= MAX_MODEL_BUILDS || rows.length + additions.length >= 200) break
@@ -331,12 +376,14 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
     const into = 'Surroundings ' + (i + 1) + ' ' + modelSlug(area.name).slice(0, 36)
     if (slugs.has(modelSlug(into))) continue
     const size = Math.floor(area.radius * 1.35)
-    const previous = design.origins[i - 1], next = design.origins[i + 1]
-    if (!previous && !next) continue
-    // At arrival the avatar looks along +Z. Later sets face the incoming player.
-    const face = previous ? [previous.x - area.x, previous.z - area.z] : [area.x - next.x, area.z - next.z]
+    const neighbors = neighborsOf(area, paths)
+    if (!neighbors.length) continue
+    const approach = neighbors[0]
+    const arrival = !i && spawn && Math.hypot(spawn[0] - area.x, spawn[2] - area.z) > 0.5
+    const face = arrival ? [spawn[0] - area.x, spawn[2] - area.z]
+      : i ? [approach.x - area.x, approach.z - area.z] : [area.x - approach.x, area.z - approach.z]
     const yaw = facing([0, 0, 0], face)
-    const trails = [previous, next].filter(Boolean).map(p => {
+    const trails = neighbors.map(p => {
       const x = p.x - area.x, z = p.z - area.z
       const scale = area.radius! / Math.hypot(x, z)
       return [Math.cos(yaw) * x - Math.sin(yaw) * z, Math.sin(yaw) * x + Math.cos(yaw) * z]
@@ -347,7 +394,7 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
       brief: 'Build the inhabited surroundings of ' + area.name + '. Landmark: ' + location.landmark +
         '. Atmosphere: ' + location.mood + '. Frame the separately modeled action: ' + location.introduces +
         '. Layer a distinctive silhouette, mid-height structures and close detail. ' +
-        (previous ? 'The player approaches from -Z. ' :
+        (i ? 'The player approaches from -Z. ' :
           'The opening camera looks down +Z from behind the origin. Frame both edges. Keep |x| < 2 clear across the set. ') +
         'Reserve a 4 m wide lane from local [0,0] to each trail mouth [x,z] ' + JSON.stringify(trails) +
         '. Keep trunks, roots and supports outside it. Span overhead only above 5 m. Leave distant landmarks visible. ' +
@@ -359,23 +406,35 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
 
 export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   if (!object(plan) || !object(plan.world) || !design?.footprint || (!plan.modules && !plan.models)) return
-  const { ground, seed, theme, trees } = plan.world
+  const { ground, seed, theme, trees, edge, style, relief, features } = plan.world
   if (ground !== 'flat' && ground !== 'journey') return
   const { width, depth } = design.footprint
   const route = ground === 'journey'
   const areas = design.origins ?? []
   if (route && areas.length < 2) throw Error('A journey needs distinct destinations. Give each its own landmark and playable purpose in areas.')
+  const low = areas.some(a => a.height < 3.3)
+  if (route && low && edge === 'sea') throw Error('Raise every island clearing to at least 3.3 m or choose a dry edge.')
+  if (route && Array.isArray(features)) {
+    for (const { x, z } of features.filter(object)) {
+      if (typeof x !== 'number' || typeof z !== 'number' || x < 0 || z < 0 || x > width || z > depth)
+        throw Error('Keep terrain feature centers inside the footprint.')
+    }
+  }
   if (!route && areas.some(a => a.height !== 0)) throw Error('Flat ground is at y=0. For changes in elevation choose journey or preserve.')
-  for (const [index, a] of areas.entries()) {
+  for (const a of areas) {
     if (a.x < 0 || a.x > width || a.z < 0 || a.z > depth) throw Error('Keep area centers inside the footprint.')
-    const prev = areas[index - 1]
-    if (!prev || !route) continue
+  }
+  const paths = route ? journeyPaths(areas, plan.world.paths) : []
+  for (const [prev, a] of paths) {
     const gap = Math.hypot(a.x - prev.x, a.z - prev.z) - (prev.radius ?? 0) - (a.radius ?? 0)
     if (gap <= 0 || Math.abs(a.height - prev.height) > gap * 0.4)
       throw Error('Space ' + prev.name + ' and ' + a.name + ' farther apart. Keep a clear approach at least 2.5 times their height difference.')
   }
+  const dryEdge = low && (theme === 'tropical' || theme === 'volcanic') ? 'rim' : undefined
   const terrain = route
-    ? { theme, seed, trees, relief: 4, edge: 'open', boulders: 18 }
+    ? { theme, seed, trees, relief: relief ?? 4, edge: edge ?? dryEdge, style, features, boulders: 18,
+      paths: paths.map(([a, b]) => ({ from: a.name, to: b.name })), winding: true,
+      sightline: [areas[0].name, ...neighborsOf(areas[0], paths).map(p => p.name)] }
     : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', paths: [] }
   const origins = areas.length ? areas : [{ name: 'Center', x: width / 2, z: depth / 2, height: 0, radius: 2 }]
   return plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain }, { ...design, origins })

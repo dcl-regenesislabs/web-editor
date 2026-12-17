@@ -30,7 +30,7 @@ export interface TerrainOptions {
   cliff?: number
   trees?: number
   grove?: string
-  sightline?: [string, string]
+  sightline?: [string, string, ...string[]]
   /** the kind of tree the scatter grows: the materials' tree builds it */
   tree?: TreeKind
   boulders?: number
@@ -430,8 +430,9 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     group.add(ring)
   }
   const first = areas.find(a => a.name === options.sightline?.[0])
-  const last = areas.find(a => a.name === options.sightline?.[1])
-  const sight = first && last && first !== last ? { a: first, b: last, w: 0, bend: 0 } : undefined
+  const destinations = options.sightline?.slice(1)
+  const views = first ? areas.filter(a => a !== first && destinations?.includes(a.name))
+    .map(b => ({ a: first, b, w: 0, bend: 0 })) : []
   const grove = areas.find((a) => a.name === options.grove)
   const clear = (x: number, z: number, margin: number): boolean =>
     (grove !== undefined && edgeKind !== 'sea' || heightAt(x, z) > (edgeKind === 'sea' ? seaLevel + 0.6 : 0.3)) &&
@@ -463,7 +464,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
         if (x < margin || x > W - margin || z < margin || z > D - margin) continue
         if (placed.some(p => Math.hypot(p.x - x, p.z - z) < margin)) continue
       }
-      if (sight && along(x, z, sight).d < margin + 0.8) continue
+      if (views.some(sight => along(x, z, sight).d < margin + 0.8)) continue
       if (!clear(x, z, margin)) continue
       placed.push({ x, z })
       place(x, heightAt(x, z), z); n++

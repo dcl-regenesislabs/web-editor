@@ -454,6 +454,12 @@ scenery jobs alongside gameplay models. An existing planned set in a clearing ta
 precedence. The entrance frames the outgoing trail and later sets face the arriving
 player. Writers receive the trail openings in local coordinates. When a rejected
 draft is patched by ID in the same turn, it keeps the layout and collision choice.
+Journey plans can shape the terrain with `world.edge`, `style`, `relief` and `features`.
+Use `world.paths` for forks, hubs or loops. Otherwise areas connect in order.
+Terrain scatter leaves a sightline toward each first destination. Themes use their own
+edges unless a sea would flood a clearing, in which case the implicit coast becomes
+hills. An explicit sea requires all area heights to be at least 3.3 m.
+
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a Scene Kit plan fails schema validation, the assistant can retry just the

@@ -335,11 +335,41 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   expect(ground).toMatchObject({ starterGround: plan.footprint, position: { x: 0, y: 0, z: 0 } })
   expect(ground?.code).toContain('Trail')
   expect(ground?.code).toContain('autumn')
+  const features = [{ kind: 'spire', x: 58, z: 102, radius: 8, height: 26 }]
+  const shaped = draft.prepare({ ...plan, world: { ...world, features, relief: 7, edge: 'drop', style: 'terraces' } })
+  const landscape = worldGround(shaped, designOf(shaped))
+  const parseTerrain = (code: string) => JSON.parse(JSON.parse(code.split('\n')[0].slice('const ground=addons.terrain(JSON.parse('.length, -2)))
+  expect(parseTerrain(landscape!.code)).toMatchObject({
+    features, edge: 'drop', style: 'terraces', relief: 7, sightline: ['Harbor', 'Lock']
+  })
+  expect(designOf(shaped)?.place).toContain('spire')
+  const paths = [{ from: 'Harbor', to: 'Lock' }, { from: 'Mill', to: 'Harbor' }]
+  const fork = { ...plan, areas: [...plan.areas, { ...area, name: 'Mill', x: 90, z: 22, height: 0 }],
+    world: { ...world, paths } }
+  const branched = designOf(draft.prepare(fork))!
+  expect(parseTerrain(worldGround(fork, branched)!.code)).toMatchObject({
+    paths, winding: true, sightline: ['Harbor', 'Lock', 'Mill']
+  })
+  expect(branched.text).not.toContain('via areas')
+  expect(branched.place).toContain('Mill ↔ Harbor')
+  const opening = { spawn: [22, 0, 16], stand: [90, 0, 22], entity: 'Mill' }
+  const [arrival] = destinationModels(fork, { ...branched, moments: [{ ...branched.moments![0], opening }] })
+  expect(arrival.face).toEqual([0, -6])
+  expect(arrival.brief).toContain('[12,0]')
+  const buildPaths = (paths: unknown[]) => worldGround({ ...fork, world: { ...world, paths } }, branched)
+  expect(() => buildPaths([paths[0]])).toThrow('Connect every area')
+  expect(() => buildPaths([...paths, { from: 'Harbor', to: 'Mill' }])).toThrow('only once')
+  expect(() => buildPaths([{ from: 'Mill', to: 'Missing' }])).toThrow('two different')
+  const island = { ...plan, world: { ...world, theme: 'tropical' } }
+  expect(parseTerrain(worldGround(island, design)!.code).edge).toBe('rim')
+  expect(() => worldGround({ ...plan, world: { ...world, edge: 'sea' } }, design)).toThrow('island clearing')
+  expect(() => worldGround({ ...plan, world: { ...world, features: [{ ...features[0], z: 180 }] } }, design)).toThrow('feature centers')
   expect(worldGround({ ...plan, models: undefined }, design)).toBeUndefined()
   expect(worldGround({ ...plan, world: { ...world, ground: 'preserve' } }, design)).toBeUndefined()
   expect(() => worldGround(plan, { ...design!, origins: [ridge, { ...ridge, name: 'West', x: 34, height: 25 }] })).toThrow('farther apart')
   const level = { ...plan, areas: [], world: { ...world, ground: 'flat' } }
   const flat = worldGround(level, designOf(level))
   expect(flat?.code).toContain('relief')
+  expect(parseTerrain(flat!.code)).toMatchObject({ edge: 'open', relief: 0, trees: 0, paths: [] })
   expect(flat?.code).not.toContain('Trail')
 })
