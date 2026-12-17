@@ -9,16 +9,33 @@ import { transferChecks } from './transfer-checks'
 
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
+interface HoldSignals { published: boolean; leave: boolean; write?: string }
 interface DecisionSignals { calls: number; readsEarned: boolean }
 
 function goalChecks() {
-  const bodies = new Map<string, string>()
-  const calls = new Set<string>()
+  const scopes = new Map<ts.Node | undefined, { calls: Set<string>; bodies: Map<string, string> }>()
+  function scope(owner?: ts.Node) {
+    let entry = scopes.get(owner)
+    if (!entry) {
+      entry = { calls: new Set(), bodies: new Map() }
+      scopes.set(owner, entry)
+    }
+    return entry
+  }
   const predicate = /^winsBy[A-Z][a-zA-Z]{1,24}$/
   function observe(node: ts.Node) {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && predicate.test(node.expression.text))
-      calls.add(node.expression.text)
-    if (!ts.isFunctionDeclaration(node) || !node.name || !node.body || !predicate.test(node.name.text)) return
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression
+      if (ts.isIdentifier(callee) && predicate.test(callee.text)) scope().calls.add(callee.text)
+      if (ts.isPropertyAccessExpression(callee) && callee.expression.kind === ts.SyntaxKind.ThisKeyword && predicate.test(callee.name.text)) {
+        const owner = ts.findAncestor(callee, ts.isClassLike)
+        if (owner) scope(owner).calls.add(callee.name.text)
+      }
+      return
+    }
+    if (!(ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) || !node.name ||
+        !ts.isIdentifier(node.name) || !predicate.test(node.name.text) || !node.body) return
+    const { bodies } = scope(ts.isMethodDeclaration(node) ? node.parent : undefined)
     // Compare syntax without local names, thresholds or theme-specific literals.
     const parts: number[] = []
     function shape(child: ts.Node) {
@@ -30,9 +47,16 @@ function goalChecks() {
     bodies.set(node.name.text, parts.join(','))
   }
   function report() {
-    const checked = [...calls].filter(name => bodies.has(name))
-    const similar = checked.filter((name, i) => checked.some((other, j) => i !== j && bodies.get(other) === bodies.get(name)))
-    return { checked, similar }
+    const checked = new Set<string>()
+    const similar = new Set<string>()
+    for (const { calls, bodies } of scopes.values()) {
+      const used = [...calls].filter(name => bodies.has(name))
+      for (const name of used) {
+        checked.add(name)
+        if (used.some(other => other !== name && bodies.get(other) === bodies.get(name))) similar.add(name)
+      }
+    }
+    return { checked: [...checked], similar: [...similar] }
   }
   return { observe, report }
 }
@@ -63,8 +87,8 @@ function overwrittenReset(call: ts.CallExpression, initializers: Set<string>) {
 
 interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean; missingFinale?: boolean }
 
-function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, pointers: Set<string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/movePlayerTo|winsBy|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.\s*(?:me|saved|request|toast|notice)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, pointers: Set<string>, warnings: string[], transfers: ReturnType<typeof transferChecks>, holds: HoldSignals) {
+  if (!/movePlayerTo|winsBy|onPlayerLeave|holding|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.\s*(?:me|saved|request|toast|notice)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
@@ -126,6 +150,12 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
     let base: ts.Expression = node.expression
     while (ts.isAsExpression(base) || ts.isParenthesizedExpression(base)) base = base.expression
     if (!ts.isIdentifier(base) || !games.has(base.text)) return
+    if (ts.isCallExpression(node.parent) && node.parent.expression === node) {
+      if (node.name.text === 'onPlayerLeave') holds.leave = true
+      const data = node.parent.arguments[0]
+      if (node.name.text === 'setState' && data && ts.isObjectLiteralExpression(data) &&
+          data.properties.some(p => p.name && ts.isIdentifier(p.name) && p.name.text === 'holding')) holds.published = true
+    }
     if (node.name.text === 'request' && ignoresReply(node.parent, file))
       warnings.push(location(node) + ' — A refused action can resolve with ok=false. Read the reply in then, show the player the reason and recovery, and reserve catch for connection errors. Check whether the server already sends this feedback.')
     if (node.name.text === 'me' && !identityReported) {
@@ -157,6 +187,10 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
     if (hasHud && ts.isIfStatement(node) && hidesObjective(node))
       warnings.push(location(node) + ' — A stored notice takes priority over phase directions. Check where it will expire. After a refusal, purchase or phase change, show the next action and any active deadline.')
     goals.observe(node)
+    if (!holds.write && games.size && ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isElementAccessExpression(node.left) && ts.isIdentifier(node.left.argumentExpression) &&
+        ts.isPropertyAccessExpression(node.left.expression) && node.left.expression.name.text === 'holding')
+      holds.write = location(node)
     if (selectors.size && ts.isObjectLiteralExpression(node) && node.properties.some(ts.isSpreadAssignment)) {
       const keys = new Set(node.properties.flatMap(p => p.name && ts.isIdentifier(p.name) ? [p.name.text] : []))
       if (['route', 'stage', 'revision', 'won'].every(key => keys.has(key)))
@@ -327,6 +361,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const hudWarnings: string[] = []
   const scriptWarnings: string[] = []
   const transfers = transferChecks()
+  const holds: HoldSignals = { published: false, leave: false }
   const decision = { calls: 0, readsEarned: false }
   const goals = goalChecks()
   const routes: RouteSignals = { advances: false, selects: false, updates: false, readsRoute: false }
@@ -341,7 +376,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
-    scriptChecks(path, source, decision, routes, goals, lookups, pointers, scriptWarnings, transfers)
+    scriptChecks(path, source, decision, routes, goals, lookups, pointers, scriptWarnings, transfers, holds)
     const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -350,6 +385,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
   scriptWarnings.push(...transfers.warnings())
+  if (holds.write && holds.published && !holds.leave)
+    scriptWarnings.push(holds.write + ' — Shared holding entries have no visible game.onPlayerLeave handler. Disconnect while carrying. Return temporary items, publish the change and preserve earned rewards.')
   const review = permission !== true
     ? 'No confirmed avatar emote permission. If the player performs a manual action, wire its body motion and declare ALLOW_TO_TRIGGER_AVATAR_EMOTE.'
     : !directPlayback && bundled === 0

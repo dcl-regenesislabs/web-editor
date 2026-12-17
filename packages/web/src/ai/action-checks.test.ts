@@ -506,3 +506,35 @@ it('asks when a stored notice expires if it overrides the phase objective', () =
   expect(inspect('state.toast', 'other.phase')).toBeUndefined()
   expect(inspect('state.balance')).toBeUndefined()
 })
+
+it('pairs win methods with calls on this in the same class', () => {
+  const inspect = (extra: string) => motionEvidence(new Map([['src/scripts/Shop.ts', new TextEncoder().encode(`
+    class Orders {
+      private winsBySale() { return this.gold >= 40 }
+      private winsByTrade() { return this.sold >= 6 }
+      private winsBySpeed() { return this.clock < 4 }
+      tick() { return this.winsBySale() || this.winsByTrade() || other.winsBySpeed() }
+    }
+    class Unrelated { tick() { return this.winsBySpeed() } }
+    ${extra}
+  `)]])).goals
+  const checked = ['winsBySale', 'winsByTrade']
+  expect(inspect('')).toEqual({ checked, similar: checked })
+  expect(inspect('class Other { winsBySale() { return true } }')).toEqual({ checked, similar: checked })
+})
+
+it('checks for abandoned shared inventory without treating earned balances as temporary holds', () => {
+  const inspect = (key: string, extra = '') => motionEvidence(new Map([['src/scripts/Work.ts', new TextEncoder().encode(`
+    import { game as room } from './runtime/game'
+    class Work {
+      take(player) {
+        this.${key}[player] = { kind: 'part' }
+        room.setState({ ${key}: { ...this.${key} } })
+      }
+      start() { ${extra} }
+    }
+  `)]])).scriptWarnings
+  expect(inspect('holding')).toEqual([expect.stringContaining('onPlayerLeave')])
+  expect(inspect('holding', 'room.onPlayerLeave(p => delete this.holding[p])')).toBeUndefined()
+  expect(inspect('gold')).toBeUndefined()
+})
