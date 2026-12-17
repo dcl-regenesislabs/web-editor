@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { forkHint, raceRound } from '../runtime-modules/pure/raceRound'
+import { forkHint, raceHint, raceRound } from '../runtime-modules/pure/raceRound'
 import { trapContacts, type Trap } from '../runtime-modules/pure/trap'
 
 const start = { x: 10, y: 1, z: 5, radius: 5 }
@@ -204,4 +204,40 @@ it('pays each arrival once and keeps the other branch active until the final eli
   round.eliminate('b')
   positions.set('b', finish)
   expect(round.sample(3500)).toEqual({ passed: [], finished: [], expired: [], done: true })
+})
+
+it('guides each runner from branch choice through contact, exit and settlement without per-frame writes', () => {
+  const exit = { ...left, z: 40 }
+  const jet: Trap = { kind: 'jet', origin: exit, name: 'Steam', periodMs: 4000, startsAt: 0,
+    radius: 1, height: 5, warningMs: 200, activeMs: 500 }
+  const fork = [{ ...left, sign: 'Moon', crossing: 'Dodge steam', bonusMs: 3000, exit }, { ...right, sign: 'Sun' }]
+  const state = {}
+  let writes = 0
+  const game = { state, setState(patch: object) { Object.assign(state, patch); writes++ } }
+  let p = start
+  const race = raceRound(['A', 'b', 'c'], id => id === 'A' ? p : start,
+    { start, checkpoints: [fork], finish: { ...finish, sign: 'Enter the tower' }, traps: [jet], endsAt: 5000 }, 0, game)
+  const hint = () => raceHint(game, 'a')
+  expect(hint()).toBe('Moon -3s · Sun')
+  p = left
+  race.sample(100)
+  race.sample(110)
+  expect(writes).toBe(4)
+  expect(hint()).toBe('Dodge steam')
+  expect(raceHint(game, 'b')).toBe('Moon -3s · Sun')
+  p = exit
+  race.sample(400)
+  expect(hint()).toBe('Moon -3s · Sun')
+  p = left
+  race.sample(900)
+  p = exit
+  race.sample(1000)
+  expect(hint()).toBe('Enter the tower')
+  p = finish
+  race.sample(2000)
+  expect(hint()).toBe('')
+  race.eliminate('b')
+  expect(raceHint(game, 'b')).toBe('')
+  race.sample(5000)
+  expect(state).toEqual({ raceHints: {} })
 })

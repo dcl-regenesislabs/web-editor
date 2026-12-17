@@ -406,6 +406,9 @@ Set a short `sign` on each branch gate. The server can publish
 `game.setState({ forkHint: forkHint(gates) })` with the helper from
 `pure/raceRound`. Read that string on the HUD. The displayed credit and
 the standings use the same `bonusMs`. Travel estimates exclude obstacles.
+For live directions pass `game` fifth to `raceRound`. Set `sign` on the
+gates and finish and `crossing` on each approach with an exit. The HUD can
+then use `raceHint(game, myAddress)` as the objective during the race.
 For a personal time trial, register `const record = trialRecords(game)`
 once on the server and call `record(player, adjustedMs)` on each finish.
 The HUD reads `trialBest(game, myAddress)` from `pure/trialRecords`.

@@ -158,15 +158,16 @@ export class ${name} {
 `
 }
 
-function entryRule(race: boolean, trial: boolean) {
-  if (trial) return 'Use raceRound([player], p => game.positionOf(p), course, game.now()) from ./runtime/pure/raceRound per runner at the start gate. No global countdown or newRound. Store attempts by address. Ignore start re-entry while active. Checkpoints in order, both fork gates in a single nested array. Sample each active race per tick. Eliminate only on withdrawal or leave. Record the adjusted finish once and keep the personal best.'
+function entryRule(race: boolean, trial: boolean, guide: boolean) {
+  const start = guide ? 'game.now(), game' : 'game.now()'
+  if (trial) return 'Use raceRound([player], p => game.positionOf(p), course, ' + start + ') from ./runtime/pure/raceRound per runner at the start gate. No global countdown or newRound. Store attempts by address. Ignore start re-entry while active. Checkpoints in order, both fork gates in a single nested array. Sample each active race per tick. Eliminate only on withdrawal or leave. Record the adjusted finish once and keep the personal best.'
   return race
-    ? 'Use raceRound from ./runtime/pure/raceRound at GO after staging. Create raceRound(invited, p => game.positionOf(p), {start, checkpoints, finish, endsAt}, game.now()). For timed races endsAt is an absolute game.now() deadline in ms. Omit for untimed. Gates are {x,y,z,radius,id} at distinct visible landings. Group alternatives in one nested array with unique ids. Call eliminate(player) on death or leave. Each tick use one now = game.now(). Apply hazards only before the deadline, then read {passed, finished, expired, done} from race.sample(now). For each {player,count,gateId} in passed, publish progress and apply the branch effect once. Record each finish once, report expired players as out of time, end on done. No client finish request.'
+    ? 'Use raceRound from ./runtime/pure/raceRound at GO after staging. Create raceRound(invited, p => game.positionOf(p), {start, checkpoints, finish, endsAt}, ' + start + '). For timed races endsAt is an absolute game.now() deadline in ms. Omit for untimed. Gates are {x,y,z,radius,id} at distinct visible landings. Group alternatives in one nested array with unique ids. Call eliminate(player) on death or leave. Each tick use one now = game.now(). Apply hazards only before the deadline, then read {passed, finished, expired, done} from race.sample(now). For each {player,count,gateId} in passed, publish progress and apply the branch effect once. Record each finish once, report expired players as out of time, end on done. No client finish request.'
     : 'For strict elimination require confirmed entry before a win. After the transfer window create const round = arenaRound(invited, p => game.positionOf(p), inside) from ./runtime/pure/arenaRound. Exclude lobby from inside. For races and escape, check the start zone excluding the finish before releasing players and pass a fourth predicate allowing course and exits. Call round.eliminate(p) on death or leave, end when round.remaining() empties, reward only round.finish(). Never bypass a check with || true.'
 }
 
-function sideJob(side: Side, job: string, hud: Part | undefined, race: boolean, trial: boolean) {
-  const eligibility = entryRule(race, trial)
+function sideJob(side: Side, job: string, hud: Part | undefined, race: boolean, trial: boolean, guide: boolean) {
+  const eligibility = entryRule(race, trial, guide)
   const work = side === 'Server'
     ? 'Own authoritative rules, requests, range checks, durable shared state and reset. Use game.playerData<Stats>(player).get() and .set(patch) on the server. Target an event with game.broadcast(name, data, player). Never cast game to a guessed interface. For nearby actions check inReach({position, range}, game.positionOf(player)) from ./runtime/pure/interactPick with a server-owned scene position. Reject missing positions. Never scan avatars for server reach. Reject a wrong target before spending, unless a penalty is designed. Reward once. ' + eligibility + ' Clear round-local event IDs. Initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. Reset the caller’s transient world changes too. Preserve other players’ work. No local input, visuals or HUD.'
     : 'Own local input, player feedback, motion and effects. For day/night play bindSky(game,"phase",{day:"morning",night:"night"}) once from ./runtime/sky using the agreed state key and values. Apply the current phase on join and on changes. For transfers reconcile entry AND return from shared state once per transition ID, including winners at the next lobby. Keep everyone eligible to start together. Create const transfer = roundTransfer() from ./runtime/pure/roundTransfer once. Each frame call transfer(game.now(), feet, destination) where destination is {id:uniqueTransitionId,position} or null outside the transfer window. Only issue movePlayerTo on "move". Cancel retries immediately on arrival or phase change. Broadcasts can be missed. Show what changed and give a recovery cue on rejection. No authoritative writes or request handlers.' +
@@ -203,6 +204,11 @@ export function moduleTool(options: {
         const reference = runtimeReference(name, result.content)
         options.logger?.info(`assistant runtime source_chars=${result.content.length} sent_chars=${reference.length}`)
         return reference
+      }
+      const reference = (name: string) => {
+        const source = references.get(name) ?? read(name)
+        references.set(name, source)
+        return source
       }
       const sources = new Map<string, string>()
       const output = async (path: string, content: string, review: string[] = []) => {
@@ -247,7 +253,7 @@ export function moduleTool(options: {
         ? 'During countdown bring everyone including previous winners to the start and verify arrival before GO. Preview both benefits at forks. Show the next landmark and earned effect on crossing. Convert ms to seconds only for display. With time bonuses show provisional finishes until done, then pay and display places by adjustedMs. Otherwise award on finish. Keep results through intermission. Explain refused retries. Distinguish withdrawal from damage. A spectator can enter the next round.'
         : undefined
       const forkRule = race && design.markedFork
-        ? 'Server publishes game.state.forkHint once from the actual gate rewards. HUD reads that string at the fork. Never hardcode a time saving. Guide the player across any exit stripe BEFORE passed. After passed show the next destination. Display the actual award at finish.'
+        ? 'Server publishes game.state.forkHint once from the actual gate rewards. Use that string at the fork only without raceHint. Never hardcode a time saving. Guide the player across any exit stripe BEFORE passed. After passed show the next destination. Display the actual award at finish.'
         : undefined
       const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key), resultRule, raceRule, forkRule }
       const failure = (path: string, error: unknown) => ({
@@ -270,11 +276,12 @@ export function moduleTool(options: {
           if ((owner === primary && (traps.length || /\btrapAt\b/.test(assignment))) || traps.some(m => m.owner === owner.path))
             names.add('pure/trap.ts')
           if ((traps.length && owner === entry && side === 'Client') || (whole && design.jetRows)) names.add('trapMotion.ts')
-          const runtime = await Promise.all([...names].map(async name => {
-            const source = references.get(name) ?? read(name)
-            references.set(name, source)
-            return { name, source: await source }
-          }))
+          const runtime = await Promise.all([...names].map(async name => ({ name, source: await reference(name) })))
+          const guide = !!(race && design.markedExits && (sweepHud || owner === primary && (side !== 'Client' || !hud)) &&
+            (await reference('pure/raceRound.ts')).includes('export function raceHint('))
+          const guideRule = guide
+            ? 'Server passes game fifth to raceRound. Set sign on each checkpoint and finish with the next action and landmark. Use short fork signs with no time. Set crossing on gates with exits to tell how to clear the hazard and reach the stripe. HUD running objective is raceHint(game, myAddress) from ./runtime/pure/raceRound. It includes fork credits and changes on approach, hit and exit. Never infer it from the checkpoint count.'
+            : undefined
           const lease = await options.slot(signal)
           const writing = Date.now()
           let content: string
@@ -328,8 +335,8 @@ export function moduleTool(options: {
               'Share one Sweep at game.state.sweep unless the contract names a different field. Use ./runtime/pure/sweep.' +
               (hasWarning && side !== 'Server' ? ' Each frame use const front = sweepAt(readSweep(game.state.sweep), game.now()). For HUD use front?.warning(feet) with local avatar feet. It reports contact, clearance or gap to the edge ahead/behind. Hide when absent. Never reconstruct a second clock or clamp the distance.' : '') +
               (sweepHud && owner !== primary ? '' : ' Server publishes the sweep and clears it at round end. Use sweepAt(sweep, game.now()). Client draws the named wall at position with yawDegrees, hidden when null. Only hits(game.positionOf(player)) during visible contact causes damage. Warn first and keep the restart outside the wall.')
-            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud, race, trial) + motion + standings + recovery + fork }
-              : whole && (race || hazard || rounds) ? { assignment: owner.job + ' On the server track players via game.onPlayerJoin and game.onPlayerLeave. ' + entryRule(race, trial) +
+            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud, race, trial, guide) + motion + standings + recovery + fork }
+              : whole && (race || hazard || rounds) ? { assignment: owner.job + ' On the server track players via game.onPlayerJoin and game.onPlayerLeave. ' + entryRule(race, trial, guide) +
                 ' On the client use roundTransfer() from ./runtime/pure/roundTransfer for shared entry and return. Reconcile each frame, with a unique destination ID per transition. Move only on "move".' + motion + standings + recovery + fork }
               : owner.mountHud ? { assignment: `Export function ${owner.mountHud}() with no arguments for this HUD. The entry calls it once on the client. No module-scope setup. Use mountCompactHud from ./runtime/hudKit even in TSX for ordinary play. Return the next concrete action as objective, the carried item as status, and an optional action:{label,onClick}. For a collection use goals:[{label,done}] with stable names. If a custom layout is essential use <HudGoals goals={items} /> from the same module for completion marks. Never dim unfinished names. Present a win dialog separately.` } : {}
             const recordRule = trial && runtime.some(r => r.name === 'pure/trialRecords.ts' && r.source.includes('export function trialRecords('))
@@ -337,7 +344,7 @@ export function moduleTool(options: {
               : undefined
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
             const referencesForWriter = linked ? runtime.filter(r => r.name !== 'trapMotion.ts' && r.name !== 'pure/trap.ts') : runtime
-            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, recordRule, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)
+            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, guideRule, recordRule, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)
             options.charge(reply.usage)
             options.logger?.info(`assistant module index=${index} wait_ms=${writing - started} writer_ms=${Date.now() - writing} chars=${reply.text.length} output=${reply.usage.output} side=${side ?? 'whole'}`)
             const raw = reply.text.trim()

@@ -1270,6 +1270,17 @@ gliding around the obstacle and phone gameplay remain unverified.
 | PERF-4 · editor placement | The initial order failed before dispatch. Five settings started separately. Three other models succeeded on retry. The log did not identify the original invalid field. Two model writers also needed a patch. | Separate regression in `pi.test.ts` reproduces a bell facing its own center holding up an independent boat. Keep valid placements, skip orphan copies and report the failure. Never repeat an unconfirmed write. Verify a new order before attributing a time saving to this change. |
 | ART-14 · scenery writers | The launch gate framed the climb but parts of the hill were bare. The distant bathhouse was visible at the ledge. The finish was a sign beside the building with little to do there. | Design an arrival payoff tied to completion. Check the final view and an interaction in the destination before calling it an explorable interior. |
 
+#### UI-10 · route directions
+
+The generated HUD used the same checkpoint count on approach and during
+the crossing. In the server helper, a gate now publishes its crossing
+instruction when the player reaches the approach. A hit restores the
+choice. Passing the exit advances to the next landmark. The HUD reads
+`raceHint(game, myAddress)`. The three-runner regression in
+`raceRound.test.ts` also covers expiry, withdrawal and clearing at finish.
+This covers the helper. Check adoption on the next generated race with
+exit stripes, including what a second player sees during a crossing.
+
 #### UI-11 and FX-10 · controlled replay
 
 Local build `6459a9d0` includes the score helper in `eec8304f`, sprite

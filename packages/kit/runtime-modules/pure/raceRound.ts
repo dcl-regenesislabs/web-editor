@@ -4,7 +4,7 @@ import { advanceRun, freshRun, type RunState } from './runState'
 import { clearOfTraps, trapAt, type Trap } from './trap'
 
 type Zone = Vec3 & { radius: number }
-export type Gate = Zone & { id?: string; sign?: string; bonusMs?: number; returnTo?: Vec3; alternateReturn?: Vec3; exit?: Zone }
+export type Gate = Zone & { id?: string; sign?: string; crossing?: string; bonusMs?: number; returnTo?: Vec3; alternateReturn?: Vec3; exit?: Zone }
 export type RaceCourse = {
   start: Gate
   checkpoints: readonly (Gate | readonly Gate[])[]
@@ -30,14 +30,37 @@ export function forkHint(gates: readonly Gate[]) {
   }).join(' · ')
 }
 
+type Guide = { state: Record<string, unknown>; setState(patch: Record<string, unknown>): void }
+
+/** HUD. Use while racing only. Finish and withdrawal clear the direction. */
+export function raceHint(game: Pick<Guide, 'state'>, player: string) {
+  const text = (game.state.raceHints as Record<string, unknown> | undefined)?.[player.toLowerCase()]
+  return typeof text === 'string' ? text : ''
+}
+
+function directions(game: Guide | undefined, gates: readonly (readonly Gate[])[], finish: Gate) {
+  if (!game) return
+  const steps = gates.map(row => forkHint(row) || 'Reach the next checkpoint')
+  steps.push(finish.sign?.trim() || 'Reach the finish')
+  return (player: string, step?: number, pending?: Gate) => {
+    const text = step === undefined ? '' : pending ? pending.crossing?.trim() || 'Cross the bright stripe' : steps[step]
+    if (raceHint(game, player) === text) return
+    const raceHints = { ...game.state.raceHints as Record<string, string> }
+    if (text) raceHints[player.toLowerCase()] = text
+    else delete raceHints[player.toLowerCase()]
+    game.setState({ raceHints })
+  }
+}
+
 /** Server only. Create once at GO after staging. Every runner must cross each
  * checkpoint in order. An array at one step allows either branch. Gate y is
  * floor height. endsAt is an exclusive game.now() timestamp in milliseconds. */
 export function raceRound(invited: Iterable<string>, positionOf: (player: string) => Vec3 | null,
-  course: RaceCourse, startedAt: number) {
+  course: RaceCourse, startedAt: number, guide?: Guide) {
   const gates = course.checkpoints.map(g => 'radius' in g ? [g] : g)
   if (!gates.length || gates.some(row => !row.length)) throw Error('A race needs a checkpoint on each leg.')
   const rules = { checkpoints: gates.map((_, i) => String(i)), collectibles: [] }
+  const direct = directions(guide, gates, course.finish)
   const active = new Map<string, { state: RunState; earned: Gate[]; pending?: Gate; bonusMs: number }>()
   const results: { player: string; elapsedMs: number; adjustedMs: number }[] = []
   let settled = false
@@ -46,9 +69,14 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
     if (!inside(p, course.start) || inside(p, course.finish)) continue
     const state = advanceRun(freshRun(), { type: 'start' }, startedAt, rules).state
     active.set(player, { state, earned: [course.start], bonusMs: 0 })
+    direct?.(player, 0)
   }
   return {
-    eliminate: (player: string) => active.delete(player),
+    eliminate(player: string) {
+      if (!active.delete(player)) return false
+      direct?.(player)
+      return true
+    },
     remaining: () => [...active.keys()],
     /** Pass all traps to exclude unsafe landings, even between swings. Progress stays earned. */
     recoveryOf(player: string, now: number, traps: readonly Trap[] = course.traps ?? []): Vec3 | null {
@@ -75,6 +103,7 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
       const expired: string[] = []
       if (course.endsAt !== undefined && now >= course.endsAt) {
         expired.push(...active.keys())
+        for (const player of expired) direct?.(player)
         active.clear()
       }
       for (const [player, runner] of active) {
@@ -85,6 +114,7 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
           const previous = gates[state.checkpoint - 1]
           if (!p || inside(p, course.start) || inside(p, course.finish) ||
               previous?.some(g => inside(p, g)) || traps.some(t => trapAt(t, now)?.hits(p))) {
+            if (runner.pending) direct?.(player, state.checkpoint)
             runner.pending = undefined
             continue
           }
@@ -93,7 +123,10 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
           const gate = crossing ? pending : step.find(g => inside(p, g))
           if (!gate) continue
           if (gate.exit && !crossing) {
-            if (!inside(p, gate.exit)) runner.pending = gate
+            if (runner.pending !== gate && !inside(p, gate.exit)) {
+              runner.pending = gate
+              direct?.(player, state.checkpoint, gate)
+            }
             continue
           }
           runner.pending = undefined
@@ -101,11 +134,13 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
           runner.state = next
           runner.earned.push(gate)
           runner.bonusMs += credit(gate)
+          direct?.(player, next.checkpoint)
           passed.push({ player, count: next.checkpoint, gateId: gate.id })
         } else if (inside(p, course.finish)) {
           const result = advanceRun(state, { type: 'finish' }, now, rules)
           if (!result.accepted) continue
           active.delete(player)
+          direct?.(player)
           const { elapsedMs } = result.state
           finished.push({ player, elapsedMs })
           results.push({ player, elapsedMs, adjustedMs: Math.max(0, elapsedMs - runner.bonusMs) })
