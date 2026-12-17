@@ -199,12 +199,17 @@ it('binds moving traps in a time trial entry and keeps starts independent', asyn
     { kind: 'route', race: 'trial', outcome: 'Beat a personal best' }
   ] })
   const original = call.getMockImplementation()!
-  call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/trapMotion.ts'
-    ? Promise.resolve(JSON.stringify({ content: 'export function trapMotion(game) {}' }))
-    : original(tool, args))
+  call.mockImplementation((tool, args) => {
+    if (args.path === 'src/scripts/runtime/trapMotion.ts') return Promise.resolve(JSON.stringify({ content: 'export function trapMotion(game) {}' }))
+    if (args.path === 'src/scripts/runtime/pure/raceRound.ts') return Promise.resolve(JSON.stringify({ content: 'alternateReturn recoveryOf(player, now, traps) {}' }))
+    if (args.path === 'src/scripts/runtime/pure/trap.ts') return Promise.resolve(JSON.stringify({ content: 'export function trapAt() {}' }))
+    return original(tool, args)
+  })
   await run([split, hud])
   expect(seen.get(client)?.trapRule).toContain('entry already animates')
   expect(seen.get(server)?.assignment).toContain('raceRound([player]')
+  expect(seen.get(server)?.assignment).toContain('alternateReturn')
+  expect(seen.get(server)?.assignment).toContain('race.recoveryOf(player, game.now(), traps)')
   expect(seen.get(hud.path)?.raceRule).toContain('Independent starts')
   expect(project.get(split.path)).toContain('const animate = trapMotion(game)')
   expect(project.get(split.path)).toContain('tick(dt); animate()')

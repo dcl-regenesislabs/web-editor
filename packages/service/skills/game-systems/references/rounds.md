@@ -64,6 +64,9 @@ even before checkpoint one. Keep its clock and hits until explicit restart
 or completion. Test a first hit followed by another start crossing.
 For a recoverable race put the clear destination in `returnTo` on each gate.
 On the server use `race.recoveryOf(player, game.now())` and refuse null.
+For trap courses pass the full trap list as the third argument and put
+the second reserved landing in `alternateReturn` when available. Verify
+the returned player can stand still through a full cycle and walk out.
 Send that destination with `publishTransfer`. Keep recovery separate from
 restarting. Never accept coordinates or a gate ID from the client.
 Each tick take one `now = game.now()`. Resolve hazards only before the

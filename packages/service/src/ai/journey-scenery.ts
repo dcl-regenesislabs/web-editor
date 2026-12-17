@@ -58,6 +58,7 @@ export function recoverySpots(plan: unknown, design: RecordedDesign) {
   const paths = Array.isArray(plan.world.paths) ? plan.world.paths.filter(object) :
     areas.slice(1).map((b, i) => ({ from: areas[i].name, to: b.name }))
   const props: { x: number; z: number }[] = []
+  const needAlternate = design.moments?.some(m => m.trap) && hasRace(design.moments)
   for (const model of Array.isArray(plan.models) ? plan.models.filter(object) : []) {
     for (const row of [model, ...(Array.isArray(model.also) ? model.also.filter(object) : [])]) {
       if ((row.collisions ?? model.collisions) === 'none' || (row.parent && row.parent !== '0')) continue
@@ -72,6 +73,7 @@ export function recoverySpots(plan: unknown, design: RecordedDesign) {
   for (const area of areas.slice(1)) {
     if (!area.radius || area.radius < 5) continue
     const offset = Math.min(area.radius - 2, area.radius * 0.6)
+    let first: { x: number; z: number } | undefined
     for (const path of paths) {
       const next = path.from === area.name ? path.to : path.to === area.name ? path.from : undefined
       const neighbor = areas.find(a => a.name === next)
@@ -82,8 +84,10 @@ export function recoverySpots(plan: unknown, design: RecordedDesign) {
       const x = +(area.x + dx * offset / distance).toFixed(2)
       const z = +(area.z + dz * offset / distance).toFixed(2)
       if (props.some(p => Math.hypot(x - p.x, z - p.z) < 3)) continue
+      if (first && Math.abs((x - area.x) * (first.z - area.z) - (z - area.z) * (first.x - area.x)) < 0.65 * offset ** 2) continue
       spots.push([area.name, x, area.height, z])
-      break
+      if (!needAlternate || first) break
+      first = { x, z }
     }
   }
   return spots
@@ -263,7 +267,9 @@ export async function placeLandscape(plan: unknown, planned: RecordedDesign, gro
   const spots = recoverySpots(plan, planned)
   if (spots.length) {
     const reserve = '\nReserve a 1.5 m clear radius and headroom at checkpoint returns [area,world X,floor Y,world Z] ' + JSON.stringify(spots) + '.'
-    const recovery = reserve + ' Use these XZ with Y + 0.5 for recovery at unlocked stops. Keep gate centers separate. Never teleport into a landmark. These avoid planned origins only. Verify a walk out after recovery.'
+    const alternate = new Set(spots.map(s => s[0])).size < spots.length
+      ? ' For repeated areas the second spot is a backup on a different approach.' : ''
+    const recovery = reserve + alternate + ' Use these XZ with Y + 0.5 for recovery at unlocked stops. Keep gate centers separate. Never teleport into a landmark. These avoid planned origins only. Verify a walk out after recovery.'
     planned.place += reserve
     planned.text += recovery
     groundNotes += recovery

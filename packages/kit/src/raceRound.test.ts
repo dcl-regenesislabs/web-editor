@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { raceRound } from '../runtime-modules/pure/raceRound'
+import { trapContacts, type Trap } from '../runtime-modules/pure/trap'
 
 const start = { x: 10, y: 1, z: 5, radius: 5 }
 const left = { x: 5, y: 4, z: 30, radius: 3 }
@@ -7,6 +8,33 @@ const right = { ...left, x: 15 }
 const crest = { ...start, y: 12, z: 60 }
 const finish = { ...crest, z: 90 }
 const course = { start, checkpoints: [[left, right], crest], finish }
+
+it('keeps a respawn outside the full swing and falls back only through earned gates', () => {
+  const returnTo = { x: 41.86, y: 14.5, z: 118.4 }
+  const alternateReturn = { x: 45.13, y: 14.5, z: 123.77 }
+  const cliff = { ...crest, x: 43, y: 14, z: 123, returnTo, alternateReturn, bonusMs: 3000 }
+  const anchor: Trap = { kind: 'swing', origin: { x: 42, y: 21, z: 122 }, name: 'Weight', periodMs: 2200,
+    startsAt: 0, radius: 1.6, length: 6, arcDegrees: 120, yawDegrees: 90 }
+  let position = start
+  const race = raceRound(['p'], () => position, { start, checkpoints: [left, cliff], finish }, 0)
+  position = left
+  race.sample(500)
+  position = cliff
+  race.sample(1000)
+  const safe = race.recoveryOf('p', 2200, [anchor])!
+  expect(safe).toEqual(alternateReturn)
+  const hit = (p: typeof safe) => Array.from({ length: 220 }, (_, i) =>
+    trapContacts([anchor], i * 10, ['p'], () => ({ ...p, y: p.y - 0.5 }))).some(rows => rows.length)
+  expect(hit(returnTo)).toBe(true)
+  expect(hit(safe)).toBe(false)
+  const jet: Trap = { kind: 'jet', origin: { ...safe, y: 14 }, name: 'Plume', periodMs: 4000, startsAt: 0,
+    radius: 1, height: 5, warningMs: 200, activeMs: 500 }
+  expect(race.recoveryOf('p', 2300, [anchor, jet])?.x).toBe(left.x)
+  expect(race.recoveryOf('p', 2400, [anchor, jet, { ...jet, origin: left }, { ...jet, origin: start }])).toBeNull()
+  position = finish
+  race.sample(10000)
+  expect(race.takeStandings()?.[0].adjustedMs).toBe(7000)
+})
 
 it('returns to the last earned branch without resetting time or granting a second bonus', () => {
   const landing = { x: 13, y: 4.5, z: 32 }

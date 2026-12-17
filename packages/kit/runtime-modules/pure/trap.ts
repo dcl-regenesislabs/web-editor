@@ -25,6 +25,23 @@ export function readTraps(raw: unknown): Trap[] {
   return Array.isArray(raw) ? raw.filter(valid) : []
 }
 
+/** Reserve the full sweep, including inactive phases and the half-metre drop to the floor. */
+export function clearOfTraps(p: Vec3, traps: readonly Trap[]) {
+  return !traps.some(t => {
+    const dx = p.x - t.origin.x, dz = p.z - t.origin.z
+    const margin = t.radius + 0.5
+    if (t.kind === 'jet') return p.y + 1.8 >= t.origin.y && p.y - 0.5 <= t.origin.y + t.height &&
+      Math.hypot(dx, dz) <= margin
+    const halfArc = t.arcDegrees * Math.PI / 360
+    if (p.y + 1.8 < t.origin.y - t.length - t.radius ||
+        p.y - 0.5 > t.origin.y - t.length * Math.cos(halfArc) + t.radius) return false
+    const yaw = (t.yawDegrees ?? 0) * Math.PI / 180
+    const along = dx * Math.cos(yaw) - dz * Math.sin(yaw)
+    const across = dx * Math.sin(yaw) + dz * Math.cos(yaw)
+    return Math.hypot(across, Math.max(0, Math.abs(along) - t.length * Math.sin(halfArc))) <= margin
+  })
+}
+
 /** Apply position, rotation and scale to the moving root. Hide when null.
  * Server tests the same pose against the player's vertical body segment. */
 export function trapAt(t: Trap, now: number) {

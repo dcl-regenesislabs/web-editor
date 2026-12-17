@@ -103,7 +103,8 @@ Rules for modules in this folder:
 | `pure/encounter` | One target, a visible warning, an active interval and recovery. The server advances eligibility. Clients read the same phase from game time. |
 | `pure/sweep` | A traveling wall with shared position, heading, contact and HUD warnings. Use `sweepAt(readSweep(game.state.sweep), game.now())` on clients and `front?.warning(feet)` for the gap to its edge. |
 | `pure/arenaRound` | Track strict elimination after a lobby transfer. Verify position at entry, during play and at payout. |
-| `pure/raceRound` | Verify a staged start and ordered landings. Report the chosen gate, each finish and any runners still active at the optional deadline. |
+| `pure/raceRound` | Verify a staged start and ordered landings. Recover at earned gates outside the supplied trap paths. Report the chosen gate, each finish and any runners still active at the optional deadline. |
+| `pure/trap` and `trapMotion` | Share timed swing and jet poses between server contact tests and named client models. Check the whole sweep when choosing landings. |
 | `pure/roundTransfer` | Publish short-lived, per-player rescue targets with `publishTransfer`. Read with `pendingTransfer` and feed the result to the client step so a later retry cannot pull a runner back. |
 | `pure/roundResult` | Publish a final result per player. Read it through intermission even after the roster clears. |
 | `pure/taskDeadline` | Estimate a timed task from travel, work and decision time. Queue jobs sharing one worker or station. Skip jobs that cannot fit before the round ends. |

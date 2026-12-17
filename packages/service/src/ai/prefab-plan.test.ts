@@ -538,6 +538,23 @@ it('reserves checkpoint returns off solid landmarks, including copied models and
   expect(recoverySpots({ world: { ...world, ground: 'preserve' } }, layout)).toEqual([])
 })
 
+it('reserves an alternate landing on a separate axis for a trap course', () => {
+  const origins = [
+    { name: 'Palm', x: 40, height: 6, z: 70, radius: 10 },
+    { name: 'Cliff', x: 42, height: 14, z: 122, radius: 6 },
+    { name: 'Fort', x: 88, height: 10, z: 148, radius: 12 }
+  ]
+  const world = { ground: 'journey' }
+  const moments = [
+    { kind: 'route' as const, race: 'trial' as const, outcome: 'Reach the fort' },
+    { kind: 'encounter' as const, trap: 'swing' as const, outcome: 'Dodge a weight' }
+  ]
+  const spots = recoverySpots({ world }, { ...design, origins, moments })
+  expect(spots.filter(([name]) => name === 'Cliff')).toEqual([['Cliff', 41.86, 14, 118.4], ['Cliff', 45.13, 14, 123.77]])
+  const straight = [...origins.slice(0, 2), { ...origins[2], x: 42 }]
+  expect(recoverySpots({ world }, { ...design, origins: straight, moments })).toHaveLength(2)
+})
+
 it('keeps sky scenery out of the collision mesh and reports only confirmed placements', async () => {
   const world = { ground: 'journey', edge: 'sky', theme: 'snow', seed: 92 }
   const plan = { world, models: [{ into: 'Sky scenery' }] }

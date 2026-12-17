@@ -298,8 +298,12 @@ export function moduleTool(options: {
                 'Only server contact triggers a hit. Apply cooldown. No client hit request, proximity fallback or speculative teleport. A return keeps the attempt clock and hits even on crossing start again. Client applies trapAt(t, game.now()) position, rotation and scale directly with namedMovers. Hide on null or missing state. Keep supports static. No clip clock or GLB child lookup.'
               : undefined
             const raceSource = race && runtime.find(r => r.name === 'pure/raceRound.ts')?.source
+            const guarded = trapSource && raceSource && raceSource.includes('alternateReturn')
             const recovery = raceSource && raceSource.includes('recoveryOf(')
-              ? ' Set returnTo on each gate to the supplied clear landing XYZ, including the half metre lift. For rescue use race.recoveryOf(player, game.now()). Refuse null. Never take a destination from a client. Keep the active race, timer and bonuses.'
+              ? ' Set returnTo on each gate to the first supplied landing XYZ, including the half metre lift.' +
+                (guarded ? ' Set alternateReturn to its backup with the same lift if supplied. For rescue use race.recoveryOf(player, game.now(), traps) with all server traps.'
+                  : ' For rescue use race.recoveryOf(player, game.now()).') +
+                ' Refuse null. Never take a destination from a client. Keep the active race, timer and bonuses.'
               : ''
             const standings = raceSource && raceSource.includes('takeStandings()')
               ? ' For time bonuses put bonusMs on the checkpoint gate. finished is raw elapsedMs. On done use race.takeStandings() once. It returns finishers sorted by adjustedMs. First row wins. Never subtract twice or pay in arrival order.'
