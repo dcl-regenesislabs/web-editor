@@ -4,6 +4,7 @@ import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
 import type { Guidance } from './gameplay.ts'
 import type { RecordedDesign } from './game-plan.ts'
+import { playDirection } from './play-design.ts'
 import { reviewMarks } from './matching.ts'
 
 it('keeps the round key under runtime control for both coordinator and script writers', () => {
@@ -694,4 +695,29 @@ it('rejects collisions and invalid icon IDs before side effects', () => {
   for (const override of [{ key: ' DUSK ' }, { icon: marks[0].icon }, { icon: 'tabler:../escape' }, { pair: ' ' }])
     expect(() => backgroundModules(tool).check({ contract, files, marks: [marks[0], { ...marks[1], ...override }] })).toThrow(/distinct keys/)
   expect(call).not.toHaveBeenCalled()
+})
+
+it.each([true, false])('only supplies objective selection to client and HUD when supported (%s)', async available => {
+  const seen = new Map<string, { playRule?: string; actionRule?: string; runtime: { name: string }[] }>()
+  const { run, call } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    seen.set(payload.writeOnly, payload)
+    const name = payload.writeOnly === hud.path ? hud.mountHud : payload.writeOnly === server ? 'startServer' : 'startClient'
+    return { text: 'export function ' + name + '() { return () => {} }', usage }
+  }, undefined, { ...design(), direction: playDirection({ play: {
+    kind: 'collection', first: 'Find seeds', turn: 'Grow a vine', later: 'Reach canopy', cue: 'Vine unfurls'
+  } }) })
+  const original = call.getMockImplementation()!
+  call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/nextAction.ts'
+    ? Promise.resolve(JSON.stringify({ content: available ? 'export function nextAction() {}' : null }))
+    : original(tool, args))
+  await run([split, hud])
+  expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/pure/nextAction.ts')).toHaveLength(1)
+  expect(seen.get(server)?.playRule).toContain('authoritative')
+  expect(seen.get(server)?.runtime.map(r => r.name)).not.toContain('pure/nextAction.ts')
+  for (const name of [client, hud.path]) {
+    expect(seen.get(name)?.runtime.map(r => r.name)).toContain('pure/nextAction.ts')
+    if (available) expect(seen.get(name)?.actionRule).toContain('blocked')
+    else expect(seen.get(name)?.actionRule).toBeUndefined()
+  }
 })

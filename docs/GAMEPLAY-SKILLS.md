@@ -2,6 +2,63 @@
 
 The creator describes the experience. The assistant plans what the player can do, assigns work to the existing script and model writers, and checks the assembled scene. A build can tell us that a script exists. Only Play can show whether the action reaches the player.
 
+## How the player changes strategy
+
+The [collection trial](GAMEPLAY-FINDINGS.md#wildlight-field-journal) had six species
+and a working finish. A single timing technique caught all six. The tracker directed
+the player to duplicates, and server explanations disappeared before reaching the HUD.
+The [garden trial](GAMEPLAY-FINDINGS.md#floating-garden--5cf9ed81) already paid coins,
+but restarting the player left a crop behind. A purchase or a counter alone tells us
+little about the next decision.
+
+The earlier GDD already covered the opening, loop, setting, progression, feedback
+and replay. Scene Kit now asks for a short `play` entry in the same `plan_game` call.
+It names the first tactic, what changes, a later move, the cue the player can notice
+and, when relevant, a choice on return. Select the primary activity by what the
+player does. The [decision guide](../packages/service/skills/game-feel/decisions.md)
+covers eleven activities. Combining them doesn't require multiple plans. Simple
+visits can use atmosphere and end in a view. Older plans still load.
+
+For example, the player can light a kiln to sell pottery. When the first order
+opens a second flue, a split flame shows they can fire two glazes together.
+The next decision is whether to risk both batches in the same firing. Art needs
+the visible flame, the rules need both firing options, and the HUD needs to show
+the consequence of mixing them. The helper for [competing objectives](../packages/kit/runtime-modules/pure/nextAction.ts)
+can guide a player to the next visible opportunity. It takes availability and
+distance from the game. Writers must exclude hidden, missing or exhausted targets.
+It cannot discover paths or authorize an interaction.
+
+Before launching work the service checks identical first and later descriptions
+outside atmosphere. It also checks the first required purchase when the planner
+provides fixed earnings in `progression.purchase`. Starting with 5, earning 6 net
+and paying 30 requires five successes. Four chances are insufficient. With no
+limit the calculation still reports the earliest purchase. If multiple successes
+are needed, `meanwhile` must describe a choice available while earning or the
+creator's intended repetition. `finalUse` names a goal that still benefits from
+the last upgrade. The service checks presence, while the reviewer must judge
+whether that goal is actually playable. Variable earnings,
+other income and later purchases need game-specific review. Rejected Scene Kit
+plans use the existing partial retry. These checks cannot judge fun or detect
+paraphrases.
+
+During the existing Play check compare the expected change with what the player
+sees and can do. An optional `play.check` uses a specific `waitFor` path and value.
+The observer needs the value to change from baseline. This reports a state
+transition only. A screenshot, a timer, or success in a different branch cannot
+demonstrate the player's experience. Record untested behavior separately.
+
+### Design references
+
+The bundled SDK references cover the opening loop, challenge, social design
+and level design. The local guide turns them into decisions for the editor.
+[Roblox onboarding](https://create.roblox.com/docs/production/game-design/onboarding)
+informed the early playable payoff. [Lenticular Design](https://magic.wizards.com/en/news/making-magic/lenticular-design-2014-03-31)
+informed the idea of teaching a readable move that later admits deeper choices.
+[Spawn's FAQ](https://www.spawn.co/about/faq) and the [existing review](COOKING-GAME-REVIEW.md)
+informed the focused Play check. [Decentraland's scene design guide](https://docs.decentraland.org/creator/scenes-sdk7/designing-the-experience/design-games)
+informed the treatment of leaving and returning to a scene. Keep individual
+progress, shared changes and transient runs distinct.
+
 ## Follow one request
 
 Consider a ferry crossing where a storm changes the safe route.

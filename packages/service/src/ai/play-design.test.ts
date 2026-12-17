@@ -1,0 +1,66 @@
+import { expect, it } from 'vitest'
+import { designConflict, playDirection } from './play-design.ts'
+import { designOf } from './game-plan.ts'
+import { gameReview } from './game-review.ts'
+
+const play = { kind: 'creation', first: 'Plant reeds', turn: 'Flood the field', later: 'Weave floating beds',
+  cue: 'Reeds bend as the canal rises', revisit: 'Try another layout', check: { path: 'flooded', equals: true } }
+
+const purchase = (net: number, chances?: number) =>
+  ({ progression: { purchase: { start: 5, price: 30, net, chances, meanwhile: 'Sell or process stock', finalUse: 'Supply a fleet' } } })
+
+it('computes the first usable upgrade after costs and warns only about demonstrable shortfalls', () => {
+  expect(designConflict(purchase(5, 4))).toContain('5 successes')
+  expect(designConflict(purchase(0))).toContain('no net income')
+  expect(designConflict(purchase(5, 5))).toBeUndefined()
+  expect(designConflict(purchase(1))).toBeUndefined()
+  expect(playDirection(purchase(6)).budget).toContain('after 5 successes')
+  expect(playDirection({ progression: { purchase: { start: 0, net: 0, price: 0 } } }).budget).toContain('after 0')
+})
+
+it('asks for a decision during repeated work and keeps the final use in the brief', () => {
+  const plan = purchase(5)
+  plan.progression.purchase.meanwhile = ''
+  expect(designConflict(plan)).toContain('5 successes')
+  plan.progression.purchase.price = 10
+  expect(designConflict(plan)).toBeUndefined()
+  expect(playDirection(plan).budget).toContain('Supply a fleet')
+})
+
+it('allows intentionally simple, finite and historical designs', () => {
+  const repeated = { ...play, later: '  plant  REEDS ' }
+  expect(designConflict({ play: repeated })).toContain('identical')
+  expect(designConflict({ play: { ...repeated, kind: 'atmosphere' } })).toBeUndefined()
+  expect(playDirection({ play: { ...play, revisit: undefined } }).rules).not.toContain('On return')
+  expect(playDirection({ play: { ...play, kind: 'constructor' } }).rules).toBeUndefined()
+  expect(designConflict({})).toBeUndefined()
+})
+
+it('carries the cue to art and the playable consequence to all script writers', () => {
+  const old = { game: '', look: '', place: 'garden', loop: '', content: '', screen: '', session: '', feedback: '', firstTenSeconds: '' }
+  const design = designOf({ ...old, play })
+  expect(design?.place).toContain(play.cue)
+  expect(design?.place).not.toContain(play.revisit)
+  expect(design?.text).toContain(play.later)
+  expect(design?.text).toContain(play.revisit)
+  expect(designOf(old)?.place).toBe('garden')
+})
+
+it('uses the existing play check and never promotes a stale or unrelated value to evidence', () => {
+  const review = gameReview()
+  review.begin()
+  review.plan([], playDirection({ play }))
+  review.saw('build', {}, '{"ok":true}')
+  expect(review.evidence()).toContain(play.later)
+  const observe = (step: object) => {
+    review.saw('playtest', { action: 'steps' }, JSON.stringify({ steps: [{ action: 'waitFor', path: 'flooded', ok: true, value: true, changedFromBaseline: true, ...step }] }))
+    return review.interaction()
+  }
+  expect(observe({ path: 'timer' })).toBe('')
+  for (const patch of [{ ok: false }, { value: false }, { changedFromBaseline: false }]) expect(observe(patch)).toContain('unverified')
+  expect(observe({})).toContain('observed')
+  review.saw('build', {}, '{"ok":false}')
+  expect(observe({})).toBe('')
+  review.begin()
+  expect(observe({})).toBe('')
+})

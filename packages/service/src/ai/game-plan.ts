@@ -2,6 +2,7 @@ import { Type } from '@earendil-works/pi-ai'
 import { object } from '../../../contract/src/assistant.ts'
 
 import { momentsSchema, assignMoments, routeEstimate, type Moment } from './gameplay.ts'
+import { playSchema, purchaseSchema, playDirection, type Direction } from './play-design.ts'
 import { readMarks } from './matching.ts'
 
 const SECTIONS = {
@@ -54,6 +55,7 @@ const text = (description: string) => Type.String({ minLength: 20, maxLength: 40
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
+  play: Type.Optional(playSchema),
   moments: Type.Optional(momentsSchema),
   game: section(SECTIONS.game), look: section(SECTIONS.look), place: section(SECTIONS.place), screen: section(SECTIONS.screen),
   loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
@@ -81,6 +83,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
       'keeps the same table, so the world, the models and the rules agree.'
   })),
   progression: Type.Optional(Type.Object({
+    purchase: Type.Optional(purchaseSchema),
     earn: text('What play earns and what the player spends it on that lasts and changes how they play: a stronger or different ' +
       'tool, a new ability, an opened route. Give the prices.'),
     tool: text('Besides the main action, something the player places, builds or uses on the world to change the situation: ' +
@@ -128,6 +131,7 @@ request. Preserve the creator's design. In both cases build the whole game and f
 export interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
 export interface RecordedDesign {
+  direction?: Direction
   groundBuilt?: boolean
   markedFork?: boolean
   markedExits?: boolean
@@ -184,6 +188,12 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   const marks = object(plan.modules) && readMarks(plan.modules.marks)
   let place = !marks ? plan.place : plan.place + '\nLeave a large dark flat face for the script to mount each sign. Keep symbols off shared GLBs. Surfaces: ' +
     marks.map(mark => mark.pair).join(' / ')
+  const direction = playDirection(plan)
+  if (direction.rules) {
+    sections.push('PLAY. ' + direction.rules)
+    place += '\n' + direction.art
+  }
+  if (direction.budget) sections.push(direction.budget)
   const world = plan.world
   if (object(world) && typeof world.arrival === 'string' && typeof world.horizon === 'string' && typeof world.reveal === 'string') {
     const landmarks = world.ground === 'journey' && Array.isArray(world.features) && world.features.length
@@ -251,9 +261,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     sections.push(`GROUND FOOTPRINT. ${footprint.width} × ${footprint.depth} m (width × depth).`)
     return { ...(moments.length ? { moments } : {}), ...(origins.length ? { origins } : {}),
       ...(origins.length && groundTargets.length ? { groundTargets } : {}),
-      look: plan.look, place, text: sections.join('\n'), footprint }
+      ...(direction.rules ? { direction } : {}), look: plan.look, place, text: sections.join('\n'), footprint }
   }
-  return { ...(moments.length ? { moments } : {}), ...(origins.length ? { origins } : {}), look: plan.look, place, text: sections.join('\n') }
+  return { ...(moments.length ? { moments } : {}), ...(origins.length ? { origins } : {}), ...(direction.rules ? { direction } : {}), look: plan.look, place, text: sections.join('\n') }
 }
 
 /** A repaired call contains only the patch. Its result records the validated plan. */

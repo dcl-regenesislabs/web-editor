@@ -190,6 +190,11 @@ files, open any of them side by side with the chat, and edit them yourself.
 You can also paste or attach screenshots and reference images — "make the door
 look like this" — and the assistant sees them.
 
+For a new game, describe what you want to do. With Scene Kit the assistant can
+plan how the first action changes later choices and share the cue with the art,
+gameplay and HUD writers. See [gameplay planning](docs/GAMEPLAY-SKILLS.md#how-the-player-changes-strategy)
+for the design checks and their limits.
+
 The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to

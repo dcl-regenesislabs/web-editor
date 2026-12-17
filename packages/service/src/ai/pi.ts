@@ -25,6 +25,7 @@ import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { destinationModels, expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE, resolveCrossings, worldGround } from './prefab-plan.ts'
 import { placeLandscape } from './journey-scenery.ts'
 import { writerGuidance } from './gameplay.ts'
+import { designConflict } from './play-design.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, inconsistentLayout } from './game-plan.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
@@ -81,7 +82,7 @@ function accountResponses(accounts: AccountPool): Extension {
 // the shared prompt: the desktop assistant runs on the creator's own account.
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
 Start independent jobs together. Keep the full game and validate. For a new game:
-1. Resolve skills and catalog together. Design the player's first view first. Give the setting as much attention as the rules. For an open brief with travel, attractions or unlockable places, plan a substantial world with distinct destinations. A busy opening should offer a useful move immediately, a visible moving landmark and a glimpse of the next destination. Use height, bends, occlusion and earned crossings so gliding straight across the site cannot finish the game. Give each destination a different playable purpose and leave a visible way to extend it. Respect fixed land or explicitly simple play.
+1. Resolve skills and catalog together. Use game-feel/decisions.md for open game briefs. Fill play in plan_game. Trace the opening, a mistake, and a later decision. If repeating the opening wins unchanged, improve the design before dispatch unless simplicity is intended. For fixed earnings include progression.purchase. Give players a tactical choice while earning and a goal that uses the last upgrade. Show the current action alongside savings. Design the player's first view first. Give the setting as much attention as the rules. For an open brief with travel, attractions or unlockable places, plan a substantial world with distinct destinations. A busy opening should offer a useful move immediately, a visible moving landmark and a glimpse of the next destination. Use height, bends, occlusion and earned crossings so gliding straight across the site cannot finish the game. Give each destination a different playable purpose and leave a visible way to extend it. Respect fixed land or explicitly simple play.
 For a new blank site choose world.ground journey with several areas, or flat for a continuous floor at y=0. These build the terrain and grow the parcel footprint in plan_game when launching jobs. Outdoor rounds need room for competing routes. From the drop point allow time to choose and reach one of several landmarks before danger. Extend the world beyond them. Use areas linked by world.paths. A 50 m branch is only five seconds. For exploration consider 240×320 m, for a long expedition 192×480 m. Use multiples of 16 up to 512 m per terrain side. On long legs use world.paths[].via for a visible encounter or choice. Assign its action to a script in the same plan. Do not place another ground. Preserve edits and custom land. Reserve singleView for tabletop or close work and surround it with a believable place.
 For coasts use journey world.edge:sea with areas at y>=3.3 m. Keep the sea visible between events. Journey wetlands: world.flooded:true, heights >=1.5 m. Frame the Sea from spawn. Script rising water separately. Floating islands: journey world.edge:'sky' for open air and bridges, heights and radii >=5 m, gaps >=3 m.
 2. In plan_game include modules for new scripts and models for independent new art at known positions on confirmed land. Omit both for planning only. For matching, plan modules.marks once so HUD and props share a symbol per pair. Keep intentional mysteries hidden. If blocked on prefab APIs, launch write_modules immediately after selecting parts. Include the attached entry class in a job. Use short typed function signatures and facts, never a source listing in the interface. Do not draft a script first. ${PROXIMITY_RULE}
@@ -410,9 +411,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               ' modules=' + chars(modules) + ' contract=' + (object(modules) ? chars(modules.contract) : 0))
           }
           const scope = inconsistentLayout(args, composition)
-          const short = scope ?? outOfReach(args)
+          const conflict = designConflict(args)
+          const short = scope ?? conflict ?? outOfReach(args)
           if (short !== undefined) {
-            logger?.info('assistant plan rejected reason=' + (scope ? 'scope' : 'score'))
+            logger?.info('assistant plan rejected reason=' + (scope ? 'scope' : conflict ? 'play' : 'score'))
             throw draft?.rejectBeforeDispatch(args, short) ?? new Error(short)
           }
           let resolved: unknown
@@ -452,7 +454,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             }
           }
           design = planned ?? design
-          review.plan(design?.moments)
+          review.plan(design?.moments, design?.direction)
+          if (planned?.direction) logger?.info('assistant play kind=' + planned.direction.kind + ' check=' + !!planned.direction.check)
           revision++
           logger?.info(`assistant design revision=${revision} moments=${design?.moments?.length ?? 0} elapsed_ms=${Date.now() - startedAt}`)
           let next = composition ? '\nStart write_modules now for new game files, after any necessary guide reads. It runs in the background. Launch the art next without waiting.' : ''

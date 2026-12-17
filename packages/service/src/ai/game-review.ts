@@ -1,6 +1,7 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
 import { gameplayEvidence, type Moment } from './gameplay.ts'
+import { playEvidence, type Direction } from './play-design.ts'
 import { firstOpening, openingEvidence } from './opening.ts'
 
 const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
@@ -100,6 +101,7 @@ export function gameReview() {
   let game = false
   let changed = false
   // screen UI or player input changed this turn, in a game or not
+  let direction: Direction | undefined
   let moments: Moment[] = []
   let findings: string[] = []
   let interaction = ''
@@ -120,6 +122,7 @@ export function gameReview() {
   return {
     begin(): void {
       interaction = ''
+      direction = undefined
       moments = []
       findings = []
       changed = ui = desktop = mobile = playing = false
@@ -130,7 +133,8 @@ export function gameReview() {
       turnWrites.clear()
     },
     skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
-    plan(next: Moment[] = []): void {
+    plan(next: Moment[] = [], play?: Direction): void {
+      direction = play
       interaction = ''
       game = true
       moments = next
@@ -162,6 +166,7 @@ export function gameReview() {
       if (tool === 'build') {
         unbuilt = !cleanBuild(text)
         findings = unbuilt ? [] : gameplayEvidence(moments, result)
+        if (!unbuilt && direction?.review) findings.push(direction.review)
       }
       if (tool === 'view' && failure !== undefined) noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? noPhonePicture
       if (tool === 'mobile_check') {
@@ -179,6 +184,8 @@ export function gameReview() {
       if (tool === 'playtest') {
         const opening = firstOpening(moments)
         if (opening && !unbuilt && !failure) interaction = openingEvidence(opening, args, result)
+        if (direction?.check && args.action === 'steps' && !unbuilt && !failure)
+          interaction = [interaction, playEvidence(direction.check, result)].filter(Boolean).join('\n')
         playing = result.playing === true
         platform = typeof result.platform === 'string' ? result.platform : ''
         if (playing && platform === 'desktop' && picture(result.view) && result.view.framed !== 'mobile preview') desktop = true

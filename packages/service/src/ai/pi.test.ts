@@ -1574,3 +1574,14 @@ it('keeps the gameplay camera for every model in a district', async () => {
     }
   } finally { vi.unstubAllEnvs() }
 })
+
+it('rejects an unreachable required first upgrade during planning', async () => {
+  const progression = {
+    earn: 'Two sales pay 25 each toward the 60 coin upgrade.',
+    tool: 'A second kiln lets the player bake and dry at once.',
+    mastery: 'Spend the extra time taking simultaneous orders.',
+    purchase: { start: 0, price: 60, net: 25, chances: 2, finalUse: 'Fill two orders' }
+  }
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, progression }]]), fauxAssistantMessage('Paused.')])
+  expect(turn.errors).toEqual([expect.stringContaining('3 successes')])
+})

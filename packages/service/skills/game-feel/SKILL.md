@@ -15,6 +15,8 @@ players approach, turn, pass an item or get in each other's way. Give each model
 asset's neighbors, and the shape that distinguishes its job at that distance. Develop the game while its assets build.
 Read the loop and its payoff in the code. Judge the assembled scene in the turn's two pictures.
 
+For new games in Scene Kit use [decisions](decisions.md) to decide what changes between the opening and the next meaningful choice.
+
 ## 1. Read the genre
 
 Name the genre the request implies and what defines it. Answer each row before building:
