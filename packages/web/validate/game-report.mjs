@@ -51,7 +51,14 @@ async function summarize(turn, folder) {
   const calls = turn.tools
   const clean = calls.filter(call => call.name === 'build' && !call.error && cleanBuild(JSON.stringify(call.result)))
   const plannedRoutes = [...trace.matchAll(/assistant campaign routes=(\d+)/g)].map(row => Number(row[1]))
-  const campaignChecks = calls.filter(call => call.name === 'build').map(call => {
+  const builds = calls.filter(call => call.name === 'build')
+  const predicates = list => Array.isArray(list) && list.every(name => typeof name === 'string' && /^winsBy[A-Z][a-zA-Z]{1,24}$/.test(name))
+  const goalsByBuild = builds.map(call => {
+    const goals = clean.includes(call) && call.result.avatarMotion?.goals
+    if (!predicates(goals?.checked) || !predicates(goals.similar)) return null
+    return { checked: goals.checked, similar: goals.similar }
+  })
+  const campaignChecks = builds.map(call => {
     if (!clean.includes(call)) return null
     const facts = call.result.avatarMotion?.routes
     if (!facts) return null
@@ -90,7 +97,7 @@ async function summarize(turn, folder) {
     } : null,
     memory: samples.length ? { samples: samples.length, peakBrowserRssMB: Math.max(...samples) } : null,
     usage: { calls: turn.usage?.calls, tokens: turn.usage?.tokens, cost: turn.usage?.cost },
-    campaign: { plannedRoutes, checksByBuild: campaignChecks },
+    campaign: { plannedRoutes, checksByBuild: campaignChecks, goalsByBuild },
     plans: plans.map(([, revision, moments, elapsed]) => ({ revision: Number(revision), moments: Number(moments), elapsedMs: Number(elapsed) })),
     coordinatorReads: coordinatorReads.map(([, path, revision, chars]) => ({ path, revision: Number(revision), chars: Number(chars) })),
     scriptWriters: writers.map(([, index, wait, write, chars, tokens, side]) => ({

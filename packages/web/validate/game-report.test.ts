@@ -68,8 +68,8 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
     expect(runs[0].seconds.launchOverhead).toBe(2)
     for (const run of runs.slice(1)) expect(run.seconds.launchOverhead).toBeNull()
     expect(runs[0].plans).toEqual([{ revision: 2, moments: 3, elapsedMs: 14000 }])
-    expect(runs[0].campaign).toEqual({ plannedRoutes: [0, 2], checksByBuild: [] })
-    expect(runs[1].campaign).toEqual({ plannedRoutes: [], checksByBuild: [] })
+    expect(runs[0].campaign).toEqual({ plannedRoutes: [0, 2], checksByBuild: [], goalsByBuild: [] })
+    expect(runs[1].campaign).toEqual({ plannedRoutes: [], checksByBuild: [], goalsByBuild: [] })
     expect(runs[0].coordinatorReads).toHaveLength(1)
     expect(runs[0].activityMs.coordinator).toBe(5800)
     expect(runs[0].activityMs.scriptBatches).toBe(735)
@@ -213,16 +213,21 @@ it('separates changed state from a satisfied condition and incomplete older evid
     const steps = args.map(condition => ({ action: 'waitFor', path: 'score', ...condition }))
     const outcomes = [true, false, undefined, undefined, undefined].map((changedFromBaseline, index) =>
       ({ action: 'waitFor', ok: index !== 4, changedFromBaseline }))
+    const goals = { checked: ['winsByTiming', 'winsByPosition', 'winsByMastery'], similar: ['winsByTiming', 'winsByPosition'] }
+    const repaired = { checked: ['winsByTiming', 'winsByPosition'], similar: [] }
     const routes = { advances: false, selects: true, updates: true, readsRoute: true, missingFinale: true }
     const tools = [
-      { name: 'build', result: { ok: true, avatarMotion: { routes } } },
-      { name: 'build', result: { ok: false, avatarMotion: { routes } } },
+      { name: 'build', result: { ok: true, avatarMotion: { routes, goals } } },
+      { name: 'build', result: { ok: false, avatarMotion: { routes, goals } } },
       { name: 'build', result: { ok: true } },
+      { name: 'build', result: { ok: true, avatarMotion: { goals: repaired } } },
+      { name: 'build', result: { ok: true, avatarMotion: { goals: { checked: [2], similar: [] } } } },
       { name: 'playtest', args: { action: 'steps', steps }, result: { ok: false, steps: outcomes } }
     ]
     await writeFile(join(folder, 'turn.json'), JSON.stringify({ kind: 'game', tools, totalMs: 10000 }))
     const { runs } = report([folder])
-    expect(runs[0].campaign.checksByBuild).toEqual([routes, null, null])
+    expect(runs[0].campaign.checksByBuild).toEqual([routes, null, null, null, null])
+    expect(runs[0].campaign.goalsByBuild).toEqual([goals, null, null, repaired, null])
     expect(runs[0].counts).toMatchObject({
       passedStateAssertions: 4, changedStateAssertions: 2, unchangedStateAssertions: 1, unknownStateAssertions: 1
     })
