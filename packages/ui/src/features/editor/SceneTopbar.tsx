@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { OpenPreview } from '@dcl-editor/contract'
-import { Button, MenuItem, Spinner, labelTip } from '../../ds'
+import { Button, Spinner, labelTip } from '../../ds'
 import { useAuth } from '../account/auth'
 import { usePublish } from '../publish/publish-flow'
 import { useStore } from '../../core/store'
@@ -20,6 +19,7 @@ import { useRevealNearPointer } from './topbar-reveal'
 import { setAdvanced } from '../../core/chrome'
 import { canAskAssistant } from '../../panels/ai-store'
 import { advancedOffered } from './entry-mode'
+import { PhoneIcon, PreviewMenu } from './PreviewMenu'
 
 const TerminalIcon = (): JSX.Element => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -32,19 +32,6 @@ const TerminalIcon = (): JSX.Element => (
 const ArrowLeftIcon = (): JSX.Element => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
     <path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-
-const PhoneIcon = (): JSX.Element => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <rect x="4.5" y="1.5" width="7" height="13" rx="1.8" stroke="currentColor" strokeWidth="1.4" />
-    <path d="M7 12.5h2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-  </svg>
-)
-
-const ChevronDownIcon = (): JSX.Element => (
-  <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-    <path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 )
 
@@ -66,17 +53,7 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
   const [publishing, setPublishing] = useState(false)
   const [world, setWorld] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [previewOpen, setPreviewOpen] = useState(false)
   const [phoneLinkOpen, setPhoneLinkOpen] = useState(false)
-  const [previewFail, setPreviewFail] = useState<Extract<OpenPreview, { ok: false }>['reason'] | null>(null)
-  // launch an external preview client; failures show as a note inside the menu
-  const runPreview = (fn: (() => Promise<OpenPreview>) | undefined): void => {
-    if (fn === undefined) return
-    void fn().then((r) => {
-      if (r.ok) setPreviewOpen(false)
-      else setPreviewFail(r.reason)
-    })
-  }
   const title = scene?.title ?? scene?.hash ?? 'Loading scene…'
   const home = backToProjects
   const leaving = useLeaving()
@@ -95,7 +72,6 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
   }, [project, publishing])
   const barRef = useRef<HTMLDivElement>(null)
   useRevealNearPointer(barRef)
-  const phone = window.editorShell?.phonePreview
   // entry mode has no toolbar: Play is here, and Stop is the play bar's own
   const canPlay = useStore(() => state.status === 'ready' && state.frozen)
   const modeSwitch = canAskAssistant() && advancedOffered() && (
@@ -122,19 +98,12 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
           <IconCode /> Code
         </button>
       )}
-      {entry && phone !== undefined && (
-        <button
-          className="eui-topbar-btn wide"
-          data-tip="Try the scene as it plays on a phone"
-          onClick={() => runPreview(() => phone('embedded'))}
-        >
-          <PhoneIcon /> Phone
-        </button>
-      )}
-      {entry && previewFail !== null && (
-        <span className="eui-topbar-entry-note" role="status">
-          {previewFail === 'no-scene' ? 'The scene is still starting. Try again in a moment.' : 'The phone preview couldn’t open on this page.'}
-        </span>
+      {entry && (
+        <PreviewMenu
+          trigger={<><PhoneIcon /> Phone</>}
+          tip="Try the scene on a phone: here in the tab, or in the Decentraland app"
+          onPhoneLink={() => setPhoneLinkOpen(true)}
+        />
       )}
       {entry && canPlay && (
         <button className="eui-topbar-btn wide" data-tip="Play the scene as a player" onClick={() => void uiPlay()}>
@@ -154,41 +123,7 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
         </Button>
       )}
       {!entry && modeSwitch}
-      {!entry && window.editorShell?.phonePreview !== undefined && (
-        <div className="eui-topbar-menu-wrap">
-          <button
-            className={`eui-topbar-btn wide ${previewOpen ? 'on' : ''}`}
-            onClick={() => {
-              setPreviewFail(null) // a stale failure note must not survive a re-open
-              setPreviewOpen((v) => !v)
-            }}
-          >
-            Preview
-            <ChevronDownIcon />
-          </button>
-          {previewOpen && (
-            <>
-              <div className="eui-topbar-scrim" onClick={() => setPreviewOpen(false)} />
-              <div className="eui-ctx eui-topbar-menu">
-                <MenuItem icon={<PhoneIcon />} onClick={() => runPreview(window.editorShell?.phonePreview)}>
-                  As a phone
-                </MenuItem>
-                {window.editorShell?.phoneLink !== undefined && (
-                  <MenuItem icon={<PhoneIcon />} onClick={() => { setPreviewOpen(false); setPhoneLinkOpen(true) }}>
-                    On your phone
-                  </MenuItem>
-                )}
-                {previewFail === 'no-scene' && (
-                  <span className="eui-menu-note eui-topbar-note">The scene server is still starting — try again in a moment.</span>
-                )}
-                {previewFail === 'unavailable' && (
-                  <span className="eui-menu-note eui-topbar-note">The phone preview couldn't open on this page.</span>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      )}
+      {!entry && <PreviewMenu trigger="Preview" onPhoneLink={() => setPhoneLinkOpen(true)} />}
       {!entry && <button
         className={`eui-topbar-btn ${props.logsOpen ? 'on' : ''}`}
         {...labelTip(props.logsOpen ? 'Hide logs' : 'Show build / server logs')}
