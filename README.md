@@ -386,7 +386,11 @@ arrival every tick and stops retrying once a player has reached the destination.
 For a race or escape round, set `race:true` on the route moment. The server
 writer gets `pure/raceRound`, which applies the Run Progress rules to a shared
 start, ordered landings and individual finishes. Either path at a fork can
-count toward the same checkpoint. With start and finish listed first and last,
+count toward the same checkpoint. A gate's optional `id` is reported once as
+`gateId` on crossing so the server can give different effects for each route.
+With an absolute `endsAt` deadline in milliseconds, the first sample at or
+after that time reports remaining runners in `expired` and closes the race.
+With start and finish listed first and last,
 terrain generation reserves a view toward the finish through scattered vegetation.
 The coordinator and script writers get estimated travel via each branch of
 the first fork, including the common approach. These times exclude obstacles.

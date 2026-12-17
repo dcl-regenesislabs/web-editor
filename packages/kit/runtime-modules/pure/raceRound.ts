@@ -2,11 +2,12 @@
 import { inReach, type Vec3 } from './interactPick'
 import { advanceRun, freshRun, type RunState } from './runState'
 
-export type Gate = Vec3 & { radius: number }
+export type Gate = Vec3 & { radius: number; id?: string }
 export type RaceCourse = {
   start: Gate
   checkpoints: readonly (Gate | readonly Gate[])[]
   finish: Gate
+  endsAt?: number
 }
 
 const inside = (p: Vec3 | null, gate: Gate) =>
@@ -14,7 +15,7 @@ const inside = (p: Vec3 | null, gate: Gate) =>
 
 /** Server only. Create once at GO after staging. Every runner must cross each
  * checkpoint in order. An array at one step allows either branch. Gate y is
- * floor height. Sample during play, after hazards and before the deadline. */
+ * floor height. endsAt is an exclusive game.now() timestamp in milliseconds. */
 export function raceRound(invited: Iterable<string>, positionOf: (player: string) => Vec3 | null,
   course: RaceCourse, startedAt: number) {
   const gates = course.checkpoints.map(g => 'radius' in g ? [g] : g)
@@ -31,17 +32,23 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
     remaining: () => [...active.keys()],
     sample(now: number) {
       const finished: { player: string; elapsedMs: number }[] = []
-      const passed: { player: string; count: number }[] = []
+      const passed: { player: string; count: number; gateId?: string }[] = []
+      const expired: string[] = []
+      if (course.endsAt !== undefined && now >= course.endsAt) {
+        expired.push(...active.keys())
+        active.clear()
+      }
       for (const [player, state] of active) {
         const p = positionOf(player)
         const step = gates[state.checkpoint]
         if (step) {
           const previous = gates[state.checkpoint - 1]
-          if (!step.some(g => inside(p, g)) || inside(p, course.start) || inside(p, course.finish) ||
+          const gate = step.find(g => inside(p, g))
+          if (!gate || inside(p, course.start) || inside(p, course.finish) ||
               previous?.some(g => inside(p, g))) continue
           const next = advanceRun(state, { type: 'checkpoint', index: state.checkpoint }, now, rules).state
           active.set(player, next)
-          passed.push({ player, count: next.checkpoint })
+          passed.push({ player, count: next.checkpoint, gateId: gate.id })
         } else if (inside(p, course.finish)) {
           const result = advanceRun(state, { type: 'finish' }, now, rules)
           if (!result.accepted) continue
@@ -49,7 +56,7 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
           finished.push({ player, elapsedMs: result.state.elapsedMs })
         }
       }
-      return { finished, passed, done: active.size === 0 }
+      return { finished, passed, expired, done: active.size === 0 }
     }
   }
 }

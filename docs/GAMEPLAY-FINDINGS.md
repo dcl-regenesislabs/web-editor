@@ -553,6 +553,21 @@ Multiplayer, persistence across sessions and phone gameplay remain unverified.
 | UI-5 · generated feedback · source review | Restart during a run calls sweepPlayer with “Swept away”. The player receives no visible explanation of a refused restart. | Separate voluntary withdrawal from hazard damage. Check feedback for accepted and refused requests without opening logs. |
 | QA-12 · test harness | The first replay waited for the maximum round duration and missed the change of phase after an early elimination. | Read the live round state. Polling every 1.25 s caught the finish and the return to camp. Keep the result even if a round ends early. |
 
+#### Route and deadline follow-up
+
+PLAY-2 and FX-3 exposed two gaps in the editor's race helper. It reported
+the same checkpoint count for either branch and accepted a finish even
+when sampled at or after a deadline supplied by the game. The editor also
+told writers to sample before checking timeout. Three regression cases
+failed before the change. Two runners now receive their respective gate IDs
+once even after doubling back. The new optional deadline expires only
+active runners and leaves an earlier winner alone. Writers receive the
+same outcome rules for single and split scripts.
+
+Keep these findings open until a fresh generated game visibly offers
+different choices, implements both effects and distinguishes time expiry
+from wall contact in Play. The recorded race predates these changes.
+
 #### Rotor check
 
 In a separate blank project build an animated model with Spin and Idle using
@@ -621,6 +636,7 @@ The terrain tests raycast the deck, the air gap, the underside and marker sites.
 
 ```sh
 npm test -- packages/ui/src/ai/scene.test.ts -t "binds exported clips"
+npm test -- packages/kit/src/raceRound.test.ts packages/kit/src/sweep.test.ts
 npm test -- packages/service/src/ai/prefab-plan.test.ts packages/service/src/ai/module-writer.test.ts packages/ui/src/three/model-terrain.test.ts packages/ui/src/ai/playtest.test.ts
 npm test -- packages/kit/src/sceneNames.test.ts packages/kit/src/roundTransfer.test.ts packages/service/src/ai/model-builds.test.ts packages/web/src/ai/action-checks.test.ts
 ```

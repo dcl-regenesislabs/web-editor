@@ -54,7 +54,7 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
   return '\nShortest trail estimates from ' + areas[0].name + ' to ' + areas[areas.length - 1].name + ' via ' +
     routes.map(r => r.name + ' ' + Math.round(r.metres) + ' m (~' + (r.metres / 10).toFixed(1) + ' s running)').join(', ') +
     '. Includes bends and slopes through centers. Add time for obstacles and decisions. Start pressure during the run.' +
-    (similar ? ' Similar distances. Give the branches different risks or abilities with visible cues. Avoid claiming a shortcut without a timed advantage.' : '')
+    (similar ? ' Similar distances. Give each fork a distinct server effect on crossing, e.g. one protects from a hit, the other multiplies the finish reward. Signal the choice before the split. Avoid claiming a shortcut without a timed advantage.' : '')
 }
 
 async function placeEffect(request: Record<string, unknown>, label: string, call: BrowserCall, signal?: AbortSignal) {

@@ -48,8 +48,10 @@ For a race or escape round, use `raceRound` from `./runtime/pure/raceRound`.
 Stage players at the start during the countdown. At GO create the race once.
 
 ```ts
-const course = { start, checkpoints: [[upperTrail, lowerTrail], pass], finish }
-const race = raceRound(invited, p => game.positionOf(p), course, game.now())
+const go = game.now()
+const fork = [{ ...upperTrail, id: 'upper' }, { ...lowerTrail, id: 'lower' }]
+const course = { start, checkpoints: [fork, pass], finish, endsAt: go + durationMs }
+const race = raceRound(invited, p => game.positionOf(p), course, go)
 ```
 
 Each gate uses `{x, y, z, radius}` in scene metres. Put it on visible ground
@@ -57,11 +59,15 @@ where the player lands. Allow for different paths and network sampling.
 Here either trail leads to the pass, then the finish. Keep gates separated.
 On death or leave call `race.eliminate(player)`. For recovery on the same
 attempt move back to a safe landing and keep earned checkpoints.
-Each server tick before the deadline and after hazards, read
-`const { passed, finished, done } = race.sample(game.now())`.
-Use each `{player, count}` in passed to show the next landmark. Reward each
-`{player, elapsedMs}` in finished immediately. End on done or settle
-`race.remaining()` as losses at timeout. A late join waits for the next race.
+Each tick take one `now = game.now()`. Resolve hazards only before the
+deadline. Then read `const { passed, finished, expired, done } = race.sample(now)`.
+Use each `{player, count, gateId}` in passed to show the next landmark and
+apply the chosen effect once. Signal the tradeoff on the approach. For example,
+the upper trail can protect against one hit while the lower earns a bonus
+on a successful finish. Reward each `{player, elapsedMs}` in finished immediately.
+At or after endsAt, expired lists the remaining player IDs once. Report time
+expiry separately from damage. Omit endsAt for untimed races. End on done.
+A late join waits for the next race.
 For a free-running course with individual restarts use the Run Progress prefab.
 
 For personal outcomes import `publishResult` on the server and `roundResult`

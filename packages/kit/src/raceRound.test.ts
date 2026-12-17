@@ -8,6 +8,35 @@ const crest = { ...start, y: 12, z: 60 }
 const finish = { ...crest, z: 90 }
 const course = { start, checkpoints: [[left, right], crest], finish }
 
+it('identifies each fork choice once even when the runners double back', () => {
+  const positions = new Map([['a', start], ['b', start]])
+  const fork = [{ ...left, id: 'ledge' }, { ...right, id: 'tunnel' }]
+  const round = raceRound(positions.keys(), p => positions.get(p) ?? null, { ...course, checkpoints: [fork, crest] }, 0)
+  positions.set('a', right)
+  positions.set('b', left)
+  expect(round.sample(500).passed).toEqual([
+    { player: 'a', count: 1, gateId: 'tunnel' },
+    { player: 'b', count: 1, gateId: 'ledge' }
+  ])
+  positions.set('a', left)
+  expect(round.sample(700).passed).toEqual([])
+})
+
+it.each([8000, 8100])('expires only active runners before accepting a late finish at %i', now => {
+  const positions = new Map([['winner', start], ['late', start], ['out', start]])
+  const round = raceRound(positions.keys(), p => positions.get(p) ?? null,
+    { ...course, checkpoints: [left], endsAt: 8000 }, 3000)
+  for (const player of positions.keys()) positions.set(player, left)
+  round.sample(5000)
+  round.eliminate('out')
+  positions.set('winner', finish)
+  expect(round.sample(7999).finished).toEqual([{ player: 'winner', elapsedMs: 4999 }])
+  positions.set('late', finish)
+  expect(round.sample(now)).toMatchObject({ expired: ['late'], finished: [], passed: [], done: true })
+  expect(round.remaining()).toEqual([])
+  expect(round.sample(now + 50).expired).toEqual([])
+})
+
 it('does not let a stationary avatar advance through overlapping volumes', () => {
   let position = start
   const round = raceRound(['p'], () => position, { start, checkpoints: [left, { ...left, x: 8 }], finish }, 0)
@@ -54,5 +83,5 @@ it('pays each arrival once and keeps the other branch active until the final eli
   expect(round.remaining()).toEqual(['b'])
   round.eliminate('b')
   positions.set('b', finish)
-  expect(round.sample(3500)).toEqual({ passed: [], finished: [], done: true })
+  expect(round.sample(3500)).toEqual({ passed: [], finished: [], expired: [], done: true })
 })

@@ -123,6 +123,9 @@ it.each([false, true])('routes shared movement and race gates to the responsible
   const onServer = seen.get(divided ? server : split.path)
   const onClient = seen.get(divided ? client : split.path)
   expect(onServer?.assignment).toContain('raceRound(invited')
+  expect(onServer?.assignment).toContain('gateId')
+  expect(onServer?.assignment).toContain('endsAt')
+  expect(onServer?.assignment).toContain('expired')
   expect(onServer?.runtime.map(r => r.name)).toContain('pure/raceRound.ts')
   expect(onClient?.assignment).toContain('roundTransfer()')
   for (const writer of [onClient, onServer]) {

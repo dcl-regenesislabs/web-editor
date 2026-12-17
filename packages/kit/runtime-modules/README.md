@@ -103,7 +103,7 @@ Rules for modules in this folder:
 | `pure/encounter` | One target, a visible warning, an active interval and recovery. The server advances eligibility. Clients read the same phase from game time. |
 | `pure/sweep` | A traveling wall with a shared position, heading and hit volume for the server and the visible model. |
 | `pure/arenaRound` | Track strict elimination after a lobby transfer. Verify position at entry, during play and at payout. |
-| `pure/raceRound` | Use the Run Progress rules to verify a staged start, ordered landings with optional forks and a finish per runner. |
+| `pure/raceRound` | Verify a staged start and ordered landings. Report the chosen gate, each finish and any runners still active at the optional deadline. |
 | `pure/roundTransfer` | On the client, remember arrival across frames so a later retry cannot pull a runner back. |
 | `pure/roundResult` | Publish a final result per player. Read it through intermission even after the roster clears. |
 | `pure/taskDeadline` | Estimate a timed task from travel, work and decision time. Queue jobs sharing one worker or station. Skip jobs that cannot fit before the round ends. |

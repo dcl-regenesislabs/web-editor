@@ -158,7 +158,7 @@ export class ${name} {
 
 function entryRule(race: boolean) {
   return race
-    ? 'Use raceRound from ./runtime/pure/raceRound at GO after staging. Create raceRound(invited, p => game.positionOf(p), {start, checkpoints, finish}, game.now()). Gates are {x,y,z,radius} at walkable heights. Use distinct visible landings with space to react. Allow both forks in a single nested checkpoint array. Call eliminate(player) on death or leave. After hazards sample(game.now()) each server tick before timeout. Publish passed progress, award only newly finished runners, end on done. At timeout settle remaining() as losses. No client finish request.'
+    ? 'Use raceRound from ./runtime/pure/raceRound at GO after staging. Create raceRound(invited, p => game.positionOf(p), {start, checkpoints, finish, endsAt}, game.now()). For timed races endsAt is an absolute game.now() deadline in ms. Omit for untimed. Gates are {x,y,z,radius,id} at distinct visible landings. Group alternatives in one nested array with unique ids. Call eliminate(player) on death or leave. Each tick use one now = game.now(). Apply hazards only before the deadline, then read {passed, finished, expired, done} from race.sample(now). For each {player,count,gateId} in passed, publish progress and apply the branch effect once. Award only newly finished runners, report expired players as out of time, end on done. No client finish request.'
     : 'For strict elimination require confirmed entry before a win. After the transfer window create const round = arenaRound(invited, p => game.positionOf(p), inside) from ./runtime/pure/arenaRound. Exclude lobby from inside. For races and escape, check the start zone excluding the finish before releasing players and pass a fourth predicate allowing course and exits. Call round.eliminate(p) on death or leave, end when round.remaining() empties, reward only round.finish(). Never bypass a check with || true.'
 }
 
@@ -236,7 +236,7 @@ export function moduleTool(options: {
         ? 'For elimination with game.newRound() at round start, import from ./runtime/pure/roundResult. Server calls publishResult(game, player, {won, message}) once on loss or payout. Include actual reward and total in the short public message. HUD reads roundResult(game, myAddress) returning {won, message} or null. Keep through intermission. Never infer a loss from an empty roster or calculate awards locally.'
         : undefined
       const raceRule = race
-        ? 'Start every runner together. Show the next landmark and response on crossing. During countdown bring everyone including previous winners to the start and verify arrival before GO. Share progress and results through intermission. A spectator can enter the next round. Award immediately on the server, then end as soon as nobody remains.'
+        ? 'Start every runner together. Show the next landmark and response on crossing. At forks preview a real tradeoff before the split and show the effect earned on crossing. During countdown bring everyone including previous winners to the start and verify arrival before GO. Share progress and results through intermission. Show why a retry is refused. Distinguish withdrawal from damage. A spectator can enter the next round. Award immediately on the server, then end as soon as nobody remains.'
         : undefined
       const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key), resultRule, raceRule }
       const failure = (path: string, error: unknown) => ({
@@ -269,7 +269,7 @@ export function moduleTool(options: {
               ? ' For moving placed objects use namedMovers from ./runtime/sceneNames once per group. Run its callback every tick from frame one. Move from base, never accumulate offsets.'
               : ''
             const sweepRule = sweep && owner === primary
-              ? 'Both sides import sweepAt from ./runtime/pure/sweep. Server publishes one Sweep in game.state covering the exposed course. Each frame use sweepAt(sweep, game.now()). Client draws the named wall at position with yawDegrees, hidden when null. Server uses hits(game.positionOf(player)) only while visible. Warn first and keep the restart outside the wall.'
+              ? 'Both sides import sweepAt from ./runtime/pure/sweep. Server publishes one Sweep in game.state covering the exposed course. Each frame use sweepAt(sweep, game.now()). Client draws the named wall at position with yawDegrees, hidden when null or the round ends. Only hits(game.positionOf(player)) during visible contact causes damage. No fallback axis check or timeout damage. Warn first and keep the restart outside the wall.'
               : undefined
             const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud, race) + motion }
               : whole && (race || hazard || rounds) ? { assignment: owner.job + ' On the server track players via game.onPlayerJoin and game.onPlayerLeave. ' + entryRule(race) +
