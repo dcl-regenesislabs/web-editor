@@ -142,6 +142,9 @@ export function gameReview() {
     /** `failure` is what a call that failed answered. */
     saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void {
       interaction = ''
+      // The worker is verified before a model can resize the site or write scene files.
+      if (tool === 'scene_request' && object(args.request) && args.request.type === 'buildModel' &&
+          failure?.includes('three/worker.js does not match the hash this editor was published with')) return
       let result: unknown
       try { result = JSON.parse(text) } catch { result = undefined }
       const stillUnbuilt = tool === 'build' && unbuilt && heldByPlay(result)

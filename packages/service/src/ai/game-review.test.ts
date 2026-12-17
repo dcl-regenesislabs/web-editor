@@ -302,3 +302,15 @@ it.each([
   saw('write_file', { path: 'src/scripts/Hud.tsx' }, { ok: true })
   expect(review.missing()).toEqual([LAYOUT])
 })
+
+it('does not launch validation of untouched land after a worker integrity failure', () => {
+  const { review, saw } = watched()
+  const request = { type: 'buildModel', into: 'Terrain', starterGround: { width: 160, depth: 160 } }
+  const failure = 'three/worker.js does not match the hash this editor was published with.'
+  saw('scene_request', { request }, '', failure)
+  expect(review.missing()).toEqual([])
+  saw('scene_request', { request: { type: 'batch', requests: [{ type: 'createEntity' }, request] } }, '', failure)
+  expect(review.missing()).toContain(BUILD)
+  saw('scene_request', { request }, '', failure)
+  expect(review.missing()).toContain(BUILD)
+})
