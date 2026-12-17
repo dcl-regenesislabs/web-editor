@@ -669,7 +669,7 @@ async function closingTurn(steps: readonly Asked[], at: string, refused = false)
   faux.setResponses([...asks(steps), fauxAssistantMessage('Closing reply.')])
   const closing = new AbortController()
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
-  const params = { provider: 'claude' as const, model: 'test', text: 'Build a game.' }
+  const params = { provider: 'claude' as const, model: 'test', text: 'Update the existing game.' }
   let answer = ''
   const agent = await factory.create(params, async (tool, args) => {
     if (tool === at) {
@@ -694,7 +694,7 @@ const textOf = (messages: Parameters<FauxResponseFactory>[0]['messages']) => mes
  * each reply, the model writers it started, what each writer was sent and the tool calls that failed.
  */
 async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = [],
-  logger?: { info(message: string): void }) {
+  logger?: { info(message: string): void }, text = 'Update the current scene.') {
   const faux = registerTestModel()
   let writers = 0
   const briefs: string[] = []
@@ -711,7 +711,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     return typeof next === 'function' ? next(context, options, state, model) : next
   }))
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, logger)
-  const params = { provider: 'claude' as const, model: 'test', text: 'Build a game.' }
+  const params = { provider: 'claude' as const, model: 'test', text }
   let answer = ''
   const agent = await factory.create(params, async (tool, args) => browser(tool, args), event => { answer += event.text }, restore.length === 0 ? undefined : [...restore])
   try {
@@ -725,6 +725,32 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     return { answer, followUps, writers, briefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
   } finally { agent.dispose() }
 }
+
+it('keeps a new game read-only through a failed design and dispatches ready jobs on acceptance', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const sent: string[] = []
+    const settings = { type: 'sceneSettings', fitArea: { width: 128, depth: 128 } }
+    const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+    const turn = await gameTurn([...asks([
+      ['scene_request', { request: { type: 'outline' } }],
+      ['scene_request', { request: { type: 'batch', requests: [settings] } }],
+      ['build_models', { style: 'oak', models: [{ into: 'Board', brief: 'Kitchen board', triangles: 100 }] }],
+      ['asset_request', { action: 'import_prefab', ref: 'station' }],
+      ['plan_game', DESIGN], HUD,
+      ['plan_game', { retry: true, modules, defer: { models: 'Art needs confirmed land' } }],
+      ['scene_request', { request: settings }], ['build', {}]
+    ]), fauxAssistantMessage('Done.')], (tool, args) => {
+      sent.push(tool)
+      if (tool === 'write_file') return JSON.stringify({ created: true })
+      return answered(tool, args)
+    }, [], undefined, 'Make a multiplayer game on a tropical island.')
+    expect(turn.errors.filter(e => e.includes('accepted plan_game'))).toHaveLength(4)
+    expect(turn.errors.filter(e => e.includes('ready modules'))).toHaveLength(1)
+    expect(turn.writers).toBe(0)
+    expect(sent.sort()).toEqual(['build', 'scene_request', 'scene_request', 'write_file'])
+  } finally { vi.unstubAllEnvs() }
+})
 
 it('takes a design as the whole plan, starts every model it is asked for at once, and asks nothing more of a game validated without play', async () => {
   const models = { style: 'brass', models: [{ into: 'Key', brief: 'A brass key', triangles: 100 }, { into: 'Skyline', brief: 'Background towers', triangles: 100 }] }
@@ -1280,7 +1306,7 @@ it('starts planned visuals without waiting for the script to finish', async () =
       }
       if (tool === 'build') events.push('build')
       return answered(tool, args)
-    }, [], { info })
+    }, [], { info }, 'Create a cooking game.')
     const sizes = info.mock.calls.map(([line]) => line).find(line => line.startsWith('assistant plan sections'))
     expect(sizes).toBe('assistant plan sections design=' + JSON.stringify(DESIGN).length +
       ' models=' + JSON.stringify(models).length + ' modules=' + JSON.stringify(modules).length +

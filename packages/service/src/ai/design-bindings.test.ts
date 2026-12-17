@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { balanceNote, bindingIssue, type Bindings } from './design-bindings.ts'
 import { checkDesign, designOf, modelAssignment } from './game-plan.ts'
-import { planDraft } from './prefab-plan.ts'
+import { checkAssignments, planDraft } from './prefab-plan.ts'
 
 const race = {
   work: 'mine', sale: 'sell', payout: 5, goal: 50, workSeconds: 5, tripSeconds: 8,
@@ -78,4 +78,20 @@ it.each([
   expect(checkDesign(design.source!, design)).toBe('')
   expect(design.text).toContain(result)
   expect(design.text).not.toContain('price')
+})
+
+it('keeps dependencies separate and out of the reusable design', () => {
+  const pending = { ...island, defer: { models: 'Waiting for land' } }
+  expect(() => checkAssignments(pending)).toThrow('defer.modules')
+  const jobs = { ...pending, modules: { files: [{ path: 'src/scripts/Rules.ts' }] } }
+  expect(() => checkAssignments(jobs)).not.toThrow()
+  expect(designOf(jobs)?.revision).toBe(designOf(island)?.revision)
+})
+
+it('reports actual route distance independently of surrounding scenery', () => {
+  const areas = [{ name: 'Trailhead', x: 5, z: 5, height: 0 }, { name: 'Falls', x: 35, z: 45, height: 0 }]
+  const clearing = { ...island, areas: [{ ...areas[0], x: 40, z: 40, radius: 19 }] }
+  expect(checkDesign(clearing, designOf(clearing)!)).toContain('Across the play area 38 m, about 3.8 s')
+  const route = { ...island, areas }
+  expect(checkDesign(route, designOf(route)!)).toContain('50 m, about 5 s at 10 m/s')
 })

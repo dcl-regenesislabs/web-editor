@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scopeQuote } from './game-plan.ts'
+import { requestsNewGame, scopeQuote } from './game-plan.ts'
 
 describe('what creatorScope quotes', () => {
   const request = 'Haceme un juego donde tengo que juntar 10 monedas.'
@@ -26,4 +26,13 @@ describe('what creatorScope quotes', () => {
     expect(scopeQuote({ creatorScope: '"llegar a la cima en menos de un minuto"' }, 'Llegá a la cima en menos de un minuto.')).toBe('missing')
     expect(scopeQuote({ creatorScope: '"Sobreviví cinco oleadas"' }, 'sobrevivi cinco oleadas')).toBe('found')
   })
+})
+
+it('distinguishes new games from planning, props and edits', () => {
+  for (const text of ['Make a multiplayer game on an island.', 'Please build a racing game!', 'Create a platformer']) {
+    expect(requestsNewGame(text)).toBe(true)
+  }
+  for (const text of ['Make a game menu', 'Build a prop for the game', 'Plan a new game', 'Make the game harder']) {
+    expect(requestsNewGame(text)).toBe(false)
+  }
 })

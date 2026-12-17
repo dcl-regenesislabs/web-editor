@@ -24,10 +24,10 @@ import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
-import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
-import { gameReview, loadedClean, validationPrompt } from './game-review.ts'
+import { checkAssignments, expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
+import { changesProject, gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { turnTiming } from './turn-timing.ts'
-import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, checkDesign, recordedDesign, scopeQuote } from './game-plan.ts'
+import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, checkDesign, requestsNewGame, recordedDesign, scopeQuote } from './game-plan.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
@@ -81,9 +81,6 @@ function accountResponses(accounts: AccountPool): Extension {
 // the shared prompt: the desktop assistant runs on the creator's own account.
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
 Use the editor's prefab catalog for visuals and behaviors. Check APIs before commissioning code.
-For new games include modules for ready scripts and models for independent new art on confirmed land in plan_game.
-Omit jobs for planning or edits. When blocked on dependencies, start write_modules or build_models as they resolve.
-Use typed signatures in the interface. Keep design facts in the plan. Never resubmit started work.
 ${PROXIMITY_RULE}
 ${MODULE_RULE}
 ${PLACEMENT_RULE}
@@ -238,6 +235,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       let design = recordedDesign(restore ?? [])
       // the creator's message of the turn, for the log of what creatorScope quotes
       let request = ''
+      let waitingFor: 'new game' | 'first design' | undefined
       const colors: SceneStyle = {}
       let district: ReturnType<typeof districtDirection>
       function applyDistrict(text: string) {
@@ -361,7 +359,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       if (modules) tools.push(modules.tool)
       const draft = planDraft(logger, () => design, composition)
       tools.push({
-        prepareArguments: draft.prepare,
+        prepareArguments: input => {
+          if (!design) waitingFor ??= 'first design'
+          return draft.prepare(input)
+        },
         name: 'plan_game', label: 'Record game design', description: composition ? PART_PLAN_DESCRIPTION : GAME_PLAN_DESCRIPTION, parameters: composition ? PART_PLAN_SCHEMA : GAME_PLAN_SCHEMA,
         execute: async (id, args, signal, update, context) => {
           // a design copies the creator's own words: the log keeps its metadata, never those words
@@ -382,6 +383,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           let checks: string
           try {
             checks = checkDesign(args, planned)
+            if (modules && waitingFor === 'new game') checkAssignments(args)
             if (modules && jobs !== undefined) modules.check(jobs)
           } catch (error) {
             draft.reject(args)
@@ -402,6 +404,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           signal?.throwIfAborted()
           review.plan()
+          waitingFor = undefined
           design = matches ? { ...planned, text: planned.text + matches } : planned
           let next = ''
           if (modules && jobs !== undefined) {
@@ -462,6 +465,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       // asked first, so a closing turn's tool neither waits for the model builds nor runs where it never reaches the browser
       const admitted: ToolDefinition[] = tools.map((tool) => ({ ...tool, execute: async (id, args, signal, onUpdate, context) => {
         turn?.admit(tool.name, asking)
+        if (waitingFor && object(args) && changesProject(tool.name, args)) {
+          throw Error('Record an accepted plan_game before changing the project. Include ready jobs in the plan.')
+        }
         return tool.execute(id, args, signal, onUpdate, context)
       } }))
       const sessionManager = SessionManager.inMemory(undefined, undefined, restore as FileEntry[] | undefined)
@@ -579,6 +585,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           blocked()
           turn = close
           request = next.text
+          waitingFor = requestsNewGame(request) ? 'new game' : undefined
           emittedText = false
           separator = false
           draft.reset()

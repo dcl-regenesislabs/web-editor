@@ -8,7 +8,7 @@ import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
 export const PART_PLAN_DESCRIPTION = GAME_PLAN_DESCRIPTION +
-  ' Include modules and models for independent new jobs with known dependencies. Omit jobs for planning or edits.'
+  ' For a new build include modules and models together. If either is absent explain why in defer. Omit jobs for planning or edits.'
 
 export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
@@ -38,6 +38,10 @@ export const PART_PLAN_SCHEMA = Type.Object({
     description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
   })),
   modules: Type.Optional(MODULE_SCHEMA),
+  defer: Type.Optional(Type.Object({
+    models: Type.Optional(Type.String({ pattern: '\\S' })),
+    modules: Type.Optional(Type.String({ pattern: '\\S' }))
+  }, { description: 'For each absent job name its dependency or why it is unnecessary. Land changes delay placement only.' })),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
     at: modelPosition, area: modelArea, face: modelFace, placePrefab: modelBehavior,
@@ -52,6 +56,14 @@ export const PART_PLAN_SCHEMA = Type.Object({
     description: 'Search terms for individual behaviors and visual parts. Use short words. The plan returns matching prefab refs in one lookup.'
   }))
 })
+
+export function checkAssignments(plan: Record<string, unknown>): void {
+  for (const key of ['modules', 'models']) {
+    if (!plan[key] && !(object(plan.defer) && plan.defer[key])) {
+      throw Error('Include ready ' + key + ' now or explain the dependency or reason in defer.' + key + '.')
+    }
+  }
+}
 
 function patchModels(failed: Record<string, unknown> | undefined, input: Record<string, unknown>) {
   const { modelRows, models, ...fields } = input
