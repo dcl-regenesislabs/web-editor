@@ -193,7 +193,8 @@ goal-based game. Follow each press or checkpoint walk immediately with waitFor o
 - In the two pictures, look for what a player would run into first: every required station and the held
   item's place readable from the gameplay camera, no core control hidden or covered by the HUD, the play
   area inside the frame on the phone's wider and shorter screen, materials and silhouettes that read at
-  that distance. `mobile_check` passing is layout evidence, not a judgment of fun or art.
+  that distance. Confirm the requested scene and expected HUD are present. A loading overlay, default ground
+  or an avatar alone leaves phone visibility unverified. A passing `mobile_check` measures layout only.
 - When the game opens under a window (one the creator asked for, or an existing game's), judge what shows
   around it, say in the reply that the pictures were taken under it, and do not press it away for them.
 - Fix what the checks, the pictures and the LOOP CHECK show in one batch, the art included and with any errors

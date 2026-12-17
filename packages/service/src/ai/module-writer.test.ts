@@ -726,9 +726,11 @@ it.each([
 })
 
 it.each([true, false])('sends decision logic only to the authoritative writer on a supporting kit (%s)', async available => {
-  const seen = new Map<string, { decisionRule?: string }>()
+  const seen = new Map<string, { decisionRule?: string; campaignRule?: string }>()
   const direction = playDirection({ play: {
     kind: 'creation', first: 'Blow glass', turn: 'Choose lens', later: 'Focus a beam', cue: 'A prism glows',
+    afterWin: { win: 'Light the kiln', unlock: 'Blow colored glass', next: 'Repair a rose window',
+      rule: 'Combine pigments', cue: 'Sunlight reveals a pattern', mastery: 'Design a matching window' },
     choice: { safe: { action: 'Polish', effect: 'Mirror', use: 'Reflect', metres: 0, work: 1 },
       alternative: { action: 'Grind', effect: 'Prism', use: 'Split beam', metres: 0, work: 2 }, recovery: 'Remelt glass' }
   } })
@@ -741,8 +743,15 @@ it.each([true, false])('sends decision logic only to the authoritative writer on
   const original = call.getMockImplementation()!
   call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/decision.ts'
     ? Promise.resolve(JSON.stringify({ content: available ? 'export function decide() {}' : null }))
-    : original(tool, args))
+    : args.path === 'src/scripts/runtime/pure/campaign.ts'
+      ? Promise.resolve(JSON.stringify({ content: available ? 'export function advanceCampaign() {}' : null }))
+      : original(tool, args))
   await run([split, hud])
+  expect(!!seen.get(server)?.campaignRule?.includes('advanceCampaign')).toBe(available)
+  for (const name of [client, hud.path]) {
+    expect(seen.get(name)?.campaignRule).toContain('post-win goal')
+    expect(seen.get(name)?.campaignRule).not.toContain('advanceCampaign')
+  }
   expect(!!seen.get(server)?.decisionRule).toBe(available)
   expect(seen.get(client)?.decisionRule).toBeUndefined()
   expect(seen.get(hud.path)?.decisionRule).toBeUndefined()

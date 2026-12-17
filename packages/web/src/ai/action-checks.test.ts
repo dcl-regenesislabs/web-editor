@@ -295,3 +295,33 @@ it('separates imported decision calls from use of an earned ability and ignores 
   expect(facts('const r = act(rule, state)')).toEqual({ calls: 1, readsEarned: false })
   expect(facts('const r = act(rule, state); if (r.state.earned) open()')).toEqual({ calls: 1, readsEarned: true })
 })
+
+it('flags a campaign that only retries after winning and leaves dynamic handlers open', () => {
+  function check(handler: string) {
+    const src = `import { advanceCampaign as advance } from './runtime/pure/campaign'
+      advance(state, count, 'win', revision)
+      // advance(state, count, 'continue', revision)
+      advance(state, count, ${handler}, revision)`
+    return motionEvidence(new Map([['src/scripts/Stage.ts', new TextEncoder().encode(src)]])).scriptWarnings
+  }
+  expect(check("'retry'")).toContainEqual(expect.stringContaining('starts the next stage'))
+  expect(check("'continue'")).toBeUndefined()
+  expect(check('event')).toBeUndefined()
+})
+
+it('spots a replay request that advances the campaign instead of retrying the active stage', () => {
+  const inspect = (event: string, name: string) => motionEvidence(new Map([
+    ['src/scripts/Server.ts', new TextEncoder().encode(`
+      import { advanceCampaign as step } from './runtime/pure/campaign'
+      import { game } from './runtime/game'
+      game.onRequest<unknown>('${name}', () => {
+        if (campaign.won) {
+          const r = step(campaign, STAGES, '${event}', campaign.revision)
+          if (r.accepted) campaign = r.state
+        }
+      })`)]
+  ])).scriptWarnings
+  expect(inspect('continue', 'restart')).toContainEqual(expect.stringContaining('advances the campaign'))
+  expect(inspect('retry', 'restart')).toBeUndefined()
+  expect(inspect('continue', 'start')).toBeUndefined()
+})

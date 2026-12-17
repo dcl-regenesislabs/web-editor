@@ -66,6 +66,12 @@ For example, a creature that mimics the player's steps can be led onto a pad by 
 Keep a simple hunt when requested. Put collectible objects off the approach centreline with
 a clear view from third person, including at later stops. Check the state after a pointer action.
 
+At fixed controls, keep both the controls and their effect in view. Offset buildings that
+would block the target from the operating position. Test returning with a carried item.
+For a distant interaction, face the approach toward the target. Check that the target is visible
+from the launch point and within pointer range. When the player must turn, show where to look.
+Change the instruction once they arrive. Offer another way to activate an essential distant action.
+
 For custom guidance choose from visible, reachable objectives. Keep a selected option when usable.
 Offer a way out of a blocked state. Reveal intentional secrets only after their clues. Use
 pure/nextAction.ts for competing destinations when available.
@@ -73,3 +79,19 @@ pure/nextAction.ts for competing destinations when available.
 During normal Play inspect the first consequence and, when reachable, its effect on the next action.
 A changed number alone cannot establish whether the cue was visible or the choice mattered.
 Report untested outcomes. Never claim that simulated players proved the game fun.
+
+## Play past the first win
+
+Imagine a practiced player clearing the opening immediately. What do they see now?
+For games with wins, put the answer in play.afterWin. Build it in this generation.
+Make the first victory visibly transform a familiar place, unlock a new ability or change
+a relationship. Let the player choose the new task right there. Give it a different
+rule that makes the first solution insufficient and a fair way to recover. Then give
+the practiced player a reason to return, such as a new combination or rival strategy.
+Repurpose earlier landmarks and tools. A higher quota, a timer or an empty wallet
+alone leaves the player doing the same job.
+
+Keep the initial victory satisfying. Offer retry independently of continuing. Check a
+return after winning and a miss on the new task. Keep earned access and clear temporary
+work. In a shared game decide who can advance the team. Preserve a requested short
+ending, an open sandbox or a quiet visit with play.ending.

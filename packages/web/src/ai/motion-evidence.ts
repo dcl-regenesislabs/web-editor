@@ -9,11 +9,14 @@ const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 interface DecisionSignals { calls: number; readsEarned: boolean }
 
 function scriptChecks(path: string, source: string, decision: DecisionSignals, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/runtime\/pure\/(arenaRound|sweep|trap|decision)|\.earned\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+  if (!/runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.earned\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
   const choices = new Set<string>()
+  const campaigns = new Set<string>()
+  let win: ts.Node | undefined
+  let possibleContinue = false
   const engines = new Set<string>()
   const labels = new Set<string>()
   const billboards = new Set<string>()
@@ -35,6 +38,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, l
         if ((spec.endsWith('/runtime/pure/sweep') && imported === 'sweepAt') ||
           (spec.endsWith('/runtime/pure/trap') && imported === 'trapAt')) hazards.add(item.name.text)
         if (spec.endsWith('/runtime/pure/trap') && imported === 'trapContacts') contacts.add(item.name.text)
+        if (spec.endsWith('/runtime/pure/campaign') && imported === 'advanceCampaign') campaigns.add(item.name.text)
         if (spec.endsWith('/runtime/pure/decision') && imported === 'decide') choices.add(item.name.text)
         if (spec.endsWith('/runtime/game') && imported === 'game') games.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'TextShape') labels.add(item.name.text)
@@ -90,6 +94,21 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, l
     }
     if (ts.isCallExpression(node)) {
       const fn = node.expression
+      if (ts.isIdentifier(fn) && campaigns.has(fn.text)) {
+        const event = node.arguments[2]
+        if (!event || !ts.isStringLiteralLike(event) || event.text === 'continue') possibleContinue = true
+        else if (event.text === 'win') win = node
+        if (event && ts.isStringLiteralLike(event) && event.text === 'continue') {
+          const handler = ts.findAncestor(node.parent, ts.isCallExpression)
+          if (handler && ts.isCallExpression(handler) && ts.isPropertyAccessExpression(handler.expression) &&
+            handler.expression.name.text === 'onRequest' && ts.isIdentifier(handler.expression.expression) &&
+            games.has(handler.expression.expression.text)) {
+            const request = handler.arguments[0]
+            if (request && ts.isStringLiteralLike(request) && /^(restart|retry|replay)$/i.test(request.text))
+              warnings.push(location(node) + ' — ' + request.text + ' advances the campaign. Check the button labels. Retry should repeat this stage and keep unlocked access. Continue should advance.')
+          }
+        }
+      }
       if (ts.isIdentifier(fn) && choices.has(fn.text)) decision.calls++
       if (ts.isIdentifier(fn) && hazards.has(fn.text)) sampled ??= node
       if (ts.isIdentifier(fn) && contacts.has(fn.text)) checksContact = true
@@ -126,6 +145,8 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, l
     warnings.push(at + ' — Check changing billboard text for duplicate feedback. Use native pointer hints for actions and a single HUD notice for results. Keep intentional in-world displays.')
     break
   }
+  if (win && !possibleContinue)
+    warnings.push(location(win) + ' — This file awards a campaign win without a visible continue transition. Trace how a winner starts the next stage, including handlers in other files. Retry repeats the same stage.')
   if (sampled && checksPlayer && !checksContact)
     warnings.push(location(sampled) + ' — This script samples a moving hazard and reads player positions without calling hits(). Use the sampled pose to check contact. A fixed origin or single axis can hit players outside the visible hazard.')
 }

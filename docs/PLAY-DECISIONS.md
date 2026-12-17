@@ -74,3 +74,32 @@ A shared connection between two browsers still needs a separate test.
 
 See the [fresh project observations](GAMEPLAY-FINDINGS.md#decisions-in-fresh-projects)
 for timings, failures and what was visible in Play.
+
+## After the first win
+
+A player who solves the opening quickly should still have a game to play. For
+example, a successful irrigation run can unlock a sluice. The second challenge
+requires dividing water between two crops without flooding the first field.
+The farms and channels stay in place. The action at the sluice changes what
+the player has to reason about.
+
+On starter land a new scripted game records the first victory, unlock,
+next objective, changed rule, visible cue and mastery opportunity in
+`play.afterWin`. The planner rejects a missing continuation and simple
+count substitutions before jobs start. It cannot tell if two paraphrases
+amount to the same action. A quiet visit, an activity without wins or an
+intentionally short ending can stay that way. Existing designs remain readable.
+
+The optional [campaign helper](../packages/kit/runtime-modules/pure/campaign.ts)
+runs on the server. After validating the active objective, the server calls
+`advanceCampaign` with the revision the player acted on. A first clear can
+pay a permanent reward once. Continuing changes stage. Retrying clears the
+win flag while keeping earned access. The game owns the new rule, world cue,
+attempt reset and storage. For a returning player, use the saved count with
+`newCampaign` to resume at the next unlocked challenge. Separate personal
+records from shared team state.
+
+To review an output, win using the fastest legal tactic. Look for the new
+opportunity from the victory camera. Try the old solution on the next goal,
+recover from a mistake, then retry and rejoin. Record what stayed unlocked.
+A helper import or an offer to play again cannot prove any of these outcomes.

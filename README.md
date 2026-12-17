@@ -196,7 +196,9 @@ gameplay and HUD writers. See [gameplay planning](docs/GAMEPLAY-SKILLS.md#how-th
 for the design checks and their limits. For games with a commitment between two
 approaches the planner can [simulate both choices](docs/PLAY-DECISIONS.md) before
 the script and model jobs start. It checks costs, timing, interruption and replay
-locally. A fresh game still needs a player to evaluate its decisions.
+locally. For a new scripted game with wins on starter land, the plan also
+describes [what opens after victory](docs/PLAY-DECISIONS.md#after-the-first-win).
+A fresh game still needs a player to evaluate its decisions.
 
 The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open

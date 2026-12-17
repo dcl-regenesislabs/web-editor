@@ -829,3 +829,30 @@ it('allows a rejected play plan to add the missing decision without repeating ar
   draft.rejectBeforeDispatch(plan, 'Change kind')
   expect(() => draft.prepare({ retry: true, play: { kind: 'atmosphere' } })).toThrow('play')
 })
+
+it('asks a fresh game for a playable change after winning before scheduling jobs', () => {
+  const prose = 'A dark glass stage with lanterns at the entrance.'
+  const fields = ['game', 'look', 'place', 'screen', 'loop', 'content', 'session', 'feedback', 'firstTenSeconds']
+  const modules = { contract: 'Signal the next note', files: [{ path: 'src/scripts/Song.ts', job: 'Play the notes' }] }
+  const play = { kind: 'puzzle', first: 'Tap a drum', turn: 'Learn the beat', later: 'Lead a chorus', cue: 'Lights flash' }
+  const plan = { modules, play, moments: [{ kind: 'signals', requested: true, outcome: prose }],
+    ...Object.fromEntries(fields.map(field => [field, prose])), footprint: { width: 24, depth: 24 } }
+  const draft = planDraft()
+  draft.reset(STARTER_SITE)
+  expect(() => draft.prepare(plan)).toThrow('play.afterWin')
+  const afterWin = { win: 'Play 3 notes', unlock: 'Control lighting', next: 'Play 5 notes',
+    rule: 'Keep the stage lit while playing. Relight after a miss', cue: 'Spotlight reveals switches', mastery: 'Record a duet' }
+  expect(() => draft.prepare({ retry: true, play: { afterWin } })).toThrow('higher count')
+  const good = { ...afterWin, next: 'Conduct a duet in the dark' }
+  const result = designOf(draft.prepare({ retry: true, play: { afterWin: good } }))
+  expect(result?.direction?.rules).toContain(good.rule)
+  expect(result?.direction?.art).toContain(good.cue)
+  expect(result?.direction?.review).toContain(good.next)
+  expect(() => draft.prepare({ ...plan, play: { ...play, afterWin } })).toThrow('higher count')
+  const short = draft.prepare({ retry: true, play: { ending: 'A single short recital was requested' } })
+  expect(short).not.toHaveProperty('play.afterWin')
+  expect(short).toMatchObject({ play: { kind: 'puzzle' } })
+  expect(draft.prepare({ ...plan, play: { ...play, kind: 'atmosphere' } })).toBeDefined()
+  draft.reset()
+  expect(draft.prepare(plan)).toBeDefined()
+})

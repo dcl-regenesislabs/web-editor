@@ -3,6 +3,7 @@ import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object, STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { designOf, GAME_PLAN_SCHEMA, hasTrails, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
+import { continuationConflict } from './play-design.ts'
 import { hasRace, momentsSchema } from './gameplay.ts'
 import { facing, orientation, placementYaw, position, type PlacementDesign } from './placement-frame.ts'
 import { firstOpening } from './opening.ts'
@@ -175,8 +176,12 @@ export function planDraft(logger?: { info(message: string): void }) {
         : input.retry === true ? { ...failed, ...input } : input
       const candidate: Record<string, unknown> = { world: null, ...draft }
       if (input.retry === true && object(input.play) && object(failed?.play) &&
-        (input.play.kind === undefined || input.play.kind === failed.play.kind))
-        candidate.play = { ...failed.play, ...input.play }
+        (input.play.kind === undefined || input.play.kind === failed.play.kind)) {
+        const play = { ...failed.play, ...input.play }
+        if (input.play.ending && !input.play.afterWin) delete play.afterWin
+        if (input.play.afterWin && !input.play.ending) delete play.ending
+        candidate.play = play
+      }
       if (object(input.modules)) {
         const previous = input.retry === true && object(failed?.modules) ? failed.modules : {}
         candidate.modules = { marks: [], ...previous, ...input.modules }
@@ -203,6 +208,11 @@ export function planDraft(logger?: { info(message: string): void }) {
       if (starter && Array.isArray(candidate.models) && !candidate.world) {
         failed = candidate
         throw Error('This is the expandable starter meadow. Give the new 3D game a world with arrival, horizon, reveal, ground, theme, seed and trees. For exploration plan distinct playable areas across a large footprint. Keep fixed land with preserve. Retry plan_game with retry:true and only changed fields. Nothing started.')
+      }
+      const missing = starter && continuationConflict(candidate)
+      if (missing) {
+        failed = candidate
+        throw Error(missing + ' Retry plan_game with retry:true and only corrected fields. Nothing started.')
       }
       if (starter && object(candidate.world) && candidate.world.theme === 'spooky' &&
           candidate.world.ground !== 'preserve' && candidate.world.lighting === undefined)

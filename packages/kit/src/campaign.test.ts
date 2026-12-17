@@ -1,0 +1,48 @@
+import { expect, it } from 'vitest'
+import { advanceCampaign, newCampaign } from '../runtime-modules/pure/campaign'
+
+it('offers a new objective after a win, protects unlocks on retry and pays only once', () => {
+  const start = newCampaign(3)
+  expect(advanceCampaign(start, 3, 'continue', 0).accepted).toBe(false)
+  const win = advanceCampaign(start, 3, 'win', 0)
+  expect(win.firstClear).toBe(true)
+  expect(advanceCampaign(win.state, 3, 'win', 1).accepted).toBe(false)
+  const replay = advanceCampaign(win.state, 3, 'retry', 1)
+  expect(replay.state).toMatchObject({ stage: 0, cleared: 1, won: false })
+  const again = advanceCampaign(replay.state, 3, 'win', 2)
+  expect(again.firstClear).toBe(false)
+  const next = advanceCampaign(again.state, 3, 'continue', 3)
+  expect(next.state).toMatchObject({ stage: 1, cleared: 1, won: false })
+  expect(advanceCampaign(next.state, 3, 'win', 3).accepted).toBe(false)
+  expect(newCampaign(3, next.state.cleared)).toMatchObject({ stage: 1, cleared: 1 })
+})
+
+it('restores only earned stages and leaves the final challenge replayable', () => {
+  expect(newCampaign(2, '1').stage).toBe(0)
+  expect(() => newCampaign(1)).toThrow()
+  const last = newCampaign(2, 1)
+  const clear = advanceCampaign(last, 2, 'win', 0)
+  expect(clear.firstClear).toBe(true)
+  expect(advanceCampaign(clear.state, 2, 'continue', 1).accepted).toBe(false)
+  const restored = newCampaign(2, clear.state.cleared)
+  expect(restored.stage).toBe(1)
+  expect(advanceCampaign(restored, 2, 'win', 0).firstClear).toBe(false)
+})
+
+it('uses the first victory to open a different rule and survives a failed attempt', () => {
+  const count = 2
+  let state = newCampaign(count)
+  const divert = (west: number, east: number) => {
+    const satisfied = state.stage === 0 ? west >= 3 : west === 2 && east === 1
+    if (!satisfied) return false
+    const result = advanceCampaign(state, count, 'win', state.revision)
+    state = result.state
+    return result.accepted
+  }
+  expect(divert(3, 0)).toBe(true)
+  state = advanceCampaign(state, count, 'continue', state.revision).state
+  expect(divert(3, 0)).toBe(false)
+  state = advanceCampaign(state, count, 'retry', state.revision).state
+  expect(state).toMatchObject({ stage: 1, cleared: 1 })
+  expect(divert(2, 1)).toBe(true)
+})

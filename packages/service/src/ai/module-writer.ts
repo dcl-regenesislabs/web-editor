@@ -295,6 +295,8 @@ export function moduleTool(options: {
           const sweepHud = owner === hud || (!hud && owner.path.endsWith('.tsx'))
           const kind = design.direction?.kind
           const decision = design.direction?.choice
+          const follow = design.direction?.follow
+          if (follow && owner === primary && side !== 'Client') names.add('pure/campaign.ts')
           if (decision && owner === primary && side !== 'Client') names.add('pure/decision.ts')
           if ((kind === 'collection' || kind === 'discovery' || kind === 'cooperation') && (sweepHud || owner === primary && side !== 'Server'))
             names.add('pure/nextAction.ts')
@@ -380,6 +382,10 @@ export function moduleTool(options: {
             const actionRule = guidanceSource?.includes('export function nextAction(')
               ? 'Use nextAction from ./runtime/pure/nextAction for competing visible goals. Exclude secrets, absent instances and completed one-offs. Set repeat for duplicates and blocked to the recovery instruction. Use the actual interaction range. Show server refusal and recovery before normal directions.' + handoff
               : undefined
+            const campaignRule = !follow ? undefined : (owner === primary && side !== 'Client' &&
+              runtime.some(r => r.name === 'pure/campaign.ts' && r.source.includes('export function advanceCampaign('))
+              ? 'Use newCampaign and advanceCampaign from ./runtime/pure/campaign on the server. Stage is zero based. Validate the active goal, actor and revision before win. Award only on firstClear. Save cleared via playerData for personal play, game.saved for shared play. Keep progress on retry. Validate continue and publish state with attempt data. '
+              : '') + 'Build the post-win goal and mastery now. Offer the unlocked action immediately, with a clear destination. Make it change a rule in the world. Retry always repeats the current stage. Continue advances. Bind them to distinct requests. On the last win show mastery and remaining goals instead of advertising an already unlocked stage.'
             const decisionRule = decision && owner === primary && side !== 'Client' &&
               runtime.some(r => r.name === 'pure/decision.ts' && r.source.includes('export function decide('))
               ? 'Server uses decide and newDecision from ./runtime/pure/decision with the planned decision. Hold one state per owner or crew. Check range, skill and membership. Choose on commitment, work on arrival, claim on completion. Use server funds. Store returned state even on expiry. Apply charge and capability once on accepted claim. Cancel on interruption or owner leave. Only retry after using the effect. Keep history through replay and use playerData for lasting records. Publish the chosen effect and its concrete use to the client.'
@@ -391,7 +397,7 @@ export function moduleTool(options: {
                 : 'Make the PLAY change affect the next action. Drive its world cue and recovery from actual state. Always give an actionable next step alongside counters, including after partial progress. Avoid giving away discoveries.'
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
             const referencesForWriter = linked ? runtime.filter(r => r.name !== 'trapMotion.ts' && r.name !== 'pure/trap.ts') : runtime
-            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, playRule, decisionRule, actionRule, revealRule, guideRule, recordRule, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)
+            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, playRule, campaignRule, decisionRule, actionRule, revealRule, guideRule, recordRule, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)
             options.charge(reply.usage)
             options.logger?.info(`assistant module index=${index} wait_ms=${writing - started} writer_ms=${Date.now() - writing} chars=${reply.text.length} output=${reply.usage.output} side=${side ?? 'whole'}`)
             const raw = reply.text.trim()

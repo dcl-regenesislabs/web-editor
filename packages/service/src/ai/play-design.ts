@@ -19,6 +19,19 @@ const patterns = {
 
 type Pattern = keyof typeof patterns
 const phrase = (description: string) => Type.String({ minLength: 3, maxLength: 160, description })
+const afterWin = Type.Object({
+  win: phrase('First verified victory. Assume an expert finds the fastest shortcut.'),
+  unlock: phrase('A lasting capability, changed place or access earned at that victory.'),
+  next: phrase('A playable new goal requiring the unlock, available from victory without resetting.'),
+  rule: phrase('Changed server condition that makes the opening solution insufficient. Give a recovery.'),
+  cue: phrase('Where players see the change in the world and how they opt in.'),
+  mastery: phrase('After that goal, offer another combination, route, rival, creation or skill challenge.')
+}, { additionalProperties: false, description: 'Default for a new game with wins. Build the next challenge now. Reuse the world. Higher numbers or an identical restart alone are insufficient.' })
+type FollowUp = Record<keyof typeof afterWin.properties, string>
+function followUp(value: unknown): value is FollowUp {
+  return object(value) && Object.keys(afterWin.properties).every(k => typeof value[k] === 'string' && value[k].trim())
+}
+
 export const playSchema = Type.Object({
   kind: Type.Union(Object.keys(patterns).map(key => Type.Literal(key)), {
     description: 'Choose the primary activity and borrow relevant techniques. ' + Object.entries(patterns).map(([name, rule]) => name + ' — ' + rule).join(' ')
@@ -27,6 +40,8 @@ export const playSchema = Type.Object({
   turn: phrase('What the player earns, learns or changes that makes a different move worthwhile.'),
   later: phrase('Concrete new tactic, use or discovery. Imagine removing the score and changing the scenery back. What still plays differently?'),
   cue: phrase('Visible or audible sign that tells the player when to change tactics. Name the object or landmark.'),
+  afterWin: Type.Optional(afterWin),
+  ending: Type.Optional(phrase('Exception only for a requested finite or minimal experience or an activity without a win. Explain the requested ending or ongoing activity.')),
   choice: Type.Optional(decisionSchema),
   tradeoff: Type.Optional(phrase('For investment without a fixed pair of options, name a decision that changes an available action even if the score is hidden. Explain any intentional simplicity.')),
   learning: Type.Optional(phrase('For skill-based play, let the first attempt teach the move safely. Name what timing, route or opponent a skilled player can read later.')),
@@ -57,6 +72,8 @@ interface Play {
   later: string
   cue: string
   choice?: unknown
+  afterWin?: FollowUp
+  ending?: string
   tradeoff?: string
   learning?: string
   social?: { arrival: string; departure: string }
@@ -83,6 +100,22 @@ function purchase(plan: Record<string, unknown>) {
   return { start, net, price, chances, need,
     meanwhile: typeof cost.meanwhile === 'string' ? cost.meanwhile.trim() : '',
     finalUse: typeof cost.finalUse === 'string' ? cost.finalUse.trim() : '' }
+}
+
+export function continuationConflict(plan: Record<string, unknown>) {
+  if (!object(plan.modules)) return
+  const play = plan.play
+  if (!validPlay(play)) return 'Include play for a new scripted game. Include play.afterWin for games with wins.'
+  if (play.afterWin !== undefined) {
+    if (!followUp(play.afterWin) || play.ending !== undefined) return 'Supply a complete play.afterWin or an intentional play.ending, never both.'
+    const { win, unlock, next, rule } = play.afterWin
+    const normalized = [win, unlock, next, rule].map(s => s.toLowerCase().replace(/[0-9]+/g, '#').replace(/\s+/g, ' ').trim())
+    if (new Set(normalized).size < normalized.length)
+      return 'A higher count or identical task cannot carry the next win. Change play.afterWin with a new action and a condition that makes the opening tactic insufficient.'
+    return
+  }
+  if (play.kind !== 'atmosphere' && !play.ending?.trim())
+    return 'What can the player do after winning? Include play.afterWin and implement that next playable goal now. Use play.ending only for an intentional short ending or a game without wins.'
 }
 
 export function designConflict(plan: unknown) {
@@ -127,6 +160,7 @@ export function playDirection(plan: Record<string, unknown>) {
   const { kind, first, turn, later, cue, revisit, check } = play
   const change = first + ' → ' + turn + ' → ' + later
   const repeat = typeof play.repeat === 'string' && play.repeat.trim()
+  const follow = followUp(play.afterWin) ? play.afterWin : undefined
   const choice = readChoice(play.choice)
   const simulation = choice && simulateChoice(choice)
   const rules = [change, 'Signal to the player. ' + cue, patterns[kind]]
@@ -137,11 +171,15 @@ export function playDirection(plan: Record<string, unknown>) {
   if (typeof play.learning === 'string') rules.push('Practice and mastery. ' + play.learning)
   if (object(play.social)) rules.push('Late join. ' + play.social.arrival, 'When someone leaves. ' + play.social.departure)
   if (repeat) rules.push('When trying the opening tactic later. ' + repeat)
+  if (follow) rules.push('After the win. ' + JSON.stringify(follow) +
+    ' Build both stages and mastery in this game. Keep an unlocked action available after retry and on return. Share the stage, objective and transition request in the contract.')
+  if (play.ending) rules.push('Respect the ending. ' + play.ending)
   if (revisit) rules.push('On return. ' + revisit)
   if (check) rules.push('Earned game.state after the change. ' + JSON.stringify(check))
   return {
-    budget, kind, check, choice, simulation, rules: rules.join('\n'),
+    budget, kind, check, choice, simulation, follow, rules: rules.join('\n'),
     art: 'Show the relevant cue in the assigned object at play distance. ' + cue + ' Leave state changes to gameplay.' +
+      (follow ? ' Stage the post-win reveal using these same assets. ' + follow.cue : '') +
       (choice ? ' Show both options before commitment. ' + choice.safe.action + ' → ' + choice.safe.effect + ' or ' +
         choice.alternative.action + ' → ' + choice.alternative.effect + '. Keep the approach and camera clear.' : ''),
     review: 'During the existing loop check compare the intended change ' + JSON.stringify(change) +
@@ -150,6 +188,8 @@ export function playDirection(plan: Record<string, unknown>) {
         ' immediately after ' + (check.request ? 'the action sending ' + check.request : 'the action') + '.' : '') +
       (choice ? ' Trace what each branch enables: ' + choice.safe.use + ' versus ' + choice.alternative.use +
         '. Verify the earned capability affects those actions. A changed label, price or score alone is insufficient. Check recovery: ' + choice.recovery : '') +
+      (follow ? ' Trace the shortest win through ' + follow.unlock + ' into ' + follow.next +
+        '. Check the next action is reachable from victory, changes the rule and survives retry. Report unplayed stages.' : '') +
       (play.social ? ' Trace late join and release on departure. A single client cannot prove cooperation.' : '') +
       (repeat ? ' Check the response to the original tactic after access is earned. ' + repeat : '') +
       (kind === 'investment' ? ' Check for a choice while earning and a use for the final upgrade before reset.' : '') +
