@@ -16,6 +16,12 @@ One named area is enough for a clearing. Match surface, edge and vegetation to t
 Group nearby scenery around the approach, leaving the camera and action clear. A distant rim
 around isolated pickups leaves the middle empty. Preserve the creator's existing landscape.
 
+Sight down the opening camera from spawn through the first junction. Place a moving
+attraction to one side and a distant landmark in the gap. Use `face:"spawn"` for its
+entrance when the plan includes opening.spawn, or `face:"center"` for a building
+on the edge of a named area. With area, numeric at and face are both offsets.
+Use the same spawn for scene settings and restart.
+
 Choose a layout from the desired pace. A compact workshop needs legible stations and short handoffs.
 A hub suits return trips. Branching paths invite exploration. A course needs distinguishable crossings
 and safe recoveries. Size each space for the avatar, camera and actual interactions. Use elevation,

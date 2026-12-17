@@ -237,6 +237,11 @@ layout batches of `createEntity` or `placePrefab` requests. Copies can share
 a focal point or aim individually. The root turns once, leaving the art
 and its offsets local. The writer sees neighbors in that rotated frame.
 
+For an entrance visible on arrival, use `face:"spawn"` on a root placement.
+It uses the planned `opening.spawn` in world coordinates even when `at` is
+relative to an area. Use `face:"center"` to aim at the center of the named
+area. Keep large buildings beside the view down the first trail.
+
 ### Show a crafted object
 
 Give the result its own model in the same batch as the equipment. Place

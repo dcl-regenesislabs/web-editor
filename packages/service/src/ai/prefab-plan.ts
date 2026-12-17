@@ -7,7 +7,7 @@ import { momentsSchema } from './gameplay.ts'
 import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
-import type { BrowserCall } from './types.ts'
+import { type BrowserCall, ToolRefused } from './types.ts'
 
 export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Start with world for a new setting. A journey automatically gets a scenery writer for each area lacking setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Use one area for a compact outdoor clearing or several for a journey. Start with moments. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
@@ -51,8 +51,10 @@ const world = Type.Object({
 export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
 export const modelPosition = Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })
-export const modelFace = Type.Optional(Type.Array(Type.Number(), {
-  minItems: 2, maxItems: 2, description: 'Turn local -Z toward [x,z] in the same frame as at. Omit for an existing target.'
+export const modelFace = Type.Optional(Type.Union([
+  Type.Literal('spawn'), Type.Literal('center'), Type.Array(Type.Number(), { minItems: 2, maxItems: 2 })
+], {
+  description: 'Turn local -Z toward "spawn" for a facade seen on arrival or "center" for the center of its named area. Numeric [x,z] uses the same frame as at, so with area both are offsets. Omit for an existing target.'
 }))
 export const setSize = Type.Optional(Type.Array(Type.Number({ exclusiveMinimum: 0 }), {
   minItems: 2, maxItems: 2, description: 'For a new scenic model on level ground, [width,depth] centred at its position. Its writer fits the setting around the other placements. Defaults to no collision.'
@@ -86,7 +88,9 @@ export const PART_PLAN_SCHEMA = Type.Object({
   footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
     description: 'Width and depth in metres. Plan for 10 m/s, double jump and glide. For exploration use the depth of the site, e.g. 240x320 with branches 100–160 m apart and a choice on each long leg. Leave room behind the final landmark for expansion. Keep short handoffs close and respect fixed land.'
   }),
-  modules: Type.Optional(Type.Object({ ...MODULE_SCHEMA.properties, marks: marksSchema })),
+  modules: Type.Optional(Type.Object({ ...MODULE_SCHEMA.properties, marks: marksSchema }, {
+    description: 'Include both contract and files even for a single script. Put the shared rules and API in contract.'
+  })),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
     at: modelPosition, area: modelArea, face: modelFace, setSize, placePrefab: modelBehavior,
@@ -98,7 +102,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   })),
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
-  place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. For a fresh flat setting give the surrounding scenery model setSize covering the play area. Area details below.'),
+  place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. On journeys put buildings beside the first fork, with their entrances facing spawn. Leave a view through to a distant attraction. For a fresh flat setting give the surrounding scenery model setSize covering the play area.'),
   screen: intent('World cues and essential HUD, touch controls and requested languages. For matching, use modules.marks to put the same shape on both objects and HUD. Check visibility from the decision point in low light.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
   content: intent('What changes the strategy during play? Make a first success reveal a different action, constraint or route. A counter, shuffle on restart or another identical target alone cannot do that. Respect deliberately simple play.'),
@@ -231,9 +235,23 @@ function facing(at: unknown, face: unknown) {
   return Math.atan2(x, z)
 }
 
-function orientation(at: unknown, face: unknown) {
-  if (face === undefined) return {}
-  const half = facing(at, face) / 2
+type PlacementDesign = Pick<RecordedDesign, 'origins' | 'moments'>
+
+function placementYaw(entry: Entry, point: ReturnType<typeof position>, design?: PlacementDesign) {
+  const { at, area, parent, face } = entry
+  if (face === 'spawn') {
+    const spawn = firstOpening(design?.moments)?.spawn
+    if (!spawn || !point || !at || (parent !== undefined && parent !== '0'))
+      throw Error('Facing spawn needs an opening.spawn and a root placement with at.')
+    return facing([point.x, point.y, point.z], [spawn[0], spawn[2]])
+  }
+  if (face === 'center' && !area) throw Error('Facing center needs a named area.')
+  return facing(at, face === 'center' ? [0, 0] : face)
+}
+
+function orientation(entry: Entry, point: ReturnType<typeof position>, design?: PlacementDesign) {
+  if (entry.face === undefined) return {}
+  const half = placementYaw(entry, point, design) / 2
   return { rotation: { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) } }
 }
 
@@ -291,7 +309,7 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
       names.add(key(name))
     }
     const point = position(entry, design)
-    const turn = orientation(at, face)
+    const turn = orientation(entry, point, design)
     if (face !== undefined && entry.rotation !== undefined) throw Error('Choose either rotation or face.')
     if (entry.type === 'createEntity' && point) {
       const components = object(base.components) ? base.components : {}
@@ -447,6 +465,32 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
   return additions
 }
 
+export async function placeWeather(plan: unknown, design: RecordedDesign, call: BrowserCall, signal?: AbortSignal) {
+  if (!design.groundBuilt || !object(plan)) return ''
+  const weather = design.moments?.filter(m => m.kind === 'weather' && m.particles) ?? []
+  const effect = weather[0]?.particles
+  if (!effect || weather.some(m => m.particles !== effect)) return ''
+  if (Array.isArray(plan.models) && plan.models.some(m => object(m) && object(m.placePrefab) &&
+    m.placePrefab.slug === 'builtin:ambient-particles' && object(m.placePrefab.params) && m.placePrefab.params.effect === effect)) return ''
+  const storm = weather.some(m => m.storm)
+  const request = {
+    type: 'placePrefab', slug: 'builtin:ambient-particles', name: 'Traveling ' + effect,
+    position: { x: 0, y: 8, z: 0 },
+    params: { effect, followPlayer: true, spread: 20, density: storm ? (effect === 'snow' ? 3 : 2) : 1,
+      drift: storm ? (effect === 'snow' ? 0.35 : 3) : 0.055 }
+  }
+  design.text += '\nThe editor handles visible ' + effect + ' with Ambient Particles. Do not draw precipitation in scripts. Implement the gameplay and feedback it drives.'
+  try {
+    const result: unknown = JSON.parse(await call('scene_request', { request, label: 'Adding traveling ' + effect }, signal))
+    if (object(result) && typeof result.rootId === 'string' &&
+      (result.problems === undefined || (Array.isArray(result.problems) && !result.problems.length)))
+      return '\nPlaced ' + request.name + ' (entity ' + result.rootId + ') with Ambient Particles. Keep one emitter. Check visibility in Play.'
+  } catch (error) {
+    if (signal?.aborted || error instanceof ToolRefused) throw error
+  }
+  return '\nCould not confirm ' + request.name + '. Inspect the emitter and repair just the weather if needed. Keep the terrain.'
+}
+
 export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   if (!object(plan) || !object(plan.world) || !design?.footprint || (!plan.modules && !plan.models)) return
   const { ground, seed, theme, trees, edge, style, relief, features } = plan.world
@@ -535,7 +579,7 @@ export interface TargetSpec {
   nearSpawn?: boolean
   into: string
   at?: number[]
-  face?: number[]
+  face?: number[] | 'spawn' | 'center'
   area?: string
   parent?: string
   script?: string
@@ -543,7 +587,7 @@ export interface TargetSpec {
   copyOf?: string
 }
 
-export type CopyTarget = ModelCopy & { at?: number[]; area?: string; face?: number[]; rootName?: string }
+export type CopyTarget = ModelCopy & { at?: number[]; area?: string; face?: TargetSpec['face']; rootName?: string }
 
 export function placementTargets(models: (TargetSpec & { also?: Array<string | CopyTarget> })[]): TargetSpec[] {
   const targets: TargetSpec[] = [...models]
@@ -569,14 +613,14 @@ export function placementTargets(models: (TargetSpec & { also?: Array<string | C
   return targets
 }
 
-export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins' | 'moments'>) {
+export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: PlacementDesign) {
   const opening = firstOpening(design?.moments)
   const points = models.flatMap(model => {
     if (!model.at || !placed.has(model.into) || model.placePrefab?.params?.supply === 'look only') return []
     const at = position({ ...model }, design)
     if (!at) return []
     const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
-    const yaw = facing(model.at, model.face)
+    const yaw = placementYaw({ ...model }, at, design)
     const c = Math.cos(yaw), s = Math.sin(yaw)
     return [{ name: model.into, root: model.placePrefab?.name, setSize: model.setSize, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
       x: at.x + c * x + s * z, y: at.y + y, z: at.z - s * x + c * z }]
@@ -626,7 +670,7 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
   return notes
 }
 
-export async function createTargets(models: TargetSpec[], design: Pick<RecordedDesign, 'origins'> | undefined,
+export async function createTargets(models: TargetSpec[], design: PlacementDesign | undefined,
   call: BrowserCall, signal: AbortSignal) {
   if (models.some(m => m.face !== undefined && !m.at)) throw Error('Give face with at on a new target only.')
   const display = models.find(m => m.nearSpawn)
@@ -651,7 +695,8 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
     if (m.script || (!transform && !Array.isArray(m.at)) || (m.parent !== undefined && (typeof m.parent !== 'string' || !m.parent.trim()))) {
       throw Error('Include at:[x,y,z] for a new target. Omit at, area and parent to refine an existing one.')
     }
-    const frame = transform ?? { position: position({ ...m }, design), ...orientation(m.at, m.face) }
+    const point = transform?.position ?? position({ ...m }, design)
+    const frame = transform ?? { position: point, ...orientation({ ...m }, point, design) }
     if (!m.placePrefab) return { model: m, frame }
     const { slug: ref, name, params, offset } = m.placePrefab
     const samePickup = ref === 'builtin:pickup-item' && typeof name === 'string' && key(name) === key(m.into)

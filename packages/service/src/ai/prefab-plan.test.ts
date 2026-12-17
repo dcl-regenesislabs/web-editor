@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
 import { STARTER_SITE } from '../../../contract/src/assistant.ts'
-import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
+import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, placeWeather, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -228,6 +228,29 @@ it('turns model and prefab fronts toward an approach and leaves local artwork un
   expect(notes.get('Banner')).toContain('local -Z')
 })
 
+it('aims a facade and its writer at a world spawn even inside a distant area', async () => {
+  const opening = { spawn: [30, 6, 2], stand: [30, 6, 7], entity: 'Door' }
+  const planned = { ...design, moments: [{ kind: 'work' as const, opening, outcome: 'Door opens' }] }
+  const models = [
+    { into: 'Hall', at: [0, 0, 5], area: 'Ridge', face: 'spawn' as const },
+    { into: 'Door', at: [0, 0, 1], area: 'Ridge', face: 'center' as const }
+  ]
+  const requests: unknown[] = []
+  const result = await createTargets(models, planned, async (_tool, args) => {
+    requests.push(args.request)
+    return JSON.stringify({ results: ['515', '516'].map(id => ({ ok: true, result: { id } })) })
+  }, new AbortController().signal)
+  expect(requests).toMatchObject([{ requests: [13, 9].map(z => ({
+    components: { Transform: { position: { x: 30, y: 6, z }, rotation: { y: 0, w: 1 } } }
+  })) }])
+  expect(layoutNotes(models, result.ids, planned).get('Hall')).toContain('["Door",0,0,-4]')
+  const sign = { ...place, area: 'Ridge', at: [6, 0, -6], face: 'spawn' }
+  expect(expandLayout(sign, planned)).toMatchObject({ requests: [{ rotation: { y: expect.closeTo(Math.SQRT1_2) } }] })
+  expect(() => expandLayout(sign, design)).toThrow('opening.spawn')
+  expect(() => expandLayout({ ...place, at: [1, 0, 0], face: 'center' }, planned)).toThrow('named area')
+  expect(() => expandLayout({ ...place, at: [1, 0, 0], face: 'spawn', parent: 'Hall' }, planned)).toThrow('root placement')
+})
+
 it('turns each copy independently and rejects ambiguous facing', () => {
   const pair = { ...place, face: [0, 0], copies: [{ name: 'East', at: [3, 0, 0] }, { name: 'West', at: [-3, 0, 0] }] }
   expect(expandLayout(pair)).toMatchObject({ requests: [
@@ -295,6 +318,26 @@ it('allows a pickup to own its model in a mixed batch without weakening cross-ta
     const conflict = { ...coin, placePrefab: { ...coin.placePrefab, ...patch } }
     await expect(createTargets([conflict, chest], undefined, async () => '', signal)).rejects.toThrow(/distinct/)
   }
+})
+
+it('places a single traveling effect on new terrain and leaves custom or existing weather alone', async () => {
+  const snow = { kind: 'weather' as const, particles: 'snow' as const, storm: true, outcome: 'Whiteout' }
+  const fresh = { ...design, groundBuilt: true, moments: [snow, snow] }
+  const requests: unknown[] = []
+  const call = async (_tool: string, args: Record<string, unknown>) => {
+    requests.push(args.request)
+    return JSON.stringify({ rootId: '712', problems: [] })
+  }
+  expect(await placeWeather({}, { ...fresh, groundBuilt: false }, call)).toBe('')
+  expect(await placeWeather({}, { ...fresh, moments: [{ ...snow, particles: undefined }] }, call)).toBe('')
+  expect(await placeWeather({}, { ...fresh, moments: [snow, { ...snow, particles: 'rain' }] }, call)).toBe('')
+  const prefab = { slug: 'builtin:ambient-particles', params: { effect: 'snow' } }
+  expect(await placeWeather({ models: [{ placePrefab: prefab }] }, fresh, call)).toBe('')
+  expect(await placeWeather({}, fresh, call)).toContain('712')
+  expect(requests).toMatchObject([{ type: 'placePrefab', slug: prefab.slug,
+    params: { effect: 'snow', followPlayer: true, spread: 20, density: 3 } }])
+  expect(fresh.text).toContain('Do not draw precipitation')
+  expect(await placeWeather({}, fresh, async () => '{"problems":["not placed"]}')).toContain('repair just the weather')
 })
 
 it('builds a fresh journey from the shared locations and gives the reveal to both writers', () => {
