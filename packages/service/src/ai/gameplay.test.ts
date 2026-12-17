@@ -217,3 +217,20 @@ it('keeps the requested effect even if a trap hint conflicts with the traveling 
   const moment = { kind: 'encounter', sweep: true, outcome: 'A wall passes', requested: true }
   expect(readMoments([{ ...moment, trap: 'jet' }])).toEqual([moment])
 })
+
+it('only binds earned motion to a dedicated visual and explains its pivot to the artist', async () => {
+  const modules = { files: [{ path: 'src/scripts/Quest.ts', split: true }] }
+  const moment = { kind: 'discovery', reveal: 'spin', target: 'Beacon', outcome: 'Restore power' }
+  const root = { into: 'Beacon', collisions: 'none' }
+  const plan = { moments: [moment], modules, models: [root] }
+  const select = writerGuidance(await createSkillsComponent())
+  const moments = assignMoments(plan)
+  expect(select({ role: 'art', name: 'Beacon' }, moments)).toContain('vertical spin axis')
+  for (const change of [{ collisions: 'model' }, { also: [{ into: 'Copy' }] }, { requiredClips: ['Open'] },
+    { setSize: [5, 5] }, { placePrefab: { name: 'Relay' } }]) {
+    expect(assignMoments({ ...plan, models: [{ ...root, ...change }] })[0].reveal).toBeUndefined()
+  }
+  expect(assignMoments({ ...plan, modules: undefined })[0].reveal).toBeUndefined()
+  expect(assignMoments({ ...plan, moments: [moment, moment] }).every(m => !m.reveal)).toBe(true)
+  expect(readMoments([{ ...moment, reveal: 'unknown' }])[0].reveal).toBeUndefined()
+})

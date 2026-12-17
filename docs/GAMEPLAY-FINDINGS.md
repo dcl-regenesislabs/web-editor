@@ -1270,6 +1270,27 @@ gliding around the obstacle and phone gameplay remain unverified.
 | PERF-4 · editor placement | The initial order failed before dispatch. Five settings started separately. Three other models succeeded on retry. The log did not identify the original invalid field. Two model writers also needed a patch. | Separate regression in `pi.test.ts` reproduces a bell facing its own center holding up an independent boat. Keep valid placements, skip orphan copies and report the failure. Never repeat an unconfirmed write. Verify a new order before attributing a time saving to this change. |
 | ART-14 · scenery writers | The launch gate framed the climb but parts of the hill were bare. The distant bathhouse was visible at the ledge. The finish was a sign beside the building with little to do there. | Design an arrival payoff tied to completion. Check the final view and an interaction in the destination before calling it an explorable interior. |
 
+#### ART-14 · earned motion and access
+
+**Editor workaround, tested in isolation.** Give just the moving piece
+its own named root. The client moves it from the authored pose using a
+server timestamp. This avoids finding an internal GLB node by ECS name
+and avoids replaying a missed event on a late join. The shared runtime
+can show a reward, raise a panel 4 m or turn a rotor around local Y.
+Keep static supports in the scenery. Separate roots need unique names,
+and a second writer, clip or reused copy must not control the same root.
+See [FX-6](#fx-6--linked-node-stays-still) for the linked-node case.
+
+**RULE-16 · generated access checks.** A visual with collisions disabled
+allows movement through a closed gate. The visual helper cannot enforce
+entry, transport a player or revoke an interaction. For a physical gate
+use a separate collision solution. For a reward or return ride verify the
+prerequisites on the server even when the player glides past the gate.
+Try the action before unlocking, after unlocking and after restarting.
+Repeat with a second player outside the unlock. The renderer test checks
+the transform, reset and a late model. It cannot verify a generated
+permission check. This constraint comes from the chosen authoring pattern.
+
 #### UI-10 · route directions
 
 The generated HUD used the same checkpoint count on approach and during
@@ -1365,6 +1386,7 @@ The terrain tests raycast the deck, the air gap, the underside and marker sites.
 npm test -- packages/ui/src/ai/scene.test.ts -t "binds exported clips"
 npm test -- packages/ui/src/three/sky-scenery.test.ts packages/service/src/ai/prefab-plan.test.ts
 npm test -- packages/kit/src/raceRound.test.ts packages/kit/src/sweep.test.ts packages/kit/src/trap.test.ts
+npm test -- packages/kit/src/revealMotion.test.ts packages/service/src/ai/gameplay.test.ts packages/service/src/ai/module-writer.test.ts
 npm test -- packages/service/src/ai/gameplay.test.ts packages/web/src/ai/tools.test.ts -t "timed trap|trap hint"
 npm test -- packages/kit/src/roundTransfer.test.ts packages/web/src/ai/tools.test.ts packages/service/src/ai/module-writer.test.ts
 npm test -- packages/service/src/ai/pi.test.ts -t "keeps scenery"

@@ -13,6 +13,9 @@ export const momentsSchema = Type.Array(Type.Object({
   requested: Type.Boolean({ description: 'True for an explicit creator request. False for a design choice.' }),
   opening: Type.Optional(openingSchema),
   race: Type.Optional(Type.Union([Type.Boolean(), Type.Literal('trial')], { description: 'On the route moment use true for races with a shared start or "trial" for independent starts and time trials. List start first and finish last. For a choice, fan two paths out toward distinct checkpoint areas before rejoining. Specify a different earned effect at each in introduces and modules. The terrain can mark the exits automatically. Omit for free exploration or survival in place.' })),
+  reveal: Type.Optional(Type.Union([Type.Literal('rise'), Type.Literal('lift'), Type.Literal('spin')], {
+    description: 'On a discovery or motion, show earned progress in the world. With split:true set target to one dedicated model into with collisions:"none", no copies, prefab, set or clips. Entry animates it on server setReveal. Use rise to appear, lift to raise a panel 4 m or spin to power a rotor about local Y. Separate supports. Describe what becomes playable and enforce access separately.'
+  })),
   sweep: Type.Optional(Type.Boolean({ description: 'For a traveling front like a wave, avalanche or moving wall. Set target to its placed model, full width along local X and base at y=0. Use shared sweepAt for art, hits and HUD. For other moving hazards order the damaging part as a separate root model. GLB children cannot be found by ECS name.' })),
   trap: Type.Optional(Type.Union([Type.Literal('swing'), Type.Literal('jet')], {
     description: 'Timed encounter. For a jet barrier use rowAt. Otherwise target only the moving model, separate from supports. Specify name, scene pivot xyz, radius, swing length or jet height in metres in both model brief and module contract. Use trapAt and no motion clip.'
@@ -30,7 +33,7 @@ export const momentsSchema = Type.Array(Type.Object({
   minItems: 1, maxItems: 8, description: 'Cover each requested mechanic and effect. Use social for cooperation or competition. Naming an owner only routes advice. Start new scripts via modules in this plan.'
 })
 
-export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean | 'trial'; sweep?: boolean; trap?: 'swing' | 'jet'; rowAt?: string }
+export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean | 'trial'; sweep?: boolean; trap?: 'swing' | 'jet'; rowAt?: string; reveal?: 'rise' | 'lift' | 'spin' }
 
 export function hasRace(moments?: Moment[]) {
   return moments?.some(m => m.kind === 'route' && (m.race === true || m.race === 'trial')) ?? false
@@ -44,6 +47,8 @@ export function readMoments(value: unknown): Moment[] {
     (row.particles === undefined || row.particles === 'rain' || row.particles === 'snow') &&
     (row.requested === undefined || typeof row.requested === 'boolean')).slice(0, 8).map(row => {
       const copy = { ...row }
+      if (!copy.target?.trim() || copy.sweep || (copy.kind !== 'motion' && copy.kind !== 'discovery') ||
+        (copy.reveal !== 'rise' && copy.reveal !== 'lift' && copy.reveal !== 'spin')) delete copy.reveal
       if (copy.opening !== undefined && !validOpening(copy.opening)) delete copy.opening
       if (copy.kind !== 'encounter' || copy.sweep === true || (copy.trap !== 'swing' && copy.trap !== 'jet')) delete copy.trap
       if (copy.trap !== 'jet' || copy.target || typeof copy.rowAt !== 'string' ||
@@ -56,7 +61,22 @@ export function assignMoments(plan: Record<string, unknown>): Moment[] {
   const models = Array.isArray(plan.models) ? plan.models.filter(object) : []
   const jobs = object(plan.modules) && Array.isArray(plan.modules.files) ? plan.modules.files.filter(object) : []
   const script = (name: string) => name.replace(/^src\/scripts\//, '').replace(/\.tsx?$/, '')
-  return readMoments(plan.moments).map(moment => {
+  const moments = readMoments(plan.moments)
+  const key = (name: unknown) => typeof name === 'string' ? name.trim().toLowerCase() : ''
+  const movers = moments.filter(m => m.trap || m.sweep || m.reveal)
+  for (const moment of moments) {
+    if (!moment.reveal) continue
+    const matches = (name: unknown) => key(name) === key(moment.target)
+    const roots = models.filter(m => matches(m.into))
+    const root = roots[0]
+    if (!jobs.some(j => j.split === true) || roots.length !== 1 || root.into !== moment.target ||
+        root.collisions !== 'none' || root.placePrefab || root.setSize || root.autoplay ||
+        Array.isArray(root.requiredClips) && root.requiredClips.length || Array.isArray(root.also) && root.also.length ||
+        models.some(m => object(m.placePrefab) && matches(m.placePrefab.name) ||
+          Array.isArray(m.also) && m.also.some(c => object(c) && (matches(c.into) || matches(c.rootName)))) ||
+        movers.some(m => m !== moment && matches(m.target))) delete moment.reveal
+  }
+  return moments.map(moment => {
     const { owner, target } = moment
     const writers = owner ? jobs.filter(j => typeof j.path === 'string' && script(j.path) === script(owner)) : []
     const visuals = target && !models.some(m => m.into === target) ? models.filter(m =>
@@ -97,7 +117,12 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
     for (const moment of moments) {
       if (art) {
         if (moment.target === job.name) {
-          if (moment.sweep === true) cues.push('Moving wall. Model its full width along X, base at y=0, centered on Z. The script moves the root along +Z.')
+          if (moment.reveal) {
+            const pivot = moment.reveal === 'spin' ? 'Center its vertical spin axis on local Y. Use asymmetric details to show rotation.' :
+              moment.reveal === 'lift' ? 'Model the closed panel only. It lifts 4 m.' : 'Author the full reward at its final position. It rises into view.'
+            cues.push(pivot + ' No supports, collider or animation clip.')
+          }
+          else if (moment.sweep === true) cues.push('Moving wall. Model its full width along X, base at y=0, centered on Z. The script moves the root along +Z.')
           else if (moment.trap === 'swing') cues.push('Only the hanging arm and weight. Pivot at local origin, weight centered at (0,-length,0). Match the specified radius. No supports, collider or animation clip.')
           else if (moment.trap === 'jet') cues.push('Only the plume at full height and radius, base at local origin, rising along +Y. No vent, collider or animation clip.')
           else if (moment.kind === 'encounter') cues.push('For a timed hazard the damaging part needs its own movable root with a known pivot. Keep clip motion cosmetic.')
@@ -179,6 +204,10 @@ export function gameplayEvidence(moments: Moment[], result: unknown) {
         facts.push('Contradicted assignment for ' + claim + ': build snapshot missing ' + path + '. Check for reassignment.')
         continue
       }
+    }
+    if (moment.reveal) {
+      facts.push('Verify ' + moment.target + ' before and after earned progress for ' + claim + '. Check access separately. A moving visual cannot enforce progress.')
+      continue
     }
     if (object(actions) && actions.checked === true) {
       if (kind === 'weather') {

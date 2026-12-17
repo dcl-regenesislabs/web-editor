@@ -108,6 +108,7 @@ export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a subst
   'Choose one action or discovery made possible by this particular setting and build the game around it. ' +
   'Make it immersive and specific to this request: arrival inside the world, sound and light that set the mood of each area, ' +
   'height to climb or look down from, and something to find off the main path. Avoid a generic arena layout. ' +
+  'Make the destination reward change what players see and can do. Use a reveal moment for a separate moving piece when it fits. ' +
   'For a timed or competitive game, name the clock trigger, scoring and recovery. For a persistent or quiet experience, ' +
   'say how changes endure and how another player discovers them. Clear progress only when there is a reason in the brief or design. ' +
   'Use plan_game for a substantial game redesign as well. When restyling a recorded game, update ONE LOOK and keep its other decisions.'

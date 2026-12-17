@@ -128,9 +128,26 @@ function splitReview(path: string, sources: Map<string, string>, hud?: Part) {
   return review
 }
 
-function entrySource(path: string, hud?: Part, traps = false) {
-  const bindings = traps ? "\nimport { game } from './runtime/game'\nimport { trapMotion } from './runtime/trapMotion'" : ''
-  const client = traps ? 'const tick = startClient(this.entity)\n    const animate = trapMotion(game)\n    this.tick = dt => { tick(dt); animate() }' : 'this.tick = startClient(this.entity)'
+type Reveal = { target: string; motion: string }
+
+function entrySource(path: string, hud: Part | undefined, traps: boolean, reveals: Reveal[]) {
+  const imports = []
+  const setup = []
+  const calls = ['tick(dt)']
+  if (traps || reveals.length) imports.push("import { game } from './runtime/game'")
+  if (traps) {
+    imports.push("import { trapMotion } from './runtime/trapMotion'")
+    setup.push('const animate = trapMotion(game)')
+    calls.push('animate()')
+  }
+  if (reveals.length) {
+    imports.push("import { revealMotion } from './runtime/revealMotion'")
+    setup.push('const reveal = revealMotion(game, ' + JSON.stringify(reveals) + ')')
+    calls.push('reveal()')
+  }
+  const bindings = imports.map(line => '\n' + line).join('')
+  const client = setup.length ? ['const tick = startClient(this.entity)', ...setup,
+    'this.tick = dt => { ' + calls.join('; ') + ' }'].join('\n    ') : 'this.tick = startClient(this.entity)'
   const name = path.slice('src/scripts/'.length, -3)
   const mount = hud ? `\nimport { ${hud.mountHud} as mountGameHud } from './${hud.path.slice('src/scripts/'.length).replace(/\.tsx?$/, '')}'` : ''
   return `import { Entity } from '@dcl/sdk/ecs'
@@ -259,6 +276,12 @@ export function moduleTool(options: {
       const failure = (path: string, error: unknown) => ({
         path, created: false, error: error instanceof Error ? error.message.slice(0, 250) : 'Module generation failed'
       })
+      const requested = entry ? design.moments?.flatMap(m =>
+        m.reveal && m.target ? [{ target: m.target, motion: m.reveal }] : []) ?? [] : []
+      const binding = requested.length
+        ? Promise.all([reference('pure/reveal.ts'), reference('revealMotion.ts')]).then(([server, client]) =>
+          server.includes('export function setReveal(') && client.includes('export function revealMotion(') ? requested : [], () => [])
+        : Promise.resolve([])
       let bindTraps = false
       const results = await Promise.all(tasks.map(async ({ path, owner, side }, index) => {
         try {
@@ -282,6 +305,9 @@ export function moduleTool(options: {
           const guideRule = guide
             ? 'Server passes game fifth to raceRound. Set sign on each checkpoint and finish with the next action and landmark. Use short fork signs with no time. Set crossing on gates with exits to tell how to clear the hazard and reach the stripe. HUD running objective is raceHint(game, myAddress) from ./runtime/pure/raceRound. It includes fork credits and changes on approach, hit and exit. Never infer it from the checkpoint count.'
             : undefined
+          const reveals = owner === entry ? await binding : []
+          const revealRule = !reveals.length ? undefined : 'The entry already animates ' + JSON.stringify(reveals) +
+            '. No second animation or collider on these models. Server imports setReveal from ./runtime/pure/reveal. For each fixed target call setReveal(game, target, true, player) on verified success. Use false on retry and leave. Omit player for shared changes only. Enforce unlocked actions on server even if players walk through the visual. Show what to do next.'
           const lease = await options.slot(signal)
           const writing = Date.now()
           let content: string
@@ -344,7 +370,7 @@ export function moduleTool(options: {
               : undefined
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
             const referencesForWriter = linked ? runtime.filter(r => r.name !== 'trapMotion.ts' && r.name !== 'pure/trap.ts') : runtime
-            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, guideRule, recordRule, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)
+            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, revealRule, guideRule, recordRule, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)
             options.charge(reply.usage)
             options.logger?.info(`assistant module index=${index} wait_ms=${writing - started} writer_ms=${Date.now() - writing} chars=${reply.text.length} output=${reply.usage.output} side=${side ?? 'whole'}`)
             const raw = reply.text.trim()
@@ -372,7 +398,11 @@ export function moduleTool(options: {
           if (results.some((result, index) => (tasks[index].side || tasks[index].owner.mountHud) && !result.created))
             throw Error('Entry omitted because a helper failed. Keep successful helpers and repair the missing files.')
           const review = splitReview(entry.path, sources, hud)
-          results.push(await output(entry.path, entrySource(entry.path, hud, bindTraps), review))
+          const reveals = await binding
+          if (requested.length && !reveals.length) review.push('Reveal runtime unavailable. Verify destination motion in the scripts.')
+          if (reveals.length && !/\bsetReveal\s*\(/.test(sources.get(sidePath(entry.path, 'Server')) ?? ''))
+            review.push('Entry animates the reward but the server helper has no setReveal call. Check the unlock and retry.')
+          results.push(await output(entry.path, entrySource(entry.path, hud, bindTraps, reveals), review))
         } catch (error) {
           results.push(failure(entry.path, error))
         }

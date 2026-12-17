@@ -412,6 +412,15 @@ then use `raceHint(game, myAddress)` as the objective during the race.
 For a personal time trial, register `const record = trialRecords(game)`
 once on the server and call `record(player, adjustedMs)` on each finish.
 The HUD reads `trialBest(game, myAddress)` from `pure/trialRecords`.
+
+For a visible change after a success, a discovery or motion moment can
+name a dedicated visual in `target` and set `reveal` to `rise` (appear),
+`lift` (raise 4 m) or `spin` (rotate about local Y). Use a split entry,
+`collisions:"none"` and one standalone model without copies or clips.
+The entry animates the root. On the server call
+`setReveal(game, target, true, player)` from `pure/reveal` after checking
+progress. Reset with `false` on retry and leave. Omit the player for a
+shared change. Validate gameplay access separately from the animation.
 The best is stored per course and wallet, and visible during the visit.
 
 On new terrain `world.lighting` places one editable Sky prefab for a

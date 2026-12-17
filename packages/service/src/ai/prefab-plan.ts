@@ -19,7 +19,7 @@ const direction = (description: string) => Type.String({ minLength: 8, maxLength
 const world = Type.Object({
   arrival: direction('Name the moving focal attraction, its scale and foreground framing from player eye height.'),
   horizon: direction('What lies beyond the action? Describe layered silhouettes and how routes visibly disappear or continue.'),
-  reveal: direction('After the first success, what visibly changes and what can the player do differently here or beyond it?'),
+  reveal: direction('What changes in the world after success? Name a new action, view or route and the part that visibly changes.'),
   ground: Type.Union(['preserve', 'flat', 'journey'].map(mode => Type.Literal(mode)), {
     description: 'On fresh land use journey for outdoor destinations, elevations and coasts, flat for a level floor at y=0. Flat with paths builds straight lanes between named areas. Both grow the site and build ground now. Use preserve for existing land, fixed size, custom terrain, districts or planning only.'
   }),
@@ -452,7 +452,7 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
         (plan.world.edge === 'sky'
           ? 'The ground ends in midair. Keep the entire base of each prop within ' + (area.radius - 0.5) +
             ' m of local [0,0] by radial distance Math.hypot(x,z). Only canopies may overhang. ' : '') +
-        (i === design.origins.length - 1 ? 'Show the destination at eye height from the approach AND from the center. Frame the far side with a recognizable part of the attraction even when the main landmark is overhead. ' : '') +
+        (i === design.origins.length - 1 ? 'Show the destination at eye height from the approach AND from the center. Leave room and a sightline for the earned action. Frame the far side with a recognizable part of the attraction even when the main landmark is overhead. ' : '') +
         (i ? 'The player approaches from -Z. ' :
           'The opening camera looks down +Z from behind the origin. Frame both edges. Keep |x| < 2 clear across the set. No roof, tree canopy or sign between the camera and either exit. ') +
         'Reserve a 4 m wide lane from local [0,0] to each trail mouth [x,z] ' + JSON.stringify(trails) +
