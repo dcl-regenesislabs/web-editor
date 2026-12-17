@@ -343,9 +343,7 @@ export class RateLimiter {
 type StateListener = (changed: Record<string, unknown>) => void
 type PresenceFn = (player: Player) => void | Promise<void>
 export type ZoneClaimKind = 'enter' | 'exit'
-// Only 'outside' is worth a retry: the server's position view lags the
-// client's own trigger edge by up to a position tick.
-export type ZoneRefusal = 'outside' | 'unwatched' | 'limited' | 'busy'
+export type ZoneRefusal = 'outside' | 'loading' | 'unwatched' | 'limited' | 'busy'
 export interface ZoneClaimReply {
   ok: boolean
   verified: boolean
@@ -1110,9 +1108,8 @@ export class GameCore {
   /**
    * Server: a client claims its player crossed a named zone. Never trusted —
    * an enter is re-verified against the server's own position view (slack,
-   * because positions are ≤10 Hz feet), with grace for an avatar comms has not
-   * delivered yet; an exit is always honored (the sweep would drop them
-   * anyway). Pre-boot claims queue like requests.
+   * because positions are ≤10 Hz feet). A client can retry while its avatar
+   * is loading. Pre-boot claims queue like requests.
    */
   zoneClaim(zone: string, kind: ZoneClaimKind, player: Player): Promise<ZoneClaimReply> {
     if (!this.hasBooted) {
@@ -1158,13 +1155,7 @@ export class GameCore {
     const volumes = this.ports.findZones(key)
     if (volumes.length === 0) throw new Error(`no zone named "${zone.trim()}"`)
     const position = this.ports.playerPosition(player)
-    if (position === null) {
-      // Late-joiner grace: rejecting every arriving player's first entry would
-      // be worse than admitting one unverified — the sweep drops them the
-      // moment their position arrives outside.
-      this.admitZoneMember(key, player)
-      return { ok: true, verified: false }
-    }
+    if (position === null) return { ok: false, verified: false, reason: 'loading' }
     if (!volumes.some((v) => insideZone(v, position, ZONE_SLACK_M))) {
       this.dropZoneMember(key, player)
       return { ok: false, verified: true, reason: 'outside' }

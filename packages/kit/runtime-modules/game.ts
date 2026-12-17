@@ -618,8 +618,8 @@ async function claimZone(d: GameDriver, zone: string, kind: 'enter' | 'exit', st
     return false
   }
   if (typeof reply !== 'object' || reply === null) return false
-  if ('ok' in reply && reply.ok === true) return true
-  const stale = 'reason' in reply && reply.reason === 'outside'
+  if ('ok' in reply && reply.ok === true) return 'verified' in reply && reply.verified === true
+  const stale = 'reason' in reply && (reply.reason === 'outside' || reply.reason === 'loading')
   if (!stale || kind !== 'enter' || retries === 0 || !stillInside()) return false
   return new Promise((resolve) => {
     const stop = interval(0.25, () => {

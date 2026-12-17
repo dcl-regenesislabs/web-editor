@@ -776,7 +776,7 @@ describe('broadcasts on a client', () => {
 // published, not the ones this copy happened to register for. That is what lets
 // game.onEnterArea live inside if (isServer()) like every other hook.
 describe('the client watches every placed Trigger Area', () => {
-  it('notifies local presentation before the claim resolves and returns its validation result', async () => {
+  it.each([true, false])('notifies local presentation immediately but requires verification (verified=%s)', async verified => {
     const bus = await vi.importActual<ZoneBusModule>('../runtime-modules/zoneBus')
     const { game } = await loadGame()
     host.tick()
@@ -796,9 +796,9 @@ describe('the client watches every placed Trigger Area', () => {
     expect(result).toBeUndefined()
     await settle()
     const claim = host.sent.find((message) => message.name === 'game.rpc.req')!.value as { id: string }
-    host.deliver('game.rpc.res', { id: claim.id, ok: true, body: JSON.stringify({ ok: true, verified: true }) })
+    host.deliver('game.rpc.res', { id: claim.id, ok: true, body: JSON.stringify({ ok: true, verified }) })
     await settle()
-    expect(result).toBe(true)
+    expect(result).toBe(verified)
     stop()
     immediate = false
     bus.emitZone('Orb', 'exit', host.engine.PlayerEntity, 810)
@@ -829,7 +829,10 @@ describe('the client watches every placed Trigger Area', () => {
     expect(JSON.parse((claim!.value as { body: string }).body)).toBe(JSON.stringify({ zone: 'Start', kind: 'enter' }))
   })
 
-  it.each([false, true])('retries a stale-position refusal only while the same visit continues (exit=%s)', async (leave) => {
+  it.each([
+    { leave: false, reason: 'outside' }, { leave: true, reason: 'outside' },
+    { leave: false, reason: 'loading' }, { leave: true, reason: 'loading' }
+  ])('retries position checks only during the same visit ($reason, exit=$leave)', async ({ leave, reason }) => {
     const bus = await vi.importActual<ZoneBusModule>('../runtime-modules/zoneBus')
     const { game } = await loadGame()
     host.tick()
@@ -847,7 +850,7 @@ describe('the client watches every placed Trigger Area', () => {
     const claims = () => host.sent.filter(message => message.name === 'game.rpc.req' && JSON.parse(JSON.parse((message.value as { body: string }).body)).kind === 'enter')
     for (let attempt = 0; attempt < 4; attempt++) {
       const claim = claims().at(-1)!.value as { id: string }
-      host.deliver('game.rpc.res', { id: claim.id, ok: true, body: JSON.stringify({ ok: false, verified: true, reason: 'outside' }) })
+      host.deliver('game.rpc.res', { id: claim.id, ok: true, body: JSON.stringify({ ok: false, verified: reason === 'outside', reason }) })
       await settle()
       if (leave && attempt === 0) {
         inside = false
@@ -951,13 +954,22 @@ describe('presence, zones and intervals on the server', () => {
       rotation: { x: 0, y: 0, z: 0, w: 1 },
       scale: { x: 4, y: 3, z: 4 }
     })
-    // the claimant's synced avatar, far away
-    host.identity.create(820, { address: '0xBad' })
-    host.transform.create(820, { position: { x: 30, y: 0, z: 30 } })
     host.tick()
     await settle() // boot
 
     const body = JSON.stringify(JSON.stringify({ zone: 'Vault', kind: 'enter' }))
+    host.deliver('game.rpc.req', { id: 'z0', method: 'game.zone', body }, { from: '0xBad' })
+    await settle()
+    expect(entered).toEqual([])
+    const pending = host.sent.find(
+      message => message.name === 'game.rpc.res' && (message.value as { id: string }).id === 'z0'
+    )
+    expect(JSON.parse((pending?.value as { body: string }).body)).toEqual({ ok: false, verified: false, reason: 'loading' })
+
+    host.identity.create(820, { address: '0xBad' })
+    host.transform.create(820, { position: { x: 30, y: 0, z: 30 } })
+    host.tick()
+    await settle()
     host.deliver('game.rpc.req', { id: 'z1', method: 'game.zone', body }, { from: '0xBad' })
     await settle()
     expect(entered).toEqual([])
