@@ -421,3 +421,17 @@ it('warns when a script manually overrides route state after trying a selection'
     .toContainEqual(expect.stringContaining('forced route'))
   expect(inspect('c')).toBeUndefined()
 })
+
+it('flags immediate feedback after a move without treating a later arrival check as feedback', () => {
+  const inspect = (next: string) => motionEvidence(new Map([
+    ['src/scripts/Return.tsx', new TextEncoder().encode(`
+      import { movePlayerTo as move } from '~system/RestrictedActions'
+      function back() {
+        move({ newRelativePosition: destination })
+        ${next}
+      }`)]
+  ])).scriptWarnings
+  expect(inspect('showToast("Arrived")')).toContainEqual(expect.stringContaining('correct floor'))
+  expect(inspect('if (status === "arrived") showToast("Arrived")')).toBeUndefined()
+  expect(inspect('')).toBeUndefined()
+})

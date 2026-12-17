@@ -57,3 +57,14 @@ it('signals a missed arrival once and skips a redundant move on late join', () =
   expect([0, 1500, 3000, 4500, 6000].map(t => step(t, null, start))).toEqual(['move', 'move', 'move', 'missed', 'idle'])
   expect(step(6500, lobby.position, lobby)).toBe('arrived')
 })
+
+it('keeps trying when a raised landing shares its coordinates with the floor below', () => {
+  const step = roundTransfer()
+  const floor = { x: 64, y: 0, z: 12 }
+  const target = { id: 'return', position: { ...floor, y: 2 } }
+  expect(step(0, floor, target)).toBe('move')
+  expect(step(100, floor, target)).toBe('waiting')
+  expect(step(1500, floor, target)).toBe('move')
+  expect(step(1650, { ...floor, y: 1.5 }, target)).toBe('arrived')
+  expect(step(3200, floor, target)).toBe('idle')
+})

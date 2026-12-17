@@ -479,8 +479,10 @@ Set `alternateReturn` when the planner supplies a second approach. If
 both spots are unsafe, the server checks earlier earned gates in reverse
 order. A null result means no transfer. Keep the player's earned progress.
 The client reads `pendingTransfer` and passes it to its `roundTransfer` step.
-The build review also checks for conflicting coordinate fields on custom
-events with literal names and payloads.
+Arrival requires feet within one metre vertically and two metres overall.
+The build review checks for conflicting coordinate fields on custom
+events with literal names and payloads. It flags a direct call immediately
+after a standalone move for review if that call might announce arrival.
 For sky islands, script writers also receive a measured landing on each
 bridge for boosts and recovery. If a planned prop fails validation before
 any model request reaches the browser, the editor orders the independent

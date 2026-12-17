@@ -48,7 +48,7 @@ export function roundTransfer() {
     if (settled) return 'idle'
     const p = target.position
     // A runner can leave the landing zone long before the first retry.
-    if (feet && Math.hypot(feet.x - p.x, feet.y - p.y, feet.z - p.z) <= 2) {
+    if (feet && Math.abs(feet.y - p.y) <= 1 && Math.hypot(feet.x - p.x, feet.y - p.y, feet.z - p.z) <= 2) {
       settled = true
       return 'arrived'
     }

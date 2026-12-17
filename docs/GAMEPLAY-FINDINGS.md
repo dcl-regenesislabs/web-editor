@@ -1852,6 +1852,13 @@ I left Merchant untested. This run did not demonstrate combined mastery.
 | IN-12 · restart on raised terrain | Reimported the original mountain rescue project. After walking off the trail in phone preview, Restart twice showed “Back at Base Camp” under the terrain. The second image after the first toast faded still showed the underside. Desktop returned to (64, 2, 12) correctly. | `RescueHud.tsx` lines 72–76 issues movePlayerTo and immediately claims arrival. Check the local feet and surface before confirming. Reproduce with the same position on device. Phone coordinates and engine cause remain unknown. |
 | QA-33 · team handoff | Started the mission at the radio and took the blanket on desktop. A late phone join saw the teammate cue and rope task. Personal Restart cleared the desktop holder, kept the mission active and restored the choice on both clients. | The mobile approach was obscured by foliage and a recovery attempt exposed IN-12. Pickup by a replacement and holder disconnect remain unverified. |
 
+Replaying the exported project through build review now identifies
+`RescueHud.tsx:72`. A separate regression puts the feet at y=0 directly
+under a landing at y=2. The old transfer helper returned arrived. It now
+requests another move and waits for the correct elevation. The original
+HUD bypassed this helper. This test does not establish the phone’s position
+or prove that the engine can recover from the observed condition.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

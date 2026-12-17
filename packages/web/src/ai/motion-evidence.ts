@@ -38,7 +38,7 @@ function goalChecks() {
 interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean; missingFinale?: boolean }
 
 function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, pointers: Set<string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/winsBy|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+  if (!/movePlayerTo|winsBy|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
@@ -56,6 +56,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
   const billboards = new Set<string>()
   const facing = new Set<string>()
   const changing = new Map<string, string>()
+  const moves = new Set<string>()
   const hazards = new Set<string>()
   const contacts = new Set<string>()
   let sampled: ts.Node | undefined
@@ -68,6 +69,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
     if (bindings && ts.isNamedImports(bindings)) {
       for (const item of bindings.elements) {
         const imported = (item.propertyName ?? item.name).text
+        if (spec === '~system/RestrictedActions' && imported === 'movePlayerTo') moves.add(item.name.text)
         if (spec.endsWith('/runtime/pure/arenaRound') && imported === 'arenaRound') names.add(item.name.text)
         if ((spec.endsWith('/runtime/pure/sweep') && imported === 'sweepAt') ||
           (spec.endsWith('/runtime/pure/trap') && imported === 'trapAt')) hazards.add(item.name.text)
@@ -143,6 +145,12 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
     if (ts.isCallExpression(node)) {
       if (systems.size) checkPointer(node)
       const fn = node.expression
+      if (ts.isIdentifier(fn) && moves.has(fn.text) && ts.isExpressionStatement(node.parent) && ts.isBlock(node.parent.parent)) {
+        const statements = node.parent.parent.statements
+        const next = statements[statements.indexOf(node.parent) + 1]
+        if (next && ts.isExpressionStatement(next) && ts.isCallExpression(next.expression))
+          warnings.push(location(node) + ' — Another call follows movePlayerTo immediately. If it announces arrival or grants credit, wait for the player to reach the correct floor. Use roundTransfer and handle missed moves.')
+      }
       if (ts.isIdentifier(fn) && campaigns.has(fn.text)) {
         routes.advances = true
         const event = node.arguments[2]

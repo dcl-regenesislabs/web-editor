@@ -28,7 +28,10 @@ const status = transfer(game.now(), feet, target)
 if (status === 'move' && target) void movePlayerTo({ newRelativePosition: target.position })
 ```
 
-Use the current local player position for `feet`. A null target cancels retries.
+Use the current local player position for `feet`. Give the height of the
+walkable surface. A landing needs feet within one metre vertically and two
+metres overall. Show arrival on `arrived`, including after a personal restart.
+A server acknowledgement alone cannot confirm which floor the player is on. A null target cancels retries.
 Do not switch the target on and off based on distance. When arrival is confirmed,
 the same ID stays idle even as the player moves away. Handle `missed` with
 a recovery cue. The server still decides who can earn a reward.
