@@ -20,10 +20,8 @@ import {
 import { worldTransformOf } from '@scene/world-pos'
 import { parseLayout, type ScriptParam } from '../script/parser'
 import { starterMeadow } from './starter-meadow'
-import { ASSET_KINDS, STARTER_SITE, assetKind, type AssetKind } from '@dcl-editor/contract'
+import { ASSET_KINDS, STARTER_SITE, assetKind, isReservedEntity, type AssetKind } from '@dcl-editor/contract'
 
-// Below this the ids are engine-reserved (root, player, camera, world origin).
-const FIRST_AUTHORED = 512
 // A big scene would otherwise crowd out the actual request. Zones are exempt:
 // they are the point of the roster and there are never many of them.
 const OUTLINE_PAGE = 200
@@ -132,7 +130,7 @@ export function sceneRows(snapshot: Snapshot): EntityRow[] {
   const rows: EntityRow[] = []
   for (const id of Object.keys(snapshot)) {
     const numeric = Number(id)
-    if (!Number.isFinite(numeric) || numeric < FIRST_AUTHORED) continue
+    if (!Number.isFinite(numeric) || isReservedEntity(numeric)) continue
     const bag = snapshot[id]
     if (bag === undefined) continue
     // A Name is what makes an entity addressable — the handle the assistant

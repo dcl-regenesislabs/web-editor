@@ -1,8 +1,8 @@
-import { object } from '@dcl-editor/contract'
+import { isReservedEntity, object } from '@dcl-editor/contract'
 import type { Snapshot } from '@scene/state'
 
 export function starterMeadow(snapshot: Snapshot, id: string) {
-  if (Object.keys(snapshot).some(key => Number(key) >= 512 && key !== id)) return false
+  if (Object.keys(snapshot).some(key => key !== id && !isReservedEntity(key))) return false
   const bag = snapshot[id]
   const pose = bag?.Transform
   if (!object(bag?.GltfContainer) || bag.GltfContainer.src !== 'models/terrain-f2bddd39.glb' || !object(pose) || pose.parent) return false

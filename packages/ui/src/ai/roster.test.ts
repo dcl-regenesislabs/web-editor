@@ -15,6 +15,18 @@ function layout(params: Record<string, { type: string; value: unknown; options?:
 }
 
 describe('sceneRows', () => {
+  it('keeps a fresh meadow expandable after a player rejoins with a versioned id', () => {
+    const snapshot: Snapshot = {
+      512: { [NAME]: { value: 'Terrain' }, Transform: { parent: 0 }, GltfContainer: { src: 'models/terrain-f2bddd39.glb' } },
+      65571: { Transform: {}, PlayerIdentityData: {} }
+    }
+    expect(buildSceneSummary(snapshot)).toContain('starter meadow')
+    snapshot[65571][NAME] = { value: 'Visitor' }
+    expect(sceneOutline(snapshot)).toMatchObject({ total: 1, lines: [expect.stringContaining('starter meadow')] })
+    snapshot[66049] = { Transform: {} }
+    expect(buildSceneSummary(snapshot)).not.toContain('starter meadow')
+  })
+
   it('recognizes the starter site for chat and tools until the creator places another entity', () => {
     const snapshot: Snapshot = { ...base(), 512: { [NAME]: { value: 'Terrain' }, Transform: { parent: 0 },
       GltfContainer: { src: 'models/terrain-f2bddd39.glb' } } }

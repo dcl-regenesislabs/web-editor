@@ -16,6 +16,8 @@ it('only fits an unchanged starter meadow before installing generated terrain', 
   await expect(fitStarterGround(request, { 512: { ...target, GltfContainer: { src: 'models/site.glb' } } }, '512', signal, settings)).rejects.toThrow('preserve')
   await expect(fitStarterGround(request, { 512: target }, '512', signal, settings)).rejects.toThrow('preserve')
   expect(settings).not.toHaveBeenCalled()
-  await fitStarterGround(request, { 512: target }, '512', signal, settings)
+  const player = { Transform: {}, PlayerIdentityData: {} }
+  await expect(fitStarterGround(request, { 512: target, 65571: player, 66049: { Transform: {} } }, '512', signal, settings)).rejects.toThrow('preserve')
+  await fitStarterGround(request, { 512: target, 65571: player }, '512', signal, settings)
   expect(settings).toHaveBeenCalledWith({ fitArea: request.starterGround })
 })

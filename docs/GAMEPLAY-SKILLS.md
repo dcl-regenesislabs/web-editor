@@ -234,6 +234,40 @@ moved the first relic into reach. The player's inventory gained the Jaguar relic
 cleared on restart. The other relics, vault, alternate routes, jump and glide shortcuts,
 multiplayer and overall player appeal remain unverified.
 
+### Isolate the cost of a denser forest
+
+In a copy of the lost city we regenerated the same terrain plan with layered foliage
+and manually connected the shared goals HUD. All five trail samples, the other 14 GLBs,
+placements and game logic stayed the same. The player followed the trail, collected
+the Jaguar relic and restarted. The HUD showed progress and reset. Without an icon,
+the first goal displayed a number.
+
+The original terrain worker took 183 ms for 97,282 triangles. The replay took 206 ms
+for 98,834 triangles. These single samples exclude assistant generation. After loading,
+three stationary phone preview readings six seconds apart showed 36, 30 and 31 FPS
+on the original and 37, 30 and 30 on the replay. Movement and physical phones remain
+untested.
+
+### A blank world with a returning player
+
+At `3498b7aa`, “Make an adventure where I recover three lost constellations in an
+enchanted forest.” took 342.1 seconds through desktop Play. The first clean build was
+at 108.9 seconds. The assistant repaired the HUD and audio and demonstrated one shard
+pickup and restart. It got stuck on the way to the grove. A passing phone layout check
+still left a loading overlay on the saved phone image.
+
+The opening shows a well on bare ground. The planner had specified four destinations
+and four connecting paths on a 112 × 112 m site. The browser rejected automatic terrain
+setup. The assistant rebuilt the ground independently and retried with `preserve`,
+losing all four automatic scenery jobs. No separate model framed the entrance.
+
+To reproduce, open a blank meadow after rejoining as a player. In the captured browser
+snapshot the only extra entity was 65571, a new version of reserved player slot 35.
+The assistant's outline and the terrain check must both recognize a starter site.
+Adding even an unnamed authored entity must disable automatic fitting.
+The same rejected terrain request succeeded in another blank browser project after
+the fix. It returned samples for all four trails. This replay rebuilt only the ground.
+
 ### Show what a player can use next
 
 Use Task Point on a discrete action. An optional `readyClip` loops on the child model
