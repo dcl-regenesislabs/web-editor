@@ -4,6 +4,7 @@ import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi
 import { modelSlug, object, STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { designOf, GAME_PLAN_SCHEMA, hasTrails, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
 import { momentsSchema } from './gameplay.ts'
+import { facing, orientation, placementYaw, position, type PlacementDesign } from './placement-frame.ts'
 import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
@@ -57,9 +58,10 @@ export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
 export const modelPosition = Type.Array(Type.Number(), { minItems: 3, maxItems: 3, description: 'New target position or local offset in metres.' })
 export const modelFace = Type.Optional(Type.Union([
+  Type.Object({ area: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
   Type.Literal('spawn'), Type.Literal('center'), Type.Array(Type.Number(), { minItems: 2, maxItems: 2 })
 ], {
-  description: 'Turn local -Z toward "spawn" for a facade seen on arrival or "center" for the center of its named area. Numeric [x,z] uses the same frame as at, so with area both are offsets. Omit for an existing target.'
+  description: 'Aim the local -Z entrance at the incoming trail with {area:"approach area name"}. Use "spawn" for a facade seen on arrival or "center" for the center of its named area. Numeric [x,z] uses the same frame as at, so with area both are offsets. Omit for an existing target.'
 }))
 export const setSize = Type.Optional(Type.Array(Type.Number({ exclusiveMinimum: 0 }), {
   minItems: 2, maxItems: 2, description: 'For a new scenic model on level ground, [width,depth] centred at its position. Its writer fits the setting around the other placements. Defaults to no collision.'
@@ -107,7 +109,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   })),
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
-  place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. On journeys put buildings beside the first fork, with their entrances facing spawn. Leave a view through to a distant attraction. For an unbroken flat set use one surrounding model with setSize. With paths let area writers dress the exits.'),
+  place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. Keep buildings beside paths. Use face:{area:"source name"} for each entrance reached from another area, including after a transfer. For two approaches give the model a passage or multiple doors. Keep trigger volumes reachable from the open side. Leave a view through to a distant attraction. For an unbroken flat set use one surrounding model with setSize. With paths let area writers dress the exits.'),
   screen: intent('World cues and essential HUD, touch controls and requested languages. For matching, use modules.marks to put the same shape on both objects and HUD. Check visibility from the decision point in low light.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
   content: intent('What changes the strategy during play? Make a first success reveal a different action, constraint or route. A counter, shuffle on restart or another identical target alone cannot do that. Respect deliberately simple play.'),
@@ -201,7 +203,7 @@ export function planDraft(logger?: { info(message: string): void }) {
 }
 
 export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Even for a tiny game on bare ground, include the setting in the first art batch. Use setSize:[width,depth] on one central model for connected ground detail, landmarks and scenery around the actions. Keep interactive pieces separate. For interiors group fixtures within a few steps. Use wallBay, portal, filled shelf runs, overhead fixtures and a furnished view through openings. For street views place a frontage outside on flat land. Give rooms depth behind the play area. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
-In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. Give a group varied poses, silhouettes or clothing where it benefits recognition. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
+In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. For an entrance facing an incoming trail use face:{area:"name of area the player comes from"}. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. Give a group varied poses, silhouettes or clothing where it benefits recognition. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
 For simple surfaces and hitboxes prefer {type:"createEntity",name:"Step",at:[8,1,8],box:[2,0.3,2],rgb:[0.35,0.55,1],collider:true}. Omit rgb for invisible collision. Use collider:true for solid + clicks, "pointer" for clicks only, "physics" for solid only when another entity handles clicks. Omit for decoration. Use copies:[{name,at,parent?},...]. Top-level name+at places the original too. For moving assemblies keep a unit-scale parent. If a child box owns clicks, name that child in modules.contract, place it under that exact name and use collisions:"none" on the visual.
 For matching props order one model with also:[{into,at,area?,face?,collisions?,rootName?},...]. Every copy shares the GLB. For repeated interactions set placePrefab on the main model and give EACH working copy a distinct rootName to repeat that behavior and its params. Omit rootName for decoration. Author repeated work stations from the floor with no offset. Use separate models for different silhouettes.
 For custom rules moving goods between a pile, hand and slots, build ONE detailed unit. Arrange the pile with also. Name the unit in modules.contract so createItemDisplay can reuse it in motion. Keep the support separate.
@@ -230,49 +232,6 @@ const boxFields = ['box', 'rgb', 'collider']
 const isLayout = (r: unknown): r is Entry => object(r) && (r.type === 'placePrefab' || r.type === 'createEntity') &&
   (['area', 'at', 'face', 'copies', 'children'].some(k => k in r) || (r.type === 'createEntity' && boxFields.some(k => k in r)))
 const key = (name: string) => name.trim().toLowerCase()
-
-function position(entry: Entry, design: Pick<RecordedDesign, 'origins'> | undefined) {
-  if (entry.at === undefined && entry.area === undefined) return undefined
-  const at = entry.at ?? [0, 0, 0]
-  if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isFinite)) throw Error('at needs three finite coordinates.')
-  if (entry.position !== undefined) throw Error('Choose either position or at.')
-  const [x, y, z] = at as number[]
-  if (entry.area === undefined) return { x, y, z }
-  if (entry.parent !== undefined && entry.parent !== '0') throw Error('A child uses local coordinates. Remove area.')
-  const matches = design?.origins?.filter(p => typeof entry.area === 'string' && key(p.name) === key(entry.area))
-  if (matches?.length !== 1) throw Error('Unknown or ambiguous planned area. Use a unique area name or world coordinates.')
-  const center = matches[0]
-  return { x: center.x + x, y: center.height + y, z: center.z + z }
-}
-
-function facing(at: unknown, face: unknown) {
-  if (face === undefined) return 0
-  if (!Array.isArray(at) || !Array.isArray(face) || face.length !== 2 || !face.every(Number.isFinite))
-    throw Error('Use face:[x,z] with an explicit at:[x,y,z].')
-  const x = at[0] - face[0], z = at[2] - face[1]
-  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot(x, z) < 1e-6) throw Error('Face a point away from the target.')
-  return Math.atan2(x, z)
-}
-
-type PlacementDesign = Pick<RecordedDesign, 'origins' | 'moments'>
-
-function placementYaw(entry: Entry, point: ReturnType<typeof position>, design?: PlacementDesign) {
-  const { at, area, parent, face } = entry
-  if (face === 'spawn') {
-    const spawn = firstOpening(design?.moments)?.spawn
-    if (!spawn || !point || !at || (parent !== undefined && parent !== '0'))
-      throw Error('Facing spawn needs an opening.spawn and a root placement with at.')
-    return facing([point.x, point.y, point.z], [spawn[0], spawn[2]])
-  }
-  if (face === 'center' && !area) throw Error('Facing center needs a named area.')
-  return facing(at, face === 'center' ? [0, 0] : face)
-}
-
-function orientation(entry: Entry, point: ReturnType<typeof position>, design?: PlacementDesign) {
-  if (entry.face === undefined) return {}
-  const half = placementYaw(entry, point, design) / 2
-  return { rotation: { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) } }
-}
 
 function expandBox(entry: Entry): Entry {
   const { box, rgb, collider, ...base } = entry
@@ -602,7 +561,7 @@ export interface TargetSpec {
   nearSpawn?: boolean
   into: string
   at?: number[]
-  face?: number[] | 'spawn' | 'center'
+  face?: number[] | 'spawn' | 'center' | { area: string }
   area?: string
   parent?: string
   script?: string
@@ -645,7 +604,7 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
     const yaw = placementYaw({ ...model }, at, design)
     const c = Math.cos(yaw), s = Math.sin(yaw)
-    return [{ name: model.into, root: model.placePrefab?.name, setSize: model.setSize, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
+    return [{ name: model.into, root: model.placePrefab?.name, setSize: model.setSize, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face, arrival: object(model.face),
       x: at.x + c * x + s * z, y: at.y + y, z: at.z - s * x + c * z }]
   })
   const notes = new Map<string, string>()
@@ -680,6 +639,7 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
         approach = '\nThe player acts here first. Make the moving or touchable part distinct and reachable' + point + '.'
       }
     }
+    if (origin.arrival) approach += '\nPlayers arrive from local -Z. For an enterable structure keep a continuous clear opening at least 2 m wide and 3 m high from that side to the center, including through trim and steps.'
     const direction = setting + approach + (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
       (copies ? `\nThe editor also places ${copies} ${copies === 1 ? 'copy' : 'copies'} of this piece. Build one.` : '')
     if (!nearest.length) {

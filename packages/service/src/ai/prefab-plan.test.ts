@@ -293,6 +293,29 @@ it('aims a facade and its writer at a world spawn even inside a distant area', a
   expect(() => expandLayout({ ...place, at: [1, 0, 0], face: 'spawn', parent: 'Hall' }, planned)).toThrow('root placement')
 })
 
+it('aims a destination at the named inbound area and keeps the writer in the same frame', async () => {
+  const planned = { ...design, origins: [ridge, { ...ridge, name: 'Cliff', x: 90, z: 53, height: 32 }] }
+  const models = [
+    { into: 'Cabin', area: 'Ridge', at: [0, 0, 0], face: { area: 'Cliff' } },
+    { into: 'Arch', area: 'Cliff', at: [0, 0, 0] }
+  ]
+  const result = await createTargets(models, planned, async (_tool, args) => {
+    const half = Math.atan2(-60, -45) / 2
+    expect(args.request).toMatchObject({ requests: [
+      { components: { Transform: { rotation: { y: Math.sin(half), w: Math.cos(half) } } } },
+      { components: { Transform: { position: { x: 90, y: 32, z: 53 } } } }
+    ] })
+    return JSON.stringify({ results: ['510', '511'].map(id => ({ ok: true, result: { id } })) })
+  }, new AbortController().signal)
+  const note = layoutNotes(models, result.ids, planned).get('Cabin')
+  expect(note).toContain('["Arch",0,26,-75]')
+  expect(note).toContain('clear opening')
+  const entry = { ...place, at: [0, 0, 0], face: { area: 'Cliff' } }
+  expect(() => expandLayout(entry, design)).toThrow('Unknown or ambiguous')
+  expect(() => expandLayout({ ...entry, parent: 'Stand' }, planned)).toThrow('root placement')
+  expect(() => expandLayout({ ...entry, area: 'Cliff' }, planned)).toThrow('away from the target')
+})
+
 it('turns each copy independently and rejects ambiguous facing', () => {
   const pair = { ...place, face: [0, 0], copies: [{ name: 'East', at: [3, 0, 0] }, { name: 'West', at: [-3, 0, 0] }] }
   expect(expandLayout(pair)).toMatchObject({ requests: [
