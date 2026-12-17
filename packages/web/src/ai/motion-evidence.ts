@@ -6,11 +6,15 @@ import ts from 'typescript'
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
 function scriptChecks(path: string, source: string, lookups: Map<string, string>, warnings: string[]) {
-  if (!/runtime\/pure\/arenaRound|getEntityOrNullByName|\bas\s+unknown\s+as\b/.test(source)) return
+  if (!/runtime\/pure\/(arenaRound|sweep)|getEntityOrNullByName|\bas\s+unknown\s+as\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
   const names = new Set<string>()
   const games = new Set<string>()
   const engines = new Set<string>()
+  const sweeps = new Set<string>()
+  let sampled: ts.Node | undefined
+  let checksPlayer = false
+  let checksContact = false
   for (const statement of file.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
     const spec = statement.moduleSpecifier.text
@@ -19,6 +23,7 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
       for (const item of bindings.elements) {
         const imported = (item.propertyName ?? item.name).text
         if (spec.endsWith('/runtime/pure/arenaRound') && imported === 'arenaRound') names.add(item.name.text)
+        if (spec.endsWith('/runtime/pure/sweep') && imported === 'sweepAt') sweeps.add(item.name.text)
         if (spec.endsWith('/runtime/game') && imported === 'game') games.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'engine') engines.add(item.name.text)
       }
@@ -48,6 +53,7 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
     }
     if (ts.isCallExpression(node)) {
       const fn = node.expression
+      if (ts.isIdentifier(fn) && sweeps.has(fn.text)) sampled ??= node
       if (ts.isIdentifier(fn) && names.has(fn.text)) {
         const [start, ongoing] = node.arguments.slice(2, 4)
         if (start && ongoing && ts.isIdentifier(start) && ts.isIdentifier(ongoing) && start.text === ongoing.text)
@@ -55,6 +61,8 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
         node.arguments.slice(2, 4).forEach(check)
       }
       if (ts.isPropertyAccessExpression(fn) && node.arguments[0]) {
+        if (fn.name.text === 'positionOf' && ts.isIdentifier(fn.expression) && games.has(fn.expression.text)) checksPlayer = true
+        if (fn.name.text === 'hits') checksContact = true
         if (names.size && fn.name.text === 'filter') check(node.arguments[0])
         if (fn.name.text === 'getEntityOrNullByName' && ts.isIdentifier(fn.expression) && engines.has(fn.expression.text) &&
           ts.isStringLiteralLike(node.arguments[0])) lookups.set(node.arguments[0].text, location(node))
@@ -63,6 +71,8 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
     ts.forEachChild(node, visit)
   }
   visit(file)
+  if (sampled && checksPlayer && !checksContact)
+    warnings.push(location(sampled) + ' — This script samples a moving hazard and reads player positions without calling hits(). Check damage against the visible sweep volume. An axis comparison can catch players outside the wall.')
 }
 
 function hudWarning(path: string, source: string): string | undefined {

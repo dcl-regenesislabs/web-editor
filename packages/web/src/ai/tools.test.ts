@@ -27,6 +27,23 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('spots a sweep checked on only one axis without warning on client motion alone', async () => {
+    const { run, files, encoder } = setup()
+    const path = 'src/scripts/Weather.ts'
+    const header = "import { sweepAt as wall } from './runtime/pure/sweep'\nimport { game as round } from './runtime/game'\n"
+    const check = async (code: string) => {
+      files.set(path, encoder.encode(header + code))
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.scriptWarnings
+    }
+    const sample = 'const s = active ? wall(storm, now) : null\n'
+    const player = 'const p = round.positionOf(id)\n'
+    expect(await check(sample + player + 'if (s && p.z < s.position.z + 2) catchRunner(id) // s.hits(p)'))
+      .toEqual([expect.stringContaining(path + ':3')])
+    expect(await check(sample + player + 'if (s?.hits(p)) catchRunner(id)')).toBeUndefined()
+    expect(await check(sample + 'if (s) draw(s.position)')).toBeUndefined()
+    expect(await check(player + 'if (p) draw(p)')).toBeUndefined()
+  })
+
   it('reports bypassed entry and payout predicates in a round without matching comments or unrelated files', async () => {
     const { run, files, encoder } = setup()
     const path = 'src/scripts/RaceServer.ts'
