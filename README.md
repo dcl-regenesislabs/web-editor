@@ -394,6 +394,16 @@ With start and finish listed first and last,
 terrain generation reserves a view toward the finish through scattered vegetation.
 The coordinator and script writers get estimated travel via each branch of
 the first fork, including the common approach. These times exclude obstacles.
+At the first two-way race fork with separate checkpoint areas, the terrain
+can add gold sun and cyan moon pennants at the trail mouths. The two symbols
+distinguish the choices without floating text. The terrain reports successful
+placement to the script writers before they assign effects and label the HUD.
+The pennants share materials and require no extra model writer.
+For sky islands, script writers also receive a measured landing on each
+bridge for boosts and recovery. If a planned prop fails validation before
+any model request reaches the browser, the editor orders the independent
+surroundings separately. After a possible partial placement, inspect the
+scene before ordering missing pieces.
 For a traveling hazard, mark the moment with `sweep:true` and set its model
 target. The gameplay scripts can use `pure/sweep` to move the visible front
 and test contact at the same position, whether written together or separately.

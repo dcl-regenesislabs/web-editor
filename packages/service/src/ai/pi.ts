@@ -23,7 +23,7 @@ import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter 
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { destinationModels, expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE, resolveCrossings, worldGround } from './prefab-plan.ts'
-import { placeFlood, placeWeather, racePace, trailMarkers } from './journey-scenery.ts'
+import { placeLandscape } from './journey-scenery.ts'
 import { writerGuidance } from './gameplay.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, inconsistentLayout } from './game-plan.ts'
@@ -316,6 +316,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }
       let current: AgentSession | undefined
       let acceptingBuilds = false
+      let modelRequests = 0
       const guidance = writerGuidance(skillLibrary, logger, () => revision)
       const builds = createModelBuilds({
         guidance,
@@ -324,7 +325,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           craftEnabled && process.env.DCL_FAST_MODELS === '1' ? 'low' : ASSISTANT_EFFORT),
         ...(craftEnabled ? { review: sessionWriter(runtime, model, () => current, REVIEW_PROMPT) } : {}),
         ...(craftEnabled && process.env.DCL_FAST_MODELS === '1' ? { revise: sessionWriter(runtime, model, () => current, REVISION_PROMPT) } : {}),
-        call: observedCall, logger, canStart: () => acceptingBuilds,
+        call: (...args) => {
+          modelRequests++
+          return observedCall(...args)
+        }, logger, canStart: () => acceptingBuilds,
         design: () => district ? {
           ...design,
           look: [design?.look, district.look].filter(Boolean).join(' '),
@@ -431,28 +435,16 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             }
           }
           let groundNotes = ''
+          let scenery: ReturnType<typeof destinationModels> = []
           if (draft && planned) {
             try {
               const extra = destinationModels(resolved, planned)
               const ground = worldGround(resolved, planned)
               if (ground) {
-                const result: unknown = JSON.parse(await observedCall('scene_request', { request: ground, label: 'Building the playable landscape' }, signal))
-                if (!object(result) || typeof result.model !== 'string')
-                  throw Error('Terrain was not confirmed. Inspect the site and choose preserve for existing ground.')
-                planned.groundBuilt = true
-                if (Array.isArray(models) && extra.length) models = [...models, ...extra]
-                if (Array.isArray(result.notes)) {
-                  const marked = Array.isArray(models) && trailMarkers(resolved, models, result.notes)
-                  if (marked) {
-                    models = marked.models
-                    groundNotes = '\nOrdered ' + marked.count + ' decorative trail marker copies with the existing model.'
-                  }
-                  const pacing = racePace(planned, result.notes)
-                  planned.text += pacing
-                  groundNotes += pacing + '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !/^(MarkerSites|RaceDistances) /.test(n)))
-                }
-                groundNotes += await placeFlood(resolved, planned, observedCall, signal)
-                groundNotes += await placeWeather(resolved, planned, observedCall, signal)
+                scenery = extra
+                const landscape = await placeLandscape(resolved, planned, ground, extra, observedCall, signal)
+                models = landscape.models
+                groundNotes = landscape.notes
               }
             } catch (error) {
               if (signal?.aborted || error instanceof ToolRefused || !(error instanceof Error)) throw error
@@ -477,13 +469,24 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               ' Do not submit those files again. Continue with independent work.'
           }
           if (models !== undefined) {
-            try {
-              const started = await builds.tool.execute(id, { models, style: '' }, signal, update, context)
-              next += '\n' + started.content.flatMap(item => item.type === 'text' ? [item.text] : []).join(' ')
-            } catch (error) {
-              if (signal?.aborted || error instanceof ToolRefused) throw error
-              next += '\nModel order failed. Check placements before retrying only missing art with build_models. ' +
-                (error instanceof Error ? error.message : '')
+            const order = async (batch: unknown) => {
+              const before = modelRequests
+              try {
+                const started = await builds.tool.execute(id, { models: batch, style: '' }, signal, update, context)
+                next += '\n' + started.content.flatMap(item => item.type === 'text' ? [item.text] : []).join(' ')
+                return false
+              } catch (error) {
+                if (signal?.aborted || error instanceof ToolRefused) throw error
+                const untouched = modelRequests === before
+                logger?.info('assistant model order rejected before_dispatch=' + untouched + ' scenery=' + scenery.length)
+                next += '\nModel order failed. Check placements before retrying only missing art with build_models. ' +
+                  (error instanceof Error ? error.message : '')
+                return untouched
+              }
+            }
+            if (await order(models) && scenery.length && acceptingBuilds) {
+              next += '\nIndependent scenery order follows. Do not repeat started scenery.'
+              await order(scenery)
             }
           }
           let matches = ''

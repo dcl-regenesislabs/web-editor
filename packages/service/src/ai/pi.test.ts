@@ -1382,6 +1382,34 @@ it('starts one writer for a row of animated props and gives the layout to the ga
   } finally { vi.unstubAllEnvs() }
 })
 
+it.each([true, false])('keeps scenery on an invalid prop only before dispatch (invalid %s)', async invalid => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const area = { x: 32, radius: 10, height: 10, landmark: 'Windmill', introduces: 'Sailing', gate: '', mood: 'Day' }
+    const plan = {
+      ...DESIGN, footprint: { width: 64, depth: 128 },
+      world: { ground: 'journey', edge: 'sky', arrival: 'Dockside steps', horizon: 'Distant sails', reveal: 'A new harbor', theme: 'meadow', trees: 0, seed: 2 },
+      areas: [{ ...area, name: 'Bay', z: 24 }, { ...area, name: 'Dock', z: 104 }],
+      models: [{ into: 'Bell', at: [0, 0, 0], face: invalid ? 'center' : [0, 2], area: 'Dock', brief: 'A brass bell' }]
+    }
+    const placed: unknown[] = []
+    const turn = await gameTurn([...asks([['plan_game', plan], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')], (tool, args) => {
+      if (args.label === 'Building the playable landscape') return JSON.stringify({ model: 'ground.glb' })
+      if (args.label === 'Placing model targets') {
+        placed.push(args.request)
+        return invalid ? JSON.stringify({ results: ['514', '515'].map(id => ({ ok: true, result: { id } })) }) : '{"cutShort":true}'
+      }
+      return answered(tool, args)
+    })
+    expect(placed).toHaveLength(1)
+    expect(turn.writers).toBe(invalid ? 2 : 0)
+    if (invalid) expect(placed[0]).toMatchObject({ requests: [
+      { name: expect.stringContaining('Surroundings 1') }, { name: expect.stringContaining('Surroundings 2') }
+    ] })
+    expect(JSON.stringify(turn.snapshot)).toContain(invalid ? 'Face a point away' : 'Unconfirmed placements')
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('reports a rejected planned model without resubmitting the running module', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {
