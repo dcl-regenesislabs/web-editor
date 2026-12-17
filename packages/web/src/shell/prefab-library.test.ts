@@ -48,7 +48,7 @@ async function openProject() {
 
 // the release builds with DCL_SCENE_KIT=1, which merges these; validate's own build does not
 it('merges every Scene Kit recipe into the catalog the release ships', () => {
-  const recipes = JSON.parse(readFileSync(path.join(BUILTINS, '../model-recipes.json'), 'utf8')) as Array<{ slug: string }>
+  const recipes = JSON.parse(readFileSync(path.join(BUILTINS, '../model-recipes.json'), 'utf8')) as Parameters<typeof writePrefabCatalog>[2] & Array<{ slug: string }>
   const out = mkdtempSync(path.join(tmpdir(), 'dcl-editor-recipes-'))
   try {
     const { file } = writePrefabCatalog(BUILTINS, out, recipes)
