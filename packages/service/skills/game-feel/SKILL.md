@@ -62,7 +62,9 @@ before the first build. A scene.json time alone did not control the tested mobil
 explicit owner for scene lighting. Inspect it from the gameplay camera in both runtimes.
 
 Choose a question appropriate to the experience. In a race, can players trade safety for time?
-For survival, how does preparation change the next risk? In management, can players prioritize or
+For survival, can shelter from one threat expose you to another? Build the calm setting and visible
+hazard. Allow time to react from the worst spawn. Offer immediate solo retry or a useful spectator view.
+In management, can players prioritize or
 batch work? In cooperation, who can take over an interrupted task? For discovery, which clue changes
 a later choice? Give players a chance to learn before combining skills. Avoid mandatory economies.
 Read only for unresolved design questions: `dcl-gdd/references/challenge-experiments.md`,
@@ -166,7 +168,8 @@ Use [] for no visible matches or an intentional shape clue. Avoid symbols in HUD
   the player choose whether to follow it or explore.
 - Trace the opening action in code from the starting camera to the target and its response. For a
   spawned target, follow the first spawn trigger and delay, the registered prefab, the visible client
-  instance, and the input that changes game state. Frame its arrival or give a cue that leads to it.
+  instance, and the input that changes `game.state`. Check that field with waitFor after the action.
+  Frame its arrival or give a cue that leads to it.
 - For a spawnable actor, the root Transform belongs to each placement. Give the model and its Animator a
   visual child with the desired local scale and facing. Keep the root at unit scale when capturing it.
 - Advance a guided task from the result of its action. After placing an item, its station and work state

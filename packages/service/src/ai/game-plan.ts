@@ -36,6 +36,7 @@ const SECTIONS = {
     'persists and what welcomes the player back. For cozy or self-paced discovery, make progress toward the main reward ' +
     'cumulative unless the creator asks for time pressure. Wildlife, lighting and weather can cycle while discoveries persist. ' +
     'Use a clock, score or failure condition when it serves the requested game. ' +
+    'For elimination, confirm arena entry, end a failed solo attempt promptly and keep spectators out of payouts. ' +
     'For scored rounds, check thresholds against actual opportunities and payouts in each phase at each supported player count.'],
   feedback: ['FEEDBACK', 'Describe what visibly or audibly changes where the player acts. Match the response to the ' +
     'action and pace: the working tool touches its target, a landing communicates momentum, or the landscape reveals ' +
