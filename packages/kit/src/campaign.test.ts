@@ -98,3 +98,44 @@ it('discards an in-flight request when returning before a first victory', () => 
   expect(updateRoutes(back, 'win', retry.revision).accepted).toBe(false)
   expect(updateRoutes(back, 'win', back.revision).firstClear).toBe(true)
 })
+
+it('unlocks a joint challenge in either order and pays for it once across retries and returns', () => {
+  const paths = ['Irrigate', 'Tow']
+  for (const [first, second] of [paths, [...paths].reverse()]) {
+    let state = resumeRoutes(paths, undefined, 'Flood')
+    const switchTo = (label: string) => selectRoute(state, paths, label, state.revision)
+    const complete = () => updateRoutes(state, 'win', state.revision)
+    expect(switchTo('Flood').accepted).toBe(false)
+    state = complete().state
+    state = switchTo(first).state
+    state = complete().state
+    expect(switchTo('Flood').accepted).toBe(false)
+    state = switchTo(second).state
+    const pending = state.revision
+    state = complete().state
+    expect(selectRoute(state, paths, 'Flood', pending).accepted).toBe(false)
+    state = resumeRoutes(paths, JSON.parse(JSON.stringify(state)), 'Flood')
+    expect(routeOptions(state, paths)[0]).toMatchObject({ label: 'Flood', done: false })
+    state = switchTo('Flood').state
+    state = updateRoutes(state, 'retry', state.revision).state
+    expect(state.route).toBe('Flood')
+    const win = complete()
+    expect(win.firstClear).toBe(true)
+    state = resumeRoutes(paths, win.state, 'Flood')
+    expect(state).toMatchObject({ route: 'Flood', won: true, finished: [...paths, 'Flood'] })
+    state = switchTo(first).state
+    expect(routeOptions(state, paths).find(option => option.label === 'Flood')?.done).toBe(true)
+    state = switchTo('Flood').state
+    expect(complete().firstClear).toBe(false)
+  }
+})
+
+it('rechecks a restored finale against the current catalog', () => {
+  const labels = ['Weave', 'Dye']
+  const saved = { route: 'Festival', finished: ['Dye', 'Festival'], won: true, cleared: 2 }
+  const partial = resumeRoutes(labels, saved, 'Festival')
+  expect(partial).toMatchObject({ route: null, finished: ['Dye'] })
+  expect(selectRoute(partial, labels, 'Festival', partial.revision).accepted).toBe(false)
+  expect(() => resumeRoutes(labels, undefined, 'Dye')).toThrow('own label')
+  expect(() => resumeRoutes(labels, undefined, ' ')).toThrow('own label')
+})

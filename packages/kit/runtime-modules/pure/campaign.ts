@@ -36,6 +36,7 @@ export function advanceCampaign(current: Campaign, count: number, event: Campaig
 export interface RouteCampaign extends Campaign {
   route: string | null
   finished: string[]
+  finale?: string
 }
 
 export interface RouteOption {
@@ -45,10 +46,11 @@ export interface RouteOption {
 }
 
 // Save the returned state server-side. A player who left after the opening can choose on return.
-export function resumeRoutes(labels: readonly string[], saved?: unknown): RouteCampaign {
+export function resumeRoutes(labels: readonly string[], saved?: unknown, finale?: string): RouteCampaign {
   if (labels.length < 2 || labels.some(label => !label.trim()) || new Set(labels).size !== labels.length)
     throw Error('Give each route a unique label')
-  const base = { ...newCampaign(2), route: null, finished: [] }
+  if (finale !== undefined && (!finale.trim() || labels.includes(finale))) throw Error('Give the finale its own label')
+  const base = { ...newCampaign(2), route: null, finished: [], ...(finale && { finale }) }
   if (!saved || typeof saved !== 'object' || !('cleared' in saved)) return base
   const revision = 'revision' in saved && typeof saved.revision === 'number' && Number.isSafeInteger(saved.revision)
     && saved.revision >= 0 && saved.revision < Number.MAX_SAFE_INTEGER ? saved.revision + 1 : 1
@@ -56,14 +58,20 @@ export function resumeRoutes(labels: readonly string[], saved?: unknown): RouteC
   if (saved.cleared !== 1 && saved.cleared !== 2) return base
   const done: unknown = 'finished' in saved ? saved.finished : null
   const finished = Array.isArray(done) ? labels.filter(label => done.includes(label)) : []
-  const route = 'route' in saved && typeof saved.route === 'string' && labels.includes(saved.route) ? saved.route : null
-  return { stage: route ? 1 : 0, cleared: finished.length ? 2 : 1, route, finished,
+  const unlocked = finale && finished.length === labels.length ? finale : undefined
+  if (unlocked && Array.isArray(done) && done.includes(unlocked)) finished.push(unlocked)
+  const route = 'route' in saved && typeof saved.route === 'string' &&
+    (labels.includes(saved.route) || saved.route === unlocked) ? saved.route : null
+  return { ...base, stage: route ? 1 : 0, cleared: finished.length ? 2 : 1, route, finished,
     won: !route || ('won' in saved && saved.won === true && finished.includes(route)), revision }
 }
 
 export function routeOptions(state: RouteCampaign, labels: readonly string[]): RouteOption[] {
   if (!state.cleared) return []
-  return labels.filter(label => label !== state.route).map(label => ({
+  const available = labels.filter(label => label !== state.route && label !== state.finale)
+  if (state.finale && state.route !== state.finale && labels.every(label => state.finished.includes(label)))
+    available.unshift(state.finale)
+  return available.map(label => ({
     label, revision: state.revision, done: state.finished.includes(label)
   })).sort((a, b) => Number(a.done) - Number(b.done))
 }

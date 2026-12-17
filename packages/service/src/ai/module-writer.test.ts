@@ -763,6 +763,8 @@ it.each([true, false])('shares route selection between server and HUD when suppo
     kind: 'creation', first: 'Throw clay', turn: 'Light the kiln', later: 'Share a gift', cue: 'The door opens',
     afterWin: { win: 'Light a kiln', unlock: 'New craft', next: 'Supply the valley',
       rule: 'Choose one tool', cue: 'The workshop opens', mastery: 'Combine crafts' },
+    finale: { label: 'Beacon', paths: ['Potter', 'Optician'], objective: 'Use both crafts', cue: 'Light on the hill',
+      miss: 'Mirror misses. Tilt the lens.', replay: 'Change the target' },
     routes: [
       { method: 'Timing', miss: 'Early release cracks the bowl. Rewet the clay.', label: 'Potter', ability: 'Spin a wheel', objective: 'Make bowls', tradeoff: 'Spend clay' },
       { method: 'Position', miss: 'Beam misses. Turn the mirror.', label: 'Optician', ability: 'Shape glass', objective: 'Focus sunlight', tradeoff: 'Need clear sky' }
@@ -776,11 +778,16 @@ it.each([true, false])('shares route selection between server and HUD when suppo
   }, undefined, { ...design(), direction })
   const original = call.getMockImplementation()!
   call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/campaign.ts'
-    ? Promise.resolve(JSON.stringify({ content: available ? 'export function selectRoute() {}' : null }))
+    ? Promise.resolve(JSON.stringify({ content: available ? 'export function selectRoute() {}\nexport function resumeRoutes(labels, saved, finale?: string) {}' : null }))
     : original(tool, args))
   await run([split, hud])
   expect(seen.get(server)?.includes('updateRoutes')).toBe(available)
   expect(seen.get(hud.path)?.includes('routeOptions')).toBe(available)
   expect(seen.get(hud.path)).not.toContain('updateRoutes')
   expect(seen.get(client)).toContain('tradeoffs')
+  for (const path of [server, hud.path]) {
+    expect(seen.get(path)).toContain('winsByMastery')
+    expect(seen.get(path)).toContain('Beacon')
+    expect(seen.get(path)?.includes('THIRD argument')).toBe(available)
+  }
 })

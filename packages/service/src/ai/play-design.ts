@@ -37,6 +37,22 @@ function validRoutes(value: unknown): value is Route[] {
     (v.miss === undefined || typeof v.miss === 'string') &&
     [v.label, v.ability, v.objective, v.tradeoff].every(field => typeof field === 'string' && field.trim()))
 }
+const finale = Type.Object({
+  label: Type.String({ minLength: 2, maxLength: 30, description: 'Distinct playable challenge unlocked by completing every path.' }),
+  paths: Type.Array(Type.String({ minLength: 2, maxLength: 30 }), {
+    minItems: 2, maxItems: 2, uniqueItems: true, description: 'Exact labels of two paths whose abilities interact here.'
+  }),
+  objective: phrase('How using one ability changes the problem solved with the other. Reuse existing landmarks and controls.'),
+  miss: phrase('A failed combination that earns no win even with both abilities. Explain how to recover.'),
+  cue: phrase('How players see the unlock and where to start it.'),
+  replay: phrase('What changes the decision when replaying this challenge. Keep prior wins.')
+}, { additionalProperties: false })
+type Finale = { paths: string[] } & Record<Exclude<keyof typeof finale.properties, 'paths'>, string>
+function validFinale(value: unknown): value is Finale {
+  return object(value) && Array.isArray(value.paths) && value.paths.length === 2 &&
+    value.paths.every(p => typeof p === 'string' && p.trim()) &&
+    [value.label, value.objective, value.miss, value.cue, value.replay].every(v => typeof v === 'string' && v.trim())
+}
 const afterWin = Type.Object({
   win: phrase('First verified victory. Assume an expert finds the fastest shortcut.'),
   unlock: phrase('A lasting capability, changed place or access earned at that victory.'),
@@ -59,8 +75,9 @@ export const playSchema = Type.Object({
   later: phrase('Concrete new tactic, use or discovery. Imagine removing the score and changing the scenery back. What still plays differently?'),
   cue: phrase('Visible or audible sign that tells the player when to change tactics. Name the object or landmark.'),
   afterWin: Type.Optional(afterWin),
+  finale: Type.Optional(finale),
   sequence: Type.Optional(phrase('For a linear follow-up instead of routes, explain what makes a fixed order essential or how a continuing system gives freedom without branches.')),
-  routes: Type.Optional(Type.Array(route, { minItems: 2, description: 'For an open game with several ways forward after the first win. Pair with afterWin. Plan two distinct playable paths in the same world. Let players switch without losing earlier clears. Omit for linear play.' })),
+  routes: Type.Optional(Type.Array(route, { minItems: 2, description: 'For an open game with several ways forward after the first win. Pair with afterWin and finale. Plan two distinct playable paths in the same world. Let players switch without losing earlier clears. Omit for linear play.' })),
   ending: Type.Optional(phrase('Exception only for a requested finite or minimal experience or an activity without a win. Explain the requested ending or ongoing activity.')),
   choice: Type.Optional(decisionSchema),
   tradeoff: Type.Optional(phrase('For investment without a fixed pair of options, name a decision that changes an available action even if the score is hidden. Explain any intentional simplicity.')),
@@ -93,6 +110,7 @@ interface Play {
   cue: string
   choice?: unknown
   afterWin?: FollowUp
+  finale?: Finale
   routes?: Route[]
   sequence?: string
   ending?: string
@@ -127,7 +145,7 @@ function purchase(plan: Record<string, unknown>) {
 const comparable = (s: string) => s.toLowerCase().replace(/[0-9]+/g, '#').replace(/\s+/g, ' ').trim()
 
 function routeConflict(play: Play) {
-  if (play.routes === undefined) return
+  if (play.routes === undefined) return play.finale === undefined ? undefined : 'Use play.finale only with play.routes.'
   if (play.sequence) return 'Use play.routes for a choice of paths or play.sequence for a fixed order. Pick one.'
   if (!followUp(play.afterWin) || !validRoutes(play.routes) || play.ending)
     return 'Pair play.routes with play.afterWin and provide a label, ability, objective and tradeoff for each route.'
@@ -135,6 +153,15 @@ function routeConflict(play: Play) {
     return 'Give each path a method and a recoverable miss.'
   if (new Set(play.routes.map(r => r.method)).size !== play.routes.length)
     return 'Choose different winning rules across routes. Clicking different sets of objects or changing equipment names still repeats the same action. Update the module contract to match.'
+  const end = play.finale
+  if (end !== undefined) {
+    const labels = play.routes.map(r => r.label)
+    if (!validFinale(end) || new Set(end.paths).size !== 2 || !end.paths.every(p => labels.includes(p)))
+      return 'Use two different existing path labels in play.finale.paths.'
+    if (play.routes.some(r => comparable(r.label) === comparable(end.label) || comparable(r.objective) === comparable(end.objective))
+      || comparable(end.replay) === comparable(end.objective))
+      return 'Give the finale its own label, combined objective and replay decision. A new quota is insufficient.'
+  }
   for (const key of ['label', 'ability', 'objective', 'miss'] as const) {
     const names = play.routes.map(r => comparable(r[key] ?? ''))
     if (new Set(names).size !== names.length)
@@ -152,6 +179,8 @@ export function continuationConflict(plan: Record<string, unknown>) {
     const normalized = [win, unlock, next, rule].map(comparable)
     if (new Set(normalized).size < normalized.length)
       return 'A higher count or identical task cannot carry the next win. Change play.afterWin with a new action and a condition that makes the opening tactic insufficient.'
+    if (play.routes && !validFinale(play.finale))
+      return 'Include play.finale for paths. Use two earned abilities together after all paths are complete. Update modules.contract to expose the playable challenge.'
     if (!play.routes && !play.sequence?.trim())
       return 'How does a returning player change their strategy? Add play.routes for different approaches with separate outcomes. For a fixed order or open system explain its design in play.sequence. Update modules.contract where needed.'
     return
@@ -206,7 +235,9 @@ export function playDirection(plan: Record<string, unknown>) {
   const repeat = typeof play.repeat === 'string' && play.repeat.trim()
   const follow = followUp(play.afterWin) ? play.afterWin : undefined
   const routes = follow && validRoutes(play.routes) ? play.routes : undefined
+  const last = routes && validFinale(play.finale) ? play.finale : undefined
   const tests = routes?.flatMap(r => r.method && r.miss ? [{ name: 'winsBy' + r.method, label: r.label, miss: r.miss }] : [])
+  if (last) tests?.push({ name: 'winsByMastery', label: last.label, miss: last.miss })
   const choice = readChoice(play.choice)
   const simulation = choice && simulateChoice(choice)
   const rules = [change, 'Signal to the player. ' + cue, patterns[kind]]
@@ -221,6 +252,8 @@ export function playDirection(plan: Record<string, unknown>) {
     ' Build both stages and mastery in this game. Keep an unlocked action available after retry and on return. Share the stage, objective and transition request in the contract.')
   if (routes) rules.push('After the opening victory offer these paths with their tradeoffs. ' + JSON.stringify(routes) +
     ' Reuse the same world. Let players finish each in either order. Reward each once and reveal mastery after completing all paths.')
+  if (last) rules.push('Final challenge. ' + JSON.stringify(last) +
+    ' Implement it now using both earned abilities in one attempt. Announce on the last path win and offer it first on return. Never award for titles alone.')
   if (tests?.length) rules.push('Server must define and call a distinct predicate for each objective before granting credit. ' +
     tests.map(t => t.label + ' uses ' + t.name).join(', ') + '. Reject the planned miss. Show how to recover.')
   if (follow && !routes && play.sequence) rules.push('Reason for this sequence. ' + play.sequence)
@@ -228,9 +261,10 @@ export function playDirection(plan: Record<string, unknown>) {
   if (revisit) rules.push('On return. ' + revisit)
   if (check) rules.push('Earned game.state after the change. ' + JSON.stringify(check))
   return {
-    budget, kind, check, choice, simulation, follow, routes, tests, rules: rules.join('\n'),
+    budget, kind, check, choice, simulation, follow, routes, finale: last, tests, rules: rules.join('\n'),
     art: 'Show the relevant cue in the assigned object at play distance. ' + cue + ' Leave state changes to gameplay.' +
       (routes ? ' Make the paths recognizable through their tools. ' + routes.map(r => r.label + ' — ' + r.ability).join('. ') : '') +
+      (last ? ' Reuse the setting for the combined challenge. ' + last.cue : '') +
       (follow ? ' Stage the post-win reveal using these same assets. ' + follow.cue : '') +
       (choice ? ' Show both options before commitment. ' + choice.safe.action + ' → ' + choice.safe.effect + ' or ' +
         choice.alternative.action + ' → ' + choice.alternative.effect + '. Keep the approach and camera clear.' : ''),
@@ -241,6 +275,7 @@ export function playDirection(plan: Record<string, unknown>) {
       (choice ? ' Trace what each branch enables: ' + choice.safe.use + ' versus ' + choice.alternative.use +
         '. Verify the earned capability affects those actions. A changed label, price or score alone is insufficient. Check recovery: ' + choice.recovery : '') +
       (routes ? ' Check each route has a working selection and a distinct server win rule. Trace each miss after visiting every target. Reject a shared count with different names. Check switching and prior clears.' : '') +
+      (last ? ' Check access before and after all paths. Trace the combined action and replay. ' + last.objective + ' ' + last.replay : '') +
       (follow ? ' Trace the shortest win through ' + follow.unlock + ' into ' + follow.next +
         '. Required change: ' + follow.rule + '. Keep this through repairs. Check access from victory and retry. Report unplayed stages.' : '') +
       (play.social ? ' Trace late join and release on departure. A single client cannot prove cooperation.' : '') +

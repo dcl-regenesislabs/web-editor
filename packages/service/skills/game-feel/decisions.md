@@ -109,3 +109,11 @@ about cargo, destination or carrying it safely. For remote aiming, show the targ
 from the firing position. Clear foreground walls and give an alignment cue near
 the control, driven by the same state as scoring. Clear old instructions on a
 hit, miss or change of objective.
+
+For open games with multiple paths, plan a playable finale. Combine two earlier
+abilities in one decision. A tool earned on one path can alter the timing,
+risks or reachable places for another. Show the new opportunity at the last
+victory and on return. Reuse the setting. Let players retry without repeating
+the earlier work. On a replay change which strategy works, for example by
+moving a receiver or changing what the crew must protect. Keep short endings,
+linear stories and quiet visits when the creator calls for them.

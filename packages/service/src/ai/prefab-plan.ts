@@ -181,10 +181,14 @@ export function planDraft(logger?: { info(message: string): void }) {
         if (input.play.ending && !input.play.afterWin) {
           delete play.afterWin
           delete play.routes
+          delete play.finale
           delete play.sequence
         }
         if (input.play.afterWin && !input.play.ending) delete play.ending
-        if (input.play.sequence && !input.play.routes) delete play.routes
+        if (input.play.sequence && !input.play.routes) {
+          delete play.routes
+          delete play.finale
+        }
         if (input.play.routes && !input.play.sequence) delete play.sequence
         candidate.play = play
       }

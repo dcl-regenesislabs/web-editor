@@ -113,7 +113,10 @@ it('keeps a planned fork unverified when the game never uses the choice', () => 
   const before = { modules: {}, play: { ...play, afterWin } }
   expect(continuationConflict(before)).toContain('play.routes')
   const plan = { ...before, play: { ...before.play, routes } }
-  expect(continuationConflict(plan)).toBeUndefined()
+  expect(continuationConflict(plan)).toContain('play.finale')
+  const finale = { label: 'Convoy', paths: ['Trade', 'Salvage'], objective: 'Use a towline to bring trade cargo through the reef',
+    cue: 'Both pennants at the quay', miss: 'Line breaks on rocks. Reattach.', replay: 'Alternate sheltered passages' }
+  expect(continuationConflict({ ...plan, play: { ...plan.play, finale } })).toBeUndefined()
   review.plan([], playDirection(plan))
   const inspect = (selects: boolean, updates: boolean, readsRoute: boolean) => {
     review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { routes: { selects, updates, readsRoute } } }))

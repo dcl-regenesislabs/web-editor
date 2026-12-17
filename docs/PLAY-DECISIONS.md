@@ -118,10 +118,22 @@ to float a grounded boat while keeping crops alive, or store water and power
 a mill in bursts between dry spells. Reuse the same channels and show the
 consequence at the boat or wheel. A player can switch after a failed attempt.
 
-For a branching game, use the route functions in the same campaign module.
+After both paths, the player might have to power the mill to lift a lock
+while the boat passes. An early release strands the boat. The next passage
+could reverse the current so the player has to change when they store water.
+The same two controls now solve a problem neither could solve alone.
 
-1. Restore the owner's server record with `resumeRoutes(labels, saved)`. Keep
-   labels unique and stable. Removing a label drops its completion on restore.
+For a new branching game on starter land, describe that last challenge in
+`play.finale`. Give it a distinct label, the two exact path names, a combined
+objective, a recoverable miss, an unlock cue and a changed replay. The server
+writer gets a separate `winsByMastery` check to implement. Earning the two
+abilities allows an attempt. It does not finish the challenge.
+
+Use the route functions in the same campaign module.
+
+1. Restore the owner's server record with
+   `resumeRoutes(labels, saved, finaleLabel)`. Keep the optional finale out of
+   `labels`. Use unique, stable names. Removing a label drops its completion on restore.
 2. Check the actor and objective on the server. Call `updateRoutes` with
    `win` and the attempt revision. Pay only on `firstClear`.
 3. Show `routeOptions` with the tradeoffs. Send the chosen label and revision to
@@ -130,6 +142,11 @@ For a branching game, use the route functions in the same campaign module.
 4. On retry keep the route. Save the full state and publish the new objective
    together with temporary work. Track completed paths with `finished`.
    The stage number only distinguishes the opening from a selected path.
+
+Once every path is complete, `routeOptions` offers the finale first. Keep using
+the same selection and reward functions. Check that a miss with both abilities
+leaves the finale unlocked, then try winning it twice. The game owns the
+interaction between abilities and any change to the replay.
 
 The build review looks for direct helper calls and field reads. Custom code,
 indirect calls and destructuring may need inspection. Even a matching field

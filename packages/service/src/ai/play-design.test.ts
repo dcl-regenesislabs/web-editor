@@ -118,6 +118,18 @@ it('asks for a playable alternative after winning and keeps both routes visible 
   }
   expect(direction.review).toContain('distinct server win rule')
   expect(direction.rules).toContain('Potter uses winsByTiming')
+  const finale = { label: 'Beacon', paths: ['Potter', 'Optician'], objective: 'Shape the holder then aim its lens',
+    cue: 'Light the empty lighthouse', miss: 'Wrong angle. Reposition the base.', replay: 'Change the destination to illuminate' }
+  const withFinale = { play: { ...plan.play, finale } }
+  expect(designConflict(withFinale)).toBeUndefined()
+  const end = playDirection(withFinale)
+  expect(end.rules).toContain('Beacon uses winsByMastery')
+  expect(end.review).toContain(finale.replay)
+  expect(end.art).toContain(finale.cue)
+  for (const paths of [['Potter', 'Potter'], ['Potter', 'Other']])
+    expect(designConflict({ play: { ...plan.play, finale: { ...finale, paths } } })).toContain('two different')
+  for (const patch of [{ label: 'potter' }, { objective: lens.objective }, { replay: finale.objective }])
+    expect(designConflict({ play: { ...plan.play, finale: { ...finale, ...patch } } })).toContain('combined objective')
   expect(designConflict({ play: { ...plan.play, routes: [
     { ...kiln, method: 'Collection', objective: 'Pick three flowers' },
     { ...lens, method: 'Collection', objective: 'Read three scrolls' }

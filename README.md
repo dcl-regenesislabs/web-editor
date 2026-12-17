@@ -199,6 +199,7 @@ the script and model jobs start. It checks costs, timing, interruption and repla
 locally. For a new scripted game with wins on starter land, the plan also
 describes [what opens after victory](docs/PLAY-DECISIONS.md#after-the-first-win).
 An open-ended game can offer paths with different abilities and win conditions.
+Completing those paths can unlock a challenge that combines two learned skills.
 A linear story can keep its intended order. A fresh game still needs a player
 to evaluate its decisions.
 
