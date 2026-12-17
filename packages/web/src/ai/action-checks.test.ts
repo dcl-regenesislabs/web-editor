@@ -472,3 +472,37 @@ it('spots retries that run even on a failed claim in a generated handler', () =>
   expect(inspect('', 'result.accepted && save(again())')).toBeUndefined()
   expect(inspect('', 'schedule(() => save(again()))')).toBeUndefined()
 })
+
+it('checks resolved refusals separately from transport errors and permits a status-only endpoint', () => {
+  const inspect = (type: string, handler: string) => motionEvidence(new Map([
+    ['src/scripts/Client.ts', new TextEncoder().encode(`
+      import { game as bus } from './runtime/game'
+      type Answer = { ok: boolean, reason?: string }
+      bus.request<${type}>('upgrade', {}).then(${handler}).catch(err => console.warn(err))
+    `)]
+  ])).scriptWarnings
+  expect(inspect('Answer', '() => { busy = false }')).toContainEqual(expect.stringContaining('refused action'))
+  expect(inspect('{ ok: boolean, message: string }', 'function () {}')).toHaveLength(1)
+  expect(inspect('Answer', 'r => { if (!r.ok) sayNotice(r.reason) }')).toBeUndefined()
+  expect(inspect('Answer', 'onReply')).toBeUndefined()
+  expect(inspect('void', '() => { busy = false }')).toBeUndefined()
+  expect(inspect('{ ok: true }', '() => end()')).toBeUndefined()
+})
+
+it('asks when a stored notice expires if it overrides the phase objective', () => {
+  const inspect = (condition: string, field = 'state.phase') => motionEvidence(new Map([
+    ['src/scripts/GameHud.tsx', new TextEncoder().encode(`
+      import { mountCompactHud } from './runtime/hudKit'
+      function objective(state) {
+        if (${condition}) return recover(state.toast)
+        if (${field} === 'ready' && state.balance) return 'Choose a tool'
+        return 'Gather'
+      }
+      mountCompactHud(() => ({ objective: objective(read()) }))
+    `)]
+  ])).scriptWarnings
+  expect(inspect('state.toast')).toContainEqual(expect.stringContaining('expire'))
+  expect(inspect('state.toast && now < state.until')).toBeUndefined()
+  expect(inspect('state.toast', 'other.phase')).toBeUndefined()
+  expect(inspect('state.balance')).toBeUndefined()
+})

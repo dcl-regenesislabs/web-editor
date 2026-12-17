@@ -320,7 +320,7 @@ export function moduleTool(options: {
           if (follow && (owner === primary && side !== 'Client' || routes && (sweepHud || !hud && owner === primary)))
             names.add('pure/campaign.ts')
           if (decision && owner === primary && side !== 'Client') names.add('pure/decision.ts')
-          if ((kind === 'collection' || kind === 'discovery' || kind === 'cooperation') && (sweepHud || owner === primary && side !== 'Server'))
+          if ((kind === 'collection' || kind === 'discovery' || kind === 'investment' || kind === 'cooperation') && (sweepHud || owner === primary && side !== 'Server'))
             names.add('pure/nextAction.ts')
           if (trial && (sweepHud || owner === primary && (side !== 'Client' || !hud))) names.add('pure/trialRecords.ts')
           const usesSweep = sweep && (owner === primary || sweepHud || fronts.some(m => m.owner === owner.path))
@@ -413,8 +413,8 @@ export function moduleTool(options: {
             const playRule = !design.direction ? undefined : side === 'Server'
               ? 'Implement the PLAY change in authoritative rules. Validate the prerequisite before charging. Publish the new capability or a refusal with recovery to that player.'
               : sweepHud
-                ? 'Show the current decision and what became usable after PLAY changes. Surface rejection and recovery from actual state before the default objective. A progress counter or price alone never replaces the next action.'
-                : 'Make the PLAY change affect the next action. Drive its world cue and recovery from actual state. Always give an actionable next step alongside counters, including after partial progress. Avoid giving away discoveries.'
+                ? 'Show the current decision and what became usable after PLAY changes. Show the refusal and recovery briefly. Expire notices so the current objective, price or urgent cue stays visible. Never let a stored toast permanently override directions.'
+                : 'Make the PLAY change affect the next action. For action replies check reply.ok when provided. On refusal show that player why and how to recover. Catch handles transport failures separately. Expire notices and keep the next action visible alongside counters. Avoid giving away discoveries.'
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
             const referencesForWriter = linked ? runtime.filter(r => r.name !== 'trapMotion.ts' && r.name !== 'pure/trap.ts') : runtime
             const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, playRule, campaignRule, decisionRule, actionRule, revealRule, guideRule, recordRule, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)

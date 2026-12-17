@@ -1,3 +1,4 @@
+import { hidesObjective, ignoresReply } from './feedback-checks'
 import { claimWarning } from './decision-claims'
 import { pointerBindings } from './pointer-bindings'
 import { actionChecks } from './action-checks'
@@ -63,7 +64,7 @@ function overwrittenReset(call: ts.CallExpression, initializers: Set<string>) {
 interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean; missingFinale?: boolean }
 
 function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, pointers: Set<string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/movePlayerTo|winsBy|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+  if (!/movePlayerTo|winsBy|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.\s*(?:me|saved|request|toast|notice)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
@@ -116,6 +117,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
       }
     }
   }
+  const hasHud = /\b(?:mountCompactHud|addHudItem)\b/.test(source)
   const location = (node: ts.Node) => path + ':' + (file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1)
   let castReported = false
   let identityReported = false
@@ -124,6 +126,8 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
     let base: ts.Expression = node.expression
     while (ts.isAsExpression(base) || ts.isParenthesizedExpression(base)) base = base.expression
     if (!ts.isIdentifier(base) || !games.has(base.text)) return
+    if (node.name.text === 'request' && ignoresReply(node.parent, file))
+      warnings.push(location(node) + ' — A refused action can resolve with ok=false. Read the reply in then, show the player the reason and recovery, and reserve catch for connection errors. Check whether the server already sends this feedback.')
     if (node.name.text === 'me' && !identityReported) {
       identityReported = true
       warnings.push(location(node) + ' — game.me is absent. On the client read PlayerIdentityData.getOrNull(engine.PlayerEntity)?.address.toLowerCase() from @dcl/sdk/ecs. Wait for identity before reading per-player state.')
@@ -150,6 +154,8 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
     warnings.push(location(expr) + ' — || true makes this predicate always pass. Verify entry before escape, allow safe exits with the fourth arenaRound argument and award only finish() survivors.')
   }
   function visit(node: ts.Node) {
+    if (hasHud && ts.isIfStatement(node) && hidesObjective(node))
+      warnings.push(location(node) + ' — A stored notice takes priority over phase directions. Check where it will expire. After a refusal, purchase or phase change, show the next action and any active deadline.')
     goals.observe(node)
     if (selectors.size && ts.isObjectLiteralExpression(node) && node.properties.some(ts.isSpreadAssignment)) {
       const keys = new Set(node.properties.flatMap(p => p.name && ts.isIdentifier(p.name) ? [p.name.text] : []))

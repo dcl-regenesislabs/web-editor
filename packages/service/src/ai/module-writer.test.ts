@@ -698,7 +698,7 @@ it('rejects collisions and invalid icon IDs before side effects', () => {
 })
 
 it.each([
-  ['collection', true], ['collection', false], ['cooperation', true], ['cooperation', false]
+  ['investment', true], ['investment', false], ['collection', true], ['collection', false], ['cooperation', true], ['cooperation', false]
 ] as const)('supplies %s objectives to client and HUD when supported (%s)', async (kind, available) => {
   const seen = new Map<string, { playRule?: string; actionRule?: string; runtime: { name: string }[] }>()
   const { run, call } = setup(async turns => {
@@ -716,6 +716,9 @@ it.each([
   await run([split, hud])
   expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/pure/nextAction.ts')).toHaveLength(1)
   expect(seen.get(server)?.playRule).toContain('authoritative')
+  expect(seen.get(client)?.playRule).toContain('reply.ok')
+  expect(seen.get(hud.path)?.playRule).toContain('Expire')
+  expect(seen.get(server)?.playRule).not.toContain('reply.ok')
   expect(seen.get(server)?.runtime.map(r => r.name)).not.toContain('pure/nextAction.ts')
   for (const name of [client, hud.path]) {
     expect(seen.get(name)?.runtime.map(r => r.name)).toContain('pure/nextAction.ts')
