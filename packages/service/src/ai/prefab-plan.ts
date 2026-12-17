@@ -9,7 +9,7 @@ import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
-import { floodSurface, lightingModes, occupiedTargets, raceFork } from './journey-scenery.ts'
+import { floodSurface, lightingModes, occupiedTargets, plannedTerrain, raceFork } from './journey-scenery.ts'
 
 export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Start with world for a new setting. Connected areas automatically get a scenery writer each unless already covered by setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. For outdoor rounds connect playable areas with world.paths. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
@@ -510,6 +510,8 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   const understory = typeof trees === 'number' && trees > 0 &&
     (plan.world.understory ?? (theme === 'tropical' || theme === 'meadow' || theme === 'autumn'))
   const finish = hasRace(design.moments) ? areas.at(-1) : undefined
+  const jetRows = areas.slice(1, -1).filter(a =>
+    design.moments?.some(m => m.trap === 'jet' && m.rowAt && key(m.rowAt) === key(a.name))).map(a => a.name)
   const terrain = route
     ? { theme, seed, trees, understory, nightTrails: plan.world.nightTrails ?? (theme === 'spooky' || plan.world.lighting === 'night'),
       relief: relief ?? 4, edge: edge ?? dryEdge, style, features, boulders: 18,
@@ -519,6 +521,7 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
       winding: true, clearTrailViews: true,
       ...(edge !== 'sky' && !water && { gradedTrails: true,
         ...(finish && design.moments?.some(m => m.trap) && { raceExits: true }),
+        ...(finish && jetRows.length && { jetRows }),
         ...((finish || design.moments?.some(m => m.trap)) && { raceTrails: true }) }),
       sightline: [...new Set([areas[0].name, ...neighborsOf(areas[0], paths).map(p => p.name), ...(finish ? [finish.name] : [])])] }
     : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', winding: false,
@@ -532,51 +535,6 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   const cameraSide = arrivalFace(areas[0], neighborsOf(areas[0], paths), design)
   const skyLayer = { size: [width, depth], areas: origins, paths: links, winding: terrain.winding, seed, theme, cameraSide }
   return { ...request, skyLayer }
-}
-
-function plannedTerrain(request: Entry, design?: RecordedDesign, markers = false) {
-  const { terrain, ...model } = request
-  if (!object(terrain) || !design?.footprint || !design.origins?.length ||
-      design.origins.some(a => !Number.isFinite(a.radius)) ||
-      new Set(design.origins.map(a => key(a.name))).size !== design.origins.length) {
-    throw Error('Planned terrain needs a footprint and distinct named areas with radii.')
-  }
-  if ('size' in terrain || 'areas' in terrain || ['script', 'code', 'parent', 'position', 'rotation', 'scale', 'at', 'area'].some(k => k in model)) {
-    throw Error('Planned terrain takes size and areas from plan_game and is placed at the origin. Use code for a custom transform.')
-  }
-  const areas = design.origins
-  const paths = areas.slice(1).map((a, i) => ({ from: areas[i].name, to: a.name }))
-  const wooded = typeof terrain.trees === 'number' && terrain.trees > 0 &&
-    (terrain.understory || terrain.theme === 'meadow' || terrain.theme === 'autumn' || terrain.theme === 'snow' || terrain.theme === 'spooky')
-  const options = { paths, winding: terrain.paths === undefined,
-    ...(wooded ? { grove: areas[areas.length - 1].name } : {}), ...terrain, size: [design.footprint.width, design.footprint.depth], areas }
-  const probes = []
-  for (const target of design.groundTargets ?? []) {
-    const area = target.area
-    if (area !== undefined && !areas.some(a => key(a.name) === key(area))) continue
-    const point = position(target, design)
-    if (!point || point.x < 0 || point.z < 0 || point.x > options.size[0] || point.z > options.size[1]) continue
-    probes.push([target.into, point.x, point.y, point.z])
-  }
-  const code = [
-    'const ground=addons.terrain(JSON.parse(' + JSON.stringify(JSON.stringify(options)) + '))',
-    'root.add(ground.group)',
-    'addons.note(ground.areas,ground.sea)',
-    terrain.pennants && 'if(ground.pennants) addons.note("RacePennants")',
-    terrain.raceExits && 'for(const e of ground.exits??[]) addons.note("RaceExit",[ground.areas.findIndex(a=>a.name===e.area),...[e.x,e.y,e.z,e.radius].map(n=>+n.toFixed(2))])',
-    terrain.skyIslands && 'const decks=ground.trails.map(({points},i)=>[i,...points[Math.floor(points.length/2)].map(n=>+n.toFixed(2))])\n' +
-      'for(let i=0;i<decks.length;i+=12) addons.note("BridgeLandings",decks.slice(i,i+12))',
-    areas.length > 1 && hasRace(design.moments) &&
-      'const centers=ground.areas.map(a=>[a.x,a.height,a.z]),index=name=>ground.areas.findIndex(a=>a.name===name)\n' +
-      'addons.note("RaceDistances",ground.trails.map(({from,to,points})=>{const a=index(from),b=index(to),p=[centers[a],...points,centers[b]];return [a,b,+p.slice(1).reduce((sum,q,i)=>sum+Math.hypot(q[0]-p[i][0],q[1]-p[i][1],q[2]-p[i][2]),0).toFixed(2)]}))',
-    markers && 'const sites=(ground.markerSites?.()??[]).slice(0,' + MAX_MODEL_COPIES + ')\n' +
-      'for(let i=0;i<sites.length;i+=16) addons.note("MarkerSites",sites.slice(i,i+16).map(p=>p.map(n=>+n.toFixed(2))))',
-    areas.length > 1 && 'for(const {from,to,width,points} of ground.trails??[]) addons.note("Trail",from,to,width,points.map(p=>p.map(n=>+n.toFixed(2))))',
-    probes.length && 'for(const [name,x,y,z] of ' + JSON.stringify(probes) + '){\n' +
-      '  const h=ground.heightAt(x,z)\n' +
-      '  if(Math.abs(h-y)>0.15) addons.note("Check planned Y",name,y,"ground",+h.toFixed(2))\n}'
-  ].filter(Boolean).join('\n')
-  return { ...model, code, position: { x: 0, y: 0, z: 0 } }
 }
 
 async function displayTransform(call: BrowserCall, signal: AbortSignal) {

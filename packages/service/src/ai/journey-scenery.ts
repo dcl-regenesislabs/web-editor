@@ -134,6 +134,74 @@ function pursuit(areas: AreaOrigin[], routes: { metres: number }[]) {
     arrival + ' s after GO (longer route at 6.5 m/s with turns). Add mandatory action time. Include the head start in that estimate. Leave room for a close win and make a pause costly.'
 }
 
+export function plannedTerrain(request: Record<string, unknown>, design?: RecordedDesign, markers = false) {
+  const key = (name: string) => name.trim().toLowerCase()
+  const { terrain, ...model } = request
+  if (!object(terrain) || !design?.footprint || !design.origins?.length ||
+      design.origins.some(a => !Number.isFinite(a.radius)) ||
+      new Set(design.origins.map(a => key(a.name))).size !== design.origins.length) {
+    throw Error('Planned terrain needs a footprint and distinct named areas with radii.')
+  }
+  if ('size' in terrain || 'areas' in terrain || ['script', 'code', 'parent', 'position', 'rotation', 'scale', 'at', 'area'].some(k => k in model)) {
+    throw Error('Planned terrain takes size and areas from plan_game and is placed at the origin. Use code for a custom transform.')
+  }
+  const areas = design.origins
+  const paths = areas.slice(1).map((a, i) => ({ from: areas[i].name, to: a.name }))
+  const wooded = typeof terrain.trees === 'number' && terrain.trees > 0 &&
+    (terrain.understory || terrain.theme === 'meadow' || terrain.theme === 'autumn' || terrain.theme === 'snow' || terrain.theme === 'spooky')
+  const options = { paths, winding: terrain.paths === undefined,
+    ...(wooded ? { grove: areas[areas.length - 1].name } : {}), ...terrain, size: [design.footprint.width, design.footprint.depth], areas }
+  const probes = []
+  for (const target of design.groundTargets ?? []) {
+    const area = target.area
+    if (area !== undefined && !areas.some(a => key(a.name) === key(area))) continue
+    const point = position(target, design)
+    if (!point || point.x < 0 || point.z < 0 || point.x > options.size[0] || point.z > options.size[1]) continue
+    probes.push([target.into, point.x, point.y, point.z])
+  }
+  const code = [
+    'const ground=addons.terrain(JSON.parse(' + JSON.stringify(JSON.stringify(options)) + '))',
+    'root.add(ground.group)',
+    'addons.note(ground.areas,ground.sea)',
+    terrain.pennants && 'if(ground.pennants) addons.note("RacePennants")',
+    terrain.raceExits && 'for(const e of ground.exits??[]) addons.note("RaceExit",[ground.areas.findIndex(a=>a.name===e.area),...[e.x,e.y,e.z,e.radius].map(n=>+n.toFixed(2))])',
+    terrain.jetRows && 'for(const e of ground.exits??[]) if(e.vents) addons.note("JetRow",[ground.areas.findIndex(a=>a.name===e.area),e.vents.map(p=>p.map(n=>+n.toFixed(2)))])',
+    terrain.skyIslands && 'const decks=ground.trails.map(({points},i)=>[i,...points[Math.floor(points.length/2)].map(n=>+n.toFixed(2))])\n' +
+      'for(let i=0;i<decks.length;i+=12) addons.note("BridgeLandings",decks.slice(i,i+12))',
+    areas.length > 1 && hasRace(design.moments) &&
+      'const centers=ground.areas.map(a=>[a.x,a.height,a.z]),index=name=>ground.areas.findIndex(a=>a.name===name)\n' +
+      'addons.note("RaceDistances",ground.trails.map(({from,to,points})=>{const a=index(from),b=index(to),p=[centers[a],...points,centers[b]];return [a,b,+p.slice(1).reduce((sum,q,i)=>sum+Math.hypot(q[0]-p[i][0],q[1]-p[i][1],q[2]-p[i][2]),0).toFixed(2)]}))',
+    markers && 'const sites=(ground.markerSites?.()??[]).slice(0,' + MAX_MODEL_COPIES + ')\n' +
+      'for(let i=0;i<sites.length;i+=16) addons.note("MarkerSites",sites.slice(i,i+16).map(p=>p.map(n=>+n.toFixed(2))))',
+    areas.length > 1 && 'for(const {from,to,width,points} of ground.trails??[]) addons.note("Trail",from,to,width,points.map(p=>p.map(n=>+n.toFixed(2))))',
+    probes.length && 'for(const [name,x,y,z] of ' + JSON.stringify(probes) + '){\n' +
+      '  const h=ground.heightAt(x,z)\n' +
+      '  if(Math.abs(h-y)>0.15) addons.note("Check planned Y",name,y,"ground",+h.toFixed(2))\n}'
+  ].filter(Boolean).join('\n')
+  return { ...model, code, position: { x: 0, y: 0, z: 0 } }
+}
+
+function jetRows(planned: RecordedDesign, notes: unknown[]) {
+  const pending = new Set(planned.moments?.flatMap(m =>
+    m.trap === 'jet' && m.rowAt ? [m.rowAt.trim().toLowerCase()] : []))
+  if (!pending.size) return ''
+  const rows: NonNullable<RecordedDesign['jetRows']> = []
+  for (const note of notes) {
+    if (typeof note !== 'string' || !note.startsWith('JetRow ')) continue
+    let row: unknown
+    try { row = JSON.parse(note.slice(7)) } catch { continue }
+    if (!Array.isArray(row) || !Number.isInteger(row[0])) continue
+    const area = planned.origins?.[row[0]]
+    const vents = row[1]
+    if (!area || !Array.isArray(vents) || vents.length < 2 || !vents.every(v =>
+      Array.isArray(v) && v.length === 3 && v.every(Number.isFinite))) continue
+    if (pending.delete(area.name.trim().toLowerCase())) rows.push({ area: area.name, vents })
+  }
+  if (rows.length) planned.jetRows = rows
+  return (rows.length ? '\nTerrain vent rows [world XYZ]. Use each with jetRow and keep the approach free. ' + JSON.stringify(rows) : '') +
+    (pending.size ? '\nNo measured vent row at ' + JSON.stringify([...pending]) + '. Supply visible timed obstacles there separately and verify contact in Play.' : '')
+}
+
 function raceExits(areas: AreaOrigin[], notes: unknown[]) {
   const lines = []
   for (const note of notes) {
@@ -316,6 +384,9 @@ export async function placeLandscape(plan: unknown, planned: RecordedDesign, gro
     groundNotes += recovery
   }
   if (Array.isArray(models) && extra.length) models = [...models, ...extra]
+  const rows = jetRows(planned, Array.isArray(result.notes) ? result.notes : [])
+  planned.text += rows
+  groundNotes += rows
   if (Array.isArray(result.notes)) {
     const marked = Array.isArray(models) && trailMarkers(plan, models, result.notes)
     if (marked) {
@@ -327,7 +398,7 @@ export async function placeLandscape(plan: unknown, planned: RecordedDesign, gro
     if (result.notes.includes('RacePennants')) planned.markedFork = true
     if (exits) planned.markedExits = true
     planned.text += pacing + exits
-    groundNotes += pacing + exits + '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !/^(MarkerSites |RaceDistances |RaceExit |BridgeLandings |RacePennants$)/.test(n)))
+    groundNotes += pacing + exits + '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !/^(MarkerSites |RaceDistances |RaceExit |JetRow |BridgeLandings |RacePennants$)/.test(n)))
   }
   if (object(skyLayer)) {
     const { slugs } = occupiedTargets(Array.isArray(models) ? models.filter(object) : [])

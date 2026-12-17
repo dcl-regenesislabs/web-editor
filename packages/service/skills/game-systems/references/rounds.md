@@ -78,6 +78,12 @@ showing success. Verify direct entry at the stripe earns nothing.
 With `trapMotion`, a jet emits a warning and a burst from the same clock as
 contact. Keep the nozzle stationary. Set `spray: 'steam'` for vapor or
 `spray: 'none'` if a custom plume already covers the contact volume.
+On dry race trails choose `trap: 'jet'` with `rowAt` naming one intermediate
+checkpoint and no target. The terrain fits vents across its outbound path.
+For each reported row spread `...jetRow(area, vents, startsAt, { spray: 'steam' })`
+from `pure/trap` into the shared list. Keep one start time per row across
+runners. The split entry drives particles. Cross once during the burst
+and again just after it ends. Verify a hit, recovery and a fair crossing.
 Use each `{player, count, gateId}` in passed to show the next landmark and
 apply the chosen effect once. Signal the tradeoff on the approach. For example,
 the upper trail can protect against one hit while the lower earns a bonus
@@ -91,6 +97,10 @@ Show raw `elapsedMs` as provisional. On done call `race.takeStandings()` once
 and pay in ascending `adjustedMs` order. Without bonuses reward each finish immediately.
 For individual timed runs compare and display the adjusted finish against
 the best. Label raw time separately. Replace directions with earned credit.
+From `./runtime/pure/trialRecords` initialize `const record = trialRecords(game)`
+once on the server, then call `record(player, finishedMs)` with the adjusted
+time. The HUD reads `trialBest(game, myAddress)` by full address. A player
+can have a personal record without a leaderboard entry.
 At or after endsAt, expired lists the remaining player IDs once. Report time
 expiry separately from damage. Omit endsAt for untimed races. End on done.
 A late join waits for the next race.

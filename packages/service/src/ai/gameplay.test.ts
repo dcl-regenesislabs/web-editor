@@ -206,6 +206,13 @@ it('gives only the moving model the dimensions and origin of a timed encounter',
   expect(art('Frame')).toBe('')
 })
 
+it('keeps terrain jets separate from placed models and traveling fronts', () => {
+  const moment = { kind: 'encounter', trap: 'jet', rowAt: 'Ridge', outcome: 'Cross the steam' }
+  expect(readMoments([moment])).toEqual([moment])
+  for (const extra of [{ target: 'Steam' }, { sweep: true }, { rowAt: 3 }, { trap: 'swing' }])
+    expect(readMoments([{ ...moment, ...extra }])[0]).not.toHaveProperty('rowAt')
+})
+
 it('keeps the requested effect even if a trap hint conflicts with the traveling front', () => {
   const moment = { kind: 'encounter', sweep: true, outcome: 'A wall passes', requested: true }
   expect(readMoments([{ ...moment, trap: 'jet' }])).toEqual([moment])

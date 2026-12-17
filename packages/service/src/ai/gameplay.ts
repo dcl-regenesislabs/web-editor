@@ -15,7 +15,10 @@ export const momentsSchema = Type.Array(Type.Object({
   race: Type.Optional(Type.Union([Type.Boolean(), Type.Literal('trial')], { description: 'On the route moment use true for races with a shared start or "trial" for independent starts and time trials. List start first and finish last. For a choice, fan two paths out toward distinct checkpoint areas before rejoining. Specify a different earned effect at each in introduces and modules. The terrain can mark the exits automatically. Omit for free exploration or survival in place.' })),
   sweep: Type.Optional(Type.Boolean({ description: 'For a traveling front like a wave, avalanche or moving wall. Set target to its placed model, full width along local X and base at y=0. Use shared sweepAt for art, hits and HUD. For other moving hazards order the damaging part as a separate root model. GLB children cannot be found by ECS name.' })),
   trap: Type.Optional(Type.Union([Type.Literal('swing'), Type.Literal('jet')], {
-    description: 'Timed encounter. Target only the moving model, separate from supports. Specify name, scene pivot xyz, radius, swing length or jet height in metres in both model brief and module contract. Use trapAt and no motion clip.'
+    description: 'Timed encounter. For a jet barrier use rowAt. Otherwise target only the moving model, separate from supports. Specify name, scene pivot xyz, radius, swing length or jet height in metres in both model brief and module contract. Use trapAt and no motion clip.'
+  })),
+  rowAt: Type.Optional(Type.String({ minLength: 1, maxLength: 100,
+    description: 'Prefer for timed fire or steam across a dry race trail. With trap:"jet", name one intermediate checkpoint area with one path in and one out. The terrain makes a row of vents. Use split:true, omit target and order no plume models. Set the gate on approach, then cross the row to earn the exit.'
   })),
   particles: Type.Optional(Type.Union([Type.Literal('rain'), Type.Literal('snow')], {
     description: 'On fresh flat or journey terrain the editor places one continuous player-following Ambient Particles effect. Scripts handle the consequences. Omit for custom, intermittent or localized precipitation.'
@@ -27,7 +30,7 @@ export const momentsSchema = Type.Array(Type.Object({
   minItems: 1, maxItems: 8, description: 'Cover each requested mechanic and effect. Use social for cooperation or competition. Naming an owner only routes advice. Start new scripts via modules in this plan.'
 })
 
-export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean | 'trial'; sweep?: boolean; trap?: 'swing' | 'jet' }
+export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean | 'trial'; sweep?: boolean; trap?: 'swing' | 'jet'; rowAt?: string }
 
 export function hasRace(moments?: Moment[]) {
   return moments?.some(m => m.kind === 'route' && (m.race === true || m.race === 'trial')) ?? false
@@ -43,6 +46,8 @@ export function readMoments(value: unknown): Moment[] {
       const copy = { ...row }
       if (copy.opening !== undefined && !validOpening(copy.opening)) delete copy.opening
       if (copy.kind !== 'encounter' || copy.sweep === true || (copy.trap !== 'swing' && copy.trap !== 'jet')) delete copy.trap
+      if (copy.trap !== 'jet' || copy.target || typeof copy.rowAt !== 'string' ||
+        !copy.rowAt.trim() || copy.rowAt.length > 100) delete copy.rowAt
       return copy
     })
 }

@@ -264,11 +264,12 @@ export function moduleTool(options: {
             if (side !== 'Server') names.add('sceneNames.ts')
           }
           const sweepHud = owner === hud || (!hud && owner.path.endsWith('.tsx'))
+          if (trial && (sweepHud || owner === primary && (side !== 'Client' || !hud))) names.add('pure/trialRecords.ts')
           const usesSweep = sweep && (owner === primary || sweepHud || fronts.some(m => m.owner === owner.path))
           if (usesSweep) names.add('pure/sweep.ts')
           if ((owner === primary && (traps.length || /\btrapAt\b/.test(assignment))) || traps.some(m => m.owner === owner.path))
             names.add('pure/trap.ts')
-          if (traps.length && owner === entry && side === 'Client') names.add('trapMotion.ts')
+          if ((traps.length && owner === entry && side === 'Client') || (whole && design.jetRows)) names.add('trapMotion.ts')
           const runtime = await Promise.all([...names].map(async name => {
             const source = references.get(name) ?? read(name)
             references.set(name, source)
@@ -291,16 +292,21 @@ export function moduleTool(options: {
               : undefined
             const sweepSource = usesSweep && runtime.find(ref => ref.name === 'pure/sweep.ts')?.source
             const trapSource = runtime.find(r => r.name === 'pure/trap.ts')?.source
+            const rows = design.jetRows?.length && trapSource?.includes('export function jetRow(')
             const trapRule = linked
               ? 'The entry already animates all traps from game.state.traps after your tick. The server alone detects hits and falls. Never copy trap coordinates, compute hits or request automatic recovery on the client. Only manual Return requests recover. Handle feedback and pendingTransfer. Use static imports.'
               : trapSource?.includes('export function trapAt(')
               ? 'Use ./runtime/pure/trap. Server publishes one Trap[] in game.state.traps at round start, clears at end. One entry per named moving root. Use the agreed dimensions. Both sides use const traps = readTraps(game.state.traps). ' +
+                (rows
+                  ? 'For each measured row spread ...jetRow(area, vents, startsAt, {spray:"fire"}) from ./runtime/pure/trap into that same list. Use the exact coordinates and one start time for the row. No model or extra hits for embedded vents. ' +
+                    (whole ? 'On the client create trapMotion(game) once from ./runtime/trapMotion and tick the returned function each frame. ' : '') : '') +
                 (trapSource.includes('spray?:') && traps.some(t => t.trap === 'jet')
                   ? 'trapMotion adds fire by default. For steam set spray:"steam". For a custom plume set spray:"none". ' : '') +
                 (trapSource.includes('export function trapContacts(')
                   ? 'Each server tick use trapContacts(traps, game.now(), activePlayerIds, p => game.positionOf(p)). '
                   : 'Each server tick use trapAt(t, game.now())?.hits(game.positionOf(player)). ') +
-                'Only server contact triggers a hit. Apply cooldown. No client hit request, proximity fallback or speculative teleport. A return keeps the attempt clock and hits even on crossing start again. Client applies trapAt(t, game.now()) position, rotation and scale directly with namedMovers. Hide on null or missing state. Keep supports static. No clip clock or GLB child lookup.'
+                'Only server contact triggers a hit. Apply cooldown. No client hit request, proximity fallback or speculative teleport. A return keeps the attempt clock and hits even on crossing start again. Keep supports static. No clip clock or GLB child lookup.' +
+                (rows ? '' : ' Client applies trapAt(t, game.now()) position, rotation and scale directly with namedMovers. Hide on null or missing state.')
               : undefined
             const raceSource = race && runtime.find(r => r.name === 'pure/raceRound.ts')?.source
             const guarded = trapSource && raceSource && raceSource.includes('alternateReturn')
@@ -326,9 +332,12 @@ export function moduleTool(options: {
               : whole && (race || hazard || rounds) ? { assignment: owner.job + ' On the server track players via game.onPlayerJoin and game.onPlayerLeave. ' + entryRule(race, trial) +
                 ' On the client use roundTransfer() from ./runtime/pure/roundTransfer for shared entry and return. Reconcile each frame, with a unique destination ID per transition. Move only on "move".' + motion + standings + recovery + fork }
               : owner.mountHud ? { assignment: `Export function ${owner.mountHud}() with no arguments for this HUD. The entry calls it once on the client. No module-scope setup. Use mountCompactHud from ./runtime/hudKit even in TSX for ordinary play. Return the next concrete action as objective, the carried item as status, and an optional action:{label,onClick}. For a collection use goals:[{label,done}] with stable names. If a custom layout is essential use <HudGoals goals={items} /> from the same module for completion marks. Never dim unfinished names. Present a win dialog separately.` } : {}
+            const recordRule = trial && runtime.some(r => r.name === 'pure/trialRecords.ts' && r.source.includes('export function trialRecords('))
+              ? 'Use ./runtime/pure/trialRecords for personal bests. Server initializes const record = trialRecords(game) once, then record(player, finishedMs) once at settlement. HUD reads trialBest(game, myAddress) using the full address, even after restart. Never match display names or infer personal records from the leaderboard.'
+              : undefined
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
             const referencesForWriter = linked ? runtime.filter(r => r.name !== 'trapMotion.ts' && r.name !== 'pure/trap.ts') : runtime
-            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)
+            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, recordRule, sweepRule, trapRule, transferRule, writeOnly: path, runtime: referencesForWriter, guidance: guidance || undefined }) }], signal)
             options.charge(reply.usage)
             options.logger?.info(`assistant module index=${index} wait_ms=${writing - started} writer_ms=${Date.now() - writing} chars=${reply.text.length} output=${reply.usage.output} side=${side ?? 'whole'}`)
             const raw = reply.text.trim()

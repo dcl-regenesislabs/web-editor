@@ -130,6 +130,7 @@ export interface RecordedDesign {
   groundBuilt?: boolean
   markedFork?: boolean
   markedExits?: boolean
+  jetRows?: { area: string; vents: number[][] }[]
   moments?: Moment[]
   origins?: AreaOrigin[]
   groundTargets?: { into: string; at: number[]; area?: string }[]

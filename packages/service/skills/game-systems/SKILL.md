@@ -53,7 +53,10 @@ Keep the recovery area clear. Sample often enough that the hazard moves
 less than its thickness between server checks. A player outside its path
 can still lose on time. Give that result its own message.
 
-For a moving trap, order its active part as a separate model with its origin
+For a fire or steam barrier across a dry race trail, use a jet encounter
+with `rowAt` set to the checkpoint area and a split entry. The terrain
+supplies the vent positions for `jetRow` in the shared trap list.
+For a moving model, order its active part separately with its origin
 at the pivot. Move that entity and test contact with the same equation at
 `game.now()`. Internal GLB nodes do not appear as named child entities.
 Looping clips can run independently of the player or server clock.

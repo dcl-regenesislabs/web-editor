@@ -188,13 +188,14 @@ it('shares trap poses across both sides and routes settlement to the server only
 })
 
 it('binds moving traps in a time trial entry and keeps starts independent', async () => {
-  const seen = new Map<string, { assignment: string; trapRule?: string; raceRule: string; forkRule?: string }>()
+  const seen = new Map<string, { assignment: string; trapRule?: string; raceRule: string; forkRule?: string; recordRule?: string }>()
   const { run, call, project } = setup(async turns => {
     const payload = JSON.parse(turns[0].text)
     seen.set(payload.writeOnly, payload)
     const name = payload.writeOnly === hud.path ? hud.mountHud : payload.writeOnly === server ? 'startServer' : 'startClient'
     return { text: 'export function ' + name + '() { return () => {} }', usage }
-  }, undefined, { ...design(), markedFork: true, markedExits: true, moments: [
+  }, undefined, { ...design(), markedFork: true, markedExits: true,
+    jetRows: [{ area: 'Hall', vents: [[20, 1, 30], [21, 1, 30]] }], moments: [
     { kind: 'encounter', trap: 'jet', outcome: 'Flame plume' },
     { kind: 'route', race: 'trial', outcome: 'Beat a personal best' }
   ] })
@@ -202,7 +203,8 @@ it('binds moving traps in a time trial entry and keeps starts independent', asyn
   call.mockImplementation((tool, args) => {
     if (args.path === 'src/scripts/runtime/trapMotion.ts') return Promise.resolve(JSON.stringify({ content: 'export function trapMotion(game) {}' }))
     if (args.path === 'src/scripts/runtime/pure/raceRound.ts') return Promise.resolve(JSON.stringify({ content: 'exit?: Zone alternateReturn recoveryOf(player, now, traps) {} export function forkHint(' }))
-    if (args.path === 'src/scripts/runtime/pure/trap.ts') return Promise.resolve(JSON.stringify({ content: 'spray?: string; export function trapAt() {}' }))
+    if (args.path === 'src/scripts/runtime/pure/trap.ts') return Promise.resolve(JSON.stringify({ content: 'spray?: string; export function trapAt() {} export function jetRow(' }))
+    if (args.path === 'src/scripts/runtime/pure/trialRecords.ts') return Promise.resolve(JSON.stringify({ content: 'export function trialRecords(game) {}' }))
     return original(tool, args)
   })
   await run([split, hud])
@@ -217,6 +219,11 @@ it('binds moving traps in a time trial entry and keeps starts independent', asyn
   expect(seen.get(hud.path)?.raceRule).toContain('until the runner chooses Retry')
   expect(seen.get(hud.path)?.raceRule).toContain('Independent starts')
   expect(seen.get(server)?.trapRule).toContain('spray:"steam"')
+  expect(seen.get(server)?.trapRule).toContain('...jetRow(')
+  expect(seen.get(client)?.trapRule).not.toContain('...jetRow(')
+  expect(seen.get(server)?.recordRule).toContain('record(player, finishedMs)')
+  expect(seen.get(hud.path)?.recordRule).toContain('trialBest(game, myAddress)')
+  expect(seen.get(client)?.recordRule).toBeUndefined()
   for (const path of [server, hud.path]) expect(seen.get(path)?.raceRule).toContain('finishedMs from takeStandings()[0].adjustedMs')
   expect(project.get(split.path)).toContain('const animate = trapMotion(game)')
   expect(project.get(split.path)).toContain('tick(dt); animate()')

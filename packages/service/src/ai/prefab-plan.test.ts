@@ -574,6 +574,29 @@ it('reserves checkpoint returns off solid landmarks, including copied models and
   expect(recoverySpots({ world: { ...world, ground: 'preserve' } }, layout)).toEqual([])
 })
 
+it('shares only measured vent positions and reports a missing row without inventing one', async () => {
+  const origins = [
+    { name: 'Start', x: 32, height: 2, z: 14, radius: 8 },
+    { name: 'Furnace', x: 32, height: 4, z: 52, radius: 7 },
+    { name: 'Tower', x: 32, height: 6, z: 109, radius: 10 }
+  ]
+  const plan = { world: { ground: 'journey' }, models: [] }
+  const layout = { ...design, origins, footprint: { width: 64, depth: 128 }, moments: [
+    { kind: 'route' as const, race: true, outcome: 'Reach the tower' },
+    { kind: 'encounter' as const, trap: 'jet' as const, rowAt: 'furnace', outcome: 'Avoid steam' },
+    { kind: 'encounter' as const, trap: 'jet' as const, rowAt: 'Other', outcome: 'Burst' }
+  ] }
+  const ground = worldGround(plan, layout)!
+  expect(parseTerrain(ground.code).jetRows).toEqual(['Furnace'])
+  const vents = [[31, 4, 58], [32.5, 4, 58], [34, 4, 58]]
+  const notes = ['JetRow [1,', 'JetRow [1,[[0],[1]]]', 'JetRow ' + JSON.stringify([1, vents]), 'JetRow [2,[]]']
+  const placed = await placeLandscape(plan, layout, ground, [], async () => JSON.stringify({ model: 'terrain.glb', notes }))
+  expect(layout).toMatchObject({ jetRows: [{ area: 'Furnace', vents }] })
+  expect(layout.text).toContain(JSON.stringify(vents))
+  expect(placed.notes).toContain('No measured vent row at ["other"]')
+  expect(placed.models).toEqual([])
+})
+
 it('reserves an alternate landing on a separate axis for a trap course', async () => {
   const origins = [
     { name: 'Palm', x: 40, height: 6, z: 70, radius: 10 },
