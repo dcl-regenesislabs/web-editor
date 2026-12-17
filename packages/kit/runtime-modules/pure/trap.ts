@@ -6,7 +6,7 @@ import { mulQuat, rotateVec, type Vec3 } from './worldTransform'
 type Base = { name: string; origin: Vec3; startsAt: number; periodMs: number; radius: number }
 export type Trap = Base & (
   | { kind: 'swing'; length: number; arcDegrees: number; yawDegrees?: number }
-  | { kind: 'jet'; height: number; warningMs: number; activeMs: number }
+  | { kind: 'jet'; height: number; warningMs: number; activeMs: number; spray?: 'fire' | 'steam' | 'none' }
 )
 
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
