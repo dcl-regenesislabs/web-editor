@@ -134,6 +134,9 @@ it('connects a separate HUD to the client side without an extra writer or a seco
     const { writeOnly, assignment } = JSON.parse(turns[0].text)
     if (writeOnly === hud.path) {
       expect(assignment).toContain('mountShiftHud()')
+      expect(assignment).toContain('mountCompactHud')
+      expect(assignment).toContain('goals:[{label,done}]')
+      expect(assignment).toContain('<HudGoals')
       return { text: 'export function mountShiftHud(): void {}', usage }
     }
     if (writeOnly === client) expect(assignment).toContain('Do not mount it yourself')

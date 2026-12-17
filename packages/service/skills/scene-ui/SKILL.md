@@ -169,6 +169,9 @@ wrappers at all. Never both: an area inside an inset renderer applies the inset 
 the compact HUD set in `./runtime/hudKit` and windows in `./runtime/uiWindow` (their headers are the API).
 Mount once on the client in the gameplay script. A single short action fits below the score.
 Return null for the action during play. Omit fields the game doesn't need.
+In either TS or TSX, use `goals: [{ label, done }]` for a collection. Keep pending
+names bright. Include an optional image path as `icon`. A custom layout can render
+`<HudGoals goals={items} />` from the same kit instead of mounting the goals twice.
 
 ```ts
 import { mountCompactHud } from './runtime/hudKit'
