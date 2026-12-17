@@ -230,6 +230,7 @@ export function moduleTool(options: {
           const names = new Set(owner.runtime)
           if (side && (rounds || hazard)) {
             names.add(side === 'Server' ? 'pure/arenaRound.ts' : 'pure/roundTransfer.ts')
+            if (side === 'Client') names.add('sceneNames.ts')
           }
           const runtime = await Promise.all([...names].map(async name => {
             const source = references.get(name) ?? read(name)
@@ -242,7 +243,10 @@ export function moduleTool(options: {
           try {
             signal.throwIfAborted()
             const guidance = options.guidance?.({ role: 'script', name: owner.path, runtime: owner.runtime, side }, design.moments, (design.origins?.length ?? 0) > 1)
-            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud) }
+            const motion = side === 'Client' && runtime.some(ref => ref.name === 'sceneNames.ts' && ref.source.includes('export function namedMovers('))
+              ? ' For moving placed objects use namedMovers from ./runtime/sceneNames once per group. Run its callback every tick from frame one. Move from base, never accumulate offsets.'
+              : ''
+            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud) + motion }
               : owner.mountHud ? { assignment: `Export function ${owner.mountHud}() with no arguments for this HUD. The entry calls it once on the client. No module-scope setup. Use mountCompactHud from ./runtime/hudKit even in TSX for ordinary play. Return the next concrete action as objective, the carried item as status, and an optional action:{label,onClick}. For a collection use goals:[{label,done}] with stable names. If a custom layout is essential use <HudGoals goals={items} /> from the same module for completion marks. Never dim unfinished names. Present a win dialog separately.` } : {}
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
             const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, writeOnly: path, runtime, guidance: guidance || undefined }) }], signal)

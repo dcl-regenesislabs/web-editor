@@ -131,17 +131,36 @@ it('assigns round eligibility to the server and late-join recovery to the client
 
 it.each([['encounter', true], ['encounter', false], ['weather', false]] as const)('includes eligibility source once for the server handling %s (explicit %s)', async (kind, explicit) => {
   const seen = new Map<string, string[]>()
+  let clientAssignment = ''
   const { run, call } = setup(async turns => {
-    const { writeOnly, runtime } = JSON.parse(turns[0].text)
+    const { writeOnly, runtime, assignment } = JSON.parse(turns[0].text)
+    if (writeOnly === client) clientAssignment = assignment
     seen.set(writeOnly, runtime.map((file: { name: string }) => file.name))
     return { text: 'export const entry = true', usage }
   }, undefined, { ...design(), moments: [{ kind, outcome: 'Evade the hazard', owner: split.path }] })
   const helper = 'pure/arenaRound.ts'
   await run([explicit ? { ...split, runtime: ['game.ts', helper] } : split, hud])
   expect(seen.get(server)).toEqual(['game.ts', helper])
-  expect(seen.get(client)).toEqual(['game.ts', ...(explicit ? [helper] : []), 'pure/roundTransfer.ts'])
+  expect(seen.get(client)).toEqual(['game.ts', ...(explicit ? [helper] : []), 'pure/roundTransfer.ts', 'sceneNames.ts'])
   expect(seen.get(hud.path)).toEqual([])
+  expect(clientAssignment).not.toContain('namedMovers')
   expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/' + helper)).toHaveLength(1)
+})
+
+it('recommends binding moving scenery only when the runtime exposes it', async () => {
+  const assignments = new Map<string, string>()
+  const { run, call } = setup(async turns => {
+    const { writeOnly, assignment } = JSON.parse(turns[0].text)
+    assignments.set(writeOnly, assignment)
+    return { text: 'export const entry = true', usage }
+  })
+  const read = call.getMockImplementation()!
+  call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/sceneNames.ts'
+    ? Promise.resolve(JSON.stringify({ content: 'export function namedMovers() {}' }))
+    : read(tool, args))
+  await run([{ ...split, job: 'Call game.newRound()' }])
+  expect(assignments.get(client)).toContain('namedMovers')
+  expect(assignments.get(server)).not.toContain('namedMovers')
 })
 
 it.each(['missing', 'roster', 'paired'])('checks server and HUD agreement at intermission (%s)', async mode => {

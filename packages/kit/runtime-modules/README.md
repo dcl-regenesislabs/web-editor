@@ -77,7 +77,7 @@ Rules for modules in this folder:
 | `pure/walletRules` | the wallet rules: earn up to a ceiling, spend all or nothing, repair of what storage or the wire returns, and the Sell Point's price list |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |
 | `runs` | validated starts, ordered checkpoints, pickups, timed finishes and personal restarts |
-| `sceneNames` | unique entity lookup and positions composed through parent transforms |
+| `sceneNames` | Unique names, world positions and stable local poses for moving scenery, including late arrivals |
 | `gameHud` | reusable metrics, progress bars, run HUD and completion screen; React-ECS `.tsx` |
 | `pure/runState` | the run rules: start, ordered checkpoints, pickups, finish and restart, with forged or repeated actions refused |
 | `pure/runBoard` | best time per player for a course leaderboard, recovered and bounded from storage |
