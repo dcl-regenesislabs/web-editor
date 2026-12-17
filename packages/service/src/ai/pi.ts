@@ -377,7 +377,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (composition && name === 'playtest' && review.interaction())
             content.push({ type: 'text', text: review.interaction() })
           if (composition && name === 'mobile_check') content.push({
-            type: 'text', text: 'Phone check leaves Play active. Before editing, stop in a separate call. Batch any repairs after both pictures.'
+            type: 'text', text: 'Only passed:true means the phone layout passed. An empty dialog in preview is a failure even before the player wins. Phone check leaves Play active. Before editing, stop in a separate call. Batch any repairs after both pictures.'
           })
           const report = builds.takeReport(content)
           const written = modules?.takeReport()

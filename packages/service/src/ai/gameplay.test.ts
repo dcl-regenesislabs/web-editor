@@ -107,12 +107,13 @@ it('compares travel with a direct descent without pretending either was traverse
   expect(route).toContain('120 m')
 })
 
-it('includes eligibility warnings only for the current build', () => {
+it('includes HUD and eligibility warnings only for the current build', () => {
   const review = gameReview()
   review.begin()
   review.plan([{ kind: 'weather', outcome: 'escape the storm' }])
-  review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { scriptWarnings: ['RaceServer.ts:3 — || true'] } }))
+  review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { scriptWarnings: ['RaceServer.ts:3 — || true'], hudWarnings: ['Results.tsx:4 — hidden dialog'] } }))
   expect(review.evidence()).toContain('RaceServer.ts:3')
+  expect(review.evidence()).toContain('Results.tsx:4')
   review.saw('edit_file', { path: 'src/scripts/RaceServer.ts' }, '{}')
   expect(review.evidence()).toBe('')
 })

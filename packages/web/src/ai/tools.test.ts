@@ -123,6 +123,30 @@ describe('assistant browser tools', () => {
     expect(await warnings(header + "show('left', draw); show(slot, draw); // show('unknown',draw)")).toBeUndefined()
     expect(await warnings("import { addHudItem } from './custom'\naddHudItem('panel', render)")).toBeUndefined()
   })
+  it('detects a modal that hides its own preview without flagging nested helpers or regular panels', async () => {
+    const { run, files, encoder } = setup()
+    const warnings = async (body: string) => {
+      files.set('src/scripts/Results.tsx', encoder.encode("import { addHudItem as show } from './runtime/hudLayout'\n" + body))
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.hudWarnings
+    }
+    expect(await warnings("show('modal', () => { if (!run || run.songs.length < 5) return null; return <Result /> })"))
+      .toEqual([expect.stringContaining('open:')])
+    expect(await warnings("show('modal', () => (won ? <Result /> : null))")).toEqual([expect.stringContaining('modal')])
+    expect(await warnings("show('top', () => won ? <Result /> : null)")).toBeUndefined()
+    expect(await warnings("show('modal', () => { const find = () => { return null }; return <Result /> }, {open: () => won})")).toBeUndefined()
+  })
+  it('reviews billboarded feedback while leaving ordinary scene signs alone', async () => {
+    const { run, files, encoder } = setup()
+    const warnings = async (body: string) => {
+      const source = "import { TextShape as Text, Billboard } from '@dcl/sdk/ecs'\n" + body
+      files.set('src/scripts/Client.ts', encoder.encode(source))
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.scriptWarnings
+    }
+    expect(await warnings("Billboard.create(note, {}); Text.getMutable(note).text = feedback"))
+      .toEqual([expect.stringContaining('native pointer')])
+    expect(await warnings("Billboard.create(note, {}); Text.getMutable(board).text = time")).toBeUndefined()
+    expect(await warnings("Text.create(sign, { text: 'West' }); Billboard.create(sign, {})")).toBeUndefined()
+  })
   it('flags decorative font symbols in kit HUDs and preserves localized text and comments', async () => {
     const { run, files, encoder } = setup()
     const warnings = async (body: string) => {

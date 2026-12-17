@@ -7,11 +7,15 @@ import { transferChecks } from './transfer-checks'
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
 function scriptChecks(path: string, source: string, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/runtime\/pure\/(arenaRound|sweep|trap)|\.(?:me|saved)\b|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+  if (!/runtime\/pure\/(arenaRound|sweep|trap)|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
   const engines = new Set<string>()
+  const labels = new Set<string>()
+  const billboards = new Set<string>()
+  const facing = new Set<string>()
+  const changing = new Map<string, string>()
   const hazards = new Set<string>()
   const contacts = new Set<string>()
   let sampled: ts.Node | undefined
@@ -29,6 +33,8 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
           (spec.endsWith('/runtime/pure/trap') && imported === 'trapAt')) hazards.add(item.name.text)
         if (spec.endsWith('/runtime/pure/trap') && imported === 'trapContacts') contacts.add(item.name.text)
         if (spec.endsWith('/runtime/game') && imported === 'game') games.add(item.name.text)
+        if (spec === '@dcl/sdk/ecs' && imported === 'TextShape') labels.add(item.name.text)
+        if (spec === '@dcl/sdk/ecs' && imported === 'Billboard') billboards.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'engine') engines.add(item.name.text)
       }
     }
@@ -85,6 +91,15 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
         node.arguments.slice(2, 4).forEach(check)
       }
       if (ts.isPropertyAccessExpression(fn) && node.arguments[0]) {
+        if (ts.isIdentifier(fn.expression) && ts.isIdentifier(node.arguments[0])) {
+          const entity = node.arguments[0].text
+          if (billboards.has(fn.expression.text) && fn.name.text === 'create') facing.add(entity)
+          if (labels.has(fn.expression.text) && fn.name.text === 'getMutable' &&
+            ts.isPropertyAccessExpression(node.parent) && node.parent.name.text === 'text' &&
+            ts.isBinaryExpression(node.parent.parent) && node.parent.parent.left === node.parent &&
+            node.parent.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && !changing.has(entity))
+            changing.set(entity, location(node))
+        }
         if (ts.isIdentifier(fn.expression) && games.has(fn.expression.text) &&
           (fn.name.text === 'broadcast' || fn.name.text === 'onBroadcast')) transfers.inspect(fn.name.text, node, location(node))
         if (fn.name.text === 'positionOf' && ts.isIdentifier(fn.expression) && games.has(fn.expression.text)) checksPlayer = true
@@ -97,8 +112,28 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
     ts.forEachChild(node, visit)
   }
   visit(file)
+  for (const [name, at] of changing) {
+    if (!facing.has(name)) continue
+    warnings.push(at + ' — Check changing billboard text for duplicate feedback. Use native pointer hints for actions and a single HUD notice for results. Keep intentional in-world displays.')
+    break
+  }
   if (sampled && checksPlayer && !checksContact)
     warnings.push(location(sampled) + ' — This script samples a moving hazard and reads player positions without calling hits(). Use the sampled pose to check contact. A fixed origin or single axis can hit players outside the visible hazard.')
+}
+
+function hidesModal(render: ts.Expression | undefined): boolean {
+  if (!render || !(ts.isArrowFunction(render) || ts.isFunctionExpression(render))) return false
+  function nullable(value: ts.Expression): boolean {
+    if (ts.isParenthesizedExpression(value)) return nullable(value.expression)
+    if (ts.isConditionalExpression(value)) return nullable(value.whenTrue) || nullable(value.whenFalse)
+    return value.kind === ts.SyntaxKind.NullKeyword
+  }
+  function hidden(node: ts.Node): boolean {
+    if (ts.isFunctionLike(node)) return false
+    if (ts.isReturnStatement(node)) return !node.expression || nullable(node.expression)
+    return !!ts.forEachChild(node, hidden)
+  }
+  return ts.isBlock(render.body) ? hidden(render.body) : nullable(render.body)
 }
 
 function hudWarning(path: string, source: string): string | undefined {
@@ -120,6 +155,10 @@ function hudWarning(path: string, source: string): string | undefined {
       ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) && /[\u25a0-\u27bf\u{1f300}-\u{1faff}]/u.test(node.text)) symbol = node
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && names.has(node.expression.text)) {
       const slot = node.arguments[0]
+      if (slot && ts.isStringLiteralLike(slot) && slot.text === 'modal' && hidesModal(node.arguments[1])) {
+        const line = file.getLineAndCharacterOfPosition(slot.getStart(file)).line + 1
+        return path + ':' + line + ' — modal render can hide the dialog during phone preview. Move visibility to { open: () => shouldShow() } as the third argument. Always draw the panel with fallback values.'
+      }
       if (slot && ts.isStringLiteralLike(slot) && !hudSlots.includes(slot.text)) {
         const line = file.getLineAndCharacterOfPosition(slot.getStart(file)).line + 1
         return path + ':' + line + ' — addHudItem uses an unknown slot. Use ' + hudSlots.join(', ') + '. Put the panel ID in uiTransform.elementId.'
