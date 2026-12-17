@@ -213,6 +213,27 @@ In a separate browser fixture on a new 144 × 176 m site, the planner connected 
 to Bay and Falls, then each branch to Peak, around a central spire. The editor returned
 all four trail samples and exported the ground in 253 ms. This measures terrain only.
 
+### A fresh prompt after adding forks
+
+At `198cc482` the prompt “Make a game where I explore a lost jungle city and hunt for
+treasure.” reached desktop Play in 259.6 seconds. The assistant took 257.1 seconds.
+The first clean build at 104.3 seconds still had outstanding art. The last clean build
+at 224.9 seconds included the repaired camp. Peak sampled browser RSS was 7,747 MB
+summed across processes, which can double-count shared pages. This used the live
+assistant service from a blank guest browser project, skipping signed-in chat.
+
+The saved 128 × 128 m site has five areas. The path from camp splits in the plaza,
+leads to the waterfall shrine or lookout and rejoins at the temple. The pyramid is
+visible from spawn. The jungle is sparse and the HUD gives uncollected relics low
+contrast. The scene references 15 distinct GLBs including terrain. An 18.1-second
+retry recovered the camp scenery after a texture rejection and kept mesh collisions
+off. This overlapped other work.
+
+Four Play sequences failed before a successful pickup and restart. The revised build
+moved the first relic into reach. The player's inventory gained the Jaguar relic and
+cleared on restart. The other relics, vault, alternate routes, jump and glide shortcuts,
+multiplayer and overall player appeal remain unverified.
+
 ### Show what a player can use next
 
 Use Task Point on a discrete action. An optional `readyClip` loops on the child model
