@@ -383,7 +383,8 @@ can allow escape routes and exits after the initial entry check. See the
 for entry and payout rules.
 For client transfers, `roundTransfer` from `./runtime/pure/roundTransfer` checks
 arrival every tick and stops retrying once a player has reached the destination.
-For a race or escape round, set `race:true` on the route moment. The server
+For a race or escape round, set `race:true` on the route moment. Use
+`race:"trial"` for separate starts and personal clocks. The server
 writer gets `pure/raceRound`, which applies the Run Progress rules to a shared
 start, ordered landings and individual finishes. Either path at a fork can
 count toward the same checkpoint. A gate's optional `id` is reported once as
@@ -401,10 +402,24 @@ can add gold sun and cyan moon pennants at the trail mouths. The two symbols
 distinguish the choices without floating text. The terrain reports successful
 placement to the script writers before they assign effects and label the HUD.
 The pennants share materials and require no extra model writer.
+New dry journeys grade an extra grid cell along each side of a trail to
+keep steep ground from cutting into bends. Races, time trials and routes
+with timed traps also mark both lane edges through bends and into each
+clearing. The strips share one material and follow the terrain triangles.
+Floating and flooded courses keep their existing surfaces.
 On journeys, the art and script writers share suggested checkpoint returns
 along the trails away from planned solid prop origins. These depend on the
 layout. Test walking out after a rescue once the final models are in place.
-For race rescues the server can publish the destination with `publishTransfer`.
+For recoverable races put a clear landing in each gate's `returnTo`.
+`race.recoveryOf(player, game.now())` returns the active runner's last
+earned destination or the start before checkpoint one. Without an explicit
+landing it uses the gate center raised by half a metre. Inactive players and
+expired races return null. The server can send it with `publishTransfer`.
+For timed traps, use `race.recoveryOf(player, game.now(), traps)`. The
+server rejects landings in a trap's full sweep, including inactive phases.
+Set `alternateReturn` when the planner supplies a second approach. If
+both spots are unsafe, the server checks earlier earned gates in reverse
+order. A null result means no transfer. Keep the player's earned progress.
 The client reads `pendingTransfer` and passes it to its `roundTransfer` step.
 The build review also checks for conflicting coordinate fields on custom
 events with literal names and payloads.
@@ -419,9 +434,14 @@ art and script writers the same pivot and dimensions. The server can publish
 the trap list once. Both sides use `pure/trap` and the round clock for motion
 and contact, including the harmless warning before a jet erupts. The server
 can call `trapContacts` once per tick for active players and apply a cooldown.
+When the project includes `trapMotion`, split scripts for planned traps
+automatically animate the server's named roots from `game.state.traps`.
+Keep the same names in the server list and on the moving models.
 Build review warns when a script samples a moving hazard and reads player
 positions without calling `hits()` or `trapContacts()`. Check each hazard
 in Play because the review checks for contact calls at file level.
+Review also flags a literal movement broadcast with `pos` and `look` when
+no matching listener is visible. Computed event names can prevent this check.
 For a traveling hazard, mark the moment with `sweep:true` and set its model
 target. The gameplay scripts can use `pure/sweep` to move the visible front
 and test contact at the same position, whether written together or separately.

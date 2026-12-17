@@ -7,8 +7,16 @@ Keep private project archives, identities and conversation logs out of bug repor
 
 ## Where to send a finding
 
+For the engine team, start with the [blank project crash](#ik-1--blank-project-crash)
+and [linked model motion](#fx-6--linked-node-stays-still). For SDK requests,
+see [camera and material support](#sdk-and-explorer) and verify the
+[browser SDK build](#check-the-sdk-that-actually-runs) first. The private
+trial notes below include editor and generated game issues that can look
+like engine failures.
+
 | Team | Evidence and next action |
 | --- | --- |
+| Checkpoints and editor runtime | [Pirate island](#pirate-island) reproduced repeated hits after recovery. GEO-12 has a regression test and a controlled replay. QA-17 explains why a ZIP can run different code after import. |
 | Avatar and desktop explorer | [IK-1](#ik-1--blank-project-crash) crashed the entire world before a prompt could be sent. The same panic reproduces in the two-bone solver with coincident joints. A local guard passed four checks. |
 | Desktop explorer | [OBS-3](#park-reproduction) lost the first exception when the scene worker stopped. Preserve that error through teardown. The original HUD crash and idle win have separate editor fixes. |
 | Mobile explorer | Recheck [LIGHT-2](#flooded-jungle-camp--22972a7b) and QA-5 on the current build. The older client ignored the requested metadata time and displayed a graphics profile that could mislead reviewers. |
@@ -24,6 +32,7 @@ Keep private project archives, identities and conversation logs out of bug repor
 | Generated multiplayer scripts and animation | [Floating ruins](#floating-ruins--d4080b99) confirmed UI-8 on a new HUD. See MOV-5 for an ignored rescue message and FX-5 for animated traps running on different clocks. Both started in generated code. |
 | Desktop explorer and SDK integration | [FX-6](#fx-6--linked-node-stays-still) returned a ready GLB node with changing SDK transforms while its visible mesh stayed vertical. A separate moving root worked. Reproduce with a static child before investigating animation priority. |
 | Generated timing, contact and terrain | [Volcanic foundry](#volcanic-foundry) reproduced a timer reset on recovery and a poorly marked approach. RULE-14 covers server authority. QA-15 records the unavailable preview command and keyboard fallback. |
+| Terrain, game generation and editor testing | [Downhill clockwork](#downhill-clockwork) exposed hidden moving roots, an ignored hit event and a shortcut that skipped a checkpoint. [Foundry replay](#foundry-replay) confirmed the east route and adjusted score on marked terrain. |
 | Generated scenery and motion | See the [factory replay](#steampunk-factory--c557ee46) for an obstructed spawn camera, unreachable animation setup and a jump misdiagnosed as a blocked walk. These are editor and generated game findings. |
 | Service and gameplay | See the [canyon replay](#canyon--4f375bba) for a missed return, lost persistence and missing effects. Check the [review queue experiment](#review-queue-experiment) before estimating a live time saving. |
 | Hazard and course authors | [Harbor replay](#pirate-harbor--ed31eb0a) reproduced damage far ahead of a moving hazard. Check server contact and the visible model together, including on a client joining mid-round. |
@@ -924,6 +933,168 @@ sorting. No observed finish, jet hit, saved score or live multiplayer result.
 | PLAY-5 · guidance · observed | Travel toward the finish from the east checkpoint. At (65.94, 1.02, 182.12) the camera showed dark slopes and the HUD only said to reach the finish. Backtracking south escaped the hollow. Direct approaches fell back in. | Mark the traversable approach through the bends. Offer a way back to the last unlocked landing while preserving elapsed time. Walk to the finish from both sides before claiming either route is complete. |
 | QA-15 · desktop automation · observed | In this host `move_player_to 98 6.25 126` returned command not recognized. The local explorer source registers it only for preview. `walk_player_to` stopped on a slope near (75.19, 1.83, 98.81). | Check command availability in this host. Direction keys and Space reached the shortcut. A failed walk alone does not establish a blocked route. Recheck on a preview build. This is a test tool limitation, separate from scene movement permissions. |
 
+#### GEO-10 · steep ground inside marked lanes
+
+On the foundry export the theoretical incline between areas was gentle,
+but the terrain mesh sampled steep ground next to the lane. At bends,
+grid triangles pulled the edge down toward the ravine. This is an editor
+geometry issue. There is no evidence here of a client physics defect.
+
+Replay seed 4127 with the five clearings and links in the test below.
+Measure the interpolated mesh every half metre, at least 0.25 m inside
+each lane, from 1 m before the ramp to 1 m past it. Estimate rise per
+horizontal metre along X and Z with 0.025 m differences. The terrain
+generator's own ramp guideline is 0.6. This is a diagnostic threshold,
+not a published avatar limit.
+
+| Same layout | Original | Graded and marked |
+| --- | ---: | ---: |
+| Samples above 0.6 out of 3,263 | 75 | 0 |
+| Above 0.6 within 1 m of the center out of 1,874 | 4 | 0 |
+| Steepest measured rise per metre | 1.499 | 0.111 |
+| Ground, rock, path and stripe triangles | 22,660 | 25,260 |
+| Median terrain construction in a local geometry harness | 39.9 ms | 42.5 ms |
+
+Eight timed builds per version followed one warmup. The harness used
+stand-in materials and empty tree groups. It measures local terrain work
+only. The change adds a shoulder one grid cell wide and cuts the two edge
+lines into the existing surface with a single untextured material. It
+leaves existing saved terrain unchanged. Check other themes and off-route
+cliffs separately. The sample grid cannot prove a whole course playable.
+
+**PLAY-5 follow-up.** Ordering decorative marker copies used to replace
+the coordinator's checkpoint-return notes. The editor now appends the
+marker count. The race helper tracks each active runner's last accepted
+gate and returns the corresponding landing on request. Test two players
+on opposite branches, crossing the start after a rescue and an expired
+runner. For a return near solid props, supply a separate clear landing.
+
+```sh
+npm test -- packages/ui/src/three/model-terrain.test.ts -t 'off-grid bends|two race edges'
+npm test -- packages/kit/src/raceRound.test.ts packages/service/src/ai/prefab-plan.test.ts -t 'last earned branch|keeps recovery coordinates'
+```
+
+#### Foundry replay
+
+Reimported the original ZIP in isolation. Rebuilt only Terrain through the
+editor with the same seed and `raceTrails` on, then with it off. The
+original scripts and models stayed in place. These are single measurements
+of the browser's model build, separate from the local geometry harness.
+
+| Terrain variant | Browser model build | Triangles | Materials |
+| --- | ---: | ---: | ---: |
+| Original layout | 223 ms | 46,660 | 8 |
+| Graded and marked | 232 ms | 49,260 | 9 |
+
+The camera at approximately (61.8, 2.14, 36) showed two continuous bright
+edges through the left bend. Followed the terrain waypoints to Hammer
+Hall, skirted the hammers along x=69.25, turned east and crossed the
+shortcut at x=96. Followed the last bend through (89.81, 8, 165.64) to the
+finish. The HUD and leaderboard showed 30.74 s after a 3 s credit. The
+result was still present after Stop and Play. No client or server errors.
+This validates a guided path. A player finding the path independently,
+avoiding a fall and understanding the reward remains a separate check.
+
+**QA-16 · desktop Play.** Immediately walking on the first import left the
+avatar at (61.78, 0, 36.06) below the visible mesh. Repeating with a
+settling interval after starting Play put the player at y=2.13 on the
+original surface. The first frame was excluded from the visual comparison.
+Before filing a collision issue, repeat a cold import with the same GLB and
+verify terrain readiness and player height before moving. At the finish
+the first sample still showed a running clock. Wait for the server result
+before reporting a missing payout.
+
+### Downhill clockwork
+
+> Build a huge downhill race through a frozen clockwork city with swinging bells, a risky shortcut and checkpoints I can return to if I fall.
+
+One fresh prompt on the local branch after adding race lanes, before
+independent trial support and automatic trap binding. The 160 × 400 m
+course descended 48 m across 250 parcels. Thirteen model scripts. From
+Send, first build at 137.9 s, first Play request at 161.5 s, reply at
+235.6 s, independent Play at 238.1 s. Two builds and two edits. Peak sum
+of browser process RSS was 7,514 MB. No script errors were reported.
+
+Following the terrain waypoints led through the start and to the first
+checkpoint in 10.3 s of race time. The west route reached Clock Square.
+Clicking Respawn returned the player to (75.18, 10, 119.77) with the
+original start time. The finish at (79.96, 0, 34.31) recorded a new best
+of 126.373 s including diagnostic pauses. The finish is reproducible,
+but the course did not enforce the intended challenge.
+
+| ID and owner | Evidence | Mitigation and next check |
+| --- | --- | --- |
+| GEO-11 · planner and terrain | The exported script omitted the new markings because an independent time trial did not have the shared race flag. Of 7,291 lane samples, 1,781 exceeded slope 0.6 including 243 near the center. Replaying the field with grading gave zero, maximum 0.416. | Grade new dry journeys independently of the race flag. Mark time trials and timed trap routes too. Keep each clock independent. Verify visually on another prompt. |
+| FX-7 · generated client | Stand at (36.13, 24, 206.21). The frame was visible but no swinging bell. DownhillRaceClient looked up each entity in an array initialized entirely to null and never populated it. Every lookup failed and set scale to zero. | Split entries can now bind `trapMotion` to the published names and update the poses every client tick. Test reordering, a late model, changing trap phases and clearing the list. Verify visible travel in Play. |
+| MOV-6 · generated messages | Remained under the first bell for over 15 s. DownhillRaceServer used `trapContacts` but only broadcast `bellHit` with pos and look. Neither the HUD nor client registered that handler. The client read pending transfers that the server never published. Manual Respawn did work. | Build review now warns on literal pos and look broadcasts with no matching handler. Use `publishTransfer` for the actual move. Confirm both a visible hit and arrival. This example does not establish an SDK movement failure. |
+| RULE-15 · generated gate logic | The shortcut runner went from checkpoint 1 directly to 3. The generated test used `i > run.cp` and only required 3 at the finish. That permits skipping earlier gates even outside the intended shortcut. | For independent time trials create one race per player. Use a nested gate list at the fork and verify a direct attempt at the last checkpoint is refused. |
+
+### Pirate island
+
+> Make a pirate island obstacle race with giant swinging anchors that knock me back to my last checkpoint and a dangerous shortcut to beat my best time.
+
+Fresh desktop Assistant trial on the code saved through 25c44017. One
+prompt, 88 parcels, ten model scripts. The first build request was at
+103.7 s, first Play request at 118.8 s, reply at 206.4 s and independent
+Play at 208.9 s from Send. Three builds and three edits. Peak summed
+browser process RSS was 7,329 MB. The Assistant reported reducing trees,
+enlarging checkpoint zones after a missed crossing and 89 textures against
+a suggested 64. Profile on a phone before attributing any slowdown to
+textures. No script errors appeared during the desktop checks.
+
+The trial used marked ground, an independent race per player, a nested
+choice of gates and four server traps. The generated client entry bound
+`trapMotion`. At the first anchor, near (85, 8, 92), the visible weight
+crossed the avatar. The server transfer counter advanced from 1 to 2.
+The player landed at (38.82, 6, 64.12) with checkpoint one and the
+original start time. This exercises FX-7 and MOV-6. The cliff branch then
+earned checkpoint two. The finish recorded 93.729 s including inspection
+pauses. Skipping a checkpoint was not attempted on this run.
+
+#### GEO-12 · recovery inside the next swing
+
+**Owner** is editor placement and generated server logic. The SDK moved
+the player to the requested point. The original point was unsafe.
+
+1. Place a cliff gate on a flat ledge at elevation 14 m. Swing a weight
+   around (42, 21, 122) with length 6 m, radius 1.6 m, 120° arc, 90° yaw
+   and a 2.2 s period. Set the return to (41.86, 14.5, 118.4).
+2. Earn the gate, walk underneath the weight and release input after
+   recovery. Expect one move and time to choose the next direction.
+3. The player landed at floor height inside the swing. The server's
+   transfer counter went from 5 to 10 in 9.85 s without input. A cooldown
+   spaced out the hits. Moving sideways between hits let the player escape.
+
+The planner now reserves a second approach when the paths diverge and
+planned prop origins leave room. Supply `alternateReturn` and pass all
+traps to `race.recoveryOf(player, now, traps)`. The server excludes the
+entire swing or jet volume, checks earlier earned gates when necessary,
+and returns null if none is clear. This conservative check covers timed
+traps. It cannot guarantee clearance from the final mesh or a moving wall.
+
+**Controlled replay** used the same terrain, models and course in a copy.
+The only gameplay changes were the two updated helpers, the generated
+alternate point (45.13, 14.5, 123.77) supplied manually to the cliff gate,
+and passing the trap list to recovery. The avatar settled at (45.13, 14,
+123.77). The counter stayed at one for 11.23 s across five full cycles.
+Checkpoint two and the clock survived. Following the trail to the finish
+recorded 33.433 s after credit, including the stationary check. These
+finish times include different pauses and are unsuitable for comparing
+performance. Verify adoption on the next fresh trial.
+
+| Finding and owner | Observation | Workaround and closure check |
+| --- | --- | --- |
+| GEO-13 · course placement | A straight walk from (77, 8, 92) toward the first weight stopped at x = 79.71 against a gantry post. The marked approach ends beside the support. | Approach via z = 88 and turn under the weight. Check the path from the trail endpoint through the opening after the actual colliders load. |
+| PLAY-6 · race design | The cliff trigger awarded the shortcut before the hit. The generated rules kept its 3 s credit after recovery. The fort immediately returned the runner to the dock with only a small best time. | Put the reward beyond the challenge if surviving it is required. Compare a dodge and a hit, then confirm that the result names the route, time and earned credit. |
+| ART-11 · preview follow-up | A red band and unrelated tree appeared beyond the water from the dock and cliff. | Compare identical camera positions with the neighboring world disabled before assigning this to sky, scene art or explorer rendering. |
+| QA-14 · Play state follow-up | Stop and Play resumed at the dock with checkpoint one and the previous clock still active. A new test project had no transfer record before its first move. | Start a fresh run for each comparison, verify the actual checkpoint and treat missing transfer state as zero. |
+| QA-17 · editor runtime sync | Import the ZIP into an older running editor. The changed server script remained, but reading back `runtime/pure/raceRound.ts` and `trap.ts` showed the older bundled helpers. Build passed and the repeated hits persisted. | Rebuild the editor with the intended runtime and verify the loaded files. For this isolated comparison, import the two helpers under a separate test path and verify the source before Play. Keep production projects on the managed runtime. Consider showing its version on import. |
+
+Run `npm test -- packages/kit/src/raceRound.test.ts -t "full swing"` for
+the original point and corrected point sampled every 10 ms for one period.
+The test also blocks both returns with a jet and checks fallback, no
+available landing and the final adjusted time.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can
@@ -963,6 +1134,12 @@ errors. Allow for visual settling when checking LIGHT-1. This fixture does not
 establish automatic adoption by a fresh game, phone behavior or late join.
 
 ### Local regression checks
+
+After the pirate island changes, `npm run validate` passed lint, type
+checks, 4,489 tests and both builds. After exporting the static scene,
+the sequential web suite passed 31 checks. Those checks cover the editor.
+The [GEO-12 replay](#geo-12--recovery-inside-the-next-swing) covers actual
+movement after a hit.
 
 **QA-11 · shared build directory**. A second validation started while the
 web smoke suite was running. After check 24, the next editor load returned
