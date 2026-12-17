@@ -109,6 +109,30 @@ const client = 'src/scripts/RulesClient.ts'
 
 const hud = { path: 'src/scripts/ShiftHud.tsx', job: 'Current shift', mountHud: 'mountShiftHud' }
 
+it.each([false, true])('routes shared movement and race gates to the responsible scripts (split %s)', async divided => {
+  const seen = new Map<string, { assignment: string; sweepRule?: string; runtime: { name: string }[] }>()
+  const { run } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    seen.set(payload.writeOnly, payload)
+    return { text: 'export const entry = true', usage }
+  }, undefined, { ...design(), moments: [
+    { kind: 'route', race: true, owner: split.path, outcome: 'Earn an escape' },
+    { kind: 'encounter', sweep: true, owner: split.path, outcome: 'Wall crosses the course' }
+  ] })
+  await run([{ ...split, split: divided }, { path: hud.path, job: hud.job }])
+  const onServer = seen.get(divided ? server : split.path)
+  const onClient = seen.get(divided ? client : split.path)
+  expect(onServer?.assignment).toContain('raceRound(invited')
+  expect(onServer?.runtime.map(r => r.name)).toContain('pure/raceRound.ts')
+  expect(onClient?.assignment).toContain('roundTransfer()')
+  for (const writer of [onClient, onServer]) {
+    expect(writer?.runtime.map(r => r.name)).toContain('pure/sweep.ts')
+    expect(writer?.sweepRule).toContain('hits(game.positionOf(player))')
+  }
+  expect(seen.get(hud.path)?.runtime).toEqual([])
+  expect(seen.get(hud.path)?.sweepRule).toBeUndefined()
+})
+
 it('gives a staged race one shared result rule and keeps finish detection on the server', async () => {
   const seen = new Map<string, { raceRule: string; assignment: string; runtime: { name: string }[] }>()
   const { run } = setup(async turns => {

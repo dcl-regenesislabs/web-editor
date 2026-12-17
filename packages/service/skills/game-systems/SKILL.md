@@ -39,6 +39,15 @@ For races and escape rounds with a finish line use `pure/raceRound.ts`.
 Set `race:true` on the route moment. Name the checkpoint landmarks and let
 both paths through a fork count. See [rounds](references/rounds.md#participation-and-rewards).
 
+## Traveling hazards
+
+For a moving wall, avalanche or wave set `sweep:true` and name its model as
+the moment's target. Use one shared `Sweep` from `./runtime/pure/sweep` to
+drive the model and contact. Cover the exposed route before the deadline.
+Keep the recovery area clear. Sample often enough that the hazard moves
+less than its thickness between server checks. A player outside its path
+can still lose on time. Give that result its own message.
+
 ## Timed tasks
 
 For work with deadlines, ask the server writer for `pure/taskDeadline.ts`.

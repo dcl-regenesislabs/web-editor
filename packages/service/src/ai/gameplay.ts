@@ -12,7 +12,8 @@ export const momentsSchema = Type.Array(Type.Object({
   outcome: Type.String({ minLength: 3, maxLength: 140, description: 'Trigger and perceptible result.' }),
   requested: Type.Boolean({ description: 'True for an explicit creator request. False for a design choice.' }),
   opening: Type.Optional(openingSchema),
-  race: Type.Optional(Type.Boolean({ description: 'True on the route moment for round-based races and escapes with a finish line. The server verifies starts, checkpoint landings and finishes. Omit for free exploration or survival in place.' })),
+  race: Type.Optional(Type.Boolean({ description: 'True on the route moment for round-based races and escapes with a finish line. List the start area first and finish last. The server verifies starts, checkpoint landings and finishes. Omit for free exploration or survival in place.' })),
+  sweep: Type.Optional(Type.Boolean({ description: 'For a traveling hazard front like a wave, avalanche or moving wall. Set target to its placed model, full width along local X and base at y=0. Use one shared sweepAt motion for art and hits.' })),
   particles: Type.Optional(Type.Union([Type.Literal('rain'), Type.Literal('snow')], {
     description: 'On fresh flat or journey terrain the editor places one continuous player-following Ambient Particles effect. Scripts handle the consequences. Omit for custom, intermittent or localized precipitation.'
   })),
@@ -23,7 +24,7 @@ export const momentsSchema = Type.Array(Type.Object({
   minItems: 1, maxItems: 8, description: 'Cover each requested mechanic and effect. Use social for cooperation or competition. Naming an owner only routes advice. Start new scripts via modules in this plan.'
 })
 
-export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean }
+export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean; sweep?: boolean }
 
 export function readMoments(value: unknown): Moment[] {
   if (!Array.isArray(value)) return []
@@ -83,7 +84,10 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
     const cues: string[] = []
     for (const moment of moments) {
       if (art) {
-        if (moment.target === job.name) cues.push(moment.outcome)
+        if (moment.target === job.name) {
+          if (moment.sweep === true) cues.push('Moving wall. Model its full width along X, base at y=0, centered on Z. The script moves the root along +Z.')
+          cues.push(moment.outcome)
+        }
       } else {
         if (job.role === 'script' && moment.owner && moment.owner !== job.name && 'src/scripts/' + moment.owner !== job.name) continue
         selected.add(moment.kind)
