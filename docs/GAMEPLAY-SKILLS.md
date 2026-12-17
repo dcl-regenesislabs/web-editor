@@ -207,7 +207,10 @@ resistance and multiplayer were not tested.
 For a hub, fork or loop the plan can now specify two-way `world.paths`. Terrain, the
 scenery briefs and walking estimates share those connections. Arrival scenery faces
 the planned spawn when offset from the center. Terrain keeps scattered trunks clear
-of the sightlines to the first destinations. Separate models can still obscure them.
+of direct views along curved trails. Separate models can still obscure them.
+For a destination use `face: { area: "North Pass" }` to aim the entrance at the
+area a player comes from. Check the last few metres of the approach with
+collision enabled, especially if the spawn and the start of play differ.
 
 In a separate browser fixture on a new 144 × 176 m site, the planner connected Gate
 to Bay and Falls, then each branch to Peak, around a central spire. The editor returned
@@ -400,6 +403,12 @@ Record every failed feature, workaround and missing capability in the
 [gameplay handoff log](GAMEPLAY-FINDINGS.md#where-to-send-a-finding).
 Reuse the existing ID when it recurs. Include a minimal reproduction and mark
 which client you observed, even if a later attempt works.
+
+The [descent replay](GAMEPLAY-FINDINGS.md#descent-replay) shows why to walk
+from the actual round start and watch the result through the next intermission.
+For round games use separate entry and return IDs with `roundTransfer`.
+Use `roundResult` to distinguish a finished player from a spectator after
+the roster resets. Verify a displayed win against the server's actual reward.
 
 - For an initially empty holder use `{ request: 'guide', path: 'holder', assigned: true }`.
   Check the field changes from null to a nonempty identifier. This leaves player identity open.

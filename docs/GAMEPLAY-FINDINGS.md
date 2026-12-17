@@ -13,6 +13,7 @@ Keep private project archives, identities and conversation logs out of bug repor
 | Mobile explorer | Recheck [LIGHT-2](#flooded-jungle-camp--22972a7b) and QA-5 on the current build. The older client ignored the requested metadata time and displayed a graphics profile that could mislead reviewers. |
 | SDK and rendering | CAM-1 and ART-1 are feature requests. Review ART-4 and ART-5 for compatibility before changing material defaults. |
 | Editor and game generation | [RULE-6](#seaside-park-repeat--e783ff0c) reproduced a lobby win after rejoining. [RULE-7](#ski-resort--8e6e1555) found bypassed entry and reward checks in generated code. Keep CAM-2 and MOV-1 under investigation until the behavior reproduces in isolation. |
+| Gameplay and testing | The [descent replay](#descent-replay) confirmed a retry pulling runners back, a misaligned doorway and a false loss on the results screen. Check MOV-3, GEO-6 and RULE-8 together before treating a successful transfer as a win. |
 
 When reporting a bug, use the ID and symptom as the title. Include the tested
 build, smallest repeatable steps, expected and actual results, workaround and
@@ -372,6 +373,34 @@ demonstrate that a future generation will follow the guidance.
 ```sh
 npm test -- packages/kit/src/arenaRound.test.ts packages/web/src/ai/tools.test.ts packages/service/src/ai/{gameplay,module-writer}.test.ts packages/ui/src/{sounds,ai/scene}.test.ts
 npm test -- packages/service/src/ai/prefab-plan.test.ts packages/ui/src/three/model-terrain.test.ts
+```
+
+### Descent replay
+
+The original resort and a separate diagnostic copy were imported into the
+muted desktop web editor. These checks did not generate new scenes. They used
+known trail coordinates, so they measure access and timing with a known route.
+They leave the player's ability to discover the route unproven.
+
+| ID and owner | Reproduction and evidence | Action and closure test |
+| --- | --- | --- |
+| MOV-3 · generated client · reproduced | Start walking immediately on landing. At 1.12 s the player was near (60.5, 30, 138.8). The walk failed at 1.33 s. By 1.68 s the player was back at (64, 30, 146). The script first checked arrival at 1.5 s and retried beyond 6 m. | The new client helper checks arrival every frame and retires the transition ID. Repeat with held movement, a missed move and a different return ID. A new move cancels the previous walk in the explorer by design. |
+| QA-8 · editor walk command | Wait 1.9 s on landing, then walk directly toward Ridge Cave. The player stopped about 36 m short after 2.89 s of a 15 s allowance. The editor supplied the starting height for a downhill walk. The movement scene uses target height to assess drops. Even with the correct height, direct walks to the lodge stopped twice. | Named walks now pass the lower of the current and destination heights. Follow trail bends on slopes. The editor cannot distinguish interruption, a drop and a timeout from the engine's boolean response. A reason code would help. |
+| GEO-6 · generated placement · reproduced | Follow the bends to Ridge Cave. The last approach hit the back of the solid model at (93.18, 22, 102.58). The safe zone ended at z=102. Both shelter meshes opened to local −Z while players arrived from +Z. | Use `face: { area: "Summit Station" }` on these destination roots. For several approaches, plan through passages or a door on each side. Check the arrival from the moving camera and walk into the actual scoring volume. |
+| RULE-8 · server and HUD · reproduced | In the diagnostic copy both successful arrivals still showed “BURIED!” and zero coins at intermission. The server cleared the roster on settlement. The HUD inferred elimination from leaving it and awarded local coins only if still on it. Server persistence was not inspected. | Publish the result with the server's actual award, then read it through intermission. The multiplayer test covers victory, loss, duplicate settlement, late observers and expiry. Verify the HUD and saved balance together in a fresh game. |
+| MOV-4 · generated return · reproduced | Both intermissions in the copy began at the shelters. The HUD described a village break, yet only caught players were moved back. | Make the return apply to everyone who finished the round. Verify the next spawn after both a win and a loss, including rejoining during the break. |
+
+The diagnostic copy only changed the entrance rotations and client retry
+logic. The original server, HUD, models and collisions remained in place.
+The player followed all the path samples from the summit starting immediately
+after transfer. The cave walk reached (94.71, 22.06, 99.82) in about 8.4 s
+and the lodge walk reached (36.85, 16.24, 85.92) in about 10.1 s.
+Both positions were inside the server's open shelter bounds. These timings
+include command handoffs. The two changes and different waypoint sampling
+were tested together. Neither run demonstrates a correctly displayed reward.
+
+```sh
+npm test -- packages/kit/src/{roundTransfer,game-harness}.test.ts packages/service/src/ai/{prefab-plan,module-writer}.test.ts packages/ui/src/{ai/playtest,prefabs/hosted-runtime}.test.ts
 ```
 
 ### Separate desktop lighting check

@@ -377,6 +377,10 @@ missing or out-of-bounds players on each check. An optional fourth argument
 can allow escape routes and exits after the initial entry check. See the
 [rounds guide](packages/service/skills/game-systems/references/rounds.md#participation-and-rewards)
 for entry and payout rules.
+For client transfers, `roundTransfer` from `./runtime/pure/roundTransfer` checks
+arrival every tick and stops retrying once a player has reached the destination.
+For per-player endings, `pure/roundResult` lets the HUD show the server's public
+result after the active roster clears, until the next `game.newRound()`.
 For games with changing light, call `bindSky(game, 'phase', { day: 'morning', night: 'night' })`
 from `./runtime/sky` once on the client. Use your own state key and phases. For a fixed
 time use the Sky prefab on its own.
@@ -486,6 +490,9 @@ lanes at y=0 with the same area scenery and markers. Without paths a flat floor 
 clear and a journey connects areas in order. For winding journeys the terrain
 generator keeps scattered trees and rocks away from direct views between linked
 areas. It reports all overly steep links together with suggested center distances.
+For a destination reached from another area, use `face: { area: "Upper Station" }`
+with the approach area's name. The editor turns the local −Z front toward that
+area and tells the model writer which side needs an entrance.
 Set `world.trailMarker` to the name of a decorative model in the same order to
 repeat its GLB beside a journey’s trails. The terrain supplies grounded positions.
 The copies are editable, share the existing art job and have no collisions.
