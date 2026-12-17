@@ -6,11 +6,14 @@ import { transferChecks } from './transfer-checks'
 
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
-function scriptChecks(path: string, source: string, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/runtime\/pure\/(arenaRound|sweep|trap)|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+interface DecisionSignals { calls: number; readsEarned: boolean }
+
+function scriptChecks(path: string, source: string, decision: DecisionSignals, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
+  if (!/runtime\/pure\/(arenaRound|sweep|trap|decision)|\.earned\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
+  const choices = new Set<string>()
   const engines = new Set<string>()
   const labels = new Set<string>()
   const billboards = new Set<string>()
@@ -32,6 +35,7 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
         if ((spec.endsWith('/runtime/pure/sweep') && imported === 'sweepAt') ||
           (spec.endsWith('/runtime/pure/trap') && imported === 'trapAt')) hazards.add(item.name.text)
         if (spec.endsWith('/runtime/pure/trap') && imported === 'trapContacts') contacts.add(item.name.text)
+        if (spec.endsWith('/runtime/pure/decision') && imported === 'decide') choices.add(item.name.text)
         if (spec.endsWith('/runtime/game') && imported === 'game') games.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'TextShape') labels.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'Billboard') billboards.add(item.name.text)
@@ -73,7 +77,11 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
     warnings.push(location(expr) + ' — || true makes this predicate always pass. Verify entry before escape, allow safe exits with the fourth arenaRound argument and award only finish() survivors.')
   }
   function visit(node: ts.Node) {
-    if (ts.isPropertyAccessExpression(node)) gameProperty(node)
+    if (ts.isPropertyAccessExpression(node)) {
+      gameProperty(node)
+      if (node.name.text === 'earned' && !(ts.isBinaryExpression(node.parent) && node.parent.left === node &&
+        node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken)) decision.readsEarned = true
+    }
     if (!castReported && ts.isAsExpression(node) && ts.isAsExpression(node.expression) &&
       node.expression.type.kind === ts.SyntaxKind.UnknownKeyword && ts.isIdentifier(node.expression.expression) &&
       games.has(node.expression.expression.text)) {
@@ -82,6 +90,7 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
     }
     if (ts.isCallExpression(node)) {
       const fn = node.expression
+      if (ts.isIdentifier(fn) && choices.has(fn.text)) decision.calls++
       if (ts.isIdentifier(fn) && hazards.has(fn.text)) sampled ??= node
       if (ts.isIdentifier(fn) && contacts.has(fn.text)) checksContact = true
       if (ts.isIdentifier(fn) && names.has(fn.text)) {
@@ -193,6 +202,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const hudWarnings: string[] = []
   const scriptWarnings: string[] = []
   const transfers = transferChecks()
+  const decision = { calls: 0, readsEarned: false }
   const lookups = new Map<string, string>()
   const aimedActions: string[] = []
   let directPlayback = false
@@ -203,7 +213,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
-    scriptChecks(path, source, lookups, scriptWarnings, transfers)
+    scriptChecks(path, source, decision, lookups, scriptWarnings, transfers)
     const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -219,5 +229,5 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
   return { ...(scripts.length <= 32 ? { scripts } : {}), ...(hudWarnings.length ? { hudWarnings } : {}),
     ...(scriptWarnings.length ? { scriptWarnings: scriptWarnings.slice(0, 5) } : {}),
-    aimedActions, actions: actionChecks(files, permission, canTurn, lookups), permission, bundled, imported, directPlayback, stop, review }
+    decision, aimedActions, actions: actionChecks(files, permission, canTurn, lookups), permission, bundled, imported, directPlayback, stop, review }
 }

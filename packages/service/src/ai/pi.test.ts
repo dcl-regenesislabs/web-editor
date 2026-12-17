@@ -1585,3 +1585,11 @@ it('rejects an unreachable required first upgrade during planning', async () => 
   const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, progression }]]), fauxAssistantMessage('Paused.')])
   expect(turn.errors).toEqual([expect.stringContaining('3 successes')])
 })
+
+it('refuses a choice that expires during travel before ordering work', async () => {
+  const play = { kind: 'survival', first: 'Light a fire', turn: 'Harvest coal', later: 'Defend kiln', cue: 'Red glow',
+    choice: { safe: { action: 'Fill tank', effect: 'Water', use: 'Extinguish', work: 2, metres: 2 },
+      alternative: { action: 'Move kiln', effect: 'Wheels', use: 'Tow it', work: 2, metres: 40, window: 6 }, recovery: 'Refill' } }
+  const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, play }]]), fauxAssistantMessage('Paused.')])
+  expect(turn.errors).toEqual([expect.stringContaining('6000 ms')])
+})

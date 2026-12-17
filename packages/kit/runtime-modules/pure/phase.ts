@@ -120,7 +120,11 @@ export function phaseRemainingMs(tuple: PhaseTuple, durationsMs: readonly number
 export class PhaseWatcher {
   private last: number | null = null
 
-  constructor(private maxCatchUp = 32) {}
+  private readonly maxCatchUp: number
+
+  constructor(maxCatchUp = 32) {
+    this.maxCatchUp = maxCatchUp
+  }
 
   step(phase: number): PhaseAdvance | null {
     const current = Math.trunc(phase)

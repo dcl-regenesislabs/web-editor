@@ -5,8 +5,16 @@ export interface Opportunity {
   verb: string
   distance: number
   range: number
+  completed?: boolean
   repeat?: boolean
   blocked?: string
+}
+
+// A past contributor can still be credited after delivering an item.
+export function handoffStatus(done: boolean, holder: string | null | undefined, me: string | null | undefined) {
+  if (done) return 'done'
+  if (!holder) return 'free'
+  return me && holder === me ? 'mine' : 'teammate'
 }
 
 // Client guidance only. Filter hidden or exhausted goals before calling. Validate all actions on the server.
@@ -14,6 +22,7 @@ export function nextAction(options: readonly Opportunity[], selected?: string) {
   let best: Opportunity | undefined
   let rank = Infinity
   for (const option of options) {
+    if (option.completed && !option.repeat) continue
     if (!Number.isFinite(option.distance) || option.distance < 0 || !Number.isFinite(option.range) || option.range < 0) continue
     const priority = (option.blocked ? 3 : 0) + (option.id === selected ? 0 : option.repeat ? 2 : 1)
     if (best && (priority > rank || priority === rank && best.distance <= option.distance)) continue

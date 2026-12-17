@@ -74,3 +74,32 @@ it('asks collection writers what repeating the opening move would do later', () 
   expect(playDirection(plan).rules).toContain(plan.play.repeat)
   expect(playDirection(plan).review).toContain(plan.play.repeat)
 })
+
+it('separates a background change, a refused interaction and a confirmed action in the same turn', () => {
+  const review = gameReview()
+  review.begin()
+  review.plan([], playDirection({ play: { ...play, check: { ...play.check, request: 'valve' } } }))
+  review.saw('build', {}, '{"ok":true}')
+  const click = { action: 'click', ok: true, requests: [{ name: 'valve' }] }
+  const change = { action: 'waitFor', path: 'flooded', ok: true, value: true, changedFromBaseline: true }
+  function check(...steps: object[]) {
+    review.saw('playtest', { action: 'steps' }, JSON.stringify({ steps }))
+    return review.progress()
+  }
+  expect(check(change)).toContain('unverified')
+  expect(check({ ...click, action: 'walk', ok: false }, change)).toContain('unverified')
+  expect(check({ ...click, requests: [{ name: 'tick' }] }, change)).toContain('unverified')
+  expect(check({ ...click, requests: [{ name: 'valve', reply: '{"ok":false}' }] }, change)).toContain('refused')
+  expect(check(click, change)).toContain('expected request')
+  review.saw('edit_file', { path: 'src/scripts/Garden.ts' }, '{}')
+  expect(review.progress()).toBe('')
+})
+
+it('asks for the missing decision without requiring a shop or forcing two options', () => {
+  const job = { modules: {}, play: { ...play, kind: 'investment' } }
+  expect(designConflict(job)).toContain('tradeoff')
+  expect(designConflict({ ...job, ...purchase(5) })).toBeUndefined()
+  expect(designConflict({ ...job, play: { ...job.play, tradeoff: 'Keep fuel for the trip home' } })).toBeUndefined()
+  expect(designConflict({ ...job, play: { ...play, kind: 'cooperation' } })).toContain('play.social')
+  expect(designConflict({ ...job, play: { ...play, kind: 'discovery' } })).toBeUndefined()
+})

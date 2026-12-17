@@ -193,7 +193,10 @@ look like this" — and the assistant sees them.
 For a new game, describe what you want to do. With Scene Kit the assistant can
 plan how the first action changes later choices and share the cue with the art,
 gameplay and HUD writers. See [gameplay planning](docs/GAMEPLAY-SKILLS.md#how-the-player-changes-strategy)
-for the design checks and their limits.
+for the design checks and their limits. For games with a commitment between two
+approaches the planner can [simulate both choices](docs/PLAY-DECISIONS.md) before
+the script and model jobs start. It checks costs, timing, interruption and replay
+locally. A fresh game still needs a player to evaluate its decisions.
 
 The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open

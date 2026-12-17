@@ -24,6 +24,28 @@ Borrow a technique where it fits the setting. Pick one primary activity. Let the
 | Suspense | Teach a safe warning before a threat | Make a useful action betray the player's position, then offer a new refuge | Is the threat avoidable by skill? |
 | Atmosphere | Reward attention to a sound or moving focal point | Reward a new viewpoint with a different sight, sound or perspective | Would scoring or a timer spoil the visit? |
 
+## Try the decision before writing
+
+For a genuine commitment between two approaches, use play.choice. Start with one safe action
+and let the choice change what can happen next. A lamp can reveal tracks for a search. The
+same fuel spent on a furnace can melt a new passage. Let players see what each will do,
+what they give up and how to earn another chance. A price difference alone is weak.
+Keep a free visit, a simple hunt or an open puzzle free of artificial commitments.
+
+For each branch give travel in metres from the choice, work including motion in seconds,
+and a window only when the activity has real pressure. Include the guaranteed balance for
+priced options. The editor tries both branches, an interruption, expiry and a replay locally.
+If a learning attempt is tight, teach through a safe trial. Keep a skill shortcut dependent
+on earning progress. Introduce later pressure by changing what competes for attention.
+
+Use pure/decision when available. Keep one server state per player or crew. Only charge when
+the effect is earned. Connect the effect to a later server action, a visible change and its
+HUD cue. Let an interrupted worker cancel and keep their earlier progress. On departure
+release ownership. Require a different person to finish only for a cooperative handoff.
+Preserve history across attempts and use playerData for lasting records. In competition
+separate earned records from round strength and award verified participants only.
+For a discovery, revisiting an earlier landmark can reveal something new without a reset.
+
 ## Keep rewards useful
 
 Choose the lightest system that carries the idea. A shortcut, changed relationship, technique or

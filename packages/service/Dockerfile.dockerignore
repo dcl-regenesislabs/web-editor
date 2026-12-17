@@ -2,6 +2,12 @@
 !package.json
 !package-lock.json
 !packages/
+!packages/kit/
+!packages/kit/runtime-modules/
+!packages/kit/runtime-modules/pure/
+!packages/kit/runtime-modules/pure/decision.ts
+!packages/kit/runtime-modules/pure/phase.ts
+!packages/kit/runtime-modules/pure/taskDeadline.ts
 !packages/service/
 !packages/service/package.json
 !packages/service/dev-server.ts

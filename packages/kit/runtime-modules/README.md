@@ -80,7 +80,7 @@ Rules for modules in this folder:
 | `sceneNames` | Unique names, world positions and stable local poses for moving scenery, including late arrivals |
 | `gameHud` | reusable metrics, progress bars, run HUD and completion screen; React-ECS `.tsx` |
 | `pure/runState` | the run rules: start, ordered checkpoints, pickups, finish and restart, with forged or repeated actions refused |
-| `pure/nextAction` | choose a visible objective by availability, selection, novelty and distance, showing the verb only in range |
+| `pure/nextAction` | separate completed handoffs from active holders and choose a visible objective by availability, selection, novelty and distance |
 | `pure/runBoard` | best time per player for a course leaderboard, recovered and bounded from storage |
 | `uiTheme`, `pure/uiTheme` | the scene's UI Theme palette and `UI_CANVAS`, which keeps HUDs clear of the Explorer's reserved screen space |
 | `uiComponents` | themed React-ECS panels, text, buttons, progress pips and notices, and `uiSizes`: the one size set per surface (HUD or window) and platform; `.tsx` |
@@ -111,6 +111,7 @@ Rules for modules in this folder:
 | `pure/reveal` and `revealMotion` | Server calls `setReveal(game, target, active, player?)` for a personal or shared change. Tick `revealMotion(game, [{ target, motion }])` on the client for a non-colliding root. Choose rise, lift or spin. Gameplay permission stays on the server. |
 | `pure/roundTransfer` | Publish short-lived, per-player rescue targets with `publishTransfer`. Read with `pendingTransfer` and feed the result to the client step so a later retry cannot pull a runner back. |
 | `pure/roundResult` | Publish a final result per player. Read it through intermission even after the roster clears. |
+| `pure/decision` | Choose between two approaches, interrupt work or hand it to a teammate, and grant a capability once. Keep the history of previous choices on replay. |
 | `pure/taskDeadline` | Estimate a timed task from travel, work and decision time. Queue jobs sharing one worker or station. Skip jobs that cannot fit before the round ends. |
 | `pure/chase` | where an enemy is on its leg, the next step towards a target with crowd spacing, spawn spots, and the compact wire shape |
 | `harvest` | resource nodes: one server-decided gatherer per node, a progress bar while they stay beside it, the kind handed over through `carry`'s `giveItem`, uses, respawn, and the script API (`onHarvest`, `usesLeft`, `refillNode`); the Resource Node registers into it |

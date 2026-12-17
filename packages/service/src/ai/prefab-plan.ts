@@ -11,7 +11,7 @@ import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 import { floodSurface, lightingModes, occupiedTargets, plannedTerrain, raceFork } from './journey-scenery.ts'
 
-export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. For a new game start with play. Decide the change in tactics before ordering work. Include world for a new setting. Connected areas automatically get a scenery writer each unless already covered by setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. For outdoor rounds connect playable areas with world.paths. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
+export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. For a new game start with play. Decide the change in tactics before ordering work. Include play.choice for a consequential commitment between tools, approaches or roles. Simulate the real rule before scripts start. Use play.learning for skill and play.social for shared roles. Preserve simple briefs and quiet exploration. Include world for a new setting. Connected areas automatically get a scenery writer each unless already covered by setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. For outdoor rounds connect playable areas with world.paths. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
 const direction = (description: string) => Type.String({ minLength: 8, maxLength: 240, description })
@@ -90,7 +90,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
   world: Type.Union([world, Type.Null()], { description: 'Stage a first impression and a destination for every new world. Null only for edits or a request without a 3D setting.' }),
   moments: momentsSchema,
-  retry: Type.Optional(Type.Boolean({ description: 'Only after a rejected plan before any job starts in this turn. Send just corrected fields. Inside modules keep unchanged fields by omitting them. Lists replace in full unless modelRows is given.' })),
+  retry: Type.Optional(Type.Boolean({ description: 'Only after a rejected plan before any job starts in this turn. Send just corrected fields. Inside modules and play omit unchanged fields. Replace play.choice in full. Lists replace in full unless modelRows is given.' })),
   modelRows: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: MAX_MODEL_BUILDS - 1 }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS, uniqueItems: true,
     description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
@@ -163,7 +163,7 @@ export function planDraft(logger?: { info(message: string): void }) {
       if (stage) logger?.info('assistant plan rejected reason=' + stage + detail)
       if (!object(args)) return Error(reason)
       failed = args
-      return Error(reason + '\nRetry plan_game with retry:true and only corrected fields. Inside modules send only changed fields, replacing files as a list. Nothing started.')
+      return Error(reason + '\nRetry plan_game with retry:true and only corrected fields. Inside modules and play send only changed fields. Replace lists and play.choice in full. Nothing started.')
     },
     prepare(input: unknown) {
       if (!object(input)) {
@@ -174,6 +174,9 @@ export function planDraft(logger?: { info(message: string): void }) {
       const draft: Record<string, unknown> = input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? { ...failed, ...input } : input
       const candidate: Record<string, unknown> = { world: null, ...draft }
+      if (input.retry === true && object(input.play) && object(failed?.play) &&
+        (input.play.kind === undefined || input.play.kind === failed.play.kind))
+        candidate.play = { ...failed.play, ...input.play }
       if (object(input.modules)) {
         const previous = input.retry === true && object(failed?.modules) ? failed.modules : {}
         candidate.modules = { marks: [], ...previous, ...input.modules }

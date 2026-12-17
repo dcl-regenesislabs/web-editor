@@ -697,7 +697,9 @@ it('rejects collisions and invalid icon IDs before side effects', () => {
   expect(call).not.toHaveBeenCalled()
 })
 
-it.each([true, false])('only supplies objective selection to client and HUD when supported (%s)', async available => {
+it.each([
+  ['collection', true], ['collection', false], ['cooperation', true], ['cooperation', false]
+] as const)('supplies %s objectives to client and HUD when supported (%s)', async (kind, available) => {
   const seen = new Map<string, { playRule?: string; actionRule?: string; runtime: { name: string }[] }>()
   const { run, call } = setup(async turns => {
     const payload = JSON.parse(turns[0].text)
@@ -705,11 +707,11 @@ it.each([true, false])('only supplies objective selection to client and HUD when
     const name = payload.writeOnly === hud.path ? hud.mountHud : payload.writeOnly === server ? 'startServer' : 'startClient'
     return { text: 'export function ' + name + '() { return () => {} }', usage }
   }, undefined, { ...design(), direction: playDirection({ play: {
-    kind: 'collection', first: 'Find seeds', turn: 'Grow a vine', later: 'Reach canopy', cue: 'Vine unfurls'
+    kind, first: 'Find seeds', turn: 'Grow a vine', later: 'Reach canopy', cue: 'Vine unfurls'
   } }) })
   const original = call.getMockImplementation()!
   call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/nextAction.ts'
-    ? Promise.resolve(JSON.stringify({ content: available ? 'export function nextAction() {}' : null }))
+    ? Promise.resolve(JSON.stringify({ content: available ? 'export function nextAction() {} export function handoffStatus() {}' : null }))
     : original(tool, args))
   await run([split, hud])
   expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/pure/nextAction.ts')).toHaveLength(1)
@@ -717,7 +719,31 @@ it.each([true, false])('only supplies objective selection to client and HUD when
   expect(seen.get(server)?.runtime.map(r => r.name)).not.toContain('pure/nextAction.ts')
   for (const name of [client, hud.path]) {
     expect(seen.get(name)?.runtime.map(r => r.name)).toContain('pure/nextAction.ts')
+    expect(!!seen.get(name)?.actionRule?.includes('handoffStatus')).toBe(available && kind === 'cooperation')
     if (available) expect(seen.get(name)?.actionRule).toContain('blocked')
     else expect(seen.get(name)?.actionRule).toBeUndefined()
   }
+})
+
+it.each([true, false])('sends decision logic only to the authoritative writer on a supporting kit (%s)', async available => {
+  const seen = new Map<string, { decisionRule?: string }>()
+  const direction = playDirection({ play: {
+    kind: 'creation', first: 'Blow glass', turn: 'Choose lens', later: 'Focus a beam', cue: 'A prism glows',
+    choice: { safe: { action: 'Polish', effect: 'Mirror', use: 'Reflect', metres: 0, work: 1 },
+      alternative: { action: 'Grind', effect: 'Prism', use: 'Split beam', metres: 0, work: 2 }, recovery: 'Remelt glass' }
+  } })
+  const { run, call } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    seen.set(payload.writeOnly, payload)
+    const name = payload.writeOnly === hud.path ? hud.mountHud : payload.writeOnly === server ? 'startServer' : 'startClient'
+    return { text: 'export function ' + name + '() { return () => {} }', usage }
+  }, undefined, { ...design(), direction })
+  const original = call.getMockImplementation()!
+  call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/decision.ts'
+    ? Promise.resolve(JSON.stringify({ content: available ? 'export function decide() {}' : null }))
+    : original(tool, args))
+  await run([split, hud])
+  expect(!!seen.get(server)?.decisionRule).toBe(available)
+  expect(seen.get(client)?.decisionRule).toBeUndefined()
+  expect(seen.get(hud.path)?.decisionRule).toBeUndefined()
 })

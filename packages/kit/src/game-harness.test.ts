@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, vi } from 'vitest'
 import {
   GameCore,
   GameNameError,
@@ -16,6 +16,7 @@ import {
   type Player,
   type RoundInfo
 } from '../runtime-modules/pure/gameCore'
+import { decide, newDecision, type DecisionAction } from '../runtime-modules/pure/decision'
 import { createRng } from '../runtime-modules/pure/rng'
 import { publishResult, roundResult } from '../runtime-modules/pure/roundResult'
 import { trialBest, trialRecords } from '../runtime-modules/pure/trialRecords'
@@ -220,6 +221,54 @@ function cards(): ErrorCard[] {
 }
 
 describe('harness: request and broadcast across one server and two clients', () => {
+  it('releases a departing worker’s job and gives a late teammate one payable handoff', async () => {
+    const rules = {
+      safe: { action: 'Raise mast', work: 1, effect: 'sail', use: 'Catch the wind' },
+      alternative: { action: 'Patch hull', work: 2, effect: 'armor', use: 'Cross the reef', cost: 2 },
+      recovery: 'Back to port', partner: true
+    }
+    let state = newDecision()
+    let funds = 4
+    function apply(action: DecisionAction, player: Player, revision: number) {
+      const result = decide(rules, state, action, player, revision, world.now(), funds)
+      if (state !== result.state) {
+        state = result.state
+        funds -= result.charge
+        world.server.setState({ ship: { state, funds } })
+      }
+      return result.accepted
+    }
+    world.server.onRequest('shipWork', (data, player) => {
+      const { action, revision } = data as { action: DecisionAction; revision: number }
+      return apply(action, player, revision)
+    }, 'ship.ts')
+    world.server.onPlayerLeave(player => {
+      if (state.active?.owner === player) apply({ type: 'cancel' }, player, state.revision)
+    })
+    const command = (client: GameCore, revision: number, action: DecisionAction) =>
+      client.request('shipWork', { revision, action })
+    const ana = world.join('0xana')
+    const pick = { type: 'choose', pick: 'alternative' } as const
+    await command(ana, 0, pick)
+    world.server.presentPlayers(['0xana'])
+    await command(ana, 1, { type: 'work' })
+    const bo = world.join('0xbo')
+    expect(bo.state.ship).toMatchObject({ state: { active: { owner: '0xana' } }, funds: 4 })
+    world.clients.delete('0xana')
+    world.server.presentPlayers(['0xbo'])
+    await vi.waitFor(() => expect(bo.state.ship).toMatchObject({ state: { active: null }, funds: 4 }))
+    await command(bo, 3, pick)
+    await command(bo, 4, { type: 'work' })
+    world.tick(2000)
+    const cy = world.join('0xcy')
+    expect(await command(bo, 5, { type: 'claim' })).toBe(false)
+    expect(await command(cy, 5, { type: 'claim' })).toBe(true)
+    expect(await command(cy, 5, { type: 'claim' })).toBe(false)
+    expect(cy.state.ship).toEqual(bo.state.ship)
+    expect(bo.state.ship).toMatchObject({ state: { earned: 'alternative', revision: 6 }, funds: 2 })
+    expect(world.errors).toEqual([])
+  })
+
   it('a client asks, the server decides once, the answer returns to the asker only', async () => {
     const seen: Array<{ data: unknown; player: Player }> = []
     world.server.onRequest('openChest', (data, player) => {

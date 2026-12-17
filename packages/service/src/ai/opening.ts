@@ -51,7 +51,7 @@ export function openingAdvice(opening?: Opening) {
       '. Check the request and earned change before reset. After reset waitFor changes:true on that SAME path, then wait 2000. Do not add a separate playthrough.' : '')
 }
 
-function refused(request: Record<string, unknown>) {
+export function refused(request: Record<string, unknown>) {
   if (request.refused !== undefined) return true
   if (typeof request.reply !== 'string') return false
   try {

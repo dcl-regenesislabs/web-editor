@@ -815,3 +815,17 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   expect(parseTerrain(flat!.code)).toMatchObject({ edge: 'open', relief: 0, trees: 0, paths: [] })
   expect(flat?.code).not.toContain('Trail')
 })
+
+it('allows a rejected play plan to add the missing decision without repeating art or retaining a different genre', () => {
+  const prose = 'A dark glass stage with lanterns at the entrance.'
+  const fields = ['game', 'look', 'place', 'screen', 'loop', 'content', 'session', 'feedback', 'firstTenSeconds']
+  const play = { kind: 'investment', first: 'Light a fire', turn: 'Fire pottery', later: 'Trade', cue: 'Glowing kiln' }
+  const plan = { play, moments: [{ kind: 'signals', requested: true, outcome: prose }],
+    ...Object.fromEntries(fields.map(field => [field, prose])), footprint: { width: 24, depth: 24 } }
+  const draft = planDraft()
+  draft.rejectBeforeDispatch(plan, 'Missing tradeoff')
+  const tradeoff = 'Sell or use the pot to store rain'
+  expect(draft.prepare({ retry: true, play: { tradeoff } })).toMatchObject({ play: { ...play, tradeoff } })
+  draft.rejectBeforeDispatch(plan, 'Change kind')
+  expect(() => draft.prepare({ retry: true, play: { kind: 'atmosphere' } })).toThrow('play')
+})

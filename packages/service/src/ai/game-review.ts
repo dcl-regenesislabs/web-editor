@@ -105,6 +105,7 @@ export function gameReview() {
   let moments: Moment[] = []
   let findings: string[] = []
   let interaction = ''
+  let progress = ''
   let ui = false
   // code or behaviour changed since the last clean build, in this turn or an earlier one
   let unbuilt = false
@@ -121,7 +122,7 @@ export function gameReview() {
   let noPhonePicture: string | undefined
   return {
     begin(): void {
-      interaction = ''
+      progress = interaction = ''
       direction = undefined
       moments = []
       findings = []
@@ -135,7 +136,7 @@ export function gameReview() {
     skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
     plan(next: Moment[] = [], play?: Direction): void {
       direction = play
-      interaction = ''
+      progress = interaction = ''
       game = true
       moments = next
       findings = []
@@ -146,6 +147,7 @@ export function gameReview() {
         'In the normal fix batch correct only confirmed defects, then recheck. Report unresolved requests. No extra playthrough.'
     },
     interaction: () => interaction,
+    progress: () => progress,
     /** `failure` is what a call that failed answered. */
     saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void {
       interaction = ''
@@ -162,11 +164,21 @@ export function gameReview() {
         ui = true
         if (layoutChecks > 0) layoutNeeded = UPDATED_LAYOUT
       }
-      if (unbuilt) findings = []
+      if (unbuilt) {
+        findings = []
+        progress = ''
+      }
       if (tool === 'build') {
         unbuilt = !cleanBuild(text)
         findings = unbuilt ? [] : gameplayEvidence(moments, result)
         if (!unbuilt && direction?.review) findings.push(direction.review)
+        if (!unbuilt && direction?.choice && object(result) && object(result.avatarMotion)) {
+          const facts = result.avatarMotion.decision
+          if (object(facts) && facts.calls === 0)
+            findings.push('Unknown decision implementation. No direct decide call found. Trace both effects in custom rules before accepting them.')
+          if (object(facts) && typeof facts.calls === 'number' && facts.calls > 0 && !facts.readsEarned)
+            findings.push('The script calls decide but no earned field read was detected. Verify each outcome changes a later action and survives until used.')
+        }
       }
       if (tool === 'view' && failure !== undefined) noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? noPhonePicture
       if (tool === 'mobile_check') {
@@ -184,8 +196,11 @@ export function gameReview() {
       if (tool === 'playtest') {
         const opening = firstOpening(moments)
         if (opening && !unbuilt && !failure) interaction = openingEvidence(opening, args, result)
-        if (direction?.check && args.action === 'steps' && !unbuilt && !failure)
-          interaction = [interaction, playEvidence(direction.check, result)].filter(Boolean).join('\n')
+        if (direction?.check && args.action === 'steps' && !unbuilt && !failure) {
+          const evidence = playEvidence(direction.check, result)
+          if (evidence) progress = evidence
+          interaction = [interaction, evidence].filter(Boolean).join('\n')
+        }
         playing = result.playing === true
         platform = typeof result.platform === 'string' ? result.platform : ''
         if (playing && platform === 'desktop' && picture(result.view) && result.view.framed !== 'mobile preview') desktop = true

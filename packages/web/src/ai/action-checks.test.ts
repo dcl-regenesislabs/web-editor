@@ -286,3 +286,12 @@ it('catches invented player identity and persistence APIs even behind a double c
     game.onReady(() => game.saved.set('score', game.saved.get('score') ?? 0))`))
   expect(motionEvidence(files).scriptWarnings).toBeUndefined()
 })
+
+it('separates imported decision calls from use of an earned ability and ignores comments', () => {
+  const facts = (code: string) => motionEvidence(new Map([
+    ['src/scripts/Story.ts', new TextEncoder().encode("import { decide as act } from './runtime/pure/decision'\n" + code)]
+  ])).decision
+  expect(facts('// act().earned')).toEqual({ calls: 0, readsEarned: false })
+  expect(facts('const r = act(rule, state)')).toEqual({ calls: 1, readsEarned: false })
+  expect(facts('const r = act(rule, state); if (r.state.earned) open()')).toEqual({ calls: 1, readsEarned: true })
+})
