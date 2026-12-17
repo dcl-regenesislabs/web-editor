@@ -69,6 +69,15 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   }))
 })
 
+// Catch explicit creation requests before the coordinator has selected a skill.
+export function requestsNewGame(text: string): boolean {
+  const creation = /^\W*(?:(?:please|let['’]?s|can you|could you)\s+)*(?:make|build|create|develop|generate)\s+(?:me\s+)?(?:an?|new|another)\s+/i
+  const start = creation.exec(text)
+  if (!start) return false
+  const subject = text.slice(start[0].length).split(/[.,!?\n]|\s+(?:for|in|on|with|about|where|like|that|of|using|called)\s+/i, 1)[0]
+  return /\b(?:game|platformer|simulator|rpg|tycoon|obby)\s*$/i.test(subject)
+}
+
 export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Preserve creator decisions. ' +
   'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full.'
 
@@ -115,7 +124,7 @@ const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 /** A brief an earlier service took is no design: its style sentence was that conversation's first style, not a look to keep. */
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
-  const { modules: _jobs, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
+  const { modules: _jobs, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
   const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex').slice(0, 12)
   const sections = ['Design revision ' + revision]
   for (const key of HEADINGS) {
@@ -197,6 +206,7 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const outside = (x: number, z: number, r = 0) =>
     size && (x - r < 0 || z - r < 0 || x + r > size.width || z + r > size.depth)
   const distances: string[] = []
+  let metres = 0
   for (const [index, area] of areas.entries()) {
     if (names.has(area.name.trim().toLowerCase())) throw Error('Duplicate area ' + area.name)
     names.add(area.name.trim().toLowerCase())
@@ -204,10 +214,17 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
     const previous = areas[index - 1]
     if (!previous) continue
     const distance = Math.hypot(area.x - previous.x, area.z - previous.z)
+    metres += distance
     const gap = distance - (area.radius ?? 0) - (previous.radius ?? 0)
     const steep = Math.abs(area.height - previous.height) > gap * 0.4
     distances.push(previous.name + ' to ' + area.name + ' ' + figure(distance) + ' m' +
       (steep ? ' (needs a custom approach for this grade)' : ''))
+  }
+  if (areas.length === 1 && areas[0].radius) metres = 2 * areas[0].radius
+  if (metres > 0) {
+    const route = areas.length === 1 ? 'Across the play area' : 'Route through area centres'
+    distances.push(route + ' ' + figure(metres) + ' m, about ' + figure(metres / 10) +
+      ' s at 10 m/s before obstacles. Check the shortest playable shortcut too.')
   }
   const placed = new Set<string>()
   for (const model of Array.isArray(plan.models) ? plan.models.filter(object) : []) {

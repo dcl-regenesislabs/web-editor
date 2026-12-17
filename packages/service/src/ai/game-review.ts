@@ -30,6 +30,12 @@ function landedOnPrimitive(value: unknown): boolean {
 
 /** Whether a scene_request changes the scene, rather than only reading it. */
 export const changesScene = (request: unknown): boolean => sceneEffect(request) !== 'none'
+export function changesProject(tool: string, args: Record<string, unknown>): boolean {
+  if (tool === 'scene_request') return changesScene(args.request)
+  if (tool === 'asset_request') return args.action === 'import_prefab' || args.action === 'import_animation'
+  return ['write_file', 'edit_file', 'build_models', 'write_modules', 'make_thumbnail'].includes(tool)
+}
+
 function sceneEffect(request: unknown): Effect {
   if (typeof request === 'string') {
     try { return sceneEffect(JSON.parse(request)) } catch { return 'none' }
@@ -99,7 +105,7 @@ export function gameReview() {
       if (edit && typeof args.path === 'string') for (const writes of [turnWrites, unbuiltWrites]) writes.add(args.path)
       // a model script reaches the scene only through the buildModel that follows it
       const effect: Effect = edit ? (isModelScriptPath(args.path) ? 'none' : 'behaviour') : tool === 'scene_request' ? sceneEffect(args.request) : 'none'
-      const imported = tool === 'asset_request' && (args.action === 'import_prefab' || args.action === 'import_animation')
+      const imported = tool === 'asset_request' && changesProject(tool, args)
       if (effect !== 'none' || imported) {
         changed = true
         pictured = false

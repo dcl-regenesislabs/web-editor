@@ -2,6 +2,36 @@
 
 **Architecture and roadmap** · [Edit the design guide](../packages/service/skills/game-design/SKILL.md)
 
+## How a new game is built
+
+```text
+Creator prompt
+      ↓
+Game design + world layout      One plan owns the decisions
+      ↓
+Check actions, space and jobs
+      ↓
+Terrain  |  Models  |  Gameplay and HUD
+      ↓
+Connect the pieces and check the saved project in edit mode
+```
+
+The coordinator can start independent jobs when it accepts the plan. A larger world
+may need more land before model placement. In that case `defer.models` explains the
+dependency and the script writers can start from the agreed names. For a project
+built entirely with kit behaviors, `defer.modules` explains why no new code is needed.
+
+A 19 m radius clearing takes about 3.8 seconds to cross at 10 m/s, even on a much
+larger plot. The planner gets this estimate so it can compare the actual route with
+the intended experience. Change **World** in the guide to change how it designs routes.
+
+Game rules and visuals use the same named actions. For example, `runtime:shove`
+gives the writers the shipped shove API. For a resource race the editor supplies
+the round-local trade helper. The server decides when a player can gather, and the
+helper calculates what fits in the bag and how much stock remains. An invalid saved
+numeric override now surfaces during scene checks. A missing override lets the
+script evaluate its own default.
+
 ## Changing the experience
 
 Edit the relevant section of the guide and restart the service. For example, to improve replay,
@@ -31,7 +61,7 @@ The roadmap also covers project-wide persistence and verification beyond the cur
 
 A creator asks for a tropical island race. At spawn they should see a pickaxe in their hand, a seam of gold within reach and the roof of the market beyond it. The first swing, the first sale and the decision to upgrade should all make sense together.
 
-Today the planner can describe that scene beautifully while the script writer selects a dance, the model writer creates a tool nobody equips and the HUD announces an upgrade the player cannot use. We need a way to carry a design decision all the way to the scene.
+Without shared decisions the planner can describe that scene beautifully while the script writer selects a dance, the model writer creates a tool nobody equips and the HUD announces an upgrade the player cannot use. We need a way to carry a design decision all the way to the scene.
 
 **Recommendation.** Let one AI game designer decide the experience before the first write. Give it a short list of available capabilities. Have ordinary code turn the accepted design into assignments for the existing tools. Every assignment refers to the same objects, actions and values.
 

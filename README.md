@@ -393,9 +393,19 @@ It keeps fixed and changing time under one explicit scene controller; builds do 
 For new games and substantial redesigns the service loads the
 [game design skill](./packages/service/skills/game-design/SKILL.md) automatically.
 Edit that file and restart the service to change the design guidance for new sessions.
-The assistant records the decisions in `plan_game`. World size follows the request and
-planned travel. Rules and HUD share action names and values. The service checks declared
-dependencies and scoring assumptions before starting writers. A revision can change one
+The assistant records the decisions in `plan_game`. For recognized English creation requests
+the service holds project changes until the game plan passes. With Scene Kit, the plan supplies
+ready script and art jobs together and explains each missing job in `defer`.
+The plan estimates the crossing time of one play area or the route between area centres.
+Rules and HUD share action names and values. A `runtime:` binding shares the named
+helper with script writers. Balance races also receive `pure/roundTrade` for round-local
+inventory, sales and upgrades.
+
+Computed numeric and boolean inspector defaults resolve in the script when no override
+is saved. Scene checks flag invalid saved overrides. Refresh the affected script's
+parameters to restore defaults while retaining valid edits.
+
+The service checks declared dependencies and scoring assumptions before starting writers. A revision can change one
 decision without launching another batch of scripts or models.
 Every model writer receives the recorded art direction, setting and gameplay camera.
 For new pieces in a batch, writers also receive offsets to nearby pieces in the same

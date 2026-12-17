@@ -22,12 +22,16 @@ inferred choices in assumptions. Give the setting a mechanic only this place sug
 
 In place, footprint and areas, compose the view from spawn out to a distant landmark.
 Use foreground detail, a readable approach, a moving attraction and a continuous horizon.
-Plan the occupied route in metres using the avatar's speed, jumps, glide and shortcuts.
-For a journey, spend land on distinct destinations, alternate routes, reveals and
-elevation. Grow a starter plot when needed and respect fixed land. Decide which
-shortcuts reward skill and which would skip a required step. Bind mandatory progress
-to ordered actions. For a shared table or compact arena keep the action in view.
-Give a weather or danger request a visible source and a response where the player goes.
+Size the world from the playable route. Mark destinations, reasons to visit them
+and the shortest path between useful actions. Estimate travel at 10 m/s and try
+the shortcut with a double jump or glide on paper. Water, scenery and unused
+land add no travel. If one leap solves a journey, move the objectives apart,
+add a choice of approaches and bind required progress to actions along the way.
+Put hazards where they change a decision. Provide a warning and a way around.
+For exploration or competition spread rewards across distinct places. Make a
+distant landmark worth reaching and give the return journey a different risk.
+For a shared table or compact arena keep the action in view. Respect fixed land.
+Give requested weather a visible source and a response where the player goes.
 
 ## Actions
 
@@ -56,3 +60,21 @@ In look and screen define a shared scale, palette, materials, lighting and silho
 language. Decide what the camera can read before adding HUD. Give key attractions
 distinct moving parts and states. Repeat materials and construction details across
 related props. Keep approach lanes, hands and contact points visible.
+
+## Handoff
+
+For a new build, send the design and independent jobs together in plan_game when
+the tool offers them. Start gameplay, effects and HUD from one short typed
+interface with stable names. Give ready art its positions on confirmed land.
+Use defer.models or defer.modules for each missing job and explain why.
+Grow land after acceptance, then order any waiting art immediately. Build terrain while writers work.
+Wait only to attach or build. Reuse shipped parts before writing custom logic.
+
+- Prefer kit behaviors when their ownership, reset and feedback match the design.
+- For a round-local resource economy use via `runtime:pure/roundTrade`. The server
+  owns stock, checks range and commits gather, sell and buyLevel results. Reset
+  with freshTrade. A balance race supplies this API automatically.
+- For player pushes use via `runtime:shove`. Assign startShove once, input to the
+  client and consequences to the server. For equipment use the carry module's
+  setKindLook and equipItemDisplay. Share a tool across actions and remove it
+  when replaced. Ask for other runtime sources only on the files that need them.
