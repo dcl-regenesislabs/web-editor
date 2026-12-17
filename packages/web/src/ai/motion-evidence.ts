@@ -224,7 +224,10 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
         const count = node.arguments[0]
         if (count && ts.isNumericLiteral(count) && Number(count.text) === 2) routes.twoStages = true
       }
-      if (ts.isIdentifier(fn) && stageSelectors.has(fn.text)) possibleContinue = true
+      if (ts.isIdentifier(fn) && stageSelectors.has(fn.text)) {
+        const target = node.arguments[2]
+        if (target && (!ts.isNumericLiteral(target) || Number(target.text) > 0)) possibleContinue = true
+      }
       if (ts.isIdentifier(fn) && campaigns.has(fn.text)) {
         routes.advances = true
         const reset = overwrittenReset(node, initializers)

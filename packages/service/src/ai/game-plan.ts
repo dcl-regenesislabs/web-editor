@@ -88,7 +88,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
       'tool, a new ability, an opened route. Give the prices.'),
     tool: text('Besides the main action, something the player places, builds or uses on the world to change the situation: ' +
       'a barricade, a trap, a bridge, a lure.'),
-    mastery: text('Optional skill reward within a round. A combo or streak belongs here. Put the playable challenge after the second win in play.afterWin.mastery.')
+    mastery: text('Describe the skill reward within a round. A combo or streak belongs here. Put the playable challenge after the second win in play.afterWin.mastery.')
   }, { description: 'For games with an upgrade economy. Other games can progress through discovery, skill or changed circumstances in content.' })),
   creatorScope: Type.Optional(Type.String({ minLength: 3, maxLength: 300, description:
     'Quote explicit limits on scope, pace, land or winning. Keep the named places and actions. Omit for an open brief.' })),

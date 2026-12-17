@@ -307,10 +307,13 @@ it('flags a campaign that only retries after winning and leaves dynamic handlers
   expect(check("'retry'")).toContainEqual(expect.stringContaining('starts the next stage'))
   expect(check("'continue'")).toBeUndefined()
   expect(check('event')).toBeUndefined()
-  expect(motionEvidence(new Map([['src/scripts/Stages.ts', new TextEncoder().encode(`
+  const select = (target: string) => motionEvidence(new Map([['src/scripts/Stages.ts', new TextEncoder().encode(`
     import { advanceCampaign, selectStage as enter } from './runtime/pure/campaign'
     advanceCampaign(state, 3, 'win', revision)
-    enter(state, 3, chosen, revision)`)]])).scriptWarnings).toBeUndefined()
+    enter(state, 3, ${target}, revision)`)]])).scriptWarnings
+  expect(select('0')).toContainEqual(expect.stringContaining('starts the next stage'))
+  expect(select('1')).toBeUndefined()
+  expect(select('chosen')).toBeUndefined()
 })
 
 it('spots a replay request that advances the campaign instead of retrying the active stage', () => {
