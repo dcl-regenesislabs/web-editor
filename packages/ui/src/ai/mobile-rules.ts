@@ -17,6 +17,7 @@ export interface MeasuredNode {
   text?: string
   fontSize?: number
   clipped?: boolean
+  visibleRect?: Rect
   pointer?: string[]
 }
 
@@ -254,6 +255,22 @@ export function edgeIssues(state: string, canvas: Canvas, nodes: MeasuredNode[])
 
 /** The layout rules for one screen state: `hud` with the phone's controls as the scene set them, or a modal (null: hidden).
  * `parents` is every UI entity's parent, the unmeasured ones too; left out, a node's ancestors are followed through measured nodes only. */
+function clippingDetail(node: MeasuredNode, nodes: MeasuredNode[], parents: ReadonlyMap<number, number>): string {
+  if (!node.visibleRect) return 'its text is clipped by its box'
+  const [x, y, w, h] = node.rect
+  const [left, top, width, height] = node.visibleRect
+  const sides: string[] = []
+  if (left > x) sides.push('left')
+  if (left + width < x + w) sides.push('right')
+  const horizontal = sides.length > 0
+  if (top > y) sides.push('top')
+  if (top + height < y + h) sides.push('bottom')
+  const column = horizontal && nodes.some(n => /^hud:(left|right):\d+$/.test(n.elementId ?? '') && ancestor(parents, node, n))
+  const fix = column ? 'Fit the row including padding within HUD_COLUMN_WIDTH.' :
+    horizontal ? 'Fit the row within its parent width.' : 'Shorten the text or allow more height in the parent.'
+  return `Text clipped on the ${sides.join(' and ')}. Visible ${numbers(node.visibleRect)} of ${numbers(node.rect)} in canvas units. ${fix}`
+}
+
 export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[], controls: TouchLayout | null, parents?: ReadonlyMap<number, number>): Issue[] {
   const issues: Issue[] = []
   const area: Rect = [canvas.interactable.left, canvas.interactable.top,
@@ -300,7 +317,7 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
       issues.push({ rule: 'L4', state, node: label(node), detail: `text size ${Math.round(node.fontSize / scale)}, under ${MIN_TEXT} (uiSizes(...).small)` })
     }
     if (node.clipped === true && node.text !== undefined) {
-      issues.push({ rule: 'L4', state, node: label(node), detail: 'its text is clipped by its box' })
+      issues.push({ rule: 'L4', state, node: label(node), detail: clippingDetail(node, nodes, up) })
     }
   }
   const pressables = measured.filter((node) => (node.pointer?.length ?? 0) > 0)

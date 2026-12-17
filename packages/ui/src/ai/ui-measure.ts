@@ -86,6 +86,8 @@ export function checkedNodes(snapshot: Record<string, Components>): { nodes: Mea
       text: typeof raw.text === 'string' ? raw.text : undefined,
       fontSize: typeof raw.fontSize === 'number' ? raw.fontSize : undefined,
       clipped: raw.clipped === true,
+      visibleRect: Array.isArray(raw.visibleRect) && raw.visibleRect.length === 4 && raw.visibleRect.every(Number.isFinite)
+        ? raw.visibleRect as Rect : undefined,
       pointer: Array.isArray(raw.pointer) ? raw.pointer.filter((p): p is string => typeof p === 'string') : undefined
     }]
   })

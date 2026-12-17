@@ -355,3 +355,17 @@ describe('touch buttons', () => {
     expect(touchIssues(['IA_PRIMARY'], ['IA_JUMP']).map((issue) => issue.rule)).toEqual(['C1'])
   })
 })
+
+it('identifies horizontal loss in the containing column rather than suggesting taller labels', () => {
+  const canvas = { width: 1440, height: 648, interactable: { left: 392.4, top: 28.8, right: 97.2, bottom: 40.5 } }
+  const measured = checkedNodes({
+    '528': { UiTransform: { elementId: 'hud:right:0' }, UiLayoutFeedback: { visible: true, rect: { x: 1018, y: 47, width: 306, height: 99 } } },
+    '527': { UiTransform: { parent: 528 } },
+    '525': { UiTransform: { parent: 527, elementId: 'counter' }, UiText: { value: 'Voices 5/5', fontSize: 21 },
+      UiLayoutFeedback: { visible: true, rect: { x: 953, y: 54, width: 360, height: 36 }, visibleRect: { x: 1018, y: 54, width: 295, height: 36 } } }
+  })
+  const issue = layoutIssues('hud', canvas, measured.nodes, null, measured.parents).find(r => r.rule === 'L4')
+  expect(issue?.detail).toContain('left')
+  expect(issue?.detail).toContain('HUD_COLUMN_WIDTH')
+  expect(issue?.detail).toContain('295')
+})
