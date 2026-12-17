@@ -339,11 +339,16 @@ check the server request and the expected change to a specific game state field 
 For random assignments it can check that a map gained one allowed item. This alone
 cannot confirm which player received it or whether the feedback was visible.
 For a previously unclaimed object, `assigned: true` checks that its holder changed from
-null to a nonempty identifier. Builds warn about unknown literal HUD positions in
-scripts importing `addHudItem` from the shared layout.
+null to a nonempty identifier. If a later input leaves the checked value unchanged,
+Play can report a previously observed field returning to its starting value as
+`otherReturn`. An immediately following wait checks whether that return held.
+Builds warn about unknown literal HUD positions and possible missing symbol glyphs
+in scripts importing `addHudItem` from the shared layout.
 The [gameplay report](docs/GAMEPLAY-SKILLS.md#what-to-check-in-a-generated-game) records
 launches under seven minutes without stopping generation. Check player actions separately.
-For matching tasks, `modules.marks` can name pairs of objects and their catalog icons.
+New Scene Kit script plans list matching objects and catalog icons in `modules.marks`.
+Use an empty list for physical clues or games without visible matches. Older plans
+that omit this field still load without importing icons.
 The client can mount the same image on both surfaces with `surfaceMark` from
 `./runtime/surfaceMark`. This works on instances of one shared model. Native pointer
 feedback stays on the interactive object. The editor includes the icons and credits in the project.

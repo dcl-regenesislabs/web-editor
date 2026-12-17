@@ -146,6 +146,52 @@ The original spirit model needed a retry because its flexible tail belonged to a
 Replaying the rejected script with nested rig support produced an eight-track Float clip.
 Run `npx vitest run packages/ui/src/three/craft-figure.test.ts` to check a nested rig after GLB export.
 
+At `d05371f0` the prompt “Make a fantasy railway game where I get travelers onto the
+right trains and unlock new routes.” took 235.5 seconds for the assistant and 237.9
+seconds through desktop Play. The first clean build arrived at 135.2 seconds. The
+assistant added audio and repaired the phone layout. Its plan called for paired
+icons. It used colored lights on props, and some phone HUD symbols appeared as boxes.
+The plan schema now asks for an explicit icon list. Scripts can use an empty array for
+custom clues. The build warns about decorative font symbols in shared HUD scripts.
+
+The assistant verified an escort, then checked a fare count that was already zero.
+In a separate replay a player escorted a traveler, boarded the docked Moon train and
+earned one fare. Restart cleared the boarding count and fare. Route purchases, all 25
+boardings and cooperation remain unverified.
+
+Replaying the original steps with the updated checker kept the fare observation
+unchanged. The same samples showed `travelers.0.escort` returning to its value before
+step 3 and still there after two seconds. The checker reports that field separately as
+`otherReturn`. It uses the existing state observations and cannot infer why a value changed.
+
+### Show what a player can use next
+
+Use Task Point on a discrete action. An optional `readyClip` loops on the child model
+while the player meets the action's requirements. It can signal a new route from across
+the room. The server still checks range on use. Only a missing resource adds the optional
+`needHint` to the existing prompt. Keep the clue short and omit it for deliberate mysteries.
+
+To reproduce the desktop check, make three shared, single-use Task Points in a blank
+project. Put one GLB child on each, with autoplay off. Use a two-second spinning
+`Wind` loop for `readyClip` and a one-shot tilt called `Bow` for `successClip`.
+Set range to 2.75 m. Coordinates below are relative to the player's starting point.
+
+| Point | X, Z | Settings |
+| --- | --- | --- |
+| Harbor | 1.1, 2.2 | Requires 1 Wind, spend, finish, replayVerb “Again”, needHint “Try teal” |
+| Grove | −3, 1.7 | Gives 1 Wind |
+| Ridge | 4.4, 2.9 | Gives 1 Wind, afterWin “Harbor” |
+
+1. From spawn press E. Harbor showed “Wind 0/1 · Try teal” and the balance stayed empty.
+2. Approach Grove and press E. Wind reached 1. Return to spawn. Two Play frames showed
+   Harbor rotating while its neighbors stayed still.
+3. Use Harbor and press E again for replay. Wind fell to zero. Replay cleared the balances
+   and kept the Harbor win. Approach Ridge and press E. Ridge now granted 1 Wind.
+
+This is an isolated editor fixture. The tester wrote its model and supplied the settings.
+The run verified one desktop player using team state. It leaves phone controls, a second
+player's view and independent selection by the planner open.
+
 ### Apply the findings to another game
 
 - For an initially empty holder use `{ request: 'guide', path: 'holder', assigned: true }`.
