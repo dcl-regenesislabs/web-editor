@@ -1779,6 +1779,34 @@ The server recorded the following outcomes.
 | QA-30 · clock and revision | CaptainGameServer.ts line 125 calls the decision helper with a future claim time. The custom achievement logic already checked the goal. The selection handler used the current revision even though the HUD sent one. | The new check flagged the original call. Writers now get explicit clock and revision guidance. Test interrupted actions and stale choices on a fresh output. |
 | PERF-8 · resource use | A smaller world had higher sampled RSS. A phone view call in the first trial occupied 28.83 seconds. | Retain summed RSS as a process sample. Separate shared pages and phone startup from scene cost before attributing the difference. |
 
+### Wizard academy
+
+Prompt · “Make a game where I run a wizard academy.” A new blank project
+on `892e74e7` reached independent desktop Play in **259.33 s**. The Assistant
+finished in 256.03 s. The run used six art jobs, three script jobs, three
+builds and 16 parcels. Peak sampled summed browser RSS was 4,955 MB. The
+plan took 41.76 s. The longest model and script jobs took 45.30 and 42.30 s
+and ran concurrently. A mobile view alone took 40.21 s. The Assistant
+tested the first mana gain and restart. Further actions below came from
+a separate automated playthrough of that same project with known positions.
+
+I clicked the well 55 times to afford one of each upgrade in one trip. This
+was a chosen route. The first building was affordable after ten. I spent
+10 on the lab, 15 on the tower and 30 on the ring. I ran out of gold after
+four students, waited for the lab to generate more, enrolled a fifth and
+graduated them for ten credits. The charter opened the next term. All three
+buildings remained. The same click at the gate enrolled a new student for
+ten gold. The phone preview showed one student in Term 2. I did not finish
+Term 2 or test touch.
+
+| Finding and owner | Evidence | Change and closure test |
+| --- | --- | --- |
+| PLAY-20 · repetition | The server checks only `graduates >= goal` in both terms. The price doubles and the goal rises from 10 to 25. The ring already doubles credits at level one. | A sequence now gives a failed attempt with plenty of resources and a way to adapt. Check for a separate server predicate. Try the old strategy and then recover in a fresh game. |
+| GEO-18 · planning | Six activities stood on a bare 64 × 64 m plane. Flat plans without paths skipped the scenery writer. | Commission one shared setting using the layout and clear approach when the batch has room. Honor a custom set or an explicit opt-out. Verify the approach, skyline and access in Play. |
+| IN-10 · aiming | A center click missed the well, the lab and the open arch. The visible rim, side and pillar worked. Two buttons read “Next term”. | Click an exposed surface or a unique control. The modal worked by screen coordinates. Check visible reach from a normal approach before diagnosing input failure. |
+| UI-17 · guidance | With 55 mana the HUD still advised saving for a 15-mana tower. The phone said “Click” and showed a loading nameplate alongside the avatar. | Refresh hints at the purchase threshold. Check platform-neutral text, nameplates and actual touch separately. A readable layout does not confirm touch input. |
+| QA-31 · saved challenges | A correct win function can coexist with a missing finale argument in a restored campaign. This is a regression fixture, not an observed academy failure. | Flag direct restores missing the label for branching games that planned one. Recheck the option on return. Wrappers require inspection. |
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

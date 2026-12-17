@@ -654,6 +654,24 @@ it('keeps sky scenery out of the collision mesh and reports only confirmed place
   expect(worldGround({ ...plan, world: { ...world, skyScenery: false } }, layout)).not.toHaveProperty('skyLayer')
 })
 
+it('frames a free-standing group of activities on flat ground without duplicating a set', () => {
+  const prose = 'A sunlit work yard beneath the old aqueduct.'
+  const plan = { game: prose, look: prose, place: prose, screen: prose, loop: prose, content: prose,
+    session: prose, feedback: prose, firstTenSeconds: prose,
+    world: { ground: 'flat', arrival: 'Windmill', horizon: 'Staggered roofs', reveal: prose, theme: 'meadow', seed: 3, trees: 0 },
+    footprint: { width: 64, depth: 48 }, models: [{ into: 'Valve', at: [38, 0, 31], brief: prose }] }
+  const design = designOf(plan)!
+  const [set] = destinationModels(plan, design)
+  expect(set).toMatchObject({ at: [32, 0, 24], setSize: [64, 48], collisions: 'none' })
+  expect(set.brief).toContain('Staggered roofs')
+  const notes = layoutNotes([set, ...plan.models], new Map([[set.into, '1'], ['Valve', '2']]), design)
+  expect(notes.get(set.into)).toContain('["Valve",6,0,7]')
+  expect(destinationModels({ ...plan, models: [...plan.models, set] }, design)).toEqual([])
+  expect(destinationModels({ ...plan, world: { ...plan.world, surroundings: false } }, design)).toEqual([])
+  expect(destinationModels({ ...plan, world: { ...plan.world, ground: 'preserve' } }, design)).toEqual([])
+  expect(destinationModels({ ...plan, models: Array(16).fill(plan.models[0]) }, design)).toEqual([])
+})
+
 it('builds a fresh journey from the shared locations and gives the reveal to both writers', () => {
   const prose = 'The tower rises behind the floodgates at the mouth of the valley.'
   const world = { ground: 'journey', arrival: 'A turning water wheel', horizon: 'A stepped aqueduct',
@@ -846,7 +864,10 @@ it('asks a fresh game for a playable change after winning before scheduling jobs
   const good = { ...afterWin, next: 'Conduct a duet in the dark' }
   expect(() => draft.prepare({ retry: true, play: { afterWin: good } })).toThrow('play.routes')
   const sequence = 'One sound becomes a clue for the next interval'
-  const result = designOf(draft.prepare({ retry: true, play: { sequence } }))
+  expect(() => draft.prepare({ retry: true, play: { sequence } })).toThrow('play.adaptation')
+  const adaptation = { miss: 'A solo beat leaves the chorus dark', action: 'Light the stage between drum beats' }
+  const result = designOf(draft.prepare({ retry: true, play: { adaptation } }))
+  expect(result?.direction?.rules).toContain('winsByAdaptation')
   expect(result?.direction?.rules).toContain(sequence)
   expect(result?.direction?.rules).toContain(good.rule)
   expect(result?.direction?.art).toContain(good.cue)

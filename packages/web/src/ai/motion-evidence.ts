@@ -34,7 +34,7 @@ function goalChecks() {
   return { observe, report }
 }
 
-interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean }
+interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean; missingFinale?: boolean }
 
 function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
   if (!/winsBy|runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
@@ -43,6 +43,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
   const games = new Set<string>()
   const choices = new Set<string>()
   const campaigns = new Set<string>()
+  const restorers = new Set<string>()
   const selectors = new Set<string>()
   const updates = new Set<string>()
   let win: ts.Node | undefined
@@ -70,6 +71,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
         if (spec.endsWith('/runtime/pure/trap') && imported === 'trapContacts') contacts.add(item.name.text)
         if (spec.endsWith('/runtime/pure/campaign')) {
           if (imported === 'advanceCampaign') campaigns.add(item.name.text)
+          if (imported === 'resumeRoutes') restorers.add(item.name.text)
           if (imported === 'selectRoute') selectors.add(item.name.text)
           if (imported === 'updateRoutes') updates.add(item.name.text)
         }
@@ -146,6 +148,11 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
               warnings.push(location(node) + ' — ' + request.text + ' advances the campaign. Check the button labels. Retry should repeat this stage and keep unlocked access. Continue should advance.')
           }
         }
+      }
+      if (ts.isIdentifier(fn) && restorers.has(fn.text) && !node.arguments.some(ts.isSpreadElement)) {
+        const label = node.arguments[2]
+        if (!label || label.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(label) && label.text === 'undefined') ||
+          (ts.isStringLiteralLike(label) && !label.text.trim())) routes.missingFinale = true
       }
       if (ts.isIdentifier(fn) && selectors.has(fn.text)) routes.selects = true
       if (ts.isIdentifier(fn) && updates.has(fn.text)) routes.updates = true
@@ -273,7 +280,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const transfers = transferChecks()
   const decision = { calls: 0, readsEarned: false }
   const goals = goalChecks()
-  const routes = { advances: false, selects: false, updates: false, readsRoute: false }
+  const routes: RouteSignals = { advances: false, selects: false, updates: false, readsRoute: false }
   const lookups = new Map<string, string>()
   const aimedActions: string[] = []
   let directPlayback = false

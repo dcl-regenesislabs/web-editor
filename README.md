@@ -631,8 +631,10 @@ half a metre beyond the planned edges. The assistant can check paths and camera
 space without shrinking intentional overhangs or starting another review.
 Journey plans can shape the terrain with `world.edge`, `style`, `relief` and `features`.
 Use `world.paths` for forks, hubs or loops. On flat sites, explicit paths create straight
-lanes at y=0 with the same area scenery and markers. Without paths a flat floor stays
-clear and a journey connects areas in order. For winding journeys the terrain
+lanes at y=0 with the same area scenery and markers. Without paths, a journey
+connects areas in order. Flat plans with placed models and room in the batch
+get one shared scenic model around the activities. Supply a custom `setSize`
+model or set `world.surroundings: false` to skip it. For winding journeys the terrain
 generator keeps scattered trees and rocks away from direct views between linked
 areas. It reports all overly steep links together with suggested center distances.
 For a destination reached from another area, use `face: { area: "Upper Station" }`

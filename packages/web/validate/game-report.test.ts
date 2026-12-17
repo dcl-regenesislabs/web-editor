@@ -213,7 +213,7 @@ it('separates changed state from a satisfied condition and incomplete older evid
     const steps = args.map(condition => ({ action: 'waitFor', path: 'score', ...condition }))
     const outcomes = [true, false, undefined, undefined, undefined].map((changedFromBaseline, index) =>
       ({ action: 'waitFor', ok: index !== 4, changedFromBaseline }))
-    const routes = { advances: false, selects: true, updates: true, readsRoute: true }
+    const routes = { advances: false, selects: true, updates: true, readsRoute: true, missingFinale: true }
     const tools = [
       { name: 'build', result: { ok: true, avatarMotion: { routes } } },
       { name: 'build', result: { ok: false, avatarMotion: { routes } } },

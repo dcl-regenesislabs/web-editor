@@ -90,6 +90,13 @@ count substitutions before jobs start. It cannot tell if two paraphrases
 amount to the same action. A quiet visit, an activity without wins or an
 intentionally short ending can stay that way. Existing designs remain readable.
 
+For a sequence, `play.adaptation` describes an attempt that fails even with
+plenty of time and currency, then the action that makes it work. For example,
+the old irrigation routine floods a channel. Close the first sluice before
+opening the second. The server writer gets this test with the new objective.
+Build review looks for a `winsByAdaptation` check. Test both cases in Play.
+A function name alone says nothing about whether the rule works.
+
 The optional [campaign helper](../packages/kit/runtime-modules/pure/campaign.ts)
 runs on the server. After validating the active objective, the server calls
 `advanceCampaign` with the revision the player acted on. A first clear can
@@ -142,6 +149,10 @@ Use the route functions in the same campaign module.
 4. On retry keep the route. Save the full state and publish the new objective
    together with temporary work. Track completed paths with `finished`.
    The stage number only distinguishes the opening from a selected path.
+
+For plans with a finale, the reviewer flags direct `resumeRoutes` calls that
+omit its label. Check both a fresh start and a saved game. Calls through
+wrappers or spread arguments can need manual inspection.
 
 Once every path is complete, `routeOptions` offers the finale first. Keep using
 the same selection and reward functions. Check that a miss with both abilities

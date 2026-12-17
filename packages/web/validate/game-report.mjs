@@ -57,7 +57,7 @@ async function summarize(turn, folder) {
     if (!facts) return null
     const { advances, selects, updates, readsRoute } = facts
     return [advances, selects, updates, readsRoute].every(value => typeof value === 'boolean')
-      ? { advances, selects, updates, readsRoute } : null
+      ? { advances, selects, updates, readsRoute, ...(facts.missingFinale === true && { missingFinale: true }) } : null
   })
   const pending = call => Array.isArray(call.args?.modelBuilds?.building) ? call.args.modelBuilds.building.length : null
   const finished = call => call && Number.isFinite(call.startedMs) && Number.isFinite(call.durationMs)

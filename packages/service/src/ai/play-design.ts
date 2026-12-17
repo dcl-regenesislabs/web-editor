@@ -76,6 +76,10 @@ export const playSchema = Type.Object({
   cue: phrase('Visible or audible sign that tells the player when to change tactics. Name the object or landmark.'),
   afterWin: Type.Optional(afterWin),
   finale: Type.Optional(finale),
+  adaptation: Type.Optional(Type.Object({
+    miss: phrase('An attempt that won stage one and fails at the next goal even with infinite resources and time. What observable condition is missing?'),
+    action: phrase('How the player acts differently to recover and satisfy the new condition. Keep the new choice useful on replay.')
+  }, { additionalProperties: false, description: 'Required with afterWin and sequence on new starter games. Implement this test on the server.' })),
   sequence: Type.Optional(phrase('For a linear follow-up instead of routes, explain what makes a fixed order essential or how a continuing system gives freedom without branches.')),
   routes: Type.Optional(Type.Array(route, { minItems: 2, description: 'For an open game with several ways forward after the first win. Pair with afterWin and finale. Plan two distinct playable paths in the same world. Let players switch without losing earlier clears. Omit for linear play.' })),
   ending: Type.Optional(phrase('Exception only for a requested finite or minimal experience or an activity without a win. Explain the requested ending or ongoing activity.')),
@@ -112,6 +116,7 @@ interface Play {
   afterWin?: FollowUp
   finale?: Finale
   routes?: Route[]
+  adaptation?: { miss: string; action: string }
   sequence?: string
   ending?: string
   tradeoff?: string
@@ -145,6 +150,8 @@ function purchase(plan: Record<string, unknown>) {
 const comparable = (s: string) => s.toLowerCase().replace(/[0-9]+/g, '#').replace(/\s+/g, ' ').trim()
 
 function routeConflict(play: Play) {
+  if (play.adaptation && (!play.sequence || !play.afterWin || play.routes))
+    return 'Use play.adaptation only for a sequence after victory.'
   if (play.routes === undefined) return play.finale === undefined ? undefined : 'Use play.finale only with play.routes.'
   if (play.sequence) return 'Use play.routes for a choice of paths or play.sequence for a fixed order. Pick one.'
   if (!followUp(play.afterWin) || !validRoutes(play.routes) || play.ending)
@@ -183,6 +190,13 @@ export function continuationConflict(plan: Record<string, unknown>) {
       return 'Include play.finale for paths. Use two earned abilities together after all paths are complete. Update modules.contract to expose the playable challenge.'
     if (!play.routes && !play.sequence?.trim())
       return 'How does a returning player change their strategy? Add play.routes for different approaches with separate outcomes. For a fixed order or open system explain its design in play.sequence. Update modules.contract where needed.'
+    if (!play.routes) {
+      const test = play.adaptation
+      if (!test?.miss?.trim() || !test.action?.trim())
+        return 'Add play.adaptation. Even with unlimited time and currency, why would the original winning tactic fail now? Implement the required new action in modules.contract.'
+      if ([test.miss, play.first, win].some(v => comparable(v) === comparable(test.action)))
+        return 'Change the recovery in play.adaptation.action. A larger quota, higher price or extra waiting repeats the original tactic.'
+    }
     return
   }
   if (play.kind !== 'atmosphere' && !play.ending?.trim())
@@ -236,7 +250,8 @@ export function playDirection(plan: Record<string, unknown>) {
   const follow = followUp(play.afterWin) ? play.afterWin : undefined
   const routes = follow && validRoutes(play.routes) ? play.routes : undefined
   const last = routes && validFinale(play.finale) ? play.finale : undefined
-  const tests = routes?.flatMap(r => r.method && r.miss ? [{ name: 'winsBy' + r.method, label: r.label, miss: r.miss }] : [])
+  const adaptation = follow && !routes && play.sequence && play.adaptation
+  const tests = adaptation ? [{ name: 'winsByAdaptation', label: follow.next, miss: adaptation.miss }] : routes?.flatMap(r => r.method && r.miss ? [{ name: 'winsBy' + r.method, label: r.label, miss: r.miss }] : [])
   if (last) tests?.push({ name: 'winsByMastery', label: last.label, miss: last.miss })
   const choice = readChoice(play.choice)
   const simulation = choice && simulateChoice(choice)
@@ -254,6 +269,8 @@ export function playDirection(plan: Record<string, unknown>) {
     ' Reuse the same world. Let players finish each in either order. Reward each once and reveal mastery after completing all paths.')
   if (last) rules.push('Final challenge. ' + JSON.stringify(last) +
     ' Implement it now using both earned abilities in one attempt. Announce on the last path win and offer it first on return. Never award for titles alone.')
+  if (adaptation) rules.push('Require the new action in the next server win predicate even with unlimited resources. ' +
+    JSON.stringify(adaptation) + ' Check a real attempt state changed by this action. More waiting, a higher price or a score target alone is insufficient.')
   if (tests?.length) rules.push('Server must define and call a distinct predicate for each objective before granting credit. ' +
     tests.map(t => t.label + ' uses ' + t.name).join(', ') + '. Reject the planned miss. Show how to recover.')
   if (follow && !routes && play.sequence) rules.push('Reason for this sequence. ' + play.sequence)
@@ -275,6 +292,7 @@ export function playDirection(plan: Record<string, unknown>) {
       (choice ? ' Trace what each branch enables: ' + choice.safe.use + ' versus ' + choice.alternative.use +
         '. Verify the earned capability affects those actions. A changed label, price or score alone is insufficient. Check recovery: ' + choice.recovery : '') +
       (routes ? ' Check each route has a working selection and a distinct server win rule. Trace each miss after visiting every target. Reject a shared count with different names. Check switching and prior clears.' : '') +
+      (adaptation ? ' Test the old tactic with ample resources. ' + adaptation.miss + ' Verify the server requires ' + adaptation.action + '.' : '') +
       (last ? ' Check access before and after all paths. Trace the combined action and replay. ' + last.objective + ' ' + last.replay : '') +
       (follow ? ' Trace the shortest win through ' + follow.unlock + ' into ' + follow.next +
         '. Required change: ' + follow.rule + '. Keep this through repairs. Check access from victory and retry. Report unplayed stages.' : '') +

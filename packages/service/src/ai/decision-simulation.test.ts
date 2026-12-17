@@ -125,7 +125,32 @@ it('keeps a planned fork unverified when the game never uses the choice', () => 
   expect(inspect(false, false, true)).toContain('Unknown route implementation')
   expect(inspect(true, false, false)).toContain('updateRoutes, reading .route')
   expect(inspect(true, true, true)).not.toContain('Missing direct evidence')
+  const facts = { selects: true, updates: true, readsRoute: true, missingFinale: true }
+  const build = () => review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { routes: facts } }))
+  build()
+  expect(review.evidence()).not.toContain('omits the finale')
+  review.plan([], playDirection({ ...plan, play: { ...plan.play, finale } }))
+  build()
+  expect(review.evidence()).toContain('Check access to Convoy')
+  facts.missingFinale = false
+  build()
+  expect(review.evidence()).not.toContain('omits the finale')
   expect(review.progress()).toBe('')
+})
+
+it('requires a new playable action in a sequence even when an old quota can be exceeded', () => {
+  const afterWin = { win: 'Sell 3 products', unlock: 'Mixer', next: 'Deliver a blend',
+    rule: 'Reject a single ingredient', cue: 'Striped bottles', mastery: 'Alternate blends' }
+  const base = { ...play, afterWin, sequence: 'Learn each tool in order' }
+  const test = { miss: 'Raw ingredients refused even with full stock', action: 'Mix ingredients before serving' }
+  expect(continuationConflict({ modules: {}, play: base })).toContain('play.adaptation')
+  expect(continuationConflict({ modules: {}, play: { ...base, adaptation: { ...test, action: 'Sell 9 products' } } })).toContain('quota')
+  const plan = { modules: {}, play: { ...base, adaptation: test } }
+  expect(continuationConflict(plan)).toBeUndefined()
+  const direction = playDirection(plan)
+  expect(direction.tests).toEqual([{ name: 'winsByAdaptation', label: afterWin.next, miss: test.miss }])
+  expect(direction.rules).toContain(test.action)
+  expect(direction.review).toContain(test.miss)
 })
 
 it('reopens the continuation review when a repair drops the campaign transition', () => {

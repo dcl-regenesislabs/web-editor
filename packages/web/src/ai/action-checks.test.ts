@@ -341,6 +341,20 @@ it('distinguishes route selection from an actual field read and ignores unused i
     .toEqual({ advances: false, selects: true, updates: true, readsRoute: true })
 })
 
+it('records restore calls that omit a possible final challenge, including after a valid setup', () => {
+  const inspect = (code: string) => motionEvidence(new Map([
+    ['src/scripts/Server.ts', new TextEncoder().encode(`
+      import { resumeRoutes as restore } from './runtime/pure/campaign'
+      restore(paths, undefined, 'Regatta')
+      ${code}`)]
+  ])).routes.missingFinale
+  expect(inspect('restore(paths, saved)')).toBe(true)
+  expect(inspect('restore(paths, saved, undefined)')).toBe(true)
+  expect(inspect('restore(paths, saved, label)')).toBeUndefined()
+  expect(inspect('restore(...args)')).toBeUndefined()
+  expect(inspect('// restore(paths)')).toBeUndefined()
+})
+
 it('flags matching win checks after a change of labels, local names or quotas', () => {
   const facts = (body: string) => motionEvidence(new Map([
     ['src/scripts/State.ts', new TextEncoder().encode(`

@@ -178,6 +178,9 @@ export function gameReview() {
           if (object(routes) && !direction.routes && routes.advances === false && !routes.updates)
             findings.push('Unknown continuation. No direct campaign transition found. Locate the custom win handler, the next action and its changed rule. A personal best or reshuffle alone leaves the original task. If missing, restore the planned goal or disclose it.')
           if (object(routes) && direction.routes) {
+            if (direction.finale && routes.missingFinale === true)
+              findings.push('Check access to ' + direction.finale.label + '. A resumeRoutes call omits the finale. ' +
+                'Pass its label as the third argument on setup and restore, or trace the custom unlock. Verify the option after rejoining.')
             if (!routes.selects && !routes.updates)
               findings.push('Unknown route implementation. Trace both choices in custom rules before reporting them.')
             else if (!routes.selects || !routes.updates || !routes.readsRoute)
