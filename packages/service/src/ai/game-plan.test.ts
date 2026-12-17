@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scopeQuote, underScope } from './game-plan.ts'
+import { scopeQuote } from './game-plan.ts'
 
 describe('what creatorScope quotes', () => {
   const request = 'Haceme un juego donde tengo que juntar 10 monedas.'
@@ -25,12 +25,5 @@ describe('what creatorScope quotes', () => {
   it('ignores accents, not a different word', () => {
     expect(scopeQuote({ creatorScope: '"llegar a la cima en menos de un minuto"' }, 'Llegá a la cima en menos de un minuto.')).toBe('missing')
     expect(scopeQuote({ creatorScope: '"Sobreviví cinco oleadas"' }, 'sobrevivi cinco oleadas')).toBe('found')
-  })
-})
-
-describe('a first plan', () => {
-  it('needs the whole-game minimums unless creatorScope applies', () => {
-    expect(underScope({ footprint: { width: 64, depth: 64 } })).toMatch(/areas lists 0.*footprint is 64 × 64 m.*progression is missing.*complete win condition/)
-    expect(underScope({ footprint: { width: 64, depth: 64 }, creatorScope: 'The creator fixed the win condition: "juntar 10 monedas".' })).toBeUndefined()
   })
 })

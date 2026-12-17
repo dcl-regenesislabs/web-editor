@@ -194,13 +194,8 @@ The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
-For a new game it first writes a full design of its own (nine headings, each with a bar to meet, every name
-and number decided; a design you wrote is copied instead) and then builds the whole requested game in one turn. It asks when a consequential choice cannot be inferred. It validates what it built: a
-clean build, the scene check, the phone layout check, one desktop and one phone picture of the running game,
-and for a new goal-based game one short scripted check that progress counts and the game's own restart puts
-the run back at its start. Nothing else is played, so its rules, feel and presentation still need a human
-playthrough. Its playtest tools can walk, click and hold movement, jump and action keys,
-then inspect the resulting game state; it uses them when you ask for a test or report a bug.
+For a new game the assistant plans the opening, world, actions, progression and art together.
+It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.
 Its art guidance covers the assembled gameplay view, construction and object contact,
 using effects supported by the target runtime; a model's studio preview shows the model, not the game.
@@ -307,15 +302,6 @@ browser can simplify a copy while keeping the editable script and original GLB. 
 reduce an existing generated placement on request. Both GLBs occupy project storage. The result reports
 actual triangle counts, file sizes, exported clips and optimization time. A browser modeling helper can bake
 flat colors sharing a surface finish into a single material while preserving geometry. Browser authoring limits still apply.
-For games, the prompt asks the assistant to build the whole requested game and then validate it once: a
-clean build after the last change, which runs the scene check, the phone layout check, and two
-pictures of the running game, each taken once (the gameplay camera with its HUD on desktop, and the phone
-runtime). For a new goal-based game it also runs one LOOP CHECK script in that play: progress away from spawn,
-the game's own restart, and the run back at its start values. It fixes what those show in one batch; otherwise
-it plays only when the creator asks for a test or reports a bug. It trusts a clean build and clean checks, and never asks the creator to test the game.
-Play and visual testing of generated games are moving to an offline benchmark: see the 2026-12-02 section of
-[the generation review](docs/GAME-GENERATION-QUALITY.md) for what this replaced and why, and its 2026-12-15
-section for the LOOP CHECK.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.
@@ -404,56 +390,24 @@ Art guidance settles scene lighting before compensating with material changes.
 The [lighting review](packages/service/skills/game-feel/lighting-review.md) covers a verified mobile
 gap: fixed-time metadata alone was ignored, while a scene-root `SkyboxTime` took effect.
 It keeps fixed and changing time under one explicit scene controller; builds do not inject lighting overrides.
-For new games and substantial redesigns, the assistant records the player's decisions, the setting and
-viewpoint, how play develops, feedback and the first action in `plan_game`. It chooses a play structure
-suited to the request, including untimed and persistent experiences. The plan includes the ground
-footprint in metres. Unless the creator fixed the scope (a room, a size, the full rules, or how the game is won,
-such as "collect 10 coins"), a new game's plan has at least three areas, 96 × 64 m of ground and a progression,
-however short the request. When more land serves the route and the creator has left the layout flexible,
-`sceneSettings.fitArea` adds the intersecting parcels and keeps the existing land and base. For scored
-rounds, the assistant checks targets against the supplied opportunities and payouts for each team size.
+For new games and substantial redesigns the service loads the
+[game design skill](./packages/service/skills/game-design/SKILL.md) automatically.
+Edit that file and restart the service to change the design guidance for new sessions.
+The assistant records the decisions in `plan_game`. World size follows the request and
+planned travel. Rules and HUD share action names and values. The service checks declared
+dependencies and scoring assumptions before starting writers. A revision can change one
+decision without launching another batch of scripts or models.
 Every model writer receives the recorded art direction, setting and gameplay camera.
 For new pieces in a batch, writers also receive offsets to nearby pieces in the same
 coordinate frame. The service preserves the design across summaries.
-In a turn that changes a game the web runner tracks four things: a clean build since the last change, a
-passing phone layout check, a desktop gameplay picture and a phone-runtime picture. If the phone check fails,
-the assistant repairs the reported issues and checks once more. A successful HUD or input edit makes the previous
-phone measurement stale. The runner requests at most two phone measurements per turn. Code edits and newly landed
-models require a fresh build. A reply that lacks any of them is sent back once, naming what is
-missing; after that the reply stands and the service adds one line naming what was not done. A phone picture
-the editor answered it cannot give, because the mobile preview would not open, is not asked for again: the
-line names it with that reason. A turn outside a game that changed screen UI or player input is asked the
-same way for the phone layout check alone. This tracks that the validation ran, not that the game works,
-looks good or is fun. The [cooking brief](packages/service/skills/game-feel/cooking-review.md)
-provides a worked example. Passing compilation or automated layout checks alone does not establish game quality.
-Dialog layout checks require visible measured content inside that dialog; unrelated
-HUD panels cannot stand in for a missing window.
+After changes the web runner requests missing build checks once. Art-only changes can
+also require an edit-mode view. A clean build cannot establish gameplay or visual quality.
 Beside a turn that has written 2,000 characters of scene code, game or not, the service can also have the same model
 read that code once, from the turn's first clean build after it with the game stopped. `ASSISTANT_CODE_REVIEW=shadow`
 keeps what it finds in the session log only: it is the default with `ASSISTANT_SESSION_LOG=1`, `off` is the default
 without, and the service refuses to start with `shadow` and no session log. With `on` the assistant gets the findings
 to apply or skip, a reply may wait up to 20 s for a review still running and is sent back once more to decide them,
 and a break it saw and left adds one line to the reply ([Web assistant](./docs/WEB-ASSISTANT.md), `apply_review`).
-
-When a creator asks for a test or reports a bug, the playtest tool supports bounded W/A/S/D, Space,
-Shift, E/F and 1–4 key combinations for movement, jump and action checks. It reports camera-relative directions and samples movement during
-the input, so a dispatched key can be distinguished from an observed response. These observations do
-not certify a safe landing or establish mobile touch behavior. Playtest screenshots show the editor
-viewport being controlled, even when a separate mobile preview is open.
-Standalone keyboard input with `view: true` attempts two staggered captures during holds of at
-least 500 ms and one after release, which together fit one tool result. Capture timestamps identify frames inside the actual key hold;
-inspect the action itself because a held key can outlast the work. Captures never extend the key hold.
-Desktop playtests temporarily restore normal viewport activity while they run, so the embedded
-preview's background frame cap does not disrupt walking. The current preview policy resumes afterward.
-For the actual mobile runtime,
-`playtest` also supports bounded touch gestures on its canvas, including joystick drag-and-hold and
-two contacts together. It can return two staggered images during a hold and one after release; inspect these for action
-feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
-touches follow the mobile input path but do not establish physical-device performance.
-
-With Scene Kit and Model Studio enabled, the assistant's desktop `view` during Play samples a
-second frame. It reports changes across the image and includes the second frame when it fits.
-Check the moving subject directly because camera and lighting changes count too.
 
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export.
 The browser compiler reports calls to missing methods on imported SDK components, with the source line and

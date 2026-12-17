@@ -10,6 +10,7 @@ const SUPERSEDED = new Set(['build-ui'])
 
 export interface SkillsComponent {
   catalog: string
+  gameDesign?: string
   read(path: string, offset?: number, query?: string): string
 }
 
@@ -57,6 +58,7 @@ export async function createSkillsComponent(): Promise<SkillsComponent> {
     .map((skill) => `- ${skill.name}/SKILL.md: ${skill.description}`).join('\n')
   return {
     catalog,
+    gameDesign: editor.files.get('game-design/SKILL.md')?.replace(/^---[\s\S]*?\n---\s*/, ''),
     read(path, offset = 0, query) {
       // Lookups use only this packaged map; model-supplied paths never reach the filesystem.
       if (path.length > 512 || path.startsWith('/') || path.includes('\\') || path.includes('\0')) throw new Error('Unknown SDK skill document')

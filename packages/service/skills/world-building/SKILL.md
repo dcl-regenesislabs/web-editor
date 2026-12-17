@@ -5,17 +5,13 @@ description: "Lay out the world a game moves through: distinct areas at their ow
 
 # World building: a place worth crossing
 
-A game is remembered by its places. A flat square with props on it reads as a test level, however good its
-models are. Design the world as a sequence of areas the player crosses, each one recognisable at a glance,
-then build the ground for exactly that layout.
-
-## 1. Design the route before the ground
+Use the layout and scope in the accepted design. The examples below explain terrain implementation.
 
 Write the areas down from the plan, in the order the player meets them. For each area decide:
 
 - **Name and identity**: what makes it different from the last one. A different height, enclosure, surface,
   light, sound and landmark, not only more enemies.
-- **Height**: put areas on at least three height bands. Climbing to a new area is progress the player sees.
+- **Height**: use the planned height bands. Climbing to a new area is progress the player sees.
 - **What it asks**: the new threat, tool, puzzle or route it introduces. With levels, each level is an area.
 - **Landmark**: one tall, lit, distinct object visible from the previous area that pulls the player on.
 - **Gate**: what keeps it closed until it is earned (a barrier, a door, a bridge that rises) and the reveal

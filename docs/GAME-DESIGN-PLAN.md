@@ -1,6 +1,33 @@
 # One game design for the Web Editor Assistant
 
-**Proposal for review · based on main at `eda36d05` · no runtime changes**
+**Architecture and roadmap** · [Edit the design guide](../packages/service/skills/game-design/SKILL.md)
+
+## Changing the experience
+
+Edit the relevant section of the guide and restart the service. For example, to improve replay,
+change **Progression**. The coordinator receives this file automatically for every new session.
+Keep SDK recipes in the specialist skills. Put testable invariants in the service.
+Run the focused examples from the repository root with
+`npx vitest run packages/service/src/ai/design-bindings.test.ts packages/service/src/ai/pi.test.ts`.
+
+For **one game**, keep the conversation and ask for a change in plain language. For example,
+“Make the upgrade cost 15 coins and keep the island as it is.” The coordinator can update the
+recorded decision before editing the affected scripts and HUD. It sends the current revision
+and only the field that changed.
+
+```json
+{ "revise": "d118c63afe22", "bindings": { "race": { "upgrade": { "price": 15 } } } }
+```
+
+The revision ID here is illustrative. The tool returns a new ID and an updated estimate.
+It leaves existing assets and code alone until the coordinator applies the edits.
+A new chat can inspect the project but does not inherit that conversation’s design record.
+
+The current implementation uses the existing plan fields grouped by the five decisions below.
+It adds action bindings, revision checks and edit-mode validation. The tests use simulated
+model responses and SDK components. Live appearance, fun and generation speed remain unmeasured.
+The roadmap also covers project-wide persistence and verification beyond the current session.
+
 
 A creator asks for a tropical island race. At spawn they should see a pickaxe in their hand, a seam of gold within reach and the roof of the market beyond it. The first swing, the first sale and the decision to upgrade should all make sense together.
 
@@ -142,7 +169,7 @@ rules:
 
 ## 4. Keep the skill library small
 
-One [game design skill](../packages/service/skills/game-feel/SKILL.md) owns the planning sequence. Reorganize the current game-feel entry around that job. Other skills answer specific questions. They cannot redefine the objective.
+One [game design skill](../packages/service/skills/game-design/SKILL.md) owns the planning sequence. Game feel covers implementation. Other skills answer specific questions. They cannot redefine the objective.
 
 | Question | Source of guidance |
 |---|---|
@@ -198,7 +225,7 @@ Each step should reduce an existing source of disagreement. Start with a small w
 - **Recovery.** Distinguish stalled browser operations from invalid model scripts. Preserve completed work, stop dependent calls and reconcile scene state before resuming. Instrument the failing phase and tab visibility. Investigate background execution separately.
 - **Iteration.** Record which files and assets changed for a price edit, a moved shop and an art-only request. Unexpected changes are regressions.
 
-## Decisions to review first
+## Questions for design reviews
 
 1. **One planner, five sections.** Is any decision still owned by two places? Can a writer change the player's goal without revising the plan?
 2. **One complete interaction first.** Start with the smallest complete action from equipment to reward. Use a second, unrelated prompt to expose assumptions before adding more helpers.

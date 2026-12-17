@@ -1,0 +1,81 @@
+import { expect, it } from 'vitest'
+import { balanceNote, bindingIssue, type Bindings } from './design-bindings.ts'
+import { checkDesign, designOf, modelAssignment } from './game-plan.ts'
+import { planDraft } from './prefab-plan.ts'
+
+const race = {
+  work: 'mine', sale: 'sell', payout: 5, goal: 50, workSeconds: 5, tripSeconds: 8,
+  upgrade: { buy: 'buy', grants: 'Iron', price: 5, workSeconds: 2.5, detourSeconds: 0 }
+}
+const bindings: Bindings = {
+  owner: 'server', starter: 'Wood', targets: ['Wood', 'Iron', 'Vein', 'Market', 'Forge'],
+  actions: [
+    { id: 'mine', target: 'Vein', via: 'resource-node', tool: 'Wood', input: 'hold', motion: 'strike',
+      contact: 'chips', result: 'ore', clip: 'Split', cancel: 'out of reach' },
+    { id: 'sell', target: 'Market', via: 'Rules', input: 'tap', result: 'exchange ore' },
+    { id: 'buy', target: 'Forge', via: 'Rules', input: 'tap', result: 'replace tool' }
+  ],
+  race
+}
+
+const island = {
+  game: 'Tropical race', look: 'Weathered timber', place: 'Reef', screen: 'Balance', firstTenSeconds: 'Shore',
+  loop: 'Choose a route', feedback: 'Chips', session: 'Race', content: 'Forge', bindings,
+  footprint: { width: 128, depth: 96 }, assumptions: ['Banked coins survive a knockout']
+}
+
+it('shares one revised price across scripts and HUD without reordering art or changing the initial plan', () => {
+  const first = designOf(island)!
+  const draft = planDraft(undefined, () => first)
+  expect(checkDesign(island, first)).toMatch(/130 s.*118 s/)
+  const change = { revise: first.revision, bindings: { race: { upgrade: { price: 15 } } } }
+  const next = designOf(draft.prepare(change))!
+  expect(next.revision).not.toBe(first.revision)
+  expect(next.text).toContain('"price":15')
+  expect(next.text).not.toContain('"price":5,')
+  expect(next.text).toContain('Banked coins survive')
+  expect(checkDesign(next.source!, next)).toMatch(/144 s.*No time advantage/)
+  expect(first.text).toContain('"price":5')
+  expect(() => draft.prepare({ ...change, revise: next.revision })).toThrow('Stale')
+  expect(() => draft.prepare({ ...change, modules: {} })).toThrow('without jobs')
+})
+
+it('passes only the relevant physical action and exact exported clip to each artist', () => {
+  const design = designOf(island)!
+  const spec = (into: string) => modelAssignment({ into, brief: 'carved' }, design)
+  expect(spec('Wood').brief).toContain('strike')
+  expect(spec('Wood').brief).not.toMatch(/price|Banked/)
+  expect(spec('Iron').brief).toContain('strike')
+  expect(spec('Iron').brief).not.toContain('Wood')
+  expect(spec('Vein')).toMatchObject({ requiredClips: ['Split'], autoplay: false })
+  expect(spec('Scenery')).toEqual({ into: 'Scenery', brief: 'carved' })
+})
+
+it('rejects unresolved dependencies, a mismatched gesture, persistent upgrade and unreachable payouts', () => {
+  expect(bindingIssue(bindings)).toBeUndefined()
+  expect(bindingIssue({ ...bindings, starter: undefined })).toContain('starter')
+  expect(bindingIssue({ ...bindings, targets: bindings.targets.slice(0, 3) })).toContain('Market')
+  const replace = (id: string, props: Partial<Bindings['actions'][number]>) =>
+    bindingIssue({ ...bindings, actions: bindings.actions.map(a => a.id === id ? { ...a, ...props } : a) })
+  expect(replace('mine', { motion: 'robot' })).toContain('work motion')
+  expect(replace('buy', { via: 'builtin:shop' })).toContain('persists')
+  expect(bindingIssue({ ...bindings, race: { ...race, maxTrips: 9 } })).toContain('cannot reach')
+  expect(balanceNote({ ...race, maxTrips: 10 })).toContain('unreachable')
+})
+
+it.each([
+  ['Cooperative repair', 'server', 'Generator', 'restore the whole team’s lights'],
+  ['Rescue journey', 'local', 'Beacon', 'open the ridge route to the next survivor'],
+  ['Quiet garden', 'local', 'Pond', 'reveal a reflection']
+])('accepts %s without imposing an economy or a campaign', (game, owner, target, result) => {
+  const action = { id: 'interact', via: 'script', input: 'tap', target, result }
+  const plan = planDraft().prepare({
+    game, look: 'Morning light', place: target, firstTenSeconds: 'Approach ' + target, feedback: result,
+    screen: 'World cues', loop: result, session: 'Open', content: target, footprint: { width: 48, depth: 32 },
+    bindings: { owner, targets: [target], actions: [action] }
+  })
+  const design = designOf(plan)!
+  expect(checkDesign(design.source!, design)).toBe('')
+  expect(design.text).toContain(result)
+  expect(design.text).not.toContain('price')
+})

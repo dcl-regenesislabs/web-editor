@@ -11,7 +11,7 @@ import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type 
 import { MODEL_LIMITS } from '../../../contract/src/model-budget.ts'
 import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
-import type { RecordedDesign } from './game-plan.ts'
+import { modelAssignment, type RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
 
 export { MAX_MODEL_BUILDS }
@@ -210,7 +210,7 @@ function copiesOf(parsed: Record<string, unknown>, sent: ModelCopy[]): string {
 
 const STARTED = (count: number): string => `Started ${count} model build${count === 1 ? '' : 's'}. Each stand-in turns into its model when its build ` +
   'lands, a few at a time. Go on with other work now (scripts, sounds, settings): the results arrive with your later tool results, ' +
-  'and view, playtest, mobile_check and ui_layout wait for the builds. Do not build these models yourself meanwhile.'
+  'and view waits for the builds. Do not build these models yourself meanwhile.'
 
 export function createModelBuilds(options: {
   write: ModelWriter
@@ -223,7 +223,7 @@ export function createModelBuilds(options: {
   canStart?: () => boolean
   composition?: boolean
   colors?: SceneStyle
-  design?: () => Pick<RecordedDesign, 'look' | 'place' | 'origins'> | undefined
+  design?: () => Pick<RecordedDesign, 'look' | 'place' | 'origins' | 'source' | 'revision'> | undefined
 }): ModelBuilds {
   const displayDraft = options.displayDraft && options.composition && options.review !== undefined
   const shared: SceneStyle = options.colors ?? {}
@@ -632,7 +632,7 @@ export function createModelBuilds(options: {
       const focal = args.styleFrom === undefined ? undefined : focalExport(args.styleFrom)
       const design = options.design?.()
       const signal = controller.signal
-      const orders = models.map(spec => {
+      const orders = models.map(item => modelAssignment(item, design)).map(spec => {
         const reference = spec.referenceImage === undefined ? undefined : creatorImages[spec.referenceImage - 1]
         if (spec.referenceImage !== undefined && !reference) throw new Error(`referenceImage ${spec.referenceImage} is absent from the current creator message.`)
         let preview: ModelPreview | undefined
@@ -752,7 +752,7 @@ export function createModelBuilds(options: {
       }
       const left = running + waiting.length
       const text = `[Model builds finished]\n${lines.join('\n')}${left > 0 ? `\n${left} still building.`
-        : '\nAll model builds are done. A game\'s clean build comes after the last of them: if yours was earlier and the game is running (mobile_check and playtest start leave it running), stop it (playtest stop) in a message of its own, then build.'}`
+        : '\nAll model builds are done. Build after the last change in edit mode.'}`
       return { text, content: [{ type: 'text', text }, ...previews] }
     },
     takeUsage() {

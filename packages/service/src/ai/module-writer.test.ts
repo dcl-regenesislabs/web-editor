@@ -100,7 +100,7 @@ it('overlaps layout with script generation and joins it before attachment or val
   expect(done).toBeDefined()
   expect(jobs.before('read_file', { path: files[0].path })).toBe(done)
   expect(jobs.before('scene_request', { request: { type: 'batch', requests: [{ type: 'attachScript' }] } })).toBe(done)
-  for (const name of ['build', 'playtest', 'mobile_check']) expect(jobs.before(name, {})).toBe(done)
+  expect(jobs.before('build', {})).toBe(done)
   expect(project.size).toBe(1)
   latch.resolve()
   await done
