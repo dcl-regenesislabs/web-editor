@@ -14,6 +14,13 @@ describe('capture scenario', () => {
     expect(steps.at(-1)).toEqual({ action: 'shot', name: '3-guest-player', window: 'guest' })
   })
 
+  it('reads the coins loop scenario (the Gold Mine template, placed step by step)', () => {
+    const mining = JSON.parse(readFileSync(new URL('./capture/scenarios/coins-mining.json', import.meta.url), 'utf8'))
+    const { steps } = parseScenario(mining)
+    expect(steps.filter((s) => s.action === 'place').map((s) => s.prefab)).toEqual(['wallet', 'resource-node', 'resource-node', 'sell-point', 'shop', 'daily-reward'])
+    expect(steps.at(-1)).toEqual({ action: 'shot', name: '8-chest-claimed', window: 'host' })
+  })
+
   it('defaults to a blank scene and a host called Host', () => {
     expect(parseScenario({ steps: [{ shot: 'a' }] }).scene).toEqual({ player: 'Host' })
   })

@@ -1,0 +1,21 @@
+{
+  "name": "dcl-scene",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "sdk-commands start",
+    "deploy": "sdk-commands deploy",
+    "build": "sdk-commands build",
+    "server-logs": "sdk-commands sdk-server-logs"
+  },
+  "devDependencies": {
+    "@dcl/js-runtime": "7.31.1-40606969412.commit-24c05c3",
+    "@dcl/sdk": "7.31.1-40606969412.commit-24c05c3",
+    "@dcl/sdk-commands": "7.31.1-40606969412.commit-24c05c3"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@dcl/asset-packs": "file:./vendor/asset-packs-stub"
+  }
+}

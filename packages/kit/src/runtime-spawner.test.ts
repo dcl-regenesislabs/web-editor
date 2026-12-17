@@ -50,8 +50,8 @@ describe('the SDK script runner spawner.ts was checked against', () => {
     sha256: string
   }
 
-  it('is the build both templates pin', () => {
-    for (const template of ['blank', 'starter']) {
+  it('is the build every template pins', () => {
+    for (const template of ['blank', 'starter', 'mining']) {
       const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../templates/${template}/package.json`), 'utf8'))
       expect(pkg.devDependencies['@dcl/sdk-commands'], `templates/${template} moved its @dcl/sdk-commands pin: re-verify spawner.ts, then runner-fingerprint.json`).toBe(fingerprint.pin)
     }

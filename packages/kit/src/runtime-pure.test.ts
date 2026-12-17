@@ -396,7 +396,7 @@ describe('_runtime zone registry', () => {
 
 describe('runtime-modules distribution', () => {
   it('templates ship zero runtime code — the shared copy is vendored on first import', () => {
-    for (const t of ['blank', 'starter']) {
+    for (const t of ['blank', 'starter', 'mining']) {
       const dir = path.resolve(__dirname, `../templates/${t}/src/_runtime`)
       expect(fs.existsSync(dir)).toBe(false)
     }
@@ -404,7 +404,7 @@ describe('runtime-modules distribution', () => {
 
   // without a composite the inspector writes a one-parcel "Test Scene" that can land back on scene.json
   it('templates ship a composite whose scene metadata matches scene.json', () => {
-    for (const t of ['blank', 'starter']) {
+    for (const t of ['blank', 'starter', 'mining']) {
       const dir = path.resolve(__dirname, `../templates/${t}`)
       const scene = JSON.parse(fs.readFileSync(path.join(dir, 'scene.json'), 'utf8'))
       const composite = JSON.parse(fs.readFileSync(path.join(dir, 'assets/scene/main.composite'), 'utf8'))

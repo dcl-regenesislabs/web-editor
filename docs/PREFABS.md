@@ -1218,6 +1218,18 @@ project copy filed to the library cannot vanish with it.
   "auth-server"`, self-driving, needs a Wallet. Params: `rewards`, `currency`,
   `hours`, `claimVerb`, `readyText`, `waitText`, `claimedText`, `notNowText`,
   `range`.
+
+  The five coin prefabs meet in the **Gold Mine** example,
+  `packages/kit/templates/mining/`: a whole scene folder, opened with Import → A
+  scene folder (every new scene is still Blank). Two Resource Nodes give Gold
+  Ore with `fasterWith` "Better Pickaxe", a Sell Point buys it at 10, a Shop
+  sells a Torch and the upgrade at 30 / 80 / 200, and a Daily Reward pays every
+  24 hours, with no script of its own. It was placed and exported from the
+  editor, plus the `inspector::SceneMetadata` row the editor does not save.
+  `packages/kit/src/mining-template.test.ts` keeps its params agreeing (the
+  stall buys what the rocks give, the shop sells the upgrade they name, the
+  chest is on 24 hours, nothing sits within another's range); the prefab copies
+  in it follow the kit through the editor's usual update offer.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and
