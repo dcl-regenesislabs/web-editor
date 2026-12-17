@@ -173,6 +173,7 @@ interface GameDriver {
   retirals: Entity[]
   /** client: last rev seen per key, to notice a retired fact's entity vanish */
   seenRevs: Map<string, number>
+  changedFacts: Set<string>
   saved: ServerState<Record<string, unknown>> | null
   /** server: true once the saved store's read landed. A store whose read never
    * landed is empty AND dirty, so flushing it would write {} over the record
@@ -240,6 +241,7 @@ function createDriver(): GameDriver {
     factEntities: new Map<string, Entity>(),
     retirals: [],
     seenRevs: new Map<string, number>(),
+    changedFacts: new Set<string>(),
     saved: null,
     savedRead: false,
     roundSeed: null,
@@ -709,15 +711,18 @@ function clientTick(d: GameDriver): void {
     const fact = SharedFact.get(entity)
     const rev = clampRev(fact.rev)
     present.add(fact.key)
-    d.core.applyFact(fact.key, fact.json, rev)
+    d.core.applyFact(fact.key, fact.json, rev, d.changedFacts)
     d.seenRevs.set(fact.key, rev)
   }
   for (const [key, rev] of [...d.seenRevs]) {
     if (present.has(key)) continue
     // the server retired the fact's entity (boot wipe) — the mirror follows
     d.seenRevs.delete(key)
-    d.core.applyRetire(key, rev + 1)
+    d.core.applyRetire(key, rev + 1, d.changedFacts)
   }
+  // A phase listener may need the roster carried by a later entity in this same frame.
+  for (const key of d.changedFacts) d.core.notifyFact(key)
+  d.changedFacts.clear()
   const life = serverLifeState()
   if (life !== d.lifeSaid) {
     d.lifeSaid = life
@@ -882,7 +887,7 @@ export const game = {
   setState(patch: Record<string, unknown>): void {
     driver().core.setState(patch)
   },
-  /** Every client, including players who join late. */
+  /** Once per changed key after applying this frame. For atomic changes across frames, group related values under one key. */
   onStateChange(listener: (changed: Record<string, unknown>) => void): void {
     driver().core.onStateChange(listener)
   },

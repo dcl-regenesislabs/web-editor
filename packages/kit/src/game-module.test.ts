@@ -274,6 +274,7 @@ interface GameModule {
   game: {
     onReady(fn: () => void | Promise<void>): void
     readonly state: Record<string, unknown>
+    onStateChange(listener: (changed: Record<string, unknown>) => void): void
     setState(patch: Record<string, unknown>): void
     request(name: string, data?: unknown): Promise<unknown>
     onRequest(name: string, fn: (data: unknown, player: string) => unknown): void
@@ -660,6 +661,30 @@ describe('shared facts on the wire', () => {
 })
 
 describe('broadcasts on a client', () => {
+  it.each([true, false])('reads the whole frame when a phase change needs the roster (phase first %s)', async phaseFirst => {
+    const { game } = await loadGame()
+    const fact = host.components.get('runtime::SharedFact')!
+    const phase = phaseFirst ? 700 : 701
+    const roster = phaseFirst ? 701 : 700
+    fact.create(700, { key: phaseFirst ? 'phase' : 'players', json: phaseFirst ? '"lobby"' : '[]', rev: 1 })
+    fact.create(701, { key: phaseFirst ? 'players' : 'phase', json: phaseFirst ? '[]' : '"lobby"', rev: 1 })
+    host.tick()
+    host.tick()
+    const seen: unknown[] = []
+    game.onStateChange(change => {
+      if ('phase' in change) seen.push([change, game.state.players])
+    })
+    fact.createOrReplace(phase, { key: 'phase', json: '"warning"', rev: 2 })
+    fact.createOrReplace(roster, { key: 'players', json: '["guest"]', rev: 2 })
+    host.tick()
+    host.tick()
+    expect(seen).toEqual([[{ phase: 'warning' }, ['guest']]])
+    fact.createOrReplace(phase, { key: 'phase', json: '"lobby"', rev: 3 })
+    fact.values.delete(roster)
+    host.tick()
+    expect(seen[1]).toEqual([{ phase: 'lobby' }, undefined])
+  })
+
   it('a broadcast reaches the client handler; {to} for another player is filtered on receive', async () => {
     const { game } = await loadGame()
     const got: unknown[] = []

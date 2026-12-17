@@ -706,7 +706,7 @@ export class GameCore {
 
   /** Client: one shared fact arrived (live change or snapshot). Stale revs —
    * a re-delivered snapshot behind the live stream — are dropped. */
-  applyFact(key: string, json: string, rev: number): void {
+  applyFact(key: string, json: string, rev: number, changed?: Set<string>): void {
     const known = this.revs.get(key) ?? 0
     if (rev <= known) return
     this.revs.set(key, rev)
@@ -718,24 +718,23 @@ export class GameCore {
       return
     }
     this.state[key] = value
-    const changed = { [key]: value }
-    for (const listener of this.stateListeners) {
-      try {
-        listener(changed)
-      } catch (e) {
-        this.ports.emitError({ side: 'you', name: `state.${key}`, message: e instanceof Error ? e.message : String(e) })
-      }
-    }
+    if (changed) changed.add(key)
+    else this.notifyFact(key)
   }
 
   /** Client: a fact was retired (boot wipe). The key leaves the mirror. */
-  applyRetire(key: string, rev: number): void {
+  applyRetire(key: string, rev: number, changed?: Set<string>): void {
     const known = this.revs.get(key) ?? 0
     if (rev <= known) return
     this.revs.set(key, rev)
     if (!(key in this.state)) return
     delete this.state[key]
-    const changed = { [key]: undefined }
+    if (changed) changed.add(key)
+    else this.notifyFact(key)
+  }
+
+  notifyFact(key: string): void {
+    const changed = { [key]: this.state[key] }
     for (const listener of this.stateListeners) {
       try {
         listener(changed)
