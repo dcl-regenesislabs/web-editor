@@ -5,7 +5,7 @@
 //
 // It reuses the stack on --page and the Chrome on --cdp when they answer, and otherwise starts them
 // the way SKILL.md does (npm run dev; Chrome headed with WebGPU) and stops them at the end. Each
-// run signs in a fresh guest in a fresh browser context, makes a scene from a starter and drives it
+// run signs in a fresh guest in a fresh browser context, makes a new (Blank) scene and drives it
 // through the editor's assistant tools (packages/web/src/shell/automation.ts). Each screenshot's
 // path is printed on its own line on stdout; progress goes to stderr. SKILL.md documents the steps.
 import { spawn, spawnSync } from 'node:child_process'
@@ -263,6 +263,12 @@ function dismissParamNotice() {
   return ok !== undefined
 }
 
+// The explorer's loading screen ("Loading 92%", "Travelling to …"), drawn over the Create page.
+function loadingShown() {
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
+  return allElements().some((e) => e.children.length === 0 && shown(e) && /^(loading\s+\d+\s*%|travelling to\b)/i.test(e.textContent.trim()))
+}
+
 const WALK_SECONDS = 20
 const CONTROLS = 'button,[role=button],[role=tab],[role=radio]'
 async function click(win, text) {
@@ -312,9 +318,13 @@ async function openEditor() {
   await until('the name and terms form', 30_000, async () => cdp.evaluate(await frame(win), withDom(signInForm), scenario.scene.player))
   await until('Jump in', 30_000, () => click(win, 'Jump in'))
   say(`signed in as ${scenario.scene.player}`)
+  // Jump in travels to the main realm while the Create page already takes clicks underneath its loading
+  // screen; a scene opened before that travel ends is left behind it, with the editor on Genesis Plaza
+  const loading = async () => cdp.evaluate(await frame(win), withDom(loadingShown))
+  await until('the loading screen', 15_000, loading).catch(() => say('no loading screen seen after Jump in'))
+  await until('the first realm to load', 180_000, async () => !(await loading()))
+  // every new scene starts from Blank: the button opens it in the editor, with no starter to pick
   await until('the Create page', 120_000, () => click(win, '+ New scene'))
-  await until(`the "${scenario.scene.template}" starter`, 30_000, () => click(win, scenario.scene.template))
-  await until('Create scene', 30_000, () => click(win, 'Create scene'))
   await until('the editor', 180_000, async () => {
     const f = await frame(win)
     const ready = await cdp.evaluate(f, () => window.__dclEditorAutomation !== undefined)

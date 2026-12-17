@@ -99,9 +99,10 @@ export function parseScenario(raw) {
   if (!record(raw)) fail('scenario', 'a JSON object with scene and steps')
   const scene = raw.scene ?? {}
   if (!record(scene)) fail('scene', 'an object')
+  // the editor dropped its starter picker: every new scene is Blank
+  if (scene.template !== undefined) fail('scene', 'template is gone: every new scene starts from Blank')
   const out = {
     scene: {
-      template: scene.template === undefined ? 'Blank' : text(scene.template, 'scene', 'template'),
       player: scene.player === undefined ? 'Host' : text(scene.player, 'scene', 'player')
     },
     steps: []
