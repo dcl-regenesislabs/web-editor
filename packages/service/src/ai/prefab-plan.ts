@@ -2,7 +2,7 @@ import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES, type ModelCopy } from '../../.
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object, STARTER_SITE } from '../../../contract/src/assistant.ts'
-import { GAME_PLAN_SCHEMA, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
+import { designOf, GAME_PLAN_SCHEMA, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
 import { momentsSchema } from './gameplay.ts'
 import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
@@ -22,9 +22,14 @@ const world = Type.Object({
     description: 'For a fresh build on the unedited starter meadow use journey for distinct destinations joined by paths, flat for a continuous level set. Both grow the site and build ground now. Use preserve for existing land, fixed size, custom terrain, districts or planning only.'
   }),
   paths: Type.Optional(Type.Array(Type.Object({
-    from: Type.String({ minLength: 1 }), to: Type.String({ minLength: 1 })
+    from: Type.String({ minLength: 1 }), to: Type.String({ minLength: 1 }),
+    via: Type.Optional(Type.Object({
+      name: Type.String({ minLength: 1, maxLength: 40 }),
+      landmark: direction('A visible landmark framing the passage, with a distinctive motion or sound.'),
+      action: direction('What the player can do on the way and the response. Give the game script the same rule.')
+    }, { additionalProperties: false, description: 'Create a playable stop midway along a long trail. The editor computes a level clearing, paths and scenery. Use its name as area for placed objects, never guess coordinates. Omit on short or deliberately empty stretches.' }))
   }, { additionalProperties: false }), { minItems: 1, maxItems: 28,
-    description: 'For a fork, hub or loop list each two-way trail once using exact area names. Connect every area. First area is arrival. Omit only for a linear journey.'
+    description: 'List each two-way trail once by exact area names. Connect every area. First area is arrival. For exploration add via to long trails for a decision, encounter or reveal. Omit paths only for a linear journey without intermediate stops.'
   })),
   theme: Type.Union(['meadow', 'tropical', 'autumn', 'desert', 'canyon', 'snow', 'volcanic', 'spooky', 'alien'].map(t => Type.Literal(t))),
   edge: Type.Optional(Type.Union(['rim', 'open', 'sea', 'drop'].map(t => Type.Literal(t)), {
@@ -79,7 +84,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   })),
   singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Use at most one outdoor area.' })),
   footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
-    description: 'Width and depth in metres. For new destinations use the available land, e.g. 160x160 or 96x256, and wind the route across it. Allow room behind landmarks for a further reveal. Plan for 10 m/s, double jump and glide. Keep a requested small space intimate.'
+    description: 'Width and depth in metres. Plan for 10 m/s, double jump and glide. For exploration use the depth of the site, e.g. 240x320 with branches 100–160 m apart and a choice on each long leg. Leave room behind the final landmark for expansion. Keep short handoffs close and respect fixed land.'
   }),
   modules: Type.Optional(Type.Object({ ...MODULE_SCHEMA.properties, marks: marksSchema })),
   models: Type.Optional(Type.Array(Type.Object({
@@ -357,6 +362,42 @@ function journeyPaths(areas: AreaOrigin[], paths: unknown) {
 
 function neighborsOf(area: AreaOrigin, paths: AreaOrigin[][]) {
   return paths.flatMap(([a, b]) => a === area ? [b] : b === area ? [a] : [])
+}
+
+export function resolveCrossings(plan: unknown) {
+  if (!object(plan) || !object(plan.world) || plan.world.ground !== 'journey' ||
+    !Array.isArray(plan.world.paths) || !plan.world.paths.some(p => object(p) && p.via)) return plan
+  const areas = Array.isArray(plan.areas) ? plan.areas.filter(object) : []
+  const origins = designOf(plan)?.origins ?? []
+  const links = journeyPaths(origins, plan.world.paths)
+  const stops = []
+  const occupied = [...origins]
+  const paths = []
+  for (const [i, [a, b]] of links.entries()) {
+    const { from, to, via } = plan.world.paths[i] as { from: string; to: string; via?: { name: string; landmark: string; action: string } }
+    if (!via) {
+      paths.push({ from, to })
+      continue
+    }
+    const name = via.name.trim()
+    if (!name || occupied.some(p => key(p.name) === key(name))) throw Error('Give each via stop its own unique area name.')
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    const gap = length - a.radius! - b.radius!
+    const radius = Math.min(10, Math.floor((gap - 2.5 * Math.abs(a.height - b.height)) / 4))
+    if (radius < 5) throw Error('Leave more open trail between ' + from + ' and ' + to + ' or omit via.')
+    // Split the free stretch evenly so both ramps keep the same grade even with unequal endpoints.
+    const fraction = (a.radius! + gap / 2) / length
+    const x = a.x + (b.x - a.x) * fraction
+    const z = a.z + (b.z - a.z) * fraction
+    const stop = { name, x, z, height: (a.height + b.height) / 2, radius }
+    if (occupied.some(p => Math.hypot(x - p.x, z - p.z) < radius + p.radius!))
+      throw Error('The trail stop ' + name + ' overlaps another clearing. Use a shared junction or reroute the trail.')
+    occupied.push(stop)
+    stops.push({ ...stop, landmark: via.landmark, introduces: via.action, gate: '', mood: areas[origins.indexOf(b)].mood })
+    paths.push({ from, to: name }, { from: name, to })
+  }
+  areas.splice(areas.length - 1, 0, ...stops)
+  return { ...plan, areas, world: { ...plan.world, paths } }
 }
 
 export function destinationModels(plan: unknown, design?: RecordedDesign) {

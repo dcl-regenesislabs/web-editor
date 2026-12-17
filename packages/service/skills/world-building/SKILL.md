@@ -28,6 +28,11 @@ For a long journey budget time separately for travel, decisions and encounters. 
 section asks of the player. Avoid padding time with empty ground or locks. For specific doubts consult
 `dcl-prototype/references/level-design-playbook.md`.
 
+On a blank adventure site a 50 m path only buys five seconds of running. Consider 240 × 320 m
+for exploration or 192 × 480 m for a long climb. Use both elevation and distance. A player
+should see something worth investigating along each approach. Keep a useful action close to spawn.
+For short deliveries or a social hub, reduce travel between repeated actions.
+
 On an expandable starter meadow, if plan_game offers world, choose ground "journey" for a route
 or "flat" for a continuous level floor. Include the jobs in that plan. The editor fits the site
 and builds the ground. When the receipt confirms Terrain, keep it and skip a second ground build.
@@ -43,6 +48,19 @@ from its landmark and mood. Keep gameplay objects separate. Use world.edge, styl
 and features to shape the skyline when available. Keep sea clearings at y ≥ 3.3 m. Place a
 formation where a bend reveals it and keep the approach clear. A narrow pass can open onto
 a new district later. Preserve room to build beyond it.
+
+On a long leg use a named stop in the same `world.paths` entry.
+
+```json
+{"from":"Bay","to":"High Lock","via":{"name":"Sluice","landmark":"Turning waterwheel and a brass bypass lever","action":"Divert the current for a safer crossing or ride it to the upper canal."}}
+```
+
+The editor splits the trail and computes the stop's flat center halfway between the two
+clearing edges. Omit that stop from `areas`. Place any separate interactive model with
+`area: "Sluice"` and a local offset. Assign the action and its consequence to the script
+job. Use the resolved coordinates in the design. Let a bypass keep earned progress and
+give a reason to choose it. Leave short paths open. For a stop at a specific location,
+use an explicit area instead.
 
 For wooded journeys, tropical, meadow and autumn themes include low plants under trees.
 The tropical canopy mixes broadleaf trees and palms. Use `world.understory: false` for

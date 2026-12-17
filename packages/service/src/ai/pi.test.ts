@@ -1188,6 +1188,31 @@ it('discovers planned parts once and sends the native editor a flat batch after 
   } finally { vi.unstubAllEnvs() }
 })
 
+it('keeps intermediate stops usable for placement on a later turn', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const area = { x: 70, radius: 14, landmark: 'Harbor', introduces: 'Sailing', gate: '', mood: 'Day' }
+    const via = { name: 'Lift', landmark: 'A rotating flywheel', action: 'Raise the canal gate to let a boat pass' }
+    const plan = {
+      ...DESIGN, footprint: { width: 160, depth: 320 },
+      world: { ground: 'journey', arrival: 'Dockside steps', horizon: 'Distant sails', reveal: 'A new harbor', theme: 'meadow', trees: 30,
+        seed: 2, paths: [{ from: 'Bay', to: 'Dock', via }] },
+      areas: [{ ...area, name: 'Bay', z: 32, height: 0 }, { ...area, name: 'Dock', z: 288, height: 20 }]
+    }
+    const turn = await gameTurn([...asks([['plan_game', plan]]), fauxAssistantMessage('Planned.')])
+    expect(turn.errors).toEqual([])
+    expect(recordedDesign(turn.snapshot)?.text).toContain(via.action)
+    const calls: unknown[] = []
+    const request = { type: 'createEntity', name: 'Lever', area: 'Lift', at: [3, 1, 0] }
+    const restored = await gameTurn([...asks([['scene_request', { request }]]), fauxAssistantMessage('Placed.')], (tool, args) => {
+      calls.push(args.request)
+      return answered(tool, args)
+    }, turn.snapshot)
+    expect(restored.errors).toEqual([])
+    expect(calls[0]).toMatchObject({ requests: [{ components: { Transform: { position: { x: 73, y: 11, z: 160 } } } }] })
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('includes applicable techniques in a plan receipt only when there is no script batch', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {

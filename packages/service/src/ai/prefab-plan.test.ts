@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
 import { STARTER_SITE } from '../../../contract/src/assistant.ts'
-import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, worldGround } from './prefab-plan.ts'
+import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -339,6 +339,22 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   const shaped = draft.prepare({ ...plan, world: { ...world, features, relief: 7, edge: 'drop', style: 'terraces' } })
   const landscape = worldGround(shaped, designOf(shaped))
   const parseTerrain = (code: string) => JSON.parse(JSON.parse(code.split('\n')[0].slice('const ground=addons.terrain(JSON.parse('.length, -2)))
+  const via = { name: 'Waterwheel', landmark: 'A turning wheel', action: 'Catch a lift or open the sluice for the next player.' }
+  const link = { from: 'Harbor', to: 'Lock', via }
+  const withStop = { ...plan, world: { ...world, paths: [link] } }
+  const resolved = resolveCrossings(draft.prepare(withStop))
+  const crossing = designOf(resolved)!
+  expect(crossing.origins?.[1]).toMatchObject({ name: via.name, x: 66, z: 86, height: 11, radius: 10 })
+  expect(crossing.text).toContain(via.action)
+  expect(destinationModels(resolved, crossing)[1].brief).toContain(via.landmark)
+  expect(parseTerrain(worldGround(resolved, crossing)!.code).paths).toEqual([
+    { from: 'Harbor', to: 'Waterwheel' }, { from: 'Waterwheel', to: 'Lock' }
+  ])
+  expect(withStop.areas).toHaveLength(2)
+  expect(resolveCrossings(resolved)).toBe(resolved)
+  expect(() => resolveCrossings({ ...withStop, world: { ...world, paths: [{ ...link, via: { ...via, name: 'harbor' } }] } })).toThrow(/unique/)
+  expect(() => resolveCrossings({ ...withStop, areas: [...plan.areas.slice(0, 1), { ...plan.areas[1], x: 60, z: 22 }] })).toThrow(/open trail/)
+  expect(resolveCrossings({ ...withStop, world: { ...withStop.world, ground: 'preserve' } })).toEqual(expect.objectContaining({ areas: plan.areas }))
   const twilight = { ...world, theme: 'spooky' }
   for (const [setting, enabled] of [[twilight, true], [{ ...twilight, nightTrails: false }, false], [world, false], [{ ...world, nightTrails: true }, true]] as const) {
     const prepared = draft.prepare({ ...plan, world: setting })

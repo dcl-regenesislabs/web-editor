@@ -459,6 +459,12 @@ player. Writers receive the trail openings in local coordinates. When a rejected
 draft is patched by ID in the same turn, it keeps the layout and collision choice.
 Journey plans can shape the terrain with `world.edge`, `style`, `relief` and `features`.
 Use `world.paths` for forks, hubs or loops. Otherwise areas connect in order.
+On a long connection add `via: { name, landmark, action }` to create a level stop
+between the two clearings. Use its name as an area for placement. The script writer
+receives the action and the computed location. The creator can still edit the result.
+The editor can fit up to 1,024 parcels for a new layout. A single terrain can span
+512 m per side. The assistant can grow a smaller project without removing its parcels.
+These are authoring capabilities. Publishing requirements depend on the destination.
 Terrain scatter leaves a sightline toward each first destination. Themes use their own
 edges unless a sea would flood a clearing, in which case the implicit coast becomes
 hills. An explicit sea requires all area heights to be at least 3.3 m.

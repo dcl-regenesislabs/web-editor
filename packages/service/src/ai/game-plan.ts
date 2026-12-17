@@ -254,7 +254,7 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
       }
     } else if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true && typeof message.toolCallId === 'string') {
       const call = asked.get(message.toolCallId)
-      const plan = object(call) && call.retry === true && object(message.details) ? message.details.resolvedPlan : call
+      const plan = object(call) && object(message.details) && object(message.details.resolvedPlan) ? message.details.resolvedPlan : call
       recorded = designOf(plan) ?? recorded
     }
   }
