@@ -75,3 +75,24 @@ I did not test that purchase, the 500-coin title, theft or offline growth.
 | ART-2 · scene layout | Walk to the middle of Bed 1 from the south. The avatar covers the small flower. The opening HUD also shows an unexplained 1 above the 500-coin goal. | Offset the interaction stance, give growth a visible silhouette change and label or omit redundant counters. Judge from the player camera. |
 | PERF-1 · editor and assets | The Assistant reported 75 textures versus a suggested 52. No device performance regression has been established. | Inspect duplicate images and shared materials. Profile a representative device before changing detail. |
 | RULE-2 · server writer | The generated range check returns true when the entity, player or transform cannot be resolved. | Missing positions should defer use or fail closed. Cover late joins and unavailable targets with a test. |
+
+### Flooded jungle camp · 22972a7b
+
+> Make a Roblox-style survival game where my friends and I build a camp in a flooded jungle and monsters come out at night.
+
+The signed editor took 219.9 s to reply and 222.9 s through desktop Play. A 128 × 128 m
+map contained three destinations, one Sea, ten GLB sources and six trail markers.
+The Sea placement took 493 ms. Water was visible on both sides of camp. In a separate
+desktop replay I collected three wood and one stone and built a wall. Both resources
+returned to zero and the wall gained six health. A second run without defenses showed
+four approaching creatures and a fire decrease from 100 to 84 during the same night.
+These were assisted solo runs. Cooperation, reinforcement and surviving the night are open.
+
+| ID and owner | Reproduction and evidence | Workaround or next check |
+| --- | --- | --- |
+| GEO-1 · generator · observed improvement | The new plan placed the water at 1.5 m, below the 2 m camp. A player walked across the map to the quarry and back. | Keep the existing Sea and dry paths. Check motion and phone visibility independently. |
+| LIGHT-1 · generated client | After the 75 s gathering phase the HUD changed to night, the sky stayed bright and enemies appeared. The client wrote an announcement with a fixed Sky prefab. | Use the same phase key for lighting and enemy spawn. The new bindSky helper applies the initial mood on late join and follows changes. Verify rendered transitions on both clients. |
+| LIGHT-2 · mobile explorer · historical | In stock mobile runtime e891546, fixed time in scene metadata alone failed to change the sky. See [lighting reproduction](../packages/service/skills/game-feel/lighting-review.md). | Write SkyboxTime on the scene root. Retest metadata alone on the current phone client before filing. |
+| RULE-2 · recurring · server writer | This helper expected a position on the request player. The runtime passes a string address. Unresolved positions allowed the request. | The writer now receives game.positionOf and inReach. Generation flags avatar scans and likely permissive checks. This is advisory and cannot prove a server safe. |
+| UI-1 · generated HUD | DAY 33 reads like a day number. It counts down in seconds. The wall hint omits the stone cost in the pointer prompt. Temporary world text still appears on phase changes. | Label remaining time with units. Match native pointer feedback to resource checks. Use a single short HUD cue for events without an aimed object. |
+| PERF-1 · assets | The assistant reported 81 textures against a recommendation of 60. | Measure actual image reuse and device cost before drawing a conclusion. |
