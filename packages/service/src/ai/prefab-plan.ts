@@ -9,7 +9,7 @@ import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
-import { floodSurface, occupiedTargets, raceFork } from './journey-scenery.ts'
+import { floodSurface, lightingModes, occupiedTargets, raceFork } from './journey-scenery.ts'
 
 export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Start with world for a new setting. Connected areas automatically get a scenery writer each unless already covered by setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. For outdoor rounds connect playable areas with world.paths. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
@@ -34,6 +34,9 @@ const world = Type.Object({
     description: 'For outdoor rounds connect the arrival to alternative destinations that change the odds. List each two-way trail once by exact area names. Connect every area. First area is arrival. For exploration add via to long trails for a decision, encounter or reveal. Omit paths only for a linear journey without intermediate stops.'
   })),
   theme: Type.Union(['meadow', 'tropical', 'autumn', 'desert', 'canyon', 'snow', 'volcanic', 'spooky', 'alien'].map(t => Type.Literal(t))),
+  lighting: Type.Optional(Type.Union(lightingModes.map(t => Type.Literal(t)), {
+    description: 'For new ground select a fixed Sky mood to place automatically. Use night for readable moonlight, phase for time changes driven by gameplay, preserve for existing or custom lighting. Spooky starter terrain defaults to night.'
+  })),
   edge: Type.Optional(Type.Union(['rim', 'open', 'sea', 'drop', 'sky'].map(t => Type.Literal(t)), {
     description: 'Journey skyline. Use rim for hills, open for plains, sea for coastal islands with every area at y>=3.3, drop for one plateau, sky for separate floating islands with bridges. Sky requires every clearing at y>=5, radius>=5 and a 3m gap. Assign scenery including trees to area writers and fall recovery to gameplay.'
   })),
@@ -198,6 +201,9 @@ export function planDraft(logger?: { info(message: string): void }) {
         failed = candidate
         throw Error('This is the expandable starter meadow. Give the new 3D game a world with arrival, horizon, reveal, ground, theme, seed and trees. For exploration plan distinct playable areas across a large footprint. Keep fixed land with preserve. Retry plan_game with retry:true and only changed fields. Nothing started.')
       }
+      if (starter && object(candidate.world) && candidate.world.theme === 'spooky' &&
+          candidate.world.ground !== 'preserve' && candidate.world.lighting === undefined)
+        candidate.world = { ...candidate.world, lighting: 'night' }
       return candidate
     }
   }
@@ -505,13 +511,14 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
     (plan.world.understory ?? (theme === 'tropical' || theme === 'meadow' || theme === 'autumn'))
   const finish = hasRace(design.moments) ? areas.at(-1) : undefined
   const terrain = route
-    ? { theme, seed, trees, understory, nightTrails: plan.world.nightTrails ?? theme === 'spooky',
+    ? { theme, seed, trees, understory, nightTrails: plan.world.nightTrails ?? (theme === 'spooky' || plan.world.lighting === 'night'),
       relief: relief ?? 4, edge: edge ?? dryEdge, style, features, boulders: 18,
       ...(edge === 'sky' && { skyIslands: true, edge: 'open', trees: 0, boulders: 0, understory: false }),
       ...(water && { floodLevel: water.position.y, base: water.position.y - water.params.depth,
         edge: edge === 'open' || edge === 'sea' ? 'open' : 'rim', style: 'hills', relief: 0.45 }),
       winding: true, clearTrailViews: true,
       ...(edge !== 'sky' && !water && { gradedTrails: true,
+        ...(finish && design.moments?.some(m => m.trap) && { raceExits: true }),
         ...((finish || design.moments?.some(m => m.trap)) && { raceTrails: true }) }),
       sightline: [...new Set([areas[0].name, ...neighborsOf(areas[0], paths).map(p => p.name), ...(finish ? [finish.name] : [])])] }
     : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', winding: false,
@@ -556,6 +563,7 @@ function plannedTerrain(request: Entry, design?: RecordedDesign, markers = false
     'root.add(ground.group)',
     'addons.note(ground.areas,ground.sea)',
     terrain.pennants && 'if(ground.pennants) addons.note("RacePennants")',
+    terrain.raceExits && 'for(const e of ground.exits??[]) addons.note("RaceExit",[ground.areas.findIndex(a=>a.name===e.area),...[e.x,e.y,e.z,e.radius].map(n=>+n.toFixed(2))])',
     terrain.skyIslands && 'const decks=ground.trails.map(({points},i)=>[i,...points[Math.floor(points.length/2)].map(n=>+n.toFixed(2))])\n' +
       'for(let i=0;i<decks.length;i+=12) addons.note("BridgeLandings",decks.slice(i,i+12))',
     areas.length > 1 && hasRace(design.moments) &&

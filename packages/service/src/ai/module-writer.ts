@@ -242,11 +242,14 @@ export function moduleTool(options: {
         ? 'For elimination with game.newRound() at round start, import from ./runtime/pure/roundResult. Server calls publishResult(game, player, {won, message}) once on loss or payout. Include actual reward and total in the short public message. HUD reads roundResult(game, myAddress) returning {won, message} or null. Keep through intermission. Never infer a loss from an empty roster or calculate awards locally.'
         : undefined
       const raceRule = trial
-        ? 'Independent starts and personal clocks. Show upcoming checkpoint, branch effects, time and personal best. Recovery keeps time. Explicit restart resets only that runner. Verify the shortcut cannot bypass required gates.'
+        ? 'Independent starts and personal clocks. Show upcoming checkpoint, branch effects, time and personal best. Recovery keeps time. With credits publish finishedMs from takeStandings()[0].adjustedMs and rawMs from elapsedMs. Compare and display finishedMs against the best. Replace fork and stripe instructions with the earned credit. At finish keep the route, time, credit and best visible until the runner chooses Retry. Never clear the result on arrival at the start. Explicit restart resets only that runner. Verify the shortcut cannot bypass required gates.'
         : race
         ? 'During countdown bring everyone including previous winners to the start and verify arrival before GO. Preview both benefits at forks. Show the next landmark and earned effect on crossing. Convert ms to seconds only for display. With time bonuses show provisional finishes until done, then pay and display places by adjustedMs. Otherwise award on finish. Keep results through intermission. Explain refused retries. Distinguish withdrawal from damage. A spectator can enter the next round.'
         : undefined
-      const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key), resultRule, raceRule }
+      const forkRule = race && design.markedFork
+        ? 'Server publishes game.state.forkHint once from the actual gate rewards. HUD reads that string at the fork. Never hardcode a time saving. Guide the player across any exit stripe BEFORE passed. After passed show the next destination. Display the actual award at finish.'
+        : undefined
+      const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key), resultRule, raceRule, forkRule }
       const failure = (path: string, error: unknown) => ({
         path, created: false, error: error instanceof Error ? error.message.slice(0, 250) : 'Module generation failed'
       })
@@ -289,9 +292,11 @@ export function moduleTool(options: {
             const sweepSource = usesSweep && runtime.find(ref => ref.name === 'pure/sweep.ts')?.source
             const trapSource = runtime.find(r => r.name === 'pure/trap.ts')?.source
             const trapRule = linked
-              ? 'The entry already animates all traps from game.state.traps after your tick. Do not bind, hide or move those roots yourself. Handle feedback and pendingTransfer.'
+              ? 'The entry already animates all traps from game.state.traps after your tick. The server alone detects hits and falls. Never copy trap coordinates, compute hits or request automatic recovery on the client. Only manual Return requests recover. Handle feedback and pendingTransfer. Use static imports.'
               : trapSource?.includes('export function trapAt(')
               ? 'Use ./runtime/pure/trap. Server publishes one Trap[] in game.state.traps at round start, clears at end. One entry per named moving root. Use the agreed dimensions. Both sides use const traps = readTraps(game.state.traps). ' +
+                (trapSource.includes('spray?:') && traps.some(t => t.trap === 'jet')
+                  ? 'trapMotion adds fire by default. For steam set spray:"steam". For a custom plume set spray:"none". ' : '') +
                 (trapSource.includes('export function trapContacts(')
                   ? 'Each server tick use trapContacts(traps, game.now(), activePlayerIds, p => game.positionOf(p)). '
                   : 'Each server tick use trapAt(t, game.now())?.hits(game.positionOf(player)). ') +
@@ -299,12 +304,16 @@ export function moduleTool(options: {
               : undefined
             const raceSource = race && runtime.find(r => r.name === 'pure/raceRound.ts')?.source
             const guarded = trapSource && raceSource && raceSource.includes('alternateReturn')
+            const exits = guarded && raceSource.includes('exit?: Zone') && design.markedExits
+              ? ' Include the listed exit on each corresponding Gate. Call race.sample(now, traps) with all server traps so a hit cancels the crossing. Only passed earns progress, the new return point and any reward.' : ''
             const recovery = raceSource && raceSource.includes('recoveryOf(')
               ? ' Set returnTo on each gate to the first supplied landing XYZ, including the half metre lift.' +
                 (guarded ? ' Set alternateReturn to its backup with the same lift if supplied. For rescue use race.recoveryOf(player, game.now(), traps) with all server traps.'
                   : ' For rescue use race.recoveryOf(player, game.now()).') +
-                ' Refuse null. Never take a destination from a client. Keep the active race, timer and bonuses.'
+                ' Refuse null. Never take a destination from a client. Keep the active race, timer and bonuses.' + exits
               : ''
+            const fork = forkRule && raceSource && raceSource.includes('export function forkHint(')
+              ? ' On each fork Gate put a short sign with the symbol and any non-time perk. Use game.setState({ forkHint: forkHint(fork) }) from ./runtime/pure/raceRound with the same Gate[] as checkpoints. It appends each bonusMs as seconds.' : ''
             const standings = raceSource && raceSource.includes('takeStandings()')
               ? ' For time bonuses put bonusMs on the checkpoint gate. finished is raw elapsedMs. On done use race.takeStandings() once. It returns finishers sorted by adjustedMs. First row wins. Never subtract twice or pay in arrival order.'
               : ''
@@ -313,9 +322,9 @@ export function moduleTool(options: {
               'Share one Sweep at game.state.sweep unless the contract names a different field. Use ./runtime/pure/sweep.' +
               (hasWarning && side !== 'Server' ? ' Each frame use const front = sweepAt(readSweep(game.state.sweep), game.now()). For HUD use front?.warning(feet) with local avatar feet. It reports contact, clearance or gap to the edge ahead/behind. Hide when absent. Never reconstruct a second clock or clamp the distance.' : '') +
               (sweepHud && owner !== primary ? '' : ' Server publishes the sweep and clears it at round end. Use sweepAt(sweep, game.now()). Client draws the named wall at position with yawDegrees, hidden when null. Only hits(game.positionOf(player)) during visible contact causes damage. Warn first and keep the restart outside the wall.')
-            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud, race, trial) + motion + standings + recovery }
+            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud, race, trial) + motion + standings + recovery + fork }
               : whole && (race || hazard || rounds) ? { assignment: owner.job + ' On the server track players via game.onPlayerJoin and game.onPlayerLeave. ' + entryRule(race, trial) +
-                ' On the client use roundTransfer() from ./runtime/pure/roundTransfer for shared entry and return. Reconcile each frame, with a unique destination ID per transition. Move only on "move".' + motion + standings + recovery }
+                ' On the client use roundTransfer() from ./runtime/pure/roundTransfer for shared entry and return. Reconcile each frame, with a unique destination ID per transition. Move only on "move".' + motion + standings + recovery + fork }
               : owner.mountHud ? { assignment: `Export function ${owner.mountHud}() with no arguments for this HUD. The entry calls it once on the client. No module-scope setup. Use mountCompactHud from ./runtime/hudKit even in TSX for ordinary play. Return the next concrete action as objective, the carried item as status, and an optional action:{label,onClick}. For a collection use goals:[{label,done}] with stable names. If a custom layout is essential use <HudGoals goals={items} /> from the same module for completion marks. Never dim unfinished names. Present a win dialog separately.` } : {}
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
             const referencesForWriter = linked ? runtime.filter(r => r.name !== 'trapMotion.ts' && r.name !== 'pure/trap.ts') : runtime

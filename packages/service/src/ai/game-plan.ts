@@ -128,6 +128,8 @@ export interface AreaOrigin { name: string; x: number; z: number; height: number
 
 export interface RecordedDesign {
   groundBuilt?: boolean
+  markedFork?: boolean
+  markedExits?: boolean
   moments?: Moment[]
   origins?: AreaOrigin[]
   groundTargets?: { into: string; at: number[]; area?: string }[]

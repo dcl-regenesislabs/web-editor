@@ -71,12 +71,26 @@ Send that destination with `publishTransfer`. Keep recovery separate from
 restarting. Never accept coordinates or a gate ID from the client.
 Each tick take one `now = game.now()`. Resolve hazards only before the
 deadline. Then read `const { passed, finished, expired, done } = race.sample(now)`.
+For marked obstacle exits, set the gate at the approach and copy its
+reported `exit: {x, y, z, radius}`. Use `race.sample(now, traps)` instead.
+A sampled hit cancels the crossing. Wait for the exit stripe before
+showing success. Verify direct entry at the stripe earns nothing.
+With `trapMotion`, a jet emits a warning and a burst from the same clock as
+contact. Keep the nozzle stationary. Set `spray: 'steam'` for vapor or
+`spray: 'none'` if a custom plume already covers the contact volume.
 Use each `{player, count, gateId}` in passed to show the next landmark and
 apply the chosen effect once. Signal the tradeoff on the approach. For example,
 the upper trail can protect against one hit while the lower earns a bonus
 on a successful finish. For time bonuses put `bonusMs` on the checkpoint.
+Set a short `sign` on each branch with its landmark symbol and any
+non-time effect. Publish `game.setState({ forkHint: forkHint(fork) })`
+from `pure/raceRound` once for the current fork. Its text includes the
+actual time credit. Show that string at the choice. A travel time
+estimate cannot guarantee how long a particular run will take.
 Show raw `elapsedMs` as provisional. On done call `race.takeStandings()` once
 and pay in ascending `adjustedMs` order. Without bonuses reward each finish immediately.
+For individual timed runs compare and display the adjusted finish against
+the best. Label raw time separately. Replace directions with earned credit.
 At or after endsAt, expired lists the remaining player IDs once. Report time
 expiry separately from damage. Omit endsAt for untimed races. End on done.
 A late join waits for the next race.

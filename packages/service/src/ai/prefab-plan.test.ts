@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
 import { STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
-import { bridgeLandings, placeFlood, placeLandscape, placeWeather, raceFork, racePace, recoverySpots, trailMarkers } from './journey-scenery.ts'
+import { bridgeLandings, placeFlood, placeLandscape, placeLighting, placeWeather, raceFork, racePace, recoverySpots, trailMarkers } from './journey-scenery.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -413,6 +413,28 @@ it('fits a single moving Sea to a flooded route without duplicating water or cla
   expect(await placeFlood(plan, { ...fresh }, async () => '{"problems":["no prefab"]}')).toContain('Water unconfirmed')
 })
 
+it('places one shared light for new ground and respects other lighting owners', async () => {
+  const world = { ground: 'journey', lighting: 'night' }
+  const layout = { ...design, groundBuilt: true }
+  const requests: unknown[] = []
+  const call = async (_tool: string, args: Record<string, unknown>) => {
+    requests.push(args.request)
+    return JSON.stringify({ rootId: '456' })
+  }
+  expect(await placeLighting({ world }, design, call)).toBe('')
+  expect(await placeLighting({ world: { ...world, ground: 'preserve' } }, layout, call)).toBe('')
+  expect(await placeLighting({ world: { ...world, lighting: 'preserve' } }, layout, call)).toBe('')
+  expect(await placeLighting({ world: { ...world, lighting: 'phase' } }, { ...layout }, call)).toContain('bindSky')
+  expect(await placeLighting({ world, models: [{ placePrefab: { slug: 'builtin:sky' } }] }, layout, call)).toContain('planned Sky')
+  expect(await placeLighting({ world }, layout, call)).toContain('456')
+  expect(requests).toMatchObject([{ slug: 'builtin:sky', params: { mood: 'night', ambient: '#bbcaff', brightness: 1.2 } }])
+  expect(layout.text).toContain('Fixed Sky lighting: night')
+  expect(layout.place).toContain('Fixed Sky lighting: night')
+  const missing = { ...design, groundBuilt: true }
+  expect(await placeLighting({ world }, missing, async () => '{}')).toContain('unconfirmed')
+  expect(missing.text).toBe('')
+})
+
 it('places a single traveling effect on new terrain and leaves custom or existing weather alone', async () => {
   const snow = { kind: 'weather' as const, particles: 'snow' as const, storm: true, outcome: 'Whiteout' }
   const fresh = { ...design, groundBuilt: true, moments: [snow, snow] }
@@ -538,7 +560,7 @@ it('reserves checkpoint returns off solid landmarks, including copied models and
   expect(recoverySpots({ world: { ...world, ground: 'preserve' } }, layout)).toEqual([])
 })
 
-it('reserves an alternate landing on a separate axis for a trap course', () => {
+it('reserves an alternate landing on a separate axis for a trap course', async () => {
   const origins = [
     { name: 'Palm', x: 40, height: 6, z: 70, radius: 10 },
     { name: 'Cliff', x: 42, height: 14, z: 122, radius: 6 },
@@ -550,6 +572,15 @@ it('reserves an alternate landing on a separate axis for a trap course', () => {
     { kind: 'encounter' as const, trap: 'swing' as const, outcome: 'Dodge a weight' }
   ]
   const spots = recoverySpots({ world }, { ...design, origins, moments })
+  const layout = { ...design, origins, moments, footprint: { width: 112, depth: 176 } }
+  const ground = worldGround({ world, models: [] }, layout)!
+  const script = ground.code
+  expect(parseTerrain(script)).toMatchObject({ raceExits: true })
+  expect(script).toContain('addons.note("RaceExit"')
+  const notes = ['RaceDistances [[0,1,52],[1,2,54]]', 'RaceExit [1,51,13.7,128,2.8]', 'RaceExit [0,0,0,0,1]', 'RaceExit [1,']
+  await placeLandscape({ world, models: [] }, layout, ground, [], async () => JSON.stringify({ model: 'terrain.glb', notes }))
+  expect(layout).toMatchObject({ markedExits: true })
+  expect(layout.text).toContain('Exit stripes [area,Gate.exit] [["Cliff",{"x":51,"y":13.7,"z":128,"radius":2.8}]]')
   expect(spots.filter(([name]) => name === 'Cliff')).toEqual([['Cliff', 41.86, 14, 118.4], ['Cliff', 45.13, 14, 123.77]])
   const straight = [...origins.slice(0, 2), { ...origins[2], x: 42 }]
   expect(recoverySpots({ world }, { ...design, origins: straight, moments })).toHaveLength(2)
@@ -603,6 +634,9 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   draft.reset(STARTER_SITE)
   expect(() => draft.prepare({ ...plan, world: null })).toThrow('expandable starter meadow')
   const design = designOf(draft.prepare({ retry: true, world }))
+  const haunted = { ...plan, world: { ...world, theme: 'spooky' } }
+  expect(draft.prepare(haunted)).toMatchObject({ world: { lighting: 'night' } })
+  expect(draft.prepare({ ...haunted, world: { ...haunted.world, lighting: 'phase' } })).toMatchObject({ world: { lighting: 'phase' } })
   const marked = draft.prepare({ ...plan, world: { ...world, trailMarker: 'Mill' } })
   expect(worldGround(marked, design)?.code).toContain('ground.markerSites')
   expect(worldGround(plan, design)?.code).not.toContain('ground.markerSites')
@@ -620,6 +654,7 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   expect(destinationModels(authored, design).map(m => m.area)).toEqual(['Lock'])
   expect(destinationModels({ ...plan, world: { ...world, ground: 'preserve' } }, design)).toEqual([])
   draft.reset()
+  expect(draft.prepare(haunted)).not.toHaveProperty('world.lighting')
   expect(draft.prepare({ ...plan, world: null })).toMatchObject({ world: null })
   for (const text of [design?.text, design?.place])
     for (const cue of [world.arrival, world.horizon, world.reveal]) expect(text).toContain(cue)

@@ -134,6 +134,22 @@ function pursuit(areas: AreaOrigin[], routes: { metres: number }[]) {
     arrival + ' s after GO (longer route at 6.5 m/s with turns). Add mandatory action time. Include the head start in that estimate. Leave room for a close win and make a pause costly.'
 }
 
+function raceExits(areas: AreaOrigin[], notes: unknown[]) {
+  const lines = []
+  for (const note of notes) {
+    if (typeof note !== 'string' || !note.startsWith('RaceExit ')) continue
+    let row: unknown
+    try { row = JSON.parse(note.slice('RaceExit '.length)) } catch { continue }
+    if (!Array.isArray(row) || row.length !== 5 || !row.every(Number.isFinite)) continue
+    const [i, x, y, z, radius] = row
+    if (!Number.isInteger(i) || i <= 0 || i >= areas.length - 1 || radius <= 0) continue
+    lines.push([areas[i].name, { x, y, z, radius }])
+  }
+  if (!lines.length) return ''
+  return '\nExit stripes [area,Gate.exit] ' + JSON.stringify(lines) +
+    '. For each of these checkpoint areas use a gate at the obstacle approach and its exact exit object. The runner must enter then cross the bright stripe after the obstacle before progress or rewards. Point the HUD toward the stripe. Keep its lane clear.'
+}
+
 export function racePace(design: RecordedDesign, notes: unknown[]) {
   const areas = design.origins
   if (!areas || areas.length < 2 || !hasRace(design.moments)) return ''
@@ -148,7 +164,7 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
   if (!routes.length) return ''
   const marked = routes.length === 2 && notes.includes('RacePennants') ?
     ' At ' + fork + ' the terrain marks ' + routes[0].name + ' with a gold sun and ' + routes[1].name +
-    ' with a cyan moon. Use those names on the HUD with the benefit of each before the choice. Apply it on the server at the matching landing and confirm it immediately.' : ''
+    ' with a cyan moon. Use those symbols and the actual earned effect on the HUD. Confirm each effect on passed. Use the measured distances below over earlier estimates.' : ''
   routes.sort((a, b) => a.metres - b.metres)
   const similar = routes.some((r, i) => i > 0 && r.metres < routes[i - 1].metres * 1.1)
   const gates = areas.flatMap((a, i) => {
@@ -161,7 +177,7 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
     (gates.length ? ' Keep gate centers inside these landings [area,x,z,max horizontal offset in m] ' + JSON.stringify(gates) +
       '. Mark each turn on the ground. Offer return to last checkpoint after a fall without resetting time. For recoverable courses include a HUD action "Return" using game.request("recover") with no coordinates. Server checks active runner and cooldown before returning them to their own earned landing. Respect elimination rules.' : '') +
     (design.moments?.some(m => m.sweep) ? pursuit(areas, routes) : '') + marked +
-    (similar ? ' Similar distances. Treat this as a tie. Give BOTH branches a distinct server benefit on crossing, e.g. shield vs reward multiplier. Show both effects before the split. Do not advertise a fast path without an actual boost.' : '')
+    (similar ? ' Similar distances. Treat this as a tie. If promising a shortcut against the clock, put bonusMs on the risky route and a non-time benefit on the safer route. Advertise only the applied credit. Never promise a travel time saving from these estimates.' : '')
 }
 
 async function placeEffect(request: Record<string, unknown>, label: string, call: BrowserCall, signal?: AbortSignal) {
@@ -207,6 +223,31 @@ export async function placeFlood(plan: unknown, design: RecordedDesign, call: Br
   return '\nWater unconfirmed. Inspect Floodwater and repair only the Sea if needed: ' + JSON.stringify(request)
 }
 
+export const lightingModes = ['day', 'morning', 'golden', 'dusk', 'night', 'snow', 'desert', 'spooky', 'alien', 'phase', 'preserve']
+
+export async function placeLighting(plan: unknown, design: RecordedDesign, call: BrowserCall, signal?: AbortSignal) {
+  if (!design.groundBuilt || !object(plan) || !object(plan.world) || plan.world.ground === 'preserve') return ''
+  const mood = plan.world.lighting
+  if (typeof mood !== 'string' || !lightingModes.includes(mood) || mood === 'preserve') return ''
+  if (Array.isArray(plan.models) && plan.models.some(m => object(m) && object(m.placePrefab) &&
+      (m.placePrefab.slug === 'builtin:sky' || m.placePrefab.slug === 'sky'))) return '\nUse the planned Sky as the sole light controller.'
+  if (mood === 'phase') {
+    const cue = '\nChanging light. Bind sky to the gameplay phase in client startup with bindSky from ./runtime/sky. Include the starting phase. Omit a fixed Sky.'
+    design.text += cue
+    return cue
+  }
+  const request = {
+    type: 'placePrefab', slug: 'builtin:sky', name: 'Scene lighting', position: { x: 0, y: 0, z: 0 },
+    params: { mood, ...(mood === 'night' && { ambient: '#bbcaff', brightness: 1.2 }) }
+  }
+  const id = await placeEffect(request, 'Setting the scene lighting', call, signal)
+  if (!id) return '\nLighting unconfirmed. Inspect for an existing Sky before retrying ' + JSON.stringify(request)
+  const cue = '\nFixed Sky lighting: ' + mood + '. Keep a single lighting owner. Keep the first action and route readable against the background.'
+  design.text += cue
+  design.place += cue
+  return cue + ' Sky entity ' + id + '. Check after the sky settles in Play.'
+}
+
 export async function placeWeather(plan: unknown, design: RecordedDesign, call: BrowserCall, signal?: AbortSignal) {
   if (!design.groundBuilt || !object(plan)) return ''
   const weather = design.moments?.filter(m => m.kind === 'weather' && m.particles) ?? []
@@ -224,7 +265,7 @@ export async function placeWeather(plan: unknown, design: RecordedDesign, call: 
   design.text += '\nThe editor handles visible ' + effect + ' with Ambient Particles. Do not draw precipitation in scripts. Implement the gameplay and feedback it drives.'
   const id = await placeEffect(request, 'Adding traveling ' + effect, call, signal)
   if (id) return '\nPlaced ' + request.name + ' (entity ' + id + ') with Ambient Particles. Keep one weather prefab. Check visibility in Play.' +
-    (storm ? ' Mist moves with the wind. For a cold night storm set Sky hour:21.5, ambient:"#b1cee8", brightness:1.12. Respect requested time and existing lighting controls.' : '')
+    (storm ? ' Mist moves with the wind. Respect the planned lighting and existing controls.' : '')
   return '\nCould not confirm ' + request.name + '. Inspect the emitter and repair just the weather if needed. Keep the terrain.'
 }
 
@@ -282,8 +323,11 @@ export async function placeLandscape(plan: unknown, planned: RecordedDesign, gro
       groundNotes += '\nOrdered ' + marked.count + ' decorative trail marker copies with the existing model.'
     }
     const pacing = racePace(planned, result.notes) + bridgeLandings(plan, result.notes)
-    planned.text += pacing
-    groundNotes += pacing + '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !/^(MarkerSites |RaceDistances |BridgeLandings |RacePennants$)/.test(n)))
+    const exits = planned.origins && hasRace(planned.moments) ? raceExits(planned.origins, result.notes) : ''
+    if (result.notes.includes('RacePennants')) planned.markedFork = true
+    if (exits) planned.markedExits = true
+    planned.text += pacing + exits
+    groundNotes += pacing + exits + '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !/^(MarkerSites |RaceDistances |RaceExit |BridgeLandings |RacePennants$)/.test(n)))
   }
   if (object(skyLayer)) {
     const { slugs } = occupiedTargets(Array.isArray(models) ? models.filter(object) : [])
@@ -301,6 +345,7 @@ export async function placeLandscape(plan: unknown, planned: RecordedDesign, gro
     } else groundNotes += '\nCould not confirm ' + name + '. Inspect before adding clouds or bridge lights. Keep the playable terrain.'
   }
   groundNotes += await placeFlood(plan, planned, call, signal)
+  groundNotes += await placeLighting(plan, planned, call, signal)
   groundNotes += await placeWeather(plan, planned, call, signal)
   return { models, notes: groundNotes }
 }
