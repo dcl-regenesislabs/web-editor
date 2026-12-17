@@ -386,7 +386,13 @@ arrival every tick and stops retrying once a player has reached the destination.
 For a race or escape round, set `race:true` on the route moment. The server
 writer gets `pure/raceRound`, which applies the Run Progress rules to a shared
 start, ordered landings and individual finishes. Either path at a fork can
-count toward the same checkpoint. The client still handles moves and feedback.
+count toward the same checkpoint. With start and finish listed first and last,
+terrain generation reserves a view toward the finish through scattered vegetation.
+The coordinator and script writers get estimated travel via each branch of
+the first fork, including the common approach. These times exclude obstacles.
+For a traveling hazard, mark the moment with `sweep:true` and set its model
+target. The gameplay scripts can use `pure/sweep` to move the visible front
+and test contact at the same position, whether written together or separately.
 For moving scenery, `namedMovers` in `./runtime/sceneNames` keeps each object's
 original local pose and retries missing bindings independently on the client.
 For per-player endings, `pure/roundResult` lets the HUD show the server's public

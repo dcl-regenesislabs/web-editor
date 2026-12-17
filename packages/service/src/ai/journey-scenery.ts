@@ -11,6 +11,52 @@ export function occupiedTargets(models: Record<string, unknown>[]) {
   return { rows, slugs }
 }
 
+export function racePace(design: RecordedDesign, notes: unknown[]) {
+  const areas = design.origins
+  if (!areas || areas.length < 2 || !design.moments?.some(m => m.kind === 'route' && m.race === true)) return ''
+  const line = notes.find((n): n is string => typeof n === 'string' && n.startsWith('RaceDistances '))
+  if (!line) return ''
+  let links: unknown
+  try { links = JSON.parse(line.slice('RaceDistances '.length)) } catch { return '' }
+  if (!Array.isArray(links) || !links.every(e => Array.isArray(e) && e.length === 3 &&
+    [e[0], e[1]].every(i => Number.isInteger(i) && i >= 0 && i < areas.length) &&
+    e[0] !== e[1] && Number.isFinite(e[2]) && e[2] > 0)) return ''
+  // Compare the first real fork, including any shared approach. Block U-turns through that approach.
+  const blocked = new Set<number>()
+  let fork = 0, approach = 0
+  const finish = areas.length - 1
+  const routes: { name: string; metres: number }[] = []
+  while (fork !== finish) {
+    blocked.add(fork)
+    const cost = areas.map((_, i) => i === finish ? 0 : Infinity)
+    for (let i = 1; i < areas.length; i++) {
+      for (const [a, b, length] of links) {
+        if (blocked.has(a) || blocked.has(b)) continue
+        cost[a] = Math.min(cost[a], cost[b] + length)
+        cost[b] = Math.min(cost[b], cost[a] + length)
+      }
+    }
+    const options = links.flatMap(([a, b, length]) => {
+      const next = a === fork ? b : b === fork ? a : -1
+      return Number.isFinite(cost[next]) ? [{ next, length }] : []
+    })
+    if (!options.length) return ''
+    if (options.length > 1 || options[0].next === finish) {
+      for (const { next, length } of options) routes.push({ name: areas[next].name, metres: approach + length + cost[next] })
+      break
+    }
+    approach += options[0].length
+    fork = options[0].next
+  }
+  routes.sort((a, b) => a.metres - b.metres)
+  if (!routes.length) return ''
+  const similar = routes.some((r, i) => i > 0 && r.metres < routes[i - 1].metres * 1.1)
+  return '\nShortest trail estimates from ' + areas[0].name + ' to ' + areas[areas.length - 1].name + ' via ' +
+    routes.map(r => r.name + ' ' + Math.round(r.metres) + ' m (~' + (r.metres / 10).toFixed(1) + ' s running)').join(', ') +
+    '. Includes bends and slopes through centers. Add time for obstacles and decisions. Start pressure during the run.' +
+    (similar ? ' Similar distances. Give the branches different risks or abilities with visible cues. Avoid claiming a shortcut without a timed advantage.' : '')
+}
+
 async function placeEffect(request: Record<string, unknown>, label: string, call: BrowserCall, signal?: AbortSignal) {
   try {
     const result: unknown = JSON.parse(await call('scene_request', { request, label }, signal))

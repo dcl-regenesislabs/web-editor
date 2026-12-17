@@ -23,7 +23,7 @@ import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter 
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { destinationModels, expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE, resolveCrossings, worldGround } from './prefab-plan.ts'
-import { placeFlood, placeWeather, trailMarkers } from './journey-scenery.ts'
+import { placeFlood, placeWeather, racePace, trailMarkers } from './journey-scenery.ts'
 import { writerGuidance } from './gameplay.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, inconsistentLayout } from './game-plan.ts'
@@ -447,7 +447,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                     models = marked.models
                     groundNotes = '\nOrdered ' + marked.count + ' decorative trail marker copies with the existing model.'
                   }
-                  groundNotes += '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !n.startsWith('MarkerSites ')))
+                  const pacing = racePace(planned, result.notes)
+                  planned.text += pacing
+                  groundNotes += pacing + '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !/^(MarkerSites|RaceDistances) /.test(n)))
                 }
                 groundNotes += await placeFlood(resolved, planned, observedCall, signal)
                 groundNotes += await placeWeather(resolved, planned, observedCall, signal)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
 import { STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
-import { placeFlood, placeWeather, trailMarkers } from './journey-scenery.ts'
+import { placeFlood, placeWeather, racePace, trailMarkers } from './journey-scenery.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -573,6 +573,20 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   })
   expect(branched.text).not.toContain('via areas')
   expect(branched.place).toContain('Mill ↔ Harbor')
+  const race = { ...branched, moments: [{ kind: 'route' as const, race: true, outcome: 'Run for the mill' }] }
+  const linear = { ...fork, world: { ...world, paths: [paths[0], { from: 'Lock', to: 'Mill' }] } }
+  const raced = worldGround(linear, race)!
+  expect(parseTerrain(raced.code).sightline).toEqual(['Harbor', 'Lock', 'Mill'])
+  expect(raced.code).toContain('RaceDistances')
+  const lengths = ['RaceDistances [[1,0,41],[2,1,60],[0,2,100]]']
+  expect(racePace(race, lengths)).toContain('Mill 100 m (~10.0 s running), Lock 101 m')
+  expect(racePace(race, lengths)).toContain('Similar distances')
+  const laterFork = { ...race, origins: ['Start', 'Gate', 'Ramp', 'Lift', 'Goal'].map((name, x) => ({ name, x, height: 0, z: 0 })) }
+  expect(racePace(laterFork, ['RaceDistances [[1,0,45],[1,2,40],[1,3,25],[4,2,20],[3,4,55]]']))
+    .toContain('Ramp 105 m (~10.5 s running), Lift 125 m')
+  expect(racePace(race, ['RaceDistances [[0,1,1],[0,2,100]]'])).not.toContain('Lock')
+  expect(racePace(race, ['RaceDistances [[1,'])).toBe('')
+  expect(racePace(branched, lengths)).toBe('')
   const opening = { spawn: [22, 0, 16], stand: [90, 0, 22], entity: 'Mill' }
   const [arrival] = destinationModels(fork, { ...branched, moments: [{ ...branched.moments![0], opening }] })
   expect(arrival.face).toEqual([0, -6])

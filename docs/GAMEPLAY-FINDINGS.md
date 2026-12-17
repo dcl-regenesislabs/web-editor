@@ -16,6 +16,7 @@ Keep private project archives, identities and conversation logs out of bug repor
 | Gameplay and testing | The [descent replay](#descent-replay) confirmed a retry pulling runners back, a misaligned doorway and a false loss on the results screen. Check MOV-3, GEO-6 and RULE-8 together before treating a successful transfer as a win. |
 | Generated scenery and motion | See the [factory replay](#steampunk-factory--c557ee46) for an obstructed spawn camera, unreachable animation setup and a jump misdiagnosed as a blocked walk. These are editor and generated game findings. |
 | Service and gameplay | See the [canyon replay](#canyon--4f375bba) for a missed return, lost persistence and missing effects. Check the [review queue experiment](#review-queue-experiment) before estimating a live time saving. |
+| Hazard and course authors | [Harbor replay](#pirate-harbor--ed31eb0a) reproduced damage far ahead of a moving hazard. Check server contact and the visible model together, including on a client joining mid-round. |
 
 When reporting a bug, use the ID and symptom as the title. Include the tested
 build, smallest repeatable steps, expected and actual results, workaround and
@@ -110,6 +111,7 @@ a mistake and a reason to return. Keep failed runs. Eight minutes is a review ta
 | Ski resort | 222.3 s | 224.9 s | 8,354 MB | Avalanche caught the player and returned them to the village. No earned escape verified. |
 | Canyon | 164.7 s | 167.5 s | 6,755 MB | First finish and HUD award verified. Winner started the next race at the dock. |
 | Factory | 161.7 s | 164.5 s | 7,581 MB | First jump landed. Spawn view obscured. Moving obstacle setup never runs. |
+| Pirate harbor | 215.0 s | 217.8 s | 7,529 MB | Crossed to the shipyard. The wave penalty preceded visible contact. |
 
 RSS sums the isolated browser processes sampled about every four seconds during
 generation. It can double count shared memory and includes the explorer and editor.
@@ -459,6 +461,27 @@ still need a Play check.
 | AN-2 · generated client · source confirmed | FactoryEscapeClient.ts lines 65–90 initialize empty arrays. The only setup call depends on some element being null. Both empty arrays return false, so the separate gears, pistons, vents and shaking platforms never bind. The shell's embedded clip is independent. | Bind each moving object from the first tick. The new namedMovers helper retains original poses and retries missing props independently. Check a piston at two clock phases, a late prop and an actual vent launch in Play. |
 | QA-10 · Playtest | Walk toward (24, 2, 17). Pit logic at line 168 returns the avatar to z = 6 and the walk reports a possible obstruction. On a fresh start walk to (24, 2, 11), then hold W and Space for 630 ms and coast 650 ms. The avatar landed at (24, 2, 13.97). | Check for a reset before diagnosing a wall. Reproduce with a camera-relative jump from the lip. This verifies one crossing only. |
 | RULE-10 · generated server · source risk | FactoryEscapeServer.ts accepts an escape using phase, previous escape and current X/Z. It does not verify the start, height or course progress. The server grants points immediately but waits for the deadline to change phase. | Require an earned approach and check elevation. Try reaching the exit from below or by skipping the course, then finish normally. No illicit payout observed in this test. |
+
+### Pirate harbor · ed31eb0a
+
+> Make a Roblox-style game where we race through a pirate harbor to reach the lighthouse before a giant wave hits each round.
+
+The desktop project had five destinations in 96 × 160 m, two branches and
+nine GLB sources. Planning took 32.4 s. The first build began at 65.3 s.
+One script writer completed in 27.0 s. Six visual reviews queued for
+0.89 to 1.75 s each. Three builds, two phone checks, five Play calls and
+two views were included. The Assistant reported repairing a HUD crash,
+a first-place finish in 52.4 s and a reset. The phone capture only showed
+loading. The following desktop replay used the unchanged project.
+
+| ID and owner | Reproduction and evidence | Action and closure test |
+| --- | --- | --- |
+| FX-2 · generated hazard · reproduced | Walk from Docks through Shipyard and wait at (71.9, 8, 59.8). With 1.27 s left the HUD warned of a wave. The server washed the player away at timeout, returning them to (48, 4, 20) inside the wave. WaveRace.ts only moves the model from z = 2 to 20. It tests every unfinished player below y = 14 anywhere on the map. | Share one traveling volume and clock across client and server. Verify an exposed player is hit at contact, a player ahead stays safe until contact, and the recovery view stays clear. Distinguish a timeout from a hit. |
+| GEN-6 · single-script dispatch · source confirmed | This game put all rules in WaveRace.ts. Only split entries received the new server and client helper sources. It imported roundResult but no raceRound or roundTransfer. The finish handler checks the beacon, with no start or checkpoint requirement. | Route both roles to the single gameplay owner. Check the files from a new prompt. Reproduce an attempted shortcut and a valid finish. The logs cannot establish which optional plan fields were set in this run. |
+| RULE-11 · generated roster · investigate | The server adds a player on a custom join request and has no leave handler. Two players were marked washed away in a one-browser replay after mobile inspection. The identities of the two clients remain unconfirmed. | Remove departed players on leave. Retry with the phone closed before starting, then connect and disconnect a second player. An absent player must receive no award or loss. |
+| QA-9 · branch timing · reproduced | The reply described a shorter Shipyard route. Summing sampled 3D paths from spawn to beacon via the area centers gave 131.50 m through Market and 131.56 m through Shipyard. There is no demonstrated speed advantage. | The new estimate includes bends and shared legs and flags similar lengths. Give each fork a visible risk or a different payoff. Time both branches in Play. |
+| ART-7 · framing and route cues | The first view showed a ship, dock and sheds. Trees hid the lighthouse and the HUD gave only a timer and finisher count. A player at the shipyard saw a plain shed, unmarked paths and no apparent wave. | Reserve a view to the final landmark through scattered vegetation on a race route. Test the actual view including scenery, elevation and fog. Show the next landmark after crossing. |
+| PERF-1 and QA-1 · Assistant report | The report counted 97 textures against a suggested 59. The phone screenshot showed only loading. | Reuse surface maps across props and check the loaded scene on a device before drawing performance conclusions. |
 
 ### Review queue experiment
 
