@@ -1883,6 +1883,41 @@ score of 1/5 did not establish a working loop. I could not earn the storm.
 | ART-15 · carried base | The held cat included its support and hung upside down. | Separate portable geometry from scenery and verify orientation at the attachment point. |
 | QA-34 · mixed build | The next blank run encountered a worker integrity mismatch during a concurrent web build. Zero model or script jobs completed. The assistant correctly disclosed failure after 95.35 s. The empty starter opened after 97.91 s. | Count as a failed generation. Finish the export before loading a new editor. Keep integrity checks. A direct worker refusal before placement no longer triggers automatic validation of untouched land. A failed batch or earlier edits still require review. |
 
+### Flood Rescue · carrying changes to leading
+
+“Make a game where I rescue animals from a flooded town.”
+
+A fresh blank project on `9e09ce3a` reached Play in **376.02 s** through
+the assistant prompt field in the muted headless editor. Generation took
+373.15 s. The run used 80 parcels, 13 model jobs, three script jobs, five
+builds, 68 model calls and 234,744 input tokens. Sampled peak browser RSS
+summed across processes was 6,588 MB and can double-count shared pages.
+Planning reached the recorded brief at 57.97 s. Play actions took 72.73 s,
+views 36.64 s, phone checks 5.98 s and builds 22.49 s. These intervals overlap.
+
+I used known positions, clicks and walking in Play. The project and server
+state were left under game control. The assistant had already brought the
+dog home. Carrying the cat, chicken and rabbit into the pen opened the
+bridge at 4/7. Across the bridge the sheep followed me. Running ahead
+made it stop and the HUD told me to return and walk slowly. I went back,
+paused along the path and brought it in for 5/7. The cow and horse followed
+for 6/7 and 7/7. The server recorded two clears. The displayed 6m 44s
+includes the assistant's first task and pauses during scripted play.
+The 20 sampled states showed no server or script errors. The new game
+used automatic delivery, so this run did not exercise the first game's
+rejected claim code.
+
+| Finding and owner | Evidence | Change and closure test |
+| --- | --- | --- |
+| PLAY-23 · repetition | Leading required a change in speed, then the same route worked three times. Victory suggested a better time or playing with a friend. There was no third challenge with a separate win condition. | Linear plans now require a distinct mastery goal. Review checks for a called `winsByMastery` and compares rule bodies. The original game also used custom delivery logic, so missing named checks require inspection. Verify a third objective that rejects the earlier tactic. |
+| RULE-20 · restart | Restart returned the HUD to 0/4, retained the record and accepted another dog delivery. The world was back at pets while the campaign stayed at stage 1. | Review flagged `RescueGameServer.ts:159` in the original export. Use the accepted `restart` transition, retain first clears and reject stale requests. Verify another complete run and check rewards. |
+| QA-35 · shared progress | The next Play opened with the dog already home, 1/4. | Give the assistant a reversible check for a shared game. Disclose retained changes. Confirm the first user's starting state independently. |
+| ART-16 · readable animals | The horse was difficult to distinguish from the dog. A carried animal dominated the camera. | Brief artists on separate portable parts and client writers on grip and orientation. Check the silhouette from the path and the player's sightline while carrying. |
+
+The changes above landed after the export. The regression tests and the
+archived source check cover the new rules. A fresh uncoached player still
+needs to judge the cues and decide whether to continue.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

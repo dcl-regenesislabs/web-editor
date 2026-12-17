@@ -36,6 +36,30 @@ function goalChecks() {
   return { observe, report }
 }
 
+function overwrittenReset(call: ts.CallExpression, initializers: Set<string>) {
+  const [state, , event] = call.arguments
+  if (!event || !ts.isStringLiteralLike(event) || !['retry', 'restart'].includes(event.text) || !ts.isIdentifier(state)) return
+  if (!ts.isVariableDeclaration(call.parent)) return
+  const statement = call.parent.parent.parent
+  if (!ts.isVariableStatement(statement) || !ts.isBlock(statement.parent)) return
+  const block = statement.parent.statements
+  const next = block[block.indexOf(statement) + 1]
+  if (!next || !ts.isExpressionStatement(next)) return
+  const assignment = next.expression
+  if (!ts.isBinaryExpression(assignment) || assignment.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
+    !ts.isIdentifier(assignment.left) || assignment.left.text !== state.text) return
+  let value = assignment.right
+  if (ts.isObjectLiteralExpression(value)) {
+    if (value.properties.some(p => p.name && ts.isIdentifier(p.name) && p.name.text === 'stage')) return
+    const spread = value.properties.find(ts.isSpreadAssignment)
+    if (!spread) return
+    value = spread.expression
+  }
+  if (!ts.isCallExpression(value) || !ts.isIdentifier(value.expression) || !initializers.has(value.expression.text)) return
+  const saved = value.arguments[1]
+  if (saved && !(ts.isNumericLiteral(saved) && saved.text === '0')) return value
+}
+
 interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean; missingFinale?: boolean }
 
 function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, goals: ReturnType<typeof goalChecks>, lookups: Map<string, string>, pointers: Set<string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
@@ -45,6 +69,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
   const games = new Set<string>()
   const choices = new Set<string>()
   const campaigns = new Set<string>()
+  const initializers = new Set<string>()
   const restorers = new Set<string>()
   const selectors = new Set<string>()
   const updates = new Set<string>()
@@ -76,6 +101,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
           (spec.endsWith('/runtime/pure/trap') && imported === 'trapAt')) hazards.add(item.name.text)
         if (spec.endsWith('/runtime/pure/trap') && imported === 'trapContacts') contacts.add(item.name.text)
         if (spec.endsWith('/runtime/pure/campaign')) {
+          if (imported === 'newCampaign') initializers.add(item.name.text)
           if (imported === 'advanceCampaign') campaigns.add(item.name.text)
           if (imported === 'resumeRoutes') restorers.add(item.name.text)
           if (imported === 'selectRoute') selectors.add(item.name.text)
@@ -154,6 +180,8 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
       }
       if (ts.isIdentifier(fn) && campaigns.has(fn.text)) {
         routes.advances = true
+        const reset = overwrittenReset(node, initializers)
+        if (reset) warnings.push(location(reset) + ' — newCampaign(count, cleared) resumes at the unlocked stage. Use the accepted transition state. For full replay use restart if available. Verify that the world and campaign both return to the opening.')
         const event = node.arguments[2]
         if (!event || !ts.isStringLiteralLike(event) || event.text === 'continue') possibleContinue = true
         else if (event.text === 'win') win = node

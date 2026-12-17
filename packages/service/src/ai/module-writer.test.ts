@@ -725,7 +725,8 @@ it.each([
   }
 })
 
-it.each([true, false])('sends decision logic only to the authoritative writer on a supporting kit (%s)', async available => {
+it.each(['current', 'older', 'absent'])('sends only supported decision and replay logic to the authoritative writer (%s)', async kit => {
+  const available = kit !== 'absent'
   const seen = new Map<string, { decisionRule?: string; campaignRule?: string }>()
   const direction = playDirection({ play: {
     kind: 'creation', first: 'Blow glass', turn: 'Choose lens', later: 'Focus a beam', cue: 'A prism glows',
@@ -744,10 +745,11 @@ it.each([true, false])('sends decision logic only to the authoritative writer on
   call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/decision.ts'
     ? Promise.resolve(JSON.stringify({ content: available ? 'export function decide() {}' : null }))
     : args.path === 'src/scripts/runtime/pure/campaign.ts'
-      ? Promise.resolve(JSON.stringify({ content: available ? 'export function advanceCampaign() {}' : null }))
+      ? Promise.resolve(JSON.stringify({ content: kit === 'current' ? "export function advanceCampaign(event) { return event === 'restart' }" : available ? 'export function advanceCampaign() {}' : null }))
       : original(tool, args))
   await run([split, hud])
   expect(!!seen.get(server)?.campaignRule?.includes('advanceCampaign')).toBe(available)
+  expect(seen.get(server)?.campaignRule?.includes('restart event')).toBe(kit === 'current')
   for (const name of [client, hud.path]) {
     expect(seen.get(name)?.campaignRule).toContain('post-win goal')
     expect(seen.get(name)?.campaignRule).not.toContain('advanceCampaign')

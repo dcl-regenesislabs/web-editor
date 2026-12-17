@@ -12,7 +12,7 @@ export function newCampaign(count: number, cleared: unknown = 0): Campaign {
   return { stage: Math.min(count - 1, saved), cleared: saved, won: false, revision: 0 }
 }
 
-export type CampaignEvent = 'win' | 'continue' | 'retry'
+export type CampaignEvent = 'win' | 'continue' | 'retry' | 'restart'
 
 // Server validates the active objective before win. Persist cleared, publish state and reset attempt data together.
 export function advanceCampaign(current: Campaign, count: number, event: CampaignEvent, revision: number) {
@@ -26,6 +26,9 @@ export function advanceCampaign(current: Campaign, count: number, event: Campaig
   } else if (event === 'continue') {
     if (!current.won || current.stage + 1 >= count) return reject
     state.stage++
+    state.won = false
+  } else if (event === 'restart') {
+    state.stage = 0
     state.won = false
   } else if (event === 'retry') {
     state.won = false

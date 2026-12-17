@@ -188,7 +188,7 @@ Use [] for no visible matches or an intentional shape clue. Avoid symbols in HUD
 
 The system prompt's VALIDATE section is the whole of it: a clean build with its scene check, `mobile_check`,
 two pictures taken and looked at once, on desktop and on the phone runtime, and the LOOP CHECK of a new
-goal-based game. Follow each press or checkpoint walk immediately with waitFor on the same earned `game.state` field. Check one player’s milestone rather than a clock or the entire roster. Verify a change away from its starting value and back on restart. A zero that never changed cannot prove a reset. Nothing else is played: the other rules are read in the code.
+goal-based game with an independent run. Shared progress can survive Stop and Play. If the first goal would change a shared or persistent game, use a reversible interaction or trace the rule in code. Leave the opening for the creator. Disclose any unplayed action or retained test progress. Never reset another player’s progress. Follow each press or checkpoint walk immediately with waitFor on the same earned `game.state` field. Check one player’s milestone rather than a clock or the entire roster. Verify a change away from its starting value and back on restart. A zero that never changed cannot prove a reset. Nothing else is played: the other rules are read in the code.
 
 - In the two pictures, look for what a player would run into first: every required station and the held
   item's place readable from the gameplay camera, no core control hidden or covered by the HUD, the play

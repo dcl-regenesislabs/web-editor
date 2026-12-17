@@ -109,16 +109,24 @@ plenty of time and currency, then the action that makes it work. For example,
 the old irrigation routine floods a channel. Close the first sluice before
 opening the second. The server writer gets this test with the new objective.
 Build review looks for a `winsByAdaptation` check. Test both cases in Play.
+At the next victory offer a combination of skills using the same space.
+For example, alternate the two sluices to keep both fields watered. The
+review looks for a separate `winsByMastery` check and highlights its loss on
+repair. A visible timer or a suggestion to race a friend proves no such rule.
 A function name alone says nothing about whether the rule works.
 
 The optional [campaign helper](../packages/kit/runtime-modules/pure/campaign.ts)
 runs on the server. After validating the active objective, the server calls
 `advanceCampaign` with the revision the player acted on. A first clear can
 pay a permanent reward once. Continuing changes stage. Retrying clears the
-win flag while keeping earned access. The game owns the new rule, world cue,
+win flag while keeping earned access. Full replay uses the `restart` event.
+It resets the active stage and win flag, keeps clears and advances the revision.
+Authorize shared restarts on the server. The game owns the new rule, world cue,
 attempt reset and storage. For a returning player, use the saved count with
 `newCampaign` to resume at the next unlocked challenge. Separate personal
-records from shared team state.
+records from shared team state. Review flags a retry or restart immediately
+overwritten by a direct restore of saved progress to the same variable.
+Check the active stage against the world and HUD after replay.
 
 To review an output, win using the fastest legal tactic. Look for the new
 opportunity from the victory camera. Try the old solution on the next goal,

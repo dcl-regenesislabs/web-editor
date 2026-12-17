@@ -326,6 +326,24 @@ it('spots a replay request that advances the campaign instead of retrying the ac
   expect(inspect('continue', 'start')).toBeUndefined()
 })
 
+it('flags replacing a reset with saved progress but permits a real restore or an explicit opening stage', () => {
+  const inspect = (next: string, event = 'retry') => motionEvidence(new Map([
+    ['src/scripts/Stages.ts', new TextEncoder().encode(`
+      import { advanceCampaign as step, newCampaign as restore } from './runtime/pure/campaign'
+      let state = restore(count, saved)
+      function reset() {
+        const r = step(state, count, '${event}', state.revision)
+        ${next}
+      }`)]
+  ])).scriptWarnings
+  expect(inspect('state = { ...restore(count, saved), revision: r.state.revision }')).toContainEqual(expect.stringContaining('resumes'))
+  expect(inspect('state = restore(count, saved)', 'restart')).toContainEqual(expect.stringContaining('resumes'))
+  expect(inspect('state = { ...restore(count, saved), stage: 0 }')).toBeUndefined()
+  expect(inspect('other = restore(count, saved)')).toBeUndefined()
+  expect(inspect('state = restore(count, 0)')).toBeUndefined()
+  expect(inspect('if (r.accepted) state = r.state', 'restart')).toBeUndefined()
+})
+
 it('distinguishes route selection from an actual field read and ignores unused imports', () => {
   const facts = (code: string) => motionEvidence(new Map([
     ['src/scripts/Server.ts', new TextEncoder().encode(`

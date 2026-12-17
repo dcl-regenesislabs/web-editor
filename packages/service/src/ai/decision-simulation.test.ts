@@ -29,6 +29,8 @@ it('calculates skill margins, missed windows, interruption, partner handoff and 
   expect(direction.review).toContain('Outrun squall')
   expect(direction.rules).toContain('later server tick')
   expect(direction.review).toContain('without restarting')
+  expect(direction.review).toContain('Preserve shared progress')
+  expect(playDirection({ play: { ...play, social: undefined } }).review).not.toContain('Preserve shared progress')
 })
 
 it('flags unplayable options without forcing a deadline, currency or choice on a visit', () => {
@@ -150,7 +152,17 @@ it('requires a new playable action in a sequence even when an old quota can be e
   const plan = { modules: {}, play: { ...base, adaptation: test } }
   expect(continuationConflict(plan)).toBeUndefined()
   const direction = playDirection(plan)
-  expect(direction.tests).toEqual([{ name: 'winsByAdaptation', label: afterWin.next, miss: test.miss }])
+  expect(continuationConflict({ modules: {}, play: { ...plan.play, afterWin: { ...afterWin, mastery: 'Sell 5 products' } } })).toContain('mastery')
+  expect(direction.tests).toEqual([{ name: 'winsByAdaptation', label: afterWin.next, miss: test.miss },
+    { name: 'winsByMastery', label: afterWin.mastery, miss: expect.stringContaining('faster') }])
+  const review = gameReview()
+  review.begin()
+  review.plan([], direction)
+  const build = (checked: string[]) => review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { goals: { checked, similar: [] } } }))
+  build(['winsByAdaptation'])
+  expect(review.evidence()).toContain('Trace Alternate blends')
+  build(['winsByAdaptation', 'winsByMastery'])
+  expect(review.evidence()).not.toContain('Trace Alternate blends')
   expect(direction.rules).toContain(test.action)
   expect(direction.review).toContain(test.miss)
 })

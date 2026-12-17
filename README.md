@@ -202,7 +202,9 @@ Earning a title or finishing a personal goal counts as a win. A creator can
 still request a short ending or free play without victories.
 An open-ended game can offer paths with different abilities and win conditions.
 Completing those paths can unlock a challenge that combines two learned skills.
-A linear story can keep its intended order. A fresh game still needs a player
+A linear story can keep its intended order. The review checks for a separate
+mastery rule after the follow-up goal. A full campaign restart returns to
+the opening while retaining earned clears. A fresh game still needs a player
 to evaluate its decisions.
 
 The assistant connects through the editor service. You don't install a coding
@@ -728,6 +730,8 @@ itself during phone preview. Build can also spot a decision that retries even
 when the server rejects a claim. For repeated tasks check that another task
 can start before resetting. These warnings require an in-game check.
 Every model writer receives the recorded art direction, setting and gameplay camera.
+For work scenes, writers are reminded to keep carried objects separate from
+fixed supports. The client writer gets the display and grip guidance too.
 For new pieces in a batch, writers also receive offsets to nearby pieces in the same
 coordinate frame. On level ground a scenery model can specify `setSize: [width, depth]`
 to frame the playable area around those pieces. It defaults to no mesh collisions.

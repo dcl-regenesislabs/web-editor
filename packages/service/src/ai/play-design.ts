@@ -85,7 +85,7 @@ const afterWin = Type.Object({
   next: phrase('A playable new goal requiring the unlock, available from victory without resetting.'),
   rule: phrase('Changed server condition that makes the opening solution insufficient. Give a recovery.'),
   cue: phrase('Where players see the change in the world and how they opt in.'),
-  mastery: phrase('After that goal, offer another combination, route, rival, creation or skill challenge.')
+  mastery: phrase('An immediately playable combination of skills after that goal. State what must change to earn it. A record, more trips or a suggestion to bring a friend alone is insufficient.')
 }, { additionalProperties: false, description: 'Default for a new game with wins. Build the next challenge now. Reuse the world. Higher numbers or an identical restart alone are insufficient.' })
 type FollowUp = Record<keyof typeof afterWin.properties, string>
 function followUp(value: unknown): value is FollowUp {
@@ -216,7 +216,7 @@ export function continuationConflict(plan: Record<string, unknown>) {
   }
   if (play.afterWin !== undefined) {
     if (!followUp(play.afterWin) || play.ending !== undefined) return 'Supply a complete play.afterWin or an intentional play.ending, never both.'
-    const { win, unlock, next, rule } = play.afterWin
+    const { win, unlock, next, rule, mastery } = play.afterWin
     const normalized = [win, unlock, next, rule].map(comparable)
     if (new Set(normalized).size < normalized.length)
       return 'A higher count or identical task cannot carry the next win. Change play.afterWin with a new action and a condition that makes the opening tactic insufficient.'
@@ -225,6 +225,8 @@ export function continuationConflict(plan: Record<string, unknown>) {
     if (!play.routes && !play.sequence?.trim())
       return 'How does a returning player change their strategy? Add play.routes for different approaches with separate outcomes. For a fixed order or open system explain its design in play.sequence. Update modules.contract where needed.'
     if (!play.routes) {
+      if ([win, next].some(goal => comparable(goal) === comparable(mastery)))
+        return 'Change play.afterWin.mastery. Combine skills under a new constraint instead of repeating the objective or raising the quota.'
       const test = play.adaptation
       if (!test?.miss?.trim() || !test.action?.trim())
         return 'Add play.adaptation. Even with unlimited time and currency, why would the original winning tactic fail now? Implement the required new action in modules.contract.'
@@ -287,6 +289,8 @@ export function playDirection(plan: Record<string, unknown>) {
   const funding = supplyCheck(last?.supply)?.proof
   const adaptation = follow && !routes && play.sequence && play.adaptation
   const tests = adaptation ? [{ name: 'winsByAdaptation', label: follow.next, miss: adaptation.miss }] : routes?.flatMap(r => r.method && r.miss ? [{ name: 'winsBy' + r.method, label: r.label, miss: r.miss }] : [])
+  if (adaptation && follow) tests?.push({ name: 'winsByMastery', label: follow.mastery,
+    miss: 'Repeating the previous objective faster must be insufficient.' })
   if (last) tests?.push({ name: 'winsByMastery', label: last.label, miss: last.miss })
   const choice = readChoice(play.choice)
   const simulation = choice && simulateChoice(choice)
@@ -306,7 +310,7 @@ export function playDirection(plan: Record<string, unknown>) {
     ' Implement it now using both earned abilities in one attempt. Announce on the last path win and offer it first on return. Never award for titles alone.')
   if (funding) rules.push(funding)
   if (adaptation) rules.push('Require the new action in the next server win predicate even with unlimited resources. ' +
-    JSON.stringify(adaptation) + ' Check a real attempt state changed by this action. More waiting, a higher price or a score target alone is insufficient.')
+    JSON.stringify(adaptation) + ' For mastery offer a playable combination at the second win using the same world. Change the decision before asking for another identical trip. Check a real attempt state changed by this action. More waiting, a higher price or a score target alone is insufficient.')
   if (tests?.length) rules.push('Server must define and call a distinct predicate for each objective before granting credit. ' +
     tests.map(t => t.label + ' uses ' + t.name).join(', ') + '. Reject the planned miss. Show how to recover.')
   if (follow && !routes && play.sequence) rules.push('Reason for this sequence. ' + play.sequence)
@@ -336,7 +340,7 @@ export function playDirection(plan: Record<string, unknown>) {
       (follow ? ' Trace the shortest win through ' + follow.unlock + ' into ' + follow.next +
         '. Required change: ' + follow.rule + '. Keep this through repairs. Check access from victory and retry. Report unplayed stages.' : '') +
       (play.ongoing ? ' Check that free play remains available on return. Flag a terminal goal or earned title without a playable follow-up.' : '') +
-      (play.social ? ' Trace late join and release on departure. A single client cannot prove cooperation.' : '') +
+      (play.social ? ' Trace late join and release on departure. A single client cannot prove cooperation. Preserve shared progress. Use a reversible check and report any retained changes.' : '') +
       (repeat ? ' Check the response to the original tactic after access is earned. ' + repeat : '') +
       (kind === 'investment' ? ' Check for a choice while earning and a use for the final upgrade before reset.' : '') +
       ' Separate observed outcomes from untested ones. No additional playthrough.'
