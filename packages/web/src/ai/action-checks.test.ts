@@ -213,3 +213,23 @@ it('distinguishes missing equipment motion from a configured avatar emote', () =
   files.set(path, new TextEncoder().encode(JSON.stringify(doc)))
   expect(actionChecks(files, true).issues).toEqual([expect.stringContaining('no workClip')])
 })
+
+it('reports target and actual moving clip evidence without rejecting runtime-only actors', () => {
+  const actions = [
+    { id: 'open', target: 'Bell', clip: 'Ring' },
+    { id: 'escape', target: 'Wildlife' }
+  ]
+  const doc = {
+    components: [
+      { name: 'core-schema::Name', data: { 512: { json: { value: 'Bell' } } } },
+      { name: 'core::GltfContainer', data: { 512: { json: { src: 'models/bell.glb' } } } }
+    ]
+  }
+  const files = new Map([['assets/scene/main.composite', new TextEncoder().encode(JSON.stringify(doc))]])
+  const result = motionEvidence(files, actions).actions
+  expect(result.planned).toEqual([
+    { action: 'open', target: 'found', clip: 'Ring', animated: false },
+    { action: 'escape', target: 'unconfirmed' }
+  ])
+  expect(result.issues).toEqual([expect.stringContaining('Ring')])
+})

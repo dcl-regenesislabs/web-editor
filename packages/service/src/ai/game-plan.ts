@@ -1,68 +1,48 @@
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
+import { createHash } from 'node:crypto'
+import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
+
+export function modelAssignment<T extends { into: string; brief: string; requiredClips?: string[]; autoplay?: boolean }>(
+  spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
+): T {
+  const bindings = design?.source?.bindings
+  if (!object(bindings) || !Array.isArray(bindings.actions)) return spec
+  const race = bindings.race
+  const upgradedWork = object(race) && object(race.upgrade) && race.upgrade.grants === spec.into ? race.work : undefined
+  const actions = bindings.actions.filter(object).filter(a =>
+    a.target === spec.into || a.tool === spec.into || (upgradedWork !== undefined && upgradedWork === a.id))
+  if (!actions.length) return spec
+  const clips = actions.flatMap(a => a.target === spec.into && typeof a.clip === 'string' ? [a.clip] : [])
+  const use = actions.map(({ id, target, tool, motion, contact, clip }) =>
+    ({ id, target, tool: id === upgradedWork ? spec.into : tool, motion, contact, clip }))
+  const brief = spec.brief + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use)
+  return {
+    ...spec, brief,
+    ...(clips.length ? { autoplay: false, requiredClips: [...new Set([...(spec.requiredClips ?? []), ...clips])] } : {})
+  }
+}
 
 const SECTIONS = {
-  game: ['THE GAME', 'Name the game, its setting, the player\'s role and what they are trying to achieve. Give concrete ' +
-    'references for the main objects in that setting.'],
-  look: ['ONE LOOK', 'Set a shared art direction with a few identifiable cues from the place. Describe the silhouette and ' +
-    'working parts of the main objects from the gameplay camera, the size relative to the player, and the material and finish ' +
-    'each function calls for. Give the focal object a recognizable construction from this setting, including a large contour or ' +
-    'opening that survives at play distance. Say which accents or finishes tie the kit together. Every model writer gets this field verbatim.'],
-  place: ['THE PLACE', 'Lay out a journey through at least three distinct areas, not one arena with props on a flat floor. ' +
-    'Give each area a name, a landmark, its own ' +
-    'light or weather, and what changes in play, joined by a gate, climb, descent or reveal that opens as the player progresses. ' +
-    'Use terrain, elevation and enclosure so the player arrives inside the world, with a closed skyline and somewhere worth reaching. ' +
-    'For each area, name what they see first, which objects belong together, where they ' +
-    'approach them and which gap or junction creates a decision. For co-op, show where paths cross or players can hand work over. ' +
-    'Give the camera angle, the landmarks visible together and the boundary or background that makes this a recognizable place. ' +
-    'Model writers share this view.'],
-  screen: ['THE SCREEN', 'Decide what the world itself communicates and which remaining state belongs on screen. Keep the ' +
-    'route and interaction visible. Localize the prompts and HUD in a multilingual game.'],
-  loop: ['THE LOOP', 'Name the owner of the rule and how the player retries. Describe what the player controls and the decision or skill they can improve. When there are alternatives, ' +
-    'name the cue the player can notice before choosing and the payoff of each option. In co-op give each player a useful opening move ' +
-    'and show how their roles interact. When players want the same thing, name what one can do to another (or why nothing), ' +
-    'what stops waiting or hiding from winning, and which moves a rule depends on being off.'],
-  content: ['CONTENT', 'Give a playable opening and a later situation that changes how the player uses the central mechanic. ' +
-    'Each area introduces a new threat, hazard, tool or route, not only larger numbers. When discovery drives progression, ' +
-    'name a finding specific to one site and a later action that uses what the player learned or changed there. ' +
-    'For a scenic walk, the sights and sounds along each path can be their own reward. For traversal, account for speed, ' +
-    'the occupied route length and what happens along it. A short request leaves the scope open: fill it. Respect a scope ' +
-    'or pace the creator states.'],
-  session: ['PLAY STRUCTURE', 'Choose the structure the request calls for. For an open-ended experience describe progress, what ' +
-    'persists and what welcomes the player back. For cozy or self-paced discovery, make progress toward the main reward ' +
-    'cumulative unless the creator asks for time pressure. Wildlife, lighting and weather can cycle while discoveries persist. ' +
-    'Use a clock, score or failure condition when it serves the requested game. ' +
-    'For scored rounds, check thresholds against actual opportunities and payouts in each phase at each supported player count.'],
-  feedback: ['FEEDBACK', 'Describe what visibly or audibly changes where the player acts. Match the response to the ' +
-    'action and pace: the working tool touches its target, a landing communicates momentum, or the landscape reveals ' +
-    'a previously hidden path. Give a readable warning and recovery when a mistake has a cost.'],
-  firstTenSeconds: ['THE FIRST TEN SECONDS', 'From the starting camera, describe the first action or discovery and its visible response. ' +
-    'If it needs a tool or target, say when each becomes usable and how the player sees or finds it. ' +
-    'In a shared game cover both the first arrival and a player joining the current round or world state.']
+  game: 'THE GAME', firstTenSeconds: 'THE FIRST TEN SECONDS',
+  place: 'THE PLACE', loop: 'THE LOOP', feedback: 'FEEDBACK',
+  session: 'PLAY STRUCTURE', content: 'CONTENT', look: 'ONE LOOK', screen: 'THE SCREEN'
 } as const
 
-// Mercado Rush's longest section is 458 characters: a field over the cap costs a resent design
-const section = ([heading, bar]: readonly [string, string]) =>
-  Type.String({ minLength: 40, maxLength: 1000, description: `${heading}. ${bar}` })
+const section = (description: string) => Type.String({ minLength: 1, pattern: '\\S', description })
 const positive = Type.Number({ exclusiveMinimum: 0 })
-const text = (description: string) => Type.String({ minLength: 20, maxLength: 400, description })
-const MIN_AREAS = 3
-const MIN_LONG_SIDE = 96
-const MIN_SHORT_SIDE = 64
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
   game: section(SECTIONS.game), look: section(SECTIONS.look), place: section(SECTIONS.place), screen: section(SECTIONS.screen),
   loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
-  footprint: Type.Object({ width: positive, depth: positive }, { description: 'Ground footprint in metres along local X and Z, including ' +
-    'the playable route, approaches and scenery visible along it. Size it for travel, reveals and the player camera. The starter scene\'s ' +
-    '2x2 parcels are not a target. Unless creatorScope applies, plan at least ' + MIN_LONG_SIDE + ' m on the longer side and ' +
-    MIN_SHORT_SIDE + ' m on the shorter, up to 128 m, so each area has room to look and play differently. Inside it, size the ' +
-    'space a multiplayer game is fought over by how often players should meet: at 10 m/s, players who must keep meeting need a ' +
-    'space they cross in a few seconds, and a game of searching, chasing or sneaking needs routes and cover that take longer than that. ' +
-    'Respect any land or size the creator specifies. ' +
-    'A winding route can be longer than either dimension.' }),
+  bindings: BINDINGS,
+  assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
+  revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
+  retry: Type.Optional(Type.Boolean({ description: 'After rejection in this turn send retry:true and only corrected fields.' })),
+  singleView: Type.Optional(Type.Boolean({ description: 'One camera frames the play space. Omit route areas.' })),
+  footprint: Type.Object({ width: positive, depth: positive }, { description: 'Local X and Z extent in metres. Confirm parcels before placement.' }),
   areas: Type.Optional(Type.Array(Type.Object({
     name: Type.String({ minLength: 1, maxLength: 40 }),
     x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 60 }),
@@ -72,27 +52,12 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     gate: Type.String({ maxLength: 200, description: 'What keeps it closed until earned and what the player sees when it opens; empty for the arrival.' }),
     mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
   }), {
-    minItems: 2, maxItems: 8,
-    description: 'At least ' + MIN_AREAS + ' unless creatorScope applies: the areas in the order the player meets them, in scene metres from the ' +
-      'base parcel\'s south-west corner (x east, z north), each flat at its height. Put them on at least three height bands and ' +
-      'leave 10-25 m between neighbours\' edges for their paths; a path climbs at most 0.4 m per metre of that gap. On an island ' +
-      'every area stands at least 0.3 m above the sea (3.3 m at its default 3 m level), and a lake area at least 1.2 m. The ground is built from this list with addons.terrain and the game code ' +
-      'keeps the same table, so the world, the models and the rules agree.'
+    minItems: 1, description: 'Route order in scene metres. Origin at the base parcel south-west corner. X east, Z north. For terrain paths allow at most 0.4 m climb per metre between edges.'
   })),
   progression: Type.Optional(Type.Object({
-    earn: text('What play earns and what the player spends it on that lasts and changes how they play: a stronger or different ' +
-      'tool, a new ability, an opened route. Give the prices.'),
-    tool: text('Besides the main action, something the player places, builds or uses on the world to change the situation: ' +
-      'a barricade, a trap, a bridge, a lure.'),
-    mastery: text('What playing well gives beyond the base reward: a combo, streak or bonus, how it builds, how it breaks and where it shows.')
-  }, { description: 'Required unless creatorScope applies. For a quiet walk or a self-paced collection, say what each becomes there.' })),
-  creatorScope: Type.Optional(Type.String({ minLength: 3, maxLength: 300, description: 'Only when something fixes a smaller game: ' +
-    'the creator\'s own words naming a single room, a plot, a size, a complete set of rules or a complete win condition (quote ' +
-    'them), or land that cannot grow (say so). A complete win condition is an endpoint that decides success with no rule ' +
-    'invented: "juntar 10 monedas", "reach the summit within a minute", "survive five waves". A genre or theme ("a zombie wave ' +
-    'killer", "a cooking game"), a repeatable activity ("kill zombie waves", "collect coins"), a content count or a milestone on ' +
-    'the way ("10 coins open the next level") fixes nothing: leave this out. It lifts the minimums, never what the creator asked ' +
-    'for: keep every area, mechanic and size they named.' })),
+    earn: section('Rewards'), tool: section('New ability'), mastery: section('Mastery')
+  })),
+  creatorScope: Type.Optional(Type.String({ description: 'Quote any fixed size or scope from the request.' })),
   reach: Type.Optional(Type.Union([
     Type.Object(scoreBounds),
     Type.Array(Type.Object({ players: Type.Integer({ minimum: 1 }), ...scoreBounds }), { minItems: 1 })
@@ -104,34 +69,28 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   }))
 })
 
-export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a substantial redesign before building it: nine headings, ' +
-  'each meeting the bar its field states, every name and number decided. A bar about something the game does not have ' +
-  '(stations, teammates, lives, a second language) does not apply, and what the creator asked for stands over a bar. ' +
-  'What a request leaves unsaid is yours to fill with a whole game, not to leave out: an open-ended request gets at least ' +
-  MIN_AREAS + ' areas on ' + MIN_LONG_SIDE + ' m of ground and a progression. When the creator\'s message already carries a design, ' +
-  'copy it word for word under the heading each part fits, keeping every name and number. Decide only what it leaves open. ' +
-  'Choose one action or discovery made possible by this particular setting and build the game around it. ' +
-  'Make it immersive and specific to this request: arrival inside the world, sound and light that set the mood of each area, ' +
-  'height to climb or look down from, and something to find off the main path. Avoid a generic arena layout. ' +
-  'For a timed or competitive game, name the clock trigger, scoring and recovery. For a persistent or quiet experience, ' +
-  'say how changes endure and how another player discovers them. Clear progress only when there is a reason in the brief or design. ' +
-  'Use plan_game for a substantial game redesign as well. When restyling a recorded game, update ONE LOOK and keep its other decisions.'
+export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Preserve creator decisions. ' +
+  'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full.'
 
-const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK and THE PLACE go to every model writer verbatim. Lay out the route and ' +
-  'approach space with the actual footprints of the stand-ins. For each model give its neighbors, camera-visible shape, functional ' +
-  'parts and finishes. Order the models the game needs with build_models; where a catalog model (findModels) fits ONE LOOK, ' +
-  'placing it is an option. For each thing the player\'s avatar does (attacks, is hit, falls, wins, carries, works), ' +
-  'search_animations and play the clip that fits; name a motion nothing fits as missing. ' +
-  'Implement the game while the models build. For a revision, apply the changes in the recorded design.'
+const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look and place. Use exact target names. ' +
+  'Resolve avatar motions through search_animations. Check clip paths, permissions and action bindings in code. ' +
+  'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const GAME_PLAN_RULE = `For a single simple mechanic on existing terrain without new models, resizing or
-a substantial redesign, skip plan_game. Decide its owner, input, outcome and reset while implementing it.
-For other new games and substantial redesigns call plan_game once before implementation, even for a one-line
-request. Preserve the creator's design. In both cases build the whole game and follow the VALIDATE section once.`
+export const GAME_PLAN_RULE = `Call plan_game before implementing a new game or substantial redesign.
+For a small change inspect the existing scene and revise only affected decisions. Preserve everything else.
+Only start work for a build request. For a planning request omit jobs and stop after presenting the design.`
 
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
-export interface RecordedDesign { origins?: AreaOrigin[]; look: string; place: string; text: string; footprint?: { width: number; depth: number } }
+export interface RecordedDesign {
+  source?: Record<string, unknown>
+  revision?: string
+  origins?: AreaOrigin[]
+  look: string
+  place: string
+  text: string
+  footprint?: { width: number; depth: number }
+}
 
 const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrain model at the scene origin, using the same names, ' +
@@ -139,7 +98,7 @@ const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrai
 
 export function gamePlanReceipt(design: RecordedDesign | undefined): string {
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
-  return receipt(design) + areas
+  return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design) + areas
 }
 
 function receipt(design: RecordedDesign | undefined): string {
@@ -156,13 +115,17 @@ const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 /** A brief an earlier service took is no design: its style sentence was that conversation's first style, not a look to keep. */
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
-  const sections: string[] = []
+  const { modules: _jobs, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
+  const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex').slice(0, 12)
+  const sections = ['Design revision ' + revision]
   for (const key of HEADINGS) {
     const value = key === 'session' ? plan.session ?? plan.round : plan[key]
     if (typeof value !== 'string') return undefined
-    const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key][0]
+    const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key]
     sections.push(`${heading}. ${value}`)
   }
+  if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
+  if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
@@ -197,9 +160,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       Number.isFinite(size.width) && Number.isFinite(size.depth) && size.width > 0 && size.depth > 0) {
     const footprint = { width: size.width, depth: size.depth }
     sections.push(`GROUND FOOTPRINT. ${footprint.width} × ${footprint.depth} m (width × depth).`)
-    return { ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
+    return { source, revision, ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
   }
-  return { ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n') }
+  return { source, revision, ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n') }
 }
 
 /** A repaired call contains only the patch. Its result records the validated plan. */
@@ -215,37 +178,52 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
       }
     } else if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true && typeof message.toolCallId === 'string') {
       const call = asked.get(message.toolCallId)
-      const plan = object(call) && call.retry === true && object(message.details) ? message.details.resolvedPlan : call
+      const plan = object(message.details) && object(message.details.resolvedPlan) ? message.details.resolvedPlan : call
       recorded = designOf(plan) ?? recorded
     }
   }
   return recorded
 }
 
-/** A first plan the creator did not size themselves must be a whole world: what it lacks, or undefined. */
-export function underScope(plan: unknown, composition = false): string | undefined {
-  if (!object(plan) || (typeof plan.creatorScope === 'string' && plan.creatorScope.trim() !== '')) return undefined
-  const lacks: string[] = []
-  const areas = Array.isArray(plan.areas) ? plan.areas.length : 0
-  if (composition && plan.singleView === true) {
-    if (areas) return 'A singleView plan uses the shared place field for its layout. Omit route areas or choose a journey.'
-    if (!object(plan.progression)) return 'Keep progression in a single view. Include earn, tool and mastery.'
-    return undefined
+// Called only after the tool schema has validated the entire candidate.
+export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign): string {
+  const bindings = plan.bindings as Bindings
+  const conflict = bindingIssue(bindings) ?? outOfReach(plan)
+  if (conflict) throw Error(conflict)
+  const areas = design.origins ?? []
+  if (plan.singleView && areas.length) throw Error('Omit route areas for singleView.')
+  const names = new Set<string>()
+  const size = design.footprint
+  const outside = (x: number, z: number, r = 0) =>
+    size && (x - r < 0 || z - r < 0 || x + r > size.width || z + r > size.depth)
+  const distances: string[] = []
+  for (const [index, area] of areas.entries()) {
+    if (names.has(area.name.trim().toLowerCase())) throw Error('Duplicate area ' + area.name)
+    names.add(area.name.trim().toLowerCase())
+    if (outside(area.x, area.z, area.radius)) throw Error(area.name + ' extends outside the planned ground.')
+    const previous = areas[index - 1]
+    if (!previous) continue
+    const distance = Math.hypot(area.x - previous.x, area.z - previous.z)
+    const gap = distance - (area.radius ?? 0) - (previous.radius ?? 0)
+    const steep = Math.abs(area.height - previous.height) > gap * 0.4
+    distances.push(previous.name + ' to ' + area.name + ' ' + figure(distance) + ' m' +
+      (steep ? ' (needs a custom approach for this grade)' : ''))
   }
-  if (areas < MIN_AREAS) {
-    lacks.push(`areas lists ${areas}: give at least ${MIN_AREAS}, each with its landmark, what it introduces, its gate and its mood.`)
+  const placed = new Set<string>()
+  for (const model of Array.isArray(plan.models) ? plan.models.filter(object) : []) {
+    const copies = Array.isArray(model.also) ? model.also.filter(object) : []
+    for (const row of [model, ...copies]) {
+      const name = String(row.into)
+      if (placed.has(name.trim().toLowerCase())) throw Error('Duplicate model target ' + name)
+      placed.add(name.trim().toLowerCase())
+      const origin = areas.find(a => a.name === row.area)
+      if (row.area && !origin) throw Error(name + ' needs area ' + String(row.area))
+      if (Array.isArray(row.at) && outside((origin?.x ?? 0) + Number(row.at[0]), (origin?.z ?? 0) + Number(row.at[2]))) {
+        throw Error(name + ' is outside the planned ground.')
+      }
+    }
   }
-  const size = plan.footprint
-  if (object(size) && typeof size.width === 'number' && typeof size.depth === 'number' &&
-      (Math.max(size.width, size.depth) < MIN_LONG_SIDE || Math.min(size.width, size.depth) < MIN_SHORT_SIDE)) {
-    lacks.push(`footprint is ${figure(size.width)} × ${figure(size.depth)} m: give at least ${MIN_LONG_SIDE} m on the longer side and ${MIN_SHORT_SIDE} m on the shorter.`)
-  }
-  if (!object(plan.progression)) lacks.push('progression is missing: give earn, tool and mastery.')
-  if (lacks.length === 0) return undefined
-  return `Design not recorded. The creator left the scope open, so plan a whole game: ${lacks.join(' ')} ` +
-    'Then call plan_game again. Only when the creator\'s own words fix a single room, a plot, a size, a complete set of rules ' +
-    'or a complete win condition, ' +
-    'or the land cannot grow, say which in creatorScope instead.'
+  return [balanceNote(bindings.race), distances.join(', ')].filter(Boolean).join(' ')
 }
 
 const figure = (value: number): string => String(Math.round(value * 100) / 100)
