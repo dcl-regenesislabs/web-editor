@@ -268,3 +268,21 @@ it('finds mismatched recovery markers without forbidding a circuit or a direct r
     issueCount: 0, courses: [{ checkpoints: 2 }, { checkpoints: 0 }]
   })
 })
+
+it('catches invented player identity and persistence APIs even behind a double cast', () => {
+  const files = scene()
+  const source = `import { game as session } from './runtime/game'
+    const id = (session as unknown as {me?: string}).me
+    const store = (session as unknown as {saved?: unknown}).saved
+    session.saved.credits = 40`
+  const path = 'src/scripts/Yard.ts'
+  files.set(path, new TextEncoder().encode(source))
+  const warnings = motionEvidence(files).scriptWarnings
+  expect(warnings).toContainEqual(expect.stringContaining('PlayerIdentityData.getOrNull'))
+  expect(warnings).toContainEqual(expect.stringContaining('game.saved.set'))
+  files.set(path, new TextEncoder().encode(`import { game } from './runtime/game'
+    const me = game.state.me
+    const ui = {me, saved: {}}
+    game.onReady(() => game.saved.set('score', game.saved.get('score') ?? 0))`))
+  expect(motionEvidence(files).scriptWarnings).toBeUndefined()
+})

@@ -7,7 +7,7 @@ import { transferChecks } from './transfer-checks'
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
 function scriptChecks(path: string, source: string, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/runtime\/pure\/(arenaRound|sweep|trap)|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+  if (!/runtime\/pure\/(arenaRound|sweep|trap)|\.(?:me|saved)\b|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
@@ -35,6 +35,24 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
   }
   const location = (node: ts.Node) => path + ':' + (file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1)
   let castReported = false
+  let identityReported = false
+  let savedReported = false
+  function gameProperty(node: ts.PropertyAccessExpression) {
+    let base: ts.Expression = node.expression
+    while (ts.isAsExpression(base) || ts.isParenthesizedExpression(base)) base = base.expression
+    if (!ts.isIdentifier(base) || !games.has(base.text)) return
+    if (node.name.text === 'me' && !identityReported) {
+      identityReported = true
+      warnings.push(location(node) + ' — game.me is absent. On the client read PlayerIdentityData.getOrNull(engine.PlayerEntity)?.address.toLowerCase() from @dcl/sdk/ecs. Wait for identity before reading per-player state.')
+    }
+    if (node.name.text === 'saved' && !savedReported) {
+      const next = node.parent
+      const field = ts.isPropertyAccessExpression(next) && next.name.text
+      if (field ? field === 'get' || field === 'set' : base === node.expression) return
+      savedReported = true
+      warnings.push(location(node) + ' — game.saved is a server API. Read game.saved.get(key) in game.onReady and write game.saved.set(key, value). Assigning fields to the object does not persist them.')
+    }
+  }
   function check(predicate: ts.Expression) {
     if (!ts.isArrowFunction(predicate) && !ts.isFunctionExpression(predicate)) return
     let expr = predicate.body
@@ -49,6 +67,7 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
     warnings.push(location(expr) + ' — || true makes this predicate always pass. Verify entry before escape, allow safe exits with the fourth arenaRound argument and award only finish() survivors.')
   }
   function visit(node: ts.Node) {
+    if (ts.isPropertyAccessExpression(node)) gameProperty(node)
     if (!castReported && ts.isAsExpression(node) && ts.isAsExpression(node.expression) &&
       node.expression.type.kind === ts.SyntaxKind.UnknownKeyword && ts.isIdentifier(node.expression.expression) &&
       games.has(node.expression.expression.text)) {
