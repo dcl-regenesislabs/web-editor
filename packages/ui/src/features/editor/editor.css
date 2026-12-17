@@ -94,7 +94,6 @@
   padding: 6px 12px; border-radius: var(--r-control);
   background: var(--paper); border: 1px solid var(--divider);
 }
-.eui-topbar-entry-note { font-size: var(--fs-sm); color: var(--text-2); background: var(--paper); padding: 4px 8px; border-radius: var(--r-control); }
 .eui-topbar-home, .eui-topbar-btn {
   display: flex; align-items: center; justify-content: center;
   width: var(--control-h-md); height: var(--control-h-md);

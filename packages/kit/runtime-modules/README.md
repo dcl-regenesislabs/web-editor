@@ -71,11 +71,13 @@ Rules for modules in this folder:
 | `pure/inventoryRules` | the bag rules: add what fits, remove all or nothing, slots, stacks, accepted kinds, and repair of what storage or the wire returns |
 | `wallet` | each player's in-game money: a whole amount per currency kept by the server, saved in `game.playerData` under `wallet`, a starting amount for a first visit, an optional reset each round, and the script API (`moneyOf`, `walletOf`, `canAfford`, `mainCurrency`, `onWallet`, `giveMoney`, `spendMoney`); the Wallet registers into it |
 | `walletHud` | the Wallet's money pill in the right HUD column and its "+10 Coins" toast, drawn with `dclKit`; `.tsx` |
-| `shop` | Shops: each sells items from a price list for the Wallet's money; the server settles every purchase all or nothing, the item going into the bag (with an Inventory) or an empty hand; the script API (`shopItems`, `shopCurrency`, `buyFrom`, `onPurchase`); the Shop registers into it |
-| `shopHud` | a Shop's "E Shop" prompt and its window, drawn with `dclKit`'s modal: a row per item with its price and a Buy button, paged; `.tsx` |
+| `shop` | Shops: each sells items from a price list, and upgrades a level at a time, for the Wallet's money; the server settles every purchase all or nothing, an item going into the bag (with an Inventory) or an empty hand; the script API (`shopItems`, `shopUpgrades`, `shopCurrency`, `buyFrom`, `onPurchase`); the Shop registers into it |
+| `shopHud` | a Shop's "E Shop" prompt and its window, drawn with `dclKit`'s modal: a row per item with its price and a Buy button, then a row per upgrade with the player's level and the next price, paged; `.tsx` |
+| `pure/shopRules` | a purchase's order (checks, spend, hand over, refund), the request's shape, the window's rows and its layout |
+| `upgrades` | each player's upgrade levels, saved in `game.playerData` and published for present players; the script API (`levelOf`, `myLevel`, `onUpgrade`, `setUpgradeLevel`); the Shop and the Resource Node start it |
+| `pure/upgradeRules` | upgrades: the "Name > price / price" list, buying the next level (checks, spend, raise, refund), and how much faster a level makes a gather |
 | `dailyReward` | Daily Rewards: each pays a player once every `hours` into their Wallet, the next of its rewards for each day in a row and day 1 again after a missed one; the server settles each claim and keeps streaks in player data; the script API (`dailyStatusOf`, `claimDaily`, `onDailyClaim`) and the chest's prompt, line and toasts (`mountDailyRewardHud`); the Daily Reward registers into it |
 | `pure/dailyRules` | a claim's order (record, pay, undo), the streak and the countdown, and the rewards list |
-| `pure/shopRules` | a purchase's order (checks, spend, hand over, refund), the request's shape, and the Shop window's layout |
 | `pure/walletRules` | the wallet rules: earn up to a ceiling, spend all or nothing, repair of what storage or the wire returns, and the Sell Point's price list |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |
 | `runs` | validated starts, ordered checkpoints, pickups, timed finishes and personal restarts |
@@ -148,6 +150,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclInventory_v1` | `inventory.ts` — the Inventory's settings, server bags and the client view |
 | `__dclDailyReward_v1` | `dailyReward.ts` — the registered Daily Rewards, server streaks, the client view and the `onDailyClaim` listeners |
 | `__dclShop_v1` | `shop.ts` — the registered Shops and the `onPurchase` listeners |
+| `__dclUpgrades_v1` | `upgrades.ts` — present players' levels on the server, the published ones on a client, and the `onUpgrade` listeners |
 | `__dclWallet_v1` | `wallet.ts` — the wallet's settings, server wallets and the client view |
 | `__dclHarvest_v1` | `harvest.ts` — registered nodes, rules, server state and client bars |
 | `__dclInteract_v1` | `interactPrompt.ts` — candidate providers, the HUD hint and the held button |
@@ -180,6 +183,7 @@ keys) do not touch the engine's message table but must not collide either:
 | request `inventory.act`, broadcast `inventory.event`, state `game.state.inventory`, playerData key `inventory` | `inventory.ts` (claimed by the Inventory guide) |
 | request `daily.claim`, state `game.state.daily`, playerData key `daily` | `dailyReward.ts` (claimed by the Daily Reward guide) |
 | request `shop.buy` | `shop.ts` (claimed by the Shop guide) |
+| state `game.state.upgrades`, broadcast `upgrades.event`, `game.playerData` key `upgrades` | `upgrades.ts` (claimed by the Shop guide) |
 | broadcast `wallet.event`, state `game.state.wallet`, playerData key `wallet` | `wallet.ts` (claimed by the Wallet guide) |
 | request `harvest.act`, broadcast `harvest.event`, state `game.state.harvest` | `harvest.ts` (claimed by the Resource Node guide) |
 
