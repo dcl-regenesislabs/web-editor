@@ -104,7 +104,7 @@ Rules for modules in this folder:
 | `pure/sweep` | A traveling wall with shared position, heading, contact and HUD warnings. Use `sweepAt(readSweep(game.state.sweep), game.now())` on clients and `front?.warning(feet)` for the gap to its edge. |
 | `pure/arenaRound` | Track strict elimination after a lobby transfer. Verify position at entry, during play and at payout. |
 | `pure/raceRound` | Verify a staged start and ordered landings. Report the chosen gate, each finish and any runners still active at the optional deadline. |
-| `pure/roundTransfer` | On the client, remember arrival across frames so a later retry cannot pull a runner back. |
+| `pure/roundTransfer` | Publish short-lived, per-player rescue targets with `publishTransfer`. Read with `pendingTransfer` and feed the result to the client step so a later retry cannot pull a runner back. |
 | `pure/roundResult` | Publish a final result per player. Read it through intermission even after the roster clears. |
 | `pure/taskDeadline` | Estimate a timed task from travel, work and decision time. Queue jobs sharing one worker or station. Skip jobs that cannot fit before the round ends. |
 | `pure/chase` | where an enemy is on its leg, the next step towards a target with crowd spacing, spawn spots, and the compact wire shape |

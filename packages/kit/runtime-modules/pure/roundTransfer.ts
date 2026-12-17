@@ -2,6 +2,31 @@
 import type { Vec3 } from './interactPick'
 
 type Destination = { id: string; position: Vec3 }
+type Game = { round: { id: string }; state: Record<string, unknown>; now(): number }
+type Moves = { round: string; sequence: number; players: Record<string, Destination & { until: number }> }
+
+function current(game: Game) {
+  const moves = game.state.roundTransfers as Moves | undefined
+  return moves?.round === game.round.id ? moves : undefined
+}
+
+/** Server only. Publish once on a hit or rescue. Retain the target through the client retry window. */
+export function publishTransfer(game: Game & { setState(patch: Record<string, unknown>): void }, player: string, position: Vec3) {
+  if (!player || !Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z)) return
+  const now = game.now()
+  const previous = current(game)
+  const sequence = (previous?.sequence ?? 0) + 1
+  const players = Object.fromEntries(Object.entries(previous?.players ?? {}).filter(([, move]) => move.until > now))
+  const round = game.round.id
+  players[player.toLowerCase()] = { id: round + '/' + sequence, position: { ...position }, until: now + 5000 }
+  game.setState({ roundTransfers: { round, sequence, players } })
+}
+
+/** Client only. Pass the result to roundTransfer every frame, including null. */
+export function pendingTransfer(game: Game, player: string): Destination | null {
+  const target = current(game)?.players[player.toLowerCase()]
+  return target && target.until > game.now() ? target : null
+}
 
 /** Create once per client. Tick every frame with a unique ID per entry or return, or null to cancel. */
 export function roundTransfer() {

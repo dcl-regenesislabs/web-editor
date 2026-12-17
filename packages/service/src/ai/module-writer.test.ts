@@ -158,6 +158,23 @@ it('shares one live sweep reference across the server, client and mounted HUD', 
   expect(seen.get(hud.path)).not.toContain('hits(')
 })
 
+it('keeps recovery on a shared transport when the project has the helper', async () => {
+  const seen = new Map<string, string>()
+  const { run, call } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    seen.set(payload.writeOnly, payload.transferRule)
+    return { text: 'export const entry = true', usage }
+  }, undefined, { ...design(), moments: [{ kind: 'route', race: true, outcome: 'Escape to shore' }] })
+  const original = call.getMockImplementation()!
+  call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/roundTransfer.ts'
+    ? Promise.resolve(JSON.stringify({ content: 'export function publishTransfer() {}' }))
+    : original(tool, args))
+  await run([split, hud])
+  expect(seen.get(server)).toContain('publishTransfer(game, player, position)')
+  expect(seen.get(client)).toContain('pendingTransfer(game, myAddress)')
+  expect(seen.get(hud.path)).toBeUndefined()
+})
+
 it('gives a staged race one shared result rule and keeps finish detection on the server', async () => {
   const seen = new Map<string, { raceRule: string; assignment: string; runtime: { name: string }[] }>()
   const { run } = setup(async turns => {
@@ -166,7 +183,7 @@ it('gives a staged race one shared result rule and keeps finish detection on the
     return { text: 'export const entry = true', usage }
   }, undefined, { ...design(), moments: [{ kind: 'route', race: true, outcome: 'Reach the last ferry', owner: split.path }] })
   await run([split, hud])
-  expect(seen.get(server)?.runtime.map(r => r.name)).toEqual(['game.ts', 'pure/raceRound.ts'])
+  expect(seen.get(server)?.runtime.map(r => r.name)).toEqual(['game.ts', 'pure/raceRound.ts', 'pure/roundTransfer.ts'])
   expect(seen.get(server)?.assignment).toContain('raceRound(invited')
   expect(seen.get(server)?.assignment).not.toContain('arenaRound(')
   expect(seen.get(client)?.assignment).toContain('roundTransfer()')

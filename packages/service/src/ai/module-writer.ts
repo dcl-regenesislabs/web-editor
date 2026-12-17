@@ -249,10 +249,8 @@ export function moduleTool(options: {
           const whole = !side && owner === primary
           if (owner === primary && (rounds || hazard)) {
             if (side !== 'Client') names.add(race ? 'pure/raceRound.ts' : 'pure/arenaRound.ts')
-            if (side !== 'Server') {
-              names.add('pure/roundTransfer.ts')
-              names.add('sceneNames.ts')
-            }
+            if (race || side !== 'Server') names.add('pure/roundTransfer.ts')
+            if (side !== 'Server') names.add('sceneNames.ts')
           }
           const sweepHud = owner === hud || (!hud && owner.path.endsWith('.tsx'))
           const usesSweep = sweep && (owner === primary || sweepHud || fronts.some(m => m.owner === owner.path))
@@ -269,8 +267,11 @@ export function moduleTool(options: {
             signal.throwIfAborted()
             const guidance = options.guidance?.({ role: 'script', name: owner.path, runtime: owner.runtime, side }, design.moments, (design.origins?.length ?? 0) > 1)
             const motion = (whole || side === 'Client') && runtime.some(ref => ref.name === 'sceneNames.ts' && ref.source.includes('export function namedMovers('))
-              ? ' For moving placed objects use namedMovers from ./runtime/sceneNames once per group. Run its callback every tick from frame one. Move from base, never accumulate offsets.'
+              ? ' For moving placed objects use namedMovers from ./runtime/sceneNames once per group. Run its callback every tick from frame one. Move from base, never accumulate offsets. GLB nodes are not ECS children. For damaging motion drive a separate root with the same pivot, period and phase as hit detection.'
               : ''
+            const transferRule = race && owner === primary && runtime.some(r => r.name === 'pure/roundTransfer.ts' && r.source.includes('export function publishTransfer('))
+              ? 'For rescues and boosts use ./runtime/pure/roundTransfer. Server calls publishTransfer(game, player, position) once on impact with final xyz. Client feeds pendingTransfer(game, myAddress) to the existing roundTransfer step each tick, ahead of staging. Only move on "move". No second movement event. Show success after arrival. Apply bonuses to actual standings or rewards.'
+              : undefined
             const sweepSource = usesSweep && runtime.find(ref => ref.name === 'pure/sweep.ts')?.source
             const hasWarning = sweepSource && sweepSource.includes('export function readSweep(') && sweepSource.includes('function warning(')
             const sweepRule = !sweepSource || sweepSource.startsWith('Module unavailable.') ? undefined :
@@ -282,7 +283,7 @@ export function moduleTool(options: {
                 ' On the client use roundTransfer() from ./runtime/pure/roundTransfer for shared entry and return. Reconcile each frame, with a unique destination ID per transition. Move only on "move".' + motion }
               : owner.mountHud ? { assignment: `Export function ${owner.mountHud}() with no arguments for this HUD. The entry calls it once on the client. No module-scope setup. Use mountCompactHud from ./runtime/hudKit even in TSX for ordinary play. Return the next concrete action as objective, the carried item as status, and an optional action:{label,onClick}. For a collection use goals:[{label,done}] with stable names. If a custom layout is essential use <HudGoals goals={items} /> from the same module for completion marks. Never dim unfinished names. Present a win dialog separately.` } : {}
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
-            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, sweepRule, writeOnly: path, runtime, guidance: guidance || undefined }) }], signal)
+            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, sweepRule, transferRule, writeOnly: path, runtime, guidance: guidance || undefined }) }], signal)
             options.charge(reply.usage)
             options.logger?.info(`assistant module index=${index} wait_ms=${writing - started} writer_ms=${Date.now() - writing} chars=${reply.text.length} output=${reply.usage.output} side=${side ?? 'whole'}`)
             const raw = reply.text.trim()

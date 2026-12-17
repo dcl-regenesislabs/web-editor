@@ -53,6 +53,17 @@ Keep the recovery area clear. Sample often enough that the hazard moves
 less than its thickness between server checks. A player outside its path
 can still lose on time. Give that result its own message.
 
+For a moving trap, order its active part as a separate model with its origin
+at the pivot. Move that entity and test contact with the same equation at
+`game.now()`. Internal GLB nodes do not appear as named child entities.
+Looping clips can run independently of the player or server clock.
+
+For repeated rescues import from `./runtime/pure/roundTransfer`. On each
+impact the server calls `publishTransfer(game, player, position)`. On the
+client call the existing transfer step with `pendingTransfer(game, myAddress)`
+before any staging target. Targets expire after five seconds or on a new
+round. Show a rescue after arrival and check that the player can walk away.
+
 ## Timed tasks
 
 For work with deadlines, ask the server writer for `pure/taskDeadline.ts`.
