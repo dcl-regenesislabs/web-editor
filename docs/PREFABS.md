@@ -1192,8 +1192,8 @@ project copy filed to the library cannot vanish with it.
   `pickaxe.glb` come from the same generator, centred on their grip.
   Its `upgrades` ("Better Pickaxe > 50 / 120 / 300", read by `parseUpgrades` in
   `pure/upgradeRules.ts`) sell levels a player keeps: each follows the items as a
-  row with the player's level ("Better Pickaxe 1/3"), the next level's price and
-  an `upgradeVerb` button, `maxText` at the last level. The same `shop.buy`
+  row with its name over the player's level (`levelText`, "Level 1/3"), the next
+  level's price and an `upgradeVerb` button, `maxText` at the last level. The same `shop.buy`
   request settles one with `settleUpgrade` (a Wallet, not at the last level, the
   whole price, then spend and raise, refunding if the level cannot be stored).
   Levels live in `runtime/upgrades.ts`: `game.playerData` key `upgrades` for
@@ -1201,7 +1201,7 @@ project copy filed to the library cannot vanish with it.
   `requiresSdk: "auth-server"`, self-driving, needs a Wallet. Params: `items`,
   `models`, `upgrades`, `currency`, `title`, `openVerb`, `buyVerb`,
   `upgradeVerb`, `notEnoughText`, `fullText`, `cannotBuyText`, `maxText`,
-  `range`.
+  `levelText`, `range`.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and

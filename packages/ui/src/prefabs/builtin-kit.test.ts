@@ -399,7 +399,7 @@ describe('the shop', () => {
     const { params, error } = getScriptParams(read(`${FOLDER}/scripts/shop.ts`))
     expect(error).toBeUndefined()
     expect(Object.keys(params)).toEqual(['items', 'models', 'upgrades', 'currency', 'title', 'openVerb', 'buyVerb', 'upgradeVerb', 'notEnoughText', 'fullText',
-      'cannotBuyText', 'maxText', 'range'])
+      'cannotBuyText', 'maxText', 'levelText', 'range'])
     expect(params.upgrades.value).toBe('')
     expect(params.models.value).toBe('Torch > models/torch.glb, Iron Pickaxe > models/pickaxe.glb')
     expect(params.items.value).toBe('Iron Pickaxe > 50, Torch > 5')

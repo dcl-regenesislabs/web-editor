@@ -45,6 +45,7 @@ Params (set them in the placePrefab request):
 - `openVerb`: the prompt word beside the stand.
 - `buyVerb`: each item's button. `upgradeVerb`: each upgrade's.
 - `maxText`: an upgrade's price at its last level ("Max").
+- `levelText`: the level under an upgrade's name, "Level {level}/{max}".
 - `notEnoughText`: shown when the player cannot pay.
 - `fullText`: shown when their bag is full (or there is none) and their hands are
   full.

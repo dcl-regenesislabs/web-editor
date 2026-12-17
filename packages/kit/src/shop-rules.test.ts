@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseLooks, readPurchase, settlePurchase, shopCoin, shopColumnNeeds, shopLayout, shopPriceText, shopRows, type PurchaseSteps } from '../runtime-modules/pure/shopRules'
+import { levelLine, parseLooks, readPurchase, settlePurchase, shopCoin, shopColumnNeeds, shopLayout, shopLevelFont, shopPriceText, shopRows, type PurchaseSteps } from '../runtime-modules/pure/shopRules'
 import { fasterMs, nextPrice, parseUpgrades, readAllLevels, readLevels, settleUpgrade, type UpgradeSteps } from '../runtime-modules/pure/upgradeRules'
 import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, sansTextWidth } from '../runtime-modules/pure/dclModalLayout'
 
@@ -217,13 +217,27 @@ describe('upgrades a Shop sells', () => {
     expect(fasterMs(2500, 2, 0)).toBe(2500)
   })
 
-  it('lists upgrades after the items, with the player\'s level and the next price', () => {
+  it('lists upgrades after the items, the player\'s level under the name and the next price', () => {
     const rows = shopRows([{ kind: 'Torch', price: 5 }], [{ name: 'Better Pickaxe', prices: [50, 120] }, { name: 'Lantern', prices: [20] }],
-      (name) => (name === 'Lantern' ? 1 : 1))
+      () => 1, 'Level {level}/{max}')
     expect(rows).toEqual([
-      { kind: 'Torch', label: 'Torch', price: 5, upgrade: false },
-      { kind: 'Better Pickaxe', label: 'Better Pickaxe 1/2', price: 120, upgrade: true },
-      { kind: 'Lantern', label: 'Lantern 1/1', price: null, upgrade: true }
+      { kind: 'Torch', label: 'Torch', level: '', price: 5, upgrade: false },
+      { kind: 'Better Pickaxe', label: 'Better Pickaxe', level: 'Level 1/2', price: 120, upgrade: true },
+      { kind: 'Lantern', label: 'Lantern', level: 'Level 1/1', price: null, upgrade: true }
     ])
+    expect(levelLine('Nivel', 2, 3)).toBe('Nivel 2/3')
+    expect(levelLine('{level} de {max}', 2, 3)).toBe('2 de 3')
+  })
+
+  // the level is what a player came to the row for: it never shares a line with a long name, and both show whole on
+  // a phone beside the Torch's price
+  it('fits an upgrade\'s name and level whole on a phone', () => {
+    const modal = DCL_MODAL_SIZES.phone
+    const inner = DCL_MODAL_WIDTHS.medium.phone - 2 * modal.pad
+    const rows = shopRows([{ kind: 'Torch', price: 5 }], [{ name: 'Better Pickaxe', prices: [20, 40, 80] }], () => 3, 'Level {level}/{max}')
+    const needs = shopColumnNeeds(rows, 'Coins', 'Max', modal.body)
+    const layout = shopLayout(rows.length, 0, true, { button: modal.button, gap: 12, inner, buyWidth: 2 * modal.button, nameNeed: needs.name, priceNeed: needs.price })
+    expect(sansTextWidth('Better Pickaxe', modal.body)).toBeLessThanOrEqual(layout.columns.name)
+    expect(sansTextWidth('Level 3/3', shopLevelFont(modal.body))).toBeLessThanOrEqual(layout.columns.name)
   })
 })

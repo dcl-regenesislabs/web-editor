@@ -48,6 +48,8 @@ export class Shop {
     public cannotBuyText: string = 'You cannot buy that right now',
     /** An upgrade's price once a player has its last level. */
     public maxText: string = 'Max',
+    /** An upgrade's level under its name: "{level}" and "{max}" mark where the numbers go. */
+    public levelText: string = 'Level {level}/{max}',
     /** Metres a player can be from it to shop. */
     public range: number = 2
   ) {}
@@ -91,7 +93,8 @@ export class Shop {
       notEnoughText: this.notEnoughText,
       fullText: this.fullText,
       cannotBuyText: this.cannotBuyText,
-      maxText: this.maxText
+      maxText: this.maxText,
+      levelText: this.levelText
     })
   }
 }
