@@ -202,7 +202,7 @@ it('says a rate limit is temporary instead of blaming the sign-in, and keeps the
   connection.receive({ kind: 'prompt', turnId: 'busy', projectId: 'scene', params })
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: {
     kind: 'error', turnId: 'busy', resumable: true,
-    message: 'Claude is rate-limiting this account right now. Your work is kept: try again in a few minutes.'
+    message: 'The model provider is rate-limiting this account right now. Your work is kept: try again in a few minutes.'
   } }))
   connection.receive({ kind: 'prompt', turnId: 'later', projectId: 'scene', params })
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'later', ok: true } }))

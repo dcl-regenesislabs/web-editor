@@ -28,6 +28,18 @@ project files to private storage as before. The service's OAuth session stays on
 server. All permitted wallets use that operator's subscription; this version does
 not provide per-user provider login or usage accounting.
 
+## Model selection
+
+At startup, an enabled assistant defaults to `gpt-6.3-astra`. It uses Codex OAuth
+from `AI_AUTH_PATH` first, then the existing thumbnail session at `AI_IMAGE_AUTH_PATH`.
+With a shared login, chat and thumbnails use the same ChatGPT account and refresh
+the session in place. The thumbnail model and separate image allowance stay unchanged.
+Setting only the image path does not turn on the assistant.
+
+Claude-only installations keep `claude-opus-5-5`. To pin a model, set `AI_MODEL`
+(or `--ai-model` on the service) and restart. An explicit pin requires its own
+provider's OAuth session. The service never switches providers on a failed request.
+
 ## Deploy with a Claude setup token
 
 Run `claude setup-token` once on your computer, then save the result in your
@@ -64,7 +76,7 @@ refuses to start the assistant without `ASSISTANT_WALLETS` (a wallet list, or `*
 with `ASSISTANT_TURNS_PER_MINUTE` (all wallets), `ASSISTANT_TURNS_PER_DAY` (per wallet),
 `ASSISTANT_TURNS_PER_IP_PER_DAY` and `ASSISTANT_TURNS_PER_DAY_TOTAL`.
 
-Thumbnails use a second OAuth file, a ChatGPT (Codex) session: run
+Thumbnails use ChatGPT (Codex) OAuth. Run
 `npm run -w @dcl-editor/service image-login -- --out /absolute/path/image-auth.json` where a browser
 can complete the sign-in (or choose the device-code login on a headless machine), copy the file to a
 secret mount outside `STORAGE_DIR` with mode 0600, and set `AI_IMAGE_AUTH_PATH` (`--ai-image-auth`
@@ -76,12 +88,12 @@ for `dev-server.ts`). The service refreshes the token in that file. Production r
 From the repository root, with Node 24 and dependencies installed:
 
 ```bash
-node packages/service/scripts/assistant-login.ts --provider claude --auth /absolute/path/.auth.json
-# Or --provider codex. Complete the OAuth flow in your browser.
+node packages/service/scripts/assistant-login.ts --provider codex --auth /absolute/path/.auth.json
+# Complete the OAuth flow in your browser. Use --provider claude for Claude.
 
 node packages/service/dev-server.ts --port 8787 --data /tmp/dcl-projects \
   --origin http://localhost:5230 --ai-auth /absolute/path/.auth.json
-# Optional: --ai-model <model-id> replaces claude-opus-5-5, the only model the assistant uses.
+# Optional: --ai-model <model-id> pins the service to a specific model.
 
 npm run build -w @dcl-editor/web
 ```
@@ -248,7 +260,7 @@ components; see the [service README](../packages/service/README.md).
   `scene_request {type:"useThumbnail",version}` switches versions without painting. Old versions
   stay in the project (and are published) until the creator deletes them. The reference shots
   and the image never enter the chat model's context; only an optional 384×216 preview does. It
-  needs `AI_IMAGE_AUTH_PATH` (a separate ChatGPT session from `npm run -w @dcl-editor/service
+  needs `AI_IMAGE_AUTH_PATH` (a ChatGPT session from `npm run -w @dcl-editor/service
   image-login -- --out <file>`), counts against `ASSISTANT_IMAGES_PER_DAY` (default 10 per wallet),
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.

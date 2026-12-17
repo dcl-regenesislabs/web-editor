@@ -1,6 +1,7 @@
 import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES } from '../../../contract/src/model-placement.ts'
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
-import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
+import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
+import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'

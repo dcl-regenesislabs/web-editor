@@ -39,7 +39,11 @@ entry point runs the agent loop and sends tool requests back to the browser; pro
 files stay in the browser's working copy. No shell or server workspace is exposed
 to the model. Setup and validation: [Web assistant](../../docs/WEB-ASSISTANT.md).
 
-Scene thumbnails come from an image model on a separate ChatGPT sign-in. Create its session file
+The assistant defaults to GPT-6.3 Astra with Codex OAuth. It uses the chat login first,
+then the thumbnail login. Claude-only installations keep Opus 5.5. Set `AI_MODEL` to
+pin a specific model. See [model selection](../../docs/WEB-ASSISTANT.md#model-selection).
+
+Scene thumbnails use ChatGPT. Create the session file
 once on a machine with a browser, copy it to the server outside `STORAGE_DIR` with mode 0600,
 and set `AI_IMAGE_AUTH_PATH` to it; the service refreshes it in place:
 
@@ -313,7 +317,7 @@ block and directory overhead when sizing the volume; logical byte limits are not
 | `ANTHROPIC_OAUTH_SETUP_TOKEN` | none | Node-only Claude setup token; seeds `.auth.json` in a sibling `.assistant` directory unless `--ai-auth` supplies its path |
 | `SERVICE_VERSION` | none | the release this build is; `/health` reports it (the image sets it from the `SERVICE_VERSION` build arg) |
 | `AI_AUTH_PATH` | none | existing OAuth session file (`--ai-auth`) |
-| `AI_MODEL` | `claude-opus-5-5` | assistant model (`--ai-model`); the only model clients may use |
+| `AI_MODEL` | `gpt-6.3-astra` with Codex OAuth, otherwise `claude-opus-5-5` for Claude | optional model pin (`--ai-model`) |
 | `ASSISTANT_WALLETS` | any wallet; **required when `NODE_ENV=production`** and a credential is set | comma-separated wallets that may use the assistant, or `*` for any |
 | `ASSISTANT_TURNS_PER_MINUTE` | 30 | assistant turns across all wallets |
 | `ASSISTANT_TURNS_PER_DAY` | 100 | assistant turns per wallet per UTC day |
@@ -326,7 +330,7 @@ block and directory overhead when sizing the volume; logical byte limits are not
 | `ASSISTANT_DRAIN_SECONDS` | 600 | on stop, how long running assistant turns may finish (new turns are refused); keep compose's `stop_grace_period` longer |
 | `ASSISTANT_DAILY_LIMIT` | 50000 | internal allowance per wallet per UTC day, priced at the model's API rates; usage is not displayed in the editor |
 | `ASSISTANT_WEEKLY_LIMIT` | 200000 | the same per week, from Monday 00:00 UTC |
-| `AI_IMAGE_AUTH_PATH` | none | ChatGPT (Codex) OAuth session file for the image model behind `make_thumbnail` (`--ai-image-auth`); must be outside `STORAGE_DIR` in production. Unset, the assistant says thumbnails are unavailable |
+| `AI_IMAGE_AUTH_PATH` | none | ChatGPT OAuth session for `make_thumbnail` and Astra when chat lacks Codex OAuth (`--ai-image-auth`); must be outside `STORAGE_DIR` in production. Unset, the assistant says thumbnails are unavailable |
 | `ASSISTANT_IMAGES_PER_DAY` | 10 | thumbnail images per wallet per UTC day, counted in `image-usage/` beside that file |
 | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | none: `/admin/` answers 404 | set both to serve the [operations dashboard](#operations-dashboard-and-telemetry): the Access team slug and the dashboard application's audience tag |
 | `ADMIN_LOCAL` | none | `1` serves `/admin/` without sign-in; only on a loopback `HTTP_SERVER_HOST` outside production |
@@ -655,7 +659,7 @@ registry and configure the service with:
   Claude accounts added from the dashboard in `/data/.assistant/claude-accounts`.
   Back up `/data/projects` separately from credentials. Production rejects an explicit
   `AI_AUTH_PATH` inside `STORAGE_DIR`. With a credential, set `ASSISTANT_WALLETS`: the service
-  refuses to start in production without it, because every turn spends the operator's Claude accounts.
+  refuses to start in production without it, because every turn uses the operator's subscription.
 - Set `CLIENT_IP_HEADER` to the header your ingress writes the client address to (Compose sets
   `x-real-ip`, which the included Nginx files send), or per-address limits stay off.
 - An HTTPS ingress that preserves paths and supports WebSocket upgrades.

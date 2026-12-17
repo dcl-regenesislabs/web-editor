@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
@@ -111,6 +111,24 @@ describe('component service', () => {
     vi.stubEnv('DCL_SCENE_KIT', '1')
     vi.stubEnv('DCL_FAST_MODELS', '1')
     expect(await (await fetch(base + '/health')).json()).toMatchObject({ flags: ['DCL_SCENE_KIT', 'DCL_FAST_MODELS'] })
+  })
+
+  it('offers only Astra through the existing thumbnail sign-in when chat has Claude OAuth', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dcl-astra-'))
+    cleanup.push(() => rm(dir, { recursive: true, force: true }))
+    const imageAuth = join(dir, 'images.json')
+    const codex = { type: 'oauth', access: 'synthetic', refresh: 'synthetic', expires: Date.now() + 3_600_000 }
+    await writeFile(imageAuth, JSON.stringify({ 'openai-codex': codex }))
+    const program = await createTestService({ vars: {
+      AI_AUTH_PATH: join(dir, 'chat.json'), ANTHROPIC_OAUTH_SETUP_TOKEN: 'sk-ant-oat-synthetic-test-token', AI_IMAGE_AUTH_PATH: imageAuth
+    } })
+    cleanup.push(program.stop)
+    const wallet = await createTestWallet({ origin: TEST_ORIGIN })
+    const response = await wallet.signedFetch(program.base + '/assistant/providers')
+    expect(await response.json()).toMatchObject([
+      { id: 'claude', available: false, models: [] },
+      { id: 'codex', available: true, models: ['gpt-6.3-astra'], defaultModel: 'gpt-6.3-astra' }
+    ])
   })
 
   it('serves signed storage with its prefix, CORS, binary bodies, health probes and metrics', async () => {

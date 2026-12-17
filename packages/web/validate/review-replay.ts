@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { ASSISTANT_MODEL, object } from '../../contract/src/assistant.ts'
+import { object } from '../../contract/src/assistant.ts'
 import { getScriptParams } from '../../ui/src/script/parser.ts'
 import { parseJsonLines, parseTurns } from '../../service/src/ai/bench-counts.ts'
 import { readChecklist, reviewRequest, sceneText } from '../../service/src/ai/code-review.ts'
@@ -116,10 +116,10 @@ print(`guides: ${point.input.guides.map((guide) => guide.path).join(', ') || 'no
 for (const line of [...point.input.missing, ...point.problems]) print(`  note: ${line}`)
 if (values.dry) process.exit(0)
 
-const factory = await createPiFactory(values.auth ?? '', ASSISTANT_MODEL)
-const providers = await factory.providers()
-if (!providers.some((provider) => provider.id === 'claude' && provider.available)) throw new Error('The auth file holds no signed-in Claude session.')
-const agent = await factory.create({ provider: 'claude', model: ASSISTANT_MODEL, text: '' }, async () => { throw new Error('The reviewer has no tools.') }, () => {})
+const factory = await createPiFactory(values.auth ?? '')
+const provider = (await factory.providers()).find((p) => p.available)
+if (!provider) throw new Error('The auth file holds no signed-in assistant session.')
+const agent = await factory.create({ provider: provider.id, model: provider.defaultModel, text: '' }, async () => { throw new Error('The reviewer has no tools.') }, () => {})
 if (agent.review === undefined) throw new Error('This agent cannot review.')
 try {
   const runs = Math.max(1, Number(values.runs))

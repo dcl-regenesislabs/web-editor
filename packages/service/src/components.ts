@@ -1,5 +1,6 @@
 import { dirname, join, resolve, sep } from 'node:path'
 import { createServerComponent, createStatusCheckComponent, instrumentHttpServerWithPromClientRegistry } from '@dcl/http-server'
+import { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { createMetricsComponent } from '@dcl/metrics'
 import { createLogComponent } from '@well-known-components/logger'
 import type { IConfigComponent } from '@well-known-components/interfaces'
@@ -19,7 +20,7 @@ import { createSessionLog, DEFAULT_SESSION_LOG_LIMITS } from './ai/session-log.t
 import { CODE_REVIEW_MODES, DEFAULT_CODE_REVIEW_MODE, isCodeReviewMode } from './ai/code-review-turn.ts'
 import { createUsageMeter, DEFAULT_USAGE_LIMITS } from './ai/usage.ts'
 import {
-  ASSISTANT_MODEL, CACHE_WARMING_MODES, createPiFactory, DEFAULT_CACHE_WARMING, DEFAULT_COMPACT_AT_TOKENS, isCacheWarming, MIN_COMPACT_AT_TOKENS
+  CACHE_WARMING_MODES, createPiFactory, DEFAULT_CACHE_WARMING, DEFAULT_COMPACT_AT_TOKENS, isCacheWarming, MIN_COMPACT_AT_TOKENS
 } from './ai/pi.ts'
 import { codexTokenSource, createCodexImageProvider } from './ai/images.ts'
 import type { AgentFactory } from './ai/types.ts'
@@ -143,9 +144,13 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   if (codeReview === 'shadow' && !recorded) {
     throw new Error('ASSISTANT_CODE_REVIEW=shadow keeps what it finds only in the session log: set ASSISTANT_SESSION_LOG=1, or choose on or off')
   }
+  const imageRuntime = imageAuthPath === undefined ? undefined : await ModelRuntime.create({
+    authPath: imageAuthPath, modelsPath: null, refreshOnCreate: false,
+    credentials: authPath !== undefined && resolve(authPath) === resolve(imageAuthPath) ? accounts?.store : undefined
+  })
   const factory = options.agentFactory ?? (authPath === undefined ? undefined :
-    await createPiFactory(authPath, (await config.getString('AI_MODEL')) ?? ASSISTANT_MODEL, setupToken, skills,
-      logs.getLogger('assistant'), accounts, { compactAtTokens: compactAt, cacheWarming: warming, codeReview: { mode: codeReview } }))
+    await createPiFactory(authPath, await config.getString('AI_MODEL'), setupToken, skills,
+      logs.getLogger('assistant'), accounts, { imageRuntime, compactAtTokens: compactAt, cacheWarming: warming, codeReview: { mode: codeReview } }))
   const pool = await createPoolComponent({ config, logs })
   env.pool = pool.service
   const poolService = pool.service
@@ -174,8 +179,8 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     countsPath: authPath === undefined ? undefined : join(dirname(authPath), 'prompt-counts.json'),
     usage,
     // one image counts 1, so the meter's daily limit is the image cap
-    images: imageAuthPath === undefined ? undefined : {
-      provider: createCodexImageProvider({ token: await codexTokenSource(imageAuthPath) }),
+    images: imageAuthPath === undefined || imageRuntime === undefined ? undefined : {
+      provider: createCodexImageProvider({ token: codexTokenSource(imageRuntime) }),
       usage: createUsageMeter(join(dirname(imageAuthPath), 'image-usage'), { daily: limits.imagesPerDay, weekly: limits.imagesPerDay * 7 })
     }
   })

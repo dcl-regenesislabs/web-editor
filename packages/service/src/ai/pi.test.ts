@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent'
@@ -38,14 +38,25 @@ it('creates a browser-only agent with synthetic OAuth credentials without callin
   const providers = await factory.providers()
   const claude = providers.find((provider) => provider.id === 'claude')
   expect(claude?.available).toBe(true)
+  expect(claude?.defaultModel).toBe('claude-opus-5-5')
   expect(providers.find((provider) => provider.id === 'codex')?.available).toBe(false)
   const agent = await factory.create({ provider: 'claude', text: 'Not sent' }, async () => 'unused', () => {})
   await agent.abort()
   agent.dispose()
-  const pinned = await createPiFactory(file, claude?.defaultModel)
-  const models = await pinned.providers()
-  expect(models.find((provider) => provider.id === 'claude')?.models).toEqual([claude?.defaultModel])
-  expect(models.find((provider) => provider.id === 'codex')?.models).toEqual([])
+  const pinned = await createPiFactory(file, 'gpt-6.3-astra')
+  expect((await pinned.providers()).some((provider) => provider.available)).toBe(false)
+})
+
+it('pins Astra for Codex OAuth even with Claude signed in and respects explicit model overrides', async () => {
+  const file = await authPath()
+  const codex = { type: 'oauth', access: 'synthetic', refresh: 'synthetic', expires: Date.now() + 3_600_000 }
+  await writeFile(file, JSON.stringify({ 'openai-codex': codex }))
+  const factory = await createPiFactory(file, undefined, 'sk-ant-oat-synthetic-test-token')
+  const agent = await factory.create({ provider: 'codex', text: 'Not sent' }, async () => 'unused', () => {})
+  expect(agent.model).toBe('gpt-6.3-astra')
+  agent.dispose()
+  const pinned = await createPiFactory(file, 'claude-opus-5-5')
+  expect((await pinned.providers()).filter((p) => p.available)).toMatchObject([{ id: 'claude', models: ['claude-opus-5-5'] }])
 })
 
 it('fails closed when the configured model is unknown', async () => {

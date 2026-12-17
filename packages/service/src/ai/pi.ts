@@ -4,7 +4,7 @@ import {
 import type {
   AgentSession, CompactionResult, Extension, FileEntry, ResourceLoader, ToolDefinition
 } from '@earendil-works/pi-coding-agent'
-import { Type } from '@earendil-works/pi-ai'
+import { Type } from 'typebox'
 import { ASSET_KINDS, ASSISTANT_EFFORT, ASSISTANT_MODEL, object } from '../../../contract/src/assistant.ts'
 import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
@@ -75,7 +75,7 @@ function accountResponses(accounts: AccountPool): Extension {
   }
 }
 
-// The service spends a shared Claude plan for anyone signed in, so the web assistant gets these on top of
+// The service spends a shared subscription for anyone signed in, so the web assistant gets these on top of
 // the shared prompt: the desktop assistant runs on the creator's own account.
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
 For an environment aim for three minutes from Send to Play. Start the batch while placing independent details. For a complete game target six minutes. Parallelize creation, keep the full game and validate. For a new game:
@@ -135,13 +135,30 @@ const MAX_BUILD_ROUNDS = 4
 /** The code review beside a turn that writes enough scene code; the deadline and the end wait are for tests. */
 export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number; endWaitMs?: number }
 
-// one model for every turn, and no choice to make in the composer (contract/assistant.ts)
-export { ASSISTANT_MODEL }
-
 export interface PiTuning {
+  imageRuntime?: ModelRuntime
   compactAtTokens?: number
   cacheWarming?: CacheWarming
   codeReview?: CodeReviewSettings
+}
+
+async function selectModel(primary: ModelRuntime, preferred?: string, images?: ModelRuntime) {
+  const modelId = preferred ?? ASSISTANT_MODEL
+  const selected = Object.values(PROVIDERS).find((provider) => primary.getModel(provider, modelId) !== undefined)
+  if (selected === undefined) throw new Error('AI_MODEL is not a supported model')
+  const choice = { runtime: primary, modelId, selected }
+  if (selected !== PROVIDERS.codex) return choice
+
+  const credentials = await primary.listCredentials()
+  if (credentials.some((c) => c.providerId === PROVIDERS.codex && c.type === 'oauth')) return choice
+  // Reuse the thumbnail runtime so both callers refresh one OAuth session in place.
+  if (images && (await images.listCredentials()).some((c) => c.providerId === PROVIDERS.codex && c.type === 'oauth')) {
+    return { ...choice, runtime: images }
+  }
+  if (preferred === undefined && credentials.some((c) => c.providerId === PROVIDERS.claude && c.type === 'oauth')) {
+    return { runtime: primary, modelId: 'claude-opus-5-5', selected: PROVIDERS.claude }
+  }
+  return choice
 }
 
 /**
@@ -153,9 +170,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
   const { compactAtTokens = DEFAULT_COMPACT_AT_TOKENS, cacheWarming = DEFAULT_CACHE_WARMING, codeReview: codeReviewSettings = {} } = tuning
   const skillLibrary = skills ?? await createSkillsComponent()
   if (setupToken !== undefined) await seedSetupToken(authPath, setupToken)
-  const runtime = await ModelRuntime.create({ authPath, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })
-  if (preferredModel !== undefined && !Object.values(PROVIDERS).some((provider) =>
-    runtime.getModels(provider).some((model) => model.id === preferredModel))) throw new Error('AI_MODEL is not a supported model')
+  const primary = await ModelRuntime.create({ authPath, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })
+  const { runtime, modelId, selected } = await selectModel(primary, preferredModel, tuning.imageRuntime)
   for (const id of Object.values(PROVIDERS)) {
     const provider = runtime.getProvider(id)
     const oauth = provider?.auth.oauth
@@ -172,13 +188,11 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
   const providers: AgentFactory['providers'] = async () => {
     const credentials = await runtime.listCredentials()
     return (Object.entries(PROVIDERS) as Array<[AiProvider, string]>).map(([id, provider]) => {
-      const all = runtime.getModels(provider).map((model) => model.id)
-      // a configured model is the only one offered, so clients cannot pick a costlier one
-      const models = preferredModel === undefined ? all : all.filter((model) => model === preferredModel)
-      const available = credentials.some((c) => c.providerId === provider && c.type === 'oauth') && models.length > 0
+      const models = provider === selected ? [modelId] : []
+      const available = provider === selected && credentials.some((c) => c.providerId === provider && c.type === 'oauth')
       return {
         id, label: id === 'claude' ? 'Claude' : 'Codex', available, models,
-        defaultModel: models.find((model) => model === preferredModel) ?? [...models].reverse().find((m) => m.includes('opus')) ?? models[models.length - 1] ?? '',
+        defaultModel: models[0] ?? '',
         transport: 'service' as const,
         ...(!available ? { reason: 'This provider is not signed in on the assistant service.' } : {})
       }

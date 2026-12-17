@@ -1,4 +1,4 @@
-import { ModelRuntime } from '@earendil-works/pi-coding-agent'
+import type { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
 
 export type ImageMimeType = 'image/jpeg' | 'image/png' | 'image/webp'
@@ -162,8 +162,7 @@ export function createCodexImageProvider(options: { token(signal?: AbortSignal):
 }
 
 /** The ChatGPT access token in a pi OAuth session file, refreshed (and saved, mode 0600) by pi when it is about to expire. */
-export async function codexTokenSource(authPath: string): Promise<(signal?: AbortSignal) => Promise<string>> {
-  const runtime = await ModelRuntime.create({ authPath, modelsPath: null, refreshOnCreate: false })
+export function codexTokenSource(runtime: ModelRuntime): (signal?: AbortSignal) => Promise<string> {
   return async (signal) => {
     const resolved = await runtime.getAuth('openai-codex', signal === undefined ? {} : { signal })
     const token = resolved?.auth.apiKey
