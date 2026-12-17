@@ -405,6 +405,37 @@ describe('the shop', () => {
   })
 })
 
+// A chest that pays each player once a day into their Wallet, more for each day in a row.
+describe('the daily reward', () => {
+  const FOLDER = 'daily-reward'
+
+  it('runs on the Multiplayer Server, needs no permission, and pays through the daily reward module', () => {
+    const value = data(FOLDER)
+    expect(value.requiresSdk).toBe('auth-server')
+    expect(value.requiredPermissions ?? []).toEqual([])
+    const source = read(`${FOLDER}/scripts/${FOLDER}.ts`)
+    expect(source).toContain("from '~runtime/dailyReward'")
+    expect(source).toContain('declareInteractButtons(')
+  })
+
+  it('is one entity: the chest model and its script', () => {
+    const layout = prefabLayout(composite(FOLDER))
+    expect(layout.entities.map((entity) => entity.localId)).toEqual(['0'])
+    expect(composite(FOLDER).components.map((component) => component.name))
+      .toEqual(['core-schema::Name', 'core::Transform', 'core::GltfContainer', 'asset-packs::Script'])
+    expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/daily-reward.ts`)
+  })
+
+  it('exposes the settings its guide is written against, a five-day streak every 24 hours by default', () => {
+    const { params, error } = getScriptParams(read(`${FOLDER}/scripts/daily-reward.ts`))
+    expect(error).toBeUndefined()
+    expect(Object.keys(params)).toEqual(['rewards', 'currency', 'hours', 'claimVerb', 'readyText', 'waitText', 'claimedText', 'notNowText', 'range'])
+    expect(params.rewards.value).toBe('50 / 75 / 100 / 150 / 200')
+    expect(params.hours.value).toBe(24)
+    expect(params.currency.value).toBe('')
+  })
+})
+
 // A node hands its kind to the carry module, so what it gives is an ordinary
 // carried item a station or a script already knows how to use.
 describe('the resource node', () => {
@@ -544,7 +575,7 @@ describe('the line a placed item says it is driven by', () => {
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
     'run-progress', 'task-point', 'ambient-particles', 'motion-path', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station', 'inventory',
-    'resource-node', 'wallet', 'sell-point', 'shop',
+    'resource-node', 'wallet', 'sell-point', 'shop', 'daily-reward',
     'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',

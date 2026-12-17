@@ -43,6 +43,10 @@
     "version": "1.2.0",
     "digest": "1265e417084368ba262f74698d53654532faa9d803a64b1a2177d03a5298971d"
   },
+  "daily-reward": {
+    "version": "1.0.0",
+    "digest": "f03982f4cf5ff9b9482abeae380e5c389ac976609758475f05e690e9960d32db"
+  },
   "enemies": {
     "version": "1.1.0",
     "digest": "1db383fcc7bfb9a214db38f1fb6f22a892e0a43968418d383c5d8e99dcec07e2"

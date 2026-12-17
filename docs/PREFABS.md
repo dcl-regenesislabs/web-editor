@@ -1192,6 +1192,22 @@ project copy filed to the library cannot vanish with it.
   `pickaxe.glb` come from the same generator, centred on their grip. `requiresSdk: "auth-server"`, self-driving, needs a Wallet. Params:
   `items`, `models`, `currency`, `title`, `openVerb`, `buyVerb`, `notEnoughText`,
   `fullText`, `cannotBuyText`, `range`.
+- **daily-reward** ("Daily Reward") — a treasure chest that pays each player
+  once a day (`models/chest.glb`, made by `scripts/generate-daily-reward.mjs`: a
+  wooden chest with a rounded lid and gold bands on a stone plinth), built on
+  `runtime/dailyReward.ts` over `game` and `wallet`. Its `rewards` ("50 / 75 /
+  100 / 150 / 200", read by `parseRewards`) are what each day in a row pays, the
+  last repeating. E beside it sends one `daily.claim` request; the server checks
+  the player is present and in range, then settles it with `settleClaim`
+  (`pure/dailyRules.ts`): a claim waits `hours` (one minute at least) since the last, one within twice
+  that keeps the streak and a later one starts over at day 1; the record is
+  written first and put back if the payment fails, so a claim pays once. Each
+  player's records live in `game.playerData` under `daily`, by reward Name, and
+  are published in `game.state.daily` so a line over the chest shows the day's
+  reward or a countdown. `onDailyClaim` tells server scripts. `requiresSdk:
+  "auth-server"`, self-driving, needs a Wallet. Params: `rewards`, `currency`,
+  `hours`, `claimVerb`, `readyText`, `waitText`, `claimedText`, `notNowText`,
+  `range`.
 - **resource-node** ("Resource Node") — a rock, tree or fishing spot players
   gather from, built on `runtime/harvest.ts` over `game` and `carry`, so
   `requiresSdk: "auth-server"`, ungrouped beside the carry cards and

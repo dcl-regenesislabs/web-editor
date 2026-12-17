@@ -1,0 +1,27 @@
+{
+  "id": "a4eaa743-a6b7-45f7-b07a-95124b1a9222",
+  "name": "Daily Reward",
+  "description": "A treasure chest that pays each player once a day: press E (or the phone's action button) and get 50 Coins, more for every day in a row they come back. Then it shows how long until the next one. The Multiplayer Server decides, and keeps each player's streak between visits. Needs a Wallet. Works with: Shop, Sell Point.",
+  "category": "custom",
+  "tags": [
+    "daily",
+    "reward",
+    "chest",
+    "streak",
+    "money",
+    "coins",
+    "economy",
+    "multiplayer"
+  ],
+  "requiresSdk": "auth-server",
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: a treasure chest on a stone plinth that pays each player once every 24 hours (hours) into their Wallet. Each day in a row pays the next of its rewards (\"50 / 75 / 100 / 150 / 200\"), the last repeating; missing a day starts over. A line over the chest says what today pays, or how long until the next one."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}
