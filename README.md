@@ -402,6 +402,10 @@ The pennants share materials and require no extra model writer.
 On journeys, the art and script writers share suggested checkpoint returns
 along the trails away from planned solid prop origins. These depend on the
 layout. Test walking out after a rescue once the final models are in place.
+For race rescues the server can publish the destination with `publishTransfer`.
+The client reads `pendingTransfer` and passes it to its `roundTransfer` step.
+The build review also checks for conflicting coordinate fields on custom
+events with literal names and payloads.
 For sky islands, script writers also receive a measured landing on each
 bridge for boosts and recovery. If a planned prop fails validation before
 any model request reaches the browser, the editor orders the independent

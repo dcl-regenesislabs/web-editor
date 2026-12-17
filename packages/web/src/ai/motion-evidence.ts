@@ -2,12 +2,13 @@ import { actionChecks } from './action-checks'
 import { object } from '@dcl-editor/contract'
 import { PLAY_EMOTE_PERMISSION } from '@ui/avatar-animations'
 import ts from 'typescript'
+import { transferChecks } from './transfer-checks'
 
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
-function scriptChecks(path: string, source: string, lookups: Map<string, string>, warnings: string[]) {
-  if (!/runtime\/pure\/(arenaRound|sweep)|getEntityOrNullByName|\bas\s+unknown\s+as\b/.test(source)) return
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
+function scriptChecks(path: string, source: string, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
+  if (!/runtime\/pure\/(arenaRound|sweep)|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
   const engines = new Set<string>()
@@ -61,6 +62,8 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
         node.arguments.slice(2, 4).forEach(check)
       }
       if (ts.isPropertyAccessExpression(fn) && node.arguments[0]) {
+        if (ts.isIdentifier(fn.expression) && games.has(fn.expression.text) &&
+          (fn.name.text === 'broadcast' || fn.name.text === 'onBroadcast')) transfers.inspect(fn.name.text, node, location(node))
         if (fn.name.text === 'positionOf' && ts.isIdentifier(fn.expression) && games.has(fn.expression.text)) checksPlayer = true
         if (fn.name.text === 'hits') checksContact = true
         if (names.size && fn.name.text === 'filter') check(node.arguments[0])
@@ -127,6 +130,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const scripts: string[] = []
   const hudWarnings: string[] = []
   const scriptWarnings: string[] = []
+  const transfers = transferChecks()
   const lookups = new Map<string, string>()
   const aimedActions: string[] = []
   let directPlayback = false
@@ -137,7 +141,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
-    scriptChecks(path, source, lookups, scriptWarnings)
+    scriptChecks(path, source, lookups, scriptWarnings, transfers)
     const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -145,6 +149,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
+  scriptWarnings.push(...transfers.warnings())
   const review = permission !== true
     ? 'No confirmed avatar emote permission. If the player performs a manual action, wire its body motion and declare ALLOW_TO_TRIGGER_AVATAR_EMOTE.'
     : !directPlayback && bundled === 0

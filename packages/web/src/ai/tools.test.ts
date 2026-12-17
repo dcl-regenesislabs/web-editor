@@ -27,6 +27,27 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('flags incompatible rescue event coordinates across generated modules', async () => {
+    const { run, files, encoder } = setup()
+    const header = "import { game as g } from './runtime/game'\n"
+    const send = (payload: string) => files.set('src/scripts/RiverServer.ts', encoder.encode(header +
+      "g.broadcast('rescue', " + payload + ", player)"))
+    const check = async (fields: string) => {
+      files.set('src/scripts/RiverClient.ts', encoder.encode(header +
+        "g.onBroadcast<unknown>('rescue', data => { if (valid(data)) { " + fields + " } })"))
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.scriptWarnings
+    }
+    send('{ x: p.x, y: p.y, z: p.z, reason }')
+    const receiver = 'if (isVec(data.to)) move(data.to); else if (isVec(data.position)) move(data.position)'
+    expect(await check(receiver)).toEqual([expect.stringMatching(/RiverClient.ts:2.*rescue.*RiverServer.ts:2/)])
+    expect(await check('move({x:data.x,y:data.y,z:data.z})')).toBeUndefined()
+    expect(await check('if (isVec(data)) move(data); else if (data.to) move(data.to)')).toBeUndefined()
+    send('{ to: p, reason }')
+    expect(await check(receiver)).toBeUndefined()
+    send('{ ...payload, reason }')
+    expect(await check(receiver)).toBeUndefined()
+  })
+
   it('spots a sweep checked on only one axis without warning on client motion alone', async () => {
     const { run, files, encoder } = setup()
     const path = 'src/scripts/Weather.ts'
