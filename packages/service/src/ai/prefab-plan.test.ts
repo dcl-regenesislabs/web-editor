@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
 import { STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
-import { placeWeather, trailMarkers } from './journey-scenery.ts'
+import { placeFlood, placeWeather, trailMarkers } from './journey-scenery.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -321,6 +321,32 @@ it('allows a pickup to own its model in a mixed batch without weakening cross-ta
   }
 })
 
+it('fits a single moving Sea to a flooded route without duplicating water or claiming a failed placement', async () => {
+  const plan = { models: [], world: { ground: 'journey', flooded: true, theme: 'tropical', seed: 19, trees: 60 } }
+  const fresh = { ...design, groundBuilt: true, footprint: { width: 160, depth: 256 }, origins: [
+    { name: 'Camp', x: 32, z: 20, radius: 8, height: 4 }, { name: 'Pier', x: 80, z: 204, radius: 10, height: 2 }
+  ] }
+  const code = worldGround(plan, fresh)!.code
+  const options = JSON.parse(JSON.parse(code.split('\n')[0].slice('const ground=addons.terrain(JSON.parse('.length, -2)))
+  expect(options).toMatchObject({ size: [160, 256], floodLevel: 1.5, edge: 'rim', relief: 0.45, base: 0.7, areas: fresh.origins })
+  expect(() => worldGround(plan, { ...fresh, origins: fresh.origins.map(a => ({ ...a, height: 0 })) })).toThrow('1.5 m')
+  const requests: unknown[] = []
+  const call = async (_tool: string, args: Record<string, unknown>) => {
+    requests.push(args.request)
+    return JSON.stringify({ rootId: '42' })
+  }
+  expect(await placeFlood(plan, { ...fresh, groundBuilt: false }, call)).toBe('')
+  expect(await placeFlood({ world: { ...plan.world, ground: 'preserve' } }, fresh, call)).toBe('')
+  expect(await placeFlood({ world: { ground: 'journey' } }, fresh, call)).toBe('')
+  expect(await placeFlood({ ...plan, models: [{ placePrefab: { slug: 'builtin:sea' } }] }, { ...fresh }, call)).toContain('planned Sea')
+  expect(await placeFlood(plan, fresh, call)).toContain('42')
+  expect(requests).toMatchObject([{ slug: 'builtin:sea', position: { x: 80, y: 1.5, z: 128 },
+    params: { width: 160, length: 256, depth: 0.8, swim: false, flow: 0.65 } }])
+  expect(fresh.place).toContain('y=1.5')
+  expect(fresh.text).toContain('y=1.5')
+  expect(await placeFlood(plan, { ...fresh }, async () => '{"problems":["no prefab"]}')).toContain('Water unconfirmed')
+})
+
 it('places a single traveling effect on new terrain and leaves custom or existing weather alone', async () => {
   const snow = { kind: 'weather' as const, particles: 'snow' as const, storm: true, outcome: 'Whiteout' }
   const fresh = { ...design, groundBuilt: true, moments: [snow, snow] }
@@ -403,6 +429,8 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   const shaped = draft.prepare({ ...plan, world: { ...world, features, relief: 7, edge: 'drop', style: 'terraces' } })
   const landscape = worldGround(shaped, designOf(shaped))
   const parseTerrain = (code: string) => JSON.parse(JSON.parse(code.split('\n')[0].slice('const ground=addons.terrain(JSON.parse('.length, -2)))
+  const marsh = draft.prepare({ ...plan, world: { ...world, flooded: true }, areas: plan.areas.map(a => ({ ...a, height: 3 })) })
+  expect(parseTerrain(worldGround(marsh, designOf(marsh))!.code).floodLevel).toBe(2.5)
   const via = { name: 'Waterwheel', landmark: 'A turning wheel', action: 'Catch a lift or open the sluice for the next player.' }
   const link = { from: 'Harbor', to: 'Lock', via }
   const withStop = { ...plan, world: { ...world, paths: [link] } }

@@ -61,6 +61,12 @@ and features to shape the skyline when available. Keep sea clearings at y ≥ 3.
 formation where a bend reveals it and keep the approach clear. A narrow pass can open onto
 a new district later. Preserve room to build beyond it.
 
+For flooded forests, marshes and shallow wetlands on a new journey use `world.flooded:true`.
+Set the lowest clearing at 1.5 m or above and use a rim or open edge. The editor
+adds one animated Sea half a metre below that clearing. Keep the spawn on land
+near a bank, looking along a trail with visible water on both sides. Use a custom
+water level for tides or rising flood hazards. A dry plan with a water sound still looks dry.
+
 On a long leg use a named stop in the same `world.paths` entry.
 
 ```json

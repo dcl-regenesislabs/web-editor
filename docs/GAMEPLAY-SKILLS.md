@@ -326,6 +326,17 @@ snow looked light against a sunset sky. The phone layout check passed before
 the final lighting edit. This run preceded the scenery bounds feedback.
 The two independent generations do not isolate a speed improvement.
 
+### Shallow water between destinations
+
+On fresh journey terrain `world.flooded:true` sets a shallow bed and places the existing
+Sea prefab half a metre below the lowest clearing. Use heights of at least 1.5 m,
+an open edge or rim, and leave the bank visible from the spawn point. Paths retain
+their planned height and the water stays shallow enough for wading. The planner
+uses a gentle bed in place of the theme's elevation noise and excludes submerged
+marker sites. A supplied Sea keeps ownership of the water. The placement receipt
+flags an unconfirmed surface for inspection without regenerating the terrain.
+Use custom geometry and rules for changing flood levels, swimming or deep lakes.
+
 ### Make a trail recognizable in either direction
 
 On a new journey set `world.trailMarker` to the exact `into` of a narrow decorative

@@ -21,6 +21,7 @@ export interface TerrainOptions {
   style?: TerrainStyle
   rim?: { height: number; width: number } | false
   sea?: { level?: number; width?: number; water?: boolean }
+  floodLevel?: number
   horizon?: { height?: number } | false
   features?: TerrainFeature[]
   base?: number
@@ -554,6 +555,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
       const x = center.x + Math.cos(angle) * radius, z = center.z + Math.sin(angle) * radius
       const scale = (tropical ? 2.8 : 1.6) * (0.28 + random() * 0.72)
       if (Math.min(x, z, W - x, D - z) < scale || !clear(x, z, scale)) continue
+      if (options.floodLevel !== undefined && heightAt(x, z) + scale * 0.5 < options.floodLevel) continue
       const shape = i % shapes.length
       const plant = new THREE.Mesh(shapes[shape], shape === 2 ? plants.sprig : plants.leaf)
       plant.position.set(x, heightAt(x, z) - 0.04 * scale, z)
@@ -600,6 +602,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
             sites.some(([px, , pz]) => Math.hypot(px - x, pz - z) < 6)) continue
           const y = heightAt(x, z)
           if (edgeKind === 'sea' && y <= seaLevel) continue
+          if (options.floodLevel !== undefined && y <= options.floodLevel) continue
           sites.push([x, y, z])
           break
         }

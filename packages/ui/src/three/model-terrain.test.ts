@@ -17,6 +17,23 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('keeps forked wetland trails, landings and route markers above the animated water', () => {
+    const level = 1.5
+    const areas = [
+      { name: 'Camp', x: 82, z: 25, radius: 10, height: 2 },
+      { name: 'Mill', x: 42, z: 166, radius: 12, height: 2 },
+      { name: 'Lock', x: 143, z: 178, radius: 12, height: 3 }
+    ]
+    const t = terrain({ size: [192, 240], seed: 11, edge: 'rim', base: 0.7, relief: 0.45, floodLevel: level,
+      winding: true, areas, paths: areas.slice(1).map(a => ({ from: 'Camp', to: a.name })) }, materials)
+    expect(t.sea).toBeNull()
+    for (const a of areas) expect(t.heightAt(a.x, a.z)).toBe(a.height)
+    for (const trail of t.trails) for (const [, y] of trail.points) expect(y).toBeGreaterThan(level)
+    expect(t.markerSites().length).toBeGreaterThan(6)
+    for (const [, y] of t.markerSites()) expect(y).toBeGreaterThan(level)
+    for (const x of [63, 102]) expect(t.heightAt(x, 26)).toBeLessThan(level)
+  })
+
   it('marks both forks before filling longer stretches and keeps markers off the walking line', () => {
     const options = world({ size: [192, 240], winding: true, areas: [
       { name: 'Fork', x: 96, z: 26, radius: 10, height: 2 },

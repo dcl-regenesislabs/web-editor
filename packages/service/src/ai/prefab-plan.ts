@@ -8,7 +8,7 @@ import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
-import { occupiedTargets } from './journey-scenery.ts'
+import { floodSurface, occupiedTargets } from './journey-scenery.ts'
 
 export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Start with world for a new setting. A journey automatically gets a scenery writer for each area lacking setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Use one area for a compact outdoor clearing or several for a journey. Start with moments. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
@@ -38,6 +38,7 @@ const world = Type.Object({
   })),
   style: Type.Optional(Type.Union(['hills', 'dunes', 'ridges', 'terraces'].map(t => Type.Literal(t)))),
   relief: Type.Optional(Type.Number({ minimum: 0, maximum: 20, description: 'Journey ground variation in metres outside play areas.' })),
+  flooded: Type.Optional(Type.Boolean({ description: 'For a flooded journey, marsh or wetland. The editor adds shallow rippling water between dry trails. Use rim or open edges and clearing heights of at least 1.5 m. Omit for islands, deep water or changing water levels.' })),
   understory: Type.Optional(Type.Boolean({ description: 'Grow low plants in clusters beneath the trees. Defaults on for wooded tropical, meadow and autumn journeys. Set false for open parks and beaches.' })),
   nightTrails: Type.Optional(Type.Boolean({ description: 'Use for dusk or night journeys to bring softly lit paths into view at each exit. Defaults on for spooky. Disable for hidden routes.' })),
   trailMarker: Type.Optional(Type.String({ minLength: 1, maxLength: 100,
@@ -476,7 +477,8 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   const areas = design.origins ?? []
   if (route && areas.length < 2) throw Error('A journey needs distinct destinations. Give each its own landmark and playable purpose in areas.')
   const low = areas.some(a => a.height < 3.3)
-  if (route && low && edge === 'sea') throw Error('Raise every island clearing to at least 3.3 m or choose a dry edge.')
+  const water = floodSurface(plan, design)
+  if (route && !water && low && edge === 'sea') throw Error('Raise every island clearing to at least 3.3 m or choose a dry edge.')
   if (route && Array.isArray(features)) {
     for (const { x, z } of features.filter(object)) {
       if (typeof x !== 'number' || typeof z !== 'number' || x < 0 || z < 0 || x > width || z > depth)
@@ -499,6 +501,8 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   const terrain = route
     ? { theme, seed, trees, understory, nightTrails: plan.world.nightTrails ?? theme === 'spooky',
       relief: relief ?? 4, edge: edge ?? dryEdge, style, features, boulders: 18,
+      ...(water && { floodLevel: water.position.y, base: water.position.y - water.params.depth,
+        edge: edge === 'open' || edge === 'sea' ? 'open' : 'rim', style: 'hills', relief: 0.45 }),
       paths: paths.map(([a, b]) => ({ from: a.name, to: b.name })), winding: true,
       sightline: [areas[0].name, ...neighborsOf(areas[0], paths).map(p => p.name)] }
     : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', paths: [] }
