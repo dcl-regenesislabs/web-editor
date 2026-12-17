@@ -576,8 +576,8 @@ async function placeCopies(copies: ModelCopy[], earlier: Array<{ id: string; sam
       if (done.has(id)) throw new Error('It is already a target of this model.')
       if (modelTargetsInFlight.has(id) && !held.has(id)) throw new Error(MODEL_TARGET_IN_FLIGHT)
       done.add(id)
-      await placeOn(id, rel, modelCollisions(own), {}, bounds)
-      return { into: label, id }
+      const replacedPrimitive = await placeOn(id, rel, modelCollisions(own), {}, bounds)
+      return { into: label, id, ...(replacedPrimitive ? { replacedPrimitive } : {}) }
     } catch (error) {
       return { into: label, refused: error instanceof Error ? error.message : String(error) }
     }
@@ -592,7 +592,7 @@ async function placeCopies(copies: ModelCopy[], earlier: Array<{ id: string; sam
 
 // Turns an entity into the model in place: a primitive loses its mesh, material, collider and size; a model keeps its masks
 // unless `collision` sets them.
-async function placeOn(id: string, rel: string, collision: Record<string, number>, pose: Record<string, unknown>, bounds?: ModelBounds): Promise<void> {
+async function placeOn(id: string, rel: string, collision: Record<string, number>, pose: Record<string, unknown>, bounds?: ModelBounds): Promise<boolean> {
   const previous = state.snapshot[id]?.GltfContainer
   const replacingModel = object(previous) && typeof previous.src === 'string' && previous.src !== ''
   const replacingPrimitive = !replacingModel && object(state.snapshot[id]?.MeshRenderer)
@@ -604,6 +604,7 @@ async function placeOn(id: string, rel: string, collision: Record<string, number
   } else if (Object.keys(pose).length > 0) {
     await setComponent(id, 'Transform', pose, null, true)
   }
+  return replacingPrimitive
 }
 
 export async function buildModel(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor, withPreview = true): Promise<Record<string, unknown>> {
@@ -753,8 +754,8 @@ async function placeGltf(request: Record<string, unknown>, rel: string, fallback
   try {
     if (request.into !== undefined) {
       const id = entity(request.into)
-      await placeOn(id, rel, collision, pose, bounds)
-      return { id, model: rel, components: state.snapshot[id] }
+      const replacedPrimitive = await placeOn(id, rel, collision, pose, bounds)
+      return { id, model: rel, components: state.snapshot[id], ...(replacedPrimitive ? { replacedPrimitive } : {}) }
     }
     const created = await browserSceneRequest({
       type: 'createEntity', name: request.name ?? fallbackName, parent: request.parent,

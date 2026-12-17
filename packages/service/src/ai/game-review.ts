@@ -8,6 +8,27 @@ const LOOK_COMPONENTS = new Set(['Material', 'MeshRenderer', 'TextShape'])
 type Effect = 'none' | 'look' | 'behaviour'
 const worst = (effects: Effect[]): Effect => effects.includes('behaviour') ? 'behaviour' : effects.includes('look') ? 'look' : 'none'
 
+// a request that changes only what the scene looks like or which models stand in it, not what it does
+const ART = new Set(['buildModel', 'placeModel'])
+function artOnly(request: unknown): boolean {
+  if (typeof request === 'string') {
+    try { return artOnly(JSON.parse(request)) } catch { return false }
+  }
+  if (Array.isArray(request)) return request.every(artOnly)
+  if (!object(request) || typeof request.type !== 'string') return false
+  if (request.type === 'batch') return Array.isArray(request.requests) && request.requests.every(artOnly)
+  // a model that sets collisions, or poses the entity it replaces, changes where the player can go; one that lands on
+  // a primitive does too, which only its answer tells (landedOnPrimitive)
+  const moves = request.into !== undefined && ['position', 'rotation', 'scale', 'height', 'nearSpawn'].some((key) => request[key] !== undefined)
+  return READ_SCENE.has(request.type) || ART.has(request.type) && request.collisions === undefined && !moves || sceneEffect(request) === 'look'
+}
+
+// a model that replaced a primitive took its collider and reset its size (the editor's placeOn)
+function landedOnPrimitive(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(landedOnPrimitive)
+  return object(value) && (value.replacedPrimitive === true || Object.values(value).some((item) => (Array.isArray(item) || object(item)) && landedOnPrimitive(item)))
+}
+
 /** Whether a scene_request changes the scene, rather than only reading it. */
 export const changesScene = (request: unknown): boolean => sceneEffect(request) !== 'none'
 function sceneEffect(request: unknown): Effect {
@@ -38,6 +59,8 @@ function picture(value: unknown): value is { image: string; mimeType: string; fr
 export function heldByPlay(result: unknown): boolean {
   return object(result) && object(result.run) && object(result.run.check) && result.run.check.playing === true
 }
+/** A clean build the editor loaded: one the playing scene held back ran nothing yet. */
+export const loadedClean = (text: string): boolean => cleanBuild(text) && !heldByPlay(JSON.parse(text))
 const UI_CALLS = /addHudItem|declareTouchButtons|TouchScreenControls|InputAction|ReactEcsRenderer/
 // JSX, a JSX attribute, the kit's UI pieces, or a UI style or compact HUD field
 const TSX_UI = new RegExp([
@@ -77,6 +100,7 @@ const PHONE_LAYOUT = 'the phone layout check' as const
 const UPDATED_LAYOUT = 'a phone check of the updated layout' as const
 const PASS_LAYOUT = 'a passing phone layout check' as const
 const PHONE_PICTURE = 'a phone picture of the running game' as const
+const SCENE_PICTURE = 'a picture of the changed scene' as const
 // what a turn can still owe its changes, as the creator reads it, and the calls that give it
 const HOW = {
   'a clean build after the last change': 'build, and fix what it reports',
@@ -84,8 +108,11 @@ const HOW = {
   [UPDATED_LAYOUT]: 'run mobile_check once on the updated UI',
   [PASS_LAYOUT]: 'stop the preview before editing, repair the reported issues, then run mobile_check once more',
   'a desktop picture of the running game': 'playtest start, then view with target "editor"',
-  [PHONE_PICTURE]: 'view with target "mobile" and openIfClosed true'
+  [PHONE_PICTURE]: 'view with target "mobile" and openIfClosed true',
+  [SCENE_PICTURE]: 'view of what changed, with from and lookAt or entity'
 }
+// what the game is started for; a changed scene alone is only pictured
+const IN_PLAY: ReadonlySet<Unvalidated> = new Set([PHONE_LAYOUT, UPDATED_LAYOUT, PASS_LAYOUT, 'a desktop picture of the running game', PHONE_PICTURE])
 export type Unvalidated = keyof typeof HOW
 // the editor's answers that no retry in the same turn changes, and how the creator reads each
 const NO_PHONE_PICTURE = [
@@ -98,10 +125,17 @@ export function gameReview() {
   // a game is being built: its skill was read or its brief recorded
   let game = false
   let changed = false
+  // the game's code or behaviour changed this turn (an edit, an import, a script, a prefab, a collider, a moved or
+  // deleted entity), not only its art
+  let code = false
+  // a picture was taken since the scene last changed
+  let pictured = false
   // screen UI or player input changed this turn, in a game or not
   let ui = false
   // code or behaviour changed since the last clean build, in this turn or an earlier one
   let unbuilt = false
+  // the same, for a code change: the build that makes it run owes the game played, whatever turn it lands in
+  let unbuiltCode = false
   // the files this turn wrote, and those written since the last clean build: a build's scene check holds a script
   // among them to running on an entity, since one built clean can still lose its entity later in the turn
   const turnWrites = new Set<string>()
@@ -111,11 +145,14 @@ export function gameReview() {
   let desktop = false
   let mobile = false
   let playing = false
+  // the game as the last call left it, across turns: a game an earlier turn left up still refuses a build
+  let running = false
   let platform = ''
   let noPhonePicture: string | undefined
   return {
     begin(): void {
-      changed = ui = desktop = mobile = playing = false
+      changed = pictured = ui = desktop = mobile = playing = false
+      code = unbuiltCode
       layoutNeeded = PHONE_LAYOUT
       layoutChecks = 0
       platform = ''
@@ -129,17 +166,25 @@ export function gameReview() {
       let result: unknown
       try { result = JSON.parse(text) } catch { result = undefined }
       const stillUnbuilt = tool === 'build' && unbuilt && heldByPlay(result)
+      const stillUnbuiltCode = tool === 'build' && unbuiltCode && heldByPlay(result)
       const edit = tool === 'write_file' || tool === 'edit_file'
       if (edit && typeof args.path === 'string') for (const writes of [turnWrites, unbuiltWrites]) writes.add(args.path)
       // a model script reaches the scene only through the buildModel that follows it
       const effect: Effect = edit ? (isModelScriptPath(args.path) ? 'none' : 'behaviour') : tool === 'scene_request' ? sceneEffect(args.request) : 'none'
-      if (effect !== 'none') changed = true
-      if (effect === 'behaviour' || tool === 'asset_request' && (args.action === 'import_prefab' || args.action === 'import_animation')) unbuilt = true
+      const imported = tool === 'asset_request' && (args.action === 'import_prefab' || args.action === 'import_animation')
+      if (effect !== 'none' || imported) changed = true
+      if (effect !== 'none' || imported) pictured = false
+      // a model script reaches the scene through buildModel, as art
+      if (edit && effect === 'behaviour' || imported || tool === 'scene_request' && effect !== 'none' && (!artOnly(args.request) || landedOnPrimitive(result))) {
+        code = unbuiltCode = true
+      }
+      if (effect === 'behaviour' || imported) unbuilt = true
       if (edit && failure === undefined && changedUi(args, result)) {
         ui = true
         if (layoutChecks > 0) layoutNeeded = UPDATED_LAYOUT
       }
       if (tool === 'build') unbuilt = !cleanBuild(text)
+      if (tool === 'build' && !unbuilt) unbuiltCode = false
       if (tool === 'view' && failure !== undefined) noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? noPhonePicture
       if (tool === 'mobile_check') {
         layoutChecks++
@@ -147,31 +192,45 @@ export function gameReview() {
         layoutNeeded = verdict === true ? undefined : PASS_LAYOUT
         playing = typeof verdict === 'boolean'
         platform = playing ? 'mobile' : ''
+        running = playing
       }
       // a call the editor never answered is no check and no picture
       if (!object(result)) return
       if (tool === 'build') playing = false
       if (stillUnbuilt) unbuilt = true
+      if (stillUnbuiltCode) unbuiltCode = true
       if (tool === 'build' && !unbuilt) unbuiltWrites.clear()
       if (tool === 'playtest') {
         playing = result.playing === true
         platform = typeof result.platform === 'string' ? result.platform : ''
+        if (picture(result.view) && result.view.framed !== 'mobile preview') pictured = true
         if (playing && platform === 'desktop' && picture(result.view) && result.view.framed !== 'mobile preview') desktop = true
       }
       if (tool === 'view' && picture(result)) {
+        if (result.framed !== 'mobile preview') pictured = true
         if (result.framed === 'mobile preview') mobile = true
         else if (playing && platform === 'desktop' && args.entity === undefined && args.from === undefined && args.lookAt === undefined) desktop = true
       }
+      if (tool === 'build' || tool === 'playtest') running = playing
     },
     missing(): Unvalidated[] {
       const gameChanged = game && changed
+      // a turn that changed only what is in the scene (models, looks, places) leaves the screen UI and the code as
+      // they were: it needs the build its changes call for and a look at them, not the game played on two screens
+      const played = gameChanged && code
       return [
         ...gameChanged && unbuilt ? ['a clean build after the last change' as const] : [],
-        ...(gameChanged || ui) && layoutNeeded !== undefined ? [layoutNeeded] : [],
-        ...gameChanged && !desktop ? ['a desktop picture of the running game' as const] : [],
-        ...gameChanged && !mobile ? [PHONE_PICTURE] : []
+        // a phone check that failed this turn is owed its repair, whatever the turn changed
+        ...(played || ui || gameChanged && layoutNeeded === PASS_LAYOUT) && layoutNeeded !== undefined ? [layoutNeeded] : [],
+        ...played && !desktop ? ['a desktop picture of the running game' as const] : [],
+        ...played && !mobile ? [PHONE_PICTURE] : [],
+        ...gameChanged && !played && !pictured ? [SCENE_PICTURE] : []
       ]
     },
+    /** Whether the game was left running, by this turn's calls or an earlier turn's. */
+    playing(): boolean { return running },
+    /** The last picture showed stand-ins for models still building: not the changed scene. */
+    standIns(): void { pictured = false },
     /** Why something missing cannot be had this turn; undefined while another try can still give it. */
     cannot(name: Unvalidated): string | undefined {
       if (name === UPDATED_LAYOUT && layoutChecks >= 2) return 'the UI changed after the final phone measurement'
@@ -183,11 +242,15 @@ export function gameReview() {
   }
 }
 
-export function validationPrompt(missing: Unvalidated[]): string {
+export function validationPrompt(missing: Unvalidated[], playing = false): string {
   return `Still missing for this turn's changes: ${missing.map(name => `${name} (${HOW[name]})`).join('; ')}. ` +
     'Do only that now, once each, and send the game no input: this is validation recovery, not play, so do not start or repeat a LOOP CHECK. ' +
-    'Then stop the game (playtest stop) in a message of its own, ' +
-    'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
-    (missing.includes(PHONE_LAYOUT) ? 'recheck the phone layout once if it failed, ' : '') +
-    'stop the game again after any recheck, and reply. Nothing asks again: what is still missing is named to the creator as not done.'
+    (missing.some((name) => IN_PLAY.has(name))
+      ? 'Then stop the game (playtest stop) in a message of its own, ' +
+        'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
+        (missing.includes(PHONE_LAYOUT) ? 'recheck the phone layout once if it failed, ' : '') +
+        'stop the game again after any recheck, and reply. '
+      : (playing ? 'Stop the game first (playtest stop): a build is refused while it runs. ' : '') +
+        'Fix what they show in one batch; if you changed anything, build again when it calls for one and look at it again; then reply. ') +
+    'Nothing asks again: what is still missing is named to the creator as not done.'
 }

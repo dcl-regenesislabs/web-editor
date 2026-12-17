@@ -21,7 +21,10 @@ import { createTestService, TEST_ORIGIN } from './testing/components.ts'
 import { createTestWallet } from './testing/wallet.ts'
 
 const cleanup: Array<() => Promise<void>> = []
-afterEach(async () => { for (const stop of cleanup.splice(0).reverse()) await stop() })
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  for (const stop of cleanup.splice(0).reverse()) await stop()
+})
 
 const asks = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
 
@@ -101,9 +104,13 @@ async function reviewedTurn(vars: Record<string, string>) {
 
 describe('component service', () => {
   it('names the release it runs on /health, so a deploy can be checked', async () => {
+    for (const name of ['DCL_SCENE_KIT', 'DCL_MODEL_STUDIO', 'DCL_FAST_MODELS', 'DCL_FAST_COORDINATOR']) vi.stubEnv(name, '')
     const { base, stop } = await createTestService({ vars: { SERVICE_VERSION: 'v9.9.9' } })
     cleanup.push(stop)
-    expect(await (await fetch(base + '/health')).json()).toEqual({ ok: true, version: 'v9.9.9' })
+    expect(await (await fetch(base + '/health')).json()).toEqual({ ok: true, version: 'v9.9.9', flags: [] })
+    vi.stubEnv('DCL_SCENE_KIT', '1')
+    vi.stubEnv('DCL_FAST_MODELS', '1')
+    expect(await (await fetch(base + '/health')).json()).toMatchObject({ flags: ['DCL_SCENE_KIT', 'DCL_FAST_MODELS'] })
   })
 
   it('serves signed storage with its prefix, CORS, binary bodies, health probes and metrics', async () => {

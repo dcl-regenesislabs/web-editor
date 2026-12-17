@@ -173,7 +173,7 @@ before upgrading. Deploy browser and service transport updates together.
 | `PUT /prefabs/:name/manifest` `{ files }` | `{ name, updatedAt }`. Creates only: 409 `exists`; 400 `invalid-prefab-name`; 413 `too-many-prefabs`, `quota-exceeded`; the rest as a project manifest |
 | `GET /prefabs/:name/files/:hash` | the bytes, only for a hash in that prefab; else 404 |
 | `DELETE /prefabs/:name` | `{ name }`; gone for good; its files go at the first purge after nothing else names them |
-| `GET /health` | `{ ok: true }`, unsigned |
+| `GET /health` | `{ ok: true, version?, flags }`, unsigned: `flags` names which of `DCL_SCENE_KIT`, `DCL_MODEL_STUDIO`, `DCL_FAST_MODELS` and `DCL_FAST_COORDINATOR` are `1` |
 
 Order: content first, manifest last. A client that gets `missing-blobs` asks for uploads again.
 
@@ -546,7 +546,12 @@ sessions/<wallet>/<conversation>/turns.jsonl    one line per turn: prompt, outco
                                                 not when the page takes it. One the code review made has
                                                 by: reviewer for its reads, apply for an edit apply_review
                                                 sent. `review` is the turn's code review
-                                                (docs/ASSISTANT-BENCHMARK.md, "The code reviewer")
+                                                (docs/ASSISTANT-BENCHMARK.md, "The code reviewer").
+                                                `timing` splits the turn by phase (turn-timing.ts): each
+                                                coordinator call's phase, time and tokens, the first clean
+                                                build, the art and module waits, and the checks. The
+                                                benchmark sanitizer drops it, so it lives only in
+                                                unsanitized recordings
 sessions/<wallet>/<conversation>/session.jsonl  the pi session entries after the latest turn: system prompt,
                                                 messages with reasoning, tool calls and results, usage per call
 ```

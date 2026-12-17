@@ -24,6 +24,9 @@ Default `once` is true. For repeatable actions turn it off and choose
 `cooldown` in seconds. Default `shared` is false for personal progress.
 Set it true on every linked point for a shared team balance. Balances and
 uses reset with each new round and on server restart.
+Its balances are its own, not the Wallet's: a point can neither take nor give
+Wallet coins. To sell an upgrade for coins the player keeps between rounds,
+call `spendMoney` from './runtime/wallet' in your own script instead.
 
 Set `after` to another point's exact Name to require its completion even if its
 reward was spent. Combine it with a cost to gate a later action. The prompt

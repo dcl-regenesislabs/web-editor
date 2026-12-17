@@ -23,7 +23,7 @@ import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter 
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
-import { cleanBuild, gameReview, validationPrompt } from './game-review.ts'
+import { gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { turnTiming } from './turn-timing.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, underScope } from './game-plan.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
@@ -123,6 +123,12 @@ function resources(skills: SkillsComponent, extra: Extension[], accounts?: Accou
 }
 
 const LOOKS_AT_SCENE = new Set<BrowserToolName>(['view', 'playtest', 'mobile_check', 'ui_layout'])
+/** A view placed by the assistant (from, lookAt or an entity) looks around; one of the running game is a check. */
+export function exploring(name: string, args: Record<string, unknown>): boolean {
+  return name === 'view' && args.target === undefined && (args.from !== undefined || args.lookAt !== undefined || args.entity !== undefined)
+}
+export const standInsNote = (building: string[]): string =>
+  `Still building, shown as stand-ins: ${building.join(', ')}. Their builds report when done; do not rebuild them for how they look here.`
 // reports the assistant may answer with more builds, before the turn ends anyway
 const MAX_BUILD_ROUNDS = 4
 
@@ -339,7 +345,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (!object(args)) throw new Error('Invalid tool arguments')
           // what looks at the scene sees the models, not the stand-ins their builds are still replacing
           await timing.wait(name + ':modules', modules?.before(name, args))
-          if (LOOKS_AT_SCENE.has(name) || (name === 'scene_request' && includesOperation(args.request, 'createPrefab'))) {
+          // a look around the scene does not wait out the model builds: it shows their stand-ins and says so
+          const building = exploring(name, args) ? builds.status().building : []
+          if (building.length === 0 && (LOOKS_AT_SCENE.has(name) || (name === 'scene_request' && includesOperation(args.request, 'createPrefab')))) {
             await timing.wait(name + ':art', builds.settled())
             signal?.throwIfAborted()
           }
@@ -359,12 +367,16 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             reached = !(error instanceof ToolRefused)
             throw error
           } finally {
-            if (reached) timing.ran(name, Date.now() - ranAt, name === 'build' && cleanBuild(text))
+            if (reached) timing.ran(name, Date.now() - ranAt, name === 'build' && loadedClean(text))
           }
           if (composition && name === 'scene_request' && object(request.request) && request.request.district !== undefined)
             applyDistrict(text)
           if (name === 'scene_request') builds.observeExport(request.request, text)
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
+          if (building.length > 0) {
+            content.push({ type: 'text', text: standInsNote(building) })
+            review.standIns()
+          }
           const report = builds.takeReport(content)
           const written = modules?.takeReport()
           if (written) content.push({ type: 'text', text: written })
@@ -645,7 +657,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 // once a turn: after it the reply stands, with a line on what was not done
                 if (missing.length > 0 && !sentBack) {
                   sentBack = asked = true
-                  followUps.push(validationPrompt(missing))
+                  followUps.push(validationPrompt(missing, review.playing()))
                   timing.recover()
                   close?.sentBack()
                 }
