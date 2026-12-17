@@ -60,8 +60,8 @@
     "digest": "56d761754ad3f2d9b201c65b6cac6f0f319a6c9690007c8e39905df8b447b56a"
   },
   "inventory": {
-    "version": "1.0.3",
-    "digest": "13574aeb85132681917ca67bc3db810170bcf8218ca4f56ce99da79fe0549642"
+    "version": "1.0.4",
+    "digest": "b58932c6efca04e091bfe855f3f2494500006511a7a74dadddfa03132fd15084"
   },
   "island": {
     "version": "1.0.0",
@@ -178,6 +178,10 @@
   "server-clock": {
     "version": "1.2.0",
     "digest": "0d7c89fa1cb4ef8d6450852a24d06db8242034942ba2a02ac2ae2a5d6fce11a0"
+  },
+  "shop": {
+    "version": "1.0.0",
+    "digest": "27ae72f66cf693bf4c21b455be2b4847909cdce5195cf13a54ab6c5236f0cfa3"
   },
   "simple-chair": {
     "version": "1.2.0",

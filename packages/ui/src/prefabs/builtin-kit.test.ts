@@ -268,12 +268,13 @@ describe('the inventory', () => {
     expect(hud).toContain('isPointerLocked: false')
   })
 
-  // The shared window draws a fitted panel on desktop only when told its height, and scene UI does not scroll.
-  it('draws the bag in the shared window, fitted, with pages for what does not fit', () => {
+  // The kit's modal draws its children only in the height it is told, and scene UI does not scroll.
+  it('draws the bag in the kit\'s modal, fitted, with pages for what does not fit', () => {
     const hud = read('../runtime-modules/inventoryHud.tsx')
-    expect(hud).toMatch(/<UiWindow id="inventory".*contentHeight=\{layout\.content\}/)
-    expect(hud).toContain('bagPage(')
-    expect(hud).toContain("elementId: 'inventory-next'")
+    expect(hud).toMatch(/<DclModal id="inventory".*contentHeight=\{layout\.content\}/)
+    expect(hud).toContain("from './dclKit'")
+    expect(hud).toContain('bagWindowLayout(')
+    expect(hud).toContain('id="inventory-next"')
   })
 
   // Take puts an item in the hand through carry; a scene with only an Inventory places nothing else that starts it.
@@ -367,6 +368,39 @@ describe('the sell point', () => {
     expect(error).toBeUndefined()
     expect(Object.keys(params)).toEqual(['prices', 'currency', 'sellVerb', 'takeVerb', 'range'])
     expect(params.prices.value).toBe('Gold Ore > 10')
+    expect(params.currency.value).toBe('')
+  })
+})
+
+// A stand that sells items for the Wallet's money, in a window drawn with the Decentraland UI kit.
+describe('the shop', () => {
+  const FOLDER = 'shop'
+
+  it('runs on the Multiplayer Server, needs no permission, and sells through the shop module', () => {
+    const value = data(FOLDER)
+    expect(value.requiresSdk).toBe('auth-server')
+    expect(value.requiredPermissions ?? []).toEqual([])
+    const source = read(`${FOLDER}/scripts/${FOLDER}.ts`)
+    expect(source).toContain("from '~runtime/shop'")
+    expect(source).toContain("from '~runtime/shopHud'")
+    expect(source).toContain('declareInteractButtons(')
+    expect(read('../runtime-modules/shopHud.tsx')).toContain("from './dclKit'")
+  })
+
+  it('is one entity: the stand model and its script', () => {
+    const layout = prefabLayout(composite(FOLDER))
+    expect(layout.entities.map((entity) => entity.localId)).toEqual(['0'])
+    expect(composite(FOLDER).components.map((component) => component.name))
+      .toEqual(['core-schema::Name', 'core::Transform', 'core::GltfContainer', 'asset-packs::Script'])
+    expect(scriptPath(FOLDER, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/shop.ts`)
+  })
+
+  it('exposes the settings its guide is written against, selling a pickaxe and a torch by default', () => {
+    const { params, error } = getScriptParams(read(`${FOLDER}/scripts/shop.ts`))
+    expect(error).toBeUndefined()
+    expect(Object.keys(params)).toEqual(['items', 'models', 'currency', 'title', 'openVerb', 'buyVerb', 'notEnoughText', 'fullText', 'cannotBuyText', 'range'])
+    expect(params.models.value).toBe('Torch > models/torch.glb, Iron Pickaxe > models/pickaxe.glb')
+    expect(params.items.value).toBe('Iron Pickaxe > 50, Torch > 5')
     expect(params.currency.value).toBe('')
   })
 })
@@ -510,7 +544,7 @@ describe('the line a placed item says it is driven by', () => {
   // sit on a chair; there is no line to write.
   const SELF_DRIVING = [
     'run-progress', 'task-point', 'ambient-particles', 'motion-path', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station', 'inventory',
-    'resource-node', 'wallet', 'sell-point',
+    'resource-node', 'wallet', 'sell-point', 'shop',
     'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',

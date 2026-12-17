@@ -1,0 +1,26 @@
+{
+  "id": "4be36bff-3b18-41af-8ea1-dc668f9e4c4e",
+  "name": "Shop",
+  "description": "A shop stand where players spend their coins: press E (or the phone's action button) beside it, pick an item and buy it. Its items say what it sells and for how much. What a player buys goes into their bag (with an Inventory) or their hand. The Multiplayer Server decides. Needs a Wallet. Works with: Wallet, Sell Point, Inventory, Work Station.",
+  "category": "custom",
+  "tags": [
+    "shop",
+    "store",
+    "buy",
+    "money",
+    "coins",
+    "economy",
+    "multiplayer"
+  ],
+  "requiresSdk": "auth-server",
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Initial release: a shop stand (a wooden counter under a blue striped awning, with a shelf of goods) that sells the items its list gives (\"Iron Pickaxe > 50, Torch > 5\") for the Wallet's money, in a window drawn with Decentraland's UI kit. A purchase is all or nothing, and the item goes into the bag or an empty hand. Its models param gives items their look in a hand; a torch and a pickaxe come with it."
+    }
+  ],
+  "origin": {
+    "source": "builtin"
+  }
+}
