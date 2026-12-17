@@ -1,7 +1,7 @@
 # Publishes the web editor (packages/web/dist) as @dcl-regenesislabs/web-editor. The explorer page
 # loads whatever version `latest` names, from jsDelivr.
 #
-# Every main push publishes a deterministic oddish snapshot on `ci`. Publishing a GitHub release
+# Every main push publishes a deterministic oddish snapshot on `next`. Publishing a GitHub release
 # (vX.Y.Z) publishes that tag as X.Y.Z on `latest`; to republish a release, run this workflow on
 # its tag. Publishing uses npm OIDC trusted publishing, no token. The first publish of the name has
 # to be done by hand (npm attaches a trusted publisher only to an existing package): `npm publish
