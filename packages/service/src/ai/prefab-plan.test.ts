@@ -9,6 +9,26 @@ const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
 const design = { text: '', look: '', place: '', origins: [ridge] }
 
 describe('planned placements', () => {
+  it('keeps the first named hitbox alongside its copies without doubling an explicit list', () => {
+    const first = { type: 'createEntity', name: 'Target 1', at: [3, 0, 0], box: [1, 1, 1], collider: 'pointer' }
+    const copies = [{ name: 'Target 2', at: [6, 0, 0] }, { name: 'Target 3', at: [9, 0, 0] }]
+    const all = [{ name: first.name, at: first.at }, ...copies]
+    const expected = { requests: all.map(({ name, at }) => ({
+      name, components: { Transform: { position: { x: at[0] } }, MeshCollider: { collisionMask: 1 } }
+    })) }
+    expect(expandLayout({ ...first, copies })).toMatchObject(expected)
+    expect(expandLayout({ ...first, copies: all })).toMatchObject(expected)
+    expect(expandLayout({ ...first, at: undefined, copies })).toMatchObject({ requests: expected.requests.slice(1) })
+  })
+
+  it('keeps the named prefab and its children before additional placements', () => {
+    const input = { ...place, name: 'A', at: [0, 0, 0], copies: [{ name: 'B', at: [2, 0, 0] }],
+      children: [{ name: 'Lamp', slug: 'builtin:brass-lantern', at: [0, 1, 0] }] }
+    expect(expandLayout(input)).toMatchObject({ requests: [
+      { name: 'A' }, { name: 'A / Lamp', parent: 'A' }, { name: 'B' }, { name: 'B / Lamp', parent: 'B' }
+    ] })
+  })
+
   it('flags child distortion on a scaled collider without changing the placement', () => {
     const platform = { type: 'createEntity', name: 'Lift', box: [5, 0.2, 3], collider: true }
     const control = { type: 'createEntity', name: 'Control', parent: 'Lift', at: [0, 1, 1] }

@@ -514,6 +514,9 @@ placement in the same turn. The browser samples centered work surfaces and
 flags large gaps between the model and the configured item height. It also
 checks whether a held work animation stays off to one side of the item.
 New models and prefab copies can [face a shared approach](docs/SCENE-GENERATION.md#face-an-approach) in their placement batch.
+For repeated `createEntity` or `placePrefab` requests, a top-level `name` and `at`
+place the original alongside `copies`. If the list includes that name, its entry
+wins. Omit the top-level name to supply only shared defaults.
 Use `face:"spawn"` to turn a root model toward the planned opening or `face:"center"` to look into its named area.
 On newly built terrain a weather moment with `particles:"rain"` or `particles:"snow"` places a traveling Ambient Particles prefab. Add `storm:true` for heavier weather and windblown mist. Omit `particles` for custom effects.
 Planned games also get static build feedback on held Work Station
