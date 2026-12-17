@@ -833,6 +833,10 @@ describe('a playtest run as steps', () => {
     expect(mock.command).toHaveBeenCalledWith('walk_player_to', ['9.1', '0', '8', '10'])
     expect(walked).toMatchObject({ ok: true, steps: [{ ok: true, entity: 'tomato crate', distance: 0.9 }], view: { mimeType: 'image/jpeg', image: 'editor-image', framed: null } })
 
+    at = '(1, 12, 8)'
+    await run({ steps: [{ action: 'walk', entity: 'Tomato Crate' }] })
+    expect(mock.command).toHaveBeenCalledWith('walk_player_to', ['9.1', '0.5', '8', '10'])
+
     at = '(1, 0, 8)'
     mock.command.mockImplementation(async (command: string) => {
       if (command === 'walk_player_to') throw 'walk failed or timed out'

@@ -324,7 +324,8 @@ function walkToEntity(name: string, within: number, ms: number): PlayerAction {
       let walked = true
       if (gap > within) {
         const short = (within * 0.6) / gap
-        const target = { x: goal.x - (goal.x - from.x) * short, y: from.y, z: goal.z - (goal.z - from.z) * short }
+        // The movement controller uses the target height to decide how far it can descend.
+        const target = { x: goal.x - (goal.x - from.x) * short, y: Math.min(from.y, goal.y), z: goal.z - (goal.z - from.z) * short }
         const seconds = Math.max(1, Math.min(ms, budgetMs) / 1000)
         // a walk that ends against the entity's own collider fails yet arrives: the distance decides
         walked = await consoleCommand('walk_player_to', [String(metres(target.x)), String(metres(target.y)), String(metres(target.z)), String(seconds)]).then(() => true, () => false)
@@ -333,8 +334,8 @@ function walkToEntity(name: string, within: number, ms: number): PlayerAction {
       if (end === null) throw new Error('The player position is not available.')
       const distance = metres(Math.hypot(goal.x - end.x, goal.z - end.z))
       if (distance > within) {
-        const why = walked ? 'the walk ended short of it' : 'something blocks the straight line or the walk timed out'
-        throw new Error(`The walk to "${name}" stopped ${distance} m from it, at ${metres(end.x)} ${metres(end.y)} ${metres(end.z)}: ${why}. Walk around it in shorter legs to coordinates first.`)
+        const why = walked ? 'the walk ended short of it' : 'check for a drop, obstruction, another player move or a timeout'
+        throw new Error(`The walk to "${name}" stopped ${distance} m from it, at ${metres(end.x)} ${metres(end.y)} ${metres(end.z)}: ${why}. Follow the trail bends in shorter coordinate steps and approach the open side.`)
       }
       return { entity: name, distance, position: end }
     }
