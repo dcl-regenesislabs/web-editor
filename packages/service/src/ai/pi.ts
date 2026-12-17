@@ -23,7 +23,8 @@ import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter 
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
-import { gameReview, validationPrompt } from './game-review.ts'
+import { cleanBuild, gameReview, validationPrompt } from './game-review.ts'
+import { turnTiming } from './turn-timing.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, underScope } from './game-plan.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
@@ -309,6 +310,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }
       let current: AgentSession | undefined
       let acceptingBuilds = false
+      // the coordinator's own replies only: session stats also hold compaction summaries
+      const own = { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+      const timing = turnTiming(() => ({ ...own }))
       const builds = createModelBuilds({
         composition, colors, displayDraft: craftEnabled && process.env.DCL_FAST_MODELS === '1',
         write: sessionWriter(runtime, model, () => current, craftEnabled ? MODEL_WRITER_PROMPT + '\n\n' + CRAFT_API : MODEL_WRITER_PROMPT,
@@ -334,9 +338,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         execute: async (_id, args, signal) => {
           if (!object(args)) throw new Error('Invalid tool arguments')
           // what looks at the scene sees the models, not the stand-ins their builds are still replacing
-          await modules?.before(name, args)
+          await timing.wait(name + ':modules', modules?.before(name, args))
           if (LOOKS_AT_SCENE.has(name) || (name === 'scene_request' && includesOperation(args.request, 'createPrefab'))) {
-            await builds.settled()
+            await timing.wait(name + ':art', builds.settled())
             signal?.throwIfAborted()
           }
           const request = name === 'build' ? {
@@ -345,7 +349,18 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             ...(composition && (design || district) ? { reviewMotion: true } : {})
           } : composition && craftEnabled && name === 'view' ? { ...args, compareFrames: true }
             : composition && name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args
-          const text = await observedCall(name, request, signal)
+          const ranAt = Date.now()
+          let text = ''
+          let reached = true
+          try {
+            text = await observedCall(name, request, signal)
+          } catch (error) {
+            // a closing turn refused it before the editor saw it: no check ran
+            reached = !(error instanceof ToolRefused)
+            throw error
+          } finally {
+            if (reached) timing.ran(name, Date.now() - ranAt, name === 'build' && cleanBuild(text))
+          }
           if (composition && name === 'scene_request' && object(request.request) && request.request.district !== undefined)
             applyDistrict(text)
           if (name === 'scene_request') builds.observeExport(request.request, text)
@@ -507,6 +522,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       let messageStart: number | undefined
       session.subscribe((event) => {
         if (event.type === 'turn_start') {
+          timing.calling()
           turnStart = Date.now()
           messageStart = undefined
         }
@@ -543,6 +559,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           asking++
           calls++
+          const spent = event.message.usage
+          own.calls++
+          own.input += spent.input
+          own.output += spent.output
+          own.cacheRead += spent.cacheRead
+          own.cacheWrite += spent.cacheWrite
+          timing.called(event.message.content.flatMap(part => part.type === 'toolCall' ? [{ name: part.name, arguments: part.arguments }] : []), spent,
+            event.message.stopReason === 'error' || event.message.stopReason === 'aborted')
           if (event.message.usage.totalTokens === 0) unreported++
           responseModel = event.message.responseModel ?? event.message.model
         }
@@ -567,6 +591,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           separator = false
           draft?.reset()
           review.begin()
+          timing.begin()
           codeReview.begin(close?.signal)
           const images = next.images?.map((image) => {
             const match = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(image.dataUrl)
@@ -594,7 +619,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               let buildRounds = 0
               let sentBack = false
               for (;;) {
-                await Promise.all([builds.settled(), modules?.settled()])
+                await timing.wait('reply', Promise.all([builds.settled(), modules?.settled()]))
                 const ended = session.messages.at(-1)
                 if (ended?.role !== 'assistant' || ended.stopReason !== 'stop') break
                 // a turn at its limit ends with this reply: nothing sends the assistant back to work
@@ -616,14 +641,17 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 }
                 // what the editor already answered it cannot give this turn is not asked for again
                 const missing = review.missing().filter(name => review.cannot(name) === undefined)
+                let asked = false
                 // once a turn: after it the reply stands, with a line on what was not done
                 if (missing.length > 0 && !sentBack) {
-                  sentBack = true
+                  sentBack = asked = true
                   followUps.push(validationPrompt(missing))
+                  timing.recover()
                   close?.sentBack()
                 }
                 const ask = await codeReview.atTurnEnd(followUps.length > 0)
                 if (ask !== null) {
+                  asked = true
                   followUps.push(ask)
                   close?.sentBack()
                 }
@@ -631,6 +659,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   notDone()
                   break
                 }
+                timing.followUp(asked)
                 await session.prompt(followUps.join('\n\n'), { images: previews })
               }
             } finally {
@@ -638,7 +667,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               close?.signal.removeEventListener('abort', stopBuilds)
               acceptingBuilds = false
               modules?.abort()
-              await Promise.all([builds.settled(), modules?.settled()])
+              await timing.wait('reply', Promise.all([builds.settled(), modules?.settled()]))
               modules?.takeReport()
               builds.takeReport()
               builds.resetImages()
@@ -679,6 +708,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         },
         model: chosen,
         takeReview: () => codeReview.takeRecord(),
+        takeTiming: () => timing.take(),
         review: (input, signal) => {
           const run = () => runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => claude && accounts?.blockedUntil() != null })
           return claude && accounts !== undefined ? accounts.scope(run) : run()

@@ -8,6 +8,8 @@ const LOOK_COMPONENTS = new Set(['Material', 'MeshRenderer', 'TextShape'])
 type Effect = 'none' | 'look' | 'behaviour'
 const worst = (effects: Effect[]): Effect => effects.includes('behaviour') ? 'behaviour' : effects.includes('look') ? 'look' : 'none'
 
+/** Whether a scene_request changes the scene, rather than only reading it. */
+export const changesScene = (request: unknown): boolean => sceneEffect(request) !== 'none'
 function sceneEffect(request: unknown): Effect {
   if (typeof request === 'string') {
     try { return sceneEffect(JSON.parse(request)) } catch { return 'none' }
