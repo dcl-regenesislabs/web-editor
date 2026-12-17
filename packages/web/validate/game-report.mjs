@@ -51,6 +51,15 @@ async function summarize(turn, folder) {
   if (turn.kind !== 'game' || !Array.isArray(turn.tools)) throw new Error(`${folder} is not a recorded game trial`)
   const calls = turn.tools
   const clean = calls.filter(call => call.name === 'build' && !call.error && cleanBuild(JSON.stringify(call.result)))
+  const plannedRoutes = [...trace.matchAll(/assistant campaign routes=(\d+)/g)].map(row => Number(row[1]))
+  const campaignChecks = calls.filter(call => call.name === 'build').map(call => {
+    if (!clean.includes(call)) return null
+    const facts = call.result.avatarMotion?.routes
+    if (!facts) return null
+    const { advances, selects, updates, readsRoute } = facts
+    return [advances, selects, updates, readsRoute].every(value => typeof value === 'boolean')
+      ? { advances, selects, updates, readsRoute } : null
+  })
   const pending = call => Array.isArray(call.args?.modelBuilds?.building) ? call.args.modelBuilds.building.length : null
   const finished = call => call && Number.isFinite(call.startedMs) && Number.isFinite(call.durationMs)
     ? (call.startedMs + call.durationMs) / 1000 : null
@@ -82,6 +91,7 @@ async function summarize(turn, folder) {
     } : null,
     memory: samples.length ? { samples: samples.length, peakBrowserRssMB: Math.max(...samples) } : null,
     usage: { calls: turn.usage?.calls, tokens: turn.usage?.tokens, cost: turn.usage?.cost },
+    campaign: { plannedRoutes, checksByBuild: campaignChecks },
     plans: plans.map(([, revision, moments, elapsed]) => ({ revision: Number(revision), moments: Number(moments), elapsedMs: Number(elapsed) })),
     coordinatorReads: coordinatorReads.map(([, path, revision, chars]) => ({ path, revision: Number(revision), chars: Number(chars) })),
     scriptWriters: writers.map(([, index, wait, write, chars, tokens, side]) => ({

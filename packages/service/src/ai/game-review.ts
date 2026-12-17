@@ -172,9 +172,11 @@ export function gameReview() {
         unbuilt = !cleanBuild(text)
         findings = unbuilt ? [] : gameplayEvidence(moments, result)
         if (!unbuilt && direction?.review) findings.push(direction.review)
-        if (!unbuilt && direction?.routes && object(result) && object(result.avatarMotion)) {
+        if (!unbuilt && direction?.follow && object(result) && object(result.avatarMotion)) {
           const routes = result.avatarMotion.routes
-          if (object(routes)) {
+          if (object(routes) && !direction.routes && routes.advances === false && !routes.updates)
+            findings.push('Unknown continuation. No direct campaign transition found. Locate the custom win handler, the next action and its changed rule. A personal best or reshuffle alone leaves the original task. If missing, restore the planned goal or disclose it.')
+          if (object(routes) && direction.routes) {
             if (!routes.selects && !routes.updates)
               findings.push('Unknown route implementation. Trace both choices in custom rules before reporting them.')
             else if (!routes.selects || !routes.updates || !routes.readsRoute)

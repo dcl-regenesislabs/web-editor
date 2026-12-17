@@ -124,3 +124,21 @@ it('keeps a planned fork unverified when the game never uses the choice', () => 
   expect(inspect(true, true, true)).not.toContain('Missing direct evidence')
   expect(review.progress()).toBe('')
 })
+
+it('reopens the continuation review when a repair drops the campaign transition', () => {
+  const review = gameReview()
+  review.begin()
+  const afterWin = { win: 'Win the regatta', unlock: 'Use a tug', next: 'Tow a stranded crew',
+    rule: 'Hold two ships in formation', cue: 'Light the harbour', mastery: 'Rescue in a storm' }
+  review.plan([], playDirection({ play: { ...play, afterWin, sequence: 'A crew strands after the race' } }))
+  function inspect(advances: boolean) {
+    review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { routes: { advances } } }))
+    return review.evidence()
+  }
+  expect(inspect(true)).not.toContain('Unknown continuation')
+  review.saw('write_file', { path: 'src/scripts/Race.ts' }, '{}')
+  const repaired = inspect(false)
+  expect(repaired).toContain('Unknown continuation')
+  expect(repaired).toContain(afterWin.rule)
+  expect(review.progress()).toBe('')
+})

@@ -187,6 +187,8 @@ and local configuration private.
 
 Use fresh blank projects, the same editor flags, model and effort and one muted headless client. Save each turn, exported project and player views separately. Run `node packages/web/validate/game-report.mjs RUN_DIR ...`. Optional sibling files are `summary.json` with assistantMs matching the turn, sendToPlayMs and the post-turn play result, `memory.tsv` with timestamp, browser RSS in MB and CPU percent, and `metrics.log` with the assistant's timing counters. Parallel writer totals overlap. Do not add them to elapsed time.
 
+In the report, `campaign.plannedRoutes` lists the alternate path counts recorded by the planner. Zero indicates a follow-up without a path list. An empty list means no follow-up was recorded in the supplied trace. `campaign.checksByBuild` lists direct campaign calls and field reads in build order. Null means no usable inspection. Compare these signals across repairs, then inspect the victory action in Play. Verify whether a different tactic is useful, what survives retry and whether the player chooses to continue.
+
 The default report counts attempts, clean launches and launches within eight minutes. It retains the earlier under-seven-minute count for older reports.
 Review the player actions in each run separately. For an optional paired analysis, pass
 `--compare` before the folders and save a `trial.json` alongside every turn. For example,

@@ -8,7 +8,7 @@ const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
 interface DecisionSignals { calls: number; readsEarned: boolean }
 
-interface RouteSignals { selects: boolean; updates: boolean; readsRoute: boolean }
+interface RouteSignals { advances: boolean; selects: boolean; updates: boolean; readsRoute: boolean }
 
 function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
   if (!/runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
@@ -105,6 +105,7 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, r
     if (ts.isCallExpression(node)) {
       const fn = node.expression
       if (ts.isIdentifier(fn) && campaigns.has(fn.text)) {
+        routes.advances = true
         const event = node.arguments[2]
         if (!event || !ts.isStringLiteralLike(event) || event.text === 'continue') possibleContinue = true
         else if (event.text === 'win') win = node
@@ -236,7 +237,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const scriptWarnings: string[] = []
   const transfers = transferChecks()
   const decision = { calls: 0, readsEarned: false }
-  const routes = { selects: false, updates: false, readsRoute: false }
+  const routes = { advances: false, selects: false, updates: false, readsRoute: false }
   const lookups = new Map<string, string>()
   const aimedActions: string[] = []
   let directPlayback = false

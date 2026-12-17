@@ -40,6 +40,8 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
     ])
     await writeFile(join(folders[0], 'metrics.log'), [
       'assistant design revision=2 moments=3 elapsed_ms=14000',
+      'assistant campaign routes=0',
+      'assistant campaign routes=2',
       'assistant skill read path=game-feel/SKILL.md role=coordinator revision=1 chars=300',
       'assistant gameplay role=script revision=2 skill=game-feel/techniques.md ms=0.13 sections=work,social chars=340 compact=social',
       'assistant gameplay role=art revision=2 sections=none chars=0',
@@ -63,6 +65,8 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
     expect(runs[0].seconds.launchOverhead).toBe(2)
     for (const run of runs.slice(1)) expect(run.seconds.launchOverhead).toBeNull()
     expect(runs[0].plans).toEqual([{ revision: 2, moments: 3, elapsedMs: 14000 }])
+    expect(runs[0].campaign).toEqual({ plannedRoutes: [0, 2], checksByBuild: [] })
+    expect(runs[1].campaign).toEqual({ plannedRoutes: [], checksByBuild: [] })
     expect(runs[0].coordinatorReads).toHaveLength(1)
     expect(runs[0].activityMs.coordinator).toBe(5800)
     expect(runs[0].activityMs.scriptBatches).toBe(735)
@@ -185,10 +189,17 @@ it('separates changed state from a satisfied condition and incomplete older evid
     const steps = args.map(condition => ({ action: 'waitFor', path: 'score', ...condition }))
     const outcomes = [true, false, undefined, undefined, undefined].map((changedFromBaseline, index) =>
       ({ action: 'waitFor', ok: index !== 4, changedFromBaseline }))
-    const tools = [{ name: 'playtest', args: { action: 'steps', steps }, result: { ok: false, steps: outcomes } }]
+    const routes = { advances: false, selects: true, updates: true, readsRoute: true }
+    const tools = [
+      { name: 'build', result: { ok: true, avatarMotion: { routes } } },
+      { name: 'build', result: { ok: false, avatarMotion: { routes } } },
+      { name: 'build', result: { ok: true } },
+      { name: 'playtest', args: { action: 'steps', steps }, result: { ok: false, steps: outcomes } }
+    ]
     await writeFile(join(folder, 'turn.json'), JSON.stringify({ kind: 'game', tools, totalMs: 10000 }))
     const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
     const { runs } = JSON.parse(execFileSync(process.execPath, [script, folder], { encoding: 'utf8' }))
+    expect(runs[0].campaign.checksByBuild).toEqual([routes, null, null])
     expect(runs[0].counts).toMatchObject({
       passedStateAssertions: 4, changedStateAssertions: 2, unchangedStateAssertions: 1, unknownStateAssertions: 1
     })

@@ -228,7 +228,7 @@ export function playDirection(plan: Record<string, unknown>) {
         '. Verify the earned capability affects those actions. A changed label, price or score alone is insufficient. Check recovery: ' + choice.recovery : '') +
       (routes ? ' Check each route has a working selection and a distinct server win rule. Check switching and prior clears.' : '') +
       (follow ? ' Trace the shortest win through ' + follow.unlock + ' into ' + follow.next +
-        '. Check the next action is reachable from victory, changes the rule and survives retry. Report unplayed stages.' : '') +
+        '. Required change: ' + follow.rule + '. Keep this through repairs. Check access from victory and retry. Report unplayed stages.' : '') +
       (play.social ? ' Trace late join and release on departure. A single client cannot prove cooperation.' : '') +
       (repeat ? ' Check the response to the original tactic after access is earned. ' + repeat : '') +
       (kind === 'investment' ? ' Check for a choice while earning and a use for the final upgrade before reset.' : '') +

@@ -335,8 +335,8 @@ it('distinguishes route selection from an actual field read and ignores unused i
       state.route = name`)],
     ['src/scripts/Rules.ts', new TextEncoder().encode(code)]
   ])).routes
-  expect(facts('')).toEqual({ selects: true, updates: false, readsRoute: false })
+  expect(facts('')).toEqual({ advances: false, selects: true, updates: false, readsRoute: false })
   expect(facts(`import { updateRoutes as step } from './runtime/pure/campaign'
     if (state.route === 'West' && arrived) step(state, 'win', rev)`))
-    .toEqual({ selects: true, updates: true, readsRoute: true })
+    .toEqual({ advances: false, selects: true, updates: true, readsRoute: true })
 })

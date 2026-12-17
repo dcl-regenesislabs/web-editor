@@ -1702,6 +1702,30 @@ with no wrecks and 35 oil left.
 | PLAY-16 · continuation | Reading the exported server shows that Restart Shift at victory also calls continue. The victory text for a second win still advertises Night 2. | The new script check flagged the original LighthouseServer.ts at line 204. Give retry and continue independent handlers and a separate last-stage outcome. Verify both paths on separate attempts. The tested retry followed a loss. |
 | QA-27 · evaluation | A second night was playable. One guided run cannot tell us whether the player would seek it out or find it fair. | Give a new player just the original sentence. Record the first action, any help, voluntary continuation and why they stopped. Verify a second client and cold persistence separately. |
 
+### Two more games after victory
+
+Both trials started with a blank project and a single message sent through
+the browser Assistant. The games used different revisions. Neither produced
+a choice of paths after victory. The timings include the Assistant's own
+repairs and the start of a fresh Play session. These were automated checks.
+
+| Prompt | Assistant | To Play | Peak summed RSS | Result |
+| --- | --- | --- | --- | --- |
+| Make a game where I run a potion shop in a haunted swamp. | 251.59 s | 255.22 s | 5,047 MB | One ingredient collected. No verified sale. |
+| Make a game about hunting treasure in a desert. | 363.92 s | 366.37 s | 6,394 MB | Assistant checked the practice dig and restart. Inspected the final victory code. |
+
+The shop plans a crypt after 100 coins. Its new recipe still uses gathering,
+brewing and serving. The desert has five areas across 100 parcels. The order
+of the landmarks is free. The final script offers new hiding places, a better
+time and a goal of zero mistakes. Neither is evidence of a different action
+after the first win.
+
+| Finding and owner | Evidence | Change and closure test |
+| --- | --- | --- |
+| IN-8 · interaction | From (19, 2, 61) the first mushroom projected outside the camera. From near (21, 2, 67) the second reached the bag. At the east lantern the click left the bag unchanged. | Keep this as an unresolved input observation. Inspect the visible surface, pointer hit and server response before diagnosing it. Check the ingredient count after every click. |
+| PLAY-17 · planning | A decision before the first win could excuse a missing reason for a fixed follow-up. Both exported games used a single sequence. | Require a choice of paths or a reason for a sequence on new scripted winning games on starter land. Test whether switching changes both the action and the winning condition. |
+| QA-28 · repairs | The hunt took four builds. One write took 52.7 seconds of model time and 12 milliseconds of file I/O. The final server had no campaign transition. We did not preserve the earlier script, so we cannot attribute the omission to that write. | Recheck planned changes after a repair. Static inspection detected direct campaign calls in the exported lighthouse and shop and none in the hunt. Inspect custom handlers before concluding anything is missing. Prefer small HUD edits. |
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can
