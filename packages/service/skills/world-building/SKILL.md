@@ -50,10 +50,16 @@ or "flat" for a continuous level floor. Include the jobs in that plan. The edito
 and builds the ground. When the receipt confirms Terrain, keep it and skip a second ground build.
 Use "preserve" for existing sites or a custom build. Only fit land manually when needed.
 
+For outdoor rounds, put a real choice of destinations within reach of the first warning.
+Leave time to react before running. Place later objectives across a different route.
+Use a journey with a sea edge for a permanent coast, even if a separate hazard changes water levels.
+On flat ground, explicit `world.paths` create straight lanes at y=0 between named
+areas and let the scenery writers frame their exits. Omit paths for a continuous floor.
+
 For a journey, stage a view the player would want to walk into. Put the first attraction in
 motion in the middle distance, with a close framing element on each side and a contrasting
 silhouette beyond. For a fork, hub or loop, give world.paths every two-way connection once
-as `{from, to}` with exact area names. Omitting paths builds one linear route. Put arrival
+as `{from, to}` with exact area names. Omitting paths on a journey builds one linear route. Put arrival
 first and connect every area. Aim the camera from spawn through the entrance toward the
 first route choice. Each area can receive scenery
 from its landmark and mood. Keep gameplay objects separate. Use world.edge, style, relief

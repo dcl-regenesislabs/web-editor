@@ -404,6 +404,39 @@ it('shares one decorative model along a journey without copying gameplay or over
   expect(trailMarkers({ world }, [bell], Array(32).fill(notes[1]))?.count).toBe(31)
 })
 
+const parseTerrain = (code: string) => JSON.parse(JSON.parse(code.split('\n')[0].slice('const ground=addons.terrain(JSON.parse('.length, -2)))
+
+it('builds a level outdoor fork with timed paths, scenic coverage and exits shared with the game', () => {
+  const prose = 'Two different ways out of the station.'
+  const area = { radius: 12, height: 0, landmark: prose, mood: prose, introduces: prose, gate: '' }
+  const paths = [{ from: 'Station', to: 'Dry dock' }, { from: 'Station', to: 'Cranes' }]
+  const plan = {
+    world: { ground: 'flat', arrival: prose, horizon: prose, reveal: prose, theme: 'desert', seed: 13,
+      paths, trees: 0, trailMarker: 'Buoy' },
+    game: prose, look: prose, place: prose, screen: prose, loop: prose, content: prose,
+    session: prose, feedback: prose, firstTenSeconds: prose,
+    models: [{ into: 'Buoy', at: [22, 0, 22], brief: prose }], footprint: { width: 176, depth: 176 },
+    areas: [{ ...area, name: 'Station', x: 30, z: 30 }, { ...area, name: 'Dry dock', x: 130, z: 30 },
+      { ...area, name: 'Cranes', x: 30, z: 110 }]
+  }
+  const resolved = resolveCrossings(plan)
+  const design = designOf(resolved)
+  const terrain = worldGround(resolved, design)!
+  expect(parseTerrain(terrain.code)).toMatchObject({ paths, relief: 0, edge: 'open', winding: false, boulders: 0 })
+  expect(terrain.code).toContain('ground.markerSites')
+  expect(trailMarkers(resolved, plan.models, ['MarkerSites [[60,0,34]]'])?.count).toBe(1)
+  expect(destinationModels(resolved, design).map(row => row.area)).toEqual(['Station', 'Dry dock', 'Cranes'])
+  expect(design?.text).toContain('Station ↔ Cranes (80 m, ~8.0 s running)')
+  expect(design?.place).not.toContain('Dry dock ↔ Cranes')
+  const via = { name: 'Signal', action: 'Toggle the lift', landmark: 'Wind sock' }
+  const crossing = resolveCrossings({ ...plan, world: { ...plan.world, paths: [{ ...paths[0], via }, paths[1]] } })
+  expect(designOf(crossing)?.origins).toContainEqual(expect.objectContaining({ name: 'Signal', x: 80, height: 0 }))
+  const preserved = { ...plan, world: { ...plan.world, ground: 'preserve' } }
+  expect(destinationModels(preserved, design)).toEqual([])
+  expect(worldGround(preserved, design)).toBeUndefined()
+  expect(() => worldGround({ ...plan, world: { ...plan.world, paths: paths.slice(1) } }, design)).toThrow('Connect every area')
+})
+
 it('builds a fresh journey from the shared locations and gives the reveal to both writers', () => {
   const prose = 'The tower rises behind the floodgates at the mouth of the valley.'
   const world = { ground: 'journey', arrival: 'A turning water wheel', horizon: 'A stepped aqueduct',
@@ -448,7 +481,6 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   const features = [{ kind: 'spire', x: 58, z: 102, radius: 8, height: 26 }]
   const shaped = draft.prepare({ ...plan, world: { ...world, features, relief: 7, edge: 'drop', style: 'terraces' } })
   const landscape = worldGround(shaped, designOf(shaped))
-  const parseTerrain = (code: string) => JSON.parse(JSON.parse(code.split('\n')[0].slice('const ground=addons.terrain(JSON.parse('.length, -2)))
   const marsh = draft.prepare({ ...plan, world: { ...world, flooded: true }, areas: plan.areas.map(a => ({ ...a, height: 3 })) })
   expect(parseTerrain(worldGround(marsh, designOf(marsh))!.code).floodLevel).toBe(2.5)
   const sky = { ...plan, world: { ...world, edge: 'sky' }, areas: plan.areas.map(a => ({ ...a, height: 15 })) }

@@ -1,6 +1,6 @@
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { MAX_MODEL_COPIES } from '../../../contract/src/model-placement.ts'
-import type { RecordedDesign } from './game-plan.ts'
+import { hasTrails, type RecordedDesign } from './game-plan.ts'
 import type { CopyTarget } from './prefab-plan.ts'
 import { type BrowserCall, ToolRefused } from './types.ts'
 
@@ -73,7 +73,7 @@ export async function placeWeather(plan: unknown, design: RecordedDesign, call: 
 }
 
 export function trailMarkers(plan: unknown, models: unknown[], notes: unknown[]) {
-  if (!object(plan) || !object(plan.world) || plan.world.ground !== 'journey' || typeof plan.world.trailMarker !== 'string') return
+  if (!object(plan) || !object(plan.world) || !hasTrails(plan.world) || typeof plan.world.trailMarker !== 'string') return
   const name = plan.world.trailMarker
   const marker = models.find(m => object(m) && m.into === name)
   if (!object(marker) || marker.setSize || marker.placePrefab || marker.parent || (marker.collisions && marker.collisions !== 'none')) return

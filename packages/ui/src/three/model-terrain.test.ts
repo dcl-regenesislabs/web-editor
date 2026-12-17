@@ -17,6 +17,21 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('paints both arms of a level fork without lifting the lane or paving the shortcut', () => {
+    const areas = [{ name: 'Station', x: 30, z: 30 }, { name: 'Dry dock', x: 130, z: 30 },
+      { name: 'Cranes', x: 30, z: 110 }].map(p => ({ ...p, height: 0, radius: 12 }))
+    const t = terrain({ size: [176, 176], edge: 'open', relief: 0, areas, trees: 0, boulders: 0,
+      paths: areas.slice(1).map(a => ({ from: 'Station', to: a.name })), winding: false }, materials)
+    t.group.updateMatrixWorld(true)
+    for (const [x, z, surface] of [[80, 30, materials.path], [30, 70, materials.path], [80, 70, materials.ground]] as const) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, 10, z), new THREE.Vector3(0, -1, 0))
+      const [hit] = ray.intersectObject(t.group)
+      expect(hit.point.y).toBeCloseTo(0)
+      expect((hit.object as THREE.Mesh).material).toBe(surface)
+    }
+    expect(t.markerSites().length).toBeGreaterThan(2)
+  })
+
   it('leaves air below floating islands and supports both landings, markers and a winding uphill deck', () => {
     const areas = [{ name: 'Camp', x: 20, z: 48, radius: 10, height: 12 }, { name: 'Peak', x: 76, z: 48, radius: 10, height: 18 }]
     const options = world({ skyIslands: true, areas, paths: [{ from: 'Camp', to: 'Peak', width: 4, bend: 6 }] })

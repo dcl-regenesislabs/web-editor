@@ -2,7 +2,7 @@ import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES, type ModelCopy } from '../../.
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object, STARTER_SITE } from '../../../contract/src/assistant.ts'
-import { designOf, GAME_PLAN_SCHEMA, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
+import { designOf, GAME_PLAN_SCHEMA, hasTrails, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
 import { momentsSchema } from './gameplay.ts'
 import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
@@ -10,7 +10,7 @@ import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 import { floodSurface, occupiedTargets } from './journey-scenery.ts'
 
-export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Start with world for a new setting. A journey automatically gets a scenery writer for each area lacking setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Use one area for a compact outdoor clearing or several for a journey. Start with moments. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
+export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Start with world for a new setting. Connected areas automatically get a scenery writer each unless already covered by setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. For outdoor rounds connect playable areas with world.paths. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
 const direction = (description: string) => Type.String({ minLength: 8, maxLength: 240, description })
@@ -20,7 +20,7 @@ const world = Type.Object({
   horizon: direction('What lies beyond the action? Describe layered silhouettes and how routes visibly disappear or continue.'),
   reveal: direction('After the first success, what visibly changes and what can the player do differently here or beyond it?'),
   ground: Type.Union(['preserve', 'flat', 'journey'].map(mode => Type.Literal(mode)), {
-    description: 'For a fresh build on the unedited starter meadow use journey for distinct destinations joined by paths, flat for a continuous level set. Both grow the site and build ground now. Use preserve for existing land, fixed size, custom terrain, districts or planning only.'
+    description: 'On fresh land use journey for outdoor destinations, elevations and coasts, flat for a level floor at y=0. Flat with paths builds straight lanes between named areas. Both grow the site and build ground now. Use preserve for existing land, fixed size, custom terrain, districts or planning only.'
   }),
   paths: Type.Optional(Type.Array(Type.Object({
     from: Type.String({ minLength: 1 }), to: Type.String({ minLength: 1 }),
@@ -30,7 +30,7 @@ const world = Type.Object({
       action: direction('What the player can do on the way and the response. Give the game script the same rule.')
     }, { additionalProperties: false, description: 'Create a playable stop midway along a long trail. The editor computes a level clearing, paths and scenery. Use its name as area for placed objects, never guess coordinates. Omit on short or deliberately empty stretches.' }))
   }, { additionalProperties: false }), { minItems: 1, maxItems: 28,
-    description: 'List each two-way trail once by exact area names. Connect every area. First area is arrival. For exploration add via to long trails for a decision, encounter or reveal. Omit paths only for a linear journey without intermediate stops.'
+    description: 'For outdoor rounds connect the arrival to alternative destinations that change the odds. List each two-way trail once by exact area names. Connect every area. First area is arrival. For exploration add via to long trails for a decision, encounter or reveal. Omit paths only for a linear journey without intermediate stops.'
   })),
   theme: Type.Union(['meadow', 'tropical', 'autumn', 'desert', 'canyon', 'snow', 'volcanic', 'spooky', 'alien'].map(t => Type.Literal(t))),
   edge: Type.Optional(Type.Union(['rim', 'open', 'sea', 'drop', 'sky'].map(t => Type.Literal(t)), {
@@ -42,7 +42,7 @@ const world = Type.Object({
   understory: Type.Optional(Type.Boolean({ description: 'Grow low plants in clusters beneath the trees. Defaults on for wooded tropical, meadow and autumn journeys. Set false for open parks and beaches.' })),
   nightTrails: Type.Optional(Type.Boolean({ description: 'Use for dusk or night journeys to bring softly lit paths into view at each exit. Defaults on for spooky. Disable for hidden routes.' })),
   trailMarker: Type.Optional(Type.String({ minLength: 1, maxLength: 100,
-    description: 'For a journey, give the exact into of one decorative model in this order to repeat at forks and beside trails. Design a distinctive all-sided beacon, under 1 m wide and visible at 20 m. Use no behavior or collision. Omit for hidden paths.'
+    description: 'On connected paths give the exact into of one decorative model in this order to repeat at forks and beside trails. Design a distinctive all-sided beacon, under 1 m wide and visible at 20 m. Use no behavior or collision. Omit for hidden paths.'
   })),
   features: Type.Optional(Type.Array(Type.Object({
     kind: Type.Union(['volcano', 'mesa', 'spire', 'crater'].map(t => Type.Literal(t))),
@@ -89,9 +89,9 @@ export const PART_PLAN_SCHEMA = Type.Object({
     minItems: 1, maxItems: MAX_MODEL_BUILDS, uniqueItems: true,
     description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
   })),
-  singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Use at most one outdoor area.' })),
+  singleView: Type.Optional(Type.Boolean({ description: 'True only for play that needs a shared view of the entire board or workspace. Keep the action within one camera frame and size the surroundings to that view. Use at most one outdoor area.' })),
   footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
-    description: 'Width and depth in metres. Plan for 10 m/s, double jump and glide. For exploration use the depth of the site, e.g. 240x320 with branches 100–160 m apart and a choice on each long leg. Leave room behind the final landmark for expansion. Keep short handoffs close and respect fixed land.'
+    description: 'Width and depth in metres. Plan for 10 m/s, double jump and glide. For outdoor rounds fit several reachable routes in the warning time and longer crossings between them. For exploration use the depth of the site, e.g. 240x320 with branches 100–160 m apart and a choice on each long leg. Leave room behind the final landmark for expansion. Keep short handoffs close and respect fixed land.'
   }),
   modules: Type.Optional(Type.Object({ ...MODULE_SCHEMA.properties, marks: marksSchema }, {
     description: 'Include both contract and files even for a single script. Put the shared rules and API in contract.'
@@ -107,11 +107,11 @@ export const PART_PLAN_SCHEMA = Type.Object({
   })),
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
-  place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. On journeys put buildings beside the first fork, with their entrances facing spawn. Leave a view through to a distant attraction. For a fresh flat setting give the surrounding scenery model setSize covering the play area.'),
+  place: intent('Camera, spatial composition, approach and ground. Position the first action a few steps ahead and off the avatar centreline. On journeys put buildings beside the first fork, with their entrances facing spawn. Leave a view through to a distant attraction. For an unbroken flat set use one surrounding model with setSize. With paths let area writers dress the exits.'),
   screen: intent('World cues and essential HUD, touch controls and requested languages. For matching, use modules.marks to put the same shape on both objects and HUD. Check visibility from the decision point in low light.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
   content: intent('What changes the strategy during play? Make a first success reveal a different action, constraint or route. A counter, shuffle on restart or another identical target alone cannot do that. Respect deliberately simple play.'),
-  session: intent('Progress in an open-ended world or across rounds, scoring, recovery and retry. For timed jobs allow travel, work and a decision before expiry. Stagger competing deadlines unless a synchronized rush is intentional.'),
+  session: intent('Progress in an open-ended world or across rounds, scoring, recovery and retry. In strict elimination allow entry time, confirm entry with arenaRound and end on the last knockout. For timed jobs allow travel, work and a decision before expiry. Stagger competing deadlines unless a synchronized rush is intentional.'),
   feedback: intent('Body motion, prop contact, sound and visible result. For one likely mistake say what the player keeps, what signals the cause and how to recover. Handle interruption and reset.'),
   firstTenSeconds: intent('Visible cue, first choice and response. Put spawn, standing spot and interaction name in the first applicable moment.opening. Account for late joiners.'),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
@@ -392,7 +392,7 @@ function neighborsOf(area: AreaOrigin, paths: AreaOrigin[][]) {
 }
 
 export function resolveCrossings(plan: unknown) {
-  if (!object(plan) || !object(plan.world) || plan.world.ground !== 'journey' ||
+  if (!object(plan) || !object(plan.world) || !hasTrails(plan.world) ||
     !Array.isArray(plan.world.paths) || !plan.world.paths.some(p => object(p) && p.via)) return plan
   const areas = Array.isArray(plan.areas) ? plan.areas.filter(object) : []
   const origins = designOf(plan)?.origins ?? []
@@ -428,7 +428,7 @@ export function resolveCrossings(plan: unknown) {
 }
 
 export function destinationModels(plan: unknown, design?: RecordedDesign) {
-  if (!object(plan) || !Array.isArray(plan.models) || !object(plan.world) || plan.world.ground !== 'journey' ||
+  if (!object(plan) || !Array.isArray(plan.models) || !object(plan.world) || !hasTrails(plan.world) ||
     !Array.isArray(plan.areas) || !design?.origins) return []
   const models = plan.models.filter(object)
   const { rows, slugs } = occupiedTargets(models)
@@ -506,7 +506,7 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   for (const a of areas) {
     if (a.x < 0 || a.x > width || a.z < 0 || a.z > depth) throw Error('Keep area centers inside the footprint.')
   }
-  const paths = route ? journeyPaths(areas, plan.world.paths) : []
+  const paths = hasTrails(plan.world) ? journeyPaths(areas, plan.world.paths) : []
   for (const [prev, a] of paths) {
     const gap = Math.hypot(a.x - prev.x, a.z - prev.z) - (prev.radius ?? 0) - (a.radius ?? 0)
     if (gap <= 0 || Math.abs(a.height - prev.height) > gap * 0.4)
@@ -521,12 +521,14 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
       ...(edge === 'sky' && { skyIslands: true, edge: 'open', trees: 0, boulders: 0, understory: false }),
       ...(water && { floodLevel: water.position.y, base: water.position.y - water.params.depth,
         edge: edge === 'open' || edge === 'sea' ? 'open' : 'rim', style: 'hills', relief: 0.45 }),
-      paths: paths.map(([a, b]) => ({ from: a.name, to: b.name })), winding: true,
+      winding: true,
       sightline: [areas[0].name, ...neighborsOf(areas[0], paths).map(p => p.name)] }
-    : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', paths: [] }
+    : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', winding: false,
+      ...(paths.length && plan.world.nightTrails === true ? { nightTrails: true } : {}) }
   const origins = areas.length ? areas : [{ name: 'Center', x: width / 2, z: depth / 2, height: 0, radius: 2 }]
-  return plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain }, { ...design, origins },
-    route && typeof plan.world.trailMarker === 'string')
+  const links = paths.map(([a, b]) => ({ from: a.name, to: b.name }))
+  return plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain: { ...terrain, paths: links } },
+    { ...design, origins }, links.length > 0 && typeof plan.world.trailMarker === 'string')
 }
 
 function plannedTerrain(request: Entry, design?: RecordedDesign, markers = false) {

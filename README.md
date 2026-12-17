@@ -463,8 +463,9 @@ bend paths around other planned areas and create model targets directly in `buil
 New game plans share the arrival view, horizon and first visible change with art and script
 writers. On the untouched blank meadow, `world.ground` can fit and build a flat site or
 a journey between named destinations before dispatch. Use `preserve` for fixed land,
-districts, custom ground and edits. Plans without jobs leave the site alone. On a fresh
-journey with a model order, clearings with at least a five-metre radius can receive
+districts, custom ground and edits. Plans without jobs leave the site alone. The initial
+summary calls out expandable land. The scene outline includes current meadow dimensions.
+On a fresh site with connected areas and a model order, clearings with at least a five-metre radius can receive
 scenery jobs alongside gameplay models. An existing planned set in a clearing takes
 precedence. The entrance frames the outgoing trail and later sets face the arriving
 player. Writers receive the trail openings in local coordinates. When a rejected
@@ -473,7 +474,9 @@ For a set with `setSize`, the existing art review flags static bounds more than
 half a metre beyond the planned edges. The assistant can check paths and camera
 space without shrinking intentional overhangs or starting another review.
 Journey plans can shape the terrain with `world.edge`, `style`, `relief` and `features`.
-Use `world.paths` for forks, hubs or loops. Otherwise areas connect in order.
+Use `world.paths` for forks, hubs or loops. On flat sites, explicit paths create straight
+lanes at y=0 with the same area scenery and markers. Without paths a flat floor stays
+clear and a journey connects areas in order.
 Set `world.trailMarker` to the name of a decorative model in the same order to
 repeat its GLB beside a journey’s trails. The terrain supplies grounded positions.
 The copies are editable, share the existing art job and have no collisions.

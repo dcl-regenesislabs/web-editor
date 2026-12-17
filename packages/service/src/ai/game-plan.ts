@@ -75,7 +75,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
   }), {
     minItems: 1, maxItems: 8,
-    description: 'One clearing for a compact outdoor scene or ordered areas along a journey. Coordinates in metres from the south-west corner (x east, z north), each flat at its height. ' +
+    description: 'For outdoor play give arrival and the places players choose between. Compact scenes can use one clearing. Coordinates in metres from the south-west corner (x east, z north), each flat at its height. ' +
       'A path climbs at most 0.4 m per metre of free gap between edges. On an island ' +
       'every area stands at least 0.3 m above the sea (3.3 m at its default 3 m level), and a lake area at least 1.2 m. The ground is built from this list with addons.terrain and the game code ' +
       'keeps the same table, so the world, the models and the rules agree.'
@@ -160,6 +160,11 @@ function receipt(design: RecordedDesign | undefined): string {
 
 const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 
+export function hasTrails(world: Record<string, unknown>): boolean {
+  return world.ground === 'journey' ||
+    (world.ground === 'flat' && Array.isArray(world.paths) && world.paths.length > 0)
+}
+
 /** A brief an earlier service took is no design: its style sentence was that conversation's first style, not a look to keep. */
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
@@ -201,7 +206,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const rows = plan.areas.filter(object).map((a) =>
       `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
       `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
-    if (object(world) && world.ground === 'journey' && Array.isArray(world.paths)) {
+    if (object(world) && hasTrails(world) && Array.isArray(world.paths)) {
       const links = world.paths.filter(object).map(({ from, to }) => {
         const a = origins.find(p => p.name === from), b = origins.find(p => p.name === to)
         if (!a || !b) return ''
