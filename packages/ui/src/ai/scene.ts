@@ -43,7 +43,7 @@ import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
 import { soundBytes } from './library-bytes'
 import { saveModelFiles } from './model-delivery'
-import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
+import { isSoundName, soundInfo, soundProjectPath, soundSearch } from '../sounds'
 import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
 import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, searchIcons, type IconIndex } from './icon-library'
@@ -108,8 +108,6 @@ async function setComponent(id: string, name: unknown, value: unknown, expected:
 
 const MAX_MODEL_MATCHES = 20
 const MAX_ICON_MATCHES = 40
-// the whole effect list fits one answer
-const MAX_SOUND_MATCHES = 100
 const metre = (n: number | undefined) => Math.round((n ?? 0) * 10) / 10
 const sizeOf = (a: ModelAsset) => ({ x: metre(a.width), y: metre(a.height), z: metre(a.depth) })
 const describe = (a: ModelAsset) => ({
@@ -275,14 +273,7 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
       }))
     }
   }
-  if (request.type === 'findSounds') {
-    const query = typeof request.query === 'string' ? request.query : ''
-    const kind = request.kind
-    if (kind !== undefined && !isSoundKind(kind)) throw new Error(`findSounds kind is one of: ${SOUND_KINDS.join(', ')}.`)
-    const sounds = findSounds(query, kind)
-    if (sounds.length === 0) return { sounds, note: 'Nothing matched. Try other words, or findSounds with only a kind to list it all.' }
-    return { sounds: sounds.slice(0, MAX_SOUND_MATCHES).map(({ name, kind, description, durationSeconds }) => ({ name, kind, description, durationSeconds })), total: sounds.length }
-  }
+  if (request.type === 'findSounds') return soundSearch(typeof request.query === 'string' ? request.query : '', request.kind)
   if (request.type === 'findModels') {
     if (typeof request.query !== 'string') throw new Error('findModels needs query: a few words.')
     const limit = Math.min(MAX_MODEL_MATCHES, Math.max(1, Number(request.limit ?? 8) || 8))

@@ -170,7 +170,7 @@ const PICKS = {
   'campfire-loop': ['oga:fireplace-sound-loop', 'fire.wav', 'crackling wood fire: campfire, fireplace, torch, cosy room', 'ambience'],
   'rumble-loop': ['sci-fi-sounds', 'Audio/spaceEngineLow_000.ogg', 'low engine rumble: machinery, ship engine, earthquake', 'ambience'],
   'machine-loop': ['sci-fi-sounds', 'Audio/computerNoise_000.ogg', 'busy electronic chatter: computer room, lab, generator, machine', 'ambience'],
-  'alarm-loop': ['oga:30-cc0-sfx-loops', 'sfx_loops.zip/alarm_01.ogg', 'repeating alarm: alert, lockdown, intruder, countdown to danger', 'ambience'],
+  'alarm-loop': ['oga:30-cc0-sfx-loops', 'sfx_loops.zip/alarm_01.ogg', 'repeating alarm: siren, alert, lockdown, intruder, countdown to danger', 'ambience'],
   'rain-loop': ['oga:rain-loopable', 'Rain OGG.zip/3.ogg', 'steady rain: rainy street, storm, window', 'ambience', { start: 14 }],
   'wind-loop': ['oga:windy-ambient-noise', 'windy_ambiance_0.ogg', 'steady wind: mountain top, desert, cliff, open plain, snow', 'ambience', { start: 1 }],
   'birds-loop': ['oga:amb-morning-sounds-perfect-loop', 'amb_morning_0.ogg', 'birds singing outdoors: forest, park, garden, morning', 'ambience', { start: 17 }],

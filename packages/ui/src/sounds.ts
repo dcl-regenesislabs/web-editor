@@ -55,3 +55,15 @@ export function findSounds(query: string, kind?: SoundKind): Array<{ name: Sound
   ranked.sort((a, b) => b.score - a.score)
   return ranked.map(({ name }) => ({ name, ...library[name] }))
 }
+
+export function soundSearch(query: string, kind: unknown) {
+  if (kind !== undefined && !isSoundKind(kind)) throw new Error(`findSounds kind is one of: ${SOUND_KINDS.join(', ')}.`)
+  const sounds = findSounds(query, kind)
+  if (sounds.length === 0) {
+    const other = kind && query.trim() ? findSounds(query)[0] : undefined
+    return { sounds, note: other
+      ? `No ${kind} matched. Try ${other.name} under ${other.kind} or search without a kind.`
+      : 'Nothing matched. Try other words, or findSounds with only a kind to list it all.' }
+  }
+  return { sounds: sounds.slice(0, 100).map(({ name, kind, description, durationSeconds }) => ({ name, kind, description, durationSeconds })), total: sounds.length }
+}

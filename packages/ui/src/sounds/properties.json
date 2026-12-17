@@ -576,7 +576,7 @@
     "loop": true
   },
   "alarm-loop": {
-    "description": "repeating alarm: alert, lockdown, intruder, countdown to danger",
+    "description": "repeating alarm: siren, alert, lockdown, intruder, countdown to danger",
     "kind": "ambience",
     "durationSeconds": 1.78,
     "loop": true

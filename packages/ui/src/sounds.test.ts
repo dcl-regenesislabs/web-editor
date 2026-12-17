@@ -37,6 +37,11 @@ describe('sound library', () => {
 })
 
 describe('findSounds', () => {
+  it('finds warning and weather loops by their everyday names', () => {
+    expect(findSounds('siren')[0].name).toBe('alarm-loop')
+    expect(findSounds('wind')[0].name).toBe('wind-loop')
+  })
+
   it('ranks a sound named for the query above one that only mentions it', () => {
     const names = findSounds('door').map((s) => s.name)
     expect(names.slice(0, 3).sort()).toEqual(['door-close', 'door-open', 'door-slide'])

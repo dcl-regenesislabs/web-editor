@@ -782,6 +782,8 @@ describe('assistant scene requests', () => {
     expect(steps.sounds.every((s) => s.kind === 'effect')).toBe(true)
     const music = await browserSceneRequest({ type: 'findSounds', kind: 'music' }, new AbortController().signal) as { sounds: unknown[]; total: number }
     expect(music.sounds.length).toBe(music.total)
+    await expect(browserSceneRequest({ type: 'findSounds', query: 'siren', kind: 'effect' }, new AbortController().signal))
+      .resolves.toMatchObject({ sounds: [], note: expect.stringContaining('alarm-loop under ambience') })
     await expect(browserSceneRequest({ type: 'findSounds', query: 'x', kind: 'songs' }, new AbortController().signal)).rejects.toThrow('effect, voice, ambience, music')
   })
 

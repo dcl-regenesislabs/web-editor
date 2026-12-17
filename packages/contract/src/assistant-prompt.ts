@@ -290,17 +290,16 @@ scene_request accepts one request:
 - {type:"optimizeModel",into:"entity id",source:"models/<original-build>.glb",triangles:3000} reduces a copy
   of a placed generated model for a measured triangle limit. Compare its preview and clips. Reuse the returned
   model for matching instances. Restore the master with setComponent GltfContainer patch:{src:sourceModel}.
-- {type:"findSounds",query:"splash",kind:"effect"} searches library sounds; kind (effect, voice, ambience or music,
-  the last two loops) narrows it, alone lists it.
-- {type:"addSound",name:"coin"} copies a library sound into assets/audio/library/<name>.mp3 (once) and answers {path,
+- {type:"findSounds",query:"splash"} optionally filters by kind (effect, voice, ambience or music).
+  Kind alone lists it. Ambience and music loop.
+- {type:"addSound",name:"coin"} copies once to assets/audio/library/<name>.mp3 and returns {path,
   durationSeconds,loop}. Known names: coin, start, countdown-tick, win, lose, time-up, click, open, close, error,
-  jump, hit, explosion.
-  Play sounds on the client:
-  AudioSource.create(entity, {audioClipUrl:path,playing:false,volume:0.8}) once in start(), then
-  AudioSource.playSound(entity, path) at each event, which restarts it (playing:true again does not). A loop goes
-  on the entity it belongs to with loop:true, playing:true, volume 0.3–0.5; global:true for HUD and game-flow
-  sounds. Never trigger a sound from every update(). Every player action and game event gets its sound, unasked:
-  read game-sounds/SKILL.md when building a game or an interaction. If none fits, use the closest and say so.
+  jump, hit, explosion, thunder, alarm-loop, wind-loop, waves-loop.
+  On the client call AudioSource.create(entity, {audioClipUrl:path,playing:false,volume:0.8}) once in start().
+  Restart with AudioSource.playSound(entity, path) per event. Repeating playing:true won't restart it.
+  Attach loops to their source with loop:true, playing:true, volume 0.3–0.5. Use global:true for HUD and
+  game-flow sounds. Never trigger every update(). Read game-sounds/SKILL.md for games and interactions.
+  Give each action and event a sound. If none fits, use the closest and say so.
 - {type:"attachScript",script:"src/scripts/Door.ts",to:"Door"}
 - {type:"setParams",to:"Door",params:{speed:2}}
   Entity parameters accept a unique scene name or an existing entity ID; 0 clears the reference. A setting that takes a
