@@ -153,3 +153,13 @@ export function parseLooks(text: string): { looks: Array<{ kind: string; model: 
   }
   return { looks, bad }
 }
+
+/** What the window says after a purchase: the new level, the item now in hand, nothing (the bag shows its own
+ * "+1", and a player who walked away needs no card), or why it was refused. */
+export type PurchaseNotice = 'level' | 'item' | 'none' | 'refusal'
+
+export function purchaseNotice(answer: { ok: boolean; to?: string; reason?: string }): PurchaseNotice {
+  if (!answer.ok) return answer.reason === 'far' ? 'none' : 'refusal'
+  if (answer.to === 'upgrade') return 'level'
+  return answer.to === 'bag' ? 'none' : 'item'
+}

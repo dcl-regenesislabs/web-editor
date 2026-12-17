@@ -63,11 +63,25 @@ describe('the Gold Mine template', () => {
     for (const p of placed) expect(fs.existsSync(path.join(ROOT, p.script)), p.script).toBe(true)
   })
 
-  it('ships the kit prefabs themselves, which their update offer then keeps current', () => {
-    for (const [folder, master] of [['wallet', 'wallet'], ['resource_node', 'resource-node'], ['sell_point', 'sell-point'], ['shop', 'shop'], ['daily_reward', 'daily-reward']]) {
-      const id = (file: string): string => (JSON.parse(fs.readFileSync(file, 'utf8')) as { id: string }).id
-      expect(id(path.join(ROOT, 'custom', folder, 'data.json')), folder).toBe(id(path.join(PREFABS, master, 'data.json')))
+  it('ships the kit prefabs themselves, at the version the kit is on', () => {
+    const masters = new Map<string, { id: string; version: string }>()
+    for (const folder of fs.readdirSync(PREFABS)) {
+      const file = path.join(PREFABS, folder, 'data.json')
+      if (fs.existsSync(file)) {
+        const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { id: string; version: string }
+        masters.set(data.id, data)
+      }
     }
+    for (const folder of fs.readdirSync(path.join(ROOT, 'custom'))) {
+      const copy = JSON.parse(fs.readFileSync(path.join(ROOT, 'custom', folder, 'data.json'), 'utf8')) as { id: string; version: string }
+      // the copies' bytes are held to the masters by scripts/sync-mining-template.test.mjs
+      expect(masters.get(copy.id)?.version, `custom/${folder}: run node scripts/sync-mining-template.mjs`).toBe(copy.version)
+    }
+  })
+
+  it('gives what the Shop sells a home: the bag', () => {
+    expect(of('inventory')).toHaveLength(1)
+    expect(String(of('inventory')[0].params.accepts ?? '').trim()).toBe('')
   })
 
   it('closes the loop: the Sell Point buys what the rocks give', () => {
@@ -110,11 +124,13 @@ describe('the Gold Mine template', () => {
     }
     for (const node of of('resource-node')) expect(degrees(node.position), node.name).toBeLessThan(20)
     for (const stand of [...of('sell-point'), ...of('shop'), ...of('daily-reward')]) expect(degrees(stand.position), stand.name).toBeLessThan(40)
-    const inWorld = placed.filter((p) => !p.script.endsWith('/wallet.ts'))
+    const inWorld = placed.filter((p) => p.params.range !== undefined)
     for (const [i, a] of inWorld.entries()) {
       for (const b of inWorld.slice(i + 1)) {
-        // further apart than two interaction ranges, so one E never reaches two of them
-        expect(Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z), `${a.name} / ${b.name}`).toBeGreaterThan(4)
+        // two interaction ranges and some room, so one E never reaches two of them and a small nudge
+        // in the editor does not fail this
+        const apart = Number(a.params.range) + Number(b.params.range) + 0.5
+        expect(Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z), `${a.name} / ${b.name}`).toBeGreaterThan(apart)
       }
     }
   })

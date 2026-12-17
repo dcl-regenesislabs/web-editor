@@ -39,7 +39,9 @@ import { dclColor, dclPalette, type DclColor } from './pure/dclUi'
 import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, dclModalLayout, textWidth, toastWidth, wrappedLines, type DclModalSize, type DclModalSizes } from './pure/dclModalLayout'
 import { hasSceneUiTheme, sceneUiTheme } from './uiTheme'
 import { actionIcon } from './actionIcons'
-import { HUD_COLUMN_WIDTH, addHudItem } from './hudLayout'
+import { HUD_COLUMN_WIDTH, addHudItem, markFixedWidthWindow } from './hudLayout'
+import { leavingFor, markMotion, motionNow, motionSince, motionStill, shownFor } from './uiMotion'
+import { HOVER_LIFT, appear, pressScale, sectionIn, shimmer, slam, toastIn, unfold, windowOut } from './pure/uiMotion'
 
 export { DCL_MODAL_WIDTHS, type DclModalSize }
 
@@ -189,7 +191,9 @@ export function dclButtonWidth(label: string, phone = isMobile()): number {
 }
 
 export function DclButton(props: { id: string; label: string; variant?: 'primary' | 'secondary'; width?: number; height?: number;
-  fontSize?: number; radius?: number; palette?: DclKitPalette; onPress(): void; disabled?: boolean }) {
+  fontSize?: number; radius?: number; palette?: DclKitPalette; onPress(): void; disabled?: boolean
+  /** A band of light crosses it now and then: for the one button that moves the player on (Continue, Play again). */
+  shimmer?: boolean }) {
   const [hovered, setHovered] = ReactEcs.useState(false)
   const sizes = dclModalSizes()
   const palette = props.palette ?? dclKitPalette()
@@ -197,14 +201,31 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
   const width = props.width ?? dclButtonWidth(props.label)
   const primary = (props.variant ?? 'primary') === 'primary'
   const fill = primary ? (hovered ? palette.primaryHover : palette.primary) : (hovered ? palette.secondaryHover : palette.secondary)
-  return <UiEntity uiTransform={{ elementId: props.id, width, height, flexShrink: 0, alignItems: 'center',
-    justifyContent: 'center', borderRadius: props.radius ?? sizes.buttonRadius, opacity: props.disabled === true ? 0.4 : 1,
-    pointerFilter: 'block' }}
-    uiBackground={{ color: fill }}
-    onMouseDown={() => { if (props.disabled !== true) props.onPress() }}
+  // a press dips the face and pops it back; the slot keeps its size, so the row around it stays still
+  const scale = pressScale(motionSince(`press:${props.id}`))
+  const face = { width: width * scale, height: height * scale }
+  const live = props.disabled !== true && !motionStill()
+  const lift = live && hovered ? HOVER_LIFT : 0
+  const sweep = live && props.shimmer === true ? shimmer(motionNow()) : null
+  const band = Math.round(face.height * 0.9)
+  return <UiEntity uiTransform={{ elementId: props.id, width, height, flexShrink: 0, opacity: props.disabled === true ? 0.4 : 1, pointerFilter: 'block' }}
+    onMouseDown={() => {
+      if (props.disabled === true) return
+      markMotion(`press:${props.id}`)
+      props.onPress()
+    }}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-    <DclText id={`${props.id}-label`} value={props.label.toUpperCase()} size={props.fontSize ?? sizes.buttonFont}
-      color={primary ? palette.onPrimary : palette.onSecondary} width={width} height={height} />
+    <UiEntity uiTransform={{ elementId: `${props.id}-face`, positionType: 'absolute', position: { left: (width - face.width) / 2, top: (height - face.height) / 2 - lift },
+      width: face.width, height: face.height, alignItems: 'center', justifyContent: 'center', borderRadius: (props.radius ?? sizes.buttonRadius) * scale,
+      overflow: 'hidden', pointerFilter: 'none' }} uiBackground={{ color: fill }}>
+      {sweep !== null && <UiEntity uiTransform={{ elementId: `${props.id}-shimmer`, positionType: 'absolute', position: { left: -band + (face.width + band) * sweep, top: 0 },
+        width: band, height: face.height, flexDirection: 'row', pointerFilter: 'none' }}>
+        {[0.16, 0.36, 0.16].map((alpha, i) => <UiEntity key={i} uiTransform={{ width: band / 3, height: face.height, pointerFilter: 'none' }}
+          uiBackground={{ color: { r: 1, g: 1, b: 1, a: alpha } }} />)}
+      </UiEntity>}
+      <DclText id={`${props.id}-label`} value={props.label.toUpperCase()} size={(props.fontSize ?? sizes.buttonFont) * scale}
+        color={primary ? palette.onPrimary : palette.onSecondary} width={face.width} height={face.height} />
+    </UiEntity>
   </UiEntity>
 }
 
@@ -259,6 +280,14 @@ export function DclModal(props: DclModalProps) {
   const { sizes, inner } = layout
   const palette = props.palette ?? dclKitPalette()
   const actions = (props.actions ?? []).slice(0, MAX_ACTIONS)
+  // opening: brackets fly out to the corners, the panel unfolds from a line to its height, then the title lands and
+  // the sections come in one after another; closing: it shrinks and fades. The box keeps its full size throughout,
+  // so nothing around it moves.
+  const opened = shownFor(props.id)
+  const leaving = leavingFor()
+  const open = unfold(opened)
+  const titleWidth = inner - 2 * layout.titleInset
+  const landing = leaving === null && dclTextWidth(layout.titleText, sizes.title * 1.3) <= titleWidth ? slam(open.content) : { scale: 1, opacity: 1 }
   const sections: Array<{ height: number; element: ReactEcs.JSX.Element }> = []
   if (layout.image > 0) {
     sections.push({ height: layout.image, element: <UiEntity uiTransform={{ elementId: `${props.id}-image-box`, width: inner, height: layout.image,
@@ -270,8 +299,11 @@ export function DclModal(props: DclModalProps) {
   if (layout.text > 0) {
     sections.push({ height: layout.text, element: <UiEntity uiTransform={{ elementId: `${props.id}-text`, width: inner, height: layout.text, flexShrink: 0, flexDirection: 'column',
       alignItems: 'center', pointerFilter: 'none' }}>
-      {layout.title > 0 && <DclText id={`${props.id}-title`} value={layout.titleText} size={sizes.title} color={palette.title} width={inner - 2 * layout.titleInset}
-        height={layout.title} align="top-center" wrap />}
+      {layout.title > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-title-box`, width: titleWidth, height: layout.title,
+        flexShrink: 0, opacity: landing.opacity, pointerFilter: 'none' }}>
+        <DclText id={`${props.id}-title`} value={layout.titleText} size={sizes.title * landing.scale} color={palette.title} width={titleWidth}
+          height={layout.title} align="top-center" wrap />
+      </UiEntity>}
       {layout.description > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-description-box`, width: inner, height: layout.description, flexShrink: 0,
         margin: { top: layout.title > 0 ? sizes.textGap : 0 }, overflow: 'hidden', pointerFilter: 'none' }}>
         <DclText id={`${props.id}-description`} value={layout.descriptionText} size={sizes.body} color={palette.text} width={inner}
@@ -293,20 +325,55 @@ export function DclModal(props: DclModalProps) {
         {actions.map((action, i) => <UiEntity key={i} uiTransform={{ elementId: `${props.id}-action-${i}-slot`, width: layout.buttonWidth, height: sizes.button, flexShrink: 0,
           margin: { left: i === 0 ? 0 : sizes.buttonGap }, pointerFilter: 'none' }}>
           <DclButton id={`${props.id}-action-${i}`} label={action.label} width={layout.buttonWidth} palette={palette} onPress={action.onPress}
-            variant={action.variant ?? (i === actions.length - 1 ? 'primary' : 'secondary')} />
+            variant={action.variant ?? (i === actions.length - 1 ? 'primary' : 'secondary')} shimmer={i === actions.length - 1 && (action.variant ?? 'primary') === 'primary'} />
         </UiEntity>)}
       </UiEntity>
     </UiEntity> })
   }
-  return <UiEntity uiTransform={{ elementId: props.id, width: layout.width, height: layout.height, flexShrink: 0, flexDirection: 'column',
-    alignItems: 'center', padding: sizes.pad, borderRadius: sizes.radius, pointerFilter: 'block' }}
-    uiBackground={{ color: palette.surface }}>
-    {sections.map((section, i) => <UiEntity key={i} uiTransform={{ elementId: `${props.id}-section-${i}`, width: inner, height: section.height, flexShrink: 0,
-      margin: { top: i === 0 ? 0 : sizes.section }, pointerFilter: 'none' }}>{section.element}</UiEntity>)}
+  const out = leaving === null ? 1 : windowOut(leaving)
+  const scale = leaving === null ? 1 : 0.9 + 0.1 * out
+  const panelWidth = layout.width * scale
+  const panelHeight = leaving === null ? Math.max(4, layout.height * open.down) : layout.height * scale
+  return <UiEntity uiTransform={{ elementId: props.id, width: layout.width, height: layout.height, flexShrink: 0, pointerFilter: 'block',
+    opacity: leaving === null ? appear(opened, 0, 0.08) : out }}>
+    <UiEntity uiTransform={{ elementId: `${props.id}-panel`, positionType: 'absolute', position: { left: (layout.width - panelWidth) / 2, top: (layout.height - panelHeight) / 2 },
+      width: panelWidth, height: panelHeight, borderRadius: Math.min(sizes.radius, panelHeight / 2), pointerFilter: 'none' }} uiBackground={{ color: palette.surface }} />
+    {leaving === null && open.brackets > 0 && <DclBrackets id={`${props.id}-brackets`} width={layout.width} height={layout.height} across={open.across}
+      down={open.down} opacity={open.brackets} color={palette.primary} />}
+    <UiEntity uiTransform={{ elementId: `${props.id}-body`, positionType: 'absolute', position: { left: 0, top: 0 }, width: layout.width, height: layout.height,
+      flexDirection: 'column', alignItems: 'center', padding: sizes.pad, pointerFilter: 'none' }}>
+      {sections.map((section, i) => {
+        const motion = leaving === null ? sectionIn(open.content, i) : { opacity: 1, offset: 0 }
+        return <UiEntity key={i} uiTransform={{ elementId: `${props.id}-section-${i}`, width: inner, height: section.height, flexShrink: 0,
+          margin: { top: (i === 0 ? 0 : sizes.section) + motion.offset, bottom: -motion.offset }, opacity: motion.opacity, pointerFilter: 'none' }}>{section.element}</UiEntity>
+      })}
+    </UiEntity>
     {props.onClose !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-close-slot`, positionType: 'absolute', position: { top: sizes.closeInset, right: sizes.closeInset },
-      width: sizes.close, height: sizes.close, pointerFilter: 'none' }}>
+      width: sizes.close, height: sizes.close, opacity: leaving === null ? sectionIn(open.content, 0).opacity : 1, pointerFilter: 'none' }}>
       <DclCloseButton id={`${props.id}-close`} palette={palette} onPress={props.onClose} />
     </UiEntity>}
+  </UiEntity>
+}
+markFixedWidthWindow(DclModal)
+
+// Four L-shaped corners around a window as it unfolds: from a small box in the middle out to just past its corners.
+function DclBrackets(props: { id: string; width: number; height: number; across: number; down: number; opacity: number; color: DclColor }) {
+  const len = 22
+  const thick = 3
+  const past = 6
+  const halfW = 30 + (props.width / 2 + past - 30) * props.across
+  const halfH = 16 + (props.height / 2 + past - 16) * props.down
+  const corners: Array<[number, number]> = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
+  return <UiEntity uiTransform={{ elementId: props.id, positionType: 'absolute', position: { left: 0, top: 0 }, width: props.width, height: props.height,
+    opacity: props.opacity, pointerFilter: 'none' }}>
+    {corners.map(([dx, dy], i) => <UiEntity key={i} uiTransform={{ elementId: `${props.id}-${i}`, positionType: 'absolute',
+      position: { left: props.width / 2 + (dx < 0 ? -halfW : halfW - len), top: props.height / 2 + (dy < 0 ? -halfH : halfH - len) },
+      width: len, height: len, pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ elementId: `${props.id}-${i}-across`, positionType: 'absolute', position: dy < 0 ? { left: 0, top: 0 } : { left: 0, bottom: 0 }, width: len, height: thick, pointerFilter: 'none' }}
+        uiBackground={{ color: props.color }} />
+      <UiEntity uiTransform={{ elementId: `${props.id}-${i}-down`, positionType: 'absolute', position: dx < 0 ? { left: 0, top: 0 } : { right: 0, top: 0 }, width: thick, height: len, pointerFilter: 'none' }}
+        uiBackground={{ color: props.color }} />
+    </UiEntity>)}
   </UiEntity>
 }
 
@@ -382,14 +449,14 @@ export function DclToast(props: { message: string; variant?: DclToastVariant; wi
   </UiEntity>
 }
 
-interface ToastState { message: string; variant: DclToastVariant; until: number; mounted: boolean; clock: number }
+interface ToastState { message: string; variant: DclToastVariant; until: number; mounted: boolean; clock: number; since: number }
 const TOAST_KEY = '__dclKitToast_v1'
 
 function toastState(): ToastState {
   const globals = globalThis as unknown as Record<string, unknown>
   const current = globals[TOAST_KEY]
   if (typeof current === 'object' && current !== null && 'until' in current) return current as ToastState
-  const created: ToastState = { message: '', variant: 'info', until: 0, mounted: false, clock: 0 }
+  const created: ToastState = { message: '', variant: 'info', until: 0, mounted: false, clock: 0, since: 0 }
   globals[TOAST_KEY] = created
   return created
 }
@@ -403,9 +470,19 @@ export function showDclToast(message: string, options: { variant?: DclToastVaria
     addHudItem('top', () => {
       if (state.clock >= state.until) return null
       const { toast } = dclKitSizes()
-      return <DclToast message={state.message} variant={state.variant} width={toastWidth(state.message, toast.font, toast.padX, HUD_COLUMN_WIDTH)} />
+      const width = toastWidth(state.message, toast.font, toast.padX, HUD_COLUMN_WIDTH)
+      const motion = toastIn(state.clock - state.since, state.until - state.clock)
+      // drops in from above and fades before it goes; the slot keeps its size
+      return <UiEntity uiTransform={{ width, height: dclToastSize(state.message, width).height, flexShrink: 0, pointerFilter: 'none' }}>
+        <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: -motion.offset }, width, height: dclToastSize(state.message, width).height,
+          opacity: motion.opacity, pointerFilter: 'none' }}>
+          <DclToast message={state.message} variant={state.variant} width={width} />
+        </UiEntity>
+      </UiEntity>
     }, { order: -10 })
   }
+  // the same message again only stays longer; a new one drops in
+  if (state.message !== message || state.clock >= state.until) state.since = state.clock
   state.message = message
   state.variant = options.variant ?? 'info'
   state.until = state.clock + (options.seconds ?? 3)

@@ -7,7 +7,7 @@
 //                       text   small  title  button  primary
 //   hud     phone        28     20     28     80      80
 //   hud     desktop      24     16     24     48      48
-//   window  phone        24     20     32     80      96     dense: 20 / 20 / 28 / 80 / 80
+//   window  phone        24     20     32     80      80     dense: 20 / 20 / 28 / 80 / 80
 //   window  desktop      20     16     28     48      56     dense: 18 / 16 / 24 / 48 / 48
 // text is what the player reads, small the least for secondary text, button the least short side of anything
 // pressable, primary the window's main action. On a phone nothing goes under 20 for text or 80 for a press: those
@@ -33,7 +33,7 @@ export const UI_SIZES: Record<UiSurface, Record<'phone' | 'desktop' | 'densePhon
     denseDesktop: { text: 20, small: 16, title: 20, button: 48, primary: 48, pad: 8, gap: 8 }
   },
   window: {
-    phone: { text: 24, small: 20, title: 32, button: 80, primary: 96, pad: 12, gap: 8 },
+    phone: { text: 24, small: 20, title: 32, button: 80, primary: 80, pad: 12, gap: 8 },
     desktop: { text: 20, small: 16, title: 28, button: 48, primary: 56, pad: 24, gap: 12 },
     densePhone: { text: 20, small: 20, title: 28, button: 80, primary: 80, pad: 8, gap: 6 },
     denseDesktop: { text: 18, small: 16, title: 24, button: 48, primary: 48, pad: 16, gap: 8 }

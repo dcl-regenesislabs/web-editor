@@ -71,6 +71,8 @@ Rules:
   carries the fix to existing scenes. This applies to editing `ai.md` alone, too.
   Any edit to any file the prefab ships does, in fact: bump, write the changelog
   entry, then `node scripts/sync-prefab-digests.mjs`, or `npm test` stays red.
+  A prefab or runtime module the Gold Mine example carries also needs
+  `node scripts/sync-mining-template.mjs`, which refreshes its copies.
 
 - Decide whether the item is DRIVEN by a creator's script. If it is, give
   `data.json` a `drivenBy: { rule, code, next }` — one sentence on who sends it,

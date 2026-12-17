@@ -52,7 +52,8 @@
                   515,
                   516,
                   517,
-                  518
+                  518,
+                  519
                 ]
               },
               {
@@ -81,6 +82,10 @@
               },
               {
                 "entity": 518,
+                "children": []
+              },
+              {
+                "entity": 519,
                 "children": []
               }
             ]
@@ -149,9 +154,9 @@
           "json": {
             "value": [
               {
-                "path": "custom/resource_node/scripts/resource-node.ts",
+                "path": "custom/inventory/scripts/inventory.ts",
                 "priority": 0,
-                "layout": "{\"params\":{\"kind\":{\"type\":\"string\",\"value\":\"Gold Ore\",\"description\":\"What a player gets, e.g. \\\"Wood\\\". Work Stations, recipes and scripts match items by this word.\",\"optional\":true},\"gatherVerb\":{\"type\":\"string\",\"value\":\"Mine\",\"description\":\"The prompt's verb, e.g. \\\"Chop\\\", \\\"Mine\\\", \\\"Fish\\\"; \\\"{item}\\\" marks where the kind goes, otherwise it follows the verb.\",\"optional\":true},\"seconds\":{\"type\":\"number\",\"value\":5,\"description\":\"Seconds a player stays beside it for one; 0 is instant.\",\"optional\":true},\"uses\":{\"type\":\"number\",\"value\":3,\"description\":\"How many it gives before it runs out; 0 never runs out.\",\"optional\":true},\"respawnSeconds\":{\"type\":\"number\",\"value\":30,\"description\":\"Seconds from running out to coming back; 0 waits for the next round.\",\"optional\":true},\"whenEmpty\":{\"type\":\"enum\",\"value\":\"show timer\",\"options\":[\"show timer\",\"hide\"],\"description\":\"While it is empty: \\\"show timer\\\" keeps it in place with a floating countdown; \\\"hide\\\" makes it disappear until it is back.\",\"optional\":true},\"emptyText\":{\"type\":\"string\",\"value\":\"Back in {time}\",\"description\":\"The countdown line; \\\"{time}\\\" marks where the wait goes (\\\"0:24\\\"), otherwise it follows the text.\",\"optional\":true},\"emptyRoundText\":{\"type\":\"string\",\"value\":\"Back next round\",\"description\":\"The line shown instead when it only comes back with the next round (respawnSeconds 0).\",\"optional\":true},\"range\":{\"type\":\"number\",\"value\":2,\"description\":\"Metres a player can be from it to gather, and must stay within while gathering.\",\"optional\":true},\"barHeight\":{\"type\":\"number\",\"value\":1.6,\"description\":\"Height above the node's origin where the progress bar floats.\",\"optional\":true},\"heldModel\":{\"type\":\"string\",\"value\":\"models/ore.glb\",\"description\":\"What the kind looks like in a hand, on a station or on the floor when no Pickup Item of that kind gives it a look: a file in this prefab's folder or a project path (assets/...).\",\"optional\":true},\"tool\":{\"type\":\"string\",\"value\":\"models/pickaxe.glb\",\"description\":\"Model in the gatherer's right hand while the bar fills: a file in this prefab's folder or a project path (assets/...); empty for bare hands.\",\"optional\":true},\"swingEmote\":{\"type\":\"string\",\"value\":\"emotes/Mine_emote.glb\",\"description\":\"Emote the gatherer plays in a loop while the bar fills; empty for none.\",\"optional\":true},\"takeEmote\":{\"type\":\"string\",\"value\":\"emotes/Pickup_Table_emote.glb\",\"description\":\"Emote the gatherer plays once as the item lands in their hand; empty for none.\",\"optional\":true},\"hitSound\":{\"type\":\"string\",\"value\":\"sounds/mining.mp3\",\"description\":\"Sound of each strike, once a second while the bar fills; empty for none.\",\"optional\":true},\"doneSound\":{\"type\":\"string\",\"value\":\"sounds/pop.mp3\",\"description\":\"Sound as the item lands in the hand; empty for none.\",\"optional\":true},\"chipColor\":{\"type\":\"string\",\"value\":\"#8C847A\",\"control\":\"color\",\"description\":\"Colour of the chips that fly off it on each strike.\",\"optional\":true},\"fasterWith\":{\"type\":\"string\",\"value\":\"Better Pickaxe\",\"description\":\"An upgrade a Shop sells that makes players gather here faster, e.g. \\\"Better Pickaxe\\\"; empty for none.\",\"optional\":true},\"fasterPercent\":{\"type\":\"number\",\"value\":50,\"description\":\"How much faster each level of that upgrade makes gathering, in percent: 50 makes level 1 take 1/1.5 of the time, level 2 half.\",\"optional\":true}},\"actions\":[]}"
+                "layout": "{\"params\":{\"slots\":{\"type\":\"number\",\"value\":8,\"description\":\"How many different kinds fit at once; 0 is as many as a bag keeps (64).\",\"optional\":true},\"stackSize\":{\"type\":\"number\",\"value\":99,\"description\":\"The most of one kind a player can keep; 0 is no limit.\",\"optional\":true},\"accepts\":{\"type\":\"string\",\"value\":\"\",\"description\":\"Kinds the bag takes, comma-separated, e.g. \\\"Wood, Stone\\\"; empty takes anything.\",\"optional\":true},\"keepBetweenVisits\":{\"type\":\"boolean\",\"value\":true,\"description\":\"The bag is saved with the player's data and is still there on their next visit.\",\"optional\":true},\"emptyEachRound\":{\"type\":\"boolean\",\"value\":false,\"description\":\"Every bag empties when a new round starts.\",\"optional\":true},\"title\":{\"type\":\"string\",\"value\":\"Bag\",\"description\":\"The Bag button's and window's title.\",\"optional\":true},\"storeVerb\":{\"type\":\"string\",\"value\":\"Store\",\"description\":\"The window's button that puts what the player holds into the bag.\",\"optional\":true},\"takeVerb\":{\"type\":\"string\",\"value\":\"Take out\",\"description\":\"Shown under each kind in the window: tap it to take one into the hand.\",\"optional\":true},\"emptyText\":{\"type\":\"string\",\"value\":\"Nothing here yet\",\"description\":\"Shown in the window while the bag is empty.\",\"optional\":true},\"fullText\":{\"type\":\"string\",\"value\":\"Your bag is full\",\"description\":\"Shown when something does not fit.\",\"optional\":true},\"handsFullText\":{\"type\":\"string\",\"value\":\"Your hands are full\",\"description\":\"Shown when a player takes one out while holding something.\",\"optional\":true},\"emptyHandsText\":{\"type\":\"string\",\"value\":\"Nothing in your hands\",\"description\":\"Shown when a player stores with nothing in their hands.\",\"optional\":true}},\"actions\":[]}"
               }
             ]
           }
@@ -171,6 +176,17 @@
           "json": {
             "value": [
               {
+                "path": "custom/resource_node/scripts/resource-node.ts",
+                "priority": 0,
+                "layout": "{\"params\":{\"kind\":{\"type\":\"string\",\"value\":\"Gold Ore\",\"description\":\"What a player gets, e.g. \\\"Wood\\\". Work Stations, recipes and scripts match items by this word.\",\"optional\":true},\"gatherVerb\":{\"type\":\"string\",\"value\":\"Mine\",\"description\":\"The prompt's verb, e.g. \\\"Chop\\\", \\\"Mine\\\", \\\"Fish\\\"; \\\"{item}\\\" marks where the kind goes, otherwise it follows the verb.\",\"optional\":true},\"seconds\":{\"type\":\"number\",\"value\":5,\"description\":\"Seconds a player stays beside it for one; 0 is instant.\",\"optional\":true},\"uses\":{\"type\":\"number\",\"value\":3,\"description\":\"How many it gives before it runs out; 0 never runs out.\",\"optional\":true},\"respawnSeconds\":{\"type\":\"number\",\"value\":30,\"description\":\"Seconds from running out to coming back; 0 waits for the next round.\",\"optional\":true},\"whenEmpty\":{\"type\":\"enum\",\"value\":\"show timer\",\"options\":[\"show timer\",\"hide\"],\"description\":\"While it is empty: \\\"show timer\\\" keeps it in place with a floating countdown; \\\"hide\\\" makes it disappear until it is back.\",\"optional\":true},\"emptyText\":{\"type\":\"string\",\"value\":\"Back in {time}\",\"description\":\"The countdown line; \\\"{time}\\\" marks where the wait goes (\\\"0:24\\\"), otherwise it follows the text.\",\"optional\":true},\"emptyRoundText\":{\"type\":\"string\",\"value\":\"Back next round\",\"description\":\"The line shown instead when it only comes back with the next round (respawnSeconds 0).\",\"optional\":true},\"range\":{\"type\":\"number\",\"value\":2,\"description\":\"Metres a player can be from it to gather, and must stay within while gathering.\",\"optional\":true},\"barHeight\":{\"type\":\"number\",\"value\":1.6,\"description\":\"Height above the node's origin where the progress bar floats.\",\"optional\":true},\"heldModel\":{\"type\":\"string\",\"value\":\"models/ore.glb\",\"description\":\"What the kind looks like in a hand, on a station or on the floor when no Pickup Item of that kind gives it a look: a file in this prefab's folder or a project path (assets/...).\",\"optional\":true},\"tool\":{\"type\":\"string\",\"value\":\"models/pickaxe.glb\",\"description\":\"Model in the gatherer's right hand while the bar fills: a file in this prefab's folder or a project path (assets/...); empty for bare hands.\",\"optional\":true},\"swingEmote\":{\"type\":\"string\",\"value\":\"emotes/Mine_emote.glb\",\"description\":\"Emote the gatherer plays in a loop while the bar fills; empty for none.\",\"optional\":true},\"takeEmote\":{\"type\":\"string\",\"value\":\"emotes/Pickup_Table_emote.glb\",\"description\":\"Emote the gatherer plays once as the item lands in their hand; empty for none.\",\"optional\":true},\"hitSound\":{\"type\":\"string\",\"value\":\"sounds/mining.mp3\",\"description\":\"Sound of each strike, once a second while the bar fills; empty for none.\",\"optional\":true},\"doneSound\":{\"type\":\"string\",\"value\":\"sounds/pop.mp3\",\"description\":\"Sound as the item lands in the hand; empty for none.\",\"optional\":true},\"chipColor\":{\"type\":\"string\",\"value\":\"#8C847A\",\"control\":\"color\",\"description\":\"Colour of the chips that fly off it on each strike.\",\"optional\":true},\"fasterWith\":{\"type\":\"string\",\"value\":\"Better Pickaxe\",\"description\":\"An upgrade a Shop sells that makes players gather here faster, e.g. \\\"Better Pickaxe\\\"; empty for none.\",\"optional\":true},\"fasterPercent\":{\"type\":\"number\",\"value\":50,\"description\":\"How much faster each level of that upgrade makes gathering, in percent: 50 makes level 1 take 1/1.5 of the time, level 2 half.\",\"optional\":true}},\"actions\":[]}"
+              }
+            ]
+          }
+        },
+        "517": {
+          "json": {
+            "value": [
+              {
                 "path": "custom/sell_point/scripts/sell-point.ts",
                 "priority": 0,
                 "layout": "{\"params\":{\"prices\":{\"type\":\"string\",\"value\":\"Gold Ore > 10\",\"description\":\"What it buys and for how much, e.g. \\\"Gold Ore > 10, Wood > 2\\\". Anything else is refused.\",\"optional\":true},\"currency\":{\"type\":\"string\",\"value\":\"\",\"description\":\"The currency it pays in; empty pays in the Wallet's currency.\",\"optional\":true},\"sellVerb\":{\"type\":\"string\",\"value\":\"Sell\",\"description\":\"The prompt word, followed by what the player holds.\",\"optional\":true},\"takeVerb\":{\"type\":\"string\",\"value\":\"Take\",\"description\":\"The prompt word to take back an item it could not pay for.\",\"optional\":true},\"range\":{\"type\":\"number\",\"value\":2,\"description\":\"Metres a player can be from it to sell.\",\"optional\":true}},\"actions\":[]}"
@@ -178,7 +194,7 @@
             ]
           }
         },
-        "517": {
+        "518": {
           "json": {
             "value": [
               {
@@ -189,7 +205,7 @@
             ]
           }
         },
-        "518": {
+        "519": {
           "json": {
             "value": [
               {
@@ -217,13 +233,6 @@
             "visibleMeshesCollisionMask": 3
           }
         },
-        "514": {
-          "json": {
-            "src": "custom/resource_node/models/rock.glb",
-            "visibleMeshesCollisionMask": 3,
-            "invisibleMeshesCollisionMask": 0
-          }
-        },
         "515": {
           "json": {
             "src": "custom/resource_node/models/rock.glb",
@@ -233,19 +242,26 @@
         },
         "516": {
           "json": {
-            "src": "custom/sell_point/models/stall.glb",
+            "src": "custom/resource_node/models/rock.glb",
             "visibleMeshesCollisionMask": 3,
             "invisibleMeshesCollisionMask": 0
           }
         },
         "517": {
           "json": {
-            "src": "custom/shop/models/shop.glb",
+            "src": "custom/sell_point/models/stall.glb",
             "visibleMeshesCollisionMask": 3,
             "invisibleMeshesCollisionMask": 0
           }
         },
         "518": {
+          "json": {
+            "src": "custom/shop/models/shop.glb",
+            "visibleMeshesCollisionMask": 3,
+            "invisibleMeshesCollisionMask": 0
+          }
+        },
+        "519": {
           "json": {
             "src": "custom/daily_reward/models/chest.glb",
             "visibleMeshesCollisionMask": 3,
@@ -356,9 +372,9 @@
         "514": {
           "json": {
             "position": {
-              "x": 30,
+              "x": 32,
               "y": 0,
-              "z": 33
+              "z": 29
             },
             "rotation": {
               "x": 0,
@@ -377,9 +393,9 @@
         "515": {
           "json": {
             "position": {
-              "x": 34,
+              "x": 29.6,
               "y": 0,
-              "z": 34.5
+              "z": 33
             },
             "rotation": {
               "x": 0,
@@ -396,6 +412,27 @@
           }
         },
         "516": {
+          "json": {
+            "position": {
+              "x": 34.6,
+              "y": 0,
+              "z": 33.5
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "parent": 0
+          }
+        },
+        "517": {
           "json": {
             "position": {
               "x": 26.5,
@@ -416,7 +453,7 @@
             "parent": 0
           }
         },
-        "517": {
+        "518": {
           "json": {
             "position": {
               "x": 37.5,
@@ -437,7 +474,7 @@
             "parent": 0
           }
         },
-        "518": {
+        "519": {
           "json": {
             "position": {
               "x": 32,
@@ -485,25 +522,30 @@
         },
         "514": {
           "json": {
-            "value": "Gold Rock"
+            "value": "Inventory"
           }
         },
         "515": {
           "json": {
-            "value": "Gold Rock 2"
+            "value": "Gold Rock"
           }
         },
         "516": {
           "json": {
-            "value": "Ore Buyer"
+            "value": "Gold Rock 2"
           }
         },
         "517": {
           "json": {
-            "value": "Tool Shop"
+            "value": "Ore Buyer"
           }
         },
         "518": {
+          "json": {
+            "value": "Tool Shop"
+          }
+        },
+        "519": {
           "json": {
             "value": "Daily Chest"
           }
@@ -530,7 +572,7 @@
         },
         "514": {
           "json": {
-            "assetId": "41772084-57ed-4dc6-a6f5-5761df651e91"
+            "assetId": "f1541479-5d03-4749-970b-23b1d75d74bc"
           }
         },
         "515": {
@@ -540,15 +582,20 @@
         },
         "516": {
           "json": {
-            "assetId": "f9bd100c-8ec9-4255-bb75-ddc89aef847b"
+            "assetId": "41772084-57ed-4dc6-a6f5-5761df651e91"
           }
         },
         "517": {
           "json": {
-            "assetId": "4be36bff-3b18-41af-8ea1-dc668f9e4c4e"
+            "assetId": "f9bd100c-8ec9-4255-bb75-ddc89aef847b"
           }
         },
         "518": {
+          "json": {
+            "assetId": "4be36bff-3b18-41af-8ea1-dc668f9e4c4e"
+          }
+        },
+        "519": {
           "json": {
             "assetId": "a4eaa743-a6b7-45f7-b07a-95124b1a9222"
           }

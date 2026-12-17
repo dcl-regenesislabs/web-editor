@@ -4,6 +4,7 @@
 import { type Entity, GltfContainer, Transform } from '@dcl/sdk/ecs'
 import { registerSpawnables, type PrefabSnapshot } from './runtime/spawner'
 import * as script_custom_daily_reward_scripts_daily_reward from '../../custom/daily_reward/scripts/daily-reward'
+import * as script_custom_inventory_scripts_inventory from '../../custom/inventory/scripts/inventory'
 import * as script_custom_resource_node_scripts_resource_node from '../../custom/resource_node/scripts/resource-node'
 import * as script_custom_sell_point_scripts_sell_point from '../../custom/sell_point/scripts/sell-point'
 import * as script_custom_shop_scripts_shop from '../../custom/shop/scripts/shop'
@@ -13,6 +14,7 @@ export type PrefabRef = string & { readonly __prefabRef: unique symbol }
 
 export const Spawnables = {
   DailyReward: 'a4eaa743-a6b7-45f7-b07a-95124b1a9222' as PrefabRef,
+  Inventory: 'f1541479-5d03-4749-970b-23b1d75d74bc' as PrefabRef,
   ResourceNode: '41772084-57ed-4dc6-a6f5-5761df651e91' as PrefabRef,
   SellPoint: 'f9bd100c-8ec9-4255-bb75-ddc89aef847b' as PrefabRef,
   Shop: '4be36bff-3b18-41af-8ea1-dc668f9e4c4e' as PrefabRef,
@@ -35,6 +37,24 @@ const SNAPSHOTS: PrefabSnapshot[] = [
         priority: 0,
         layout: '{"params":{},"actions":[]}',
         module: script_custom_daily_reward_scripts_daily_reward
+      }
+    ]
+  },
+  {
+    prefab: 'f1541479-5d03-4749-970b-23b1d75d74bc',
+    alias: 'Inventory',
+    max: 64,
+    instancing: 'onDemand',
+    entities: [
+      { localId: 0, parent: null, components: [] }
+    ],
+    scripts: [
+      {
+        localId: 0,
+        path: 'custom/inventory/scripts/inventory.ts',
+        priority: 0,
+        layout: '{"params":{},"actions":[]}',
+        module: script_custom_inventory_scripts_inventory
       }
     ]
   },

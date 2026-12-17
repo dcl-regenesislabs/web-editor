@@ -395,8 +395,11 @@ describe('_runtime zone registry', () => {
 })
 
 describe('runtime-modules distribution', () => {
-  it('templates ship zero runtime code — the shared copy is vendored on first import', () => {
-    for (const t of ['blank', 'starter', 'mining']) {
+  // The Gold Mine is an export with its prefabs already placed, so it does carry their runtime
+  // copies, in src/scripts/runtime/ where the editor puts them; scripts/sync-mining-template.test.mjs
+  // holds those to their masters.
+  it('the starters ship zero runtime code — the shared copy is vendored on first import', () => {
+    for (const t of ['blank', 'starter']) {
       const dir = path.resolve(__dirname, `../templates/${t}/src/_runtime`)
       expect(fs.existsSync(dir)).toBe(false)
     }

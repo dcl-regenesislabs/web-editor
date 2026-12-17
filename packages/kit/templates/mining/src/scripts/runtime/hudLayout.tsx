@@ -11,10 +11,13 @@
 //   glanceable, non-interactive info (score, lives, a status line) the game can live without while the chat is
 //   open, and never for a game that needs the chat open; buttons and anything essential go right, top or in a
 //   window. Both columns cut off what does not fit;
-// - 'top': status and notifications at the top centre, at most HUD_COLUMN_WIDTH wide;
-// - 'bottom': short hints and notices above the bottom centre, at most HUD_NOTICE_WIDTH wide, never interactive;
+// - 'top': status and notifications at the top centre, at most HUD_COLUMN_WIDTH wide (on a phone, the centre of the
+//   screen, as a DclModal is, rather than of the interactable area);
+// - 'bottom': short hints and notices above the bottom centre, at most HUD_NOTICE_WIDTH wide, never interactive (on a
+//   phone, centred on the screen like 'top');
 // - 'modal': a window, drawn only while its `open()` answers true, centred in the interactable area (or, with
-//   `centred: true`, on the whole screen: a small dialog the phone's left controls cannot reach) over the
+//   `centred: true`, on the whole screen: a small dialog the phone's left controls cannot reach; a DclModal is
+//   centred on a phone's screen by itself, clear of the explorer's top-left buttons) over the
 //   game. With `close`, the whole screen behind it dims and a tap there calls close(). Its render draws the
 //   window whenever it is called (open() alone decides when it shows), so the editor's mobile check can open it
 //   to measure it; give the window's panel a uiTransform elementId so it is measured. While it is open the
@@ -43,7 +46,9 @@ import ReactEcs, { InteractableArea, ReactEcsRenderer, UiEntity } from '@dcl/sdk
 import { engine, InputAction, InputModifier, Schemas, TouchScreenControls, type LastWriteWinElementSetComponentDefinition } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { UI_CANVAS } from './uiTheme'
-import { PHONE_LEFT_COLUMN, PHONE_SCREEN, mainTouchAction, phoneShare, touchButtonHidden, visibleTouchButtons } from './pure/phoneControls'
+import { WindowMotion, WindowMotionEnd, motionNow, shownFor } from './uiMotion'
+import { WINDOW_CLOSE, appear, windowOut } from './pure/uiMotion'
+import { PHONE_EXPLORER_BUTTONS, PHONE_LEFT_COLUMN, PHONE_SCREEN, PHONE_SCREEN_INSET, mainTouchAction, phoneShare, touchButtonHidden, visibleTouchButtons } from './pure/phoneControls'
 
 export type HudSlot = 'left' | 'top' | 'right' | 'bottom' | 'modal'
 export const HUD_COLUMN_WIDTH = 340
@@ -107,6 +112,7 @@ function mount(state: HudLayoutState): void {
   state.mounted = true
   ReactEcsRenderer.addUiRenderer(engine.addEntity(), HudLayout, UI_CANVAS)
   ReactEcsRenderer.addUiRenderer(engine.addEntity(), PhoneLeftColumn, { ...UI_CANVAS, screenInset: 'none' })
+  ReactEcsRenderer.addUiRenderer(engine.addEntity(), PhoneCentreRows, { ...UI_CANVAS, screenInset: 'none' })
   ReactEcsRenderer.addUiRenderer(engine.addEntity(), WindowLayer, { ...UI_CANVAS, screenInset: 'none', zIndex: 10 })
   engine.addSystem(syncTouchControls)
 }
@@ -242,8 +248,8 @@ function Stack(props: { slot: Exclude<HudSlot, 'modal'>; align: 'flex-start' | '
 function HudLayout() {
   const phone = isMobile()
   return <UiEntity uiTransform={{ positionType: 'absolute', width: '100%', height: '100%', pointerFilter: 'none' }}>
-    <Stack slot="top" align="center" side={{ left: 0 }} />
-    <Stack slot="bottom" align="center" side={{ left: 0 }} />
+    {phone ? null : <Stack slot="top" align="center" side={{ left: 0 }} />}
+    {phone ? null : <Stack slot="bottom" align="center" side={{ left: 0 }} />}
     {phone ? null : <Stack slot="left" align="flex-start" side={{ left: HUD_MARGIN }} />}
     <Stack slot="right" align="flex-end" side={{ right: HUD_MARGIN }} bottom={phone ? actionButtonsReach() : undefined} />
     {/* how many modals the mobile check can open, one by one */}
@@ -254,27 +260,100 @@ function HudLayout() {
 // The phone's interactable area starts right of the explorer's chat column, about a quarter across: drawn there the
 // left column would float beside the top centre. It is placed on the whole screen instead, in shares of it, so it
 // follows the explorer's controls on any phone.
+// The top and bottom slots on a phone: centred on the screen, as a window is, rather than in the interactable area,
+// which starts right of the explorer's chat; kept clear of the explorer's top-left buttons by the same floor.
+function PhoneCentreRow(props: { slot: 'top' | 'bottom' }) {
+  if (!isMobile()) return null
+  const items = drawn(props.slot)
+  if (items.length === 0) return null
+  const top = props.slot === 'top'
+  const edge = top ? { top: phoneShare(PHONE_SCREEN_INSET.top, 'height') } : { bottom: phoneShare(PHONE_SCREEN_INSET.bottom, 'height') }
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, right: 0, ...edge }, flexDirection: 'row',
+    alignItems: top ? 'flex-start' : 'flex-end', padding: top ? { top: HUD_MARGIN } : { bottom: HUD_MARGIN }, pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ height: 1, flexGrow: 1, flexBasis: 0, minWidth: phoneShare(PHONE_WINDOW_LEFT, 'width'), pointerFilter: 'none' }} />
+    <UiEntity uiTransform={{ flexDirection: top ? 'column' : 'column-reverse', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>{items}</UiEntity>
+    <UiEntity uiTransform={{ height: 1, flexGrow: 1, flexBasis: 0, minWidth: phoneShare(PHONE_SCREEN_INSET.right, 'width'), pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+function PhoneCentreRows() {
+  return <UiEntity uiTransform={{ positionType: 'absolute', width: '100%', height: '100%', pointerFilter: 'none' }}>
+    <PhoneCentreRow slot="top" />
+    <PhoneCentreRow slot="bottom" />
+  </UiEntity>
+}
+
 function PhoneLeftColumn() {
   if (!isMobile()) return null
   return <Stack slot="left" align="flex-start" side={{ left: phoneShare(PHONE_LEFT_COLUMN.left, 'width') }}
     top={phoneShare(PHONE_LEFT_COLUMN.top, 'height')} bottom={phoneShare(PHONE_SCREEN.height - PHONE_LEFT_COLUMN.bottom, 'height')} />
 }
 
+// A window that closes stays on screen for WINDOW_CLOSE seconds while it shrinks and fades, so it does not blink out.
+const closing = new Map<number, number>()
+const openBefore = new Set<number>()
+
+// On a phone the interactable area starts right of the explorer's chat, so a window centred in it sits off the
+// screen's centre. It is centred on the screen instead, and pushed right only as far as it must be to clear the
+// explorer's top-left buttons: two growing spacers split the free width, the left one never under that edge.
+const PHONE_WINDOW_LEFT = PHONE_EXPLORER_BUTTONS[0] + PHONE_EXPLORER_BUTTONS[2] + HUD_MARGIN
+
+// shared by every copy of the kit in the scene, as the layout itself is: a prefab's DclModal may be another copy's
+const FIXED_KEY = '__dclFixedWidthWindows_v1'
+const fixedStore = globalThis as unknown as Record<string, Set<unknown> | undefined>
+const FIXED_WIDTH = fixedStore[FIXED_KEY] ?? (fixedStore[FIXED_KEY] = new Set<unknown>())
+
+/** Marks a window component as a fixed width (DclModal): on a phone it is centred on the screen rather than in the
+ *  interactable area. A window that fills the area (UiWindow, a width of '100%') is left unmarked. */
+export function markFixedWidthWindow(component: unknown): void {
+  FIXED_WIDTH.add(component)
+}
+
+function fixedWidth(element: ReactEcs.JSX.Element): boolean {
+  const type: unknown = element.type
+  return FIXED_WIDTH.has(type)
+}
+
+function PhoneWindowArea(props: { index: number; children?: ReactEcs.JSX.Element }) {
+  return <UiEntity uiTransform={{ elementId: `hud:modal:${props.index}:phone`, width: '100%', height: '100%', flexDirection: 'row', alignItems: 'center', pointerFilter: 'none',
+    padding: { top: phoneShare(PHONE_SCREEN_INSET.top, 'height'), bottom: phoneShare(PHONE_SCREEN_INSET.bottom, 'height') } }}>
+    <UiEntity uiTransform={{ height: 1, flexGrow: 1, flexBasis: 0, minWidth: phoneShare(PHONE_WINDOW_LEFT, 'width'), pointerFilter: 'none' }} />
+    {props.children}
+    <UiEntity uiTransform={{ height: 1, flexGrow: 1, flexBasis: 0, minWidth: phoneShare(PHONE_SCREEN_INSET.right, 'width'), pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
 // Windows draw over the whole screen so a backdrop can dim all of it; the window itself stays in the interactable area.
 function WindowLayer() {
   const out: ReactEcs.JSX.Element[] = []
+  const measuring = previewedModal() !== NO_PREVIEW
+  const now = motionNow()
   itemsIn('modal').forEach((item, index) => {
-    if (!modalOpen(item, index)) return
+    const open = modalOpen(item, index)
+    if (open) {
+      openBefore.add(item.id)
+      closing.delete(item.id)
+    } else if (openBefore.delete(item.id) && !measuring) {
+      closing.set(item.id, now)
+    }
+    const closedAt = closing.get(item.id)
+    const leaving = closedAt === undefined ? null : now - closedAt
+    if (leaving !== null && leaving >= WINDOW_CLOSE) closing.delete(item.id)
+    if (!open && (leaving === null || leaving >= WINDOW_CLOSE)) return
     const element = item.render()
     if (element === null) return
-    const close = item.close
+    const close = leaving === null ? item.close : undefined
+    const moving = <WindowMotion leaving={measuring ? null : leaving} still={measuring}>{element}</WindowMotion>
+    const dim = measuring ? 1 : leaving !== null ? windowOut(leaving) : appear(shownFor(`hud:modal:${item.id}`), 0, 0.2)
     out.push(<UiEntity key={item.id} uiTransform={{ elementId: `hud:modal:${index}`, positionType: 'absolute', width: '100%', height: '100%',
-      pointerFilter: close === undefined ? 'none' : 'block' }} uiBackground={close === undefined ? undefined : { color: WINDOW_DIM }}
+      pointerFilter: close === undefined ? 'none' : 'block' }} uiBackground={item.close === undefined ? undefined : { color: { ...WINDOW_DIM, a: WINDOW_DIM.a * dim } }}
       onMouseDown={close === undefined ? undefined : () => close()}>
       {item.centred === true
-        ? <UiEntity uiTransform={{ elementId: `hud:modal:${index}:centre`, width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{element}</UiEntity>
-        : <InteractableArea uiTransform={{ alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{element}</InteractableArea>}
+        ? <UiEntity uiTransform={{ elementId: `hud:modal:${index}:centre`, width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{moving}</UiEntity>
+        : isMobile() && fixedWidth(element) ? <PhoneWindowArea index={index}>{moving}</PhoneWindowArea>
+        : <InteractableArea uiTransform={{ alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{moving}</InteractableArea>}
     </UiEntity>)
   })
+  out.push(<WindowMotionEnd key="motion-end" />)
   return <UiEntity uiTransform={{ positionType: 'absolute', width: '100%', height: '100%', pointerFilter: 'none' }}>{out}</UiEntity>
 }
