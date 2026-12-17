@@ -143,6 +143,7 @@ describe('per-prefab AI guides', () => {
     expect(guidedFolders).toEqual([
       'announcer',
       'camera-rig',
+      'daily-reward',
       'enemies',
       'game-flow',
       'health-respawn',

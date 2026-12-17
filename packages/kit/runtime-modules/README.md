@@ -76,6 +76,8 @@ Rules for modules in this folder:
 | `pure/shopRules` | a purchase's order (checks, spend, hand over, refund), the request's shape, the window's rows and its layout |
 | `upgrades` | each player's upgrade levels, saved in `game.playerData` and published for present players; the script API (`levelOf`, `myLevel`, `onUpgrade`, `setUpgradeLevel`); the Shop and the Resource Node start it |
 | `pure/upgradeRules` | upgrades: the "Name > price / price" list, buying the next level (checks, spend, raise, refund), and how much faster a level makes a gather |
+| `dailyReward` | Daily Rewards: each pays a player once every `hours` into their Wallet, the next of its rewards for each day in a row and day 1 again after a missed one; the server settles each claim and keeps streaks in player data; the script API (`dailyStatusOf`, `claimDaily`, `onDailyClaim`) and the chest's prompt, line and toasts (`mountDailyRewardHud`); the Daily Reward registers into it |
+| `pure/dailyRules` | a claim's order (record, pay, undo), the streak and the countdown, and the rewards list |
 | `pure/walletRules` | the wallet rules: earn up to a ceiling, spend all or nothing, repair of what storage or the wire returns, and the Sell Point's price list |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |
 | `runs` | validated starts, ordered checkpoints, pickups, timed finishes and personal restarts |
@@ -150,6 +152,7 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclInventory_v1` | `inventory.ts` — the Inventory's settings, server bags and the client view |
 | `__dclUiMotion_v1` | `uiMotion.ts` — when each piece of UI opened, was pressed or changed, and the window closing now |
 | `__dclFixedWidthWindows_v1` | `hudLayout.tsx` — the window components (`DclModal`) a phone centres on the screen rather than in the interactable area |
+| `__dclDailyReward_v1` | `dailyReward.ts` — the registered Daily Rewards, server streaks, the client view and the `onDailyClaim` listeners |
 | `__dclShop_v1` | `shop.ts` — the registered Shops and the `onPurchase` listeners |
 | `__dclUpgrades_v1` | `upgrades.ts` — present players' levels on the server, the published ones on a client, and the `onUpgrade` listeners |
 | `__dclWallet_v1` | `wallet.ts` — the wallet's settings, server wallets and the client view |
@@ -182,6 +185,7 @@ keys) do not touch the engine's message table but must not collide either:
 | request `enemies.hit`, broadcast `enemies.defeated`, state `game.state.enemies` | `enemies.ts` (claimed by the Enemies guide) |
 | request `kit.shove`, broadcasts `kit.shoved`, `kit.shoveLanded` | `shove.ts` |
 | request `inventory.act`, broadcast `inventory.event`, state `game.state.inventory`, playerData key `inventory` | `inventory.ts` (claimed by the Inventory guide) |
+| request `daily.claim`, state `game.state.daily`, playerData key `daily` | `dailyReward.ts` (claimed by the Daily Reward guide) |
 | request `shop.buy` | `shop.ts` (claimed by the Shop guide) |
 | state `game.state.upgrades`, broadcast `upgrades.event`, `game.playerData` key `upgrades` | `upgrades.ts` (claimed by the Shop guide) |
 | broadcast `wallet.event`, state `game.state.wallet`, playerData key `wallet` | `wallet.ts` (claimed by the Wallet guide) |
