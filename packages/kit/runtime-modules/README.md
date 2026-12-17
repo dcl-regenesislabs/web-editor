@@ -101,7 +101,7 @@ Rules for modules in this folder:
 | `pure/carryPrediction` | this player's carry actions shown before the server answers, replayed over server state and rolled back on refusal or expiry |
 | `enemies` | enemies that chase the nearest player, the same for everyone: server-decided legs in `game.state.enemies`, client copies interpolated on the shared clock, and the script API (`enemyTargets`, `hitEnemy`, `onEnemyDefeated`…); the Enemies prefab registers into it |
 | `pure/encounter` | One target, a visible warning, an active interval and recovery. The server advances eligibility. Clients read the same phase from game time. |
-| `pure/sweep` | A traveling wall with a shared position, heading and hit volume for the server and the visible model. |
+| `pure/sweep` | A traveling wall with shared position, heading, contact and HUD warnings. Use `sweepAt(readSweep(game.state.sweep), game.now())` on clients and `front?.warning(feet)` for the gap to its edge. |
 | `pure/arenaRound` | Track strict elimination after a lobby transfer. Verify position at entry, during play and at payout. |
 | `pure/raceRound` | Verify a staged start and ordered landings. Report the chosen gate, each finish and any runners still active at the optional deadline. |
 | `pure/roundTransfer` | On the client, remember arrival across frames so a later retry cannot pull a runner back. |

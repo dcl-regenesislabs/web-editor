@@ -14,18 +14,42 @@ export interface Sweep {
   depth: number
 }
 
-export function sweepAt(s: Sweep, now: number) {
-  if (now < s.startsAt || now > s.endsAt || s.endsAt <= s.startsAt) return null
+const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object'
+const point = (v: unknown) => record(v) && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)
+const size = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0
+
+function valid(raw: unknown): raw is Sweep {
+  return record(raw) && point(raw.from) && point(raw.to) && Number.isFinite(raw.startsAt) &&
+    Number.isFinite(raw.endsAt) && size(raw.width) && size(raw.height) && size(raw.depth)
+}
+
+export function readSweep(raw: unknown): Sweep | null {
+  return valid(raw) ? raw : null
+}
+
+export function sweepAt(s: Sweep | null, now: number) {
+  if (!s || !Number.isFinite(now) || now < s.startsAt || now > s.endsAt || s.endsAt <= s.startsAt) return null
   const dx = s.to.x - s.from.x, dz = s.to.z - s.from.z
   const length = Math.hypot(dx, dz)
   if (!length) return null
   const t = (now - s.startsAt) / (s.endsAt - s.startsAt)
   const position = { x: s.from.x + dx * t, y: s.from.y + (s.to.y - s.from.y) * t, z: s.from.z + dz * t }
-  function hits(feet: Vec3 | null) {
-    if (!feet || feet.y >= position.y + s.height || feet.y + 1.8 <= position.y) return false
+  const { width, height, depth } = s
+  function gap(feet: Vec3) {
+    if (feet.y >= position.y + height || feet.y + 1.8 <= position.y) return null
     const x = feet.x - position.x, z = feet.z - position.z
-    return Math.abs(x * dz - z * dx) <= s.width * length / 2 &&
-      Math.abs(x * dx + z * dz) <= s.depth * length / 2
+    if (Math.abs(x * dz - z * dx) > width * length / 2) return null
+    const along = (x * dx + z * dz) / length
+    return Math.sign(along) * Math.max(0, Math.abs(along) - depth / 2)
   }
-  return { position, yawDegrees: Math.atan2(dx, dz) * 180 / Math.PI, hits }
+  const hits = (feet: Vec3 | null) => !!feet && gap(feet) === 0
+  /** Position of the wall relative to the player, along its direction of travel. */
+  function warning(feet: Vec3 | null) {
+    if (!feet) return ''
+    const metres = gap(feet)
+    if (metres === null) return 'Clear'
+    if (metres === 0) return 'Contact'
+    return Math.ceil(Math.abs(metres)) + (metres > 0 ? ' m behind' : ' m ahead')
+  }
+  return { position, yawDegrees: Math.atan2(dx, dz) * 180 / Math.PI, hits, warning }
 }

@@ -228,7 +228,8 @@ export function moduleTool(options: {
       const assignment = contract + ' ' + primary?.job
       const moments = design.moments?.filter(m => !m.owner || m.owner === primary?.path) ?? []
       const route = moments.some(m => m.kind === 'route' && m.race === true)
-      const sweep = moments.some(m => m.sweep === true) || /\bsweepAt\b/.test(assignment)
+      const fronts = design.moments?.filter(m => m.sweep === true) ?? []
+      const sweep = fronts.length > 0 || /\bsweepAt\b/.test(assignment)
       const race = route || /\braceRound\b/.test(assignment)
       const rounds = race || /\b(?:arenaRound|roundTransfer|movePlayerTo|newRound|roundResult|publishResult)\b/.test(assignment)
       const hazard = moments.some(m => m.kind === 'encounter' || m.kind === 'weather')
@@ -253,7 +254,9 @@ export function moduleTool(options: {
               names.add('sceneNames.ts')
             }
           }
-          if (sweep && owner === primary) names.add('pure/sweep.ts')
+          const sweepHud = owner === hud || (!hud && owner.path.endsWith('.tsx'))
+          const usesSweep = sweep && (owner === primary || sweepHud || fronts.some(m => m.owner === owner.path))
+          if (usesSweep) names.add('pure/sweep.ts')
           const runtime = await Promise.all([...names].map(async name => {
             const source = references.get(name) ?? read(name)
             references.set(name, source)
@@ -268,9 +271,12 @@ export function moduleTool(options: {
             const motion = (whole || side === 'Client') && runtime.some(ref => ref.name === 'sceneNames.ts' && ref.source.includes('export function namedMovers('))
               ? ' For moving placed objects use namedMovers from ./runtime/sceneNames once per group. Run its callback every tick from frame one. Move from base, never accumulate offsets.'
               : ''
-            const sweepRule = sweep && owner === primary
-              ? 'Both sides import sweepAt from ./runtime/pure/sweep. Server publishes one Sweep in game.state covering the exposed course. Each frame use sweepAt(sweep, game.now()). Client draws the named wall at position with yawDegrees, hidden when null or the round ends. Only hits(game.positionOf(player)) during visible contact causes damage. No fallback axis check or timeout damage. Warn first and keep the restart outside the wall.'
-              : undefined
+            const sweepSource = usesSweep && runtime.find(ref => ref.name === 'pure/sweep.ts')?.source
+            const hasWarning = sweepSource && sweepSource.includes('export function readSweep(') && sweepSource.includes('function warning(')
+            const sweepRule = !sweepSource || sweepSource.startsWith('Module unavailable.') ? undefined :
+              'Share one Sweep at game.state.sweep unless the contract names a different field. Use ./runtime/pure/sweep.' +
+              (hasWarning && side !== 'Server' ? ' Each frame use const front = sweepAt(readSweep(game.state.sweep), game.now()). For HUD use front?.warning(feet) with local avatar feet. It reports contact, clearance or gap to the edge ahead/behind. Hide when absent. Never reconstruct a second clock or clamp the distance.' : '') +
+              (sweepHud && owner !== primary ? '' : ' Server publishes the sweep and clears it at round end. Use sweepAt(sweep, game.now()). Client draws the named wall at position with yawDegrees, hidden when null. Only hits(game.positionOf(player)) during visible contact causes damage. Warn first and keep the restart outside the wall.')
             const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud, race) + motion }
               : whole && (race || hazard || rounds) ? { assignment: owner.job + ' On the server track players via game.onPlayerJoin and game.onPlayerLeave. ' + entryRule(race) +
                 ' On the client use roundTransfer() from ./runtime/pure/roundTransfer for shared entry and return. Reconcile each frame, with a unique destination ID per transition. Move only on "move".' + motion }

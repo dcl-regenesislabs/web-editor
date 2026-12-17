@@ -132,8 +132,30 @@ it.each([false, true])('routes shared movement and race gates to the responsible
     expect(writer?.runtime.map(r => r.name)).toContain('pure/sweep.ts')
     expect(writer?.sweepRule).toContain('hits(game.positionOf(player))')
   }
-  expect(seen.get(hud.path)?.runtime).toEqual([])
-  expect(seen.get(hud.path)?.sweepRule).toBeUndefined()
+  expect(seen.get(hud.path)?.runtime.map(r => r.name)).toEqual(['pure/sweep.ts'])
+  expect(seen.get(hud.path)?.sweepRule).toContain('game.state.sweep')
+  expect(seen.get(hud.path)?.sweepRule).not.toContain('warning(feet)')
+})
+
+it('shares one live sweep reference across the server, client and mounted HUD', async () => {
+  const seen = new Map<string, string>()
+  const { run, call } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    seen.set(payload.writeOnly, payload.sweepRule)
+    return { text: 'export const entry = true', usage }
+  }, undefined, { ...design(), moments: [{ kind: 'weather', sweep: true, outcome: 'A wave approaches' }] })
+  const original = call.getMockImplementation()!
+  call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/sweep.ts'
+    ? Promise.resolve(JSON.stringify({ content: 'export function readSweep(raw: unknown) {}\nfunction warning(feet: Vec3) {}' }))
+    : original(tool, args))
+  await run([split, hud])
+  expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/pure/sweep.ts')).toHaveLength(1)
+  expect(seen.get(server)).toContain('hits(game.positionOf(player))')
+  for (const path of [client, hud.path]) {
+    expect(seen.get(path)).toContain('sweepAt(readSweep(game.state.sweep), game.now())')
+    expect(seen.get(path)).toContain('front?.warning(feet)')
+  }
+  expect(seen.get(hud.path)).not.toContain('hits(')
 })
 
 it('gives a staged race one shared result rule and keeps finish detection on the server', async () => {

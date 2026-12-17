@@ -34,6 +34,14 @@ reported point on the outgoing deck, including floor height. Check the
 landing after gravity settles. A player who teleports into a gap can end up
 back on the island with the benefit already spent.
 
+For a traveling hazard the server, client and HUD share one Sweep.
+The HUD reads the same timeline as the visible wall. A warning reports the
+distance to the nearer edge along the direction of travel. A player above
+the wall or beside it sees Clear. After a shield rescue the wall can be ahead.
+For a pursuit the editor estimates arrival from the longer measured route at
+6.5 m/s with turns. This is a starting estimate based on the island trial.
+Adjust for different movement rules, blocked paths and required actions.
+
 See the [floating island trial](GAMEPLAY-FINDINGS.md#floating-islands)
 for what worked, the failed transfer and the separate SDK reproduction.
 

@@ -111,6 +111,24 @@ export function bridgeLandings(plan: unknown, notes: unknown[]) {
     '. These override estimated targets. Bridges curve over open air. For boosts and rescues use the exact XZ on the outgoing deck with Y + 0.5 or an unlocked island. Never extrapolate a straight offset. Confirm the player stays on solid ground after landing.'
 }
 
+function pursuit(areas: AreaOrigin[], routes: { metres: number }[]) {
+  const start = areas[0], finish = areas[areas.length - 1]
+  const x = finish.x - start.x, z = finish.z - start.z
+  const distance = Math.hypot(x, z)
+  if (distance < 1) return ''
+  let halfWidth = 0
+  for (const a of areas) {
+    const dx = a.x - start.x, dz = a.z - start.z
+    const progress = (dx * x + dz * z) / distance
+    if (progress < 0 || progress > distance) return ''
+    halfWidth = Math.max(halfWidth, Math.abs(dx * z - dz * x) / distance + (a.radius ?? 0))
+  }
+  const arrival = Math.ceil(Math.max(...routes.map(r => r.metres)) / 6.5)
+  return ' For a chase from behind, the finish is ' + Math.round(distance) + ' m downrange. Cover at least ' +
+    Math.ceil(2 * halfWidth) + ' m across the stops plus bends. Aim for the leading edge to reach the finish around ' +
+    arrival + ' s after GO (longer route at 6.5 m/s with turns). Add mandatory action time. Include the head start in that estimate. Leave room for a close win and make a pause costly.'
+}
+
 export function racePace(design: RecordedDesign, notes: unknown[]) {
   const areas = design.origins
   if (!areas || areas.length < 2 || !design.moments?.some(m => m.kind === 'route' && m.race === true)) return ''
@@ -130,7 +148,8 @@ export function racePace(design: RecordedDesign, notes: unknown[]) {
   const similar = routes.some((r, i) => i > 0 && r.metres < routes[i - 1].metres * 1.1)
   return '\nShortest trail estimates from ' + areas[0].name + ' to ' + areas[areas.length - 1].name + ' via ' +
     routes.map(r => r.name + ' ' + Math.round(r.metres) + ' m (~' + (r.metres / 10).toFixed(1) + ' s running)').join(', ') +
-    '. Includes bends and slopes through centers. Add time for obstacles and decisions. Start pressure during the run.' + marked +
+    '. Includes bends and slopes through centers. Add time for obstacles and decisions. Start pressure during the run.' +
+    (design.moments.some(m => m.sweep) ? pursuit(areas, routes) : '') + marked +
     (similar ? ' Similar distances. Treat this as a tie. Give BOTH branches a distinct server benefit on crossing, e.g. shield vs reward multiplier. Show both effects before the split. Do not advertise a fast path without an actual boost.' : '')
 }
 

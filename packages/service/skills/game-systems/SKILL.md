@@ -43,7 +43,12 @@ both paths through a fork count. See [rounds](references/rounds.md#participation
 
 For a moving wall, avalanche or wave set `sweep:true` and name its model as
 the moment's target. Use one shared `Sweep` from `./runtime/pure/sweep` to
-drive the model and contact. Cover the exposed route before the deadline.
+drive the model, contact and warnings. Publish it at `game.state.sweep`
+and clear it on reset. On the client use
+`const front = sweepAt(readSweep(game.state.sweep), game.now())`.
+Show `front?.warning(feet)` to report the gap to the wall or contact.
+For pursuit, tune the wall to the measured trip including required actions.
+Give the player a close escape at a steady pace. Check a pause on the way.
 Keep the recovery area clear. Sample often enough that the hazard moves
 less than its thickness between server checks. A player outside its path
 can still lose on time. Give that result its own message.

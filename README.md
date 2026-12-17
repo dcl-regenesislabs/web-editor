@@ -410,6 +410,10 @@ scene before ordering missing pieces.
 For a traveling hazard, mark the moment with `sweep:true` and set its model
 target. The gameplay scripts can use `pure/sweep` to move the visible front
 and test contact at the same position, whether written together or separately.
+The HUD can read the same sweep and call `front.warning(feet)` to show
+contact or the gap to the nearest edge, including after the front passes.
+For chases the writers receive a suggested arrival time from the measured
+routes and the minimum span across the stops. Adjust for bends and actions.
 For moving scenery, `namedMovers` in `./runtime/sceneNames` keeps each object's
 original local pose and retries missing bindings independently on the client.
 For per-player endings, `pure/roundResult` lets the HUD show the server's public
