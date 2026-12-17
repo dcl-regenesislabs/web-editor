@@ -27,6 +27,19 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('flags an ignored position and look broadcast but accepts named or dynamic listeners', async () => {
+    const { run, files, encoder } = setup()
+    const header = "import { game } from './runtime/game'\n"
+    files.set('src/scripts/Server.ts', encoder.encode(header + "game.broadcast('hit', { pos, look: target }, player)"))
+    const review = async (source: string) => {
+      files.set('src/scripts/Client.ts', encoder.encode(header + source))
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.scriptWarnings
+    }
+    expect(await review("game.onBroadcast('win', celebrate)")).toEqual([expect.stringMatching(/Server.ts:2.*hit.*publishTransfer/)])
+    expect(await review("game.onBroadcast('hit', move)")).toBeUndefined()
+    expect(await review('game.onBroadcast(eventName, move)')).toBeUndefined()
+  })
+
   it('flags incompatible rescue event coordinates across generated modules', async () => {
     const { run, files, encoder } = setup()
     const header = "import { game as g } from './runtime/game'\n"

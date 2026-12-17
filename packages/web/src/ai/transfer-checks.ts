@@ -28,8 +28,14 @@ export function transferChecks() {
   type Site = { name: string; fields: Set<string>; location: string }
   const sent: Site[] = [], handlers: Site[] = []
   const uncertain = new Set<string>()
+  const listeners = new Set<string>()
+  let dynamicListener = false
   function inspect(method: string, call: ts.CallExpression, location: string) {
     const [event, data] = call.arguments
+    if (method === 'onBroadcast' && event) {
+      if (ts.isStringLiteralLike(event)) listeners.add(event.text)
+      else dynamicListener = true
+    }
     if (!event || !ts.isStringLiteralLike(event) || !data) return
     const name = event.text
     if (method === 'broadcast') {
@@ -47,6 +53,10 @@ export function transferChecks() {
   }
   function warnings() {
     const result = []
+    if (!dynamicListener) for (const { name, fields, location } of sent) {
+      if (listeners.has(name) || !fields.has('pos') || !fields.has('look')) continue
+      result.push(location + ' — ' + name + ' sends pos and look without a matching onBroadcast handler. For a return, pair publishTransfer on the server with pendingTransfer on the client. Verify the player actually moves.')
+    }
     for (const { name, fields, location } of handlers) {
       const keys = nested.filter(key => fields.has(key))
       if (!keys.length || axes.some(key => fields.has(key)) || uncertain.has(name)) continue
