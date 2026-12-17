@@ -193,7 +193,7 @@ it('carries the whole art direction across batches, including reviews, and rejec
   }
 })
 
-it.each(['retry', 'new turn', 'delete', 'replace', 'another target'])(
+it.each(['retry', 'over budget', 'new turn', 'delete', 'replace', 'another target'])(
   'limits a second model order to the rejected source of the same target and turn (%s)',
   async mode => {
     const write = vi.fn(async () => ({ text: 'make(0)', usage }))
@@ -203,12 +203,13 @@ it.each(['retry', 'new turn', 'delete', 'replace', 'another target'])(
     })
     const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) =>
       JSON.stringify({ id: '720', model: 'models/part.glb', clips: [] }))
+    const reason = mode === 'over budget' ? 'The model exceeds the authoring limit: triangles' : 'The model script failed: still too small'
     call.mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '720' } }] }))
       .mockRejectedValueOnce(Error('The model script failed: too small'))
-      .mockRejectedValueOnce(Error('The model script failed: still too small'))
+      .mockRejectedValueOnce(Error(reason))
     const builds = createModelBuilds({ call, write, revise, composition: true })
     async function order(into: string, at?: number[]) {
-      await builds.tool.execute('order', { style: 'paint', models: [{ into, at, brief: 'Latch' }] }, undefined, undefined, {} as never)
+      await builds.tool.execute('order', { style: 'paint', models: [{ into, at, brief: 'Latch', ...(at ? { setSize: [8, 12] } : {}) }] }, undefined, undefined, {} as never)
       await builds.settled()
       return builds.takeReport()?.text
     }
@@ -219,11 +220,15 @@ it.each(['retry', 'new turn', 'delete', 'replace', 'another target'])(
     if (mode === 'replace') builds.observeExport({ type: 'buildModel', into: '720' }, '{"id":"720"}')
     const target = mode === 'another target' ? '721' : '720'
     expect(await order(target)).toContain('built')
-    expect(write).toHaveBeenCalledTimes(mode === 'retry' ? 1 : 2)
-    expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: target, code: mode === 'retry' ? 'make(2)' : 'make(0)' } })
-    if (mode === 'retry') {
-      expect(revise.mock.calls[1][0].at(-1)?.text).toContain('still too small')
+    const reused = mode === 'retry' || mode === 'over budget'
+    expect(write).toHaveBeenCalledTimes(reused ? 1 : 2)
+    const last = call.mock.calls.at(-1)?.[1].request
+    expect(last).toMatchObject({ into: target, code: reused ? 'make(2)' : 'make(0)' })
+    if (reused) {
+      expect(last).toMatchObject({ collisions: 'none' })
+      expect(revise.mock.calls[1][0][0].text).toContain('8 m wide by 12 m deep')
+      expect(revise.mock.calls[1][0].at(-1)?.text).toContain(reason)
       expect(revise.mock.calls[1][0].at(-1)?.text).toContain('make(1)')
-    }
+    } else expect(last).not.toHaveProperty('collisions')
   }
 )
