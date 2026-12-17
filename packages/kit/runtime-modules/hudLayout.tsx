@@ -13,7 +13,8 @@
 //   window. Both columns cut off what does not fit;
 // - 'top': status and notifications at the top centre, at most HUD_COLUMN_WIDTH wide (on a phone, the centre of the
 //   screen, as a DclModal is, rather than of the interactable area);
-// - 'bottom': short hints and notices above the bottom centre, at most HUD_NOTICE_WIDTH wide, never interactive;
+// - 'bottom': short hints and notices above the bottom centre, at most HUD_NOTICE_WIDTH wide, never interactive (on a
+//   phone, centred on the screen like 'top');
 // - 'modal': a window, drawn only while its `open()` answers true, centred in the interactable area (or, with
 //   `centred: true`, on the whole screen: a small dialog the phone's left controls cannot reach; a DclModal is
 //   centred on a phone's screen by itself, clear of the explorer's top-left buttons) over the
@@ -111,7 +112,7 @@ function mount(state: HudLayoutState): void {
   state.mounted = true
   ReactEcsRenderer.addUiRenderer(engine.addEntity(), HudLayout, UI_CANVAS)
   ReactEcsRenderer.addUiRenderer(engine.addEntity(), PhoneLeftColumn, { ...UI_CANVAS, screenInset: 'none' })
-  ReactEcsRenderer.addUiRenderer(engine.addEntity(), PhoneTopRow, { ...UI_CANVAS, screenInset: 'none' })
+  ReactEcsRenderer.addUiRenderer(engine.addEntity(), PhoneCentreRows, { ...UI_CANVAS, screenInset: 'none' })
   ReactEcsRenderer.addUiRenderer(engine.addEntity(), WindowLayer, { ...UI_CANVAS, screenInset: 'none', zIndex: 10 })
   engine.addSystem(syncTouchControls)
 }
@@ -248,7 +249,7 @@ function HudLayout() {
   const phone = isMobile()
   return <UiEntity uiTransform={{ positionType: 'absolute', width: '100%', height: '100%', pointerFilter: 'none' }}>
     {phone ? null : <Stack slot="top" align="center" side={{ left: 0 }} />}
-    <Stack slot="bottom" align="center" side={{ left: 0 }} />
+    {phone ? null : <Stack slot="bottom" align="center" side={{ left: 0 }} />}
     {phone ? null : <Stack slot="left" align="flex-start" side={{ left: HUD_MARGIN }} />}
     <Stack slot="right" align="flex-end" side={{ right: HUD_MARGIN }} bottom={phone ? actionButtonsReach() : undefined} />
     {/* how many modals the mobile check can open, one by one */}
@@ -259,17 +260,26 @@ function HudLayout() {
 // The phone's interactable area starts right of the explorer's chat column, about a quarter across: drawn there the
 // left column would float beside the top centre. It is placed on the whole screen instead, in shares of it, so it
 // follows the explorer's controls on any phone.
-// The top slot on a phone: centred on the screen, as a window is, rather than in the interactable area, which starts
-// right of the explorer's chat; kept clear of the explorer's top-left buttons by the same floor.
-function PhoneTopRow() {
+// The top and bottom slots on a phone: centred on the screen, as a window is, rather than in the interactable area,
+// which starts right of the explorer's chat; kept clear of the explorer's top-left buttons by the same floor.
+function PhoneCentreRow(props: { slot: 'top' | 'bottom' }) {
   if (!isMobile()) return null
-  const items = drawn('top')
+  const items = drawn(props.slot)
   if (items.length === 0) return null
-  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, right: 0, top: phoneShare(PHONE_SCREEN_INSET.top, 'height') },
-    flexDirection: 'row', alignItems: 'flex-start', padding: { top: HUD_MARGIN }, pointerFilter: 'none' }}>
+  const top = props.slot === 'top'
+  const edge = top ? { top: phoneShare(PHONE_SCREEN_INSET.top, 'height') } : { bottom: phoneShare(PHONE_SCREEN_INSET.bottom, 'height') }
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, right: 0, ...edge }, flexDirection: 'row',
+    alignItems: top ? 'flex-start' : 'flex-end', padding: top ? { top: HUD_MARGIN } : { bottom: HUD_MARGIN }, pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ height: 1, flexGrow: 1, flexBasis: 0, minWidth: phoneShare(PHONE_WINDOW_LEFT, 'width'), pointerFilter: 'none' }} />
-    <UiEntity uiTransform={{ flexDirection: 'column', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>{items}</UiEntity>
+    <UiEntity uiTransform={{ flexDirection: top ? 'column' : 'column-reverse', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>{items}</UiEntity>
     <UiEntity uiTransform={{ height: 1, flexGrow: 1, flexBasis: 0, minWidth: phoneShare(PHONE_SCREEN_INSET.right, 'width'), pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+function PhoneCentreRows() {
+  return <UiEntity uiTransform={{ positionType: 'absolute', width: '100%', height: '100%', pointerFilter: 'none' }}>
+    <PhoneCentreRow slot="top" />
+    <PhoneCentreRow slot="bottom" />
   </UiEntity>
 }
 

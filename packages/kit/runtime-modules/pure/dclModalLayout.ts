@@ -152,11 +152,11 @@ function wrapParagraph(words: string[], perLine: number, fits: (line: string) =>
 }
 
 /** The lines a text wraps to at this width, a word at a time, a word longer than a line split across lines. A line
- *  is kept a glyph short of the width by the font's own advances, so the engine never wraps it again; a paragraph
- *  that takes several lines is balanced, so its last line is not one word left alone under a centred block. */
+ *  also fits the width by the font's own advances, so the engine does not wrap it again; a paragraph that takes
+ *  several lines is balanced, so its last line is not one word left alone under a centred block. */
 export function wrapText(text: string, width: number, fontSize: number): string[] {
   const perLine = Math.max(8, Math.floor(width / (fontSize * GLYPH_EM)))
-  const fits = (line: string) => sansTextWidth(line, fontSize) + fontSize <= width
+  const fits = (line: string) => sansTextWidth(line, fontSize) <= width
   const lines: string[] = []
   for (const paragraph of paragraphs(text)) {
     const words = paragraph.split(/\s+/).filter((w) => w !== '')
