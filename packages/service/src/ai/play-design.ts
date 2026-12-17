@@ -104,8 +104,9 @@ export const playSchema = Type.Object({
   finale: Type.Optional(finale),
   adaptation: Type.Optional(Type.Object({
     miss: phrase('An attempt that won stage one and fails at the next goal even with infinite resources and time. What observable condition is missing?'),
+    masteryMiss: Type.Optional(phrase('Which successful follow-up strategy still fails at mastery with perfect execution, full resources and unlimited speed? Specify the missing decision.')),
     action: phrase('How the player acts differently to recover and satisfy the new condition. Keep the new choice useful on replay.')
-  }, { additionalProperties: false, description: 'Required with afterWin and sequence on new starter games. Implement this test on the server.' })),
+  }, { additionalProperties: false, description: 'For a new starter sequence include miss, action and masteryMiss. Implement both tests on the server.' })),
   sequence: Type.Optional(phrase('For a linear follow-up instead of routes, explain what makes a fixed order essential or how a continuing system gives freedom without branches.')),
   routes: Type.Optional(Type.Array(route, { minItems: 2, description: 'For an open game with several ways forward after the first win. Pair with afterWin and finale. Plan two distinct playable paths in the same world. Let players switch without losing earlier clears. Omit for linear play.' })),
   ending: Type.Optional(phrase('Only for a requested short or finite game. Quote the words requesting it in double quotes and describe the ending.')),
@@ -142,7 +143,7 @@ interface Play {
   afterWin?: FollowUp
   finale?: Finale
   routes?: Route[]
-  adaptation?: { miss: string; action: string }
+  adaptation?: { miss: string; action: string; masteryMiss?: string }
   sequence?: string
   ending?: string
   ongoing?: string
@@ -232,6 +233,9 @@ export function continuationConflict(plan: Record<string, unknown>) {
         return 'Add play.adaptation. Even with unlimited time and currency, why would the original winning tactic fail now? Implement the required new action in modules.contract.'
       if ([test.miss, play.first, win].some(v => comparable(v) === comparable(test.action)))
         return 'Change the recovery in play.adaptation.action. A larger quota, higher price or extra waiting repeats the original tactic.'
+      const miss = test.masteryMiss?.trim()
+      if (!miss || [test.miss, test.action, win, next, mastery].some(v => comparable(v) === comparable(miss)))
+        return 'Add a distinct play.adaptation.masteryMiss. Replay the best second-stage strategy perfectly. Which new decision does it miss? Implement that decision in the final win condition.'
     }
     return
   }
@@ -290,7 +294,7 @@ export function playDirection(plan: Record<string, unknown>) {
   const adaptation = follow && !routes && play.sequence && play.adaptation
   const tests = adaptation ? [{ name: 'winsByAdaptation', label: follow.next, miss: adaptation.miss }] : routes?.flatMap(r => r.method && r.miss ? [{ name: 'winsBy' + r.method, label: r.label, miss: r.miss }] : [])
   if (adaptation && follow) tests?.push({ name: 'winsByMastery', label: follow.mastery,
-    miss: 'Repeating the previous objective faster must be insufficient.' })
+    miss: adaptation.masteryMiss || 'Repeating the previous objective faster must be insufficient.' })
   if (last) tests?.push({ name: 'winsByMastery', label: last.label, miss: last.miss })
   const choice = readChoice(play.choice)
   const simulation = choice && simulateChoice(choice)
@@ -298,6 +302,7 @@ export function playDirection(plan: Record<string, unknown>) {
   if (choice && simulation) {
     rules.push('Decision after the opening. ' + JSON.stringify(choice), simulation.advice)
   }
+  if (kind === 'investment') rules.push('Count opening stock before respawns. Fund a useful first choice or give a productive alternative while restocking. Show the shortfall on refusal. After automation, keep a choice that surplus currency cannot solve.')
   if (play.tradeoff) rules.push('Decision independent of points. ' + play.tradeoff)
   if (typeof play.learning === 'string') rules.push('Practice and mastery. ' + play.learning)
   if (object(play.social)) rules.push('Late join. ' + play.social.arrival, 'When someone leaves. ' + play.social.departure)
@@ -335,14 +340,15 @@ export function playDirection(plan: Record<string, unknown>) {
         '. For repeated tasks verify a second commitment after success without restarting. Check that a rejected claim cannot grant credit or strand the next choice. Verify the earned capability affects those actions. A changed label, price or score alone is insufficient. Check recovery: ' + choice.recovery : '') +
       (routes ? ' Check each route has a working selection and a distinct server win rule. Trace each miss after visiting every target. Reject a shared count with different names. Check switching and prior clears.' : '') +
       (funding ? ' ' + funding : '') +
-      (adaptation ? ' Test the old tactic with ample resources. ' + adaptation.miss + ' Verify the server requires ' + adaptation.action + '.' : '') +
+      (adaptation ? ' Test the old tactic with ample resources. ' + adaptation.miss + ' Verify the server requires ' + adaptation.action + '.' +
+        (adaptation.masteryMiss ? ' Trace the strongest previous play against mastery. ' + adaptation.masteryMiss : '') : '') +
       (last ? ' Check access before and after all paths. Trace the combined action and replay. ' + last.objective + ' ' + last.replay : '') +
       (follow ? ' Trace the shortest win through ' + follow.unlock + ' into ' + follow.next +
         '. Required change: ' + follow.rule + '. Keep this through repairs. Check access from victory and retry. Report unplayed stages.' : '') +
       (play.ongoing ? ' Check that free play remains available on return. Flag a terminal goal or earned title without a playable follow-up.' : '') +
       (play.social ? ' Trace late join and release on departure. A single client cannot prove cooperation. Preserve shared progress. Use a reversible check and report any retained changes.' : '') +
       (repeat ? ' Check the response to the original tactic after access is earned. ' + repeat : '') +
-      (kind === 'investment' ? ' Check for a choice while earning and a use for the final upgrade before reset.' : '') +
+      (kind === 'investment' ? ' Spend the opening stock before any refill. Check for a useful action when short and a use for the final upgrade.' : '') +
       ' Separate observed outcomes from untested ones. No additional playthrough.'
   }
 }

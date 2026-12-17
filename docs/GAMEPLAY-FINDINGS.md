@@ -1918,6 +1918,54 @@ The changes above landed after the export. The regression tests and the
 archived source check cover the new rules. A fresh uncoached player still
 needs to judge the cues and decide whether to continue.
 
+### Rust & Revival · can a perfect second run also beat the third?
+
+“Make a game where I restore an abandoned amusement park.”
+
+The muted headless editor on `41d9fbdc` took **264.35 s** from sending the
+prompt to Play. The assistant finished after 261.31 s. It used 36 parcels,
+nine model jobs, three script jobs, 43 calls and four builds. The plan
+arrived at 56.03 s and the first build returned at 125.97 s. Play checks
+took 12.54 s, views 24.47 s, phone checks 10.03 s and builds 11.91 s.
+Jobs overlapped. The sum of sampled browser RSS peaked at 6,740 MB and
+can include shared pages more than once.
+
+I walked to the three scrap piles and clicked each. At nine parts both
+the carousel (10) and generator (15) refused repairs. Returning to the
+second pile after it refilled let me restore the carousel. It paid passive
+income. I restored the generator, Ferris wheel and coaster. The victory
+screen offered Night Shift immediately. I used the actual button and
+walked to each reported breakdown. The test used known positions and
+server observations to choose where to walk. There were no state edits.
+
+Aiming at the wheel's origin missed. I also initially waited for a
+different ride name, so the probe missed a repeated alarm. Stars fell
+from five to three. Clicking the visible gondola worked. The failed shift
+left all four attractions restored. On retry I returned to the centre
+between calls and kept all five stars. Six quick repairs were observed
+before the victory screen asked for three in another shift.
+
+| Finding and owner | Evidence | Change and closure test |
+| --- | --- | --- |
+| PLAY-24 · investment | Opening supply ran out at 9. Once rides paid income, the night shift began with 40 parts, its retry with 387 and the final challenge with 810. Repairs cost five. | Writers count stock before the first refill and consider decisions after money stops mattering. Check one shortfall, an affordable alternative and a meaningful tradeoff after automation. |
+| UI-19 · hidden refusal | The server replied “Need 10 parts”. The HUD still said “Park reset”. The client discarded resolved replies at `ParkGameClient.ts:177` and `:210`. The last toast displaced directions at `ParkHud.tsx:109`. | Build review found all three sites in the original ZIP. Local reply types with a boolean ok field and a parameterless then handler are a warning. Check for feedback through another channel. Expire notices and confirm the objective updates after a purchase and a refusal. |
+| IN-14 · interaction surface | The wheel pivot was empty. The click aimed at a visible cabin worked. A moving cabin changed subsequent aim. | Place a reachable fixed control on moving attractions. Check the click response against a fresh request. Use the event deadline or ID to distinguish repeated alarms. |
+| RULE-21 · finish and reset | With 25 s between alarms, a 30 s repair window and a 180 s shift, the last alarm can outlive the shift. The code settles missed deadlines before awarding victory and can discard a pending alarm. Any current player can reset shared progress. | Decide how to cancel late work or reserve a full response window. Test the last possible spawn. Authorize team resets and check with another client. |
+| ART-17 · opening | The gate cropped the sightline to the headline ride. The wheel was off to the right. Long empty paths, floating bulbs and dark night surfaces weakened the opening. | Judge the composition at eye level and from the second destination. Put functional cues on the approach and check mounts in daylight. |
+| PLAY-25 · repetition | The same walk and click policy completed stages two and three. Each successful night included at least six observed quick repairs. The final challenge only needed three. | New linear plans must describe a previously successful strategy that fails even with perfect execution. Script writers and review receive that specific missed condition. Inspect it again after repairs. |
+
+The server reached stage 2 with three clears. Full restart returned to
+stage 0 with all three clears, no rides and no parts. A new click awarded
+three parts. The 75 sampled states showed no server or script errors.
+The game demonstrates working progression, recovery and reset. It also
+demonstrates that two different win conditions can reward the same play.
+
+After this run, regression tests and a scan of the unedited project covered
+the new feedback warnings. Planning tests covered the additional missed
+condition. A fresh live generation and first-time player evaluation are
+still needed to measure their effect. The benchmark report now preserves
+named win checks per build when full tool results are available.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

@@ -203,7 +203,8 @@ still request a short ending or free play without victories.
 An open-ended game can offer paths with different abilities and win conditions.
 Completing those paths can unlock a challenge that combines two learned skills.
 A linear story can keep its intended order. The review checks for a separate
-mastery rule after the follow-up goal. A full campaign restart returns to
+mastery rule after the follow-up goal. For a new sequence the planner asks
+which earlier strategy fails even when played perfectly. A full campaign restart returns to
 the opening while retaining earned clears. A fresh game still needs a player
 to evaluate its decisions.
 
@@ -380,7 +381,10 @@ Play can report a previously observed field returning to its starting value as
 Builds warn about unknown literal HUD positions and possible missing symbol glyphs
 in scripts importing `addHudItem` from the shared layout.
 The [gameplay report](docs/GAMEPLAY-SKILLS.md#what-to-check-in-a-generated-game) records
-launches within eight minutes without stopping generation. Check the opening view, scale and player choices separately.
+launches within eight minutes without stopping generation. It tracks named
+win conditions across builds. The assistant flags typed action replies with
+an `ok` flag that a parameterless success callback ignores. Check the opening
+view, scale, refusal feedback and player choices separately.
 New Scene Kit script plans list matching objects and catalog icons in `modules.marks`.
 Use an empty list for physical clues or games without visible matches. Older plans
 that omit this field still load without importing icons.

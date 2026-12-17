@@ -149,3 +149,11 @@ it('asks for a playable alternative after winning and keeps both routes visible 
     { ...kiln, objective: 'Make 2 bowls' }, { ...lens, objective: 'Make 4 bowls' }
   ] } })).toContain('different objective')
 })
+
+it('asks for a useful action on both sides of a stock shortage in investment games', () => {
+  const investment = playDirection({ play: { ...play, kind: 'investment' } })
+  expect(investment.rules).toContain('opening stock before respawns')
+  expect(investment.rules).toContain('surplus currency')
+  expect(investment.review).toContain('before any refill')
+  expect(playDirection({ play: { ...play, kind: 'atmosphere' } }).rules).not.toContain('opening stock')
+})

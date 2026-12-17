@@ -107,7 +107,15 @@ For an open game use play.routes when the new goal can be solved in different wa
 Show what each approach lets players do and what they give up. Keep new tools visible
 at the places where they work. Give each approach its own success condition. An
 experienced player can switch without repeating the introduction. On a return visit,
-show which approach remains unexplored. A linear story can keep its sequence.
+show which approach remains unexplored. A linear story can keep its sequence. Use play.adaptation.masteryMiss to describe
+a perfect second-stage run that fails at the final challenge. For example, opening
+every lock in order still drains the reservoir unless the player diverts flow.
+Keep a faster repeat as an optional record.
+
+For purchases, count stock before the first refill. A player one unit short
+should know how to get it. Check a refusal, then see whether a productive choice
+remains once automatic income covers the price. A timed event near the end of
+a round needs its full response window or a clear cancellation rule.
 
 For each path give a different winning method and a missed attempt that teaches
 a recovery. If every task can be solved by visiting all objects and clicking the

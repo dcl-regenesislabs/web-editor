@@ -111,7 +111,10 @@ opening the second. The server writer gets this test with the new objective.
 Build review looks for a `winsByAdaptation` check. Test both cases in Play.
 At the next victory offer a combination of skills using the same space.
 For example, alternate the two sluices to keep both fields watered. The
-review looks for a separate `winsByMastery` check and highlights its loss on
+planner asks for `play.adaptation.masteryMiss` on a new scripted sequence.
+Describe how a perfect playthrough of the previous stage can still fail.
+Opening the gates faster still floods one field. The reviewer receives that
+specific attempt, looks for a separate `winsByMastery` check and highlights its loss on
 repair. A visible timer or a suggestion to race a friend proves no such rule.
 A function name alone says nothing about whether the rule works.
 

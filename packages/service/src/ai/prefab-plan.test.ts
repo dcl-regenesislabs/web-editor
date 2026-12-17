@@ -865,7 +865,7 @@ it('asks a fresh game for a playable change after winning before scheduling jobs
   expect(() => draft.prepare({ retry: true, play: { afterWin: good } })).toThrow('play.routes')
   const sequence = 'One sound becomes a clue for the next interval'
   expect(() => draft.prepare({ retry: true, play: { sequence } })).toThrow('play.adaptation')
-  const adaptation = { miss: 'A solo beat leaves the chorus dark', action: 'Light the stage between drum beats' }
+  const adaptation = { miss: 'A solo beat leaves the chorus dark', action: 'Light the stage between drum beats', masteryMiss: 'Even a flawless live duet leaves no recording' }
   const result = designOf(draft.prepare({ retry: true, play: { adaptation } }))
   expect(result?.direction?.rules).toContain('winsByAdaptation')
   expect(result?.direction?.rules).toContain(sequence)
@@ -907,7 +907,7 @@ it('keeps earned milestones in discovery games and scopes finite endings to the 
   expect(() => draft.prepare({ ...plan, play: { ...play, ongoing, ending, revisit: 'Improvise' } })).toThrow('play.ongoing')
   const sequence = 'One melody teaches the next'
   const afterWin = { win: 'Learn the tune', unlock: 'Second bell', next: 'Perform a duet', rule: 'Alternate bells', cue: 'Flashing lights', mastery: 'Improvise the chorus' }
-  const adaptation = { miss: 'Playing solo', action: 'Switch bells at the bridge' }
+  const adaptation = { miss: 'Playing solo', action: 'Switch bells at the bridge', masteryMiss: 'A perfect single melody still leaves the harmony silent' }
   const repaired = draft.prepare({ retry: true, play: { afterWin, sequence, adaptation } })
   expect(repaired).not.toHaveProperty('play.ongoing')
   expect(repaired).not.toHaveProperty('play.ending')

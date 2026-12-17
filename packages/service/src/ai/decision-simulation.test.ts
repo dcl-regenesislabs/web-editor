@@ -146,15 +146,18 @@ it('requires a new playable action in a sequence even when an old quota can be e
   const afterWin = { win: 'Sell 3 products', unlock: 'Mixer', next: 'Deliver a blend',
     rule: 'Reject a single ingredient', cue: 'Striped bottles', mastery: 'Alternate blends' }
   const base = { ...play, afterWin, sequence: 'Learn each tool in order' }
-  const test = { miss: 'Raw ingredients refused even with full stock', action: 'Mix ingredients before serving' }
+  const test = { masteryMiss: 'Serving the same blend perfectly leaves the second order unmet', miss: 'Raw ingredients refused even with full stock', action: 'Mix ingredients before serving' }
   expect(continuationConflict({ modules: {}, play: base })).toContain('play.adaptation')
   expect(continuationConflict({ modules: {}, play: { ...base, adaptation: { ...test, action: 'Sell 9 products' } } })).toContain('quota')
+  for (const masteryMiss of ['', test.miss, test.action, 'Sell 8 products']) {
+    expect(continuationConflict({ modules: {}, play: { ...base, adaptation: { ...test, masteryMiss } } })).toContain('masteryMiss')
+  }
   const plan = { modules: {}, play: { ...base, adaptation: test } }
   expect(continuationConflict(plan)).toBeUndefined()
   const direction = playDirection(plan)
   expect(continuationConflict({ modules: {}, play: { ...plan.play, afterWin: { ...afterWin, mastery: 'Sell 5 products' } } })).toContain('mastery')
   expect(direction.tests).toEqual([{ name: 'winsByAdaptation', label: afterWin.next, miss: test.miss },
-    { name: 'winsByMastery', label: afterWin.mastery, miss: expect.stringContaining('faster') }])
+    { name: 'winsByMastery', label: afterWin.mastery, miss: test.masteryMiss }])
   const review = gameReview()
   review.begin()
   review.plan([], direction)
@@ -163,6 +166,8 @@ it('requires a new playable action in a sequence even when an old quota can be e
   expect(review.evidence()).toContain('Trace Alternate blends')
   build(['winsByAdaptation', 'winsByMastery'])
   expect(review.evidence()).not.toContain('Trace Alternate blends')
+  expect(direction.rules).toContain(test.masteryMiss)
+  expect(direction.review).toContain(test.masteryMiss)
   expect(direction.rules).toContain(test.action)
   expect(direction.review).toContain(test.miss)
 })
