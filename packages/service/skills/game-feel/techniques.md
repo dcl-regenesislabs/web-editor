@@ -16,7 +16,7 @@ Allow travel, work and a decision before expiry. Call taskDeadline once per offe
 Sync hands, parts and sound to work (stationActivity for Work Station). Align contact. Stop loops on release, lost range or restart. Complete exactly once.
 
 ## display
-For custom cargo use createItemDisplay(unitEntity, parent, position, scale) from ./runtime/carry on the client. Reuse one grip-centered unit, never a pile. Call remove() on release.
+Use createItemDisplay(unitEntity, parent, position, scale) from ./runtime/carry for one portable GLB. Keep fixed supports separate. Wrist +Y points down at rest. Check the held pose. Call remove() on release.
 
 ## puzzle
 Choose reachable starts by solving backwards. Shuffle length can overstate difficulty. Teach one relationship, then change what a familiar action affects. Keep clues available and allow recovery.

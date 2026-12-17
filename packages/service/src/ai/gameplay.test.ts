@@ -87,6 +87,9 @@ it('covers shared roles on both sides of a split job even without a social momen
   expect(server).not.toContain('addHudItem')
   expect(server).not.toContain('createItemDisplay')
   expect(client).toContain('addHudItem')
+  expect(client).toContain('createItemDisplay')
+  expect(select({ ...entry, runtime: ['carry.ts'] })).toContain('Wrist +Y')
+  expect(select(entry)).not.toContain('createItemDisplay')
   expect(select(entry, moments)).not.toContain('late arrivals')
 })
 

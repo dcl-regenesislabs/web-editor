@@ -872,3 +872,14 @@ it('carries contact and motion from an earlier station batch into a separate mod
   builds.resetImages()
   expect(await order('812')).not.toContain('Required animation clips')
 })
+
+it.each(['work', 'discovery'] as const)('keeps fixed scenery out of portable units in %s briefs', async kind => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make()', usage }))
+  const builds = createModelBuilds({
+    write, call: vi.fn(async () => built), composition: true,
+    design: () => ({ look: 'Oak', place: 'Workshop', moments: [{ kind, outcome: 'A lamp glows' }] })
+  })
+  await start(builds, ['Lamp'])
+  await builds.settled()
+  expect(write.mock.calls[0][0][0].text.includes('portable unit')).toBe(kind === 'work')
+})

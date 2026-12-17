@@ -63,7 +63,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     description: 'Include both contract and files even for a single script. Put the shared rules and API in contract. On retry send only changed fields.'
   })),
   models: Type.Optional(Type.Array(Type.Object({
-    into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
+    into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1, description: 'For a carried item specify one portable unit. Put permanent supports in the surroundings.' }),
     at: modelPosition, area: modelArea, face: modelFace, setSize, placePrefab: modelBehavior,
     also: Type.Optional(Type.Array(newModelCopy, { maxItems: MAX_MODEL_COPIES })),
     collisions: Type.Optional(COLLISIONS), ...modelMotion

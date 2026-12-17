@@ -308,6 +308,8 @@ export function createModelBuilds(options: {
     style += layout
     const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n`
     const motion = requiredClips.length === 0 ? '' : `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Set the resting pose directly on the model. For a requested neutral clip paired with motion, use loop('Idle',1,'rest') with its exact name. Every action must visibly vary a child transform over time.`
+    if (!footprint && design?.moments?.some(m => m.kind === 'work'))
+      style += '\nFor anything the player carries, the whole GLB moves. Build just the portable unit. Keep scenery and fixed supports in the surroundings.'
     const cue = options.guidance?.({ role: 'art', name: into, animated: !!requiredClips.length }, design?.moments)
     const turns: WriterTurn[] = [imageTurn(`${art}${cue ? cue + '\n' : ''}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}`, images)]
     let revision: string | undefined
