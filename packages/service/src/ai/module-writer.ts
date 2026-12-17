@@ -18,7 +18,7 @@ A script attached to an entity must have exactly one exported class with constru
 
 export const MODULE_SCHEMA = Type.Object({
   marks: Type.Optional(marksSchema),
-  contract: Type.String({ minLength: 1, description: 'Cross-file interfaces and facts absent from the plan. Name the exact entity receiving each custom click, including any child hitbox. Planned positions, clips, behavior names and parameters are supplied automatically.' }),
+  contract: Type.String({ minLength: 1, description: 'Cross-file interfaces and facts absent from the plan. For elimination use game.newRound() at round start and pure/roundResult for server and HUD results. Name the exact entity receiving each custom click, including any child hitbox. Positions, clips and behaviors are supplied automatically.' }),
   files: Type.Array(Type.Object({
     path: Type.String({ description: 'New src/scripts/Name.ts or .tsx file.' }),
     job: Type.String({ minLength: 1 }),
@@ -103,6 +103,14 @@ function splitReview(path: string, sources: Map<string, string>, hud?: Part) {
   const server = sources.get(sidePath(path, 'Server')) ?? ''
   const client = sources.get(sidePath(path, 'Client')) ?? ''
   const review: string[] = []
+  const display = hud ? sources.get(hud.path) ?? '' : client
+  if (/\bgame\.newRound\s*\(/.test(server)) {
+    const writes = /\bpublishResult\s*\(/.test(server)
+    const reads = /\broundResult\s*\(/.test(display)
+    if (writes !== reads) review.push('Check round result wiring. Pair server publishResult with HUD roundResult, or use the agreed shared result on both sides.')
+    if (!reads && /\balive\s*=\s*\[\s*\]/.test(server) && /\bwasAlive\s*&&\s*!/.test(display))
+      review.push('The roster clears between rounds. A removed survivor can look eliminated. Read a server result in the HUD and verify a win after intermission starts.')
+  }
   if (/\bgame\.broadcast\s*\(/.test(server) && movesOnBroadcast(client)) {
     review.push('A returning player can miss a move sent by broadcast. Verify entry AND return from shared state with one destination per round transition. Check lobby exclusion at entry and payout on the server.')
   }
@@ -151,7 +159,7 @@ export class ${name} {
 function sideJob(side: Side, job: string, hud?: Part) {
   const work = side === 'Server'
     ? 'Own authoritative rules, requests, range checks, durable shared state and reset. For nearby actions check inReach({position, range}, game.positionOf(player)) from ./runtime/pure/interactPick with a server-owned scene position. Reject missing positions. Never scan avatars for server reach. Reject a wrong target before spending, unless a penalty is designed. Reward once. For strict elimination require confirmed entry before a win. After the transfer window create const round = arenaRound(invited, p => game.positionOf(p), inside) from ./runtime/pure/arenaRound. Exclude lobby from inside. For escape, verify entry before releasing players and pass a fourth predicate allowing course and exits. Call round.eliminate(p) on death or leave, end when round.remaining() empties, reward only round.finish(). Never bypass a check with || true. Clear round-local event IDs. Initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. Reset the caller’s transient world changes too. Preserve other players’ work. No local input, visuals or HUD.'
-    : 'Own local input, player feedback, motion and effects. For day/night play bindSky(game,"phase",{day:"morning",night:"night"}) once from ./runtime/sky using the agreed state key and values. Apply the current phase on join and on changes. For transfers reconcile entry AND return from shared state once per transition ID. Check arrival every frame until confirmed. Cancel retries immediately on arrival or phase change. Broadcasts can be missed. Show what changed and give a recovery cue on rejection. No authoritative writes or request handlers.' +
+    : 'Own local input, player feedback, motion and effects. For day/night play bindSky(game,"phase",{day:"morning",night:"night"}) once from ./runtime/sky using the agreed state key and values. Apply the current phase on join and on changes. For transfers reconcile entry AND return from shared state once per transition ID. Create const transfer = roundTransfer() from ./runtime/pure/roundTransfer once. Each frame call transfer(game.now(), feet, destination) where destination is {id:uniqueTransitionId,position} or null outside the transfer window. Only issue movePlayerTo on "move". Cancel retries immediately on arrival or phase change. Broadcasts can be missed. Show what changed and give a recovery cue on rejection. No authoritative writes or request handlers.' +
       (hud ? ' The entry mounts ' + hud.mountHud + '(). Do not mount it yourself.' : ' Import and mount any separate client HUD once, with its agreed arguments.')
   return `Only the ${side} portion of this job: ${job}. ${work} Write a helper with this signature: export function start${side}(entity: Entity): (dt: number) => void. Return a synchronous tick function (empty if event driven). The editor supplies the attached class and calls your function only on the correct side. No module-scope setup, entry class or imports from the opposite side.`
 }
@@ -208,15 +216,21 @@ export function moduleTool(options: {
         ? sides.map(side => ({ path: sidePath(file.path, side), owner: file, side }))
         : [{ path: file.path, owner: file }])
       const symbols = marks && await importMarks(marks, options.call, signal)
-      const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key) }
+      const rounds = /\b(?:arenaRound|roundTransfer|movePlayerTo|newRound|roundResult|publishResult)\b/.test(contract + ' ' + entry?.job)
+      const hazard = design.moments?.some(m => (m.kind === 'encounter' || m.kind === 'weather') && (!m.owner || m.owner === entry?.path))
+      const resultRule = rounds || hazard
+        ? 'For elimination with game.newRound() at round start, import from ./runtime/pure/roundResult. Server calls publishResult(game, player, {won, message}) once on loss or payout. Include actual reward and total in the short public message. HUD reads roundResult(game, myAddress) returning {won, message} or null. Keep through intermission. Never infer a loss from an empty roster or calculate awards locally.'
+        : undefined
+      const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key), resultRule }
       const failure = (path: string, error: unknown) => ({
         path, created: false, error: error instanceof Error ? error.message.slice(0, 250) : 'Module generation failed'
       })
       const results = await Promise.all(tasks.map(async ({ path, owner, side }, index) => {
         try {
           const names = new Set(owner.runtime)
-          if (side === 'Server' && (design.moments?.some(m => (m.kind === 'encounter' || m.kind === 'weather') && (!m.owner || m.owner === owner.path)) ||
-            /\barenaRound\b/.test(contract + ' ' + owner.job))) names.add('pure/arenaRound.ts')
+          if (side && (rounds || hazard)) {
+            names.add(side === 'Server' ? 'pure/arenaRound.ts' : 'pure/roundTransfer.ts')
+          }
           const runtime = await Promise.all([...names].map(async name => {
             const source = references.get(name) ?? read(name)
             references.set(name, source)

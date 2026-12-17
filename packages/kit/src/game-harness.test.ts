@@ -17,6 +17,7 @@ import {
   type RoundInfo
 } from '../runtime-modules/pure/gameCore'
 import { createRng } from '../runtime-modules/pure/rng'
+import { publishResult, roundResult } from '../runtime-modules/pure/roundResult'
 
 // The multi-peer world simulator: one server core + N client cores wired
 // through a simulated transport with the real budgets. In-process and
@@ -528,6 +529,29 @@ describe('harness budgets', () => {
 })
 
 describe('harness scenario: shared facts (game.state)', () => {
+  it('keeps each earned result when the roster clears and expires it on the next round', async () => {
+    const ana = world.join('0xana')
+    const bo = world.join('0xbo')
+    const win = { won: true, message: 'Arrived · 10 coins' }
+    const loss = { won: false, message: 'Out' }
+    world.server.onRequest('settle', () => {
+      publishResult(world.server, '0xbo', loss)
+      publishResult(world.server, '0xAna', win)
+      world.server.setState({ phase: 'intermission', alive: [] })
+      return { duplicate: publishResult(world.server, '0xana', loss) }
+    }, 'finish.ts')
+    world.server.onRequest('next', () => world.server.newRound(), 'flow.ts')
+    expect(await ana.request('settle', {})).toEqual({ duplicate: false })
+    expect(roundResult(ana, '0xana')).toEqual(win)
+    expect(roundResult(bo, '0xbo')).toEqual(loss)
+    const late = world.join('0xlate')
+    expect(roundResult(late, '0xlate')).toBeNull()
+    expect(roundResult(late, '0xana')).toEqual(win)
+    await ana.request('next', {})
+    expect(roundResult(ana, '0xana')).toBeNull()
+    expect(roundResult(bo, '0xbo')).toBeNull()
+  })
+
   it('a server write lands on every client and each key publishes on its own', async () => {
     const ana = world.join('0xana')
     const changes: Record<string, unknown>[] = []

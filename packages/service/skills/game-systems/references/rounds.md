@@ -18,7 +18,21 @@ roster in one shared object when the transition needs all three together.
 Keep required destinations in shared state. A broadcast may be missed on rejoin.
 Check arrival from the first frame after a move. Stop retrying once the player
 arrives or the transition changes. A delayed first check can pull a runner back.
-Use a round ID to avoid moving a player twice. A missed transition must leave
+Create `const transfer = roundTransfer()` once in client startup. Import from
+`./runtime/pure/roundTransfer`. Give entry and return distinct IDs including
+the round number. Derive the current target from shared state on each tick.
+
+```ts
+const target = shouldMove ? { id: transitionId, position: destination } : null
+const status = transfer(game.now(), feet, target)
+if (status === 'move' && target) void movePlayerTo({ newRelativePosition: target.position })
+```
+
+Use the current local player position for `feet`. A null target cancels retries.
+Do not switch the target on and off based on distance. When arrival is confirmed,
+the same ID stays idle even as the player moves away. Handle `missed` with
+a recovery cue. The server still decides who can earn a reward.
+A missed transition must leave
 a way to play or a clearly communicated wait for the next round. In Play test
 a player who stays in the lobby, one elimination, and one earned finish.
 
@@ -35,6 +49,16 @@ For an escape, verify starts before releasing players to run. Use
 Include the start in the course. Someone waiting at the exit cannot earn entry.
 If reaching the exit is mandatory, narrow the result of `finish()` to confirmed
 finishers. Never union it with the original roster or replace a failed check with a pass.
+
+For personal outcomes import `publishResult` on the server and `roundResult`
+on the client from `./runtime/pure/roundResult`. Start a new round with
+`game.newRound()` when play begins. At settlement call
+`publishResult(game, player, { won, message })` with the actual public result.
+It returns false for a second result in the same round. Keep private data
+out of the message. This helper never changes a wallet or saves a score.
+Display `roundResult(game, address)?.message` through intermission. A null
+result means the player has no outcome for this round. Never count a roster
+reset as a loss. The next `game.newRound()` invalidates the previous results.
 
 ## Contract the code keeps
 

@@ -51,13 +51,18 @@ describe('vendoring the script runtime in the hosted editor', () => {
     setHost(null)
   })
 
-  it('includes the server arena helper and its position type in generated projects', async () => {
+  it('includes the client transfer and server arena helpers and their position type in generated projects', async () => {
+    files.set('src/scripts/RulesClient.ts', new TextEncoder().encode(
+      "import { roundTransfer } from './runtime/pure/roundTransfer'\nexport const transfer = roundTransfer()\n"
+    ))
     files.set('src/scripts/RulesServer.ts', new TextEncoder().encode(
-      "import { arenaRound } from './runtime/pure/arenaRound'\nexport const createRound = arenaRound\n"
+      "import { arenaRound } from './runtime/pure/arenaRound'\nimport { publishResult } from './runtime/pure/roundResult'\nexport const createRound = arenaRound\nexport const finish = publishResult\n"
     ))
     expect(await probeDataLayer()).toBe(true)
     const result = await ensureScriptRuntime()
     expect(result.vendored).toContain('src/scripts/runtime/pure/arenaRound.ts')
+    expect(result.vendored).toContain('src/scripts/runtime/pure/roundTransfer.ts')
+    expect(result.vendored).toContain('src/scripts/runtime/pure/roundResult.ts')
     expect(files.has('src/scripts/runtime/pure/interactPick.ts')).toBe(true)
   })
 

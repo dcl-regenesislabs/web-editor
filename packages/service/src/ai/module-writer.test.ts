@@ -121,6 +121,7 @@ it('assigns round eligibility to the server and late-join recovery to the client
   expect(assignments.get(server)).toContain('arenaRound(')
   expect(assignments.get(client)).toContain('Apply the current phase on join and on changes')
   expect(assignments.get(client)).toContain('Cancel retries immediately on arrival or phase change')
+  expect(assignments.get(client)).toContain('roundTransfer()')
   expect(assignments.get(server)).toContain('fourth predicate allowing course and exits')
 })
 
@@ -134,9 +135,27 @@ it.each([['encounter', true], ['encounter', false], ['weather', false]] as const
   const helper = 'pure/arenaRound.ts'
   await run([explicit ? { ...split, runtime: ['game.ts', helper] } : split, hud])
   expect(seen.get(server)).toEqual(['game.ts', helper])
-  if (!explicit) expect(seen.get(client)).toEqual(['game.ts'])
+  expect(seen.get(client)).toEqual(['game.ts', ...(explicit ? [helper] : []), 'pure/roundTransfer.ts'])
   expect(seen.get(hud.path)).toEqual([])
   expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/' + helper)).toHaveLength(1)
+})
+
+it.each(['missing', 'roster', 'paired'])('checks server and HUD agreement at intermission (%s)', async mode => {
+  const { run } = setup(async turns => {
+    const { writeOnly, resultRule } = JSON.parse(turns[0].text)
+    expect(resultRule).toContain('publishResult(game, player')
+    expect(resultRule).toContain('roundResult(game, myAddress)')
+    const publish = mode === 'roster' ? '' : 'publishResult(game, player, result)'
+    const display = mode === 'paired' ? 'roundResult(game, me)' : mode === 'roster' ? 'wasAlive && !inArena' : 'phase'
+    const text = writeOnly === server ? `export function startServer() { game.newRound(); ${publish}; alive = [] }`
+      : writeOnly === client ? 'export function startClient() {}' : `export function mountShiftHud() { return ${display} }`
+    return { text, usage }
+  })
+  const result = await run([{ ...split, job: 'Use game.newRound()' }, hud])
+  const report = JSON.stringify(result.content)
+  expect(report).toContain('Rules.ts')
+  expect(report.includes('Check round result wiring')).toBe(mode === 'missing')
+  expect(report.includes('removed survivor')).toBe(mode === 'roster')
 })
 
 it.each(['movePlayerTo(destination)', 'moveTo(destination)', 'playSound()'])('reviews broadcast relocation separately from transient effects (%s)', async action => {
