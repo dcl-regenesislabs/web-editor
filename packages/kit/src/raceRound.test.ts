@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { raceRound } from '../runtime-modules/pure/raceRound'
+import { forkHint, raceRound } from '../runtime-modules/pure/raceRound'
 import { trapContacts, type Trap } from '../runtime-modules/pure/trap'
 
 const start = { x: 10, y: 1, z: 5, radius: 5 }
@@ -8,6 +8,35 @@ const right = { ...left, x: 15 }
 const crest = { ...start, y: 12, z: 60 }
 const finish = { ...crest, z: 90 }
 const course = { start, checkpoints: [[left, right], crest], finish }
+
+it('requires an approach and clear exit on the same branch before paying a shortcut', () => {
+  const exit = { ...left, z: 40 }
+  const guarded = { ...left, id: 'shortcut', sign: 'Moon', exit, bonusMs: 3000 }
+  const jet: Trap = { kind: 'jet', origin: exit, name: 'Steam', periodMs: 4000, startsAt: 0,
+    radius: 1, height: 5, warningMs: 200, activeMs: 500 }
+  let p = start
+  const fork = [guarded, { ...right, sign: 'Sun shield', bonusMs: -1000 }]
+  expect(forkHint(fork)).toBe('Moon -3s · Sun shield')
+  const race = raceRound(['a'], () => p, { start, checkpoints: [fork], finish, traps: [jet] }, 0)
+  function at(point: typeof start, now: number) {
+    p = point
+    return race.sample(now).passed
+  }
+  expect(at(exit, 100)).toEqual([])
+  expect(at(left, 200)).toEqual([])
+  expect(at(exit, 400)).toEqual([])
+  expect(at(exit, 900)).toEqual([])
+  expect(race.recoveryOf('a', 900)?.x).toBe(start.x)
+  expect(at(left, 1000)).toEqual([])
+  expect(at(finish, 1300)).toEqual([])
+  expect(at(exit, 1400)).toEqual([])
+  expect(at(left, 1600)).toEqual([])
+  expect(at({ ...left, z: 35 }, 1800)).toEqual([])
+  expect(at(exit, 2000)).toEqual([{ player: 'a', count: 1, gateId: 'shortcut' }])
+  expect(at(exit, 2100)).toEqual([])
+  at(finish, 10000)
+  expect(race.takeStandings()).toEqual([{ player: 'a', elapsedMs: 10000, adjustedMs: 7000 }])
+})
 
 it('keeps a respawn outside the full swing and falls back only through earned gates', () => {
   const returnTo = { x: 41.86, y: 14.5, z: 118.4 }

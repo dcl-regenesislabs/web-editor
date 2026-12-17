@@ -38,6 +38,7 @@ export interface TerrainOptions {
   nightTrails?: boolean
   gradedTrails?: boolean
   raceTrails?: boolean
+  raceExits?: boolean
   pennants?: [string, string, string]
   sightline?: [string, string, ...string[]]
   clearTrailViews?: boolean
@@ -64,6 +65,7 @@ export interface Terrain {
   trails: { from: string; to: string; width: number; points: [number, number, number][] }[]
   markerSites: () => [number, number, number][]
   pennants?: boolean
+  exits?: { area: string; x: number; y: number; z: number; radius: number }[]
   steepestPath: number
   /** the sea's surface height and how deep the open water off the coast is, for the Sea that covers it */
   sea: { level: number; depth: number } | null
@@ -303,8 +305,8 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     path.emissive.set('#1c2741')
     materials = { ...materials, path }
   }
-  const ground = options.skyIslands ? skyIslands(terrainField({ ...options, edge: 'open' }), materials)
-    : landscape(options, materials)
+  if (!options.skyIslands) return landscape(options, materials)
+  const ground = skyIslands(terrainField({ ...options, edge: 'open' }), materials)
   if (options.pennants) markFork(ground, options.areas ?? [], options.size, options.pennants)
   return ground
 }
@@ -312,6 +314,25 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
 function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrain {
   const { W, D, rand, areas, features, segments, along, distance, steepestPath, edgeKind, base, seaLevel, cliff,
     step, nx, nz, vertex, heightAt } = terrainField(options)
+  const exits = options.raceExits && options.raceTrails ? areas.slice(1, -1).flatMap((area, i) => {
+    const links = segments.filter(s => s.a === area || s.b === area)
+    const next = links.filter(s => areas.indexOf(s.a === area ? s.b : s.a) > i + 1)
+    if (links.length !== 2 || next.length !== 1 || area.lake) return []
+    const edge = next[0]
+    const target = edge.a === area ? edge.b : edge.a
+    const length = Math.hypot(target.x - area.x, target.z - area.z)
+    const run = length - area.radius - target.radius
+    const radius = edge.w / 2 + 0.8
+    const d = radius + 2
+    if (run < d * 2) return []
+    const center = (s: number) => trailPoint(area, target, length, area.radius + s,
+      (edge.a === area ? 1 : -1) * edge.bend * bow(s / run))
+    const { x, z } = center(d)
+    if (segments.some(other => other !== edge && along(x, z, other).d < other.w / 2 + radius)) return []
+    const a = center(d - 0.5), b = center(d + 0.5)
+    const norm = Math.hypot(b.x - a.x, b.z - a.z)
+    return [{ area: area.name, x, y: heightAt(x, z), z, radius, dx: (b.x - a.x) / norm, dz: (b.z - a.z) / norm }]
+  }) : []
   type Kind = 'rock' | 'path' | 'shore' | 'ground'
   // how far each surface's own test passes at a corner (positive: it applies), in priority order
   type Corner = { x: number; y: number; z: number; kind: Kind; rock: number; path: number; shore: number }
@@ -346,23 +367,33 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     const across = Math.abs(n.x) > Math.abs(n.z) ? 'z' : 'x'
     for (const v of p) surfaces[kind].push(v.x, v.y, v.z, vertical ? v[across] : v.x, vertical ? v.y : v.z)
   }
-  // Cut the stripe into the terrain itself. Overlay geometry flickers on slopes and adds collision faces.
-  function emit(kind: Kind, p: Corner[]) {
-    if (kind !== 'path' || !options.raceTrails) return write(kind, p)
-    const width = 0.22
-    const sides = p.map(v => v.path < width)
-    if (sides.every(side => side === sides[0])) return write(sides[0] ? 'trim' : 'path', p)
+  // Cut markings into existing triangles so the collision surface and visible track stay identical.
+  function split(p: Corner[], score: (p: Corner) => number, emitSide: (low: boolean, points: Corner[]) => void) {
+    const sides = p.map(v => score(v) < 0)
+    if (sides.every(side => side === sides[0])) return emitSide(sides[0], p)
     const i = sides[0] === sides[1] ? 2 : sides[0] === sides[2] ? 1 : 0
     const a = p[i], b = p[(i + 1) % 3], c = p[(i + 2) % 3]
     const cut = (v: Corner) => {
-      const t = (width - a.path) / (v.path - a.path)
-      return { ...v, x: a.x + t * (v.x - a.x), y: a.y + t * (v.y - a.y), z: a.z + t * (v.z - a.z) }
+      const t = score(a) / (score(a) - score(v))
+      return { ...v, x: a.x + t * (v.x - a.x), y: a.y + t * (v.y - a.y), z: a.z + t * (v.z - a.z),
+        path: a.path + t * (v.path - a.path) }
     }
     const x = cut(b), y = cut(c)
-    const rest = sides[i] ? 'path' : 'trim'
-    if (a.path !== width) write(sides[i] ? 'trim' : 'path', [a, x, y])
-    if (b.path !== width) write(rest, [x, b, c])
-    if (c.path !== width) write(rest, [x, c, y])
+    if (score(a) !== 0) emitSide(sides[i], [a, x, y])
+    if (score(b) !== 0) emitSide(!sides[i], [x, b, c])
+    if (score(c) !== 0) emitSide(!sides[i], [x, c, y])
+  }
+  function emit(kind: Kind, p: Corner[]) {
+    if (kind !== 'path' || !options.raceTrails) return write(kind, p)
+    const line = exits.find(e => Math.abs(p[0].x - e.x) <= e.radius + step && Math.abs(p[0].z - e.z) <= e.radius + step)
+    split(p, v => v.path - 0.22, (edge, triangle) => {
+      if (edge || !line) return write(edge ? 'trim' : 'path', triangle)
+      const along = (v: Corner) => (v.x - line.x) * line.dx + (v.z - line.z) * line.dz
+      split(triangle, v => along(v) + 0.45, (before, part) => {
+        if (before) return write('path', part)
+        split(part, v => along(v) - 0.45, (band, face) => write(band ? 'trim' : 'path', face))
+      })
+    })
   }
   // a triangle whose corners differ is cut where the surfaces meet, so their borders run smooth instead of
   // stepping along the grid's diagonals
@@ -484,6 +515,34 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     ring.name = 'Horizon'
     group.add(ring)
   }
+  const trails = segments.map(({ a, b, w, bend }) => {
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    const run = length - a.radius - b.radius
+    // Bound chord error on the quartic bend to a quarter of the path width.
+    const steps = Math.ceil(Math.max(run / 20, Math.sqrt(16 * Math.abs(bend) / w), 1))
+    const points: [number, number, number][] = []
+    if (run > 0) {
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps
+        const { x, z } = trailPoint(a, b, length, a.radius + run * u, bend * bow(u))
+        points.push([x, heightAt(x, z), z])
+      }
+    }
+    return { from: a.name, to: b.name, width: w, points }
+  })
+  const ground: Terrain = {
+    group,
+    heightAt,
+    trails,
+    ...(exits.length && { exits: exits.map(({ area, x, y, z, radius }) => ({ area, x, y, z, radius })) }),
+    markerSites,
+    areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z, height: a.height })),
+    steepestPath,
+    sea: edgeKind === 'sea'
+      ? { level: seaLevel, depth: Math.round(10 * Math.max(...[[0, D / 2], [W, D / 2], [W / 2, 0], [W / 2, D]].map(([x, z]) => seaLevel - heightAt(x, z)))) / 10 }
+      : null
+  }
+  if (options.pennants) markFork(ground, areas, options.size, options.pennants)
   const first = areas.find(a => a.name === options.sightline?.[0])
   const destinations = options.sightline?.slice(1)
   const trees = count(options.trees ?? 0, 'trees', 0, MAX_CANOPY)
@@ -605,21 +664,6 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
       i++
     }
   }
-  const trails = segments.map(({ a, b, w, bend }) => {
-    const length = Math.hypot(b.x - a.x, b.z - a.z)
-    const run = length - a.radius - b.radius
-    // Bound chord error on the quartic bend to a quarter of the path width.
-    const steps = Math.ceil(Math.max(run / 20, Math.sqrt(16 * Math.abs(bend) / w), 1))
-    const points: [number, number, number][] = []
-    if (run > 0) {
-      for (let i = 0; i <= steps; i++) {
-        const u = i / steps
-        const { x, z } = trailPoint(a, b, length, a.radius + run * u, bend * bow(u))
-        points.push([x, heightAt(x, z), z])
-      }
-    }
-    return { from: a.name, to: b.name, width: w, points }
-  })
   function markerSites() {
     const sites: [number, number, number][] = []
     const routes = segments.map(s => {
@@ -650,15 +694,5 @@ function landscape(options: TerrainOptions, materials: TerrainMaterials): Terrai
     }
     return sites
   }
-  return {
-    group,
-    heightAt,
-    trails,
-    markerSites,
-    areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z, height: a.height })),
-    steepestPath,
-    sea: edgeKind === 'sea'
-      ? { level: seaLevel, depth: Math.round(10 * Math.max(...[[0, D / 2], [W, D / 2], [W / 2, 0], [W / 2, D]].map(([x, z]) => seaLevel - heightAt(x, z)))) / 10 }
-      : null
-  }
+  return ground
 }

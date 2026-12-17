@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { terrain, terrainField, type TerrainArea, type TerrainFeature, type TerrainOptions } from './model-terrain'
 import { mergeStatic } from './build-passes'
-import type { TreeKind } from './model-nature'
+import { scatteredTree, type TreeKind } from './model-nature'
+import { MODEL_LIMITS } from './protocol'
 
 const materials = {
   ground: new THREE.MeshStandardMaterial(), rock: new THREE.MeshStandardMaterial(), path: new THREE.MeshStandardMaterial(),
@@ -18,6 +19,61 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('budgets the fork posts before choosing tree detail without removing the forest', () => {
+    const areas = [
+      { name: 'Start', x: 64, z: 20, height: 2, radius: 10 },
+      { name: 'Bridge', x: 40, z: 72, height: 5, radius: 9 },
+      { name: 'Hall', x: 84, z: 120, height: 9, radius: 10 },
+      { name: 'Ledge', x: 40, z: 128, height: 12, radius: 6 },
+      { name: 'Keep', x: 60, z: 190, height: 13, radius: 10 }
+    ]
+    const leafMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })
+    const t = terrain({
+      size: [128, 224], areas, winding: true, seed: 4242, grove: 'Keep', trees: 40, boulders: 18,
+      style: 'terraces', relief: 4, edge: 'rim', clearTrailViews: true, gradedTrails: true, raceExits: true,
+      raceTrails: true, sightline: ['Start', 'Bridge', 'Keep'], pennants: ['Bridge', 'Hall', 'Ledge'],
+      paths: [[0, 1], [1, 2], [1, 3], [2, 4], [3, 4]].map(([a, b]) => ({ from: areas[a].name, to: areas[b].name }))
+    }, { ...materials, tree: (o, n) => scatteredTree({ ...o, kind: 'broadleaf', trunkMaterial: materials.rock, leafMaterial }, n) })
+    let total = 0
+    t.group.traverse(o => {
+      if (o instanceof THREE.Mesh) total += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 *
+        (o.material.side === THREE.DoubleSide ? 2 : 1)
+    })
+    expect(t.pennants).toBe(true)
+    expect(t.group.children.filter(o => o instanceof THREE.Group && !o.userData.pennant)).toHaveLength(40)
+    expect(total).toBeLessThanOrEqual(MODEL_LIMITS.triangles)
+  })
+
+  it('marks the measured outbound lane on either path orientation without a second collision surface', () => {
+    const areas = [
+      { name: 'Start', x: 32, z: 16, radius: 8, height: 0 },
+      { name: 'Bells', x: 32, z: 50, radius: 7, height: 1 },
+      { name: 'Finish', x: 32, z: 104, radius: 8, height: 6 }
+    ]
+    for (const reverse of [true, false]) {
+      const edge = reverse ? { from: 'Finish', to: 'Bells', bend: -5 } : { from: 'Bells', to: 'Finish', bend: 5 }
+      const options = world({ size: [64, 128], areas, raceTrails: true, gradedTrails: true,
+        paths: [{ from: 'Start', to: 'Bells' }, edge] })
+      expect(terrain(options, materials).exits).toBeUndefined()
+      const t = terrain({ ...options, raceExits: true }, materials)
+      expect(t.exits).toHaveLength(1)
+      const [line] = t.exits!
+      expect(line.area).toBe('Bells')
+      expect(line.x).toBeGreaterThan(32)
+      expect(line.z).toBeCloseTo(61.8)
+      expect(line.y).toBeCloseTo(t.heightAt(line.x, line.z))
+      const surface = t.group.children.filter(o => o.name.startsWith('Terrain '))
+      t.group.updateMatrixWorld(true)
+      for (const dz of [-1.03, 0.01, 1.03]) {
+        const hits = new THREE.Raycaster(new THREE.Vector3(line.x, 40, line.z + dz),
+          new THREE.Vector3(0, -1, 0)).intersectObjects(surface)
+        expect(hits).toHaveLength(1)
+        expect(hits[0].object.name).toBe(Math.abs(dz) < 0.1 ? 'Terrain trim' : 'Terrain path')
+        expect(hits[0].point.y).toBeCloseTo(t.heightAt(line.x, line.z + dz), 4)
+      }
+    }
+  })
+
   it('keeps the sampled race surface walkable through off-grid bends over steep ground', () => {
     const areas = [
       { name: 'Start', x: 64, z: 20, radius: 10, height: 2 },
