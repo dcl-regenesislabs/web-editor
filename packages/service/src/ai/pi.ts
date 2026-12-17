@@ -22,7 +22,7 @@ import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
-import { expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE, worldGround } from './prefab-plan.ts'
+import { destinationModels, expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE, worldGround } from './prefab-plan.ts'
 import { writerGuidance } from './gameplay.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, inconsistentLayout } from './game-plan.ts'
@@ -87,7 +87,7 @@ For a new blank site choose world.ground journey with several areas, or flat for
 4. During both jobs, place parts, terrain, sounds and guidance. For local animated atmosphere place builtin:ambient-particles with params effect (fireflies, bubbles, smoke, sparks, rain or snow), spread, drift, density. For traveling weather place one at the scene root with followPlayer:true, spread:20. Avoid duplicating district weather. Match the Sky lighting to the event. The snow preset is bright daylight. For a storm use cool dim ambient light, readable paths and moving precipitation. Then attach scripts, review bindings and validate. For avatarMotion.aimedActions point at the object in range before pressing its control. For nearby controls walk within range. Confirm the intended state or HUD change. Inspect the returned exports. Repair only failures.
 ${MODULE_RULE}
 Compose original games from independent parts. Use the editor's prefab catalog for both visuals and reusable behaviors.
-Budget roughly 2,000 characters for an open plan. Use terse plan_game fields. For an open brief aim for one compact sentence per section, with coordinates, landmarks, gates and atmosphere in the area table only. Preserve every named detail and rule. Use the shared look and place to brief the artists once. Give each decision a concrete consequence in play.
+Keep plan_game fields concise. On a blank template make a new world. Use journey for exploration. Commission a focal model plus reusable details, with an authored landmark per area. Reserve preserve for fixed locations, custom or existing ground. For an open brief aim for one compact sentence per section, with coordinates, landmarks, gates and atmosphere in the area table only. Preserve every named detail and rule. Use the shared look and place to brief the artists once. Give each decision a concrete consequence in play.
 ${PLACEMENT_RULE} Place with placePrefab, including parent for local offsets. Use createPrefab to capture a group to repeat. Batch independent placements. Use the same project copy for repeats. Read the relevant guides together, once. Assign one owner to each behavior. A prop alone has no game rules.
 Use fitting native behaviors such as task-point, pickup-item, work-station, trigger-zone, spawner and run-progress before writing new code. For gates, choices, rewards and trades use task-point with verb, requires, cost, spend, gives, amount, once and shared. For staged progression use after with a prior Task Point name. Use choice with the same group on mutually exclusive decisions. Signal trade-offs in the verb. For missing resources add a short needHint. Set readyClip to loop on newly available options, distinct from successClip. Leave secrets still. Let skills or upgrades change available actions. Mark winning Task Points with finish. Use taskFinished(player) or team taskFinished() to drive victory. For a visible payoff, use build_models with placePrefab slug builtin:task-point and params.successClip. The writer must animate that clip and the point plays it once on success. Set replayVerb on finishes for personal or team replay. Use afterWin with a replayable finish name to open a different strategy next run. Keep every branch winnable through a common resource or distinct endings. Use common resource names across related points. Drive custom visuals and the HUD from actual state. Compose them with each other and custom rules. For a held action choose the worker's body motion AND the prop response up front. Include the objects players create, trade or earn in the first model order. For a custom result use a look only Pickup Item with a distinct kind and share that kind with the module writer. For carrying, processing and delivery compose builtin:pickup-item and builtin:work-station. Set workAnimation to chop or stir where appropriate and choose pickAnimation. For held work approached from the side set faceWork:true with ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE to turn in place. Build moving equipment as the direct GLB child via placePrefab with params.workClip, an exact action clip name. The station loops the prop only during active held or timed work. Replace the box from floor to itemHeight (default 1.05 m). Center the stroke over the item. Enable ALLOW_TO_TRIGGER_AVATAR_EMOTE in scene.json. For custom interactions use search_animations and import_animation, triggerSceneEmote and stopEmote on state edges for the local player. Drive props from the same active state. Check the animation paths and permissions in the finished scene and disclose missing or unverified motion. Vary the spatial layout and the decisions that unlock progress. Model the distinctive missing pieces with build_models. Start independent model work together once the visual direction is set, then implement the original rules, spatial decisions, progression, HUD and feedback while it runs. Keep every requested feature. Check the result.`
 
@@ -411,7 +411,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           const planned = designOf(args)
           const jobs = modules && object(args) ? args.modules : undefined
-          const models = composition && object(args) ? args.models : undefined
+          let models = composition && object(args) ? args.models : undefined
           if ((jobs !== undefined || models !== undefined) && !planned) throw Error('Supply the complete design before starting new files.')
           if (modules && jobs !== undefined) {
             try {
@@ -424,12 +424,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           let groundNotes = ''
           if (draft && planned) {
             try {
+              const extra = destinationModels(args, planned)
               const ground = worldGround(args, planned)
               if (ground) {
                 const result: unknown = JSON.parse(await observedCall('scene_request', { request: ground, label: 'Building the playable landscape' }, signal))
                 if (!object(result) || typeof result.model !== 'string')
                   throw Error('Terrain was not confirmed. Inspect the site and choose preserve for existing ground.')
                 planned.groundBuilt = true
+                if (Array.isArray(models) && extra.length) models = [...models, ...extra]
                 if (Array.isArray(result.notes)) groundNotes = '\nGround heights and trails: ' + JSON.stringify(result.notes)
               }
             } catch (error) {
@@ -624,7 +626,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           request = next.text
           emittedText = false
           separator = false
-          draft?.reset()
+          draft?.reset(next.context)
           startedAt = Date.now()
           revision = 0
           review.begin()

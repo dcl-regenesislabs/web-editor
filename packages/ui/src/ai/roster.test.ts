@@ -15,6 +15,16 @@ function layout(params: Record<string, { type: string; value: unknown; options?:
 }
 
 describe('sceneRows', () => {
+  it('recognizes the starter site for chat and tools until the creator places another entity', () => {
+    const snapshot: Snapshot = { ...base(), 512: { [NAME]: { value: 'Terrain' }, Transform: { parent: 0 },
+      GltfContainer: { src: 'models/terrain-f2bddd39.glb' } } }
+    expect(buildSceneSummary(snapshot)).toContain('starter meadow')
+    expect(sceneOutline(snapshot).lines[0]).toContain('starter meadow')
+    snapshot[513] = { Transform: {} }
+    expect(buildSceneSummary(snapshot)).not.toContain('starter meadow')
+    expect(sceneOutline(snapshot, { match: 'Terrain' }).lines[0]).not.toContain('starter meadow')
+  })
+
   it('lists only named, authored entities', () => {
     const snapshot: Snapshot = {
       ...base(),

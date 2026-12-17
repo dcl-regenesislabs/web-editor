@@ -1,7 +1,7 @@
 import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
-import { modelSlug, object } from '../../../contract/src/assistant.ts'
+import { modelSlug, object, STARTER_SITE } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { momentsSchema } from './gameplay.ts'
 import { firstOpening } from './opening.ts'
@@ -9,7 +9,7 @@ import { marksSchema } from './matching.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
-export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Use one area for a compact outdoor clearing or several for a journey. Start with moments. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
+export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Start with world for a new setting. A journey automatically gets a scenery writer for each area lacking setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Use one area for a compact outdoor clearing or several for a journey. Start with moments. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
 const direction = (description: string) => Type.String({ minLength: 8, maxLength: 240, description })
@@ -106,8 +106,12 @@ function patchModels(failed: Record<string, unknown> | undefined, input: Record<
 export function planDraft(logger?: { info(message: string): void }) {
   const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
   let failed: Record<string, unknown> | undefined
+  let starter = false
   return {
-    reset() { failed = undefined },
+    reset(context?: string) {
+      failed = undefined
+      starter = context?.includes(STARTER_SITE) ?? false
+    },
     rejectBeforeDispatch(args: unknown, reason: string) {
       if (!object(args)) return Error(reason)
       failed = args
@@ -141,6 +145,10 @@ export function planDraft(logger?: { info(message: string): void }) {
           ? ' For models.N errors send modelRows:[N] with models:[corrected row] for just that index. Use zero-based indices.'
           : ''
         throw Error(reason + '\nRetry plan_game with retry:true and only corrected fields. Replace lists in full.' + patch + ' Nothing started.')
+      }
+      if (starter && Array.isArray(candidate.models) && !candidate.world) {
+        failed = candidate
+        throw Error('This is the expandable starter meadow. Give the new 3D game a world with arrival, horizon, reveal, ground, theme, seed and trees. For exploration plan distinct playable areas across a large footprint. Keep fixed land with preserve. Retry plan_game with retry:true and only changed fields. Nothing started.')
       }
       return candidate
     }
@@ -304,6 +312,36 @@ export function layoutWarning(request: unknown): string | undefined {
     const { x, y, z } = Transform.scale
     if ([x, y, z].every(Number.isFinite) && (x !== y || y !== z)) parents.add(item.name)
   }
+}
+
+export function destinationModels(plan: unknown, design?: RecordedDesign) {
+  if (!object(plan) || !Array.isArray(plan.models) || !object(plan.world) || plan.world.ground !== 'journey' ||
+    !Array.isArray(plan.areas) || !design?.origins) return []
+  const models = plan.models.filter(object)
+  const rows = models.flatMap(model => [model, ...(Array.isArray(model.also) ? model.also.filter(object) : [])])
+  const slugs = new Set(rows.flatMap(row => [row.into, row.rootName, object(row.placePrefab) && row.placePrefab.name])
+    .filter((name): name is string => typeof name === 'string').map(modelSlug))
+  const sets = models.filter(m => Array.isArray(m.setSize)).map(m => position(m, design))
+  const additions = []
+  for (const [i, area] of design.origins.entries()) {
+    if (models.length + additions.length >= MAX_MODEL_BUILDS || rows.length + additions.length >= 200) break
+    const location = plan.areas[i]
+    if (!object(location) || !area.radius || area.radius < 5 ||
+      sets.some(p => p && Math.hypot(p.x - area.x, p.z - area.z) <= area.radius!)) continue
+    const into = 'Surroundings ' + (i + 1) + ' ' + modelSlug(area.name).slice(0, 36)
+    if (slugs.has(modelSlug(into))) continue
+    const size = Math.floor(area.radius * 1.35)
+    const approaches = [design.origins[i - 1], design.origins[i + 1]].filter(Boolean)
+      .map(p => [p.x - area.x, p.z - area.z])
+    additions.push({
+      into: into.trim(), at: [0, 0, 0], area: area.name, setSize: [size, size], collisions: 'none',
+      brief: 'Build the inhabited surroundings of ' + area.name + '. Landmark: ' + location.landmark +
+        '. Atmosphere: ' + location.mood + '. Frame the separately modeled action: ' + location.introduces +
+        '. Layer distinctive silhouette, mid-height structures and close detail. Keep the middle and trails open toward local [x,z] ' +
+        JSON.stringify(approaches) + '. Scenery only. Omit the ground, traversal surfaces and separate objects.'
+    })
+  }
+  return additions
 }
 
 export function worldGround(plan: unknown, design: RecordedDesign | undefined) {

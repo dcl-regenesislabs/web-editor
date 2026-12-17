@@ -347,7 +347,7 @@ Play can report a previously observed field returning to its starting value as
 Builds warn about unknown literal HUD positions and possible missing symbol glyphs
 in scripts importing `addHudItem` from the shared layout.
 The [gameplay report](docs/GAMEPLAY-SKILLS.md#what-to-check-in-a-generated-game) records
-launches under seven minutes without stopping generation. Check player actions separately.
+launches within eight minutes without stopping generation. Check the opening view, scale and player choices separately.
 New Scene Kit script plans list matching objects and catalog icons in `modules.marks`.
 Use an empty list for physical clues or games without visible matches. Older plans
 that omit this field still load without importing icons.
@@ -446,7 +446,10 @@ bend paths around other planned areas and create model targets directly in `buil
 New game plans share the arrival view, horizon and first visible change with art and script
 writers. On the untouched blank meadow, `world.ground` can fit and build a flat site or
 a journey between named destinations before dispatch. Use `preserve` for fixed land,
-districts, custom ground and edits. Plans without jobs leave the site alone.
+districts, custom ground and edits. Plans without jobs leave the site alone. On a fresh
+journey with a model order, clearings with at least a five-metre radius can receive
+scenery jobs alongside gameplay models. An existing planned set in a clearing takes
+precedence. The area landmark and mood guide each writer.
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a Scene Kit plan fails schema validation, the assistant can retry just the

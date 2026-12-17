@@ -19,7 +19,8 @@ import {
 } from '@scene/allowed-components'
 import { worldTransformOf } from '@scene/world-pos'
 import { parseLayout, type ScriptParam } from '../script/parser'
-import { ASSET_KINDS, assetKind, type AssetKind } from '@dcl-editor/contract'
+import { starterMeadow } from './starter-meadow'
+import { ASSET_KINDS, STARTER_SITE, assetKind, type AssetKind } from '@dcl-editor/contract'
 
 // Below this the ids are engine-reserved (root, player, camera, world origin).
 const FIRST_AUTHORED = 512
@@ -178,6 +179,7 @@ function lineFor(row: EntityRow): string {
 export function buildSceneSummary(snapshot: Snapshot): string {
   const rows = sceneRows(snapshot)
   if (rows.length === 0) return '[Scene] No authored entities yet.'
+  if (rows.length === 1 && starterMeadow(snapshot, rows[0].id)) return '[Scene] ' + STARTER_SITE
   const zones = rows.filter((r) => r.zone).length
   return `[Scene] ${rows.length} named entit${rows.length === 1 ? 'y' : 'ies'}${zones > 0 ? `, ${zones} of them zones` : ''}. ` +
     'Look them up with outline (names, kinds, places) and inspect (components) before acting on them.'
@@ -193,7 +195,9 @@ export function sceneOutline(
   const rows = sceneRows(snapshot).filter((r) => r.name.toLowerCase().includes(match))
   const offset = Math.max(0, Math.floor(opts.offset ?? 0))
   const limit = Math.max(1, Math.floor(opts.limit ?? OUTLINE_PAGE))
-  return { total: rows.length, offset, lines: rows.slice(offset, offset + limit).map(lineFor) }
+  const lines = rows.slice(offset, offset + limit).map(lineFor)
+  if (lines.length && rows.length === 1 && starterMeadow(snapshot, rows[0].id)) lines[0] += ' — ' + STARTER_SITE
+  return { total: rows.length, offset, lines }
 }
 
 // One line per prefab copy in this project that ships an ai.md, so the prompt

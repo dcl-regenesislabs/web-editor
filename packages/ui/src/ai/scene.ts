@@ -663,7 +663,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const source = new TextEncoder().encode(code)
   const sourceHash = await sha256Hex(source)
   if (request.starterGround !== undefined)
-    await fitStarterGround(request, target ? state.snapshot[target] : undefined, signal, settings)
+    await fitStarterGround(request, state.snapshot, target, signal, settings)
   if (request.reviewOf !== undefined) {
     const previous = request.reviewOf
     const original = await dataLayerReadFileBytes(scriptPath)

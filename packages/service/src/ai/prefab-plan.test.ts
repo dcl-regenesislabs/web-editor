@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
-import { createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, worldGround } from './prefab-plan.ts'
+import { STARTER_SITE } from '../../../contract/src/assistant.ts'
+import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, worldGround } from './prefab-plan.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -309,7 +310,18 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
     footprint: { width: 144, depth: 176 },
     areas: [{ ...area, name: 'Harbor', x: 22, z: 22, height: 0 }, { ...area, name: 'Lock', x: 110, z: 150, height: 22 }]
   }
-  const design = designOf(planDraft().prepare(plan))
+  const draft = planDraft()
+  draft.reset(STARTER_SITE)
+  expect(() => draft.prepare({ ...plan, world: null })).toThrow('expandable starter meadow')
+  const design = designOf(draft.prepare({ retry: true, world }))
+  const extra = destinationModels(plan, design)
+  expect(extra.map(m => m.area)).toEqual(['Harbor', 'Lock'])
+  expect(extra[1].brief).toContain('[-88,-128]')
+  const authored = { ...plan, models: [{ ...plan.models[0], setSize: [12, 12] }] }
+  expect(destinationModels(authored, design).map(m => m.area)).toEqual(['Lock'])
+  expect(destinationModels({ ...plan, world: { ...world, ground: 'preserve' } }, design)).toEqual([])
+  draft.reset()
+  expect(draft.prepare({ ...plan, world: null })).toMatchObject({ world: null })
   for (const text of [design?.text, design?.place])
     for (const cue of [world.arrival, world.horizon, world.reveal]) expect(text).toContain(cue)
   const ground = worldGround(plan, design)
