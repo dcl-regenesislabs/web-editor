@@ -233,6 +233,19 @@ a mistake and a reason to return. Keep failed runs. Eight minutes is a review ta
 | Floating islands | 268.4 s | 271.3 s | 7,572 MB | Sun route gave a shield and a 29.6 s win. Moon route launched the player off the bridge. |
 | Floating islands repeat | 261.3 s | 264.1 s | 6,979 MB | Gale win in 27.90 s. Lantern shield absorbed the storm, then recovery put the avatar inside a shrine. |
 | Floating ruins | 257.5 s | 260.1 s | 7,152 MB | East recorded 23.67 s after its bonus. West spent the shield without moving. The corrected transfer is a separate replay. |
+| [Volcanic foundry](#volcanic-foundry) | 264.4 s | 267.1 s | 7,267 MB | A clean opening missed issues with contact and the route. |
+| [Downhill clockwork](#downhill-clockwork) | 235.6 s | 238.1 s | 7,514 MB | The bell frame was visible but the moving part was missing. |
+| [Pirate island](#pirate-island) | 206.4 s | 208.9 s | 7,329 MB | The anchor hit again after recovery. |
+| [Haunted carnival](#haunted-carnival) | 177.4 s | 180.7 s | 7,432 MB | Crossing worked. The advertised shortcut credit was inaccurate. |
+| [Bamboo fortress](#bamboo-fortress) | 201.3 s | 203.9 s | 7,516 MB | The original jets dealt damage without flames. |
+| [Summit bathhouse](#summit-bathhouse) | 205.7 s | 208.7 s | 7,175 MB | A timed dodge earned credit. The original personal best was blank. |
+| [Starfall Observatory](#starfall-observatory) | 300.7 s | 303.3 s | 7,110 MB | Three restorations, spinning orrery, side boarding and a 161 m ride. |
+
+Across these 21 recorded desktop launches, the median time to Play was
+224.9 s and the longest was 327.2 s. The rows span different builds
+and include broken gameplay. They measure launch time for these projects.
+They do not estimate the success rate for a new prompt or cover failed
+starts before a project opened.
 
 RSS sums the isolated browser processes sampled about every four seconds during
 generation. It can double count shared memory and includes the explorer and editor.
