@@ -396,6 +396,11 @@ player's view and independent selection by the planner open.
 
 ### Apply the findings to another game
 
+Record every failed feature, workaround and missing capability in the
+[gameplay handoff log](GAMEPLAY-FINDINGS.md#where-to-send-a-finding).
+Reuse the existing ID when it recurs. Include a minimal reproduction and mark
+which client you observed, even if a later attempt works.
+
 - For an initially empty holder use `{ request: 'guide', path: 'holder', assigned: true }`.
   Check the field changes from null to a nonempty identifier. This leaves player identity open.
   Check build warnings for unsupported HUD positions before entering Play.

@@ -5,10 +5,19 @@ failed feature and missing API, including resolved ones. Record the client and b
 reproduction, expected and observed behavior, mitigation and the check that would close it.
 Keep private project archives, identities and conversation logs out of bug reports.
 
-**Triage first** · RUN-1 blocks desktop play and needs a reduced reproduction with
-the explorer team. RULE-3 can give idle players wins even if that crash is fixed.
-CAM-1 and ART-1 are SDK feature requests. Keep the remaining observations with
-their listed owners until there is an engine-only reproduction.
+## Where to send a finding
+
+| Team | Evidence and next action |
+| --- | --- |
+| Desktop explorer | [OBS-3](#park-reproduction) lost the first exception when the scene worker stopped. Preserve that error through teardown. The original HUD crash and idle win have separate editor fixes. |
+| Mobile explorer | Recheck [LIGHT-2](#flooded-jungle-camp--22972a7b) and QA-5 on the current build. The older client ignored the requested metadata time and displayed a graphics profile that could mislead reviewers. |
+| SDK and rendering | CAM-1 and ART-1 are feature requests. Review ART-4 and ART-5 for compatibility before changing material defaults. |
+| Editor and game generation | [RULE-6](#seaside-park-repeat--e783ff0c) reproduced a lobby win after rejoining. Check participation at the start and finish. Keep CAM-2 and MOV-1 under investigation until the behavior reproduces in isolation. |
+
+When reporting a bug, use the ID and symptom as the title. Include the tested
+build, smallest repeatable steps, expected and actual results, workaround and
+closure test. Link follow-ups by ID. Mark source-only and creator reports as
+such. Retain failed attempts when a retry works.
 
 ## SDK and explorer
 
@@ -18,6 +27,18 @@ their listed owners until there is an engine-only reproduction.
 | CAM-2 · preview clients · unconfirmed | A creator saw a cropped cooking board. The [desktop replay](COOKING-GAME-REVIEW.md) framed the whole kitchen. The old report's missing FOV field does not apply to the current web SDK. | Record viewport, HUD inset, Camera Rig settings and client build. Compare 35° and 60° on the same scene in desktop and phone Play before filing a rendering issue. |
 | MOV-1 · explorer and game rules · investigate | In the creator’s climb, jump boosts let the player reach a summit in seconds. The goal checked only the final position. The editor’s railway screenshot also showed an unrelated Hyper Jump prompt. | Require earned checkpoints and measure shortcuts. Recheck boost input and HUD in an otherwise empty test scene, with and without neighboring scenes. Identify which scene owns the prompt before assigning an engine issue. |
 | ART-1 · SDK and renderer · capability gap | Inspect the browser SDK component list for an arbitrary vertex shader component. This build has ParticleSystem and Tween, but no general shader component. | Author rigged or moving GLBs for local animation and use native particles for weather. A portable foliage deformer would need matching depth, shadow and culling behavior on each client. |
+
+### Material and preview differences
+
+These are [source findings from earlier builds](TEXELATLAS-REVIEW.md#a-real-runtime-boundary).
+Compare the same GLB in the model preview and Play with matched framing and light.
+Repeat on mobile before assuming both clients convert materials the same way.
+
+| ID and owner | Evidence | Workaround and closure test |
+| --- | --- | --- |
+| ART-4 · desktop renderer | At `bed5ad04`, `gltf_container.rs` cleared the imported occlusion texture for compatibility with existing content. | Keep creases legible through geometry and local color. Compare two copies of a material differing only in the occlusion map. Check existing scenes before opting into the map. |
+| ART-5 · desktop renderer | The same conversion set anisotropy strength to zero. A directional highlight in the authoring preview can disappear in Play. | Use roughness and surface markings for brushed finishes. Rotate a light over matched samples with zero and high anisotropy and verify the highlight direction. |
+| QA-5 · preview client | In the [local preview source trace](TEXELATLAS-REVIEW.md#same-asset-runtime-check), the footer read a default “Very Low” profile while the dynamic graphics manager skipped initialization. | Record effective resolution, lights and particle settings separately. Have the footer report the applied profile or an unknown state. Compare preview and normal startup with the same settings. |
 
 ### Check the SDK that actually runs
 
@@ -81,6 +102,7 @@ a mistake and a reason to return. Keep failed runs. Eight minutes is a review ta
 | Camp | 219.9 s | 222.9 s | 8,777 MB | A player built a wall and enemies damaged an unprotected fire |
 | Park | 208.3 s | 251.6 s with retry | 7,938 MB | Lobby visible, scene worker stopped |
 | Garden repeat | 234.5 s | 236.9 s | 8,593 MB | Recovery after falling, bridge crossing and sale |
+| Park repeat | 199.4 s | 202.8 s | 7,749 MB | Round completed, idle returning player earned a win |
 
 RSS sums the isolated browser processes sampled about every four seconds during
 generation. It can double count shared memory and includes the explorer and editor.
@@ -142,15 +164,62 @@ the delay before retry. The 64 × 64 m park has 11 GLB sources. The raised spawn
 frames a lighthouse, wheel, carousel and coaster. A canopy cuts across the view.
 The export contains a flat tropical floor and a temporary tsunami model, with no
 permanent Sea. The first view showed a red perimeter beyond the attractions.
-No successful full round, knockout or earned win was verified.
+The original run did not establish a full round, knockout or earned win.
 
 | ID and owner | Reproduction and evidence | Workaround or next check |
 | --- | --- | --- |
-| RUN-1 · explorer sandbox and generated client · blocking | Start desktop Play repeatedly in the same project. Wait through the 10 s lobby. A frame remained at 0:00 for over a minute. In one run the browser logged repeated `Error running onUpdate: Error: the scene reported an error` and worker shutdown within a second of scene readiness. Subsequent snapshots returned `failed to send snapshot request to scene` then `scene has no thread handle`. The scene log exposed only time sync and game startup. | Restarting sometimes restored the lobby briefly. Preserve the first worker exception and stack before shutdown. Reduce to a phase change, then add HUD reads, player relocation and hazard updates individually. Compare a fresh session with Stop → Play against a running round. The originating exception and responsible layer are unknown. |
+| RUN-1 · generated HUD · isolated | Start desktop Play and wait through the 10 s lobby. A frame remained at 0:00 for over a minute. The browser logged repeated `Error running onUpdate: Error: the scene reported an error`. Subsequent snapshots returned `failed to send snapshot request to scene` then `scene has no thread handle`. The scene log exposed only time sync and game startup. | Restarting restored the lobby briefly. The [controlled replay](#park-reproduction) isolated the missing JSX import. The compiler check landed in `3fa389ba`. See OBS-3 for the remaining diagnostics gap. |
 | QA-3 · editor diagnostics | The inspector asks the worker for a CRDT snapshot in `scene_inspector/src/active_scene.rs`. A disconnected sender or missing handle lost the final state check even with a visible HUD. In one replay, all 25 samples failed. | Play now names the failed verification and attaches recent scene and server errors if available. It does not repeat inputs. Check a failed worker with empty logs and a thrown client exception. Confirm time and player state advance before claiming success. |
 | RULE-3 · generated server and client | A later Play at the same spawn showed eight wins after an earlier two, without a verified drop. The script skips collisions on the lobby deck or without a position. It rewards everyone still in the alive list. The client moves players only on a lobby → warning transition. | Require confirmed entry into the arena before eligibility. Reconcile current phase on join and reconnect. Handle missing positions explicitly. Test idle, disconnected, late, eliminated and active players separately. The counter alone cannot prove why wins accrued. |
 | GEO-3 · art and layout | The lobby looks over a compact collection of rides. The surrounding ground does not read as a coastline. | Plan the permanent shoreline independently of temporary hazards. Verify both from spawn and the plaza. Check that the camera clears the canopy and each ride has a playable purpose. |
 | GEN-2 · model writer | The build log recorded one dimensions rejection and one size rejection before the final export. The meteor writer also revised event processing after generation. | Capture exact model validation messages in the next trial. Resolve each impact once and expire old IDs. The park script keeps a set of every resolved meteor indefinitely. Test across many rounds. |
+
+### Park reproduction
+
+Keep the initial observations above as the record of the failed build. These
+follow-ups used independent local imports of that archive. They do not count
+as new generations. The original scene, rule scripts and assets were left intact.
+
+| Test | Observation | Conclusion |
+| --- | --- | --- |
+| Unchanged archive | Countdown reached 0:00, the scene worker stopped, and the next state request failed. | Reproduced RUN-1. |
+| Add only the ReactEcs import to the HUD | The game showed the warning, rising water to 4.2 m, result and next lobby. The avatar stayed at (8, 10, 8) and the counter went from 0 to 1 win. | The deferred JSX path caused the crash. The idle win was a separate defect. |
+| Log phase and roster changes in the imported copy | At scene time 11.18 s the phase listener saw an empty roster. At the same timestamp the roster listener saw one participant. The script listened only for phase changes to enter the arena. | The old runtime exposed partial state while walking shared entities. Entity order affected the game. |
+| Recreate the HUD via the browser assistant file tool and load the updated runtime | The browser supplied exactly the missing import. At warning the player moved to (33.4, 0, 33.8). The tsunami eliminated the idle avatar, the lobby received them, the round ended with zero survivors and the next lobby showed zero wins. | Verified the knockout and round reset on desktop. Positive survival rewards, late joining and two clients remain unverified. |
+
+**RUN-1 · generated UI and compiler**. To reduce the crash, in a TSX file import
+only a HUD component, render null in the lobby and return JSX for that component
+in a later phase. The SDK config compiles the latter to a call on ReactEcs.
+The assistant now imports the factory when creating ordinary JSX scripts. The
+compiler reports the missing value binding with a source location, including
+type-only imports. For an existing broken file add
+`import ReactEcs from '@dcl/sdk/react-ecs'`. Check the later phase too.
+
+**RULE-3 · shared game runtime** (fixed within a frame in `9c1eb981`). Publish phase and roster on different entities.
+Change both in the same client frame, in either entity order. A phase listener
+must see the new roster, including its removal. The runtime now applies the full
+frame first and still calls listeners once per changed key. Group values required
+together under one shared key when they may cross frame boundaries. A server
+must still verify actual participation before awarding a win.
+
+**OBS-3 · explorer diagnostics request**. Reproduce a deferred error in a guest
+update with the pre-fix build. The browser logged only repeated generic update
+errors before shutdown. The inspector then lost its worker handle. Preserve the
+first exception, scene source location and stack in the log ring through teardown.
+The editor can only display errors that reached that ring. Avoid recording player
+identities or request payloads.
+
+**RULE-5 · solo recovery**. In the imported park the eliminated player waited on
+the spectator deck for the rest of the hazard, roughly half a minute. End an empty
+solo round promptly. With two players, remove the first from reward eligibility
+and keep the second player's attempt running. Check both paths before closing.
+
+Run the regression tests for UI imports, deferred JSX, state ordering and worker errors
+from the repository root.
+
+```sh
+npm test -- packages/web/src/ai/tools.test.ts packages/scene-compiler/src/scene-build.test.ts packages/kit/src/game-module.test.ts packages/ui/src/ai/playtest.test.ts
+```
 
 ### Floating garden repeat · 5a9a3cd2
 
@@ -176,6 +245,47 @@ appeared in these samples. The second bridge, cooperative play and goal remain o
 | LIGHT-3 · terrain | The generated plan selected nightTrails. The new island path initially bypassed the moonlit material used on ordinary paths. | Both paths now share the same material handling. Unit coverage checks emission, unchanged walk points and no changes to shared gravel. A night crossing still needs visual review. |
 | UI-2 · mobile review | The Assistant reported overlapping seed controls and small text, then an unresolved warning for keys 1–3 with on-screen equivalents. | Verify all three choices by touch, including the selected state and server effect. Confirm equivalent controls before suppressing a warning. |
 | RULE-2 · server writer · improvement | The second garden read game.positionOf, rejected null and called inReach for plot and counter actions. | The replay verified valid actions. Missing positions and a remote sale still need a negative integration test. |
+
+### Seaside park repeat · e783ff0c
+
+> Make a Roblox-style disaster survival game in a seaside amusement park.
+
+This was a fresh project with the JSX and state fixes, before the optional
+arena helper. The signed editor took 199.4 s to reply and 202.8 s through
+desktop Play. Planning took 56.2 s. Nine parallel art jobs finished within
+34.3 s of launching. The turn included two builds, two mobile layout checks,
+four Play calls, two views and a HUD edit. Tool durations overlap.
+
+The opening view framed a striped entry arch, carousel, wheel and lighthouse.
+The 64 × 64 m park still looked like an open lawn. The generated terrain was flat
+with no paths, and the scene had a temporary flood but no separate Sea entity.
+The script marked only one low shelter for lightning and meteors. The original
+HUD crash did not recur. These observations leave scale and replay value open.
+
+| ID and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| RULE-6 · generated rules and transfer | Stop and restart desktop Play while the server round continues. With 12.2 s of lightning left, the avatar was on the boardwalk at (32, 0.3, 6) and counted as alive. Without input it became the only survivor and the board showed one win. | Send required destinations in shared state, keyed by round. Give time to enter, then verify position on the server. Test reconnect before and after entry, an absent player and a real survivor. |
+| RULE-5 · recurring | Reenter during the flood warning. The avatar remained at the start. The flood eliminated it with 30.8 s left. The empty round continued to the scheduled result and the win count stayed at one. | When the last player is out, transition to results. Check that another active player keeps the round alive. |
+| GEO-3 · recurring | The same short prompt produced another compact 4 × 4 parcel park. The route from the deck to the center was about 28 m. The wheel was visible, but the opening gave little reason to explore. | Test a route with playable attractions and a permanent shoreline. Verify a meaningful choice between shelters from the player camera. |
+| UI-3 · mobile layout | The Assistant reported a center message warning and moved it to the top before a second check. | Verify text and controls during warning, knockout and results on a phone. Passing layout alone leaves readability and input open. |
+
+**Why RULE-6 differs from RULE-3**. Phase and roster were already in one
+`game.state.dz` object. The server enrolled present players and sent the move
+once by broadcast. The client had no way to recover a missed move. Payout
+checked presence and survival without checking arena entry. A late client can
+miss an event by design. The observations do not establish packet loss or
+immunity to strikes on the boardwalk.
+
+The writer now flags direct broadcast moves for review. For strict elimination,
+the [rounds guide](../packages/service/skills/game-systems/references/rounds.md#participation-and-rewards)
+uses an optional server helper. It removes players whose position is missing or
+outside the playable region when checked. Run the tests below for a missed
+move, departure, last knockout, payout and automatic inclusion in a hosted
+project. A fresh generation using this helper still needs verification.
+
+```sh
+npm test -- packages/kit/src/arenaRound.test.ts packages/service/src/ai/module-writer.test.ts packages/ui/src/prefabs/hosted-runtime.test.ts
+```
 
 ### Separate desktop lighting check
 

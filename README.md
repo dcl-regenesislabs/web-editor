@@ -365,6 +365,11 @@ It accounts for travel, work and decisions, staggers jobs sharing a worker or st
 and returns `null` when a new job would run into the end of the round.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md) and the
 [SDK, engine and editor handoff log](docs/GAMEPLAY-FINDINGS.md).
+For strict elimination games with a separate lobby, the server can use
+`arenaRound` from `./runtime/pure/arenaRound` after a transfer window. It drops
+missing or out-of-bounds players on each check. See the
+[rounds guide](packages/service/skills/game-systems/references/rounds.md#participation-and-rewards)
+for entry and payout rules.
 For games with changing light, call `bindSky(game, 'phase', { day: 'morning', night: 'night' })`
 from `./runtime/sky` once on the client. Use your own state key and phases. For a fixed
 time use the Sky prefab on its own.
@@ -587,6 +592,13 @@ Check the moving subject directly because camera and lighting changes count too.
 For animated generated props, `build_models.models[].requiredClips` names the clips that must export.
 The browser compiler reports calls to missing methods on imported SDK components, with the source line and
 matching method names from its pinned SDK. This catches startup failures such as calling `GltfContainer.deleteOrIgnore`.
+With the SDK JSX factory, the compiler also flags a missing `ReactEcs` binding in TSX,
+including UI branches that appear only after a round starts. The assistant adds the
+import to new top-level TSX scripts when unambiguous. It leaves existing files alone.
+
+Client `game.onStateChange` callbacks still run once per changed key. Each callback sees
+all values received in that frame, including removals. Group values that must arrive
+together in a single `game.state` key. Separate keys may arrive in different frames.
 
 For generated games, the assistant can refresh a previously captured prefab after adding scripts or child models.
 When a spawn prefab’s visible GLB and its dedicated box collider differ in height by at least 10×, capture and Scene Checks report both measured heights.
