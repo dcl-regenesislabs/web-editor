@@ -456,6 +456,8 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   expect(parseTerrain(worldGround(floating, designOf(floating))!.code)).toMatchObject({ skyIslands: true, trees: 0 })
   expect(designOf(floating)?.place).toContain('solid bridges')
   expect(designOf(floating)?.text).toContain('safe unlocked landing')
+  expect(destinationModels(floating, designOf(floating))[0].brief).toContain('within 11.5 m of local [0,0]')
+  expect(extra[0].brief).not.toContain('midair')
   expect(() => worldGround(floating, design)).toThrow('height and radius')
   const near = { ...sky, areas: [sky.areas[0], { ...sky.areas[1], x: 48, z: 22 }] }
   expect(() => worldGround(near, designOf(near))).toThrow('air between')

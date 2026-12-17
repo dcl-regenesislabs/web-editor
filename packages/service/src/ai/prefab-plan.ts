@@ -462,6 +462,9 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
       brief: 'Build the inhabited surroundings of ' + area.name + '. Landmark: ' + location.landmark +
         '. Atmosphere: ' + location.mood + '. Frame the separately modeled action: ' + location.introduces +
         '. Layer a distinctive silhouette, mid-height structures and close detail. ' +
+        (plan.world.edge === 'sky'
+          ? 'The ground ends in midair. Keep the entire base of each prop within ' + (area.radius - 0.5) +
+            ' m of local [0,0] by radial distance Math.hypot(x,z). Only canopies may overhang. ' : '') +
         (i ? 'The player approaches from -Z. ' :
           'The opening camera looks down +Z from behind the origin. Frame both edges. Keep |x| < 2 clear across the set. ') +
         'Reserve a 4 m wide lane from local [0,0] to each trail mouth [x,z] ' + JSON.stringify(trails) +

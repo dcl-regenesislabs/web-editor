@@ -288,6 +288,13 @@ export function terrainField(options: TerrainOptions) {
 }
 
 export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {
+  if (options.nightTrails && materials.path instanceof THREE.MeshStandardMaterial) {
+    const path = materials.path.clone()
+    path.name += '_Moonlit'
+    path.emissiveMap = path.map
+    path.emissive.set('#1c2741')
+    materials = { ...materials, path }
+  }
   if (options.skyIslands) return skyIslands(terrainField({ ...options, edge: 'open' }), materials)
   const { W, D, rand, areas, features, segments, along, distance, steepestPath, edgeKind, base, seaLevel, cliff,
     step, nx, nz, vertex, heightAt } = terrainField(options)
@@ -368,15 +375,7 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     geometry = mergeVertices(geometry)
     geometry.computeVertexNormals()
-    let material = materials[kind]
-    if (kind === 'path' && options.nightTrails && material instanceof THREE.MeshStandardMaterial) {
-      const path = material.clone()
-      path.name += '_Moonlit'
-      path.emissiveMap = path.map
-      path.emissive.set('#1c2741')
-      material = path
-    }
-    const mesh = new THREE.Mesh(keepUVs(geometry), material)
+    const mesh = new THREE.Mesh(keepUVs(geometry), materials[kind])
     mesh.name = `Terrain ${kind}`
     group.add(mesh)
   }

@@ -24,6 +24,11 @@ describe('addons.terrain', () => {
     expect(t.heightAt(20, 48)).toBe(12)
     expect(t.heightAt(48, 48)).toBe(0)
     expect(t.heightAt(48, 42)).toBeCloseTo(15.025)
+    const night = terrain({ ...options, nightTrails: true }, materials)
+    const deck = night.group.getObjectByName('Bridge decks') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+    expect(deck.material.emissive.getHex()).toBe(0x1c2741)
+    expect(materials.path.emissive.getHex()).toBe(0)
+    expect(night.trails).toEqual(t.trails)
     for (const x of [29.9, 30, 66, 66.1]) for (const z of [46.1, 49.9]) expect(t.heightAt(x, z)).toBeGreaterThan(12)
     expect(t.markerSites().length).toBeGreaterThan(0)
     for (const [x, y, z] of [...t.markerSites(), ...t.trails[0].points]) expect(t.heightAt(x, z)).toBeCloseTo(y)

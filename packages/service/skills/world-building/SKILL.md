@@ -66,6 +66,8 @@ becomes a separate rock mass with a flat top and a tapered underside. Keep every
 radius and height at least 5 m, fit each disk inside the map and leave at least
 3 m of air between rims. Connect neighbors with paths for solid bridges. Leave a
 view under a crossing from spawn. Use area models for vegetation and landmarks.
+Check each support against the circular edge using its radial distance from
+the center plus the base radius. A square bounding box can include open air.
 Return a player who falls to an unlocked landing and preserve earned progress.
 For a continuous high plateau use `drop`. In custom terrain use `skyIslands:true`.
 
