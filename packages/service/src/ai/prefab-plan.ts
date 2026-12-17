@@ -458,7 +458,7 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
         (i ? 'The player approaches from -Z. ' :
           'The opening camera looks down +Z from behind the origin. Frame both edges. Keep |x| < 2 clear across the set. ') +
         'Reserve a 4 m wide lane from local [0,0] to each trail mouth [x,z] ' + JSON.stringify(trails) +
-        '. Keep trunks, roots and supports outside it. Span overhead only above 5 m. Leave distant landmarks visible. ' +
+        '. Keep trunks, roots and supports inside the set and off both sides of this lane. Keep low branches clear of the trailing camera on the return trip. Span overhead only above 5 m. Leave distant landmarks visible. ' +
         'Use a moving detail to draw the eye through the opening. Scenery only. Omit ground and gameplay objects.'
     })
   }

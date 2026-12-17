@@ -457,6 +457,9 @@ scenery jobs alongside gameplay models. An existing planned set in a clearing ta
 precedence. The entrance frames the outgoing trail and later sets face the arriving
 player. Writers receive the trail openings in local coordinates. When a rejected
 draft is patched by ID in the same turn, it keeps the layout and collision choice.
+For a set with `setSize`, the existing art review flags static bounds more than
+half a metre beyond the planned edges. The assistant can check paths and camera
+space without shrinking intentional overhangs or starting another review.
 Journey plans can shape the terrain with `world.edge`, `style`, `relief` and `features`.
 Use `world.paths` for forks, hubs or loops. Otherwise areas connect in order.
 On a long connection add `via: { name, landmark, action }` to create a level stop

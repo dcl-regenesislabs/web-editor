@@ -577,7 +577,7 @@ describe('assistant scene requests', () => {
     const build = (into: string, also: string[] = []) =>
       browserSceneRequest({ type: 'buildModel', into, code: 'root', also }, new AbortController().signal)
     buildOnce(budget, -0.05, 0.94)
-    await build('600', ['601'])
+    expect(await build('600', ['601'])).toMatchObject({ bounds: { min: { y: -0.05 }, size: { y: 0.94 } } })
     buildOnce(budget, -0.05, 0.1)
     await build('602')
     expect(state.snapshot['602'].Transform).toMatchObject({ position: { y: 0.45 } })

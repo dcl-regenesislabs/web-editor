@@ -296,6 +296,36 @@ the path to the ford, picked up the shard and restarted. Original and revised te
 workers took 186 and 191 ms respectively, with 53,396 and 53,592 triangles. These
 single measurements exclude writing and Play. The replay used desktop Play only.
 
+### A longer route still needs a clear view
+
+“Make a mountain rescue game where I have to find lost hikers and get them home
+through a blizzard.” A blank project reached desktop Play in 272.8 seconds.
+The live service ran directly against the browser. This bypassed signed-in chat.
+The first complete build took 150.8 seconds including 71 seconds for planning
+and terrain. Later checks and corrections ran inside the same turn.
+
+Five sites occupied 192 × 256 m. The shortest marked trail from lodge to summit
+was 231 m, compared with 190 m in a straight line. A separate walk using coordinates
+confirmed a pickup and return. The server marked the first hiker home. The remaining
+rescues, winning, shortcuts and phone layout need verification.
+
+The lodge hid the fork. The planner supplied a world point for a local facing,
+the script writer drew sparse spheres for snow and branches blocked the return
+camera. The lodge scenery extended to z=16.1 m on a set intended to end at z=8 m.
+The editor now supports named facing targets, places continuous weather on new
+terrain and shares static model extents with the existing art review. An overhang
+can be intentional. Bounds alone cannot prove a blocked view.
+
+A second blank project with the same sentence used `face:"spawn"` and one
+traveling snow prefab with storm settings. It reached desktop Play in 253.7
+seconds. The first build at 108.6 seconds still had artwork outstanding. A
+build at 202 seconds included all model jobs. The route through Frozen Ridge
+to Summit Hut measured 210 m with 22 m of net ascent on 192 × 240 m of land.
+The lit entrance faced the camera. It still dominated the route and the
+snow looked light against a sunset sky. The phone layout check passed before
+the final lighting edit. This run preceded the scenery bounds feedback.
+The two independent generations do not isolate a speed improvement.
+
 ### Show what a player can use next
 
 Use Task Point on a discrete action. An optional `readyClip` loops on the child model

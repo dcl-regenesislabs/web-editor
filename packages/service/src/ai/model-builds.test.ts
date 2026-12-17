@@ -166,6 +166,25 @@ const master = { id: '512', model: 'models/stove-abcdea12.glb', script: 'models/
   stats: { triangles: 5200, materials: 7 }, kb: 80, modelBuildMs: 43, previewMs: 80,
   preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 } }
 
+it('checks off-center scenery during the existing review and reports only remaining overhangs', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'tree(12)', usage }))
+  const review = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'Move tree', edits: [['tree(12)', 'tree(6)']] }), usage }))
+  const placed = { results: [{ ok: true, result: { id: '512' } }] }
+  const exported = (z: number) => ({ ...master, sourceHash: 'test', bounds: { min: { x: -9, z: 2 }, max: { x: 3, z } } })
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify(placed)).mockResolvedValueOnce(JSON.stringify(exported(12)))
+    .mockResolvedValueOnce(JSON.stringify(exported(6)))
+  const builds = createModelBuilds({ write, call, review, composition: true })
+  await builds.tool.execute('call', { style: '', models: [{ into: 'Grove', brief: 'Trees', at: [20, 0, 10], setSize: [16, 16] }] },
+    undefined, undefined, {} as never)
+  await builds.settled()
+  expect(review).toHaveBeenCalledTimes(1)
+  expect(review.mock.calls[0][0][0].text).toContain('x by 1.0 m and z by 4.0 m')
+  const report = builds.takeReport()
+  expect(report?.text).toContain('x by 1.0 m')
+  expect(report?.text).not.toContain('z by 4.0 m')
+  expect(write).toHaveBeenCalledTimes(1)
+})
+
 it('reduces a finished export in the browser, retains the master and describes both views with one writer call', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
   const candidate = { id: master.id, model: 'models/stove-abcdea12-optimized-123.glb', sourceModel: master.model,

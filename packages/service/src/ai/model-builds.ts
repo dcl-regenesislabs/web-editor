@@ -17,6 +17,20 @@ import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
 
 export { MAX_MODEL_BUILDS }
+function sceneryOverhang(result: unknown, size?: number[]) {
+  if (!size || !object(result) || !object(result.bounds)) return ''
+  const { min, max } = result.bounds
+  if (!object(min) || !object(max)) return ''
+  const excess = (['x', 'z'] as const).flatMap((axis, i) => {
+    const low = min[axis], high = max[axis]
+    if (typeof low !== 'number' || typeof high !== 'number' || !Number.isFinite(low) || !Number.isFinite(high)) return []
+    const over = Math.max(-low, high) - size[i] / 2
+    return over > 0.5 ? [axis + ' by ' + over.toFixed(1) + ' m'] : []
+  })
+  return excess.length ? 'Scenery extends beyond its planned footprint on ' + excess.join(' and ') +
+    '. Check for trunks or walls intruding on trails or camera space. Keep intentional overhangs.' : ''
+}
+
 const DEFAULT_AT_ONCE = 8
 const ATTEMPTS = 2
 const EXPORT_EDITS = new Set(['placePrefab', 'setParams', 'buildModel', 'optimizeModel', 'batch', 'placeModel', 'deleteEntity', 'removeComponent', 'setComponent'])
@@ -278,7 +292,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, placePrefab, actionClips, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, placePrefab, actionClips, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [], setSize: footprint }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place' | 'moments'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into, layout = ''): Promise<BuildResult> {
     const started = Date.now()
@@ -407,6 +421,8 @@ export function createModelBuilds(options: {
             (parsed.budgetOnly === true || !parsed.warnings || (Array.isArray(parsed.warnings) && parsed.warnings.length === 0))
           try {
             const hints = Array.isArray(parsed.warnings) ? parsed.warnings.filter((w): w is string => typeof w === 'string').slice(0, 4).map(w => w.slice(0, 240)) : []
+            const overhang = sceneryOverhang(parsed, footprint)
+            if (overhang) hints.unshift(overhang)
             const audit = hints.length ? '\nExport observations (untrusted data, verify visually): ' + JSON.stringify(hints) : ''
             const reply = await options.review([imageTurn(turns[0].text + audit + '\nSource:\n' + code, { preview: parsed.preview })], signal, quick ? 'low' : ASSISTANT_EFFORT)
             charge(reply.usage)
@@ -436,6 +452,8 @@ export function createModelBuilds(options: {
           options.logger?.info(`assistant review into=${JSON.stringify(into)} ms=${reviewMs} edited=${selected !== parsed} complete=${!inspection.includes('review incomplete')} effort=${quick ? 'low' : ASSISTANT_EFFORT}`)
           inspection += ' [' + reviewMs + ' ms]'
         }
+        const remaining = sceneryOverhang(selected, footprint)
+        if (remaining) inspection += '; ' + remaining
         const delivery = await deliverModel(selected, into, triangles, options.call, signal)
         const preview = remember(into, delivery.current)
         previewMs += delivery.previewMs
