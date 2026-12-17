@@ -32,6 +32,7 @@ const world = Type.Object({
   })),
   style: Type.Optional(Type.Union(['hills', 'dunes', 'ridges', 'terraces'].map(t => Type.Literal(t)))),
   relief: Type.Optional(Type.Number({ minimum: 0, maximum: 20, description: 'Journey ground variation in metres outside play areas.' })),
+  understory: Type.Optional(Type.Boolean({ description: 'Grow low plants in clusters beneath the trees. Defaults on for wooded tropical, meadow and autumn journeys. Set false for open parks and beaches.' })),
   features: Type.Optional(Type.Array(Type.Object({
     kind: Type.Union(['volcano', 'mesa', 'spire', 'crater'].map(t => Type.Literal(t))),
     x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 200 }),
@@ -431,8 +432,10 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
       throw Error('Space ' + prev.name + ' and ' + a.name + ' farther apart. Keep a clear approach at least 2.5 times their height difference.')
   }
   const dryEdge = low && (theme === 'tropical' || theme === 'volcanic') ? 'rim' : undefined
+  const understory = typeof trees === 'number' && trees > 0 &&
+    (plan.world.understory ?? (theme === 'tropical' || theme === 'meadow' || theme === 'autumn'))
   const terrain = route
-    ? { theme, seed, trees, relief: relief ?? 4, edge: edge ?? dryEdge, style, features, boulders: 18,
+    ? { theme, seed, trees, understory, relief: relief ?? 4, edge: edge ?? dryEdge, style, features, boulders: 18,
       paths: paths.map(([a, b]) => ({ from: a.name, to: b.name })), winding: true,
       sightline: [areas[0].name, ...neighborsOf(areas[0], paths).map(p => p.name)] }
     : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', paths: [] }
@@ -453,7 +456,7 @@ function plannedTerrain(request: Entry, design?: RecordedDesign) {
   const areas = design.origins
   const paths = areas.slice(1).map((a, i) => ({ from: areas[i].name, to: a.name }))
   const wooded = typeof terrain.trees === 'number' && terrain.trees > 0 &&
-    (terrain.theme === 'meadow' || terrain.theme === 'autumn' || terrain.theme === 'snow' || terrain.theme === 'spooky')
+    (terrain.understory || terrain.theme === 'meadow' || terrain.theme === 'autumn' || terrain.theme === 'snow' || terrain.theme === 'spooky')
   const options = { paths, winding: terrain.paths === undefined,
     ...(wooded ? { grove: areas[areas.length - 1].name } : {}), ...terrain, size: [design.footprint.width, design.footprint.depth], areas }
   const probes = []

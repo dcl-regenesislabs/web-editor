@@ -44,6 +44,10 @@ and features to shape the skyline when available. Keep sea clearings at y ≥ 3.
 formation where a bend reveals it and keep the approach clear. A narrow pass can open onto
 a new district later. Preserve room to build beyond it.
 
+For wooded journeys, tropical, meadow and autumn themes include low plants under trees.
+The tropical canopy mixes broadleaf trees and palms. Use `world.understory: false` for
+open parks or beaches. In a custom terrain script opt in with `understory: true`.
+
 ## 2. Build the ground with addons.terrain
 
 One buildModel script makes the ground for the whole scene: noise relief, an edge (hills, sea, a drop or open land) that

@@ -361,7 +361,10 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   expect(() => buildPaths([...paths, { from: 'Harbor', to: 'Mill' }])).toThrow('only once')
   expect(() => buildPaths([{ from: 'Mill', to: 'Missing' }])).toThrow('two different')
   const island = { ...plan, world: { ...world, theme: 'tropical' } }
-  expect(parseTerrain(worldGround(island, design)!.code).edge).toBe('rim')
+  expect(parseTerrain(worldGround(island, design)!.code)).toMatchObject({ edge: 'rim', grove: 'Lock', understory: true })
+  const beach = { ...island, world: { ...island.world, understory: false } }
+  expect(parseTerrain(worldGround(beach, design)!.code)).not.toHaveProperty('grove')
+  expect(parseTerrain(worldGround(beach, design)!.code).understory).toBe(false)
   expect(() => worldGround({ ...plan, world: { ...world, edge: 'sea' } }, design)).toThrow('island clearing')
   expect(() => worldGround({ ...plan, world: { ...world, features: [{ ...features[0], z: 180 }] } }, design)).toThrow('feature centers')
   expect(worldGround({ ...plan, models: undefined }, design)).toBeUndefined()

@@ -3,7 +3,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
 import { MAX_CANOPY } from '../../../contract/src/district'
 import { MODEL_LIMITS } from './protocol'
-import { treeKind, type TreeKind } from './model-nature'
+import { treeKind, understoryPlant, type TreeKind } from './model-nature'
 
 export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
 export interface TerrainPath { from: string; to: string; width?: number; bend?: number }
@@ -30,6 +30,7 @@ export interface TerrainOptions {
   cliff?: number
   trees?: number
   grove?: string
+  understory?: boolean
   sightline?: [string, string, ...string[]]
   /** the kind of tree the scatter grows: the materials' tree builds it */
   tree?: TreeKind
@@ -44,7 +45,8 @@ export interface TerrainMaterials {
   lava: THREE.Material
   haze: THREE.Material
   foam: THREE.Material
-  tree: (options: { height: number; width: number; branches: number; leaves: number; seed: number }, triangles: number) => THREE.Object3D
+  plants?: { leaf: THREE.Material; sprig: THREE.Material }
+  tree: (options: { height: number; width: number; branches: number; leaves: number; seed: number; kind?: TreeKind }, triangles: number) => THREE.Object3D
 }
 export interface Terrain {
   group: THREE.Group
@@ -431,19 +433,35 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   }
   const first = areas.find(a => a.name === options.sightline?.[0])
   const destinations = options.sightline?.slice(1)
+  const trees = count(options.trees ?? 0, 'trees', 0, MAX_CANOPY)
+  const boulders = count(options.boulders ?? 0, 'boulders', 0, 80)
+  const plants = options.understory && trees ? materials.plants : undefined
+  const tropical = plants && options.tree === 'palm'
+  // Players aim for the visible entrance, which can be offset from the center of a clearing.
   const views = first ? areas.filter(a => a !== first && destinations?.includes(a.name))
-    .map(b => ({ a: first, b, w: 0, bend: 0 })) : []
+    .map(b => ({ a: first, b, w: plants ? Math.min(7, b.radius * 0.55) : 0.8, bend: 0 })) : []
   const grove = areas.find((a) => a.name === options.grove)
   const clear = (x: number, z: number, margin: number): boolean =>
     (grove !== undefined && edgeKind !== 'sea' || heightAt(x, z) > (edgeKind === 'sea' ? seaLevel + 0.6 : 0.3)) &&
+    views.every(view => along(x, z, view).d >= margin + view.w) &&
     features.every((f) => f.kind === 'crater' || Math.hypot(x - f.x, z - f.z) > f.radius * 0.75) &&
     areas.every((a) => distance(a, x, z) > margin) && segments.every((s) => along(x, z, s).d > s.w / 2 + margin)
-  const scatter = (amount: number, margin: number, place: (x: number, y: number, z: number) => void): void => {
+  const scatter = (amount: number, margin: number, place: (x: number, y: number, z: number, frame: boolean) => void, frames = 0): void => {
     const placed: { x: number; z: number }[] = []
     const flanking = grove && segments.length ? Math.floor(amount * 0.48) : 0
     for (let n = 0, tries = 0; n < amount && tries < amount * 40; tries++) {
       let x = 2 + rand() * (W - 4), z = 2 + rand() * (D - 4)
-      if (n < flanking && tries < amount * 9) {
+      const frame = n < frames && tries < frames * 12
+      if (frame) {
+        const { a, b, w } = views[Math.floor(n / 2) % views.length]
+        const length = Math.hypot(b.x - a.x, b.z - a.z)
+        if (length < 0.01) continue
+        const d = a.radius + rand() * Math.min(32, Math.max(1, length - a.radius - b.radius))
+        const offset = (n % 2 ? -1 : 1) * (w + margin + rand() * 5)
+        const p = trailPoint(a, b, length, d, offset)
+        x = p.x
+        z = p.z
+      } else if (n < flanking && tries < amount * 9) {
         const { a, b, w, bend } = segments[Math.floor(rand() * segments.length)]
         const length = Math.hypot(b.x - a.x, b.z - a.z)
         if (length < 0.01) continue
@@ -464,14 +482,13 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
         if (x < margin || x > W - margin || z < margin || z > D - margin) continue
         if (placed.some(p => Math.hypot(p.x - x, p.z - z) < margin)) continue
       }
-      if (views.some(sight => along(x, z, sight).d < margin + 0.8)) continue
       if (!clear(x, z, margin)) continue
       placed.push({ x, z })
-      place(x, heightAt(x, z), z); n++
+      place(x, heightAt(x, z), z, frame); n++
     }
   }
-  const trees = count(options.trees ?? 0, 'trees', 0, MAX_CANOPY)
-  const boulders = count(options.boulders ?? 0, 'boulders', 0, 80)
+  const centers: THREE.Vector3[] = []
+  let plantCount = 0
   if (trees > 0) {
     let available = MODEL_LIMITS.triangles - 180 * boulders
     group.traverse((part) => {
@@ -480,19 +497,28 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
         available -= part.material.side === THREE.DoubleSide ? faces * 2 : faces
       }
     })
-    const perTree = Math.floor(available / trees)
+    // Ten leaves with four triangles each, plus the reverse faces at export.
+    if (plants) plantCount = Math.min(trees * 5, Math.max(0, Math.floor((available - trees * 560) / 80)), 320)
+    const perTree = Math.floor((available - 80 * plantCount) / trees)
     const variants = [0, 1, 2, 3].map((k) => materials.tree({
-      height: grove ? 6 + k * 1.6 : 5 + k, width: grove ? 4.4 + k * 0.6 : 3 + k * 0.4,
+      kind: tropical && k % 2 ? 'broadleaf' : options.tree,
+      height: tropical ? 8 + k * 2.4 : grove ? 6 + k * 1.6 : 5 + k,
+      width: tropical ? 6 + k * 1.45 : grove ? 4.4 + k * 0.6 : 3 + k * 0.4,
       branches: grove && trees > 28 ? 3 : 5,
       leaves: grove ? Math.min(480, Math.floor(7100 / trees)) : 110,
       seed: 17 + k * 31
     }, perTree))
-    scatter(trees, 3, (x, y, z) => {
-      const tree = variants[Math.floor(rand() * variants.length)].clone()
-      const s = 0.8 + rand() * 0.5
+    const bounds = plants ? variants.map(tree => new THREE.Box3().setFromObject(tree).getSize(new THREE.Vector3())) : []
+    const frames = plants ? Math.min(12 * views.length, Math.floor(trees / 5)) : 0
+    scatter(trees, 3, (x, y, z, frame) => {
+      const k = frame ? (centers.length % 3 === 2 ? 2 : 3) : Math.floor(rand() * variants.length)
+      const tree = variants[k].clone()
+      const radius = plants ? Math.hypot(bounds[k].x, bounds[k].z) / 2 : 0
+      const s = Math.min(0.8 + rand() * 0.5, radius ? Math.min(x, z, W - x, D - z) / radius : Infinity)
       tree.scale.setScalar(s); tree.position.set(x, y - 0.1, z); tree.rotation.y = rand() * Math.PI * 2
       group.add(tree)
-    })
+      if (plants) centers.push(tree.position)
+    }, frames)
   }
   if (boulders > 0) {
     const shapes = [0, 1, 2].map((k) => rock({ size: [1.3, 0.8, 1], seed: 5 + k * 13, detail: 2 }))
@@ -502,6 +528,25 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
       mesh.scale.setScalar(s); mesh.position.set(x, y - 0.15 * s, z); mesh.rotation.y = rand() * Math.PI * 2
       group.add(mesh)
     })
+  }
+  if (plants && centers.length) {
+    const random = seededRandom((options.seed ?? 1) ^ 0x63726f70)
+    const shapes = [0.09, 0.19, 0.25].map((width, i) => understoryPlant(i + 41, 10, width))
+    for (let i = 0, tries = 0; i < plantCount && tries < plantCount * 8; tries++) {
+      const center = centers[tries % centers.length]
+      const angle = random() * 2 * Math.PI
+      const radius = 0.65 + random() * 4
+      const x = center.x + Math.cos(angle) * radius, z = center.z + Math.sin(angle) * radius
+      const scale = (tropical ? 2.8 : 1.6) * (0.28 + random() * 0.72)
+      if (Math.min(x, z, W - x, D - z) < scale || !clear(x, z, scale)) continue
+      const shape = i % shapes.length
+      const plant = new THREE.Mesh(shapes[shape], shape === 2 ? plants.sprig : plants.leaf)
+      plant.position.set(x, heightAt(x, z) - 0.04 * scale, z)
+      plant.rotation.y = angle
+      plant.scale.setScalar(scale)
+      group.add(plant)
+      i++
+    }
   }
   const trails = segments.map(({ a, b, w, bend }) => {
     const length = Math.hypot(b.x - a.x, b.z - a.z)

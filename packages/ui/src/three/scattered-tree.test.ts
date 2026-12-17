@@ -11,6 +11,7 @@ function grove(kind: TreeKind) {
   const bark = new T.MeshStandardMaterial()
   const leaves = new T.MeshStandardMaterial({ side: kind === 'cactus' ? T.FrontSide : T.DoubleSide })
   const materials: TerrainMaterials = {
+    plants: { leaf: leaves, sprig: leaves },
     rock: bark,
     ground: bark,
     shore: bark,
@@ -20,7 +21,7 @@ function grove(kind: TreeKind) {
     haze: bark,
     foam: bark,
     tree: (part, triangles) => {
-      const variant = scatteredTree({ ...part, kind, trunkMaterial: bark, leafMaterial: leaves }, triangles)
+      const variant = scatteredTree({ ...part, kind: part.kind ?? kind, trunkMaterial: bark, leafMaterial: leaves }, triangles)
       mergeStatic(variant, [], 2)
       return variant
     }
@@ -59,6 +60,45 @@ it.each(['broadleaf', 'conifer', 'bare', 'palm', 'cactus'] as const)(
     expect(triangles).toBeLessThanOrEqual(MODEL_LIMITS.triangles)
   }
 )
+
+it('plants mixed tropical cover without blocking the trail, changing the ground or exceeding the export budget', () => {
+  const options = {
+    size: [96, 96] as [number, number], seed: 12, trees: 96, boulders: 18, grove: 'Plaza', tree: 'palm' as const,
+    areas: [{ name: 'Camp', x: 48, z: 15, radius: 9, height: 0 }, { name: 'Plaza', x: 48, z: 80, radius: 9, height: 3 }],
+    paths: [{ from: 'Camp', to: 'Plaza' }], sightline: ['Camp', 'Plaza'] as [string, string]
+  }
+  const materials = grove('palm')
+  const plain = terrain(options, materials)
+  const { group, trails, heightAt } = terrain({ ...options, understory: true }, materials)
+  expect(trails).toEqual(plain.trails)
+  const plants = group.children.filter(c => c instanceof T.Mesh && c.material === materials.plants!.leaf)
+  expect(plants.length).toBeGreaterThan(120)
+  for (const plant of plants) {
+    const { x, y, z } = plant.position
+    expect(y + 0.04 * plant.scale.x).toBeCloseTo(heightAt(x, z))
+    if (z > 15 && z < 80) expect(Math.abs(x - 48)).toBeGreaterThan(4.94 + plant.scale.x)
+    for (const area of options.areas) expect(Math.hypot(x - area.x, z - area.z)).toBeGreaterThan(area.radius + plant.scale.x)
+  }
+  const trees = group.children.filter(c => c instanceof T.Group)
+  for (const side of [-1, 1]) {
+    const flank = trees.filter(({ position: p }) => (p.x - 48) * side > 0 && Math.abs(p.x - 48) < 13 && p.z >= 24 && p.z <= 56)
+    expect(flank.length).toBeGreaterThanOrEqual(4)
+  }
+  for (const tree of trees) {
+    const { x, z } = tree.position
+    if (z > 15 && z < 80) expect(Math.abs(x - 48)).toBeGreaterThan(7.94)
+    const box = new T.Box3().setFromObject(tree)
+    expect(Math.min(box.min.x, box.min.z, 96 - box.max.x, 96 - box.max.z)).toBeGreaterThanOrEqual(-0.001)
+  }
+  toSceneAxes(group, [])
+  singleSided(group)
+  mergeStatic(group, [])
+  let triangles = 0
+  group.traverse(node => {
+    if (node instanceof T.Mesh) triangles += (node.geometry.index?.count ?? node.geometry.attributes.position.count) / 3
+  })
+  expect(triangles).toBeLessThanOrEqual(MODEL_LIMITS.triangles)
+})
 
 it('builds a ninety-tree planned game terrain with level spawn and goal', () => {
   const { group, heightAt } = terrain(

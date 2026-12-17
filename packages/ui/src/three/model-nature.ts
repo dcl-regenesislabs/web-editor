@@ -2,6 +2,34 @@ import * as THREE from 'three'
 import { bounded, count, keepUVs, seededRandom, tube, type Point3 } from './model-geometry'
 import { MODEL_BUDGET } from './protocol'
 
+// A leaf folds along its midrib and arches over the lower tier.
+export function understoryPlant(seed: number, leaves: number, width: number) {
+  const rand = seededRandom(seed)
+  const positions: number[] = [], uvs: number[] = [], indices: number[] = []
+  for (let i = 0; i < leaves; i++) {
+    const tier = i / leaves
+    const angle = i * 2.4 + rand() * 0.4
+    const x = Math.cos(angle), z = Math.sin(angle)
+    const reach = (0.88 - 0.63 * tier) * (0.8 + rand() * 0.2)
+    const rise = (0.42 + tier * 0.66) * (0.82 + rand() * 0.18)
+    const span = width * (1 - 0.45 * tier)
+    const base = positions.length / 3
+    positions.push(0, 0, 0,
+      reach * x * 0.52 - z * span, rise * 0.82, reach * z * 0.52 + x * span,
+      reach * x * 0.52, rise, reach * z * 0.52,
+      reach * x * 0.52 + z * span, rise * 0.82, reach * z * 0.52 - x * span,
+      reach * x, rise * (0.45 + tier * 0.78), reach * z)
+    uvs.push(0.5, 0, 0, 0.5, 0.5, 0.5, 1, 0.5, 0.5, 1)
+    for (const index of [0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 3]) indices.push(base + index)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return keepUVs(geometry)
+}
+
 export interface FoliageOptions {
   size?: Point3
   leaves?: number

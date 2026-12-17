@@ -462,6 +462,9 @@ Use `world.paths` for forks, hubs or loops. Otherwise areas connect in order.
 Terrain scatter leaves a sightline toward each first destination. Themes use their own
 edges unless a sea would flood a clearing, in which case the implicit coast becomes
 hills. An explicit sea requires all area heights to be at least 3.3 m.
+New tropical, meadow and autumn journeys with trees include clusters of low plants.
+Tropical canopy mixes broadleaf trees with palms. Set `world.understory: false` for
+open parks and beaches. The same option is available on `addons.terrain`.
 
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.

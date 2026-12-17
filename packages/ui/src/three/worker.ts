@@ -167,11 +167,9 @@ const addons = {
     const colors = { ...theme?.colors, ...options.colors }
     const edge = options.edge ?? theme?.edge
     const kind = treeKind(options.tree ?? theme?.tree)
-    const [wide, tall] = scatteredTreeSize(kind)
     const trunk = libraryMaterial('bark', { color: theme?.bark })
-    const canopyWidth = kind === 'broadleaf' && options.grove ? 1.27 : wide
-    const leaves = kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
-    return terrain({ ...options, edge, style: options.style ?? theme?.style }, {
+    return terrain({ ...options, tree: kind, edge, style: options.style ?? theme?.style }, {
+      plants: options.understory ? { leaf: leafMaterial(theme?.leaves), sprig: leafMaterial(theme?.leaves, 'sprig') } : undefined,
       ground: libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
       rock: libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
       path: libraryMaterial(options.path ?? theme?.path ?? 'gravel', { color: colors.path }),
@@ -181,8 +179,12 @@ const addons = {
       foam: foamMaterial(),
       haze: hazeMaterial(colors.horizon ?? (edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
       tree: (o, triangles) => {
+        const species = o.kind ?? kind
+        const [wide, tall] = scatteredTreeSize(species)
+        const canopyWidth = species === 'broadleaf' && options.grove ? 1.27 : wide
+        const leaves = species === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(species, theme?.leaves)
         const variant = scatteredTree({
-          ...o, kind, width: o.width * canopyWidth, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves
+          ...o, kind: species, width: o.width * canopyWidth, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves
         }, triangles)
         mergeStatic(variant, [], 2)
         return variant
