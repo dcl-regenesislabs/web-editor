@@ -17,9 +17,10 @@ export const KEY_LABEL: Record<PromptButton, string> = { primary: 'E', secondary
 
 function reachDistance(candidate: Placed, from: Vec3 | null): number | null {
   const at = candidate.position
-  if (at === null || from === null || Math.abs(at.y - from.y) > MAX_HEIGHT_GAP) return null
+  const range = candidate.range ?? DEFAULT_RANGE
+  if (!at || !from || !Number.isFinite(range)) return null
   const distance = Math.hypot(at.x - from.x, at.z - from.z)
-  return distance > (candidate.range ?? DEFAULT_RANGE) ? null : distance
+  return Math.abs(at.y - from.y) <= MAX_HEIGHT_GAP && distance <= range ? distance : null
 }
 
 /** Whether `from` is within the candidate's range, measured across the floor. */

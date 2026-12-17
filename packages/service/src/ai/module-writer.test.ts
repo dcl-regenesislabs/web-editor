@@ -129,6 +129,37 @@ it.each([true, false])('reports missing integration in the original split batch 
   expect(report.includes('No direct client reference to mountShiftHud')).toBe(!connected)
 })
 
+it.each([false, true])('flags reliance on avatar scans for server requests (uses positionOf %s)', async checked => {
+  const { run } = setup(async turns => {
+    const { writeOnly, assignment } = JSON.parse(turns[0].text)
+    if (writeOnly === client) return { text: 'export function startClient() { return () => {} }', usage }
+    expect(assignment).toContain('inReach({position, range}, game.positionOf(player))')
+    expect(assignment).toContain('Reject missing positions')
+    const text = `export function startServer() {
+      game.onRequest('take', (_,player) => {
+        for (const [e] of engine.getEntitiesWith(PlayerIdentityData, Transform)) display(e)
+        return ${checked ? 'inReach(point, game.positionOf(player))' : 'true'}
+      })
+      return () => {}
+    }`
+    return { text, usage }
+  })
+  const result = await run([split])
+  expect(JSON.stringify(result.content).includes('Server requests scan avatar entities')).toBe(!checked)
+})
+
+it.each([true, false])('reviews a custom request that accepts missing positions (allowed %s)', async allowed => {
+  const text = `function inRange(player: unknown, target: Vec3 | null) {
+    const p = playerPos(player)
+    if (!p || !target) return ${allowed}
+    return distance(p, target) < 6
+  }
+  game.onRequest('gather', (data, player) => inRange(player, node(data)))`
+  const { run } = setup(async () => ({ text, usage }))
+  const result = await run([files[0]])
+  expect(JSON.stringify(result.content).includes('Range helper may allow a missing position')).toBe(allowed)
+})
+
 it('connects a separate HUD to the client side without an extra writer or a second attachment', async () => {
   const write = vi.fn<ModelWriter>(async turns => {
     const { writeOnly, assignment } = JSON.parse(turns[0].text)

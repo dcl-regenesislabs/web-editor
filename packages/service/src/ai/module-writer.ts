@@ -75,6 +75,15 @@ function outputPaths(files: Part[]) {
   return files.flatMap(file => file.split ? [file.path, ...sides.map(side => sidePath(file.path, side))] : [file.path])
 }
 
+function checkRequestPositions(source: string): string[] {
+  if (!/\bgame\.onRequest\b/.test(source) || /\bgame\.positionOf\s*\(/.test(source)) return []
+  const scans = /\bgetEntitiesWith\s*\([^)]*\bPlayerIdentityData\b/.test(source)
+  const missing = /\b(?:inRange|withinRange|canReach|isNear)\s*\([^)]*\)[^{]*\{[^}]{0,600}\bif\s*\(\s*!\w+[^)]*\)\s*\{?\s*return true\b/.test(source)
+  if (!scans && !missing) return []
+  return [(missing ? 'Range helper may allow a missing position.' : 'Server requests scan avatar entities.') +
+    ' The request player is an address string. Check reach with game.positionOf(player) and reject missing positions before spending or granting items.']
+}
+
 function splitReview(path: string, sources: Map<string, string>, hud?: Part) {
   const server = sources.get(sidePath(path, 'Server')) ?? ''
   const client = sources.get(sidePath(path, 'Client')) ?? ''
@@ -123,7 +132,7 @@ export class ${name} {
 
 function sideJob(side: Side, job: string, hud?: Part) {
   const work = side === 'Server'
-    ? 'Own authoritative rules, requests, range checks, durable shared state and reset. Reject a wrong target before spending, unless a penalty is designed. Guard against double rewards on retry. For per-player loops initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. No local input, visuals or HUD.'
+    ? 'Own authoritative rules, requests, range checks, durable shared state and reset. For nearby actions check inReach({position, range}, game.positionOf(player)) from ./runtime/pure/interactPick with a server-owned scene position. Reject missing positions. Never scan avatars for server reach. Reject a wrong target before spending, unless a penalty is designed. Guard against double rewards. Initialize each record in game.onPlayerJoin(player => ...), handle game.onPlayerLeave and prevent the old position reclaiming progress during a reset. Reset the caller’s transient world changes too. Preserve other players’ work. No local input, visuals or HUD.'
     : 'Own local input, player feedback, motion and effects. Derive visible state from the shared contract. Show what changed and give a recovery cue on rejection. No authoritative writes or request handlers.' +
       (hud ? ' The entry mounts ' + hud.mountHud + '(). Do not mount it yourself.' : ' Import and mount any separate client HUD once, with its agreed arguments.')
   return `Only the ${side} portion of this job: ${job}. ${work} Write a helper with this signature: export function start${side}(entity: Entity): (dt: number) => void. Return a synchronous tick function (empty if event driven). The editor supplies the attached class and calls your function only on the correct side. No module-scope setup, entry class or imports from the opposite side.`
@@ -218,7 +227,7 @@ export function moduleTool(options: {
             throw Error('Expected export function start' + side + '(entity: Entity) returning a tick function.')
           if (owner.mountHud && !new RegExp('^export\\s+function\\s+' + owner.mountHud + '\\s*\\(\\s*\\)', 'm').test(content))
             throw Error('Expected export function ' + owner.mountHud + '() with no arguments.')
-          return await output(path, content)
+          return await output(path, content, checkRequestPositions(content))
         } catch (error) {
           options.logger?.info(`assistant module index=${index} failed=true elapsed_ms=${Date.now() - started}`)
           return failure(path, error)

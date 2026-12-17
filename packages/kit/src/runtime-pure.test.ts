@@ -71,7 +71,7 @@ import {
   type CarryState
 } from '../runtime-modules/pure/carryRules'
 import { CarryPrediction } from '../runtime-modules/pure/carryPrediction'
-import { nearestCandidate, promptText, verbWith } from '../runtime-modules/pure/interactPick'
+import { inReach, nearestCandidate, promptText, verbWith } from '../runtime-modules/pure/interactPick'
 import {
   addToBag,
   bagPage,
@@ -828,6 +828,20 @@ describe('_runtime interact prompt', () => {
   const near = { position: { x: 1, y: 0, z: 0 }, range: 2, name: 'near' }
   const far = { position: { x: 5, y: 0, z: 0 }, range: 2, name: 'far' }
   const above = { position: { x: 0.5, y: 4, z: 0 }, range: 2, name: 'above' }
+
+  it('requires usable positions and a finite range before granting an interaction', () => {
+    const feet = { x: 0, y: 0, z: 0 }
+    expect(inReach(near, feet)).toBe(true)
+    expect(inReach({ position: null }, feet)).toBe(false)
+    expect(inReach(near, null)).toBe(false)
+    expect(inReach(above, feet)).toBe(false)
+    expect(inReach({ ...near, range: Infinity }, feet)).toBe(false)
+    for (const axis of ['x', 'y', 'z']) {
+      const invalid = { ...feet, [axis]: NaN }
+      expect(inReach({ position: invalid }, feet)).toBe(false)
+      expect(inReach(near, invalid)).toBe(false)
+    }
+  })
 
   it('points at the nearest candidate in range, across the floor only', () => {
     expect(nearestCandidate([far, near, above], { x: 0, y: 0, z: 0 })?.name).toBe('near')
