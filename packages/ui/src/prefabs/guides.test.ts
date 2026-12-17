@@ -155,6 +155,7 @@ describe('per-prefab AI guides', () => {
       'sell-point',
       'server-clock',
       'shop',
+      'sky',
       'spawner',
       'task-point',
       'trigger-zone',

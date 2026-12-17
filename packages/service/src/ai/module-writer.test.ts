@@ -170,7 +170,10 @@ it('connects a separate HUD to the client side without an extra writer or a seco
       expect(assignment).toContain('<HudGoals')
       return { text: 'export function mountShiftHud(): void {}', usage }
     }
-    if (writeOnly === client) expect(assignment).toContain('Do not mount it yourself')
+    if (writeOnly === client) {
+      expect(assignment).toContain('Do not mount it yourself')
+      expect(assignment).toContain('bindSky(game,')
+    }
     if (writeOnly === server) expect(assignment).toContain('game.onPlayerJoin')
     return { text: 'export function start' + (writeOnly === server ? 'Server' : 'Client') + '() { return () => {} }', usage }
   })

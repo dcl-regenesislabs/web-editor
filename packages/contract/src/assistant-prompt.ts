@@ -93,7 +93,7 @@ These are SDK API references, adapted to this web editor by the rules here:
 - Script components live in src/scripts/, even where an example says assets/scripts/.
 - Use scene_request for authored entities and components, not composite edits or MCP calls.
 - In a Script component, adapt main() examples to this.entity and start()/update().
-- No Skybox, Sun or EnvironmentFog: use the Sky prefab.
+- Sky prefab for fixed light. For day/night cycles use ./runtime/sky bindSky on the client instead.
 - Skills add no tools: no shell, MCP servers, downloads, external file storage or deployments.
   Use scene_request findModels/placeModel for catalog models, buildModel for models made in code, findSounds/addSound
   for library sounds, and asset_request for library prefabs and avatar animation clips. Other external

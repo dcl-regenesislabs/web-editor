@@ -30,7 +30,19 @@ scene root, not that attachment entity. Match its time to the intended metadata
 setting, including the World setting when present. Seconds since midnight:
 0 = midnight, 21600 = 06:00, 43200 = noon, 64800 = 18:00.
 
-Inspect existing lighting code before adding a controller. A game with deliberate
+Inspect existing lighting code before adding a controller. When the game owns
+a string phase, bind the client once at startup with the same names as the server.
+
+```ts
+import { bindSky } from './runtime/sky'
+import { game } from './runtime/game'
+
+bindSky(game, 'phase', { gathering: 'morning', warning: 'dusk', defense: 'night', result: 'night' })
+```
+
+Use one binding per world and omit the fixed Sky prefab in that case. This also
+sets the initial light for late joiners. Check the ground and horizon as well as
+the phase label. A game with deliberate
 time changes should update the same root component from its existing state;
 do not add a competing fixed-noon system. A scene that should follow global time
 needs neither a fixed override nor an automatic rewrite by the compiler.

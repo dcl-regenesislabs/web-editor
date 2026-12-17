@@ -365,6 +365,9 @@ It accounts for travel, work and decisions, staggers jobs sharing a worker or st
 and returns `null` when a new job would run into the end of the round.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md) and the
 [SDK, engine and editor handoff log](docs/GAMEPLAY-FINDINGS.md).
+For games with changing light, call `bindSky(game, 'phase', { day: 'morning', night: 'night' })`
+from `./runtime/sky` once on the client. Use your own state key and phases. For a fixed
+time use the Sky prefab on its own.
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
 an individual asset a triangle target when the scene needs one. If the export exceeds that target, the
 browser can simplify a copy while keeping the editable script and original GLB. The assistant can also

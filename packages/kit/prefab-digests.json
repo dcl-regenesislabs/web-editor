@@ -196,8 +196,8 @@
     "digest": "7cab568b961b0490e0965ec70cd74294198433afa8e24ca330898471ca839e5c"
   },
   "sky": {
-    "version": "1.0.0",
-    "digest": "e56921d33d46f4d5232243d22dc826efbd182384baee37fe9f3cfc485ba1fa6c"
+    "version": "1.1.0",
+    "digest": "fda9bde142fcc180b5ff61b97b2cce8d25f085a3fb6fc4743d4706d73a09e12d"
   },
   "small-couch": {
     "version": "1.2.0",
