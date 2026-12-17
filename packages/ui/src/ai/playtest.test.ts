@@ -555,6 +555,25 @@ describe('a playtest run as steps', () => {
     expect(mock.probe).toHaveBeenCalledTimes(5)
   })
 
+  it.each([true, false])('reports the earned field separately when the reset checks an unchanged score (held %s)', async held => {
+    vi.useFakeTimers()
+    mock.game = kitchen(null, 0)
+    let presses = 0
+    document.querySelector('canvas')!.addEventListener('keydown', () => {
+      mock.game = kitchen(++presses === 1 ? 'ticket' : null, 0)
+      if (!held && presses === 2) setTimeout(() => { mock.game = kitchen('ticket', 0) }, 1500)
+    })
+    const press = { action: 'input', keys: ['E'], durationMs: 0 }
+    const result = await run({ steps: [
+      { ...press, observe: false }, { action: 'waitFor', path: 'game.state.held', changes: true },
+      press, { action: 'waitFor', path: 'score', equals: 0 }, { action: 'wait', durationMs: 2000 }
+    ] })
+    expect(result.steps[3]).toMatchObject({ changedFromBaseline: false, otherReturn: { path: 'held', returnedToBeforeStep: 1 } })
+    expect(result.steps[4]).toMatchObject({ otherReturn: { path: 'held', stillAtBaseline: held } })
+    expect(result.steps[4]).not.toHaveProperty('stillAtBaseline')
+    expect(mock.probe).toHaveBeenCalledTimes(5)
+  })
+
   it('does not infer a reset from a field omitted by the engine', async () => {
     mock.game = answer({}, { omitted: { inventory: 18000 } })
     const result = await run({ steps: [{ action: 'waitFor', path: 'inventory.0', exists: false }] })

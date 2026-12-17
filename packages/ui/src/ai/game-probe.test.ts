@@ -17,6 +17,20 @@ it('matches full values on the same path and never carries a return past another
   expect(returns.changed(9, 'held', a, a)).toEqual({})
 })
 
+it('leaves an unchanged field unverified when the earned value is omitted or had already returned', () => {
+  const returns = trackReturns()
+  const empty: ProbeAnswer = { state: { score: 0 }, life: 'running', now: 1, requests: [], omitted: {} }
+  const earned = { ...empty, state: { score: 0, items: { key: true } } }
+  returns.changed(2, 'items.key', empty, earned)
+  for (const [a, b] of [[earned, { ...empty, omitted: { items: 20000 } }], [empty, empty], [earned, earned]]) {
+    expect(returns.unchanged('score', a, b)).toMatchObject({ observation: expect.stringContaining('cannot establish') })
+    expect(returns.next('wait', empty)).toEqual({})
+  }
+  expect(returns.unchanged('score', earned, empty)).toMatchObject({ otherReturn: { path: 'items.key' } })
+  expect(returns.next('input', empty)).toEqual({})
+  expect(returns.next('wait', empty)).toEqual({})
+})
+
 describe('parseProbe', () => {
   it('reads the answer to this probe and no other', () => {
     const logs = [

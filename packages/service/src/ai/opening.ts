@@ -48,7 +48,7 @@ export function openingAdvice(opening?: Opening) {
   ]
   return '\nKeep the planned spawn and approach clear. Confirm the cue in the opening view.' +
     (check ? ' For an applicable LOOP CHECK start the existing steps with ' + JSON.stringify(steps) +
-      '. Check the request and earned change before reset. Do not add a separate playthrough.' : '')
+      '. Check the request and earned change before reset. After reset waitFor changes:true on that SAME path, then wait 2000. Do not add a separate playthrough.' : '')
 }
 
 function refused(request: Record<string, unknown>) {

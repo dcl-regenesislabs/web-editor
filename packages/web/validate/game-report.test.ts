@@ -84,6 +84,27 @@ it('separates a slow clean launch from missing, stale and failed evidence', asyn
   }
 })
 
+it('keeps a returned assignment separate from a score that was already zero', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'game-reset-'))
+  try {
+    const steps = [{ action: 'waitFor', path: 'score', equals: 0 }, { action: 'wait' }]
+    const results = [
+      { ok: true, changedFromBaseline: false, otherReturn: { path: 'holder', returnedToBeforeStep: 3 } },
+      { ok: true, otherReturn: { path: 'holder', stillAtBaseline: true } }
+    ]
+    const tools = [{ name: 'playtest', args: { action: 'steps', steps }, result: { ok: true, steps: results } }]
+    await writeFile(join(folder, 'turn.json'), JSON.stringify({ kind: 'game', tools, totalMs: 7000 }))
+    const script = fileURLToPath(new URL('./game-report.mjs', import.meta.url))
+    const { runs } = JSON.parse(execFileSync(process.execPath, [script, folder], { encoding: 'utf8' }))
+    expect(runs[0].counts).toMatchObject({
+      observedReturns: 0, returnsRechecked: 0, unchangedStateAssertions: 1,
+      otherPathsReturned: 1, otherPathsHeld: 1, otherPathsLost: 0
+    })
+  } finally {
+    await rm(folder, { recursive: true, force: true })
+  }
+})
+
 it('distinguishes early builds with pending models from completed builds and late repairs', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'game-builds-'))
   try {

@@ -139,6 +139,9 @@ async function summarize(turn, folder) {
       observedReturns: completed.filter(pair => asserted(pair) && Number.isInteger(pair.result.returnedToBeforeStep)).length,
       returnsRechecked: completed.filter(({ args, result }) => args.action === 'wait' && typeof result.stillAtBaseline === 'boolean').length,
       returnsLost: completed.filter(({ args, result }) => args.action === 'wait' && result.stillAtBaseline === false).length,
+      otherPathsReturned: completed.filter(pair => asserted(pair) && Number.isInteger(pair.result.otherReturn?.returnedToBeforeStep)).length,
+      otherPathsHeld: completed.filter(({ args, result }) => args.action === 'wait' && result.otherReturn?.stillAtBaseline === true).length,
+      otherPathsLost: completed.filter(({ args, result }) => args.action === 'wait' && result.otherReturn?.stillAtBaseline === false).length,
       passedMobileLayoutChecks: calls.filter((call) => call.name === 'mobile_check' && call.result?.passed === true).length,
       mobileRuntimeImages: calls.filter((call) => call.name === 'view' && call.result?.framed === 'mobile preview' && call.result.image).length
     },

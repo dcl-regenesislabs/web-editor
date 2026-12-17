@@ -709,8 +709,10 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
     }
     if (failed !== null) break
     Object.assign(outcome, returns.next(current.action, latest))
-    if (prior && latest && current.action === 'waitFor' && outcome.changedFromBaseline === true && typeof outcome.path === 'string')
-      Object.assign(outcome, returns.changed(i, outcome.path, prior, latest))
+    if (prior && latest && current.action === 'waitFor' && typeof outcome.path === 'string') {
+      if (outcome.changedFromBaseline === true) Object.assign(outcome, returns.changed(i, outcome.path, prior, latest))
+      if (outcome.changedFromBaseline === false) Object.assign(outcome, returns.unchanged(outcome.path, prior, latest))
+    }
   }
   const final = steps.last
   if (final !== null) lastGame = final

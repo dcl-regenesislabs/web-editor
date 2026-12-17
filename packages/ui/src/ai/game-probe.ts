@@ -211,8 +211,21 @@ export function omittedPath(answer: ProbeAnswer, path: string): boolean {
 /** Compare unabridged observations within one sequence, without guessing what an input means. */
 export function trackReturns() {
   const starts = new Map<string, { step: number; value: unknown }>()
-  let returned: { step: number; value: unknown; path: string } | undefined
+  let returned: { step: number; value: unknown; path: string; indirect?: boolean } | undefined
   return {
+    unchanged(raw: string, before: ProbeAnswer, after: ProbeAnswer) {
+      const path = raw.replace(/^(game\.)?state\./, '')
+      for (const [key, first] of starts) {
+        if (key === path || omittedPath(before, key) || omittedPath(after, key)) continue
+        if (!same(statePath(before.state, key), first.value) && same(statePath(after.state, key), first.value)) {
+          returned = { ...first, path: key, indirect: true }
+          starts.delete(key)
+          return { otherReturn: { path: key, returnedToBeforeStep: first.step } }
+        }
+      }
+      if (!starts.size) return {}
+      return { observation: 'This field already had that value before input. It cannot establish a reset.' }
+    },
     changed(step: number, raw: string, before: ProbeAnswer, after: ProbeAnswer) {
       const path = raw.replace(/^(game\.)?state\./, '')
       if (omittedPath(before, raw) || omittedPath(after, raw)) return {}
@@ -232,7 +245,8 @@ export function trackReturns() {
       const check = returned
       returned = undefined
       if (!check || action !== 'wait' || !after || omittedPath(after, check.path)) return {}
-      return { stillAtBaseline: same(statePath(after.state, check.path), check.value) }
+      const stillAtBaseline = same(statePath(after.state, check.path), check.value)
+      return check.indirect ? { otherReturn: { path: check.path, stillAtBaseline } } : { stillAtBaseline }
     }
   }
 }
