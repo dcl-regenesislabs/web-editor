@@ -25,7 +25,7 @@ import { mountWindow } from './uiWindow'
 import { canAfford, myAddress } from './wallet'
 import { dclPalette } from './pure/dclUi'
 import { fitText } from './pure/dclModalLayout'
-import { levelLine, shopCoin, shopColumnNeeds, shopLayout, shopLevelFont, shopPriceText, shopRows } from './pure/shopRules'
+import { levelLine, purchaseNotice, shopCoin, shopColumnNeeds, shopLayout, shopLevelFont, shopPriceText, shopRows } from './pure/shopRules'
 import { upgradeKey } from './pure/upgradeRules'
 import { myLevel } from './upgrades'
 import { zoneKey } from './pure/zoneRegistry'
@@ -95,9 +95,10 @@ function buy(spec: ShopHudSpec, state: HudState, kind: string): void {
   state.busy = true
   void buyFrom(spec.name, kind).then((answer) => {
     state.busy = false
-    if (answer.ok && answer.to === 'upgrade') showDclToast(levelToast(spec, answer.kind, answer.level ?? 0), { seconds: 2 })
-    else if (answer.ok && answer.to !== 'bag') showDclToast(`+1 ${answer.kind}`, { seconds: 2 })
-    else if (answer.reason !== 'far') showDclToast(refusal(spec, answer.reason), { variant: 'error', seconds: 2.5 })
+    const notice = purchaseNotice(answer)
+    if (notice === 'level') showDclToast(levelToast(spec, answer.kind, answer.level ?? 0), { seconds: 2 })
+    else if (notice === 'item') showDclToast(`+1 ${answer.kind}`, { seconds: 2 })
+    else if (notice === 'refusal') showDclToast(refusal(spec, answer.reason), { variant: 'error', seconds: 2.5 })
   })
 }
 
