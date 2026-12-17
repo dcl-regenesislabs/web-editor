@@ -241,3 +241,29 @@ it('guides each runner from branch choice through contact, exit and settlement w
   race.sample(5000)
   expect(state).toEqual({ raceHints: {} })
 })
+
+it('requires leaving an earned exit before advancing through an overlapping checkpoint', () => {
+  const exit = { ...left, z: 40 }
+  const next = { ...left, z: 42 }
+  let p = start
+  const race = raceRound(['a'], () => p, { start, checkpoints: [{ ...left, exit }, next], finish }, 0)
+  p = left
+  race.sample(300)
+  p = exit
+  expect(race.sample(800).passed).toHaveLength(1)
+  expect(race.sample(900).passed).toEqual([])
+  p = { ...next, z: 44 }
+  expect(race.sample(1200).passed).toHaveLength(1)
+})
+
+it('withholds the finish while a trap is hitting the runner', () => {
+  const jet: Trap = { kind: 'jet', origin: finish, name: 'Steam', periodMs: 3000, startsAt: 0,
+    radius: 1, height: 5, warningMs: 200, activeMs: 2200 }
+  let p = start
+  const race = raceRound(['a'], () => p, { start, checkpoints: [left], finish, traps: [jet] }, 0)
+  p = left
+  race.sample(300)
+  p = finish
+  expect(race.sample(1800).finished).toEqual([])
+  expect(race.sample(2600).finished).toEqual([{ player: 'a', elapsedMs: 2600 }])
+})

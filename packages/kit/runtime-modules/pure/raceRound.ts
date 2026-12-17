@@ -110,14 +110,15 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
         const { state } = runner
         const p = positionOf(player)
         const step = gates[state.checkpoint]
+        const previous = gates[state.checkpoint - 1]
+        const blocked = step && (inside(p, course.start) || inside(p, course.finish) ||
+          previous?.some(g => inside(p, g) || (g.exit && inside(p, g.exit))))
+        if (!p || blocked || traps.some(t => trapAt(t, now)?.hits(p))) {
+          if (runner.pending) direct?.(player, state.checkpoint)
+          runner.pending = undefined
+          continue
+        }
         if (step) {
-          const previous = gates[state.checkpoint - 1]
-          if (!p || inside(p, course.start) || inside(p, course.finish) ||
-              previous?.some(g => inside(p, g)) || traps.some(t => trapAt(t, now)?.hits(p))) {
-            if (runner.pending) direct?.(player, state.checkpoint)
-            runner.pending = undefined
-            continue
-          }
           const pending = runner.pending
           const crossing = pending?.exit && inside(p, pending.exit)
           const gate = crossing ? pending : step.find(g => inside(p, g))
