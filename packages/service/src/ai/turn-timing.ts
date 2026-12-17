@@ -49,7 +49,9 @@ export interface TurnTiming {
   /** ms a tool stood waiting before it ran: `<tool>:art` on model builds, `<tool>:modules` on game modules;
    *  `reply` is the wait for both before the assistant was sent back or the turn could end. */
   waits: Record<string, number>
-  /** How often each check ran and for how long: the art and module waits excluded, the editor's tool queue included. */
+  /** How often each check ran and for how long: the art and module waits excluded, the editor's tool queue included, a
+   *  failed or timed-out call counted. Calls of one message run in parallel, so the sum can exceed the turn's `ms`. The
+   *  record's `steps` stay the authority on each call; this groups them as the service saw them. */
   checks: Record<string, { count: number; ms: number }>
   /** Messages the service sent the assistant after it stopped, as attempted: reports, validation recovery, review questions. */
   followUps: number

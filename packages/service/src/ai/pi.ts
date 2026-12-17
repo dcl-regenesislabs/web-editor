@@ -23,7 +23,7 @@ import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter 
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { expandLayout, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
-import { cleanBuild, gameReview, validationPrompt } from './game-review.ts'
+import { gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { turnTiming } from './turn-timing.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, underScope } from './game-plan.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
@@ -367,7 +367,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             reached = !(error instanceof ToolRefused)
             throw error
           } finally {
-            if (reached) timing.ran(name, Date.now() - ranAt, name === 'build' && cleanBuild(text))
+            if (reached) timing.ran(name, Date.now() - ranAt, name === 'build' && loadedClean(text))
           }
           if (composition && name === 'scene_request' && object(request.request) && request.request.district !== undefined)
             applyDistrict(text)
@@ -657,7 +657,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 // once a turn: after it the reply stands, with a line on what was not done
                 if (missing.length > 0 && !sentBack) {
                   sentBack = asked = true
-                  followUps.push(validationPrompt(missing))
+                  followUps.push(validationPrompt(missing, review.playing()))
                   timing.recover()
                   close?.sentBack()
                 }
