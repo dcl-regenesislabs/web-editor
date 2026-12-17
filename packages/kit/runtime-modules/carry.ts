@@ -38,6 +38,8 @@
 //   setKindLook(kind, src)    — the model a kind shows in a hand, on a station and on the floor when no Pickup Item of
 //                               that kind gives it one (a Pickup Item's own look always wins). Call it on the client.
 //                               A Resource Node sets it for what it gives; without either, the kind shows as a box.
+//   equipItemDisplay(kind, scale?, avatarId?) → right-hand display for registered equipment, or null.
+//     Client only. Call remove() before replacing it. Inventory and ownership stay with the game.
 //   createItemDisplay(kind, parent, position, scale?) → {root, remove()} or null. Client only, after Pickup Item
 //                               registration. Reuse an authored item GLB for a preview, trophy or custom action.
 // Server only (inside if (isServer()); each returns false/null when it cannot):
@@ -824,6 +826,33 @@ export function createItemDisplay(kind: string, parent: Entity, position: Vec3, 
   }
 }
 
+function rightHand(avatarId?: string): Entity {
+  const anchor = engine.addEntity()
+  Transform.create(anchor, {})
+  AvatarAttach.create(anchor, { avatarId, anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND })
+  return anchor
+}
+
+export function equipItemDisplay(kind: string, scale = 1, avatarId?: string) {
+  if (isServer() || typeof kind !== 'string' || !kind.trim() || !Number.isFinite(scale) || scale <= 0) return null
+  const anchor = rightHand(avatarId)
+  const display = createItemDisplay(kind, anchor, PALM_OFFSET, scale)
+  if (!display) {
+    engine.removeEntity(anchor)
+    return null
+  }
+  let removed = false
+  return {
+    root: display.root,
+    remove() {
+      if (removed) return
+      removed = true
+      display.remove()
+      engine.removeEntity(anchor)
+    }
+  }
+}
+
 function signature(row: ItemRow): string {
   const at = row.pos === undefined ? '' : `${row.pos.x},${row.pos.y},${row.pos.z}`
   return `${row.kind}|${row.at}|${row.who ?? ''}|${row.station ?? ''}|${at}|${row.t ?? ''}`
@@ -835,12 +864,7 @@ function lifted(at: Vec3): Vec3 {
 
 function createVisual(h: CarryHub, row: ItemRow, now: number): Visual | null {
   if (row.at === 'hand' && row.who !== undefined) {
-    const anchor = engine.addEntity()
-    Transform.create(anchor, {})
-    AvatarAttach.create(anchor, {
-      avatarId: row.who === myAddress() ? undefined : row.who,
-      anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND
-    })
+    const anchor = rightHand(row.who === myAddress() ? undefined : row.who)
     const spec = template(h, row.kind)
     const grip = spec === null && h.looks?.has(key(row.kind)) === true ? PALM_OFFSET : HAND_OFFSET
     const look = copyLook(h, row.kind, anchor, grip, spec?.heldScale ?? 1, spec)

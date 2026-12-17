@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Entity } from '@dcl/sdk/ecs'
-import { createItemDisplay, heldBy, setKindLook, setWords } from '../../runtime-modules/carry'
+import { createItemDisplay, equipItemDisplay, heldBy, setKindLook, setWords } from '../../runtime-modules/carry'
 import { PickupItem } from '../../prefabs/pickup-item/scripts/pickup-item'
 import { WorkStation } from '../../prefabs/work-station/scripts/work-station'
 
@@ -29,6 +29,7 @@ const host = vi.hoisted(() => {
     stores,
     animator: component(),
     models: component(),
+    attachment: component(),
     name: component(),
     transform: component(),
     textShape: component(),
@@ -65,7 +66,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
   TextShape: host.textShape,
   VisibilityComponent: host.visibility,
   PlayerIdentityData: { getOrNull: (entity: number) => (entity === 1 ? { address: '0xAda' } : null) },
-  AvatarAttach: host.component(),
+  AvatarAttach: host.attachment,
   Billboard: host.component(),
   GltfContainer: host.models,
   InputModifier: host.component(),
@@ -181,6 +182,24 @@ describe('decorative copies of item models', () => {
     result.remove()
     result.remove()
     expect(host.remove.mock.calls).toEqual([[result.root]])
+  })
+
+  it('equips a registered starting tool before inventory updates and releases both entities on upgrade', () => {
+    expect(equipItemDisplay('absent')).toBeNull()
+    expect(host.remove).toHaveBeenCalledOnce()
+    host.remove.mockClear()
+    setKindLook('starter', 'models/starter.glb')
+    const item = equipItemDisplay('starter')!
+    const parent = host.transform.get(item.root)?.parent
+    expect(host.attachment.get(Number(parent))).toMatchObject({ anchorPointId: 1 })
+    expect(host.models.get(item.root)).toMatchObject({ src: 'models/starter.glb' })
+    item.remove()
+    item.remove()
+    expect(host.remove.mock.calls).toEqual([[item.root], [parent]])
+    setKindLook('upgrade', 'models/upgrade.glb')
+    const next = equipItemDisplay('upgrade', 1.2, 'other')!
+    expect(host.models.get(next.root)).toMatchObject({ src: 'models/upgrade.glb' })
+    expect(host.attachment.get(Number(host.transform.get(next.root)?.parent))).toMatchObject({ avatarId: 'other' })
   })
 
   it('uses a registered GLB without an item and skips invalid scales', () => {
