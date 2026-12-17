@@ -8,7 +8,8 @@
 //   take emote.
 //
 // Every file is a path the scene can load ('' turns that part off). A swing lasts SWING_MS and the tool meets the
-// node IMPACT_MS into it (both measured on the Resource Node's swing emote). The gatherer's own strikes are timed
+// node IMPACT_MS into it (both measured on the Resource Node's swing emote). A gather an upgrade made faster swings
+// faster: the fastest of `fastSwings` not quicker than the gather, its strikes on that swing's own beat. The gatherer's own strikes are timed
 // from when their emote was fired, so the sound and the chips land on the blow; other players' are timed from
 // when the gathering started, since a script cannot see another avatar's emote.
 import {
@@ -25,12 +26,15 @@ import {
 } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
+import { pickSwing } from './pure/harvestRules'
 
 export interface FeelSpec {
   /** Model held in the right hand while gathering. */
   tool: string
   /** Emote the gatherer plays in a loop while the bar fills. */
   swingEmote: string
+  /** Faster copies of swingEmote (speed 1.5 plays it 1.5 times as fast), for a gather an upgrade made faster. */
+  fastSwings?: Array<{ speed: number; src: string }>
   /** Emote the gatherer plays once when the item lands in their hand. */
   takeEmote: string
   /** Sound of each strike. */
@@ -58,13 +62,22 @@ interface Held { anchor: Entity; model: Entity }
 interface Swing {
   node: string
   spec: FeelSpec
+  pace: Pace
   origin: Vector3 | null
   stillSince: number
   playing: boolean
 }
 
+/** The swing played and how long its blows take. */
+interface Pace { src: string; swingMs: number; impactMs: number }
+
 // `done` once the item has landed: the state can still show the gatherer for a frame or two after the event.
-interface Gather { key: string; player: string; nextHit: number; done: boolean }
+interface Gather { key: string; player: string; nextHit: number; done: boolean; pace: Pace }
+
+function swingPace(spec: FeelSpec, speed: number): Pace {
+  const best = pickSwing(spec.swingEmote, spec.fastSwings ?? [], speed)
+  return { src: best.src, swingMs: SWING_MS / best.speed, impactMs: IMPACT_MS / best.speed }
+}
 
 const held = new Map<string, Held>()
 const gathers = new Map<string, Gather>()
@@ -167,8 +180,10 @@ function myFeet(): Vector3 | null {
   return Transform.getOrNull(engine.PlayerEntity)?.position ?? null
 }
 
-/** Each client frame, for every node: who gathers there now (null for nobody) and since when (ms, game time). */
-export function feelNode(node: string, at: Vector3, spec: FeelSpec, gatherer: string | null, me: string, since: number, now: number): void {
+/** Each client frame, for every node: who gathers there now (null for nobody), since when (ms, game time) and how many
+ *  times faster than the node's own length their gather is (1 without an upgrade). */
+export function feelNode(node: string, at: Vector3, spec: FeelSpec, gatherer: string | null, me: string, since: number, now: number,
+  speed = 1): void {
   const current = gatherer === null ? null : `${gatherer}|${since}`
   if (gathers.get(node)?.key !== current) {
     const before = gathers.get(node)
@@ -178,8 +193,9 @@ export function feelNode(node: string, at: Vector3, spec: FeelSpec, gatherer: st
       gathers.delete(node)
       return
     }
-    const firstHit = gatherer === me ? Infinity : since + SETTLE_MS + IMPACT_MS
-    gathers.set(node, { key: current ?? '', player: gatherer, nextHit: firstHit, done: false })
+    const pace = swingPace(spec, speed)
+    const firstHit = gatherer === me ? Infinity : since + SETTLE_MS + pace.impactMs
+    gathers.set(node, { key: current ?? '', player: gatherer, nextHit: firstHit, done: false, pace })
     // The explorer draws nothing of the first particle system a scene makes, so an invisible one goes first. It
     // waits for a gather, the first strike is still most of a second away, and in edit mode no gather starts.
     if (!warmed) {
@@ -187,19 +203,19 @@ export function feelNode(node: string, at: Vector3, spec: FeelSpec, gatherer: st
       burst(at, Color4.create(0, 0, 0, 0), 1, 0, 0.2)
     }
     holdTool(gatherer, gatherer === me, spec.tool)
-    if (gatherer === me) startSwing(node, at, spec, now)
+    if (gatherer === me) startSwing(node, at, spec, pace, now)
   }
   const gather = gathers.get(node)
   if (gather === undefined || gather.done) return
   if (mine?.node === node) steadySwing(mine, gather, now)
   if (now < gather.nextHit) return
-  gather.nextHit = Math.max(gather.nextHit + SWING_MS, now + SWING_MS / 2)
+  gather.nextHit = Math.max(gather.nextHit + gather.pace.swingMs, now + gather.pace.swingMs / 2)
   play(node, at, spec.hitSound)
   burst(at, spec.chips, 12, 2.5, 0.7)
 }
 
-function startSwing(node: string, at: Vector3, spec: FeelSpec, now: number): void {
-  mine = { node, spec, origin: null, stillSince: now, playing: false }
+function startSwing(node: string, at: Vector3, spec: FeelSpec, pace: Pace, now: number): void {
+  mine = { node, spec, pace, origin: null, stillSince: now, playing: false }
   const feet = myFeet()
   if (feet !== null) movePlayerTo({ newRelativePosition: feet, avatarTarget: at }).catch(warn('could not turn to the node'))
 }
@@ -217,8 +233,8 @@ function steadySwing(swing: Swing, gather: Gather, now: number): void {
   }
   if (swing.playing || now - swing.stillSince < SETTLE_MS) return
   swing.playing = true
-  gather.nextHit = now + IMPACT_MS
-  swingOnce(swing.spec.swingEmote, true)
+  gather.nextHit = now + swing.pace.impactMs
+  swingOnce(swing.pace.src, true)
 }
 
 /** On each client, when a node hands one over. */
