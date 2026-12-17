@@ -145,7 +145,7 @@
   },
   "resource-node": {
     "version": "1.3.0",
-    "digest": "b30818e37c24a04df15b2017d87a20ce03f7a7a0a4965f5de9503841ec953bfb"
+    "digest": "484f5379f979f4f1ab33be651a4360a4c3fd32efa4c1b7ee39372745c536bef4"
   },
   "run-progress": {
     "version": "1.5.3",

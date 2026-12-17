@@ -47,9 +47,9 @@ Params (set them in the placePrefab request):
 - `range`: metres to start gathering; walking further away cancels it.
 - `barHeight`: where the progress bar and the countdown float above the node's
   origin.
-- `fasterWith`: an upgrade a Shop sells (its `upgrades` param, read
-  custom/shop/ai.md), e.g. "Better Pickaxe"; "" for none. Each level a player
-  has makes their gathering `fasterPercent` faster (25: level 2 takes 1/1.5).
+- `fasterWith`: an upgrade a Shop sells (read custom/shop/ai.md), e.g.
+  "Better Pickaxe"; "" for none. Each level makes the player's gathering and
+  swing `fasterPercent` faster (50: 5 s, 3.3, 2.5, 2 s).
 
 The look is the node entity's own GltfContainer: it ships as a gold-ore rock
 (models/rock.glb, standing on its origin) that gives "Gold Ore", shown in the

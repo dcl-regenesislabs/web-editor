@@ -186,3 +186,13 @@ export function tickHarvest(
   }
   return { changed, state: next, events }
 }
+
+/** The swing for a gather `speed` times as fast as its node's own: the fastest of the faster copies that does not
+ *  outrun it, else the node's own swing (speed 1). */
+export function pickSwing(swing: string, faster: ReadonlyArray<{ speed: number; src: string }>, speed: number): { src: string; speed: number } {
+  let best = { src: swing, speed: 1 }
+  for (const fast of faster) {
+    if (fast.src !== '' && fast.speed <= speed + 0.01 && fast.speed > best.speed) best = { src: fast.src, speed: fast.speed }
+  }
+  return best
+}

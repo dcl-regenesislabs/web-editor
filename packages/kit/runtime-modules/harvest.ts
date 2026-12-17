@@ -23,7 +23,8 @@
 //                           progress there carries on
 //
 // A node with `faster` reads the gatherer's level of that upgrade (./upgrades) when they start: each level makes
-// their gather that many percent faster, so level 2 at 25% takes 1/1.5 of the time.
+// their gather that many percent faster, so level 1 at 50% takes 1/1.5 of the time and level 2 half; the swing
+// speeds up with it (gatherFeel).
 // Every round start refills every node. What the kind looks like in the hand comes from a Pickup Item with that
 // kind (supply "look only" is enough); without one, from the node's held model; without either, a plain box.
 // Wire names: game.state.harvest, the game request 'harvest.act' and the broadcast 'harvest.event'.
@@ -477,7 +478,8 @@ function clientTick(h: HarvestHub): void {
     const at = node.feel === undefined ? null : entityWorld(node.entity)?.position ?? null
     if (node.feel !== undefined && at !== null) {
       const gatherer = row.since === undefined || rule.ms <= 0 ? null : row.by?.toLowerCase() ?? null
-      feelNode(node.id, at, node.feel, gatherer, myAddress(), row.since ?? 0, now)
+      const speed = row.ms === undefined || row.ms <= 0 ? 1 : rule.ms / row.ms
+      feelNode(node.id, at, node.feel, gatherer, myAddress(), row.since ?? 0, now, speed)
     }
   }
 }

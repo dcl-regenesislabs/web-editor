@@ -1246,7 +1246,11 @@ project copy filed to the library cannot vanish with it.
   upgrade a Shop sells, the server reads the gatherer's level as they start and
   stores their own gather length in the node's row (`ms`, from `fasterMs`:
   `fasterPercent`% faster per level, never under 0.2 s); the bar and the
-  hand-over follow it.
+  hand-over follow it. The default swing has faster copies
+  (`emotes/Mine_{150,200,250}_emote.glb`, `scripts/generate-fast-swings.mjs`
+  divides its keyframe times): `pickSwing` (`pure/harvestRules.ts`) picks the fastest one
+  that does not outrun the gather and times the strikes to it. A gather takes
+  5 s by default and an upgrade 50% a level (5, 3.3, 2.5, 2 s).
 
 **Right-click → Add a spawner.** The one gesture that configures a prefab for
 you (`actions/prefabs.ts` `uiAddSpawnerFor`, the menu item directly under

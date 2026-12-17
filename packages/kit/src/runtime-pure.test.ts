@@ -91,6 +91,7 @@ import {
   emptyLine,
   freshHarvest,
   gatherProgress,
+  pickSwing,
   isEmpty,
   leaveHarvest,
   nodeRow,
@@ -1056,6 +1057,17 @@ describe('_runtime harvest rules', () => {
     expect(tick.events.map((event) => event.type)).toEqual(['gather'])
     expect(tick.state.nodes.tree).toEqual({ left: 1 })
     expect(startGather(freshHarvest(), 'tree', 'a', rules.tree, 0, true, 2000).state.nodes.tree).toEqual({ left: 2, by: 'a', since: 0 })
+  })
+
+  // a faster gather swings faster, but never quicker than it goes: level 1 at 25% (1.25x) keeps the normal swing
+  it('picks the swing that matches a gather\'s pace', () => {
+    const fast = [{ speed: 1.5, src: 'm150' }, { speed: 2, src: 'm200' }, { speed: 2.5, src: 'm250' }]
+    expect(pickSwing('m', fast, 1)).toEqual({ src: 'm', speed: 1 })
+    expect(pickSwing('m', fast, 1.25)).toEqual({ src: 'm', speed: 1 })
+    expect(pickSwing('m', fast, 1.5)).toEqual({ src: 'm150', speed: 1.5 })
+    expect(pickSwing('m', fast, 2500 / 1667)).toEqual({ src: 'm150', speed: 1.5 })
+    expect(pickSwing('m', fast, 4)).toEqual({ src: 'm250', speed: 2.5 })
+    expect(pickSwing('m', [], 3)).toEqual({ src: 'm', speed: 1 })
   })
 
   it('gives one node at a time to a gatherer', () => {
