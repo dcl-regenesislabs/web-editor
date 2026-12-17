@@ -445,7 +445,9 @@ can enlarge the display instance. Reset its scale to 1 to restore the GLB's orig
 Use explicit coordinates for sloped terrain, existing objects and groups. Selected finishes include normal and packed
 occlusion, roughness and metalness maps. The preview includes a magnified front view and
 three samples per clip for up to two moving clips. Generated models default to looping the first clip
-when the entity has no Animator. Set `autoplay: false` for script-controlled actions. With the studio enabled, `DCL_FAST_MODELS=1` uses
+when the entity has no Animator. With `autoplay: false`, the editor still registers
+the clips on the original and its copies. All start stopped for script control.
+Existing custom animation states are preserved. With the studio enabled, `DCL_FAST_MODELS=1` uses
 low reasoning effort for the first text-only model draft and for visual review of a simple
 inline prop that exports without visual warnings or animation on the first try. Other visual reviews,
 reference images, revisions and retries keep medium effort. Fast mode asks for up to three unique replacements on
