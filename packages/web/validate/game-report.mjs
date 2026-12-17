@@ -8,7 +8,7 @@ const folders = process.argv.slice(2)
 const paired = folders[0] === '--compare'
 if (paired) folders.shift()
 if (folders.length === 0) throw new Error('Usage: node packages/web/validate/game-report.mjs [--compare] RUN_DIR [RUN_DIR ...]')
-const targetMs = 7 * 60 * 1000
+const targetMs = 8 * 60 * 1000
 
 function actions(tool) {
   if (tool.name !== 'playtest' || tool.error || !tool.result) return []
@@ -77,7 +77,8 @@ async function summarize(turn, folder) {
       source: turn.source, reference: turn.reference, toolOrdering: turn.toolOrdering } : undefined,
     postTurnPlay: capture ? {
       launched, seconds: Number.isFinite(elapsed) ? elapsed / 1000 : null,
-      underSevenMinutes: launched && elapsed < targetMs
+      underSevenMinutes: launched && elapsed < 7 * 60 * 1000,
+      withinEightMinutes: launched && elapsed <= targetMs
     } : null,
     memory: samples.length ? { samples: samples.length, peakBrowserRssMB: Math.max(...samples) } : null,
     usage: { calls: turn.usage?.calls, tokens: turn.usage?.tokens, cost: turn.usage?.cost },
@@ -156,6 +157,7 @@ function armStats(arm, runs) {
   const total = field => runs.every(row => Number.isFinite(field(row))) ? runs.reduce((n, row) => n + field(row), 0) : null
   return {
     arm, revision: runs[0].trial.revision, attempts: runs.length, launched: times.length,
+    withinEightMinutes: runs.filter(row => row.postTurnPlay?.withinEightMinutes).length,
     underSevenMinutes: runs.filter(row => row.postTurnPlay?.underSevenMinutes).length,
     medianLaunchSeconds: times.length ? (times[middle] + times[Math.floor((times.length - 1) / 2)]) / 2 : null,
     slowestLaunchSeconds: times.at(-1) ?? null,
@@ -196,6 +198,7 @@ console.log(JSON.stringify({
   interpretation: 'Time runs from sending the prompt through a clean post-turn Play launch. Worker times overlap. Missing evidence is unverified. A returned input can miss. Review state changes and captures in context. Verify enjoyment with players and test signed-in chat and physical devices separately.',
   delivery: {
     attempts: runs.length, launched: runs.filter(row => row.postTurnPlay?.launched).length,
+    withinEightMinutes: runs.filter(row => row.postTurnPlay?.withinEightMinutes).length,
     underSevenMinutes: runs.filter(row => row.postTurnPlay?.underSevenMinutes).length
   },
   comparison: paired ? compare(runs) : undefined, runs

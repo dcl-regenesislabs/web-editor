@@ -34,7 +34,7 @@ Keep that sentence useful on its own. The delivery trace lists shortened section
 
 A short request can stay compact. A small mechanic that needs no new art or changes to the land may skip planning. Planning a journey requires thinking about where players can go. A journey, a three-stage economy and a timer are independent design choices. Repeated model instances share art while retaining distinct gameplay placements.
 
-Timing is observational. Aim for under seven minutes to Play and let the writer finish.
+Timing is observational. Aim for eight minutes or less to Play and let the writer finish.
 Keep slow runs and failures. The editor uses its existing service timeout behavior.
 
 The game report records the first and last clean build and the first clean build that started with
@@ -85,7 +85,7 @@ and local configuration private.
 
 Use fresh blank projects, the same editor flags, model and effort and one muted headless client. Save each turn, exported project and player views separately. Run `node packages/web/validate/game-report.mjs RUN_DIR ...`. Optional sibling files are `summary.json` with assistantMs matching the turn, sendToPlayMs and the post-turn play result, `memory.tsv` with timestamp, browser RSS in MB and CPU percent, and `metrics.log` with the assistant's timing counters. Parallel writer totals overlap. Do not add them to elapsed time.
 
-The default report counts attempts, clean launches and launches strictly under seven minutes.
+The default report counts attempts, clean launches and launches within eight minutes. It retains the earlier under-seven-minute count for older reports.
 Review the player actions in each run separately. For an optional paired analysis, pass
 `--compare` before the folders and save a `trial.json` alongside every turn. For example,
 `{"pair":"crossing-01","revision":"<commit>","runtime":"<client version and editor flags>"}`.
@@ -102,8 +102,15 @@ The report lists each script writer's queue time, writing time and output tokens
 ## What to check in a generated game
 
 Measure from prompt submission through the first usable Play launch. The current product
-target is under seven minutes. Keep every attempt and allow generation to finish.
-Record the outcome of a player action separately. A launch alone establishes very little.
+target is eight minutes or less. Keep every attempt and allow generation to finish.
+Start with the view at player height. What would someone want to approach? What is moving?
+Look for unfinished edges, gaps in floors, landmarks lost against the background and routes
+that stop in the open. Estimate a straight run and check where jumping or gliding can bypass
+progression. Check whether something worth pursuing appears after the first success.
+
+Keep a negative player review even when all scripted interactions passed. In the railway
+and hotel trials below the tester knew which targets to approach. Both launched quickly.
+Both failed the first player review on environment, clarity, controls and challenge.
 
 Two fresh one-sentence prompts at `c1b5bb99` illustrate the distinction. The muted headless
 harness used the assistant service and editor tools on blank projects. It bypassed the
