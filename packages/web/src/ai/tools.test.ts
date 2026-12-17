@@ -65,6 +65,23 @@ describe('assistant browser tools', () => {
     expect(await check(player + 'if (p) draw(p)')).toBeUndefined()
   })
 
+  it('spots a timed trap sampled alongside player positions without checking its contact', async () => {
+    const { run, files, encoder } = setup()
+    const path = 'src/scripts/Hazards.ts'
+    const review = async (body: string) => {
+      files.set(path, encoder.encode("import { trapAt as pose } from './runtime/pure/trap'\nimport { game } from './runtime/game'\n" + body))
+      return JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.scriptWarnings
+    }
+    const sample = 'const weight = pose(spec, now)\n'
+    const player = 'const feet = game.positionOf(id)\n'
+    expect(await review(sample + player + 'if (near(feet, spec.origin)) hurt(id) // weight.hits(feet)'))
+      .toEqual([expect.stringContaining(path + ':3')])
+    expect(await review(sample + player + 'if (weight?.hits(feet)) hurt(id)')).toBeUndefined()
+    expect(await review("import { trapContacts as collisions } from './runtime/pure/trap'\n" +
+      sample + player + 'for (const hit of collisions(traps, now, players, position)) hurt(hit.player)')).toBeUndefined()
+    expect(await review(sample + 'draw(weight)')).toBeUndefined()
+  })
+
   it('reports bypassed entry and payout predicates in a round without matching comments or unrelated files', async () => {
     const { run, files, encoder } = setup()
     const path = 'src/scripts/RaceServer.ts'

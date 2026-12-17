@@ -158,7 +158,7 @@ export class ${name} {
 
 function entryRule(race: boolean) {
   return race
-    ? 'Use raceRound from ./runtime/pure/raceRound at GO after staging. Create raceRound(invited, p => game.positionOf(p), {start, checkpoints, finish, endsAt}, game.now()). For timed races endsAt is an absolute game.now() deadline in ms. Omit for untimed. Gates are {x,y,z,radius,id} at distinct visible landings. Group alternatives in one nested array with unique ids. Call eliminate(player) on death or leave. Each tick use one now = game.now(). Apply hazards only before the deadline, then read {passed, finished, expired, done} from race.sample(now). For each {player,count,gateId} in passed, publish progress and apply the branch effect once. Award only newly finished runners, report expired players as out of time, end on done. No client finish request.'
+    ? 'Use raceRound from ./runtime/pure/raceRound at GO after staging. Create raceRound(invited, p => game.positionOf(p), {start, checkpoints, finish, endsAt}, game.now()). For timed races endsAt is an absolute game.now() deadline in ms. Omit for untimed. Gates are {x,y,z,radius,id} at distinct visible landings. Group alternatives in one nested array with unique ids. Call eliminate(player) on death or leave. Each tick use one now = game.now(). Apply hazards only before the deadline, then read {passed, finished, expired, done} from race.sample(now). For each {player,count,gateId} in passed, publish progress and apply the branch effect once. Record each finish once, report expired players as out of time, end on done. No client finish request.'
     : 'For strict elimination require confirmed entry before a win. After the transfer window create const round = arenaRound(invited, p => game.positionOf(p), inside) from ./runtime/pure/arenaRound. Exclude lobby from inside. For races and escape, check the start zone excluding the finish before releasing players and pass a fourth predicate allowing course and exits. Call round.eliminate(p) on death or leave, end when round.remaining() empties, reward only round.finish(). Never bypass a check with || true.'
 }
 
@@ -230,6 +230,7 @@ export function moduleTool(options: {
       const route = moments.some(m => m.kind === 'route' && m.race === true)
       const fronts = design.moments?.filter(m => m.sweep === true) ?? []
       const sweep = fronts.length > 0 || /\bsweepAt\b/.test(assignment)
+      const traps = design.moments?.filter(m => m.trap) ?? []
       const race = route || /\braceRound\b/.test(assignment)
       const rounds = race || /\b(?:arenaRound|roundTransfer|movePlayerTo|newRound|roundResult|publishResult)\b/.test(assignment)
       const hazard = moments.some(m => m.kind === 'encounter' || m.kind === 'weather')
@@ -237,7 +238,7 @@ export function moduleTool(options: {
         ? 'For elimination with game.newRound() at round start, import from ./runtime/pure/roundResult. Server calls publishResult(game, player, {won, message}) once on loss or payout. Include actual reward and total in the short public message. HUD reads roundResult(game, myAddress) returning {won, message} or null. Keep through intermission. Never infer a loss from an empty roster or calculate awards locally.'
         : undefined
       const raceRule = race
-        ? 'Start every runner together. Show the next landmark and response on crossing. At forks preview a real tradeoff before the split and show the effect earned on crossing. During countdown bring everyone including previous winners to the start and verify arrival before GO. Keep finish times in elapsedMs across server and HUD. Convert to seconds only for display, including rankings. Share results through intermission. Show why a retry is refused. Distinguish withdrawal from damage. A spectator can enter the next round. Award immediately on the server, then end as soon as nobody remains.'
+        ? 'During countdown bring everyone including previous winners to the start and verify arrival before GO. Preview both benefits at forks. Show the next landmark and earned effect on crossing. Convert ms to seconds only for display. With time bonuses show provisional finishes until done, then pay and display places by adjustedMs. Otherwise award on finish. Keep results through intermission. Explain refused retries. Distinguish withdrawal from damage. A spectator can enter the next round.'
         : undefined
       const shared = { design: design.text, contract, files, matchKeys: marks?.map(mark => mark.key), resultRule, raceRule }
       const failure = (path: string, error: unknown) => ({
@@ -249,12 +250,14 @@ export function moduleTool(options: {
           const whole = !side && owner === primary
           if (owner === primary && (rounds || hazard)) {
             if (side !== 'Client') names.add(race ? 'pure/raceRound.ts' : 'pure/arenaRound.ts')
-            if (race || side !== 'Server') names.add('pure/roundTransfer.ts')
+            if (race || traps.length || side !== 'Server') names.add('pure/roundTransfer.ts')
             if (side !== 'Server') names.add('sceneNames.ts')
           }
           const sweepHud = owner === hud || (!hud && owner.path.endsWith('.tsx'))
           const usesSweep = sweep && (owner === primary || sweepHud || fronts.some(m => m.owner === owner.path))
           if (usesSweep) names.add('pure/sweep.ts')
+          if ((owner === primary && (traps.length || /\btrapAt\b/.test(assignment))) || traps.some(m => m.owner === owner.path))
+            names.add('pure/trap.ts')
           const runtime = await Promise.all([...names].map(async name => {
             const source = references.get(name) ?? read(name)
             references.set(name, source)
@@ -269,21 +272,32 @@ export function moduleTool(options: {
             const motion = (whole || side === 'Client') && runtime.some(ref => ref.name === 'sceneNames.ts' && ref.source.includes('export function namedMovers('))
               ? ' For moving placed objects use namedMovers from ./runtime/sceneNames once per group. Run its callback every tick from frame one. Move from base, never accumulate offsets. GLB nodes are not ECS children. For damaging motion drive a separate root with the same pivot, period and phase as hit detection.'
               : ''
-            const transferRule = race && owner === primary && runtime.some(r => r.name === 'pure/roundTransfer.ts' && r.source.includes('export function publishTransfer('))
+            const transferRule = (race || traps.length > 0) && owner === primary && runtime.some(r => r.name === 'pure/roundTransfer.ts' && r.source.includes('export function publishTransfer('))
               ? 'For rescues and boosts use ./runtime/pure/roundTransfer. Server calls publishTransfer(game, player, position) once on impact with final xyz. Client feeds pendingTransfer(game, myAddress) to the existing roundTransfer step each tick, ahead of staging. Only move on "move". No second movement event. Show success after arrival. Apply bonuses to actual standings or rewards.'
               : undefined
             const sweepSource = usesSweep && runtime.find(ref => ref.name === 'pure/sweep.ts')?.source
+            const trapSource = runtime.find(r => r.name === 'pure/trap.ts')?.source
+            const trapRule = trapSource?.includes('export function trapAt(')
+              ? 'Use ./runtime/pure/trap. Server publishes one Trap[] in game.state.traps at round start, clears at end. One entry per named moving root. Use the agreed dimensions. Both sides use const traps = readTraps(game.state.traps). ' +
+                (trapSource.includes('export function trapContacts(')
+                  ? 'Each server tick use trapContacts(traps, game.now(), activePlayerIds, p => game.positionOf(p)). '
+                  : 'Each server tick use trapAt(t, game.now())?.hits(game.positionOf(player)). ') +
+                'Only server contact triggers a hit. Apply cooldown. No client hit request, proximity fallback or speculative teleport. A return keeps the attempt clock and hits even on crossing start again. Client applies trapAt(t, game.now()) position, rotation and scale directly with namedMovers. Hide on null or missing state. Keep supports static. No clip clock or GLB child lookup.'
+              : undefined
+            const standings = race && runtime.some(r => r.name === 'pure/raceRound.ts' && r.source.includes('takeStandings()'))
+              ? ' For time bonuses put bonusMs on the checkpoint gate. finished is raw elapsedMs. On done use race.takeStandings() once. It returns finishers sorted by adjustedMs. First row wins. Never subtract twice or pay in arrival order.'
+              : ''
             const hasWarning = sweepSource && sweepSource.includes('export function readSweep(') && sweepSource.includes('function warning(')
             const sweepRule = !sweepSource || sweepSource.startsWith('Module unavailable.') ? undefined :
               'Share one Sweep at game.state.sweep unless the contract names a different field. Use ./runtime/pure/sweep.' +
               (hasWarning && side !== 'Server' ? ' Each frame use const front = sweepAt(readSweep(game.state.sweep), game.now()). For HUD use front?.warning(feet) with local avatar feet. It reports contact, clearance or gap to the edge ahead/behind. Hide when absent. Never reconstruct a second clock or clamp the distance.' : '') +
               (sweepHud && owner !== primary ? '' : ' Server publishes the sweep and clears it at round end. Use sweepAt(sweep, game.now()). Client draws the named wall at position with yawDegrees, hidden when null. Only hits(game.positionOf(player)) during visible contact causes damage. Warn first and keep the restart outside the wall.')
-            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud, race) + motion }
+            const role = side ? { entry: owner.path, assignment: sideJob(side, owner.job, hud, race) + motion + standings }
               : whole && (race || hazard || rounds) ? { assignment: owner.job + ' On the server track players via game.onPlayerJoin and game.onPlayerLeave. ' + entryRule(race) +
-                ' On the client use roundTransfer() from ./runtime/pure/roundTransfer for shared entry and return. Reconcile each frame, with a unique destination ID per transition. Move only on "move".' + motion }
+                ' On the client use roundTransfer() from ./runtime/pure/roundTransfer for shared entry and return. Reconcile each frame, with a unique destination ID per transition. Move only on "move".' + motion + standings }
               : owner.mountHud ? { assignment: `Export function ${owner.mountHud}() with no arguments for this HUD. The entry calls it once on the client. No module-scope setup. Use mountCompactHud from ./runtime/hudKit even in TSX for ordinary play. Return the next concrete action as objective, the carried item as status, and an optional action:{label,onClick}. For a collection use goals:[{label,done}] with stable names. If a custom layout is essential use <HudGoals goals={items} /> from the same module for completion marks. Never dim unfinished names. Present a win dialog separately.` } : {}
             const matching = symbols && side !== 'Server' ? { symbols, markUsage } : {}
-            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, sweepRule, transferRule, writeOnly: path, runtime, guidance: guidance || undefined }) }], signal)
+            const reply = await options.write([{ role: 'user', text: JSON.stringify({ ...shared, ...role, ...matching, sweepRule, trapRule, transferRule, writeOnly: path, runtime, guidance: guidance || undefined }) }], signal)
             options.charge(reply.usage)
             options.logger?.info(`assistant module index=${index} wait_ms=${writing - started} writer_ms=${Date.now() - writing} chars=${reply.text.length} output=${reply.usage.output} side=${side ?? 'whole'}`)
             const raw = reply.text.trim()

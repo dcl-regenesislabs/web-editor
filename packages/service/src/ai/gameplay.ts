@@ -14,6 +14,9 @@ export const momentsSchema = Type.Array(Type.Object({
   opening: Type.Optional(openingSchema),
   race: Type.Optional(Type.Boolean({ description: 'True on the route moment for round-based races and escapes with a finish line. List start first and finish last. For a choice, fan two paths out toward distinct checkpoint areas before rejoining. Specify a different earned effect at each in introduces and modules. The terrain can mark the exits automatically. Omit for free exploration or survival in place.' })),
   sweep: Type.Optional(Type.Boolean({ description: 'For a traveling front like a wave, avalanche or moving wall. Set target to its placed model, full width along local X and base at y=0. Use shared sweepAt for art, hits and HUD. For other moving hazards order the damaging part as a separate root model. GLB children cannot be found by ECS name.' })),
+  trap: Type.Optional(Type.Union([Type.Literal('swing'), Type.Literal('jet')], {
+    description: 'Timed encounter. Target only the moving model, separate from supports. Specify name, scene pivot xyz, radius, swing length or jet height in metres in both model brief and module contract. Use trapAt and no motion clip.'
+  })),
   particles: Type.Optional(Type.Union([Type.Literal('rain'), Type.Literal('snow')], {
     description: 'On fresh flat or journey terrain the editor places one continuous player-following Ambient Particles effect. Scripts handle the consequences. Omit for custom, intermittent or localized precipitation.'
   })),
@@ -24,7 +27,7 @@ export const momentsSchema = Type.Array(Type.Object({
   minItems: 1, maxItems: 8, description: 'Cover each requested mechanic and effect. Use social for cooperation or competition. Naming an owner only routes advice. Start new scripts via modules in this plan.'
 })
 
-export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean; sweep?: boolean }
+export interface Moment { kind: Topic; outcome: string; owner?: string; target?: string; requested?: boolean; particles?: 'rain' | 'snow'; storm?: boolean; opening?: Opening; race?: boolean; sweep?: boolean; trap?: 'swing' | 'jet' }
 
 export function readMoments(value: unknown): Moment[] {
   if (!Array.isArray(value)) return []
@@ -33,9 +36,9 @@ export function readMoments(value: unknown): Moment[] {
     (row.target === undefined || typeof row.target === 'string' && row.target.length <= 100) &&
     (row.particles === undefined || row.particles === 'rain' || row.particles === 'snow') &&
     (row.requested === undefined || typeof row.requested === 'boolean')).slice(0, 8).map(row => {
-      if (row.opening === undefined || validOpening(row.opening)) return row
       const copy = { ...row }
-      delete copy.opening
+      if (copy.opening !== undefined && !validOpening(copy.opening)) delete copy.opening
+      if (copy.kind !== 'encounter' || copy.sweep === true || (copy.trap !== 'swing' && copy.trap !== 'jet')) delete copy.trap
       return copy
     })
 }
@@ -86,6 +89,8 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
       if (art) {
         if (moment.target === job.name) {
           if (moment.sweep === true) cues.push('Moving wall. Model its full width along X, base at y=0, centered on Z. The script moves the root along +Z.')
+          else if (moment.trap === 'swing') cues.push('Only the hanging arm and weight. Pivot at local origin, weight centered at (0,-length,0). Match the specified radius. No supports, collider or animation clip.')
+          else if (moment.trap === 'jet') cues.push('Only the plume at full height and radius, base at local origin, rising along +Y. No vent, collider or animation clip.')
           else if (moment.kind === 'encounter') cues.push('For a timed hazard the damaging part needs its own movable root with a known pivot. Keep clip motion cosmetic.')
           cues.push(moment.outcome)
         }

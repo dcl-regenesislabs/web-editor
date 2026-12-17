@@ -158,6 +158,33 @@ it('shares one live sweep reference across the server, client and mounted HUD', 
   expect(seen.get(hud.path)).not.toContain('hits(')
 })
 
+it('shares trap poses across both sides and routes settlement to the server only', async () => {
+  const seen = new Map<string, { assignment: string; trapRule?: string }>()
+  const { run, call } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    seen.set(payload.writeOnly, payload)
+    return { text: 'export const entry = true', usage }
+  }, undefined, { ...design(), moments: [
+    { kind: 'encounter', trap: 'jet', outcome: 'Dodge a burst' },
+    { kind: 'route', race: true, outcome: 'Earn a time bonus' }
+  ] })
+  const original = call.getMockImplementation()!
+  call.mockImplementation((tool, args) => {
+    if (args.path === 'src/scripts/runtime/pure/trap.ts') return Promise.resolve(JSON.stringify({ content: 'export function trapAt() {}\nexport function trapContacts() {}' }))
+    if (args.path === 'src/scripts/runtime/pure/raceRound.ts') return Promise.resolve(JSON.stringify({ content: 'takeStandings() {}' }))
+    return original(tool, args)
+  })
+  await run([split, hud])
+  expect(seen.get(server)?.assignment).toContain('takeStandings()')
+  expect(seen.get(client)?.assignment).not.toContain('takeStandings()')
+  expect(seen.get(server)?.trapRule).toContain('trapAt(t, game.now())')
+  expect(seen.get(server)?.trapRule).toContain('trapContacts(traps, game.now()')
+  expect(seen.get(server)?.trapRule).toContain('keeps the attempt clock')
+  expect(seen.get(client)?.trapRule).toEqual(seen.get(server)?.trapRule)
+  expect(seen.get(hud.path)?.trapRule).toBeUndefined()
+  expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/pure/trap.ts')).toHaveLength(1)
+})
+
 it('keeps recovery on a shared transport when the project has the helper', async () => {
   const seen = new Map<string, string>()
   const { run, call } = setup(async turns => {

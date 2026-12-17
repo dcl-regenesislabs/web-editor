@@ -193,3 +193,20 @@ it('fits coordination and visible work alongside phone controls in a single entr
   for (const fact of ['stationActivity', 'pivots', 'late arrivals', 'elementId']) expect(text).toContain(fact)
   expect(text.length).toBeLessThanOrEqual(1050)
 })
+
+it('gives only the moving model the dimensions and origin of a timed encounter', async () => {
+  const select = writerGuidance(await createSkillsComponent())
+  const moments = readMoments([
+    { kind: 'encounter', trap: 'jet', outcome: 'Warn before eruption', target: 'Plume' },
+    { kind: 'encounter', trap: 'swing', outcome: 'Duck the weight', target: 'Hammer' }
+  ])
+  const art = (name: string) => select({ role: 'art', name }, moments)
+  expect(art('Plume')).toContain('base at local origin')
+  expect(art('Hammer')).toContain('weight centered at (0,-length,0)')
+  expect(art('Frame')).toBe('')
+})
+
+it('keeps the requested effect even if a trap hint conflicts with the traveling front', () => {
+  const moment = { kind: 'encounter', sweep: true, outcome: 'A wall passes', requested: true }
+  expect(readMoments([{ ...moment, trap: 'jet' }])).toEqual([moment])
+})

@@ -7,12 +7,13 @@ import { transferChecks } from './transfer-checks'
 const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
 function scriptChecks(path: string, source: string, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/runtime\/pure\/(arenaRound|sweep)|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+  if (!/runtime\/pure\/(arenaRound|sweep|trap)|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
   const engines = new Set<string>()
-  const sweeps = new Set<string>()
+  const hazards = new Set<string>()
+  const contacts = new Set<string>()
   let sampled: ts.Node | undefined
   let checksPlayer = false
   let checksContact = false
@@ -24,7 +25,9 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
       for (const item of bindings.elements) {
         const imported = (item.propertyName ?? item.name).text
         if (spec.endsWith('/runtime/pure/arenaRound') && imported === 'arenaRound') names.add(item.name.text)
-        if (spec.endsWith('/runtime/pure/sweep') && imported === 'sweepAt') sweeps.add(item.name.text)
+        if ((spec.endsWith('/runtime/pure/sweep') && imported === 'sweepAt') ||
+          (spec.endsWith('/runtime/pure/trap') && imported === 'trapAt')) hazards.add(item.name.text)
+        if (spec.endsWith('/runtime/pure/trap') && imported === 'trapContacts') contacts.add(item.name.text)
         if (spec.endsWith('/runtime/game') && imported === 'game') games.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'engine') engines.add(item.name.text)
       }
@@ -54,7 +57,8 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
     }
     if (ts.isCallExpression(node)) {
       const fn = node.expression
-      if (ts.isIdentifier(fn) && sweeps.has(fn.text)) sampled ??= node
+      if (ts.isIdentifier(fn) && hazards.has(fn.text)) sampled ??= node
+      if (ts.isIdentifier(fn) && contacts.has(fn.text)) checksContact = true
       if (ts.isIdentifier(fn) && names.has(fn.text)) {
         const [start, ongoing] = node.arguments.slice(2, 4)
         if (start && ongoing && ts.isIdentifier(start) && ts.isIdentifier(ongoing) && start.text === ongoing.text)
@@ -75,7 +79,7 @@ function scriptChecks(path: string, source: string, lookups: Map<string, string>
   }
   visit(file)
   if (sampled && checksPlayer && !checksContact)
-    warnings.push(location(sampled) + ' — This script samples a moving hazard and reads player positions without calling hits(). Check damage against the visible sweep volume. An axis comparison can catch players outside the wall.')
+    warnings.push(location(sampled) + ' — This script samples a moving hazard and reads player positions without calling hits(). Use the sampled pose to check contact. A fixed origin or single axis can hit players outside the visible hazard.')
 }
 
 function hudWarning(path: string, source: string): string | undefined {
