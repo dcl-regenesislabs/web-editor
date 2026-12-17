@@ -90,6 +90,7 @@ function unresolved(specifier: string, importer: string, vfs: Vfs): Esbuild.Part
 }
 
 interface Inputs {
+  sdkJsx: boolean
   vfs: Vfs
   resolver: Resolver
   virtualModules: Record<string, string>
@@ -145,6 +146,8 @@ export class SceneBuildSession {
     }
 
     this.inputs = {
+      sdkJsx: project.tsconfig.compilerOptions.jsxFactory === 'ReactEcs.createElement' &&
+        !['react-jsx', 'react-jsxdev', 'preserve'].includes(String(project.tsconfig.compilerOptions.jsx)),
       vfs: project.vfs,
       resolver: project.resolver,
       virtualModules: {
@@ -251,9 +254,10 @@ export class SceneBuildSession {
           if (loader === undefined) return { errors: [{ text: `No loader is configured for "${extname(args.path)}" files: ${args.path}` }] }
           const methods = this.snapshot.meta.componentMethods
           const file = args.path.slice(PROJECT_ROOT.length + 1)
-          if (methods && (loader === 'ts' || loader === 'tsx') && /^(src|custom)\//.test(file)) {
+          const sdkJsx = loader === 'tsx' && current().sdkJsx
+          if ((methods || sdkJsx) && (loader === 'ts' || loader === 'tsx') && /^(src|custom)\//.test(file)) {
             const source = typeof contents === 'string' ? contents : new TextDecoder().decode(contents)
-            const errors = sdkCallErrors(source, file, methods)
+            const errors = sdkCallErrors(source, file, methods ?? {}, sdkJsx)
             if (errors.length) return { errors }
           }
           return { contents, loader }

@@ -70,6 +70,45 @@ it('builds an older Blank scene whose asset-packs stub predates the events entry
   } finally { await release() }
 })
 
+it('diagnoses an unbound SDK JSX factory on a deferred render path before Play', async () => {
+  const snapshot: SdkSnapshot = {
+    files: { 'node_modules/@dcl/sdk/react-ecs.js': 'export default { createElement() {} }' },
+    meta: {
+      sdkVersion: 'test', sdkCommandsVersion: '', inspectorVersion: '', esbuildVersion: '',
+      aliases: { '@dcl/sdk/react-ecs': 'node_modules/@dcl/sdk/react-ecs.js' }, provided: {},
+      placeholders: { entrypoint: 'ENTRY', scriptImports: 'IMPORTS', scriptsArray: 'SCRIPTS' },
+      entrypoint: { scene: 'export * from "ENTRY"', editorScene: '' }, scriptUtils: ''
+    }
+  }
+  const encode = (s: string) => new TextEncoder().encode(s)
+  const files = new Map([
+    ['scene.json', encode('{"main":"bin/index.js","runtimeVersion":"7"}')],
+    ['tsconfig.json', encode('{"compilerOptions":{"jsx":"react","jsxFactory":"ReactEcs.createElement"}}')],
+    ['src/index.ts', encode("export { view } from './Score'")]
+  ])
+  let dispose = async () => {}
+  const session = new SceneBuildSession({ context: async options => {
+    const build = await context(options)
+    dispose = () => build.dispose()
+    return build
+  } }, snapshot)
+  const view = 'const Chip = () => null\nexport const view = (show: boolean) => show ? <Chip /> : null'
+  try {
+    for (const header of ['', "import type ReactEcs from '@dcl/sdk/react-ecs'\n"]) {
+      files.set('src/Score.tsx', encode(header + view))
+      const result = await session.build(files, {})
+      expect(result.diagnostics).toContainEqual(expect.objectContaining({
+        severity: 'error', message: expect.stringContaining("import ReactEcs from '@dcl/sdk/react-ecs'"), line: header ? 3 : 2
+      }))
+    }
+    for (const header of ["import ReactEcs from '@dcl/sdk/react-ecs'", '/** @jsx h */\nfunction h() {}']) {
+      files.set('src/Score.tsx', encode(header + '\n' + view))
+      const result = await session.build(files, {})
+      expect(result.failure, JSON.stringify(result.diagnostics)).toBeUndefined()
+    }
+  } finally { await dispose() }
+})
+
 it('catches a missing method on an imported SDK component before running the scene', async () => {
   const snapshot: SdkSnapshot = {
     files: { 'node_modules/@dcl/ecs/index.js': 'export const GltfContainer = { deleteFrom() {} }' },

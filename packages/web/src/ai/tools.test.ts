@@ -149,6 +149,39 @@ describe('assistant browser tools', () => {
     expect(new TextDecoder().decode(files.get(path))).toBe(content)
   })
 
+  it('supplies the JSX factory for a new HUD even when only a later phase renders JSX', async () => {
+    const { run, files, written } = setup()
+    const path = 'src/scripts/Score.tsx'
+    const content = "import { HudChip } from '../runtime/hudKit'\nexport const score = (show: boolean) => show ? <HudChip value='1' /> : null"
+    const result = JSON.parse(await run('write_file', { path, revision: null, content }))
+    const expected = "import ReactEcs from '@dcl/sdk/react-ecs'\n" + content.replace('../runtime/', './runtime/')
+    expect(written).toHaveBeenCalledWith(path, expected)
+    expect(new TextDecoder().decode(files.get(path))).toBe(expected)
+    await run('write_file', { path, revision: result.revision, content })
+    expect(new TextDecoder().decode(files.get(path))).toBe(content)
+  })
+
+  it.each([
+    "import ReactEcs from '@dcl/sdk/react-ecs'\nconst view = <Menu />",
+    "const ReactEcs = myFactory\nconst view = <Card />",
+    "const msg = '<Card />' // <Card />",
+    "/** @jsx custom.render */\nconst view = <Menu />"
+  ])('leaves TSX with an explicit factory or no JSX alone: %s', async content => {
+    const { run, written } = setup()
+    const path = 'src/scripts/Score.tsx'
+    await run('write_file', { path, revision: null, content })
+    expect(written).toHaveBeenCalledWith(path, content)
+  })
+
+  it('respects an alternative project JSX factory when creating scripts', async () => {
+    const { run, written, files, encoder } = setup()
+    files.set('tsconfig.json', encoder.encode('{"compilerOptions":{"jsxFactory":"h"}}'))
+    const path = 'src/scripts/Other.tsx'
+    const content = 'const menu = <Menu />'
+    await run('write_file', { path, revision: null, content })
+    expect(written).toHaveBeenCalledWith(path, content)
+  })
+
   it('creates files without replacing existing files and requires a read before overwriting', async () => {
     const { run } = setup()
     await expect(run('write_file', { path: 'src/scripts/Door.ts', revision: null, content: 'replacement' })).rejects.toThrow('changed')

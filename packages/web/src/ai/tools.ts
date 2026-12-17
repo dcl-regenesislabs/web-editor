@@ -34,8 +34,25 @@ function parseRequest(text: string): unknown {
   }
 }
 
+function needsJsxFactory(source: ts.SourceFile, config?: Uint8Array): boolean {
+  if (!source.fileName.endsWith('.tsx') || /@jsx(?:Runtime|ImportSource)?\s/.test(source.text)) return false
+  if (config) {
+    const options = ts.parseConfigFileTextToJson('tsconfig.json', new TextDecoder().decode(config)).config?.compilerOptions
+    if (options?.jsx && options.jsx !== 'react') return false
+    if (options?.jsxFactory && options.jsxFactory !== 'ReactEcs.createElement') return false
+  }
+  let jsx = false
+  function mentionsFactory(node: ts.Node): boolean {
+    if (ts.isIdentifier(node) && node.text === 'ReactEcs') return true
+    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) jsx = true
+    return ts.forEachChild(node, mentionsFactory) === true
+  }
+  return !mentionsFactory(source) && jsx
+}
+
 function newScriptImports(path: string, content: string, existing: ReadonlyMap<string, Uint8Array>): string {
-  if (!/^src\/scripts\/[\w-]+\.tsx?$/.test(path) || !content.includes('../runtime/') || content.length > ASSISTANT_MAX_FILE_BYTES) return content
+  if (!/^src\/scripts\/[\w-]+\.tsx?$/.test(path) || content.length > ASSISTANT_MAX_FILE_BYTES) return content
+  if (!content.includes('../runtime/') && !path.endsWith('.tsx')) return content
   const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest)
   let result = content
   for (const statement of [...source.statements].reverse()) {
@@ -49,7 +66,7 @@ function newScriptImports(path: string, content: string, existing: ReadonlyMap<s
     const start = spec.getStart(source) + 1
     if (content.startsWith('../runtime/', start)) result = result.slice(0, start) + result.slice(start + 1)
   }
-  return result
+  return needsJsxFactory(source, existing.get('tsconfig.json')) ? "import ReactEcs from '@dcl/sdk/react-ecs'\n" + result : result
 }
 
 export function createBrowserTools(project: BrowserProject, reads?: FileReads) {

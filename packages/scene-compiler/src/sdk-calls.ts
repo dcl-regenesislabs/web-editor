@@ -25,14 +25,26 @@ function componentOf(path: NodePath<CallExpression>, object: Expression | { type
       && object.property.type === 'Identifier' && imported(object.object.name)?.isImportNamespaceSpecifier()) return object.property.name
 }
 
-export function sdkCallErrors(source: string, file: string, methods: Methods): PartialMessage[] {
-  if (!source.includes('@dcl/sdk/ecs') && !source.includes('@dcl/ecs')) return []
+export function sdkCallErrors(source: string, file: string, methods: Methods, sdkJsx: boolean): PartialMessage[] {
+  if (!sdkJsx && !source.includes('@dcl/sdk/ecs') && !source.includes('@dcl/ecs')) return []
   let ast: ReturnType<typeof parse>
   try {
     ast = parse(source, { sourceType: 'module', plugins: ['typescript', 'decorators-legacy', ...(file.endsWith('.tsx') ? ['jsx' as const] : [])] })
   } catch { return [] } // esbuild owns syntax diagnostics
   const errors: PartialMessage[] = []
-  traverse(ast, { CallExpression(path) {
+  let checkFactory = sdkJsx && !ast.comments?.some(comment => /@jsx(?:Runtime|ImportSource)?\s/.test(comment.value))
+  function checkJsx(path: NodePath) {
+    if (!checkFactory) return
+    const binding = path.scope.getBinding('ReactEcs')?.path
+    const declaration = binding?.parentPath
+    if (binding && !(declaration?.isImportDeclaration() && declaration.node.importKind === 'type') &&
+        !(binding.isImportSpecifier() && binding.node.importKind === 'type')) return
+    checkFactory = false
+    const start = path.node.loc?.start
+    errors.push({ text: "JSX needs a runtime binding in this file. Add import ReactEcs from '@dcl/sdk/react-ecs'",
+      location: start && { file, line: start.line, column: start.column, length: 1 } })
+  }
+  traverse(ast, { JSXElement: checkJsx, JSXFragment: checkJsx, CallExpression(path) {
     const callee = path.node.callee
     if (callee.type !== 'MemberExpression' || callee.computed || callee.property.type !== 'Identifier') return
     const name = componentOf(path, callee.object)
