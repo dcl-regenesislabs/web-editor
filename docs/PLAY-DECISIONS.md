@@ -103,3 +103,38 @@ To review an output, win using the fastest legal tactic. Look for the new
 opportunity from the victory camera. Try the old solution on the next goal,
 recover from a mistake, then retry and rejoin. Record what stayed unlocked.
 A helper import or an offer to play again cannot prove any of these outcomes.
+
+### When the first win is just the beginning
+
+An early choice of equipment says little about what happens after winning.
+The planner now asks for a choice of playable paths in `play.routes` or an
+explanation in `play.sequence` of why the follow-up depends on a fixed order
+or an ongoing system. Each path pairs a new ability with an objective and a
+tradeoff. Planning rejects duplicate names, abilities and objectives, including
+changes to digits alone. These checks cannot judge how different two rules feel.
+
+For example, winning control of the sluice could open two paths. Divert water
+to float a grounded boat while keeping crops alive, or store water and power
+a mill in bursts between dry spells. Reuse the same channels and show the
+consequence at the boat or wheel. A player can switch after a failed attempt.
+
+For a branching game, use the route functions in the same campaign module.
+
+1. Restore the owner's server record with `resumeRoutes(labels, saved)`. Keep
+   labels unique and stable. Removing a label drops its completion on restore.
+2. Check the actor and objective on the server. Call `updateRoutes` with
+   `win` and the attempt revision. Pay only on `firstClear`.
+3. Show `routeOptions` with the tradeoffs. Send the chosen label and revision to
+   the server. Validate ownership and call `selectRoute`. Reset temporary work
+   on an accepted switch. Use `state.route` in the new rules and the HUD.
+4. On retry keep the route. Save the full state and publish the new objective
+   together with temporary work. Track completed paths with `finished`.
+   The stage number only distinguishes the opening from a selected path.
+
+The build review looks for direct helper calls and field reads. Custom code,
+indirect calls and destructuring may need inspection. Even a matching field
+read in a HUD cannot prove the server applied the selected ability. Try both
+paths, switch after a failure and verify that a return preserves the earlier
+win. For remote controls an optional `opening.watch` point lets the editor
+flag model bounds crossing the view from the standing spot. Check the actual
+camera in Play, especially around arches, windows and moving targets.

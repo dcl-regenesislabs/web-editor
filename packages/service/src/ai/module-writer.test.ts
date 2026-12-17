@@ -756,3 +756,31 @@ it.each([true, false])('sends decision logic only to the authoritative writer on
   expect(seen.get(client)?.decisionRule).toBeUndefined()
   expect(seen.get(hud.path)?.decisionRule).toBeUndefined()
 })
+
+it.each([true, false])('shares route selection between server and HUD when supported (%s)', async available => {
+  const seen = new Map<string, string>()
+  const direction = playDirection({ play: {
+    kind: 'creation', first: 'Throw clay', turn: 'Light the kiln', later: 'Share a gift', cue: 'The door opens',
+    afterWin: { win: 'Light a kiln', unlock: 'New craft', next: 'Supply the valley',
+      rule: 'Choose one tool', cue: 'The workshop opens', mastery: 'Combine crafts' },
+    routes: [
+      { label: 'Potter', ability: 'Spin a wheel', objective: 'Make bowls', tradeoff: 'Spend clay' },
+      { label: 'Optician', ability: 'Shape glass', objective: 'Focus sunlight', tradeoff: 'Need clear sky' }
+    ]
+  } })
+  const { run, call } = setup(async turns => {
+    const payload = JSON.parse(turns[0].text)
+    seen.set(payload.writeOnly, payload.campaignRule)
+    const name = payload.writeOnly === hud.path ? hud.mountHud : payload.writeOnly === server ? 'startServer' : 'startClient'
+    return { text: 'export function ' + name + '() { return () => {} }', usage }
+  }, undefined, { ...design(), direction })
+  const original = call.getMockImplementation()!
+  call.mockImplementation((tool, args) => args.path === 'src/scripts/runtime/pure/campaign.ts'
+    ? Promise.resolve(JSON.stringify({ content: available ? 'export function selectRoute() {}' : null }))
+    : original(tool, args))
+  await run([split, hud])
+  expect(seen.get(server)?.includes('updateRoutes')).toBe(available)
+  expect(seen.get(hud.path)?.includes('routeOptions')).toBe(available)
+  expect(seen.get(hud.path)).not.toContain('updateRoutes')
+  expect(seen.get(client)).toContain('tradeoffs')
+})

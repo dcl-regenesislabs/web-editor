@@ -178,8 +178,14 @@ export function planDraft(logger?: { info(message: string): void }) {
       if (input.retry === true && object(input.play) && object(failed?.play) &&
         (input.play.kind === undefined || input.play.kind === failed.play.kind)) {
         const play = { ...failed.play, ...input.play }
-        if (input.play.ending && !input.play.afterWin) delete play.afterWin
+        if (input.play.ending && !input.play.afterWin) {
+          delete play.afterWin
+          delete play.routes
+          delete play.sequence
+        }
         if (input.play.afterWin && !input.play.ending) delete play.ending
+        if (input.play.sequence && !input.play.routes) delete play.routes
+        if (input.play.routes && !input.play.sequence) delete play.sequence
         candidate.play = play
       }
       if (object(input.modules)) {

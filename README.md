@@ -198,7 +198,9 @@ approaches the planner can [simulate both choices](docs/PLAY-DECISIONS.md) befor
 the script and model jobs start. It checks costs, timing, interruption and replay
 locally. For a new scripted game with wins on starter land, the plan also
 describes [what opens after victory](docs/PLAY-DECISIONS.md#after-the-first-win).
-A fresh game still needs a player to evaluate its decisions.
+An open-ended game can offer paths with different abilities and win conditions.
+A linear story can keep its intended order. A fresh game still needs a player
+to evaluate its decisions.
 
 The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open

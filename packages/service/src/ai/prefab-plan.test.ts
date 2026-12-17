@@ -844,7 +844,10 @@ it('asks a fresh game for a playable change after winning before scheduling jobs
     rule: 'Keep the stage lit while playing. Relight after a miss', cue: 'Spotlight reveals switches', mastery: 'Record a duet' }
   expect(() => draft.prepare({ retry: true, play: { afterWin } })).toThrow('higher count')
   const good = { ...afterWin, next: 'Conduct a duet in the dark' }
-  const result = designOf(draft.prepare({ retry: true, play: { afterWin: good } }))
+  expect(() => draft.prepare({ retry: true, play: { afterWin: good } })).toThrow('play.routes')
+  const sequence = 'One sound becomes a clue for the next interval'
+  const result = designOf(draft.prepare({ retry: true, play: { sequence } }))
+  expect(result?.direction?.rules).toContain(sequence)
   expect(result?.direction?.rules).toContain(good.rule)
   expect(result?.direction?.art).toContain(good.cue)
   expect(result?.direction?.review).toContain(good.next)

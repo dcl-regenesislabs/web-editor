@@ -325,3 +325,18 @@ it('spots a replay request that advances the campaign instead of retrying the ac
   expect(inspect('retry', 'restart')).toBeUndefined()
   expect(inspect('continue', 'start')).toBeUndefined()
 })
+
+it('distinguishes route selection from an actual field read and ignores unused imports', () => {
+  const facts = (code: string) => motionEvidence(new Map([
+    ['src/scripts/Server.ts', new TextEncoder().encode(`
+      import { selectRoute as pick, updateRoutes as step } from './runtime/pure/campaign'
+      pick(state, labels, name, rev)
+      // step(); state.route
+      state.route = name`)],
+    ['src/scripts/Rules.ts', new TextEncoder().encode(code)]
+  ])).routes
+  expect(facts('')).toEqual({ selects: true, updates: false, readsRoute: false })
+  expect(facts(`import { updateRoutes as step } from './runtime/pure/campaign'
+    if (state.route === 'West' && arrived) step(state, 'win', rev)`))
+    .toEqual({ selects: true, updates: true, readsRoute: true })
+})

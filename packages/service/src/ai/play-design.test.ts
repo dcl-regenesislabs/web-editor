@@ -103,3 +103,23 @@ it('asks for the missing decision without requiring a shop or forcing two option
   expect(designConflict({ ...job, play: { ...play, kind: 'cooperation' } })).toContain('play.social')
   expect(designConflict({ ...job, play: { ...play, kind: 'discovery' } })).toBeUndefined()
 })
+
+it('asks for a playable alternative after winning and keeps both routes visible to the writers', () => {
+  const afterWin = { win: 'Light a kiln', unlock: 'New craft', next: 'Supply the valley',
+    rule: 'Choose one tool', cue: 'The workshop opens', mastery: 'Combine crafts' }
+  const kiln = { label: 'Potter', ability: 'Spin a wheel', objective: 'Make bowls', tradeoff: 'Spend clay' }
+  const lens = { label: 'Optician', ability: 'Shape glass', objective: 'Focus sunlight', tradeoff: 'Need clear sky' }
+  const plan = { play: { ...play, afterWin, routes: [kiln, lens] } }
+  expect(designConflict(plan)).toBeUndefined()
+  const direction = playDirection(plan)
+  for (const r of [kiln, lens]) {
+    expect(direction.rules).toContain(r.tradeoff)
+    expect(direction.art).toContain(r.ability)
+  }
+  expect(direction.review).toContain('distinct server win rule')
+  expect(designConflict({ play: { ...plan.play, sequence: 'Linear story' } })).toContain('Pick one')
+  expect(designConflict({ play: { ...play, routes: [kiln, lens] } })).toContain('afterWin')
+  expect(designConflict({ play: { ...plan.play, routes: [
+    { ...kiln, objective: 'Make 2 bowls' }, { ...lens, objective: 'Make 4 bowls' }
+  ] } })).toContain('different objective')
+})

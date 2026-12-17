@@ -172,6 +172,17 @@ export function gameReview() {
         unbuilt = !cleanBuild(text)
         findings = unbuilt ? [] : gameplayEvidence(moments, result)
         if (!unbuilt && direction?.review) findings.push(direction.review)
+        if (!unbuilt && direction?.routes && object(result) && object(result.avatarMotion)) {
+          const routes = result.avatarMotion.routes
+          if (object(routes)) {
+            if (!routes.selects && !routes.updates)
+              findings.push('Unknown route implementation. Trace both choices in custom rules before reporting them.')
+            else if (!routes.selects || !routes.updates || !routes.readsRoute)
+              findings.push('Check post-win progression. Missing direct evidence of ' +
+                [!routes.selects && 'selectRoute', !routes.updates && 'updateRoutes', !routes.readsRoute && 'reading .route']
+                  .filter(Boolean).join(', ') + '. Verify the selection changes the active objective.')
+          }
+        }
         if (!unbuilt && direction?.choice && object(result) && object(result.avatarMotion)) {
           const facts = result.avatarMotion.decision
           if (object(facts) && facts.calls === 0)

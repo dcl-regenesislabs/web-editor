@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { gameReview } from './game-review.ts'
 import { simulateChoice, type Choice } from './decision-simulation.ts'
-import { designConflict, playDirection } from './play-design.ts'
+import { continuationConflict, designConflict, playDirection } from './play-design.ts'
 import { advanceEncounter, encounterPhase } from '../../../kit/runtime-modules/pure/encounter.ts'
 import { advanceRun, freshRun } from '../../../kit/runtime-modules/pure/runState.ts'
 import { applyTask, replayTask, won, type TaskRule } from '../../../kit/runtime-modules/pure/taskRules.ts'
@@ -102,4 +102,25 @@ it('separates code hints from evidence of actually using an earned effect', () =
   expect(review.progress()).toBe('')
   review.saw('edit_file', { path: 'src/scripts/boat.ts' }, '{}')
   expect(review.evidence()).toBe('')
+})
+
+it('keeps a planned fork unverified when the game never uses the choice', () => {
+  const review = gameReview()
+  review.begin()
+  const afterWin = { win: 'Reach port', unlock: 'New sails', next: 'Explore the reef',
+    rule: 'Pick a crew', cue: 'Fly a pennant', mastery: 'Visit both islands' }
+  const routes = ['Trade', 'Salvage'].map(label => ({ label, ability: label, objective: label, tradeoff: 'Pay a fee' }))
+  const before = { modules: {}, play: { ...play, afterWin } }
+  expect(continuationConflict(before)).toContain('play.routes')
+  const plan = { ...before, play: { ...before.play, routes } }
+  expect(continuationConflict(plan)).toBeUndefined()
+  review.plan([], playDirection(plan))
+  const inspect = (selects: boolean, updates: boolean, readsRoute: boolean) => {
+    review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { routes: { selects, updates, readsRoute } } }))
+    return review.evidence()
+  }
+  expect(inspect(false, false, true)).toContain('Unknown route implementation')
+  expect(inspect(true, false, false)).toContain('updateRoutes, reading .route')
+  expect(inspect(true, true, true)).not.toContain('Missing direct evidence')
+  expect(review.progress()).toBe('')
 })

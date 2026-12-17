@@ -8,13 +8,17 @@ const hudSlots = ['left', 'top', 'right', 'bottom', 'modal']
 
 interface DecisionSignals { calls: number; readsEarned: boolean }
 
-function scriptChecks(path: string, source: string, decision: DecisionSignals, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
-  if (!/runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.earned\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
+interface RouteSignals { selects: boolean; updates: boolean; readsRoute: boolean }
+
+function scriptChecks(path: string, source: string, decision: DecisionSignals, routes: RouteSignals, lookups: Map<string, string>, warnings: string[], transfers: ReturnType<typeof transferChecks>) {
+  if (!/runtime\/pure\/(arenaRound|sweep|trap|decision|campaign)|\.(?:earned|route)\b|\.(?:me|saved)\b|Billboard|getEntityOrNullByName|\bas\s+unknown\s+as\b|\b(?:broadcast|onBroadcast)\b/.test(source)) return
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
   const names = new Set<string>()
   const games = new Set<string>()
   const choices = new Set<string>()
   const campaigns = new Set<string>()
+  const selectors = new Set<string>()
+  const updates = new Set<string>()
   let win: ts.Node | undefined
   let possibleContinue = false
   const engines = new Set<string>()
@@ -38,7 +42,11 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, l
         if ((spec.endsWith('/runtime/pure/sweep') && imported === 'sweepAt') ||
           (spec.endsWith('/runtime/pure/trap') && imported === 'trapAt')) hazards.add(item.name.text)
         if (spec.endsWith('/runtime/pure/trap') && imported === 'trapContacts') contacts.add(item.name.text)
-        if (spec.endsWith('/runtime/pure/campaign') && imported === 'advanceCampaign') campaigns.add(item.name.text)
+        if (spec.endsWith('/runtime/pure/campaign')) {
+          if (imported === 'advanceCampaign') campaigns.add(item.name.text)
+          if (imported === 'selectRoute') selectors.add(item.name.text)
+          if (imported === 'updateRoutes') updates.add(item.name.text)
+        }
         if (spec.endsWith('/runtime/pure/decision') && imported === 'decide') choices.add(item.name.text)
         if (spec.endsWith('/runtime/game') && imported === 'game') games.add(item.name.text)
         if (spec === '@dcl/sdk/ecs' && imported === 'TextShape') labels.add(item.name.text)
@@ -83,8 +91,10 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, l
   function visit(node: ts.Node) {
     if (ts.isPropertyAccessExpression(node)) {
       gameProperty(node)
-      if (node.name.text === 'earned' && !(ts.isBinaryExpression(node.parent) && node.parent.left === node &&
-        node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken)) decision.readsEarned = true
+      const write = ts.isBinaryExpression(node.parent) && node.parent.left === node &&
+        node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+      if (!write && node.name.text === 'earned') decision.readsEarned = true
+      if (!write && node.name.text === 'route') routes.readsRoute = true
     }
     if (!castReported && ts.isAsExpression(node) && ts.isAsExpression(node.expression) &&
       node.expression.type.kind === ts.SyntaxKind.UnknownKeyword && ts.isIdentifier(node.expression.expression) &&
@@ -109,6 +119,8 @@ function scriptChecks(path: string, source: string, decision: DecisionSignals, l
           }
         }
       }
+      if (ts.isIdentifier(fn) && selectors.has(fn.text)) routes.selects = true
+      if (ts.isIdentifier(fn) && updates.has(fn.text)) routes.updates = true
       if (ts.isIdentifier(fn) && choices.has(fn.text)) decision.calls++
       if (ts.isIdentifier(fn) && hazards.has(fn.text)) sampled ??= node
       if (ts.isIdentifier(fn) && contacts.has(fn.text)) checksContact = true
@@ -224,6 +236,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
   const scriptWarnings: string[] = []
   const transfers = transferChecks()
   const decision = { calls: 0, readsEarned: false }
+  const routes = { selects: false, updates: false, readsRoute: false }
   const lookups = new Map<string, string>()
   const aimedActions: string[] = []
   let directPlayback = false
@@ -234,7 +247,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     if (path.startsWith('src/scripts/')) scripts.push(path)
     const source = decode.decode(bytes)
-    scriptChecks(path, source, decision, lookups, scriptWarnings, transfers)
+    scriptChecks(path, source, decision, routes, lookups, scriptWarnings, transfers)
     const warning = hudWarnings.length < 5 && hudWarning(path, source)
     if (warning) hudWarnings.push(warning)
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -250,5 +263,5 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
   return { ...(scripts.length <= 32 ? { scripts } : {}), ...(hudWarnings.length ? { hudWarnings } : {}),
     ...(scriptWarnings.length ? { scriptWarnings: scriptWarnings.slice(0, 5) } : {}),
-    decision, aimedActions, actions: actionChecks(files, permission, canTurn, lookups), permission, bundled, imported, directPlayback, stop, review }
+    decision, routes, aimedActions, actions: actionChecks(files, permission, canTurn, lookups), permission, bundled, imported, directPlayback, stop, review }
 }

@@ -175,6 +175,19 @@ export class ${name} {
 `
 }
 
+function campaignGuidance(routes: boolean, server: boolean, source?: string) {
+  if (routes) {
+    const task = 'Show the post-win options with tradeoffs. Each selection changes an ability, the world and the win condition. Keep completed routes. Offer the other path after success. Retry the same route.'
+    if (!source?.includes('export function selectRoute(')) return task
+    const api = ' Import from ./runtime/pure/campaign. Use the same ordered label strings as PLAY.'
+    if (!server) return task + api + ' Buttons use routeOptions(state, labels). Send label and revision.'
+    return task + api + ' Restore resumeRoutes(labels, saved). Check actor and revision. Use selectRoute for selections and updateRoutes for verified wins and retries. Reward firstClear only. Save and publish the full state with attempt data. Stage 0 is the opening. Stage 1 uses route for gameplay. Reset the attempt only on accepted retry or selection.'
+  }
+  const task = 'Build the post-win goal and mastery now. Offer the unlocked action immediately with its destination. Retry repeats this stage. Continue advances. Bind distinct requests. On the last win show mastery and remaining goals.'
+  if (!server || !source?.includes('export function advanceCampaign(')) return task
+  return task + ' Use newCampaign and advanceCampaign from ./runtime/pure/campaign. Stage is zero based. Validate the active goal, actor and revision. Award only on firstClear. Save cleared via playerData for personal play, game.saved for shared play. Keep progress on retry. Publish state together with attempt data.'
+}
+
 function entryRule(race: boolean, trial: boolean, guide: boolean) {
   const start = guide ? 'game.now(), game' : 'game.now()'
   if (trial) return 'Use raceRound([player], p => game.positionOf(p), course, ' + start + ') from ./runtime/pure/raceRound per runner at the start gate. No global countdown or newRound. Store attempts by address. Ignore start re-entry while active. Checkpoints in order, both fork gates in a single nested array. Sample each active race per tick. Eliminate only on withdrawal or leave. Record the adjusted finish once and keep the personal best.'
@@ -296,7 +309,9 @@ export function moduleTool(options: {
           const kind = design.direction?.kind
           const decision = design.direction?.choice
           const follow = design.direction?.follow
-          if (follow && owner === primary && side !== 'Client') names.add('pure/campaign.ts')
+          const routes = design.direction?.routes
+          if (follow && (owner === primary && side !== 'Client' || routes && (sweepHud || !hud && owner === primary)))
+            names.add('pure/campaign.ts')
           if (decision && owner === primary && side !== 'Client') names.add('pure/decision.ts')
           if ((kind === 'collection' || kind === 'discovery' || kind === 'cooperation') && (sweepHud || owner === primary && side !== 'Server'))
             names.add('pure/nextAction.ts')
@@ -382,10 +397,8 @@ export function moduleTool(options: {
             const actionRule = guidanceSource?.includes('export function nextAction(')
               ? 'Use nextAction from ./runtime/pure/nextAction for competing visible goals. Exclude secrets, absent instances and completed one-offs. Set repeat for duplicates and blocked to the recovery instruction. Use the actual interaction range. Show server refusal and recovery before normal directions.' + handoff
               : undefined
-            const campaignRule = !follow ? undefined : (owner === primary && side !== 'Client' &&
-              runtime.some(r => r.name === 'pure/campaign.ts' && r.source.includes('export function advanceCampaign('))
-              ? 'Use newCampaign and advanceCampaign from ./runtime/pure/campaign on the server. Stage is zero based. Validate the active goal, actor and revision before win. Award only on firstClear. Save cleared via playerData for personal play, game.saved for shared play. Keep progress on retry. Validate continue and publish state with attempt data. '
-              : '') + 'Build the post-win goal and mastery now. Offer the unlocked action immediately, with a clear destination. Make it change a rule in the world. Retry always repeats the current stage. Continue advances. Bind them to distinct requests. On the last win show mastery and remaining goals instead of advertising an already unlocked stage.'
+            const campaignRule = follow && campaignGuidance(!!routes, owner === primary && side !== 'Client',
+              runtime.find(r => r.name === 'pure/campaign.ts')?.source)
             const decisionRule = decision && owner === primary && side !== 'Client' &&
               runtime.some(r => r.name === 'pure/decision.ts' && r.source.includes('export function decide('))
               ? 'Server uses decide and newDecision from ./runtime/pure/decision with the planned decision. Hold one state per owner or crew. Check range, skill and membership. Choose on commitment, work on arrival, claim on completion. Use server funds. Store returned state even on expiry. Apply charge and capability once on accepted claim. Cancel on interruption or owner leave. Only retry after using the effect. Keep history through replay and use playerData for lasting records. Publish the chosen effect and its concrete use to the client.'

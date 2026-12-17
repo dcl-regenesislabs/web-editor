@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { advanceCampaign, newCampaign } from '../runtime-modules/pure/campaign'
+import { advanceCampaign, newCampaign, resumeRoutes, routeOptions, selectRoute, updateRoutes } from '../runtime-modules/pure/campaign'
 
 it('offers a new objective after a win, protects unlocks on retry and pays only once', () => {
   const start = newCampaign(3)
@@ -45,4 +45,56 @@ it('uses the first victory to open a different rule and survives a failed attemp
   state = advanceCampaign(state, count, 'retry', state.revision).state
   expect(state).toMatchObject({ stage: 1, cleared: 1 })
   expect(divert(2, 1)).toBe(true)
+})
+
+it('offers different abilities after the opening, protects alternate rewards and restores the choice on return', () => {
+  const labels = ['Divert water', 'Build a dam']
+  const locked = resumeRoutes(labels)
+  expect(routeOptions(locked, labels)).toEqual([])
+  expect(selectRoute(locked, labels, labels[0], 0).accepted).toBe(false)
+  const won = updateRoutes(locked, 'win', 0).state
+  const menu = resumeRoutes(labels, JSON.parse(JSON.stringify(won)))
+  const replay = updateRoutes(menu, 'retry', menu.revision).state
+  expect(selectRoute(replay, labels, labels[0], replay.revision).accepted).toBe(true)
+  const [left, right] = routeOptions(menu, labels)
+  expect(selectRoute(menu, labels, 'Invented', left.revision).accepted).toBe(false)
+  const river = selectRoute(menu, labels, left.label, left.revision).state
+  expect(river).toMatchObject({ stage: 1, won: false, route: labels[0] })
+  expect(selectRoute(river, labels, right.label, right.revision).accepted).toBe(false)
+  const attempt = updateRoutes(river, 'retry', river.revision).state
+  expect(attempt.route).toBe(left.label)
+  const first = updateRoutes(attempt, 'win', attempt.revision)
+  expect(first.firstClear).toBe(true)
+  expect(updateRoutes(first.state, 'win', first.state.revision).accepted).toBe(false)
+  const back = resumeRoutes(labels, first.state)
+  expect(back.finished).toEqual([left.label])
+  expect(routeOptions(back, labels)).toEqual([{ ...right, revision: back.revision }])
+  const dam = selectRoute(back, labels, right.label, back.revision).state
+  const second = updateRoutes(dam, 'win', dam.revision)
+  expect(second.firstClear).toBe(true)
+  expect(second.state.finished).toEqual(labels)
+  const repeat = selectRoute(second.state, labels, left.label, second.state.revision).state
+  expect(updateRoutes(repeat, 'win', repeat.revision).firstClear).toBe(false)
+})
+
+it('can leave a blocked route, restore a changed catalog and distinguish switching from retry', () => {
+  const paths = ['Night patrol', 'Intercept', 'Scout']
+  const open = resumeRoutes(paths, { cleared: 1 })
+  const patrol = selectRoute(open, paths, paths[0], open.revision).state
+  const replacement = selectRoute(patrol, paths, paths[2], patrol.revision)
+  expect(replacement.state).toMatchObject({ route: 'Scout', finished: [], cleared: 1 })
+  const changed = resumeRoutes(paths.slice(0, 2), replacement.state)
+  expect(changed).toMatchObject({ route: null, won: true, cleared: 1 })
+  expect(selectRoute(changed, paths.slice(0, 2), 'Intercept', changed.revision).accepted).toBe(true)
+  expect(() => resumeRoutes(['A', 'A'])).toThrow('unique label')
+})
+
+it('discards an in-flight request when returning before a first victory', () => {
+  const labels = ['Valley', 'Pass']
+  const start = resumeRoutes(labels)
+  const retry = updateRoutes(start, 'retry', start.revision).state
+  const back = resumeRoutes(labels, retry)
+  expect(routeOptions(back, labels)).toEqual([])
+  expect(updateRoutes(back, 'win', retry.revision).accepted).toBe(false)
+  expect(updateRoutes(back, 'win', back.revision).firstClear).toBe(true)
 })

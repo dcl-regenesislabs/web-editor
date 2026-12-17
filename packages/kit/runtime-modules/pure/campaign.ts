@@ -32,3 +32,56 @@ export function advanceCampaign(current: Campaign, count: number, event: Campaig
   } else return reject
   return { state, accepted: true, firstClear: state.cleared > current.cleared }
 }
+
+export interface RouteCampaign extends Campaign {
+  route: string | null
+  finished: string[]
+}
+
+export interface RouteOption {
+  label: string
+  revision: number
+  done: boolean
+}
+
+// Save the returned state server-side. A player who left after the opening can choose on return.
+export function resumeRoutes(labels: readonly string[], saved?: unknown): RouteCampaign {
+  if (labels.length < 2 || labels.some(label => !label.trim()) || new Set(labels).size !== labels.length)
+    throw Error('Give each route a unique label')
+  const base = { ...newCampaign(2), route: null, finished: [] }
+  if (!saved || typeof saved !== 'object' || !('cleared' in saved)) return base
+  const revision = 'revision' in saved && typeof saved.revision === 'number' && Number.isSafeInteger(saved.revision)
+    && saved.revision >= 0 && saved.revision < Number.MAX_SAFE_INTEGER ? saved.revision + 1 : 1
+  if (saved.cleared === 0) return { ...base, revision }
+  if (saved.cleared !== 1 && saved.cleared !== 2) return base
+  const done: unknown = 'finished' in saved ? saved.finished : null
+  const finished = Array.isArray(done) ? labels.filter(label => done.includes(label)) : []
+  const route = 'route' in saved && typeof saved.route === 'string' && labels.includes(saved.route) ? saved.route : null
+  return { stage: route ? 1 : 0, cleared: finished.length ? 2 : 1, route, finished,
+    won: !route || ('won' in saved && saved.won === true && finished.includes(route)), revision }
+}
+
+export function routeOptions(state: RouteCampaign, labels: readonly string[]): RouteOption[] {
+  if (!state.cleared) return []
+  return labels.filter(label => label !== state.route).map(label => ({
+    label, revision: state.revision, done: state.finished.includes(label)
+  })).sort((a, b) => Number(a.done) - Number(b.done))
+}
+
+// Check the actor and team before selecting. Reset attempt data only when accepted.
+export function selectRoute(state: RouteCampaign, labels: readonly string[], label: string, revision: number) {
+  if (revision !== state.revision || !routeOptions(state, labels).some(option => option.label === label))
+    return { state, accepted: false }
+  return { state: { ...state, stage: 1, won: false, revision: revision + 1, route: label }, accepted: true }
+}
+
+// Only the server can confirm a win. Never pass a client-supplied event directly.
+export function updateRoutes(state: RouteCampaign, event: 'win' | 'retry', revision: number) {
+  const result = advanceCampaign(state, 2, event, revision)
+  if (!result.accepted || (event !== 'retry' && event !== 'win'))
+    return { state, accepted: false, firstClear: false }
+  const next = { ...state, ...result.state }
+  const newRoute = event === 'win' && state.route !== null && !state.finished.includes(state.route)
+  if (newRoute && state.route) next.finished = [...state.finished, state.route]
+  return { state: next, accepted: true, firstClear: result.firstClear || newRoute }
+}

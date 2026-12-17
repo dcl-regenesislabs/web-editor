@@ -95,3 +95,9 @@ Keep the initial victory satisfying. Offer retry independently of continuing. Ch
 return after winning and a miss on the new task. Keep earned access and clear temporary
 work. In a shared game decide who can advance the team. Preserve a requested short
 ending, an open sandbox or a quiet visit with play.ending.
+
+For an open game use play.routes when the new goal can be solved in different ways.
+Show what each approach lets players do and what they give up. Keep new tools visible
+at the places where they work. Give each approach its own success condition. An
+experienced player can switch without repeating the introduction. On a return visit,
+show which approach remains unexplored. A linear story can keep its sequence.
