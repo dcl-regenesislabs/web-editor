@@ -145,6 +145,8 @@ export function gameReview() {
   let desktop = false
   let mobile = false
   let playing = false
+  // the game as the last call left it, across turns: a game an earlier turn left up still refuses a build
+  let running = false
   let platform = ''
   let noPhonePicture: string | undefined
   return {
@@ -190,6 +192,7 @@ export function gameReview() {
         layoutNeeded = verdict === true ? undefined : PASS_LAYOUT
         playing = typeof verdict === 'boolean'
         platform = playing ? 'mobile' : ''
+        running = playing
       }
       // a call the editor never answered is no check and no picture
       if (!object(result)) return
@@ -208,6 +211,7 @@ export function gameReview() {
         if (result.framed === 'mobile preview') mobile = true
         else if (playing && platform === 'desktop' && args.entity === undefined && args.from === undefined && args.lookAt === undefined) desktop = true
       }
+      if (tool === 'build' || tool === 'playtest') running = playing
     },
     missing(): Unvalidated[] {
       const gameChanged = game && changed
@@ -223,8 +227,8 @@ export function gameReview() {
         ...gameChanged && !played && !pictured ? [SCENE_PICTURE] : []
       ]
     },
-    /** Whether the game was left running, as far as the calls this turn tell. */
-    playing(): boolean { return playing },
+    /** Whether the game was left running, by this turn's calls or an earlier turn's. */
+    playing(): boolean { return running },
     /** The last picture showed stand-ins for models still building: not the changed scene. */
     standIns(): void { pictured = false },
     /** Why something missing cannot be had this turn; undefined while another try can still give it. */

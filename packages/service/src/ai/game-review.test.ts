@@ -376,3 +376,13 @@ it('counts a build the playing scene held back as not loaded', () => {
   expect(loadedClean(JSON.stringify({ ok: true, run: { errors: [], serverErrors: [], check: { notRun: true, playing: true } } }))).toBe(false)
   expect(loadedClean('not json')).toBe(false)
 })
+
+it('knows a game an earlier turn left running, until a call stops it', () => {
+  const { review, saw } = watched()
+  saw('playtest', { action: 'start' }, { playing: true, platform: 'desktop' })
+  review.begin()
+  saw('scene_request', { request: { type: 'buildModel', into: 'Tower' } }, { ok: true })
+  expect(review.playing()).toBe(true)
+  saw('playtest', { action: 'stop' }, { playing: false })
+  expect(review.playing()).toBe(false)
+})
