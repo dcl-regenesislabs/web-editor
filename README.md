@@ -462,6 +462,9 @@ half a metre beyond the planned edges. The assistant can check paths and camera
 space without shrinking intentional overhangs or starting another review.
 Journey plans can shape the terrain with `world.edge`, `style`, `relief` and `features`.
 Use `world.paths` for forks, hubs or loops. Otherwise areas connect in order.
+Set `world.trailMarker` to the name of a decorative model in the same order to
+repeat its GLB beside a journey’s trails. The terrain supplies grounded positions.
+The copies are editable, share the existing art job and have no collisions.
 On a long connection add `via: { name, landmark, action }` to create a level stop
 between the two clearings. Use its name as an area for placement. The script writer
 receives the action and the computed location. The creator can still edit the result.

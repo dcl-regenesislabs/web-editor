@@ -22,7 +22,8 @@ import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
-import { destinationModels, expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, placeWeather, planDraft, PLACEMENT_RULE, resolveCrossings, worldGround } from './prefab-plan.ts'
+import { destinationModels, expandLayout, layoutWarning, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE, resolveCrossings, worldGround } from './prefab-plan.ts'
+import { placeWeather, trailMarkers } from './journey-scenery.ts'
 import { writerGuidance } from './gameplay.ts'
 import { gameReview, validationPrompt } from './game-review.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, outOfReach, recordedDesign, scopeQuote, inconsistentLayout } from './game-plan.ts'
@@ -439,7 +440,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   throw Error('Terrain was not confirmed. Inspect the site and choose preserve for existing ground.')
                 planned.groundBuilt = true
                 if (Array.isArray(models) && extra.length) models = [...models, ...extra]
-                if (Array.isArray(result.notes)) groundNotes = '\nGround heights and trails: ' + JSON.stringify(result.notes)
+                if (Array.isArray(result.notes)) {
+                  const marked = Array.isArray(models) && trailMarkers(resolved, models, result.notes)
+                  if (marked) {
+                    models = marked.models
+                    groundNotes = '\nOrdered ' + marked.count + ' decorative trail marker copies with the existing model.'
+                  }
+                  groundNotes += '\nGround heights and trails: ' + JSON.stringify(result.notes.filter(n => typeof n !== 'string' || !n.startsWith('MarkerSites ')))
+                }
                 groundNotes += await placeWeather(resolved, planned, observedCall, signal)
               }
             } catch (error) {

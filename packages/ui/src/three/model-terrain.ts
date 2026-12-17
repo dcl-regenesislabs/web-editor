@@ -54,6 +54,7 @@ export interface Terrain {
   heightAt: (x: number, z: number) => number
   areas: { name: string; x: number; z: number; height: number }[]
   trails: { from: string; to: string; width: number; points: [number, number, number][] }[]
+  markerSites: () => [number, number, number][]
   steepestPath: number
   /** the sea's surface height and how deep the open water off the coast is, for the Sea that covers it */
   sea: { level: number; depth: number } | null
@@ -577,10 +578,40 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
     }
     return { from: a.name, to: b.name, width: w, points }
   })
+  function markerSites() {
+    const sites: [number, number, number][] = []
+    const routes = segments.map(s => {
+      const length = Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z)
+      const run = length - s.a.radius - s.b.radius
+      return { s, length, run, count: run < 6 ? 0 : 1 + Math.ceil((run - 6) / 18) }
+    })
+    // Visit every exit before filling the interiors, so a long first trail can't consume all the copies.
+    for (let pass = 0; pass < Math.max(0, ...routes.map(r => r.count)); pass++) {
+      for (const { s, length, run, count } of routes) {
+        if (pass >= count) continue
+        const { a, b, bend, w } = s
+        const i = pass % 2 ? count - 1 - Math.floor(pass / 2) : pass / 2
+        const u = count === 1 ? .5 : (3 + i * (run - 6) / (count - 1)) / run
+        for (const side of [1, -1]) {
+          const shift = bend * bow(u) + side * Math.max(2.2, w / 2)
+          const { x, z } = trailPoint(a, b, length, a.radius + run * u, shift)
+          if (Math.min(x, z, W - x, D - z) < 1 || areas.some(area => distance(area, x, z) < 1) ||
+            segments.some(other => other !== s && along(x, z, other).d < other.w / 2 + 1) ||
+            sites.some(([px, , pz]) => Math.hypot(px - x, pz - z) < 6)) continue
+          const y = heightAt(x, z)
+          if (edgeKind === 'sea' && y <= seaLevel) continue
+          sites.push([x, y, z])
+          break
+        }
+      }
+    }
+    return sites
+  }
   return {
     group,
     heightAt,
     trails,
+    markerSites,
     areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z, height: a.height })),
     steepestPath,
     sea: edgeKind === 'sea'

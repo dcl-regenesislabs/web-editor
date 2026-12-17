@@ -326,6 +326,26 @@ snow looked light against a sunset sky. The phone layout check passed before
 the final lighting edit. This run preceded the scenery bounds feedback.
 The two independent generations do not isolate a speed improvement.
 
+### Make a trail recognizable in either direction
+
+On a new journey set `world.trailMarker` to the exact `into` of a narrow decorative
+model in the order. Put the original by the first choice. The terrain worker
+provides positions beside the bends, using the same triangle heights as the
+ground mesh. The planner distributes the available copies across exits before
+filling longer stretches. It keeps explicit copies, skips prefab behaviors and
+solid models, and gives each new instance an editable transform. The original
+GLB supplies the art and any idle animation. This adds no model writer or
+second terrain build. Omit the property for hidden trails.
+
+In a controlled replay of the second rescue project we enabled night trails,
+set the sky to 21.5 hours with cool ambient light and tried the new storm effect.
+The terrain worker took 253 ms and supplied 23 locations for the existing signpost.
+The export shared one GLB across those copies. The samples on all five trails and
+the four gameplay scripts matched the original. Two desktop frames on the trail
+showed the weather changing. An assisted walk reached and roped the first hiker.
+The signpost arrows were decorative and did not track the bends. Choose an
+all-sided beacon for new routes. This replay does not measure generation time.
+
 ### Show what a player can use next
 
 Use Task Point on a discrete action. An optional `readyClip` loops on the child model

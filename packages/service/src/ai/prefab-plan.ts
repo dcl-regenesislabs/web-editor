@@ -7,7 +7,8 @@ import { momentsSchema } from './gameplay.ts'
 import { firstOpening } from './opening.ts'
 import { marksSchema } from './matching.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
-import { type BrowserCall, ToolRefused } from './types.ts'
+import type { BrowserCall } from './types.ts'
+import { occupiedTargets } from './journey-scenery.ts'
 
 export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Start with world for a new setting. A journey automatically gets a scenery writer for each area lacking setSize. Use the area landmark and mood to direct that writer. Keep gameplay objects separate. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Use one area for a compact outdoor clearing or several for a journey. Start with moments. Include every requested effect and interaction, its owner and perceptible outcome. Mark your own additions requested:false. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
@@ -39,6 +40,9 @@ const world = Type.Object({
   relief: Type.Optional(Type.Number({ minimum: 0, maximum: 20, description: 'Journey ground variation in metres outside play areas.' })),
   understory: Type.Optional(Type.Boolean({ description: 'Grow low plants in clusters beneath the trees. Defaults on for wooded tropical, meadow and autumn journeys. Set false for open parks and beaches.' })),
   nightTrails: Type.Optional(Type.Boolean({ description: 'Use for dusk or night journeys to bring softly lit paths into view at each exit. Defaults on for spooky. Disable for hidden routes.' })),
+  trailMarker: Type.Optional(Type.String({ minLength: 1, maxLength: 100,
+    description: 'For a journey, give the exact into of one decorative model in this order to repeat at forks and beside trails. Design a distinctive all-sided beacon, under 1 m wide and visible at 20 m. Use no behavior or collision. Omit for hidden paths.'
+  })),
   features: Type.Optional(Type.Array(Type.Object({
     kind: Type.Union(['volcano', 'mesa', 'spire', 'crater'].map(t => Type.Literal(t))),
     x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 200 }),
@@ -422,9 +426,7 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
   if (!object(plan) || !Array.isArray(plan.models) || !object(plan.world) || plan.world.ground !== 'journey' ||
     !Array.isArray(plan.areas) || !design?.origins) return []
   const models = plan.models.filter(object)
-  const rows = models.flatMap(model => [model, ...(Array.isArray(model.also) ? model.also.filter(object) : [])])
-  const slugs = new Set(rows.flatMap(row => [row.into, row.rootName, object(row.placePrefab) && row.placePrefab.name])
-    .filter((name): name is string => typeof name === 'string').map(modelSlug))
+  const { rows, slugs } = occupiedTargets(models)
   const sets = models.filter(m => Array.isArray(m.setSize)).map(m => position(m, design))
   const paths = journeyPaths(design.origins, plan.world.paths)
   const spawn = firstOpening(design.moments)?.spawn
@@ -465,33 +467,6 @@ export function destinationModels(plan: unknown, design?: RecordedDesign) {
   return additions
 }
 
-export async function placeWeather(plan: unknown, design: RecordedDesign, call: BrowserCall, signal?: AbortSignal) {
-  if (!design.groundBuilt || !object(plan)) return ''
-  const weather = design.moments?.filter(m => m.kind === 'weather' && m.particles) ?? []
-  const effect = weather[0]?.particles
-  if (!effect || weather.some(m => m.particles !== effect)) return ''
-  if (Array.isArray(plan.models) && plan.models.some(m => object(m) && object(m.placePrefab) &&
-    m.placePrefab.slug === 'builtin:ambient-particles' && object(m.placePrefab.params) && m.placePrefab.params.effect === effect)) return ''
-  const storm = weather.some(m => m.storm)
-  const request = {
-    type: 'placePrefab', slug: 'builtin:ambient-particles', name: 'Traveling ' + effect,
-    position: { x: 0, y: 8, z: 0 },
-    params: { effect, followPlayer: true, spread: 20, ...(storm ? { storm } : {}), density: storm ? (effect === 'snow' ? 3 : 2) : 1,
-      drift: storm ? (effect === 'snow' ? 0.35 : 3) : 0.055 }
-  }
-  design.text += '\nThe editor handles visible ' + effect + ' with Ambient Particles. Do not draw precipitation in scripts. Implement the gameplay and feedback it drives.'
-  try {
-    const result: unknown = JSON.parse(await call('scene_request', { request, label: 'Adding traveling ' + effect }, signal))
-    if (object(result) && typeof result.rootId === 'string' &&
-      (result.problems === undefined || (Array.isArray(result.problems) && !result.problems.length)))
-      return '\nPlaced ' + request.name + ' (entity ' + result.rootId + ') with Ambient Particles. Keep one weather prefab. Check visibility in Play.' +
-        (storm ? ' Mist moves with the wind. For a cold night storm set Sky hour:21.5, ambient:"#b1cee8", brightness:1.12. Respect requested time and existing lighting controls.' : '')
-  } catch (error) {
-    if (signal?.aborted || error instanceof ToolRefused) throw error
-  }
-  return '\nCould not confirm ' + request.name + '. Inspect the emitter and repair just the weather if needed. Keep the terrain.'
-}
-
 export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
   if (!object(plan) || !object(plan.world) || !design?.footprint || (!plan.modules && !plan.models)) return
   const { ground, seed, theme, trees, edge, style, relief, features } = plan.world
@@ -528,10 +503,11 @@ export function worldGround(plan: unknown, design: RecordedDesign | undefined) {
       sightline: [areas[0].name, ...neighborsOf(areas[0], paths).map(p => p.name)] }
     : { theme, seed, trees: 0, boulders: 0, edge: 'open', relief: 0, style: 'hills', paths: [] }
   const origins = areas.length ? areas : [{ name: 'Center', x: width / 2, z: depth / 2, height: 0, radius: 2 }]
-  return plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain }, { ...design, origins })
+  return plannedTerrain({ type: 'buildModel', into: 'Terrain', starterGround: { width, depth }, terrain }, { ...design, origins },
+    route && typeof plan.world.trailMarker === 'string')
 }
 
-function plannedTerrain(request: Entry, design?: RecordedDesign) {
+function plannedTerrain(request: Entry, design?: RecordedDesign, markers = false) {
   const { terrain, ...model } = request
   if (!object(terrain) || !design?.footprint || !design.origins?.length ||
       design.origins.some(a => !Number.isFinite(a.radius)) ||
@@ -559,6 +535,8 @@ function plannedTerrain(request: Entry, design?: RecordedDesign) {
     'const ground=addons.terrain(JSON.parse(' + JSON.stringify(JSON.stringify(options)) + '))',
     'root.add(ground.group)',
     'addons.note(ground.areas,ground.sea)',
+    markers && 'const sites=(ground.markerSites?.()??[]).slice(0,' + MAX_MODEL_COPIES + ')\n' +
+      'for(let i=0;i<sites.length;i+=16) addons.note("MarkerSites",sites.slice(i,i+16).map(p=>p.map(n=>+n.toFixed(2))))',
     areas.length > 1 && 'for(const {from,to,width,points} of ground.trails??[]) addons.note("Trail",from,to,width,points.map(p=>p.map(n=>+n.toFixed(2))))',
     probes.length && 'for(const [name,x,y,z] of ' + JSON.stringify(probes) + '){\n' +
       '  const h=ground.heightAt(x,z)\n' +

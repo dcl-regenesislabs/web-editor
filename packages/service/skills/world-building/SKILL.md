@@ -39,6 +39,12 @@ for exploration or 192 × 480 m for a long climb. Use both elevation and distanc
 should see something worth investigating along each approach. Keep a useful action close to spawn.
 For short deliveries or a social hub, reduce travel between repeated actions.
 
+When finding the route matters, set `world.trailMarker` to the exact `into` of one
+slender decorative prop in `models`. Put the original by the first choice. The
+editor repeats its GLB beside the actual winding trails. Give it a recognizable
+all-sided silhouette or glow, like a caged lamp or a luminous flower. Leave it
+out for hidden routes. Keep interaction and collision on separate objects.
+
 On an expandable starter meadow, if plan_game offers world, choose ground "journey" for a route
 or "flat" for a continuous level floor. Include the jobs in that plan. The editor fits the site
 and builds the ground. When the receipt confirms Terrain, keep it and skip a second ground build.

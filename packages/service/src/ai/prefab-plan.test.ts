@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { designOf } from './game-plan.ts'
 import { STARTER_SITE } from '../../../contract/src/assistant.ts'
-import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, placeWeather, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
+import { destinationModels, createTargets, expandLayout, layoutNotes, layoutWarning, PART_PLAN_SCHEMA, planDraft, resolveCrossings, worldGround } from './prefab-plan.ts'
+import { placeWeather, trailMarkers } from './journey-scenery.ts'
 
 const place = { type: 'placePrefab', slug: 'builtin:trigger-zone' }
 const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
@@ -340,6 +341,23 @@ it('places a single traveling effect on new terrain and leaves custom or existin
   expect(await placeWeather({}, fresh, async () => '{"problems":["not placed"]}')).toContain('repair just the weather')
 })
 
+it('shares one decorative model along a journey without copying gameplay or overwriting placements', () => {
+  const world = { ground: 'journey', trailMarker: 'Bell' }
+  const notes = ['MarkerSites truncated', 'MarkerSites [[4,2,6],[7,3,10],["bad"]]']
+  const original = { into: 'Trail beacon 1', at: [9, 0, 12] }
+  const bell = { into: 'Bell', at: [2, 0, 4], also: [original] }
+  const marked = trailMarkers({ world }, [bell], notes)
+  expect(marked).toMatchObject({ count: 2, models: [{ also: [original,
+    { into: 'Trail beacon 2', at: [4, 2, 6], collisions: 'none' },
+    { into: 'Trail beacon 3', at: [7, 3, 10], collisions: 'none' }
+  ] }] })
+  expect(bell.also).toEqual([original])
+  for (const opts of [{ placePrefab: { slug: 'builtin:task-point' } }, { collisions: 'model' }, { setSize: [4, 4] }])
+    expect(trailMarkers({ world }, [{ ...bell, ...opts }], notes)).toBeUndefined()
+  expect(trailMarkers({ world: { ...world, ground: 'preserve' } }, [bell], notes)).toBeUndefined()
+  expect(trailMarkers({ world }, [bell], Array(32).fill(notes[1]))?.count).toBe(31)
+})
+
 it('builds a fresh journey from the shared locations and gives the reveal to both writers', () => {
   const prose = 'The tower rises behind the floodgates at the mouth of the valley.'
   const world = { ground: 'journey', arrival: 'A turning water wheel', horizon: 'A stepped aqueduct',
@@ -357,6 +375,9 @@ it('builds a fresh journey from the shared locations and gives the reveal to bot
   draft.reset(STARTER_SITE)
   expect(() => draft.prepare({ ...plan, world: null })).toThrow('expandable starter meadow')
   const design = designOf(draft.prepare({ retry: true, world }))
+  const marked = draft.prepare({ ...plan, world: { ...world, trailMarker: 'Mill' } })
+  expect(worldGround(marked, design)?.code).toContain('ground.markerSites')
+  expect(worldGround(plan, design)?.code).not.toContain('ground.markerSites')
   const extra = destinationModels(plan, design)
   expect(extra.map(m => m.area)).toEqual(['Harbor', 'Lock'])
   expect(extra[0].face).toEqual([-88, -128])

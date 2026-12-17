@@ -17,6 +17,27 @@ const world = (extra: Partial<TerrainOptions> = {}): TerrainOptions => ({
 })
 
 describe('addons.terrain', () => {
+  it('marks both forks before filling longer stretches and keeps markers off the walking line', () => {
+    const options = world({ size: [192, 240], winding: true, areas: [
+      { name: 'Fork', x: 96, z: 26, radius: 10, height: 2 },
+      { name: 'Left', x: 45, z: 215, radius: 12, height: 21 },
+      { name: 'Right', x: 160, z: 112, radius: 8, height: 8 }
+    ], paths: [{ from: 'Fork', to: 'Left' }, { from: 'Fork', to: 'Right' }] })
+    const ground = terrain(options, materials)
+    const before = structuredClone(ground.trails)
+    const sites = ground.markerSites()
+    expect(sites.length).toBeGreaterThan(10)
+    expect(sites[0][0]).toBeLessThan(96)
+    expect(sites[1][0]).toBeGreaterThan(96)
+    const { segments, along } = terrainField(options)
+    for (const [x, y, z] of sites) {
+      expect(y).toBeCloseTo(ground.heightAt(x, z))
+      for (const path of segments) expect(along(x, z, path).d).toBeGreaterThanOrEqual(2)
+    }
+    expect(ground.trails).toEqual(before)
+    expect(ground.markerSites()).toEqual(sites)
+  })
+
   it('keeps a trail between grid lines visible across a 512 m landscape', () => {
     const options = world({ size: [512, 512], nightTrails: true, areas: [
       { name: 'Camp', x: 32, z: 255, height: 4, radius: 16 },
