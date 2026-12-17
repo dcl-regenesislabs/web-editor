@@ -3,6 +3,7 @@ import { createModelBuilds, type ModelWriter } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
 import type { Guidance } from './gameplay.ts'
+import type { RecordedDesign } from './game-plan.ts'
 import { reviewMarks } from './matching.ts'
 
 it('keeps the round key under runtime control for both coordinator and script writers', () => {
@@ -36,7 +37,7 @@ const files = ['Rules', 'Effects', 'Screen'].map(name => ({
 const contract = 'One owner for each event'
 const design = () => ({ text: 'A festival controlled by the tides', look: 'brass', place: 'beach' })
 
-function setup(write: ModelWriter, guidance?: Guidance) {
+function setup(write: ModelWriter, guidance?: Guidance, plan: RecordedDesign = design()) {
   const project = new Map([['src/scripts/Effects.ts', 'original']])
   const call = vi.fn(async (tool: string, args: Record<string, unknown>) => {
     if (tool === 'read_file' && typeof args.path === 'string') {
@@ -48,7 +49,7 @@ function setup(write: ModelWriter, guidance?: Guidance) {
     return JSON.stringify({ created: true })
   })
   const builds = createModelBuilds({ write, call, atOnce: 2 })
-  const tool = moduleTool({ write, call, design, guidance, slot: builds.slot, charge: builds.charge })
+  const tool = moduleTool({ write, call, design: () => plan, guidance, slot: builds.slot, charge: builds.charge })
   const run = (entries: unknown[], signal?: AbortSignal) =>
     tool.execute('test', { contract, files: entries }, signal, undefined, {} as never)
   return { call, project, builds, run, tool }
@@ -121,12 +122,30 @@ it('assigns round eligibility to the server and late-join recovery to the client
   expect(assignments.get(client)).toContain('Apply the current phase on join and on changes')
 })
 
-it.each(['movePlayerTo(destination)', 'playSound()'])('reviews broadcast relocation separately from transient effects (%s)', async action => {
+it.each([true, false])('includes eligibility source once for the server handling the encounter (explicit %s)', async explicit => {
+  const seen = new Map<string, string[]>()
+  const { run, call } = setup(async turns => {
+    const { writeOnly, runtime } = JSON.parse(turns[0].text)
+    seen.set(writeOnly, runtime.map((file: { name: string }) => file.name))
+    return { text: 'export const entry = true', usage }
+  }, undefined, { ...design(), moments: [{ kind: 'encounter', outcome: 'Evade the attack', owner: split.path }] })
+  const helper = 'pure/arenaRound.ts'
+  await run([explicit ? { ...split, runtime: ['game.ts', helper] } : split, hud])
+  expect(seen.get(server)).toEqual(['game.ts', helper])
+  if (!explicit) expect(seen.get(client)).toEqual(['game.ts'])
+  expect(seen.get(hud.path)).toEqual([])
+  expect(call.mock.calls.filter(([, args]) => args.path === 'src/scripts/runtime/' + helper)).toHaveLength(1)
+})
+
+it.each(['movePlayerTo(destination)', 'moveTo(destination)', 'playSound()'])('reviews broadcast relocation separately from transient effects (%s)', async action => {
   const { run } = setup(async turns => {
     const { writeOnly } = JSON.parse(turns[0].text)
     const text = writeOnly === server
       ? "export function startServer() { game.broadcast('start', destination, player) }"
       : `export function startClient() {
+          function moveTo(d: Point): void {
+            if (d) { void movePlayerTo({newRelativePosition: d}) }
+          }
           game.onBroadcast<{ x: number; z: number }>('start', (d) => {
             const destination = toScenePosition(d)
             void ${action}
@@ -136,7 +155,7 @@ it.each(['movePlayerTo(destination)', 'playSound()'])('reviews broadcast relocat
     return { text, usage }
   })
   const result = await run([split])
-  expect(JSON.stringify(result.content).includes('miss a move')).toBe(action.startsWith('movePlayerTo'))
+  expect(JSON.stringify(result.content).includes('miss a move')).toBe(action.startsWith('move'))
 })
 
 it.each([true, false])('reports missing integration in the original split batch (connected %s)', async connected => {

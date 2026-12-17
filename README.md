@@ -325,6 +325,12 @@ For substantial shared games, the assistant can write server rules and client in
 in parallel. One attached script starts the correct helper on each side. The entry and both
 helpers are editable in the project. A separate HUD job can name its no-argument
 export in `mountHud` so that the entry starts it once on the client.
+When a plan is rejected before dispatch, a retry can replace `modules.files`
+while retaining the shared contract and matching symbols. The log identifies
+failures in crossing layout, script assignments and terrain preparation.
+The split server writer receives the arena helper source for assigned encounters.
+The script review can flag moves in broadcast handlers, including a call through
+a named local function. Check both arrival and return in Play.
 Planned terrain reports trail waypoints and differences between planned prop heights and the
 generated ground. These measurements help place landmarks and check routes through bends.
 Script writers receive the public APIs and usage notes from large shared runtime files.
