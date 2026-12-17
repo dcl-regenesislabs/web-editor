@@ -198,6 +198,8 @@ approaches the planner can [simulate both choices](docs/PLAY-DECISIONS.md) befor
 the script and model jobs start. It checks costs, timing, interruption and replay
 locally. For a new scripted game with wins on starter land, the plan also
 describes [what opens after victory](docs/PLAY-DECISIONS.md#after-the-first-win).
+Earning a title or finishing a personal goal counts as a win. A creator can
+still request a short ending or free play without victories.
 An open-ended game can offer paths with different abilities and win conditions.
 Completing those paths can unlock a challenge that combines two learned skills.
 A linear story can keep its intended order. A fresh game still needs a player

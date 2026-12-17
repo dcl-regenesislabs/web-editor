@@ -1833,6 +1833,25 @@ raid timer running during the initial independent Play request.
 | UI-18 · range | The victory menu offered a server request whose pedestal was out of range. | Offer travel guidance or allow selection at the place of victory. Show a refusal before dismissing the panel. |
 | QA-32 · multiplayer | The desktop and phone retained separate records. The touch prompt appeared after aiming. | Record this as a late join, independent input and departure on two local clients. Cooperative recovery, physical devices and cold account persistence remain separate checks. |
 
+### Two titles and a bell
+
+The same captain request on `57a1a293` reached Play in **196.52 s** from
+Send. The Assistant finished in 193.50 s. The fresh project used 100
+parcels, 11 model jobs, three scripts, three builds and 5,058 MB peak
+sampled summed browser RSS. Two art jobs recovered after size errors.
+
+I chose Buccaneer, dug up three treasures, returned with Restart Oath and
+kept the title. I chose Explorer and lit the beacons in order. At 2/3 a
+single click on the Kraken Bell awarded Legend and suggested the third
+title. The banners shared a silhouette and the HUD gave away the sequence.
+I left Merchant untested. This run did not demonstrate combined mastery.
+
+| Finding and owner | Evidence | Change and closure test |
+| --- | --- | --- |
+| PLAY-22 · discovery | The accepted plan logged discovery with no campaign. The old logs cannot identify the exception. | Log the continuation type without the prompt. A short ending needs a quote from this turn. Ongoing free play must describe a return. In a fresh game verify that earned objectives lead to a real follow-up. |
+| IN-12 · restart on raised terrain | Reimported the original mountain rescue project. After walking off the trail in phone preview, Restart twice showed “Back at Base Camp” under the terrain. The second image after the first toast faded still showed the underside. Desktop returned to (64, 2, 12) correctly. | `RescueHud.tsx` lines 72–76 issues movePlayerTo and immediately claims arrival. Check the local feet and surface before confirming. Reproduce with the same position on device. Phone coordinates and engine cause remain unknown. |
+| QA-33 · team handoff | Started the mission at the radio and took the blanket on desktop. A late phone join saw the teammate cue and rope task. Personal Restart cleared the desktop holder, kept the mission active and restored the choice on both clients. | The mobile approach was obscured by foliage and a recovery attempt exposed IN-12. Pickup by a replacement and holder disconnect remain unverified. |
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

@@ -2,7 +2,7 @@ import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES, type ModelCopy } from '../../.
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { Type, validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { modelSlug, object, STARTER_SITE } from '../../../contract/src/assistant.ts'
-import { designOf, GAME_PLAN_SCHEMA, hasTrails, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
+import { designOf, GAME_PLAN_SCHEMA, hasTrails, scopeQuote, type AreaOrigin, type RecordedDesign } from './game-plan.ts'
 import { continuationConflict } from './play-design.ts'
 import { hasRace, momentsSchema } from './gameplay.ts'
 import { facing, orientation, placementYaw, position, type PlacementDesign } from './placement-frame.ts'
@@ -112,8 +112,10 @@ export function planDraft(logger?: { info(message: string): void }) {
   const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
   let failed: Record<string, unknown> | undefined
   let starter = false
+  let request = ''
   return {
-    reset(context?: string) {
+    reset(context?: string, creatorText = '') {
+      request = creatorText
       failed = undefined
       starter = context?.includes(STARTER_SITE) ?? false
     },
@@ -137,14 +139,15 @@ export function planDraft(logger?: { info(message: string): void }) {
       if (input.retry === true && object(input.play) && object(failed?.play) &&
         (input.play.kind === undefined || input.play.kind === failed.play.kind)) {
         const play = { ...failed.play, ...input.play }
-        if (input.play.ending && !input.play.afterWin) {
+        if ((input.play.ending || input.play.ongoing) && !input.play.afterWin) {
           delete play.afterWin
           delete play.routes
           delete play.finale
           delete play.sequence
           delete play.adaptation
         }
-        if (input.play.afterWin && !input.play.ending) delete play.ending
+        if ((input.play.afterWin || input.play.ongoing) && !input.play.ending) delete play.ending
+        if ((input.play.afterWin || input.play.ending) && !input.play.ongoing) delete play.ongoing
         if (input.play.sequence && !input.play.routes) {
           delete play.routes
           delete play.finale
@@ -182,7 +185,10 @@ export function planDraft(logger?: { info(message: string): void }) {
         failed = candidate
         throw Error('This is the expandable starter meadow. Give the new 3D game a world with arrival, horizon, reveal, ground, theme, seed and trees. For exploration plan distinct playable areas across a large footprint. Keep fixed land with preserve. Retry plan_game with retry:true and only changed fields. Nothing started.')
       }
-      const missing = starter && continuationConflict(candidate)
+      const finite = starter && object(candidate.modules) && object(candidate.play) && candidate.play.ending
+      const missing = starter && (continuationConflict(candidate) ||
+        (finite && scopeQuote({ creatorScope: finite }, request) !== 'found' &&
+          'In play.ending quote the exact request for a short or finite ending in double quotes. For earned milestones use play.afterWin. For free play without wins use play.ongoing and play.revisit.'))
       if (missing) {
         failed = candidate
         throw Error(missing + ' Retry plan_game with retry:true and only corrected fields. Nothing started.')

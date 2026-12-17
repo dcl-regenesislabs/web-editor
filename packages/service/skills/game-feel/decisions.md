@@ -93,8 +93,10 @@ alone leaves the player doing the same job.
 
 Keep the initial victory satisfying. Offer retry independently of continuing. Check a
 return after winning and a miss on the new task. Keep earned access and clear temporary
-work. In a shared game decide who can advance the team. Preserve a requested short
-ending, an open sandbox or a quiet visit with play.ending.
+work. In a shared game decide who can advance the team. Earning a title or completing a
+personal goal counts as a win even in discovery. For a requested short game,
+put the creator’s exact words in double quotes in play.ending. For a sandbox
+without wins, use play.ongoing with play.revisit. A quiet visit can use atmosphere.
 
 For an open game use play.routes when the new goal can be solved in different ways.
 Show what each approach lets players do and what they give up. Keep new tools visible

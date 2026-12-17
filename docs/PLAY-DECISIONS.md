@@ -90,6 +90,13 @@ count substitutions before jobs start. It cannot tell if two paraphrases
 amount to the same action. A quiet visit, an activity without wins or an
 intentionally short ending can stay that way. Existing designs remain readable.
 
+Titles and completed objectives count as wins even in discovery games. For a
+finite exception, `play.ending` includes the words requesting that scope in
+double quotes. The planner checks the quote against the current turn. This
+checks the words, leaving their meaning for review. For free play without
+wins, pair `play.ongoing` with `play.revisit` and check that players can keep
+changing the world. Quiet visits can still use `atmosphere`.
+
 For a sequence, `play.adaptation` describes an attempt that fails even with
 plenty of time and currency, then the action that makes it work. For example,
 the old irrigation routine floods a channel. Close the first sluice before

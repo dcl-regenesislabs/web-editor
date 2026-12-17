@@ -873,10 +873,43 @@ it('asks a fresh game for a playable change after winning before scheduling jobs
   expect(result?.direction?.art).toContain(good.cue)
   expect(result?.direction?.review).toContain(good.next)
   expect(() => draft.prepare({ ...plan, play: { ...play, afterWin } })).toThrow('higher count')
-  const short = draft.prepare({ retry: true, play: { ending: 'A single short recital was requested' } })
+  expect(() => draft.prepare({ retry: true, play: { ending: 'A single short recital was requested' } })).toThrow('quote')
+  draft.reset(STARTER_SITE, 'Make a game with a single short recital')
+  const ending = 'Finish after the "single short recital"'
+  expect(() => draft.prepare({ ...plan, play: { ...play, afterWin } })).toThrow('higher count')
+  const short = draft.prepare({ retry: true, play: { ending } })
   expect(short).not.toHaveProperty('play.afterWin')
   expect(short).toMatchObject({ play: { kind: 'puzzle' } })
   expect(draft.prepare({ ...plan, play: { ...play, kind: 'atmosphere' } })).toBeDefined()
   draft.reset()
   expect(draft.prepare(plan)).toBeDefined()
+})
+
+it('keeps earned milestones in discovery games and scopes finite endings to the current turn', () => {
+  const phrase = 'A workshop in a meadow full of wind chimes.'
+  const play = { kind: 'discovery', first: 'Tune one chime', turn: 'Earn a title', later: 'Lead a concert', cue: 'Stage lights' }
+  const plan = { play, modules: { contract: 'Ring a chime', files: [{ path: 'src/scripts/Song.ts', job: 'Ring it' }] },
+    moments: [{ kind: 'signals', requested: true, outcome: phrase }], footprint: { width: 24, depth: 24 },
+    ...Object.fromEntries(['game', 'look', 'place', 'screen', 'loop', 'content', 'session', 'feedback', 'firstTenSeconds'].map(k => [k, phrase])) }
+  const draft = planDraft()
+  const ending = 'Stop after “una sola canción”'
+  draft.reset(STARTER_SITE, 'Tocar una sola canción')
+  expect(designOf(draft.prepare({ ...plan, play: { ...play, ending } }))?.direction?.continuation).toBe('finite')
+  draft.reset(STARTER_SITE, 'Make a music discovery game')
+  expect(() => draft.prepare({ ...plan, play: { ...play, ending } })).toThrow('quote')
+  expect(() => draft.prepare({ retry: true, play: { ending: 'Collect all titles' } })).toThrow('play.afterWin')
+  const ongoing = 'Keep mixing the bells'
+  expect(() => draft.prepare({ retry: true, play: { ongoing } })).toThrow('play.revisit')
+  const free = draft.prepare({ retry: true, play: { turn: 'Choose the scale', revisit: 'Try different harmonies' } })
+  expect(free).not.toHaveProperty('play.ending')
+  expect(designOf(free)?.direction?.rules).toContain(ongoing)
+  expect(designOf(free)?.direction?.review).toContain('free play')
+  expect(() => draft.prepare({ ...plan, play: { ...play, ongoing, ending, revisit: 'Improvise' } })).toThrow('play.ongoing')
+  const sequence = 'One melody teaches the next'
+  const afterWin = { win: 'Learn the tune', unlock: 'Second bell', next: 'Perform a duet', rule: 'Alternate bells', cue: 'Flashing lights', mastery: 'Improvise the chorus' }
+  const adaptation = { miss: 'Playing solo', action: 'Switch bells at the bridge' }
+  const repaired = draft.prepare({ retry: true, play: { afterWin, sequence, adaptation } })
+  expect(repaired).not.toHaveProperty('play.ongoing')
+  expect(repaired).not.toHaveProperty('play.ending')
+  expect(designOf(repaired)?.direction?.continuation).toBe('sequence')
 })

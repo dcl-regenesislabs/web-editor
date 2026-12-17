@@ -108,7 +108,8 @@ export const playSchema = Type.Object({
   }, { additionalProperties: false, description: 'Required with afterWin and sequence on new starter games. Implement this test on the server.' })),
   sequence: Type.Optional(phrase('For a linear follow-up instead of routes, explain what makes a fixed order essential or how a continuing system gives freedom without branches.')),
   routes: Type.Optional(Type.Array(route, { minItems: 2, description: 'For an open game with several ways forward after the first win. Pair with afterWin and finale. Plan two distinct playable paths in the same world. Let players switch without losing earlier clears. Omit for linear play.' })),
-  ending: Type.Optional(phrase('Exception only for a requested finite or minimal experience or an activity without a win. Explain the requested ending or ongoing activity.')),
+  ending: Type.Optional(phrase('Only for a requested short or finite game. Quote the words requesting it in double quotes and describe the ending.')),
+  ongoing: Type.Optional(phrase('Only for free play with no victories, titles or completion. What can the player keep changing? Include revisit.')),
   choice: Type.Optional(decisionSchema),
   tradeoff: Type.Optional(phrase('For investment without a fixed pair of options, name a decision that changes an available action even if the score is hidden. Explain any intentional simplicity.')),
   learning: Type.Optional(phrase('For skill-based play, let the first attempt teach the move safely. Name what timing, route or opponent a skilled player can read later.')),
@@ -144,6 +145,7 @@ interface Play {
   adaptation?: { miss: string; action: string }
   sequence?: string
   ending?: string
+  ongoing?: string
   tradeoff?: string
   learning?: string
   social?: { arrival: string; departure: string }
@@ -207,6 +209,11 @@ export function continuationConflict(plan: Record<string, unknown>) {
   if (!object(plan.modules)) return
   const play = plan.play
   if (!validPlay(play)) return 'Include play for a new scripted game. Include play.afterWin for games with wins.'
+  if (play.ongoing !== undefined) {
+    if (!play.ongoing.trim() || !play.revisit || play.ending !== undefined || play.afterWin !== undefined || play.sequence || play.routes || play.finale || play.adaptation)
+      return 'Pair play.ongoing with play.revisit only for free play without wins. Earning a title or clearing an objective requires play.afterWin.'
+    return
+  }
   if (play.afterWin !== undefined) {
     if (!followUp(play.afterWin) || play.ending !== undefined) return 'Supply a complete play.afterWin or an intentional play.ending, never both.'
     const { win, unlock, next, rule } = play.afterWin
@@ -227,7 +234,7 @@ export function continuationConflict(plan: Record<string, unknown>) {
     return
   }
   if (play.kind !== 'atmosphere' && !play.ending?.trim())
-    return 'What can the player do after winning? Include play.afterWin and implement that next playable goal now. Use play.ending only for an intentional short ending or a game without wins.'
+    return 'What can the player do after winning? Include play.afterWin and implement that next playable goal now. Earning a title counts as winning. Reserve play.ending for a requested short ending and play.ongoing with play.revisit for free play without wins.'
 }
 
 export function designConflict(plan: unknown) {
@@ -304,10 +311,12 @@ export function playDirection(plan: Record<string, unknown>) {
     tests.map(t => t.label + ' uses ' + t.name).join(', ') + '. Reject the planned miss. Show how to recover.')
   if (follow && !routes && play.sequence) rules.push('Reason for this sequence. ' + play.sequence)
   if (play.ending) rules.push('Respect the ending. ' + play.ending)
+  if (play.ongoing) rules.push('Keep the activity open without ranks, wins or a final unlock. ' + play.ongoing)
   if (revisit) rules.push('On return. ' + revisit)
   if (check) rules.push('Earned game.state after the change. ' + JSON.stringify(check))
+  const continuation = follow ? routes ? 'routes' : 'sequence' : play.ending ? 'finite' : play.ongoing ? 'ongoing' : 'unspecified'
   return {
-    budget, kind, check, choice, simulation, follow, routes, finale: last, tests, rules: rules.join('\n'),
+    budget, kind, continuation, check, choice, simulation, follow, routes, finale: last, tests, rules: rules.join('\n'),
     art: 'Show the relevant cue in the assigned object at play distance. ' + cue + ' Leave state changes to gameplay.' +
       (routes ? ' Make the paths recognizable through their tools. ' + routes.map(r => r.label + ' — ' + r.ability).join('. ') : '') +
       (last ? ' Reuse the setting for the combined challenge. ' + last.cue : '') +
@@ -326,6 +335,7 @@ export function playDirection(plan: Record<string, unknown>) {
       (last ? ' Check access before and after all paths. Trace the combined action and replay. ' + last.objective + ' ' + last.replay : '') +
       (follow ? ' Trace the shortest win through ' + follow.unlock + ' into ' + follow.next +
         '. Required change: ' + follow.rule + '. Keep this through repairs. Check access from victory and retry. Report unplayed stages.' : '') +
+      (play.ongoing ? ' Check that free play remains available on return. Flag a terminal goal or earned title without a playable follow-up.' : '') +
       (play.social ? ' Trace late join and release on departure. A single client cannot prove cooperation.' : '') +
       (repeat ? ' Check the response to the original tactic after access is earned. ' + repeat : '') +
       (kind === 'investment' ? ' Check for a choice while earning and a use for the final upgrade before reset.' : '') +
