@@ -20,6 +20,8 @@ Keep private project archives, identities and conversation logs out of bug repor
 | Terrain, scripting and HUD | [Floating islands](#floating-islands) reproduced a launch into open air, a false zero finish time and a storm distance inconsistent with the server. Start with GEO-7, FX-4 and UI-6. |
 | Explorer preview and world art | [ART-11](#sky-backdrop-and-collision-check) shows red ground and trees beyond the floating course. Compare an empty site and a site with neighbors before assigning ownership. |
 | Checkpoints and collision | [GEO-8](#floating-islands-repeat--f7c322b6) returned a shielded player inside a solid shrine. Start with the generated recovery coordinates. An SDK teleport defect has not been established. |
+| Hazard feedback | [UI-8](#storm-warning-replay) showed zero distance after the front passed. The shared sweep now reports the side and clearance. Check the generated HUD against the same server state. |
+| Generated multiplayer scripts and animation | [Floating ruins](#floating-ruins--d4080b99) confirmed UI-8 on a new HUD. See MOV-5 for an ignored rescue message and FX-5 for animated traps running on different clocks. Both started in generated code. |
 | Generated scenery and motion | See the [factory replay](#steampunk-factory--c557ee46) for an obstructed spawn camera, unreachable animation setup and a jump misdiagnosed as a blocked walk. These are editor and generated game findings. |
 | Service and gameplay | See the [canyon replay](#canyon--4f375bba) for a missed return, lost persistence and missing effects. Check the [review queue experiment](#review-queue-experiment) before estimating a live time saving. |
 | Hazard and course authors | [Harbor replay](#pirate-harbor--ed31eb0a) reproduced damage far ahead of a moving hazard. Check server contact and the visible model together, including on a client joining mid-round. |
@@ -157,6 +159,7 @@ a mistake and a reason to return. Keep failed runs. Eight minutes is a review ta
 | Avalanche rescue | 178.9 s | 181.9 s | 7,058 MB | Pine Ridge checkpoint, first place in 22.5 s, return to camp and faster next round. |
 | Floating islands | 268.4 s | 271.3 s | 7,572 MB | Sun route gave a shield and a 29.6 s win. Moon route launched the player off the bridge. |
 | Floating islands repeat | 261.3 s | 264.1 s | 6,979 MB | Gale win in 27.90 s. Lantern shield absorbed the storm, then recovery put the avatar inside a shrine. |
+| Floating ruins | 257.5 s | 260.1 s | 7,152 MB | East recorded 23.67 s after its bonus. West spent the shield without moving. The corrected transfer is a separate replay. |
 
 RSS sums the isolated browser processes sampled about every four seconds during
 generation. It can double count shared memory and includes the explorer and editor.
@@ -728,6 +731,77 @@ UI-8 still appeared. This isolates the recovery coordinate as a sufficient
 fix for this walk. The original project is unchanged. Verify that a new
 game uses the suggested return before marking generator adoption complete.
 
+#### Storm warning replay
+
+UI-8 is a generated script issue. The server used a sweep six metres deep.
+The HUD reconstructed its center from speed and start time, subtracted
+the player's Z and clamped the gap at zero after the wall passed. The
+separate HUD writer had no reference to the sweep helper.
+
+Replay the recorded server clock, sweep and player feet through
+`sweepAt(readSweep(raw), now)?.warning(feet)`. These five desktop samples
+compare the observed HUD with a calculation on saved data. The original
+projects were left untouched.
+
+| Sample | Displayed | Distance to the nearer edge |
+| --- | --- | --- |
+| Gale dock approach | 66 m behind | 64 m behind |
+| Lantern before the hit | 54 m behind | 51 m behind |
+| Lantern after the hit | 0 m behind | 7 m ahead |
+| Lantern two seconds later | 0 m behind | 18 m ahead |
+| Controlled recovery near the dock | 0 m behind | 8 m ahead |
+
+The warning rounds up to a metre outside the wall. Contact uses the same
+width, height and depth as the server. The HUD writer now shares the
+runtime source with gameplay writers. Check a new game for the actual
+on-screen transition and verify the warning disappears when the pass ends.
+
+### Floating ruins · d4080b99
+
+> Make a Roblox-style escape race across floating ruins with two risky routes and a giant wave of fire chasing you.
+
+One prompt in a blank project created a 96 × 176 m course on 66 parcels.
+Five scenery sets framed the launch, fork, two checkpoints and gate. The
+export contained twelve distinct model scripts and ten animated GLBs.
+The first build started at 135.5 s. Two builds, five edits, four Play
+calls and two phone checks preceded the reply. The assistant reported
+moving the initial wave and fixing the phone results panel. We checked
+desktop Play independently. No phone screenshot or second player confirmed.
+
+**UI-8 follow-up.** The generated HUD and client both read the server's
+sweep. From Start Ruin run to (48, 10, 56) and take the gold sun path
+to (20, 13, 100). The HUD changed from 47 m behind to 7 m ahead and
+then 21 m ahead while the player stood still. This verifies the new
+direction display on a fresh game. It also exposed a separate missed rescue.
+
+| ID and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| MOV-5 · generated event · reproduced | Wait at West Spire after earning the shield. The wall passed. The HUD announced a return, but the player remained at (20.19, 13, 99.69). FireEscapeServer.ts line 68 sent x, y, z and reason. FireEscapeClient.ts line 84 accepted to, position or cp and silently returned. The movement permission was present. | Build review now checks literal coordinate events across scripts. Use the [shared transfer replay](#shared-transfer-replay) to distinguish a payload mismatch from a failed SDK move. Verify authoring on a fresh game. |
+| FX-5 · generated art and server · source confirmed | Enter East Colonnade. The client searches for Arm and Jet as named ECS children. They exist inside GLBs. The Swing clip uses 3 s, 0.42 rad and a local pivot at y=4.5. Server contact uses 2.4 s, 60 degrees and a pivot 6 m above the platform. Erupt loops every 2 s while geyser hits follow a 3 s cycle. | Build the moving portion as a separately placed root. Share pivot, angle, phase and server time. Verify visible contact and a near miss on a late join. For an SDK or engine change, evaluate clock-driven seeking of GLB clips or addressable node transforms. This mismatch alone does not establish a renderer bug. |
+| RULE-12 · scoring · source confirmed | From a fresh start cross the fork and take the moon bridge via (78, 12, 104) to (48, 16, 152). The server subtracted 3 s and recorded 23.673 s. It chose the winner by arrival order, so the bonus cannot change who wins. | For adjusted times settle the reward after all eligible runners finish or expire. Test two runners finishing 1 s apart with the later runner earning a 3 s advantage. |
+| QA-14 · desktop Play · observed | Stopping after the west run and starting again resumed the same race over 60 s in, with the west perk even when running east. The 86.36 s win from this attempt is excluded from route timing. | Check startAt, checkpoint and perk before moving. The next east run began at checkpoint zero. At the dock the walk command reported a stop at y=16.6 on the raised gate while the server had already awarded a win. Check the result alongside position. |
+| PLAY-4 · pacing · observed | The wave starts 3 s after GO. Its initial center is 10 m outside the south edge. At East Colonnade the runner had a lead of about 52 m. The front leaves the map at 39.5 s while the race runs for 90 s. A runner can wait behind the front after missing a rescue. | Keep the visible start inside the site. Test a deliberate pause, a fall and passage behind a spent front. Decide explicitly whether overtaken players can still escape. Check the deadline and HUD against that rule. |
+
+#### Shared transfer replay
+
+Keep the exported project untouched. In an imported copy replace the
+coordinate broadcast in the server's sendTo with
+`publishTransfer(game, player, to)` from `./runtime/pure/roundTransfer`.
+Remove the client broadcast handler. During the race feed
+`pendingTransfer(game, myAddress)` to the existing transfer step. Keep the
+original wave, shield, movement function and course. This temporary
+destination is public round state, expires after five seconds and is
+ignored on round changes. Keep private data out of it.
+
+Repeat the west run and wait for contact. On the copy, at 27.4 and 28.7 s
+the player stood on the measured deck at (30.57, 14.97, 131.38).
+Walking along the outgoing bridge reached the gate with an award at
+32.859 s, with zero client or server errors. This isolates the transport
+fix. The original prompt did not use it. The checker also flagged the
+two original source lines when run on the exported scripts. It skips
+computed event names, unknown payloads and handlers that forward the
+whole object. A clean check does not prove a rescue.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can
@@ -784,6 +858,7 @@ The terrain tests raycast the deck, the air gap, the underside and marker sites.
 npm test -- packages/ui/src/ai/scene.test.ts -t "binds exported clips"
 npm test -- packages/ui/src/three/sky-scenery.test.ts packages/service/src/ai/prefab-plan.test.ts
 npm test -- packages/kit/src/raceRound.test.ts packages/kit/src/sweep.test.ts
+npm test -- packages/kit/src/roundTransfer.test.ts packages/web/src/ai/tools.test.ts packages/service/src/ai/module-writer.test.ts
 npm test -- packages/service/src/ai/pi.test.ts -t "keeps scenery"
 npm test -- packages/web/src/ai/tools.test.ts -t "spots a sweep"
 npm test -- packages/service/src/ai/prefab-plan.test.ts packages/service/src/ai/module-writer.test.ts packages/ui/src/three/model-terrain.test.ts packages/ui/src/ai/playtest.test.ts
