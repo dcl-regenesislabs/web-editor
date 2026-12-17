@@ -2,7 +2,7 @@
 import { inReach, type Vec3 } from './interactPick'
 import { advanceRun, freshRun, type RunState } from './runState'
 
-export type Gate = Vec3 & { radius: number; id?: string }
+export type Gate = Vec3 & { radius: number; id?: string; bonusMs?: number }
 export type RaceCourse = {
   start: Gate
   checkpoints: readonly (Gate | readonly Gate[])[]
@@ -22,6 +22,9 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
   if (!gates.length || gates.some(row => !row.length)) throw Error('A race needs a checkpoint on each leg.')
   const rules = { checkpoints: gates.map((_, i) => String(i)), collectibles: [] }
   const active = new Map<string, RunState>()
+  const bonuses = new Map<string, number>()
+  const results: { player: string; elapsedMs: number; adjustedMs: number }[] = []
+  let settled = false
   for (const player of new Set(invited)) {
     const p = positionOf(player)
     if (!inside(p, course.start) || inside(p, course.finish)) continue
@@ -30,6 +33,12 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
   return {
     eliminate: (player: string) => active.delete(player),
     remaining: () => [...active.keys()],
+    /** For checkpoint bonusMs, award places from this list only. Null until done and after first collection. */
+    takeStandings() {
+      if (active.size || settled) return null
+      settled = true
+      return results.sort((a, b) => a.adjustedMs - b.adjustedMs || a.elapsedMs - b.elapsedMs)
+    },
     sample(now: number) {
       const finished: { player: string; elapsedMs: number }[] = []
       const passed: { player: string; count: number; gateId?: string }[] = []
@@ -48,12 +57,16 @@ export function raceRound(invited: Iterable<string>, positionOf: (player: string
               previous?.some(g => inside(p, g))) continue
           const next = advanceRun(state, { type: 'checkpoint', index: state.checkpoint }, now, rules).state
           active.set(player, next)
+          if (gate.bonusMs && Number.isFinite(gate.bonusMs) && gate.bonusMs > 0)
+            bonuses.set(player, (bonuses.get(player) ?? 0) + gate.bonusMs)
           passed.push({ player, count: next.checkpoint, gateId: gate.id })
         } else if (inside(p, course.finish)) {
           const result = advanceRun(state, { type: 'finish' }, now, rules)
           if (!result.accepted) continue
           active.delete(player)
-          finished.push({ player, elapsedMs: result.state.elapsedMs })
+          const { elapsedMs } = result.state
+          finished.push({ player, elapsedMs })
+          results.push({ player, elapsedMs, adjustedMs: Math.max(0, elapsedMs - (bonuses.get(player) ?? 0)) })
         }
       }
       return { finished, passed, expired, done: active.size === 0 }

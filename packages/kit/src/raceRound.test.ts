@@ -8,6 +8,44 @@ const crest = { ...start, y: 12, z: 60 }
 const finish = { ...crest, z: 90 }
 const course = { start, checkpoints: [[left, right], crest], finish }
 
+it('settles adjusted places once after the later finisher earns a time advantage', () => {
+  const positions = new Map([['early', start], ['bonus', start], ['late', start]])
+  const fork = [left, { ...right, id: 'expert', bonusMs: 3000 }]
+  const race = raceRound(positions.keys(), id => positions.get(id) ?? null,
+    { start, checkpoints: [fork], finish, endsAt: 14000 }, 1000)
+  positions.set('early', left)
+  positions.set('bonus', right)
+  race.sample(3000)
+  race.sample(4000)
+  positions.set('early', finish)
+  expect(race.sample(11000).finished).toEqual([{ player: 'early', elapsedMs: 10000 }])
+  expect(race.takeStandings()).toBeNull()
+  positions.set('bonus', finish)
+  expect(race.sample(12000).finished).toEqual([{ player: 'bonus', elapsedMs: 11000 }])
+  expect(race.takeStandings()).toBeNull()
+  expect(race.sample(14000).expired).toEqual(['late'])
+  expect(race.takeStandings()).toEqual([
+    { player: 'bonus', elapsedMs: 11000, adjustedMs: 8000 },
+    { player: 'early', elapsedMs: 10000, adjustedMs: 10000 }
+  ])
+  expect(race.takeStandings()).toBeNull()
+})
+
+it('breaks equal adjusted times by raw finish and omits eliminated players', () => {
+  const positions = new Map([['b', start], ['a', start], ['out', start]])
+  const race = raceRound(positions.keys(), p => positions.get(p) ?? null,
+    { start, checkpoints: [[left, { ...right, bonusMs: 1000 }]], finish }, 0)
+  positions.set('a', left)
+  positions.set('b', right)
+  race.sample(1000)
+  positions.set('a', finish)
+  race.sample(4000)
+  positions.set('b', finish)
+  race.sample(5000)
+  race.eliminate('out')
+  expect(race.takeStandings()?.map(s => s.player)).toEqual(['a', 'b'])
+})
+
 it('identifies each fork choice once even when the runners double back', () => {
   const positions = new Map([['a', start], ['b', start]])
   const fork = [{ ...left, id: 'ledge' }, { ...right, id: 'tunnel' }]

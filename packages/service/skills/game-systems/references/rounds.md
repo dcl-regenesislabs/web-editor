@@ -58,13 +58,18 @@ Each gate uses `{x, y, z, radius}` in scene metres. Put it on visible ground
 where the player lands. Allow for different paths and network sampling.
 Here either trail leads to the pass, then the finish. Keep gates separated.
 On death or leave call `race.eliminate(player)`. For recovery on the same
-attempt move back to a safe landing and keep earned checkpoints.
+attempt move back to a safe landing and keep earned checkpoints. For
+individual time trials ignore the start trigger while a run is active,
+even before checkpoint one. Keep its clock and hits until explicit restart
+or completion. Test a first hit followed by another start crossing.
 Each tick take one `now = game.now()`. Resolve hazards only before the
 deadline. Then read `const { passed, finished, expired, done } = race.sample(now)`.
 Use each `{player, count, gateId}` in passed to show the next landmark and
 apply the chosen effect once. Signal the tradeoff on the approach. For example,
 the upper trail can protect against one hit while the lower earns a bonus
-on a successful finish. Reward each `{player, elapsedMs}` in finished immediately.
+on a successful finish. For time bonuses put `bonusMs` on the checkpoint.
+Show raw `elapsedMs` as provisional. On done call `race.takeStandings()` once
+and pay in ascending `adjustedMs` order. Without bonuses reward each finish immediately.
 At or after endsAt, expired lists the remaining player IDs once. Report time
 expiry separately from damage. Omit endsAt for untimed races. End on done.
 A late join waits for the next race.
@@ -80,7 +85,7 @@ Display `roundResult(game, address)?.message` through intermission. A null
 result means the player has no outcome for this round. Never count a roster
 reset as a loss. The next `game.newRound()` invalidates the previous results.
 
-For a race, give the finish line an immediate payoff. End when all runners
+For a race, show the finish time immediately. End when all runners
 have finished or dropped out. Before the next start, move winners as well
 as eliminated players back to the starting area. Verify entry there before
 enabling the course. Try standing at the finish through a whole reset.
