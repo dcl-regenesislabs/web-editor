@@ -13,7 +13,7 @@ describe("dcl-one's Modal measured for React-ECS", () => {
     expect(layout.height).toBe(2 * 32 + layout.text + 48 + 56)
     // one action sits in the middle at a fixed width, on a sideways phone too
     expect(dclModalLayout(content({ buttons: 1 }), 560, desktop).buttonWidth).toBe(240)
-    expect(dclModalLayout(content({ buttons: 1 }), 600, DCL_MODAL_SIZES.phone).buttonWidth).toBe(360)
+    expect(dclModalLayout(content({ buttons: 1 }), 600, DCL_MODAL_SIZES.phone).buttonWidth).toBe(280)
   })
 
   it('gives a one-line text the room the explorer keeps around a label, so its line is not cut', () => {
@@ -43,7 +43,7 @@ describe('room for content of its own', () => {
 })
 
 // What a sideways phone (1600 by 720) leaves a window: the explorer keeps its left edge (the chat strip to 436, its
-// top buttons to 466), and the scene-ui rules ask a window for body text of 24 or more and a main action 96 or more.
+// top buttons to 466), and the scene-ui rules ask a window for body text of 24 or more and presses 80 or more.
 const PHONE = { width: 1600, height: 720, explorerEdge: 466 }
 const { phone } = DCL_MODAL_SIZES
 const LONG = 'Reach the flag before anyone else. Mind the gaps between the platforms, they get wider. '.repeat(6)
@@ -51,7 +51,7 @@ const LONG = 'Reach the flag before anyone else. Mind the gaps between the platf
 describe('a window on a phone', () => {
   it('meets the size rules for a window, and centres clear of the explorer\'s buttons at every size', () => {
     expect(phone.body).toBeGreaterThanOrEqual(24)
-    expect(phone.button).toBeGreaterThanOrEqual(96)
+    expect(phone.button).toBeGreaterThanOrEqual(80)
     for (const { phone: width } of Object.values(DCL_MODAL_WIDTHS)) {
       // with room to see they do not touch
       expect((PHONE.width - width) / 2).toBeGreaterThanOrEqual(PHONE.explorerEdge + 20)

@@ -50,7 +50,7 @@ One size set covers both, per surface and platform (`uiSizes(surface, { dense })
 |---|---|---|---|---|---|
 | HUD, phone | 28 | 20 | 28 | 80 | 80 |
 | HUD, desktop | 24 | 16 | 24 | 48 | 48 |
-| Window, phone | 24 | 20 | 32 | 80 | 96 |
+| Window, phone | 24 | 20 | 32 | 80 | 80 |
 | Window, phone, dense | 20 | 20 | 28 | 80 | 80 |
 | Window, desktop | 20 | 16 | 28 | 48 | 56 |
 | Window, desktop, dense | 18 | 16 | 24 | 48 | 48 |
@@ -92,7 +92,7 @@ The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobi
 
 - **L1** Every pressable node lies fully inside the interactable area (mobile) / screen inset area (desktop).
 - **L2** No node of yours overlaps a native control that is still visible.
-- **L3** Touch targets ≥ 80 units on the short side on a phone (48 on desktop); a window's main action ≥ 96.
+- **L3** Touch targets ≥ 80 units on the short side on a phone (48 on desktop).
 - **L4** Text ≥ 20 on the mobile canvas (24 for a window's body, 28 for HUD values; 16 on desktop); no text clipped by its box.
 - **L5** No pressable node is covered by a later or higher node that also takes the pointer.
 - **L6** Area containers (`InteractableArea`, `ScreenInsetArea`) never get a width or height.

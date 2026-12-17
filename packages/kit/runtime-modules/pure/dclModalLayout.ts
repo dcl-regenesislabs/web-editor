@@ -2,7 +2,7 @@
 // The measurements of dcl-one's Modal (library/ui/components/Modal, Figma `MessageModal`) for React-ECS, where
 // every box needs a width and a height: the renderer does not grow a panel around its children. The desktop values
 // are the design's; a phone is held sideways (1600 by 720), so it keeps the desktop's proportions at the sizes the
-// scene-ui rules ask of a window there (body text 24+, the main action 96+) rather than dcl-one's portrait layout.
+// scene-ui rules ask of a window there (body text 24+, presses 80+) rather than dcl-one's portrait layout.
 // A modal never grows past `maxHeight`: the image shrinks first, then the text loses lines, so the actions stay on
 // screen; text that does not fit is cut at a word with an ellipsis, so it never runs under them. That covers the
 // title, the text, the image and the actions: a caller's own content (`content`) keeps the height it asks for.
@@ -38,8 +38,8 @@ export interface DclModalSizes {
 export const DCL_MODAL_SIZES: { desktop: DclModalSizes; phone: DclModalSizes } = {
   desktop: { pad: 32, section: 48, textGap: 12, title: 20, body: 18, radius: 16, button: 56, buttonFont: 16, buttonRadius: 16,
     buttonGap: 12, single: 240, close: 32, closeIcon: 24, closeRadius: 8, closeInset: 12, dividerGap: 24, maxHeight: 960, minImage: 96 },
-  phone: { pad: 28, section: 20, textGap: 10, title: 28, body: 24, radius: 20, button: 96, buttonFont: 24, buttonRadius: 16,
-    buttonGap: 16, single: 360, close: 80, closeIcon: 32, closeRadius: 16, closeInset: 4, dividerGap: 20, maxHeight: 640, minImage: 120 }
+  phone: { pad: 28, section: 20, textGap: 10, title: 28, body: 24, radius: 20, button: 80, buttonFont: 24, buttonRadius: 16,
+    buttonGap: 16, single: 280, close: 80, closeIcon: 32, closeRadius: 16, closeInset: 4, dividerGap: 20, maxHeight: 640, minImage: 120 }
 }
 
 export type DclModalSize = 'small' | 'medium' | 'large'
