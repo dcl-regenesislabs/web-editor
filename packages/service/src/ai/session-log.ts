@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
 import type { TurnLimit, TurnUsage } from './types.ts'
 import type { ReviewRecord } from './code-review-turn.ts'
+import type { TurnTiming } from './turn-timing.ts'
 
 const WALLET = /^0x[a-f0-9]{40}$/
 export const CONVERSATION_ID = /^[a-f0-9]{32}$/
@@ -61,6 +62,8 @@ export interface TurnRecord {
   usage?: TurnUsage
   /** The code review beside the turn. */
   review?: ReviewRecord
+  /** Where the turn's time went: first clean build, waits on background work, checks and the coordinator's share. */
+  timing?: TurnTiming
 }
 
 export interface SessionSummary {

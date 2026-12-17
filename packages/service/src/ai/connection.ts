@@ -12,6 +12,7 @@ import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
 import type { SessionOperations } from './operations.ts'
 import type { StepRecord, WalletSessionLog } from './session-log.ts'
 import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
+import { timingLine } from './turn-timing.ts'
 import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep, TurnLimit } from './types.ts'
 import type { WalletImages } from './thumbnail.ts'
 
@@ -493,6 +494,7 @@ export function createConnection(options: {
       // a stopped or failed turn still paid for the calls it made
       const spent = turnAgent?.takeUsage()
       const review = turnAgent?.takeReview?.()
+      const timing = turnAgent?.takeTiming?.()
       const outcome: AssistantTurnOutcome = ok ? 'completed' : cause ?? 'failed'
       if (started && options.sessions !== undefined) {
         const sessions = options.sessions
@@ -501,13 +503,14 @@ export function createConnection(options: {
           ms: Date.now() - startedAt, outcome, ...turn.limit === undefined ? {} : { limit: turn.limit },
           model: turnAgent?.model ?? params.model, prompt: params.text,
           ...turn.firstTextMs === undefined ? {} : { firstTextMs: turn.firstTextMs }, steps: turn.stepLog, ...turn.tools, usage: spent,
-          ...review === undefined ? {} : { review }
+          ...review === undefined ? {} : { review },
+          ...timing === undefined ? {} : { timing }
         }
         void sessions.record(record, snapshot).catch(() => { options.logger.error('Assistant session log write failed') })
       }
       // a slow turn shows where it went: no prompt or scene content, only shape and timing
       options.logger.info(`assistant turn=${turnId} ms=${Date.now() - startedAt} ok=${ok} steps=${turn.steps}` +
-        (turn.limit === undefined ? '' : ` limit=${turn.limit}`))
+        (turn.limit === undefined ? '' : ` limit=${turn.limit}`) + (timing === undefined ? '' : ` ${timingLine(timing)}`))
       if (tracked !== undefined) {
         options.operations?.turnFinished(tracked, { outcome, ...turn.tools, usage: spent })
       }

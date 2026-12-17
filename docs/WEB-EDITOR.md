@@ -30,11 +30,11 @@ around it here (example: tweens ignored Pause until the engine fixed it, bevy-ex
    registry and loads it from unpkg, with no `editor.js` hash.
 3. **Org** (dcl-one#288): `decentraland.org` runs one version checked against its hash and ignores
    `?editor-tag`. After a release, `node packages/web/scripts/pin.mjs <version> decentraland.org`
-   prints `PINNED_EDITOR`; paste it into dcl-one's
-   `rendering/bevy-explorer/source/react-web/src/features/editorHost/config.ts` and its copy in
-   `apps/ui3/src/play/features/editorHost/config.ts`, record the HUD fingerprint
-   (`python3 tooling/play-artifact.py hud-inputs` into `rendering/bevy-explorer/upstream.lock.json`)
-   and open a PR. Nothing reaches org without it.
+   prints `PINNED_EDITOR`; paste it into dcl-one's `library/explorer-core/features/editorHost/config.ts`,
+   record its new hash in the HUD shared inputs (`pnpm --dir rendering/bevy-explorer/source/react-web
+   run gen:shared-inputs` from the repository root, after `pnpm install` in `react-web` and its
+   `bridge-scene`; CI fails with "Stale HUD input" without it) and open a PR. Nothing reaches org
+   without it, and org shares the service with zone: move the pin in the same release.
 4. An explorer change merged to dcl-one `main`: CI publishes `@dcl-regenesislabs/bevy-explorer-web`
    and rolls it out at `https://decentraland.zone/play/` (`apps/bevy-explorer/README.md` in dcl-one).
    Check which commit is live: `curl -s https://decentraland.zone/play/ | grep -o 'commit-[0-9a-f]*' | head -1`.

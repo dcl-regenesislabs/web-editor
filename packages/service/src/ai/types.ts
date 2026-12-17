@@ -3,6 +3,7 @@ import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import type { WalletImages } from './thumbnail.ts'
 import type { ReviewInput, ReviewRun } from './code-review.ts'
 import type { ReviewRecord } from './code-review-turn.ts'
+import type { TurnTiming } from './turn-timing.ts'
 
 /**
  * The limit a turn reached: what it may read of tool results, how long it may run, or how long it may go on once its
@@ -40,6 +41,8 @@ export interface AssistantAgent {
   review?(input: ReviewInput, signal: AbortSignal): Promise<ReviewRun>
   /** What the code review beside the last turn did, once. */
   takeReview?(): ReviewRecord | undefined
+  /** Where the last turn's time went, once. */
+  takeTiming?(): TurnTiming | undefined
 }
 
 export interface TurnUsage {

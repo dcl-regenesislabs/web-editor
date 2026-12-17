@@ -1281,3 +1281,35 @@ records were added in all six games, so the exemption stops invented progression
 Not measured: play by a person or an oracle, other win-condition prompts, and the `quote=` log in
 production. The editor bundle in these runs may have carried #204's HUD kit, the same for both arms.
 
+
+## 2026-12-17: where a turn's time goes, and Scene Kit against conventional (#216, #218)
+
+#216 records each coordinator call's phase (`timing.phases` in `turns.jsonl`: build, loopCheck, repair, checks,
+recovery, reply). Same editor on an NVIDIA GPU, Opus 5.5, a fresh scene per run; "coins" is "Haceme un juego donde
+tengo que juntar 10 monedas." followed by an edit turn (sand floor and a tree), "zombies" is "Create a zombie wave
+killer". Scene Kit is `DCL_SCENE_KIT=1 DCL_MODEL_STUDIO=1 DCL_FAST_MODELS=1` with the Kit bundle. Medians, turn cost.
+
+| Case | Flow | #216, n = 5 | #218, n = 2 |
+| --- | --- | --- | --- |
+| Coins | Conventional | 569 s, $3.82 | 600 s, $4.04 |
+| Coins | Scene Kit | 442 s, $2.73 | 321 s, $2.11 |
+| Coins | `DCL_SCENE_KIT=1` alone | – | 494 s, $2.47 |
+| Edit | Conventional | 53 s, $0.48 | 64 s, $0.48 |
+| Edit | Scene Kit | 52 s, $0.38 | 36 s, $0.22 |
+| Zombies | Conventional | 1409 s, $12.35 | 1181 s, $8.38 |
+| Zombies | Scene Kit | 940 s, $7.82 | 1051 s, $6.93 |
+| Zombies | `DCL_SCENE_KIT=1` alone | – | 1175 s, $12.26 |
+
+At #216, checks after the first clean build took 45–53% of the coordinator's cache reads on new games, most of it
+the phone layout: L5 "`hud-restart` covered by the open window" failed in 9 of 20 games, a false positive #218
+removes (0 of 12). Validation recovery was about half of each edit turn; #218 asks an art-only turn for its build
+and a picture of the change, and recovery fell to 8–17%. Unpassed phone checks left at #218: 3 of 12 games, all
+M1/U1 on a dialog whose content was not measured.
+
+The scripted play (LOOP CHECK) took 10–25% of a new game's time; 128 of its 255 runs across these games were
+followed by an edit to the game's code before the next one, so it finds real defects. Its cost is in a long tail
+(one zombie run spent 542 s in 10 of them, others ran 15–16).
+
+Not established: a general speedup at these sample sizes (blocks in sequence, wide run-to-run variance), equal
+game quality, or Scene Kit's catalog against Model Studio and Fast Models: Scene Kit alone cost like the
+conventional flow on zombies, so most of the saving comes from those two on these runs.

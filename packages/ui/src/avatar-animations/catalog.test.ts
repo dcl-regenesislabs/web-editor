@@ -76,6 +76,14 @@ describe('searchAnimations', () => {
     expect(top('victory pose')[0]).toBe('editor:pose_win')
   })
 
+  it('finds the clips a crafting, survival and party game ask for', () => {
+    expect(top('hold hammer')).toContain('editor:hammer_idle')
+    expect(top('roast campfire')[0]).toBe('avatar:marshmallow_standing')
+    expect(top('zombie')[0]).toBe('editor:zombie')
+    expect(top('eat cake')[0]).toBe('editor:eat_cake')
+    expect(top('power up')[0]).toBe('editor:power_up')
+  })
+
   it('keeps swimming apart from a goalkeeper dive, and mining apart from being hit', () => {
     expect(top('swim', 5)).not.toContain('editor:dive_left')
     expect(top('get hit', 5)).not.toContain('editor:mine')
