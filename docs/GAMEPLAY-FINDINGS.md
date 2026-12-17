@@ -1994,6 +1994,24 @@ after a refused purchase. Source inspection suggests a separate risk.
 Buying steel replaces the only ore source while basic orders still
 require iron. I did not test that purchase or complete the campaign.
 
+### Clay & Kiln · two slots still filled both hands
+
+“Make a game where I run a pottery studio.”
+
+The editor with the first station changes (`c2cc78cd`) took **479.897 s**
+to independent Play. The assistant finished in 477.558 s. Nine models
+finished about 93 s after submission. The single script took 172.89 s.
+The assistant made 14 edits, ran five builds and spent 74.67 s in Play
+tools. Peak summed browser RSS reached 7,427 MB. This one run barely
+met the target. It gives no reliable margin.
+
+| Finding and owner | Observation | Change and closure test |
+| --- | --- | --- |
+| RULE-23 · recovery | I filled both kiln slots, held a third glazed bowl and waited until both pots cracked. The HUD still said to wait for green. The kiln, bin and shop counter all refused the bowl. | The old helper handled a single slot. This game implemented two independently. Use all accessible slots and a safe place to put down the extra item. Recheck retrieval after clearing both slots. |
+| PLAY-27 · pacing | After restart I sold a blue bowl for five coins. The next objective was the clay bin. Gold glaze costs 30. The gallery opens at 100. | Give the first payout a tactical use. Check whether the next sale changes what the player does. The gold, gallery and paired firing challenges remain unplayed. |
+| IN-16 · aiming | Named clicks at the blue glaze and kiln missed. Clicking a visible surface worked. | Keep the camera clear and check the visible surface before widening interaction range. |
+| QA-37 · routing | The script handled departure even though the work advice omitted it. A single-file writer can use the shared API without asking to read its source. | Route guidance by role. Both exported projects publish held items and trigger the new solo recovery review. The reviewer asks for a trace. Only Play can confirm recovery. |
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can

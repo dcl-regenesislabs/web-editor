@@ -2,7 +2,8 @@ import { expect, it, vi } from 'vitest'
 import { createModelBuilds, type ModelWriter } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
-import type { Guidance } from './gameplay.ts'
+import { writerGuidance, type Guidance } from './gameplay.ts'
+import { createSkillsComponent } from '../adapters/skills.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import { playDirection } from './play-design.ts'
 import { reviewMarks } from './matching.ts'
@@ -830,4 +831,19 @@ it.each([true, false])('shares station rules only with compatible work scripts (
   await run([split, hud])
   for (const path of [client, server, hud.path]) expect(rules.get(path)?.includes('stationAction')).toBe(available)
   expect(rules.get(server)).not.toContain('competing visible goals')
+})
+
+it('supplies departure rules to a planned work entry without an explicit game.ts reference', async () => {
+  const guide = writerGuidance(await createSkillsComponent())
+  const direction = playDirection({ play: {
+    kind: 'investment', first: 'Arrange flowers', turn: 'Open the greenhouse', later: 'Grow a hybrid', cue: 'Buds appear'
+  } })
+  let text = ''
+  const { run } = setup(async turns => {
+    text = JSON.parse(turns[0].text).guidance
+    return { text: 'export function arrange() {}', usage }
+  }, guide, { ...design(), direction, moments: [{ kind: 'work', outcome: 'Bundle stems' }] })
+  await run([{ path: 'src/scripts/Shop.ts', job: 'Arrange bouquets', runtime: ['pure/campaign.ts'] }])
+  expect(text).toContain('onPlayerLeave')
+  expect(text).toContain('full hands')
 })

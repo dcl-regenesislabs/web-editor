@@ -354,7 +354,7 @@ export function moduleTool(options: {
           let content: string
           try {
             signal.throwIfAborted()
-            const guidance = options.guidance?.({ role: 'script', name: owner.path, runtime: owner.runtime, side }, design.moments, (design.origins?.length ?? 0) > 1)
+            const guidance = options.guidance?.({ role: 'script', name: owner.path, runtime: owner.runtime, side: whole ? 'Whole' : side }, design.moments, (design.origins?.length ?? 0) > 1)
             const linked = traps.length > 0 && side === 'Client' && owner === entry &&
               runtime.some(r => r.name === 'trapMotion.ts' && r.source.includes('export function trapMotion('))
             if (linked) bindTraps = true
@@ -414,7 +414,9 @@ export function moduleTool(options: {
               ? ' Use handoffStatus(done, holder, me) for inventory and objectives. Only mine means carrying. A completed job leaves guidance even when its contributor is still credited. Offer the remaining task or the final interaction.'
               : ''
             const station = work && guidanceSource?.includes('export function stationAction(')
-              ? ' For single-slot work use stationAction(hand, station) from ./runtime/pure/nextAction for both legal actions and hints. Offer a safe put-down, wait while busy and clear waste before fetching more. Verify solo recovery from full hands and a full station.'
+              ? ' Use stationAction(hand, station) from ./runtime/pure/nextAction for legal actions and hints. ' +
+                (guidanceSource.includes('export type StationSlot') ? 'For batches pass all accessible slots including empty ones. ' : 'Use with one slot only. ') +
+                'Implement putDown at a reachable surface even when every slot is full. Let the player retrieve the item after unloading. Match the HUD to server rules.'
               : ''
             const actionRule = side === 'Server' ? station.trim() || undefined : guidanceSource?.includes('export function nextAction(')
               ? 'Use nextAction from ./runtime/pure/nextAction for competing visible goals. Exclude secrets, absent instances and completed one-offs. Set repeat for duplicates and blocked to the recovery instruction. Use the actual interaction range. Show server refusal and recovery before normal directions.' + handoff + station

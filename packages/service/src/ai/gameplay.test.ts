@@ -252,3 +252,16 @@ it('routes departure and recovery advice to single-file shared work games', asyn
   expect(select(worker)).not.toContain('full hands')
   expect(select({ ...worker, runtime: [] }, [{ kind: 'work', outcome: 'Turn a wheel' }])).not.toContain('onPlayerLeave')
 })
+
+it('asks for a solo recovery trace only when work uses published holds', () => {
+  const review = gameReview()
+  const check = (holding: boolean) => {
+    review.saw('build', {}, JSON.stringify({ ok: true, avatarMotion: { publishedHolding: holding } }))
+    return review.evidence()
+  }
+  review.plan([{ kind: 'work', outcome: 'Fire a batch' }])
+  expect(check(true)).toContain('every slot full')
+  expect(check(false)).not.toContain('every slot full')
+  review.plan([{ kind: 'discovery', outcome: 'Find a clue' }])
+  expect(check(true)).not.toContain('every slot full')
+})

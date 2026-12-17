@@ -206,7 +206,7 @@ A linear story can keep its intended order. The review checks for a separate
 mastery rule after the follow-up goal. For a new sequence the planner asks
 which earlier strategy fails even when played perfectly. A full campaign restart returns to
 the opening while retaining earned clears. A fresh game still needs a player
-to evaluate its decisions. For games with a single-slot machine the rules
+to evaluate its decisions. For games with work stations the rules
 and HUD can share [the next action when hands are full](docs/PLAY-DECISIONS.md#recovering-from-a-full-work-station).
 Test recovery after a spoiled item and a player leaving in Play.
 

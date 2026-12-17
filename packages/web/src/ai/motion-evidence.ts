@@ -394,5 +394,6 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>) {
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
   return { ...(scripts.length <= 32 ? { scripts } : {}), ...(hudWarnings.length ? { hudWarnings } : {}),
     ...(scriptWarnings.length ? { scriptWarnings: scriptWarnings.slice(0, 5) } : {}),
+    ...(holds.published ? { publishedHolding: true } : {}),
     decision, routes, goals: goals.report(), aimedActions, actions: actionChecks(files, permission, canTurn, lookups, pointers), permission, bundled, imported, directPlayback, stop, review }
 }

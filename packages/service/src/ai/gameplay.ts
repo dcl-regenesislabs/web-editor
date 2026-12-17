@@ -94,7 +94,7 @@ export function assignMoments(plan: Record<string, unknown>): Moment[] {
 type Job =
   | { role: 'coordinator' }
   | { role: 'art'; name: string; animated?: boolean }
-  | { role: 'script'; name: string; runtime?: string[]; side?: 'Server' | 'Client' }
+  | { role: 'script'; name: string; runtime?: string[]; side?: 'Server' | 'Client' | 'Whole' }
 export type Guidance = (job: Job, moments?: Moment[], route?: boolean) => string
 
 const byModule: Record<string, Topic | 'timing'> = {
@@ -111,7 +111,7 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
     const started = performance.now()
     const art = job.role === 'art'
     const selected = new Set<Topic | 'display' | 'timing'>()
-    if (job.role === 'script' && job.side) selected.add('social')
+    if (job.role === 'script' && (job.side === 'Client' || job.side === 'Server')) selected.add('social')
     if (job.role === 'script' && job.name.endsWith('.tsx')) selected.add('signals')
     const cues: string[] = []
     for (const moment of moments) {
@@ -136,7 +136,7 @@ export function writerGuidance(skills: SkillsComponent, logger?: { info(message:
     if (art && (job.animated || cues.length)) selected.add('motion')
     if (job.role === 'script') {
       for (const name of job.runtime ?? []) if (Object.hasOwn(byModule, name)) selected.add(byModule[name])
-      if (selected.has('work') && job.runtime?.includes('game.ts')) selected.add('social')
+      if (selected.has('work') && (job.side === 'Whole' || job.runtime?.includes('game.ts'))) selected.add('social')
       if (job.side !== 'Server' && selected.has('work')) selected.add('display')
     }
     if (route && (job.role === 'coordinator' || (job.role === 'script' && !job.name.endsWith('.tsx')))) selected.add('route')
@@ -197,6 +197,8 @@ export function gameplayEvidence(moments: Moment[], result: unknown) {
   const { scripts, actions, hudWarnings, scriptWarnings = result.avatarMotion.eligibilityWarnings } = result.avatarMotion
   const facts = [scriptWarnings, hudWarnings].flatMap(list =>
     Array.isArray(list) ? list.filter((s): s is string => typeof s === 'string').slice(0, 5) : [])
+  if (result.avatarMotion.publishedHolding === true && moments.some(m => m.kind === 'work'))
+    facts.push('Trace solo recovery in the code with every slot full and another input in hand. If output spoils, can the player put down the input, clear the station and resume without restarting? Fix circular instructions and check the visible hint.')
   for (const moment of moments) {
     const { kind, owner, outcome } = moment
     const claim = (moment.requested ? 'requested ' : 'planned ') + kind + ' ' + JSON.stringify(outcome)

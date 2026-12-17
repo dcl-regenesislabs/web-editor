@@ -229,7 +229,7 @@ enforces the check or that the activity is enjoyable.
 
 A player can spoil a pot in a kiln or burn food in an oven. Telling them
 to collect another input can fill their hands and prevent them from
-emptying the station. For a single slot, `stationAction(hand, station)`
+emptying the station. For one or more slots, `stationAction(hand, station)`
 in [nextAction](../packages/kit/runtime-modules/pure/nextAction.ts) gives
 the server and the HUD the same next step. Recompute it on the server
 from current state before accepting a request.
@@ -243,8 +243,10 @@ from current state before accepting a request.
 
 The writer supplies a safe place to put things down, validates ownership
 and distance, and releases temporary holds on departure. Keep paid upgrades
-and earned rewards. For multi-slot machines and shared jobs, decide which
-slots each player can use before offering an action.
+and earned rewards. For a batch, pass an array with all slots this player can use, including
+empty ones. With empty hands, collect ready output first, then clear
+spoiled items before fetching more. A player with input can load a free
+slot. Otherwise let them set it down safely and retrieve it later.
 
 In Play, take another input during processing. Let the first one spoil.
 Follow only the displayed prompts. Can a solo player finish one more job

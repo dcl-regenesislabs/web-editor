@@ -17,12 +17,16 @@ export function handoffStatus(done: boolean, holder: string | null | undefined, 
   return me && holder === me ? 'mine' : 'teammate'
 }
 
-// For a one-slot station, check the next legal step before offering more input.
-export function stationAction(hand: 'empty' | 'input' | 'other', station: 'empty' | 'working' | 'ready' | 'spoiled') {
-  if (station === 'empty') return hand === 'empty' ? 'fetch' : hand === 'input' ? 'load' : 'putDown'
+export type StationSlot = 'empty' | 'working' | 'ready' | 'spoiled'
+
+// Include empty slots. Only pass slots this player can use.
+export function stationAction(hand: 'empty' | 'input' | 'other', station: StationSlot | readonly StationSlot[]) {
+  const slots = typeof station === 'string' ? [station] : station
+  if (hand === 'input' && slots.includes('empty')) return 'load'
   if (hand !== 'empty') return 'putDown'
-  if (station === 'working') return 'wait'
-  return station === 'ready' ? 'collect' : 'clear'
+  if (slots.includes('ready')) return 'collect'
+  if (slots.includes('spoiled')) return 'clear'
+  return slots.includes('empty') ? 'fetch' : 'wait'
 }
 
 // Client guidance only. Filter hidden or exhausted goals before calling. Validate all actions on the server.

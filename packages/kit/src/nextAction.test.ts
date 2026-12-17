@@ -49,3 +49,14 @@ it('keeps a solo path through a busy or spoiled station even after an extra pick
   expect(stationAction('empty', 'empty')).toBe('fetch')
   expect(stationAction('input', 'empty')).toBe('load')
 })
+
+it('recovers a full batch without losing input or another player’s work', () => {
+  expect(stationAction('empty', ['working', 'empty'])).toBe('fetch')
+  expect(stationAction('input', ['working', 'empty'])).toBe('load')
+  expect(stationAction('input', ['spoiled', 'spoiled'])).toBe('putDown')
+  expect(stationAction('empty', ['spoiled', 'ready'])).toBe('collect')
+  expect(stationAction('empty', ['empty', 'spoiled'])).toBe('clear')
+  expect(stationAction('input', ['empty', 'empty'])).toBe('load')
+  expect(stationAction('empty', ['working', 'working'])).toBe('wait')
+  expect(stationAction('empty', [])).toBe('wait')
+})
