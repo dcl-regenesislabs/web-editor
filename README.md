@@ -375,6 +375,16 @@ It accounts for travel, work and decisions, staggers jobs sharing a worker or st
 and returns `null` when a new job would run into the end of the round.
 See [gameplay skills and evaluation](docs/GAMEPLAY-SKILLS.md) and the
 [SDK, engine and editor handoff log](docs/GAMEPLAY-FINDINGS.md).
+
+For server-side Trigger Area actions, `game.onEnterArea` waits for a
+verified position. If the avatar is still loading or the server sees it
+outside, the client retries up to three times during the same visit.
+If all attempts fail, leaving and entering starts a new check.
+
+For a moving ride, leave a side boarding point outside the vehicle path.
+Check the ride and the HUD at both ends. The [observatory trial](docs/GAMEPLAY-FINDINGS.md#mov-7--riding-a-moving-glb)
+records a desktop crossing and a failed approach.
+
 For strict elimination games with a separate lobby, the server can use
 `arenaRound` from `./runtime/pure/arenaRound` after a transfer window. It drops
 missing or out-of-bounds players on each check. An optional fourth argument

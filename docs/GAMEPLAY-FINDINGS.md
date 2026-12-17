@@ -16,6 +16,9 @@ like engine failures.
 
 | Team | Evidence and next action |
 | --- | --- |
+| Interaction, movement and world design | [Starfall Observatory](#starfall-observatory) used the shared unlock. Check the collision mask on the first pickup, the held model pivot, ferry boarding and ownership of a shared restart. |
+| Multiplayer runtime | [NET-3](#net-3--entry-before-position-loads) reproduced a server entry callback before the avatar was visible. The local fix requires a verified position. Check a slow join on two clients. |
+| Animation and SDK integration | [AN-4 and AN-5](#animation-timing-and-reset) cover holding a clip at frame zero and estimating another player's swing. Both come from runtime source. Validate on both clients before filing a renderer issue. |
 | Generated race scripts, rendering and model placement | [Summit bathhouse](#summit-bathhouse) tested a full-width steam row, a timed dodge and adjusted scoring. Follow up on the missing personal record, blocky particles and rejected model order. |
 | Terrain, effects and scoring | [Bamboo fortress](#bamboo-fortress) reproduced a model budget overrun, invisible damage, an open lane between jets and inconsistent finish times. |
 | Lighting and gameplay generation | [Haunted carnival](#haunted-carnival) verified the two-stage gate and exposed a false shortcut claim, independent client hit tests and missing lighting. A controlled Sky comparison restored the night scene. |
@@ -158,6 +161,54 @@ different evidence from the new Play runs below.
 | GEN-4 · model and script integration | The [cooking review](COOKING-GAME-REVIEW.md) found a tutorial target without a GLB and a chop action with sound but no sustained stroke. | Verify each tutorial target on the actual placed entity. Animate the tool during the hold, check contact and stop it on release. Use native pointer feedback for aims. |
 | RULE-4 · generated rules | That review also found order expiry checked on a sweep, consumption before validation and a timer running under a welcome screen. | Check the deadline at submission. Validate before consuming inventory. Confirm the user can act before timed scoring starts. Test expired, incorrect and valid deliveries. |
 | TOOL-1 · authoring environment | The browser assistant cannot install arbitrary navigation packages or run desktop content pipelines. Ground path tests do not cover flying agents. | Use shipped runtime helpers, authored GLBs, paths and explicit flight logic. Check attacks from the player's route. Add a browser-compatible dependency deliberately if a new capability is needed. |
+| RUN-2 · server lifecycle | Let the scene sleep through a daily or weekly reset. A timer in the sleeping process cannot run at the boundary. | [Countdown](../packages/kit/runtime-modules/pure/countdown.ts) derives a period key from the epoch and settles overdue items after wake. Test the last millisecond of one period and the first of the next. Check a real wake with two clients for a single payout. |
+
+### NET-3 · entry before position loads
+
+**Reproduced in the editor runtime harness at `b35b0c13`.** Register
+`game.onEnterArea` on a named 4 × 3 × 4 m area at (8, 1, 8). During
+join, have the client report entry before its avatar transform reaches
+the server. The server returned `ok: true, verified: false` and ran the
+entry callback. This contradicted the documented position check. A later
+membership sweep could remove the player but could not undo a payout.
+
+The fix defers admission until a fresh claim has a position inside
+the area. The client retries a loading or outside reply up to three times,
+250 ms apart, during the same visit. Existing members have a separate
+10 s grace period for temporarily missing updates. For older scenes,
+check `game.positionOf(player)` and the actual range again before paying.
+This is an editor runtime bug. No explorer change is required for the fix.
+
+Run the test below. The original callback ran once on the missing position.
+After the fix, missing and outside positions give zero callbacks and a
+subsequent valid position gives one. On a slow connection, delaying the
+first position longer than all retries can still require leaving and
+entering again. Check that case in Play before treating late joins as solved.
+
+```sh
+npm test -- packages/kit/src/game-module.test.ts -t 'a Trigger Area registered|retries position checks'
+```
+
+### Animation timing and reset
+
+**AN-4 · animation reset, source confirmed.** Trigger a one-shot action
+on a GLB without an idle clip, interrupt it midway and immediately reuse
+it. [Prop motion](../packages/kit/runtime-modules/propMotion.ts) keeps
+the action playing at speed zero with `shouldReset` for the rest pose.
+A stopped clip has no influence on the pose in this implementation.
+The [fixture](../packages/kit/src/prefabs/task-animation.test.ts) checks
+the commands. Compare the actual first frame with a stopped clip on both
+clients. Verify the next use starts at zero and a prior idle resumes.
+
+**AN-5 · remote swing timing, source confirmed.** Have two players stand
+beside a Resource Node. Start gathering, move during a swing and stop again.
+[Gathering feedback](../packages/kit/runtime-modules/gatherFeel.ts) times
+the local impact from the emote command. The observer estimates the first
+impact from the gathering start plus 300 ms settling and 550 ms to contact,
+then repeats every 1,033 ms. These are measurements for that emote.
+Record tool contact, sound and debris on both clients. If they diverge,
+check whether clients can expose remote emote phase or impact markers.
+No remote phase is read by this helper. SDK support still needs verification.
 
 ## Private gameplay trials
 
@@ -1324,6 +1375,97 @@ with an external archive missing one shipped dependency. Check whether
 the editor should supply missing managed modules before the initial
 compile. Do not overwrite custom files. This was a modified test archive.
 
+### Starfall Observatory
+
+One fresh Assistant prompt on `b35b0c13` in muted headless desktop Play.
+
+> Make a huge floating observatory adventure where I restore three star shrines, unlock a giant spinning orrery and ride a secret route back home.
+
+192 parcels, six areas, 15 model sources including terrain and sky. The
+design arrived at 52.2 s. First Build at 111.1 s and first Play request
+at 140.9 s. Four builds, seven Play requests and two mobile checks.
+Assistant finished at 300.7 s. Independent Play started at 303.3 s.
+Peak summed browser RSS was 7,110 MB including shared memory. The two
+retried art jobs were the star shard and the ferry. The last 162.4 s
+after the first Play request includes repairs and checks. No additional
+user prompt or changes to the trial project.
+
+**ART-14 · verified on desktop.** Walk the bridges from Home Dock to
+Hub Plaza. Click the shard from (94.12, 12, 70.64) and the western arch
+from (43.26, 16, 116.87). Repeat at Tide and Dusk. Each accepted pair
+consumed the carried shard, lit a beam and updated the count. Only the
+third activated `reveal:Orrery Rings`. The entry used `revealMotion`
+automatically. At (95.99, 30, 199.66), two pictures 2.65 s apart show
+the tilted rings moving above a stationary base. No client or server
+errors in those samples. Phone gameplay and late join remain untested.
+
+| Finding and owner | Reproduction and evidence | Workaround and closure test |
+| --- | --- | --- |
+| IN-5 · generated input | The Assistant reported the first pickup click failed. All three exported shard GLBs have visible mask zero. The repaired client sets the pointer layer during binding. | Set a pointer surface before registering the click. Verify all three original GLB instances by clicking in Play. The repaired export passed. The initial failure was reported, not independently reproduced. |
+| ART-15 · model pivot and scenery | At (155.09, 18, 116.26) the Tide shard hangs near the feet. The reused model has its own 1 m offset. Pillars to the right show overlapping surfaces. | Keep a carryable unit centered on its grip. Put hover height on the placed entity. Compare wrist alignment from both sides in motion. Check for coincident faces in the scenery. Cause of the overlap remains open. |
+| RULE-17 · generated co-op state | The generated restart handler can clear everyone's saved shrines and held items. Only the requester returns home. Fall recovery picks the last true flag in a fixed order, regardless of who restored it or when. | Track a personal recovery point by actual visit order. Separate returning home from a shared reset. Test two players restoring in reverse order, then restart just one. Source review only. |
+| PERF-5 · generated assets and retries | The Assistant reported 106 textures and a save API repair. The final server reads saved shrines in `onReady` via `game.saved.get`. | Review texture sharing across destination sets. Measure a physical phone before attributing a slowdown to texture count. Supply the saved-data call shapes before script generation. Verify a cold reload. |
+
+#### MOV-7 · riding a moving GLB
+
+**Desktop Play, verified from the side.** The ferry uses a moving GLB
+with visible mask 3 and a horizontal 4.8 m deck. The client sets position
+each tick from the shared unlock time. The ferry waits 6 s, travels 40 s,
+waits 6 s and returns in 40 s. The only explicit move in the client is
+fall recovery. The game did not teleport the player through the ride.
+
+1. Restore the third shrine, reach the summit and wait in line with the
+   arriving deck at (96, 30, 197.77). The avatar was pushed to z=203.84
+   and the camera filled with the avatar's face. A forward jump missed.
+2. At the next arrival wait beside the deck at (92.21, 30, 200.31),
+   facing +Z. Jump right onto the stationary platform. The avatar landed
+   at (96.35, 31.01, 200.31). Release input.
+3. During the return the feet passed (96.35, 20.51, 123.42), then
+   (96.35, 9.01, 39.31) by Home Dock. Play Again returned the player to
+   (96, 8, 20), cleared the three flags and removed the unlock timestamp.
+
+Place a side dock outside the swept volume and test it in both directions.
+The push occurred in a moving collider's path. It does not establish an
+engine bug. For an engine report, isolate the camera against a moving
+box and compare a static obstruction. Check carrying, frame rate and
+disembarking on a phone. We only rode to the berth on desktop.
+
+**PLAY-7 · generated destination.** The first ferry left 6 s after the
+third shrine, before the runner reached the summit. There was no ETA
+or boarding marker. Even at the home berth the HUD still said to ride
+from the summit. The new motion guidance asks for a safe waiting spot,
+boarding, departure and arrival feedback. In the next ride, check the
+objective on approach, after missing a departure and at the far end.
+The three shrines also use the same pickup and placement action. Vary
+the decision at each destination before treating this as a varied quest.
+
+**QA-20 · local test teardown.** Navigating the isolated browser to a
+blank page after export and Play closed the temporary wallet fixture
+with “Test frame unavailable”. The project and captures had finished.
+Stop the fixture before navigation or handle a disappearing frame during
+intentional teardown. No scene error was recorded during that test.
+
+**QA-21 · local evidence capture.** I used the frame label `turn`
+for the second orrery image. This replaced the original tool trace
+in `turn.json` with a Play state snapshot. The first build and Play
+request times above are rounded from the report read before the
+overwrite. The original `summary.json` independently retains 300,692 ms
+to final reply and 303,268 ms to Play. The screenshots, memory log and
+project ZIP are intact. The local sampler now refuses reserved labels
+and existing filenames. Keep trace and frame directories separate in
+any shared runner.
+
+**PERF-6 · service timing.** The separate service log retained 76 step
+records. The browser summary counted 75 tools. These are different
+observations, with no confirmed reason for the discrepancy. Four builds
+took a combined 17.775 s, seven Play requests 66.769 s, the view request
+24.806 s and two mobile checks 7.750 s. These are summed tool durations.
+Do not add them to the wall time or assume concurrent requests were serial.
+Two model attempts failed with categories `reference` and `script`.
+Both models finished on their second attempt. The provider reported one
+timeout after the view request. Processing resumed without a second prompt.
+Compare repeated steps by operation and result when investigating retries.
+
 ### Review queue experiment
 
 PERF-2 follow-up in 49ba45cc. Once a model exports, a waiting writer can
@@ -1363,6 +1505,11 @@ errors. Allow for visual settling when checking LIGHT-1. This fixture does not
 establish automatic adoption by a fresh game, phone behavior or late join.
 
 ### Local regression checks
+
+After the observatory follow-up, `npm run validate` passed lint, types,
+4,508 tests and both builds. The sequential web suite passed 31 checks.
+The fresh scene above predates the NET-3 fix and the subsequent changes
+to guidance on boarding, carried items, pointer masks and persistence.
 
 After the pirate island changes, `npm run validate` passed lint, type
 checks, 4,489 tests and both builds. After exporting the static scene,
