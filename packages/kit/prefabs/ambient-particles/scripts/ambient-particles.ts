@@ -52,7 +52,8 @@ export class AmbientParticles {
       blendMode: p.glow ? PBParticleSystem_BlendMode.PSB_ADD : PBParticleSystem_BlendMode.PSB_ALPHA,
       rate, maxParticles: Math.max(1, Math.min(2000, Math.ceil(rate * life))), lifetime: life,
       texture: { src: source + '/' + sprite + '.png' },
-      shape: ParticleSystem.Shape.Box({ size: Vector3.create(width, width, .04) }),
+      // A runner leaves a thin overhead snow source before slow flakes reach eye level.
+      shape: ParticleSystem.Shape.Box({ size: Vector3.create(width, width, snow && this.followPlayer ? 7 : .04) }),
       initialVelocitySpeed: { start: minSpeed, end: p.speed },
       initialSize: { start: p.size * .55, end: p.size * 1.3 },
       additionalForce: Vector3.create(this.drift, this.effect === 'sparks' ? -2.4 : 0, 0),
@@ -65,7 +66,7 @@ export class AmbientParticles {
     if (!this.followPlayer || isServer() || this.density <= 0) return
     const at = Transform.getOrNull(engine.PlayerEntity)?.position
     if (!at) return
-    const y = at.y + (this.effect === 'rain' || this.effect === 'snow' ? 8 : 0)
+    const y = at.y + (this.effect === 'rain' ? 8 : this.effect === 'snow' ? 4.5 : 0)
     const last = Transform.get(this.entity).position
     if (Math.hypot(last.x - at.x, last.y - y, last.z - at.z) > .5) {
       Transform.getMutable(this.entity).position = Vector3.create(at.x, y, at.z)

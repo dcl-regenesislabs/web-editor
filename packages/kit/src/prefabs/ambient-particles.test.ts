@@ -57,6 +57,26 @@ it('carries falling snow to street level even from a high, wide emitter', () => 
   expect(snow.colorOverTime.end.a).toBeGreaterThan(0.35)
 })
 
+it('emits snow at eye level immediately after a player outruns the old flakes', () => {
+  const weather = new AmbientParticles('custom/winter', 557 as Entity, 'snow', 20, .35, 3, true)
+  const pose = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }
+  fx.server = false
+  fx.transform.mockReturnValue(pose)
+  fx.read.mockReturnValue(pose)
+  fx.player.mockReturnValue({ position: { x: 12, y: 0, z: 12 } })
+  weather.start()
+  fx.player.mockReturnValue({ position: { x: 60, y: 21, z: 12 } })
+  weather.update()
+  const snow = fx.create.mock.calls.at(-1)?.[1]
+  const halfHeight = snow.shape.size.z / 2
+  expect(pose.position.x).toBe(60)
+  expect(pose.position.y - halfHeight).toBeLessThan(22.6)
+  expect(pose.position.y + halfHeight).toBeGreaterThanOrEqual(29)
+  expect(snow.maxParticles).toBeLessThanOrEqual(2000)
+  expect(snow.simulationSpace).toBe(1)
+  fx.player.mockClear()
+})
+
 it('tracks local weather through elevation changes, independent of world altitude', () => {
   const weather = new AmbientParticles('custom/ridge/scripts', 556 as Entity, 'rain', 20, 1, 1, true)
   const pose = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }

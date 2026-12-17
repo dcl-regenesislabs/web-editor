@@ -21,8 +21,12 @@
   "origin": {
     "source": "builtin"
   },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "changelog": [
+    {
+      "version": "1.2.0",
+      "notes": "Emit traveling snow through a volume that includes the player's view while running."
+    },
     {
       "version": "1.1.0",
       "notes": "Add rain and optional local player tracking for traveling effects."
