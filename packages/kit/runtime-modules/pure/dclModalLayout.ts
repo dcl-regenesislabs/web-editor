@@ -2,7 +2,7 @@
 // The measurements of dcl-one's Modal (library/ui/components/Modal, Figma `MessageModal`) for React-ECS, where
 // every box needs a width and a height: the renderer does not grow a panel around its children. The desktop values
 // are the design's; a phone is held sideways (1600 by 720), so it keeps the desktop's proportions at the sizes the
-// scene-ui rules ask of a window there (body text 24+, the main action 96+) rather than dcl-one's portrait layout.
+// scene-ui rules ask of a window there (body text 24+, presses 80+) rather than dcl-one's portrait layout.
 // A modal never grows past `maxHeight`: the image shrinks first, then the text loses lines, so the actions stay on
 // screen; text that does not fit is cut at a word with an ellipsis, so it never runs under them. That covers the
 // title, the text, the image and the actions: a caller's own content (`content`) keeps the height it asks for.
@@ -38,8 +38,8 @@ export interface DclModalSizes {
 export const DCL_MODAL_SIZES: { desktop: DclModalSizes; phone: DclModalSizes } = {
   desktop: { pad: 32, section: 48, textGap: 12, title: 20, body: 18, radius: 16, button: 56, buttonFont: 16, buttonRadius: 16,
     buttonGap: 12, single: 240, close: 32, closeIcon: 24, closeRadius: 8, closeInset: 12, dividerGap: 24, maxHeight: 960, minImage: 96 },
-  phone: { pad: 28, section: 20, textGap: 10, title: 28, body: 24, radius: 20, button: 96, buttonFont: 24, buttonRadius: 16,
-    buttonGap: 16, single: 360, close: 80, closeIcon: 32, closeRadius: 16, closeInset: 4, dividerGap: 20, maxHeight: 640, minImage: 120 }
+  phone: { pad: 28, section: 20, textGap: 10, title: 28, body: 24, radius: 20, button: 80, buttonFont: 24, buttonRadius: 16,
+    buttonGap: 16, single: 280, close: 80, closeIcon: 32, closeRadius: 16, closeInset: 4, dividerGap: 20, maxHeight: 640, minImage: 120 }
 }
 
 export type DclModalSize = 'small' | 'medium' | 'large'
@@ -133,26 +133,70 @@ export function paragraphs(text: string): string[] {
   return text.replace(/\\n/g, '\n').split('\n')
 }
 
-/** The lines a text wraps to at this width, a word at a time, a word longer than a line split across lines. */
+function wrapParagraph(words: string[], perLine: number, fits: (line: string) => boolean): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const word of words) {
+    let rest = word
+    // a word wider than a line is cut where a piece still fits by the font's advances, not at a character count
+    while (rest.length > perLine || !fits(rest)) {
+      let cut = Math.min(perLine, rest.length)
+      while (cut > 1 && !fits(rest.slice(0, cut))) cut--
+      if (cut >= rest.length) break
+      if (line !== '') { lines.push(line); line = '' }
+      lines.push(rest.slice(0, cut))
+      rest = rest.slice(cut)
+    }
+    if (line === '') line = rest
+    else if (line.length + 1 + rest.length <= perLine && fits(`${line} ${rest}`)) line = `${line} ${rest}`
+    else { lines.push(line); line = rest }
+  }
+  lines.push(line)
+  return lines
+}
+
+/** The lines a text wraps to at this width, a word at a time, a word longer than a line split across lines. A line
+ *  also fits the width by the font's own advances, so the engine does not wrap it again; a paragraph that takes
+ *  several lines is balanced, so its last line is not one word left alone under a centred block. */
 export function wrapText(text: string, width: number, fontSize: number): string[] {
+  const key = `${width}|${fontSize}|${text}`
+  const known = WRAPPED.get(key)
+  if (known !== undefined) return [...known]
+  const lines = wrapUncached(text, width, fontSize)
+  if (WRAPPED.size >= WRAPPED_MAX) WRAPPED.clear()
+  WRAPPED.set(key, lines)
+  return [...lines]
+}
+
+// A window is drawn every frame with the same text, and balancing re-wraps a paragraph at every narrower width.
+const WRAPPED = new Map<string, string[]>()
+const WRAPPED_MAX = 256
+
+function wrapUncached(text: string, width: number, fontSize: number): string[] {
   const perLine = Math.max(8, Math.floor(width / (fontSize * GLYPH_EM)))
+  const fits = (line: string) => sansTextWidth(line, fontSize) <= width
   const lines: string[] = []
   for (const paragraph of paragraphs(text)) {
-    let line = ''
-    for (const word of paragraph.split(/\s+/).filter((w) => w !== '')) {
-      let rest = word
-      while (rest.length > perLine) {
-        if (line !== '') { lines.push(line); line = '' }
-        lines.push(rest.slice(0, perLine))
-        rest = rest.slice(perLine)
-      }
-      if (line === '') line = rest
-      else if (line.length + 1 + rest.length <= perLine) line = `${line} ${rest}`
-      else { lines.push(line); line = rest }
+    const words = paragraph.split(/\s+/).filter((w) => w !== '')
+    const first = wrapParagraph(words, perLine, fits)
+    let best = first
+    for (let narrower = perLine - 1; first.length > 1 && narrower >= 8; narrower--) {
+      const tried = wrapParagraph(words, narrower, fits)
+      if (tried.length > first.length) break
+      if (cleanBreaks(tried) >= cleanBreaks(best)) best = tried
     }
-    lines.push(line)
+    lines.push(...best.map((line, i) => i < best.length - 1 ? line.replace(SEPARATOR_END, '') : line))
   }
   return lines
+}
+
+// A list written on one line ("Score 10 · Best x1 · Coins +2") breaks between its items, and the separator left at
+// the end of a line is dropped.
+const SEPARATOR_END = /\s+[·•|/–—-]$/
+const BREAK_AFTER = /([·•|/–—-]|[,.;:!?])$/
+
+function cleanBreaks(lines: string[]): number {
+  return lines.slice(0, -1).filter((line) => BREAK_AFTER.test(line)).length
 }
 
 /** Lines a text wraps to at this width. */

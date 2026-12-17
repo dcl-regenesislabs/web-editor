@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { addHudItem, declareTouchButtons, hudSpace } from '../../runtime-modules/hudLayout'
+import { addHudItem, declareTouchButtons, hudSpace, markFixedWidthWindow } from '../../runtime-modules/hudLayout'
 
 interface Touch { touchInputs: Array<{ inputAction: number; hide: boolean; icon?: { tex: { $case: string; texture: { src: string } } } }>; mainAction?: number; hideJoystick: boolean }
 
@@ -207,6 +207,19 @@ it('names every item for the mobile check and opens the modal the editor preview
   expect(render()).toEqual(['hud:modals:1', 'hud:left:0', 'hud:modal:0'])
 })
 
+it('centres a fixed-width window on a phone\'s screen, as a script that mounts a DclModal does', () => {
+  const Modal = () => ({ component: 'dialog', props: {}, children: [] })
+  markFixedWidthWindow(Modal)
+  removers.push(
+    addHudItem('modal', () => ({ type: Modal, component: Modal, props: {}, children: [] }) as never, { open: () => true }),
+    addHudItem('modal', () => ({ component: 'wide', props: {}, children: [] }) as never, { open: () => true })
+  )
+  expect(render()).toContain('hud:modal:0:phone')
+  expect(render()).not.toContain('hud:modal:1:phone')
+  host.mobile = false
+  expect(render()).not.toContain('hud:modal:0:phone')
+})
+
 it('opens the previewed modal alone, without one that is open at the start', () => {
   removers.push(
     addHudItem('modal', () => ({ component: 'welcome', props: {}, children: [] }) as never, { open: () => true }),
@@ -223,6 +236,7 @@ it('draws windows in their own full-screen layer in front of the HUD', () => {
   removers.push(addHudItem('modal', () => ({ component: 'dialog', props: {}, children: [] }) as never, { open: () => true }))
   expect(host.renderers.map((renderer) => renderer.options)).toEqual([
     { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'interactable' },
+    { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'none' },
     { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'none' },
     { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'none', zIndex: 10 }
   ])

@@ -18,6 +18,8 @@
 // screen. HudIconButton is for rare actions (menu, mute, language): put it in the right column or the top corners,
 // never under the right thumb, where the phone's own action buttons are. `id` becomes the uiTransform elementId of
 // the text (and `<id>-label` of a chip's label), so the editor's mobile check measures it.
+// The pieces move on their own (./uiMotion): a chip's value kicks when it changes and a whole number counts up
+// (`still` turns that off, as the timer does).
 // A chip without `width` grows from 200 to hold its label and value on one line, up to HUD_COLUMN_WIDTH: past
 // that a long label wraps.
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
@@ -28,6 +30,8 @@ import { hudChipWidth } from './pure/hudChip'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiText, uiSizes } from './uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from './hudLayout'
+import { changedFor, countedValue } from './uiMotion'
+import { kickScale } from './pure/uiMotion'
 import type { UiColor, UiTheme } from './pure/uiTheme'
 
 export type HudTone = 'normal' | 'good' | 'warn' | 'danger'
@@ -49,18 +53,22 @@ export function formatClock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
-export function HudChip(props: { value: string; label?: string; icon?: string; tone?: HudTone; width?: number; id?: string; theme?: UiTheme }) {
+export function HudChip(props: { value: string; label?: string; icon?: string; tone?: HudTone; width?: number; id?: string; theme?: UiTheme; still?: boolean }) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
   const height = hudChipHeight()
   const iconSize = height - 2 * size.pad
   const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, size, iconSize, props.width ?? HUD_COLUMN_WIDTH)
+  // a changed value kicks and a whole number counts up to it (./uiMotion)
+  const key = props.id ?? `hud-chip:${props.label ?? ''}`
+  const shown = props.still === true ? props.value : countedValue(key, props.value)
+  const kick = props.still === true ? 1 : kickScale(changedFor(key, props.value))
   return <ThemedEntity uiTransform={{ width: props.width ?? fit.width, height, flexDirection: 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
     borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
     {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} nowrap={fit.oneLine} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
-    <UiText value={props.value} color={toneColor(theme, props.tone)} size={size.text} height={iconSize} mono nowrap={fit.valueFits}
+    <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={iconSize} mono nowrap={fit.valueFits}
       align={props.label === undefined && props.icon === undefined ? 'middle-center' : 'middle-right'}
       uiTransform={{ width: 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: props.id }) }} />
   </ThemedEntity>
@@ -68,7 +76,7 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
 
 export function HudTimer(props: { seconds: number; warnBelow?: number; width?: number; id?: string; theme?: UiTheme }) {
   const warn = props.seconds <= (props.warnBelow ?? 10)
-  return <HudChip value={formatClock(props.seconds)} tone={warn ? 'danger' : 'normal'} width={props.width ?? 140} id={props.id ?? 'hud-timer'} theme={props.theme} />
+  return <HudChip value={formatClock(props.seconds)} tone={warn ? 'danger' : 'normal'} width={props.width ?? 140} id={props.id ?? 'hud-timer'} theme={props.theme} still />
 }
 
 export function HudObjective(props: { text: string; width?: number; id?: string; theme?: UiTheme }) {

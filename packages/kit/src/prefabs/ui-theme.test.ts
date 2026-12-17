@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createUiTheme, themeColorBinding, type UiColor } from '../../runtime-modules/pure/uiTheme'
+import { dclColor, dclPalette } from '../../runtime-modules/pure/dclUi'
 
 // WCAG 2.x relative luminance, independent of the module under test.
 const channel = (v: number) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
@@ -34,4 +35,27 @@ it('keeps distinct semantic roles for colors that currently look identical', () 
   expect(themeColorBinding(theme.accent)).toEqual({ token: 'accent', fallbackAccent: '#00FF00' })
   expect(themeColorBinding(theme.accentText)?.token).toBe('accentText')
   expect(themeColorBinding({ ...theme.accent })).toBeUndefined()
+})
+
+describe('the look with no UI Theme placed', () => {
+  it('is the purple DclModal draws, so a HUD and a window match', () => {
+    const brand = createUiTheme('#FF2D55', 'Brand')
+    const same = (a: UiColor, b: UiColor) => { for (const c of ['r', 'g', 'b'] as const) expect(a[c]).toBeCloseTo(b[c], 3) }
+    same(brand.panel, dclColor.bg.surfaceBrand)
+    same(brand.text, dclColor.text.primary)
+    same(brand.muted, dclColor.text.secondaryOnBrand)
+    same(brand.accent, dclPalette.primary.primary)
+    same(brand.onAccent, dclPalette.neutrals.white)
+  })
+  it('keeps text, muted text and accent text readable on the purple', () => {
+    for (const accent of ['#FF2D55', '#FFC459', '#000000', '#FFFFFF', '#00FF00', '#0000FF']) {
+      const t = createUiTheme(accent, 'Brand')
+      for (const background of [t.panel, t.surface, t.hover, t.tint]) expect(contrast(t.text, background), accent).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t.muted, t.panel), accent).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t.accentText, t.panel), accent).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t.success, t.panel), accent).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t.danger, t.panel), accent).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t.accent, t.onAccent), accent).toBeGreaterThanOrEqual(3)
+    }
+  })
 })

@@ -45,7 +45,7 @@ describe('paused UI theme preview', () => {
     const { '512': _theme, ...withoutTheme } = state.snapshot
     state.snapshot = withoutTheme
     await settle()
-    expect(state.snapshot['600'].UiBackground).toEqual({ color: createUiTheme().panel })
+    expect(state.snapshot['600'].UiBackground).toEqual({ color: createUiTheme('#FF2D55', 'Brand').panel })
     expect(state.snapshot['600'].UiText).toMatchObject({ value: 'TIME 0:37.3' })
     expect(state.frozen).toBe(true)
   })

@@ -85,10 +85,12 @@ Rules for modules in this folder:
 | `gameHud` | reusable metrics, progress bars, run HUD and completion screen; React-ECS `.tsx` |
 | `pure/runState` | the run rules: start, ordered checkpoints, pickups, finish and restart, with forged or repeated actions refused |
 | `pure/runBoard` | best time per player for a course leaderboard, recovered and bounded from storage |
-| `uiTheme`, `pure/uiTheme` | the scene's UI Theme palette and `UI_CANVAS`, which keeps HUDs clear of the Explorer's reserved screen space |
+| `uiTheme`, `pure/uiTheme` | the scene's UI Theme palette (with none placed, Decentraland's purple, the one `dclKit` draws) and `UI_CANVAS`, which keeps HUDs clear of the Explorer's reserved screen space |
 | `uiComponents` | themed React-ECS panels, text, buttons, progress pips and notices, and `uiSizes`: the one size set per surface (HUD or window) and platform; `.tsx` |
 | `hudKit` | the compact HUD set (timer, score, objective line, status, icon button) and `mountCompactHud`, for what stays on screen during play; `.tsx` |
 | `uiWindow` | windows for the moments the player interacts (shop, choice, dialog, results): `UiWindow`, a thumb-sized choice grid and action row, `uiChoiceGridHeight` for fitting the grid inside a modal, and `mountWindow` in the modal slot; `.tsx` |
+| `uiMotion` | the clock behind the kit's motion: how long ago a window opened, a button was pressed or a value changed (`shownFor`, `markMotion`, `changedFor`, `countedValue`), and the closing window the layout keeps drawing; `dclKit`, `hudKit`, `walletHud` and `hudLayout` use it |
+| `pure/uiMotion` | the curves and timings: a window unfolding (brackets, panel, landing title) and its staggered content, a press's dip, a hover's lift, a main button's shimmer, a value's kick and count-up, a toast's drop-in |
 | `screenWindow` | the Window prefab's windows: title, text, image and up to three buttons, drawn as dcl-one's Modal with `dclKit`, opened on start, on entering a zone or from a script (`openWindow`, `closeWindow`, `isWindowOpen`, `onWindowButton`), every box a fixed size; client only; `.tsx` |
 | `dclKit` | dcl-one's UI components ported to React-ECS, each sizing itself from its props: `DclModal` (title, description, image, actions, close), `DclButton`, `DclCloseButton`, `DclTag`, `DclProgressBar`, `DclToast` and `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs` (pill, underline), `DclDropdown`, `DclInput`, in Decentraland's brand colors or the scene's UI Theme; client only; `.tsx` |
 | `pure/dclModalLayout` | the measurements of dcl-one's Modal for desktop and phone, and `dclModalLayout`, which sizes each part of a modal from its content |
@@ -148,6 +150,8 @@ importing a module that defines one lists it in its `ai.md` `claims-globals:`.
 | `__dclCarry_v1` | `carry.ts` — registered items and stations, rules, server state, client visuals and the game's words |
 | `__dclEnemies_v1` | `enemies.ts` — registered groups, server enemies and roster, client copies |
 | `__dclInventory_v1` | `inventory.ts` — the Inventory's settings, server bags and the client view |
+| `__dclUiMotion_v1` | `uiMotion.ts` — when each piece of UI opened, was pressed or changed, and the window closing now |
+| `__dclFixedWidthWindows_v1` | `hudLayout.tsx` — the window components (`DclModal`) a phone centres on the screen rather than in the interactable area |
 | `__dclDailyReward_v1` | `dailyReward.ts` — the registered Daily Rewards, server streaks, the client view and the `onDailyClaim` listeners |
 | `__dclShop_v1` | `shop.ts` — the registered Shops and the `onPurchase` listeners |
 | `__dclUpgrades_v1` | `upgrades.ts` — present players' levels on the server, the published ones on a client, and the `onUpgrade` listeners |
