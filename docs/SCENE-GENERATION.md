@@ -36,6 +36,7 @@ Run the editor scene export once after building the scene. Build the web bundle 
 `DCL_SCENE_KIT=1` to include the visual prefab catalog. Start the service with
 `DCL_SCENE_KIT=1 DCL_MODEL_STUDIO=1 DCL_FAST_MODELS=1`. In a shell that launches the whole stack,
 set those variables before launching it. Reload the editor after changing the bundle.
+`curl localhost:8787/health` lists the flags the running service has under `flags`; the bundle's must match.
 Leave `DCL_FAST_COORDINATOR` unset for the normal coordinator. With Scene Kit enabled,
 `DCL_FAST_COORDINATOR=1` selects low reasoning effort for the coordinator and first drafts of game modules. Record this choice
 alongside the provider and model for each trial.

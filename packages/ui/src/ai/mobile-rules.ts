@@ -253,8 +253,6 @@ export function edgeIssues(state: string, canvas: Canvas, nodes: MeasuredNode[])
   return issues
 }
 
-/** The layout rules for one screen state: `hud` with the phone's controls as the scene set them, or a modal (null: hidden).
- * `parents` is every UI entity's parent, the unmeasured ones too; left out, a node's ancestors are followed through measured nodes only. */
 function clippingDetail(node: MeasuredNode, nodes: MeasuredNode[], parents: ReadonlyMap<number, number>): string {
   if (!node.visibleRect) return 'its text is clipped by its box'
   const [x, y, w, h] = node.rect
@@ -271,6 +269,8 @@ function clippingDetail(node: MeasuredNode, nodes: MeasuredNode[], parents: Read
   return `Text clipped on the ${sides.join(' and ')}. Visible ${numbers(node.visibleRect)} of ${numbers(node.rect)} in canvas units. ${fix}`
 }
 
+/** The layout rules for one screen state: `hud` with the phone's controls as the scene set them, or a modal (null: hidden).
+ * `parents` is every UI entity's parent, the unmeasured ones too; left out, a node's ancestors are followed through measured nodes only. */
 export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[], controls: TouchLayout | null, parents?: ReadonlyMap<number, number>): Issue[] {
   const issues: Issue[] = []
   const area: Rect = [canvas.interactable.left, canvas.interactable.top,
@@ -321,21 +321,24 @@ export function layoutIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
     }
   }
   const pressables = measured.filter((node) => (node.pointer?.length ?? 0) > 0)
-  const items = measured.filter(hudItem)
-  const modal = state.startsWith('modal ') && nodes.find(node => node.elementId === state.replace('modal ', 'hud:modal:'))
+  // only a window that blocks presses (one with a close) keeps them from the HUD under it
+  const blocking = nodes.filter((node) => windowBox(node) && node.pointer?.includes('pointer_filter') === true)
+  const inWindow = (node: MeasuredNode): boolean => blocking.some((box) => ancestor(up, node, box))
+  const columns = measured.filter(hudItem)
+  const inHud = (node: MeasuredNode): boolean => hudItem(node) || columns.some((item) => ancestor(up, node, item))
   for (const below of pressables) {
     for (const above of pressables) {
       if (above === below || (above.order ?? 0) <= (below.order ?? 0)) continue
       if (ancestor(up, above, below) || ancestor(up, below, above)) continue
-      // A blocking kit window deliberately covers HUD controls that the HUD-only pass measures.
-      if (modal && modal.pointer?.length && ancestor(up, above, modal) && items.some(item => ancestor(up, below, item))) continue
+      // an open window takes the presses meant for the HUD under it: that is what a window is for
+      if (inWindow(above) && !inWindow(below) && inHud(below)) continue
       if (intersects(above.rect, below.rect)) {
         issues.push({ rule: 'L5', state, node: label(below), detail: `covered by ${label(above)}, which also takes presses` })
       }
     }
   }
-  items.forEach((a, i) => {
-    for (const b of items.slice(i + 1)) {
+  columns.forEach((a, i) => {
+    for (const b of columns.slice(i + 1)) {
       if (intersects(a.rect, b.rect)) issues.push({ rule: 'H1', state, node: label(a), detail: `overlaps ${label(b)}` })
     }
   })

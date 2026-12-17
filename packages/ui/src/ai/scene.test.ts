@@ -641,7 +641,8 @@ describe('assistant scene requests', () => {
     expect(state.snapshot['603']).toEqual({ Transform: { ...stationTop.Transform, scale: { x: 1, y: 1, z: 1 } }, GltfContainer: model })
     expect(state.snapshot['604']).toEqual(attached)
     expect(result.also).toEqual([{ into: '601', id: '601' }, { into: '604', refused: expect.stringContaining(MODEL_TARGET_HAS_ATTACHMENTS) },
-      { into: '602', id: '602' }, { into: '603', id: '603' }])
+      { into: '602', id: '602', replacedPrimitive: true }, { into: '603', id: '603', replacedPrimitive: true }])
+    expect(result).not.toHaveProperty('replacedPrimitive')
   })
 
   it('moves the copies of a model\'s earlier build onto its rebuild, those with its collisions to its new ones, and no copies of another file', async () => {

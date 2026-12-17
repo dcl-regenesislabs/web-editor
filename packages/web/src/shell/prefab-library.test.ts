@@ -46,6 +46,20 @@ async function openProject() {
   return { store, id, project }
 }
 
+// the release builds with DCL_SCENE_KIT=1, which merges these; validate's own build does not
+it('merges every Scene Kit recipe into the catalog the release ships', () => {
+  const recipes = JSON.parse(readFileSync(path.join(BUILTINS, '../model-recipes.json'), 'utf8')) as Parameters<typeof writePrefabCatalog>[2] & Array<{ slug: string }>
+  const out = mkdtempSync(path.join(tmpdir(), 'dcl-editor-recipes-'))
+  try {
+    const { file } = writePrefabCatalog(BUILTINS, out, recipes)
+    const shipped = JSON.parse(readFileSync(path.join(out, file), 'utf8')) as Array<{ name: string; recipe?: unknown }>
+    expect(recipes.length).toBeGreaterThan(0)
+    expect(shipped.filter((entry) => entry.recipe !== undefined).map((entry) => entry.name)).toEqual(recipes.map((recipe) => recipe.slug))
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+})
+
 describe('the built-in prefabs on the web', () => {
   const library = createPrefabLibrary({ builtin: createBuiltinPrefabs(BASE, catalog.integrity, load), user: () => null })
 

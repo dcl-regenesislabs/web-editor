@@ -261,7 +261,7 @@ export function designConflict(plan: unknown) {
   if (cost && cost.bestNet < cost.net) return 'Use the lowest successful payout for net and the highest for bestNet.'
   if (cost && (!Number.isFinite(cost.fewest) || cost.chances !== undefined && cost.fewest > cost.chances)) {
     return 'The first required purchase is unreachable. ' +
-      (cost.net ? 'It needs ' + cost.fewest + ' successes but only ' + cost.chances + ' are possible.' : 'There is no net income.') +
+      (cost.bestNet ? 'It needs ' + cost.fewest + ' successes but only ' + cost.chances + ' are possible.' : 'There is no net income.') +
       ' Fix progression and its matching rules. Keep explicit creator constraints.'
   }
   if (cost && cost.most > 1 && !cost.meanwhile)

@@ -12,6 +12,11 @@ function fileIn(src: string, path: string): string {
   return `${src.replace(/\/scripts\/?$/, '')}/${trimmed}`
 }
 
+// faster copies of the default swing (scripts/generate-fast-swings.mjs), for players an upgrade makes gather faster;
+// a swing of the creator's own has none and keeps its pace
+const DEFAULT_SWING = 'emotes/Mine_emote.glb'
+const FAST_SWINGS = [1.5, 2, 2.5].map((speed) => ({ speed, file: `emotes/Mine_${Math.round(speed * 100)}_emote.glb` }))
+
 export class ResourceNode {
   constructor(
     public src: string,
@@ -21,7 +26,7 @@ export class ResourceNode {
     /** The prompt's verb, e.g. "Chop", "Mine", "Fish"; "{item}" marks where the kind goes, otherwise it follows the verb. */
     public gatherVerb: string = 'Mine',
     /** Seconds a player stays beside it for one; 0 is instant. */
-    public seconds: number = 2.5,
+    public seconds: number = 5,
     /** How many it gives before it runs out; 0 never runs out. */
     public uses: number = 3,
     /** Seconds from running out to coming back; 0 waits for the next round. */
@@ -49,7 +54,11 @@ export class ResourceNode {
     /** Sound as the item lands in the hand; empty for none. */
     public doneSound: string = 'sounds/pop.mp3',
     /** Colour of the chips that fly off it on each strike. */
-    public chipColor: ColorHex = '#8C847A'
+    public chipColor: ColorHex = '#8C847A',
+    /** An upgrade a Shop sells that makes players gather here faster, e.g. "Better Pickaxe"; empty for none. */
+    public fasterWith: string = '',
+    /** How much faster each level of that upgrade makes gathering, in percent: 50 makes level 1 take 1/1.5 of the time, level 2 half. */
+    public fasterPercent: number = 50
   ) {}
 
   start(): void {
@@ -69,11 +78,13 @@ export class ResourceNode {
       feel: {
         tool: fileIn(this.src, this.tool),
         swingEmote: fileIn(this.src, this.swingEmote),
+        fastSwings: this.swingEmote.trim() === DEFAULT_SWING ? FAST_SWINGS.map((fast) => ({ speed: fast.speed, src: fileIn(this.src, fast.file) })) : [],
         takeEmote: fileIn(this.src, this.takeEmote),
         hitSound: fileIn(this.src, this.hitSound),
         doneSound: fileIn(this.src, this.doneSound),
         chips: Color4.fromHexString(this.chipColor)
-      }
+      },
+      faster: this.fasterWith.trim() === '' ? undefined : { upgrade: this.fasterWith.trim(), percent: this.fasterPercent }
     })
     if (isServer()) return
     declareInteractButtons()

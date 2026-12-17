@@ -12,7 +12,7 @@ import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { designOf, recordedDesign } from './game-plan.ts'
-import { createPiFactory, TURN_LENGTH } from './pi.ts'
+import { createPiFactory, exploring, standInsNote, TURN_LENGTH } from './pi.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
 import type { TurnRecord } from './session-log.ts'
@@ -612,6 +612,7 @@ const VALIDATED_GAME = [
 const HUD = ['write_file', { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }] as const
 const EDIT_GAME = ['edit_file', { path: 'src/scripts/Game.ts', old: 'export {}', new: 'export const changed = true' }] as const
 const [BUILD, LAYOUT, DESKTOP, PHONE] = ['a clean build after the last change', 'the phone layout check', 'a desktop picture of the running game', 'a phone picture of the running game']
+const SCENE = 'a picture of the changed scene'
 const NOT_VALIDATED = `\n\nNot done this turn: ${LAYOUT}; ${DESKTOP}; ${PHONE}.`
 
 // a real picture: the agent drops one it cannot decode from a message it sends
@@ -684,7 +685,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     })
     const errors = (snapshot as FileEntry[]).slice(restore.length).flatMap(entry =>
       entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.isError ? [JSON.stringify(entry.message.content)] : [])
-    return { answer, followUps, writers, briefs, errors, snapshot, unasked: responses.length }
+    return { answer, followUps, writers, briefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
   } finally { agent.dispose() }
 }
 
@@ -803,8 +804,8 @@ it.each([
   expect(turn).toMatchObject({ writers: 1, errors: [] })
   expect(turn.briefs).toEqual([look === undefined ? expect.not.stringContaining(BRIEF.style) : expect.stringContaining(look)])
   expect(turn.followUps).toHaveLength(1)
-  // the model that landed is a change still to build
-  expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.\n\nNot done this turn: ${BUILD}; ${LAYOUT}; ${DESKTOP}; ${PHONE}.`)
+  // the model that landed is a change still to build, and art alone is looked at, not played
+  expect(turn.answer).toBe(`The skyline is in.\n\nSent back once more.\n\nNot done this turn: ${BUILD}; ${SCENE}.`)
 })
 
 it('keeps the look of the last design it recorded for the writers when a later one is refused', async () => {
@@ -828,6 +829,9 @@ it('sends a game known only by its design back once when it replied without vali
   expect(followUp.indexOf('playtest stop')).toBeGreaterThan(-1)
   expect(followUp.indexOf('playtest stop')).toBeLessThan(followUp.indexOf('batch'))
   expect(turn).toMatchObject({ unasked: 0, answer: `Finished.\n\nNothing to add.${NOT_VALIDATED}` })
+  // the first build came back clean, after the plan and the write; the recovery message counts as asked
+  expect(turn.timing).toMatchObject({ firstCleanBuildMs: expect.any(Number), followUps: 1, sentBack: 1, checks: { build: { count: 1 } },
+    coordinator: { calls: 5 }, beforeCleanBuild: { calls: 3 }, phases: { build: { calls: 3 }, reply: { calls: 2 } } })
 })
 
 it.each([
@@ -1592,4 +1596,13 @@ it('refuses a choice that expires during travel before ordering work', async () 
       alternative: { action: 'Move kiln', effect: 'Wheels', use: 'Tow it', work: 2, metres: 40, window: 6 }, recovery: 'Refill' } }
   const turn = await gameTurn([...asks([['plan_game', { ...DESIGN, play }]]), fauxAssistantMessage('Paused.')])
   expect(turn.errors).toEqual([expect.stringContaining('6000 ms')])
+})
+
+it('lets a look around the scene go on while models build, and keeps a check of the running game waiting', () => {
+  expect(exploring('view', { from: { x: 1, y: 2, z: 3 }, lookAt: { x: 4, y: 1, z: 6 } })).toBe(true)
+  expect(exploring('view', { entity: 'Farmhouse' })).toBe(true)
+  expect(exploring('view', { target: 'editor' })).toBe(false)
+  expect(exploring('view', {})).toBe(false)
+  expect(exploring('playtest', { action: 'start', view: true })).toBe(false)
+  expect(standInsNote(['Farmhouse', 'School Bus'])).toContain('Farmhouse, School Bus')
 })
