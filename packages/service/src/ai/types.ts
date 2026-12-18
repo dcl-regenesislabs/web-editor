@@ -1,4 +1,4 @@
-import type { AiEvent, AiProviderInfo, AiSendParams } from '../../../contract/src/shell.ts'
+import type { AiEvent, AiProvider, AiProviderInfo, AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import type { WalletImages } from './thumbnail.ts'
 import type { ReviewInput, ReviewRun } from './code-review.ts'
@@ -94,8 +94,38 @@ export interface BrowserCallOptions {
 
 export type BrowserCall = (tool: BrowserToolName, args: Record<string, unknown>, signal?: AbortSignal, options?: BrowserCallOptions) => Promise<string>
 
+/** A model the service can run, and whether its provider is signed in there. */
+export interface ModelOption {
+  provider: AiProvider
+  id: string
+  signedIn: boolean
+}
+
+export class ModelChoiceError extends Error {
+  readonly code: 'unknown-model' | 'not-signed-in'
+  constructor(code: 'unknown-model' | 'not-signed-in') {
+    super(code)
+    this.code = code
+  }
+}
+
+/** The one model every turn runs on, which admins change from the dashboard. */
+export interface ModelChoice {
+  /** null: no model is pinned, and each provider offers all of its own. */
+  current(): string | null
+  /** AI_MODEL (or the built-in default): what clearing the choice goes back to. */
+  readonly configured: string | null
+  options(): Promise<ModelOption[]>
+  /** null goes back to `configured`. The next turn of every conversation runs on it. */
+  set(id: string | null): Promise<void>
+}
+
 export interface AgentFactory {
+  /** What the creator's page is told it can use. */
   providers(): Promise<AiProviderInfo[]>
+  /** The provider and model a turn runs on: what it asked for only while the service offers it. */
+  resolve?(params: AiSendParams): Promise<AiSendParams>
+  models?: ModelChoice
   create(
     params: AiSendParams,
     call: BrowserCall,

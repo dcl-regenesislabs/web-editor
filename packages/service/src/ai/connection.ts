@@ -234,6 +234,8 @@ export function createConnection(options: {
   sessions?: WalletSessionLog
 }) {
   let agent: AssistantAgent | null = null
+  // the project and the browser's memory the agent belongs to, then also the provider and model it runs on
+  let place = ''
   let identity = ''
   // the memory id when the browser keeps one, so a session log matches the creator's chat
   let conversation = ''
@@ -413,19 +415,27 @@ export function createConnection(options: {
       started = true
       tracked = options.operations?.turnStarted()
       send({ kind: 'event', event: { kind: 'started', turnId } })
-      const key = JSON.stringify([projectId, params.provider, params.model, ref?.id, ref?.key])
+      // the service, not the page, decides which model runs: an admin's switch reaches the conversation's next turn
+      const target = options.factory.resolve === undefined ? params : await options.factory.resolve(params)
+      const where = JSON.stringify([projectId, ref?.id, ref?.key])
+      const key = JSON.stringify([where, target.provider, target.model])
+      let handoff: unknown[] | null = null
       if (identity !== key) {
+        // the same conversation moving to another model carries what it remembers with it
+        if (agent !== null && where === place) handoff = agent.snapshot()
+        else conversation = ref?.id ?? crypto.randomUUID().replaceAll('-', '')
         agent?.dispose()
         agent = null
         identity = key
-        conversation = ref?.id ?? crypto.randomUUID().replaceAll('-', '')
+        place = where
       }
       // a restored conversation was saved with the stopped turn in it, but the note went with the old agent
-      if (agent === null) stoppedBefore = false
+      if (agent === null && handoff === null) stoppedBefore = false
       if (agent === null) {
         await saving
-        const restore = ref === null ? null : await options.memory?.load(ref) ?? null
-        const created = await options.factory.create(params, call, ({ text }) => {
+        const restore = handoff ?? (ref === null ? null : await options.memory?.load(ref) ?? null)
+        if (handoff !== null) options.logger.info(`assistant conversation moved to ${target.provider}/${target.model ?? 'default'}`)
+        const created = await options.factory.create(target, call, ({ text }) => {
           if (active === null || active.controller.signal.aborted) return
           // the agent outlives the turn that created it: the turn timed is the running one
           active.firstTextMs ??= Date.now() - active.startedAt
@@ -459,7 +469,7 @@ export function createConnection(options: {
         if (error instanceof ProviderLimited) {
           // keep the agent: the next prompt carries on from what this turn already did
           turn.resumable = true
-          const after = error.until === null ? 'an operator adds a Claude account' : new Date(error.until).toUTCString()
+          const after = error.until === null ? 'an operator adds an account' : new Date(error.until).toUTCString()
           send({ kind: 'event', event: { kind: 'error', turnId, message: `The assistant's Claude accounts have all reached their usage limit. Try again after ${after}.`, resumable: true } })
         } else if (error instanceof ProviderRateLimited) {
           turn.resumable = true
@@ -501,7 +511,8 @@ export function createConnection(options: {
         const record = {
           turnId, projectId, conversation, startedAt: new Date(startedAt).toISOString(), endedAt: new Date().toISOString(),
           ms: Date.now() - startedAt, outcome, ...turn.limit === undefined ? {} : { limit: turn.limit },
-          model: turnAgent?.model ?? params.model, prompt: params.text,
+          model: turnAgent?.model ?? params.model, ...spent?.responseModel === undefined ? {} : { responseModel: spent.responseModel },
+          prompt: params.text,
           ...turn.firstTextMs === undefined ? {} : { firstTextMs: turn.firstTextMs }, steps: turn.stepLog, ...turn.tools, usage: spent,
           ...review === undefined ? {} : { review },
           ...timing === undefined ? {} : { timing }
@@ -509,7 +520,7 @@ export function createConnection(options: {
         void sessions.record(record, snapshot).catch(() => { options.logger.error('Assistant session log write failed') })
       }
       // a slow turn shows where it went: no prompt or scene content, only shape and timing
-      options.logger.info(`assistant turn=${turnId} ms=${Date.now() - startedAt} ok=${ok} steps=${turn.steps}` +
+      options.logger.info(`assistant turn=${turnId} model=${turnAgent?.model ?? params.model ?? 'unknown'} ms=${Date.now() - startedAt} ok=${ok} steps=${turn.steps}` +
         (turn.limit === undefined ? '' : ` limit=${turn.limit}`) + (timing === undefined ? '' : ` ${timingLine(timing)}`))
       if (tracked !== undefined) {
         options.operations?.turnFinished(tracked, { outcome, ...turn.tools, usage: spent })
@@ -575,6 +586,7 @@ export function createConnection(options: {
         agent?.dispose()
         agent = null
         identity = ''
+        place = ''
         return
       }
       if (message.kind === 'forget') {
@@ -583,6 +595,7 @@ export function createConnection(options: {
         agent?.dispose()
         agent = null
         identity = ''
+        place = ''
         const memory = options.memory
         if (memory !== undefined) saving = saving.then(() => memory.forget(message.id as string)).catch(() => { options.logger.error('Assistant memory deletion failed') })
         return

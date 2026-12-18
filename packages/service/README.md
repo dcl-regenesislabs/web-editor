@@ -313,7 +313,7 @@ block and directory overhead when sizing the volume; logical byte limits are not
 | `ANTHROPIC_OAUTH_SETUP_TOKEN` | none | Node-only Claude setup token; seeds `.auth.json` in a sibling `.assistant` directory unless `--ai-auth` supplies its path |
 | `SERVICE_VERSION` | none | the release this build is; `/health` reports it (the image sets it from the `SERVICE_VERSION` build arg) |
 | `AI_AUTH_PATH` | none | existing OAuth session file (`--ai-auth`) |
-| `AI_MODEL` | `claude-opus-5-5` | assistant model (`--ai-model`); the only model clients may use |
+| `AI_MODEL` | `claude-opus-5-5` | assistant model (`--ai-model`), until an admin picks another on [`/admin/`](#operations-dashboard-and-telemetry); the creator's page is never told which |
 | `ASSISTANT_WALLETS` | any wallet; **required when `NODE_ENV=production`** and a credential is set | comma-separated wallets that may use the assistant, or `*` for any |
 | `ASSISTANT_TURNS_PER_MINUTE` | 30 | assistant turns across all wallets |
 | `ASSISTANT_TURNS_PER_DAY` | 100 | assistant turns per wallet per UTC day |
@@ -418,7 +418,9 @@ It shows:
 - connected assistant sessions and running turns (opaque server ids, model, start, elapsed);
 - prompts, tokens and estimated API cost since the service started;
 - the Claude plan's session (5-hour) and weekly usage of the account in use, when available;
-- the Claude accounts turns go to, each with its state and plan usage, and a form to add or remove them;
+- the model every turn runs on, with a control to switch it;
+- the Claude and Codex accounts turns go to, each with its state and Claude's plan usage, in the order each
+  provider tries them, with controls to add, remove and reorder them;
 - a per-wallet table (prompts, tokens, cost, the service's own daily and weekly allowance used,
   last activity), most tokens first;
 - outcomes, refusals, and how event delivery is doing.
@@ -426,19 +428,34 @@ It shows:
 Wallets appear only on this signed-in page, never in events. It polls
 `<BASE_PATH>/admin/api/status` every 5 seconds while visible. When a poll fails or the sign-in
 expires it says so and keeps the last counters; it never shows zeros it did not read. Its only
-controls add and remove Claude accounts.
+controls switch the model and add, remove and reorder accounts.
 
-**Claude accounts** (`src/ai/accounts.ts`). The configured credential (`ANTHROPIC_OAUTH_SETUP_TOKEN`
-or `AI_AUTH_PATH`) is the first account. To add another, run `claude setup-token` signed in to that
-Claude account and paste the token with a name under *Claude accounts*. Each added account is a 0600
-file in `<assistant dir>/claude-accounts/`, beside the credential and outside `STORAGE_DIR`; the
-dashboard shows only its last four characters and never sends a token back. Up to 20 accounts. Removing one
-takes effect from the next model request; a request already sent with it finishes.
+**The model** (`createPiFactory` in `src/ai/pi.ts`). Every turn runs on one model, `AI_MODEL` until an
+admin picks another under *Model*; the pick is kept in `<assistant dir>/model.json` and outlives a
+restart, and choosing again what `AI_MODEL` names is the way back. Only a model whose provider has a
+signed-in account can be picked. The creator's page is told only that an assistant is there (one
+provider, model `default`); the service resolves each turn to the model in use, so a switch reaches every
+conversation on its next turn, which carries what it remembers so far over to the new model (pi drops
+the old model's reasoning blocks). The model a turn ran on is recorded server-side only: in the
+`assistant turn=… model=…` log line, the session log's `model` and `responseModel`, and the
+`turn_finished` event. Image generation is apart (`AI_IMAGE_AUTH_PATH`) and does not follow this.
 
-pi reads the Claude credential before every model request from one store that hands out the account
+**Accounts** (`src/ai/accounts.ts`). Each provider's configured credential (`ANTHROPIC_OAUTH_SETUP_TOKEN`,
+or that provider's entry of the `AI_AUTH_PATH` file) is its first account. To add a Claude account, run
+`claude setup-token` signed in to it and paste the token; for a Codex account, run
+`node packages/service/scripts/assistant-login.ts --provider codex --auth codex.json` signed in to it and paste
+that file (its `openai-codex` entry alone works too). Each added account is a 0600 file in
+`<assistant dir>/claude-accounts/` (named before Codex joined), beside the credential and outside
+`STORAGE_DIR`; the dashboard shows only its last four characters and never sends a token back. Up to 20
+accounts. Removing one takes effect from the next model request; a request already sent with it finishes.
+↑ and ↓ order each provider's accounts (kept in `order.json` there); the next request goes to the first
+ready one in the new order, even if that costs the account in use its prompt cache.
+
+pi reads the provider's credential before every model request from one store that hands out the account
 in use. A turn stays on one account (its prompt cache keeps paying off) until Claude answers 429:
 a plan limit (`anthropic-ratelimit-unified-status: rejected`, or a window at 100%) parks the account
-until its reset time, a burst for `retry-after` or a minute. pi then retries the request (3 times,
+until its reset time, a burst for `retry-after` or a minute. Codex sends no such headers, so a Codex 429
+parks its account for `retry-after` or a minute, and the next one takes over. pi then retries the request (3 times,
 from 2 seconds) and the retry reads the next ready account, so a running turn carries on. Each turn's
 requests run in their own async context, so a response is credited to the account that request was given
 even while other turns switch accounts. A token
@@ -447,8 +464,8 @@ account is limited the turn stops at once with "Try again after <first reset>". 
 after a restart the first request to a still-limited account finds out again.
 
 Account writes need the Access sign-in, a same-origin `Origin` (and `Sec-Fetch-Site` when sent),
-a JSON body of at most 2 KB with a `Content-Length`, and at most 20 changes a minute; the log names the admin and the account,
-never the token. A pasted token is checked by the first reply it serves.
+a JSON body of at most 24 KB (a Codex login is two JWTs) with a `Content-Length`, and at most 20 changes a
+minute; the log names the admin and the account or model, never the token. A pasted token is checked by the first reply it serves.
 
 **Live state is in memory** (`src/ai/operations.ts`): a restart clears it and changes "Service
 started". History lives only in the events below; the live count is never derived from them, and a

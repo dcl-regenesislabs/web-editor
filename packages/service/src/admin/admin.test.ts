@@ -5,6 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAccountPool } from '../ai/accounts.ts'
+import { ModelChoiceError } from '../ai/types.ts'
+import type { ModelChoice } from '../ai/types.ts'
 import { createOperations } from '../ai/operations.ts'
 import { createSessionLog } from '../ai/session-log.ts'
 import { ACCESS_AUD, ACCESS_TEAM, accessKeyPair, accessToken } from '../testing/access.ts'
@@ -20,11 +22,11 @@ const key = accessKeyPair('k1')
 const now = Date.now()
 const BASE = 'https://editor.example/svc'
 
-async function admin(fetchKeys = async () => [key.jwk], accounts?: Awaited<ReturnType<typeof createAccountPool>>) {
+async function admin(fetchKeys = async () => [key.jwk], accounts?: Awaited<ReturnType<typeof createAccountPool>>, models?: ModelChoice) {
   const logs = await createLogComponent({ config: createConfigComponent({ LOG_LEVEL: 'OFF' }) })
   const operations = createOperations()
   const component = createAdminComponent({ logs }, {
-    accounts,
+    accounts, models,
     access: { kind: 'cloudflare-access', verifier: createAccessVerifier({ teamDomain: ACCESS_TEAM, audience: ACCESS_AUD, fetchKeys }) },
     basePath: '/svc', version: 'v1', historyUrl: 'https://reports.example/assistant', operations,
     allowance: async () => ({ dailyPercent: 12.5, weeklyPercent: 3, dailyResetAt: '', weeklyResetAt: '' })
@@ -130,6 +132,53 @@ describe('Claude accounts from the dashboard', () => {
     expect(await (await add(page, { label: 'x', token: 'sk-live-123' }))?.json()).toEqual({ error: 'invalid-token' })
     expect((await add({ ...page, 'cf-access-jwt-assertion': '' }))?.status).toBe(401)
     expect(await accounts.list()).toHaveLength(1)
+  })
+})
+
+describe('Codex accounts, their order and the model from the dashboard', () => {
+  const page = { origin: 'https://editor.example', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }
+
+  it('adds a Codex login, orders accounts and switches the model, all only from the page', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'admin-codex-'))
+    cleanup.push(() => rm(dir, { recursive: true, force: true }))
+    const accounts = await createAccountPool({ primaryPath: join(dir, '.auth.json'), dir: join(dir, 'claude-accounts') })
+    let current: string | null = 'claude-opus-5-5'
+    const models: ModelChoice = {
+      configured: 'claude-opus-5-5', current: () => current,
+      options: async () => [{ provider: 'codex', id: 'gpt-6-astra', signedIn: true }],
+      set: async (id) => {
+        if (id !== null && id !== 'gpt-6-astra') throw new ModelChoiceError('unknown-model')
+        current = id ?? 'claude-opus-5-5'
+      }
+    }
+    const { component } = await admin(undefined, accounts, models)
+    const signedIn = { 'cf-access-jwt-assertion': accessToken(key.privateKey, 'k1', now) }
+    const post = (path: string, body: unknown, headers: Record<string, string> = page) => {
+      const text = JSON.stringify(body)
+      return component.handle(new Request(`${BASE}/admin/api/${path}`, {
+        method: 'POST', headers: { ...signedIn, 'content-length': String(text.length), ...headers }, body: text
+      }))
+    }
+    // a Codex login is two JWTs and a refresh token: well past the old 2 KB limit
+    const login = (n: number) => JSON.stringify({ 'openai-codex': { type: 'oauth', access: `a${n}`.padEnd(1800, 'x'), refresh: `r${n}`.padEnd(1800, 'y'), expires: now + 3600_000 } })
+    const one = await (await post('accounts', { provider: 'openai-codex', label: 'Codex 1', token: login(1) }))?.json()
+    const two = await (await post('accounts', { provider: 'openai-codex', label: 'Codex 2', token: login(2) }))?.json()
+    expect(two.account).toMatchObject({ provider: 'openai-codex', label: 'Codex 2', removable: true })
+    expect(await (await post('accounts', { provider: 'gemini', label: 'x', token: 'y' }))?.json()).toEqual({ error: 'invalid-body' })
+    expect((await post('accounts/order', { ids: [two.account.id, one.account.id] }))?.status).toBe(200)
+    expect(await (await post('accounts/order', { ids: [two.account.id, 'primary'] }))?.json()).toEqual({ error: 'invalid-order' })
+    expect((await post('accounts/order', { ids: [one.account.id] }, { ...page, 'sec-fetch-site': 'cross-site' }))?.status).toBe(403)
+
+    expect(await (await post('model', { model: 'gpt-6-astra' }))?.json()).toEqual({ current: 'gpt-6-astra' })
+    expect((await post('model', { model: 'gpt-6-astra' }, { ...page, origin: 'https://evil.example' }))?.status).toBe(403)
+    expect(await (await post('model', { model: 'nope' }))?.json()).toEqual({ error: 'unknown-model' })
+    const status = JSON.parse(await (await component.handle(new Request(`${BASE}/admin/api/status`, { headers: signedIn })))?.text() ?? '')
+    expect(status.model).toEqual({ current: 'gpt-6-astra', configured: 'claude-opus-5-5', options: [{ provider: 'codex', id: 'gpt-6-astra', signedIn: true }] })
+    expect(status.accounts.filter((account: { provider: string }) => account.provider === 'openai-codex').map((account: { label: string }) => account.label))
+      .toEqual(['Codex 2', 'Codex 1'])
+    // only the last four characters of a token, to tell accounts apart
+    expect(JSON.stringify(status)).not.toMatch(/x{5}|y{4}/)
+    expect(await (await post('model', { model: null }))?.json()).toEqual({ current: 'claude-opus-5-5' })
   })
 })
 

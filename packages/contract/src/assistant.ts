@@ -43,7 +43,7 @@ export type AssistantServerMessage =
   | { kind: 'failure'; message: string }
 
 // One model and one effort for every assistant turn, so every run reads the same. The service
-// may override the model (AI_MODEL).
+// may override the model (AI_MODEL, or an admin's pick on its dashboard), and never tells the page which.
 export const ASSISTANT_MODEL = 'claude-opus-5-5'
 export const ASSISTANT_EFFORT = 'medium'
 

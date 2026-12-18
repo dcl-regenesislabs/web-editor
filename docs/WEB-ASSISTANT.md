@@ -54,9 +54,11 @@ Claude's credential; restarting with the same token preserves its recorded expir
 A setup token has no refresh token: replace it when it expires or is revoked.
 The provider controls actual expiry; redeploying does not renew the token.
 
-More Claude accounts take over when one reaches its plan's limit: paste a `claude setup-token` from
-each under *Claude accounts* on the operations dashboard, no restart needed. Running turns move to the
-next ready account on their own ([how it works](../packages/service/README.md#operations-dashboard-and-telemetry)).
+More accounts take over when one reaches its plan's limit: paste a `claude setup-token`, or a Codex
+login file from `assistant-login.ts --provider codex`, under *Accounts* on the operations dashboard, no
+restart needed, and order them there. Running turns move to the next ready account on their own. The
+dashboard's *Model* switches every conversation to another model (Claude or Codex) from its next turn
+([how it works](../packages/service/README.md#operations-dashboard-and-telemetry)).
 
 Keep that file out of the project data: pass `--ai-auth` (or `AI_AUTH_PATH`) pointing at a
 secret mount, or the service warns at startup. In production (`NODE_ENV=production`) the service

@@ -115,6 +115,7 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   })
   if (authPath !== undefined) {
     accounts = await createAccountPool({
+      // named before Codex accounts joined it: the accounts already added stay where they are
       primaryPath: authPath, dir: join(dirname(authPath), 'claude-accounts'), logger: logs.getLogger('assistant'),
       spend: () => telemetry.operations.snapshot().sinceStart.usage.estimatedCostUsd
     })
@@ -145,7 +146,11 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   }
   const factory = options.agentFactory ?? (authPath === undefined ? undefined :
     await createPiFactory(authPath, (await config.getString('AI_MODEL')) ?? ASSISTANT_MODEL, setupToken, skills,
-      logs.getLogger('assistant'), accounts, { compactAtTokens: compactAt, cacheWarming: warming, codeReview: { mode: codeReview } }))
+      logs.getLogger('assistant'), accounts, {
+        compactAtTokens: compactAt, cacheWarming: warming, codeReview: { mode: codeReview },
+        // beside the credential: the model an admin picks in the dashboard, over AI_MODEL
+        modelChoicePath: join(dirname(authPath), 'model.json')
+      }))
   const pool = await createPoolComponent({ config, logs })
   env.pool = pool.service
   const poolService = pool.service
@@ -159,6 +164,7 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     }),
     basePath: env.basePath, version: env.version, historyUrl: telemetry.historyUrl,
     operations: telemetry.operations, quota: telemetry.quota, telemetry: telemetry.delivery, accounts,
+    models: factory?.models,
     allowance: usage === undefined ? undefined : async (wallet) => usage.forWallet(wallet).balance(),
     pool: poolService === undefined ? undefined : () => poolService.status(),
     sessions
