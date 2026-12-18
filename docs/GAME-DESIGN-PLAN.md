@@ -16,11 +16,19 @@ Terrain  |  Models  |  Gameplay and HUD
 Connect the pieces and check the saved project in edit mode
 ```
 
+Before dispatch, trace the fastest solution with all available abilities in
+`playthrough.shortcut`. Describe the cue, the decision it rewards and the
+consequence in `playthrough.change`. Describe the payoff in `playthrough.mastery`.
+Link `playthrough.action` to the action that implements the change.
+Script and HUD writers receive the plan. Artists working on the action see the
+same cue. The check catches a missing link or an identical description. It cannot
+establish that a choice is interesting or that the finished game enforces it.
+
 Design the world around what the player can do and discover. Choose its
 footprint last. Optional named areas let the planner estimate both the route
 through their centres and the direct gap from arrival to the farthest area.
-These estimates assume 10 m/s on foot and cannot establish which shortcuts
-are passable. The creator and the game determine the shape, scale and pacing.
+For one area the estimate only measures its diameter. These estimates assume
+10 m/s on foot and cannot establish which shortcuts are passable. The creator and the game determine the shape, scale and pacing.
 
 With ready Scene Kit jobs, `footprint.fit` asks the editor to grow the land
 using `sceneSettings.fitArea` before dispatch. It defaults on for recognized

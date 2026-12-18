@@ -49,7 +49,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     collisions: Type.Optional(COLLISIONS), ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
-    description: 'Start build_models alongside modules for ready NEW visuals. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Put repeated visuals in also on one model. At most 200 new targets in all, copies included. Omit for edits.'
+    description: 'Start build_models alongside modules for ready NEW visuals. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'
   })),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
     minItems: 1, maxItems: 24,

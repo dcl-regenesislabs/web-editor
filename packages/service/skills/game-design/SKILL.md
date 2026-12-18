@@ -6,10 +6,26 @@ description: "Own the player experience, world, action bindings, progression and
 # Design the experience once
 
 Use this guide for new games and substantial redesigns. The creator's choices come first.
-Read the current project, relevant kit guides and available animations before committing
-to dependencies. Put each fact in plan_game once. Summarize the opening and the most
-important choice in ordinary language. For a planning request stop there. For a build
-continue automatically. For a small edit keep the other decisions and work intact.
+For a new game, start with original level design. Imagine the scene at the scale
+of a finished game with room to explore. Discard the obvious prototype. What
+spectacular thing does the player get to DO here? Make the environment itself
+part of that action. Describe this signature moment in game before naming it.
+
+A fresh project's starting parcels are temporary. Treat them as blank canvas.
+When the player travels to win, design a full journey in areas first.
+Think in hundreds of metres at avatar speed. Make each objective the payoff
+of a distinct location with its own landmark, approach and playable sequence.
+The player should have to describe what to do differently at each landmark
+to teach a friend how to get there. If you could describe the whole course
+as one straight road with some sideways offsets, rethink its shape in 3D.
+What do you travel through, around, up or under? Where do routes split
+and rejoin? Use the player's movement abilities to make these places
+possible. Keep an intimate setting when play calls for it.
+
+Check the current project, kit guides and animations before committing to
+dependencies. Summarize the opening and the most important choice. For planning
+stop there. For a build continue automatically. For a small edit keep the other
+decisions and work intact.
 
 ## Promise
 
@@ -18,12 +34,40 @@ the opening from the player's eyes. What moves, what can they do immediately, wh
 replies? Make the first useful action possible on arrival and on a late join. Separate
 inferred choices in assumptions. Give the setting a mechanic only this place suggests.
 
-## World
+## What makes it worth learning
 
-Invent the world from the player's fantasy before looking at how much land is
-available. In place, describe the moment that makes this setting worth entering.
-Push past the first workable idea. What can the player see, reach or change here
-that would be impossible in a generic arena? Build the world around that moment.
+Design the most satisfying moment first. Work backwards to a safe way to learn
+it, then change the situation so the player must read the world and adapt.
+An easy retry means a quick return to the decision. Keep the challenge intact.
+Use requested counts for the stated objective only. A collectible can reward
+a whole stretch of play. Give each goal a different problem to solve.
+
+Before ordering work, imagine a skilled player using every available ability
+from the start, including advanced moves. In playthrough.shortcut estimate the
+fastest solution and explain where repeating that tactic fails. Give the
+visible cue and new technique in playthrough.change. In playthrough.mastery
+describe the payoff when the player combines what they learned. Reference
+the binding that implements the change in playthrough.action. More speed,
+a higher count or another copy of the same obstacle leaves the tactic intact.
+Redesign it before dispatch.
+Keep intentional ease or free play. In a quiet experience, show what a curious
+player discovers by changing their approach.
+
+For movement games, trace the fastest line through the required objectives
+before choosing coordinates. A default running jump can cover about 11 m.
+Double jump and glide can carry a player 30–40 m and farther downhill. Compare
+takeoff and landing edges, hazard sweep and height, pickup volume and finish
+conditions together. Can the same jump skip the danger and still score?
+Reward control with a deliberate landing, timing or a change of direction.
+Give movement games a signature traversal mechanic native to the setting.
+A row or loop of equal surfaces with moving blockers is still a prototype.
+Design a ride, transformation or momentum change the player can master.
+Vary landing widths, elevation, direction and timing in response to it. Give
+the safest line and the daring line different advantages. Keep rewarding
+movement abilities and give shortcuts a skill cost.
+Use game-feel/movement.md for tuning.
+
+## World
 
 Sketch the experience from the player's eyes. Keep the first useful action close.
 Frame the view with foreground detail, movement and a skyline that continues
@@ -35,7 +79,17 @@ makes each approach interesting and how an experienced player might cut across
 it. Estimate a direct run at 10 m/s and account for double jumps and gliding.
 If a shortcut collapses the experience, spread the action farther, change the
 terrain or put a consequential decision along the way. Keep frequent actions
-convenient. Extra distance needs a reason to cross it.
+convenient. Extra distance needs a reason to cross it. When the brief leaves
+scope open, aim for a complete adventure that takes minutes to learn and
+rewards mastery on return. If a practiced player can finish in seconds,
+expand the playable journey with distinct encounters, reveals and choices.
+Design the whole route before counting art jobs. For traversal, sketch the
+side view first. Take away the hazards and pickups. Is the shape of the
+ground itself still fun to navigate? If it's a flat row of copies, redesign
+the playable geometry before adding obstacles. Plan rises, descents, banks
+and crossings with different silhouettes. Give each landmark a model brief.
+One procedural model can build a varied stretch from a list of centre,
+elevation and size tuples shared with gameplay. Use also for identical props.
 
 Choose footprint last. Allow room for the action at full speed, the camera,
 the horizon and future exploration. Expand beyond starter parcels whenever

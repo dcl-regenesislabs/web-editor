@@ -16,7 +16,9 @@ export function modelAssignment<T extends { into: string; brief: string; require
   const clips = actions.flatMap(a => a.target === spec.into && typeof a.clip === 'string' ? [a.clip] : [])
   const use = actions.map(({ id, target, tool, motion, contact, clip }) =>
     ({ id, target, tool: id === upgradedWork ? spec.into : tool, motion, contact, clip }))
-  const brief = spec.brief + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use)
+  const play = design?.source?.playthrough
+  const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
+  const brief = spec.brief + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
     ...spec, brief,
     ...(clips.length ? { autoplay: false, requiredClips: [...new Set([...(spec.requiredClips ?? []), ...clips])] } : {})
@@ -34,25 +36,34 @@ const positive = Type.Number({ exclusiveMinimum: 0 })
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
-  game: section(SECTIONS.game), look: section(SECTIONS.look), place: section(SECTIONS.place), screen: section(SECTIONS.screen),
-  loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
+  game: section('Player fantasy, camera and signature playable interaction unique to this setting.'),
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
+  areas: Type.Optional(Type.Array(Type.Object({
+    name: Type.String({ minLength: 1, maxLength: 40 }),
+    landmark: Type.String({ minLength: 3, maxLength: 200, description: 'Distinctive playable structure and silhouette on approach.' }),
+    introduces: Type.String({ minLength: 3, maxLength: 200, description: 'What different skill or choice does this encounter demand? How does its geometry create that challenge?' }),
+    height: Type.Number({ description: 'Playable elevation in metres. For traversal design the vertical profile before placing art.' }),
+    x: Type.Number(), z: Type.Number(), radius: positive,
+    gate: Type.String({ maxLength: 200, description: 'How access changes, if relevant. Leave empty for open access.' }),
+    mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
+  }), {
+    description: 'For games about travel, plan the entire journey here first. Map each encounter from the opening to the climax in its own playable area in route order, in metres. Use custom geometry for vertical spaces. Origin at the base parcel south-west corner. X east, Z north. For terrain paths allow at most 0.4 m climb per metre between edges.'
+  })),
+  playthrough: Type.Optional(Type.Object({
+    shortcut: section('Trace the fastest solution using all available abilities from the start. What stops a skilled player repeating it all the way to victory?'),
+    change: section('Visible cue and different technique that succeeds there. Include recovery.'),
+    mastery: section('How does the player combine learned skills for a memorable payoff or revisit?'),
+    action: section('ID in bindings.actions that implements this change.')
+  }, { description: 'Required for new games. Work through the easiest solution before choosing the world size. For free play describe a discovery.' })),
+  loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
+  look: section(SECTIONS.look),
+  place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
+  screen: section(SECTIONS.screen),
   bindings: BINDINGS,
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
   revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
   retry: Type.Optional(Type.Boolean({ description: 'After rejection in this turn send retry:true and only corrected fields.' })),
   singleView: Type.Optional(Type.Boolean({ description: 'One camera frames the play space.' })),
-  areas: Type.Optional(Type.Array(Type.Object({
-    name: Type.String({ minLength: 1, maxLength: 40 }),
-    x: Type.Number(), z: Type.Number(), radius: positive,
-    height: Type.Number(),
-    landmark: Type.String({ minLength: 3, maxLength: 200, description: 'What makes this place unmistakable on approach.' }),
-    introduces: Type.String({ minLength: 3, maxLength: 200, description: 'What players discover or can do differently here.' }),
-    gate: Type.String({ maxLength: 200, description: 'How access changes, if relevant. Leave empty for open access.' }),
-    mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
-  }), {
-    description: 'Optional places in approach order, in scene metres. Origin at the base parcel south-west corner. X east, Z north. For terrain paths allow at most 0.4 m climb per metre between edges.'
-  })),
   footprint: Type.Object({
     width: positive, depth: positive,
     fit: Type.Optional(Type.Boolean({
@@ -143,6 +154,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     sections.push(`${heading}. ${value}`)
   }
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
+  if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
@@ -207,10 +219,18 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
 }
 
 // Called only after the tool schema has validated the entire candidate.
-export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign): string {
+export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign, newGame = false): string {
   const bindings = plan.bindings as Bindings
   const conflict = bindingIssue(bindings) ?? outOfReach(plan)
   if (conflict) throw Error(conflict)
+  const play = plan.playthrough
+  if (object(play)) {
+    if (!bindings.actions.some(a => a.id === play.action)) throw Error('Link playthrough.action to an existing action ID in bindings.actions.')
+    const steps = [play.shortcut, play.change, play.mastery].map(step => plain(String(step)))
+    if (new Set(steps).size < steps.length) throw Error('Give the opening tactic, different decision and payoff distinct descriptions.')
+  } else if (newGame) {
+    throw Error('Include playthrough. Trace the opening strategy, what changes, the payoff and which action implements the change.')
+  }
   const areas = design.origins ?? []
   const names = new Set<string>()
   const size = design.footprint
@@ -236,7 +256,7 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   }
   if (areas.length === 1 && areas[0].radius) metres = 2 * areas[0].radius
   if (metres > 0) {
-    const route = areas.length === 1 ? 'Across the play area' : 'Route through area centres'
+    const route = areas.length === 1 ? 'Single area diameter' : 'Route through area centres'
     distances.push(route + ' ' + figure(metres) + ' m, about ' + figure(metres / 10) +
       ' s at 10 m/s before obstacles. Check the shortest playable shortcut too.')
   }

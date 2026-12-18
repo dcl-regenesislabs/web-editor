@@ -91,7 +91,7 @@ it('keeps dependencies separate and out of the reusable design', () => {
 it('reports actual route distance independently of surrounding scenery', () => {
   const areas = [{ name: 'Trailhead', x: 5, z: 5, height: 0 }, { name: 'Falls', x: 35, z: 45, height: 0 }]
   const clearing = { ...island, areas: [{ ...areas[0], x: 40, z: 40, radius: 19 }] }
-  expect(checkDesign(clearing, designOf(clearing)!)).toContain('Across the play area 38 m, about 3.8 s')
+  expect(checkDesign(clearing, designOf(clearing)!)).toContain('Single area diameter 38 m, about 3.8 s')
   const route = { ...island, areas }
   expect(checkDesign(route, designOf(route)!)).toContain('50 m, about 5 s at 10 m/s')
 })
@@ -106,7 +106,7 @@ it('reports shortcuts without dictating a world shape, area count or minimum dis
     return checkDesign(design.source!, design)
   }
   expect(check()).not.toContain('Direct gap')
-  expect(check(20)).toContain('Across the play area 20 m')
+  expect(check(20)).toContain('Single area diameter 20 m')
   expect(check(20, 60)).toContain('farthest area: 20 m')
   expect(check(20, 120, 40)).toContain('farthest area: 80 m')
   expect(check(20, 60, 140, 490)).toContain('farthest area: 450 m')
@@ -118,5 +118,29 @@ it('allows custom geometry beyond the dimensions of one terrain helper', () => {
     areas: [{ name: 'Caldera', x: 400, z: 280, radius: 220, height: 120, landmark: 'Crown', introduces: 'Gliding', gate: '', mood: 'Ash' }]
   })
   const design = designOf(plan)!
-  expect(checkDesign(design.source!, design)).toContain('Across the play area 440 m')
+  expect(checkDesign(design.source!, design)).toContain('Single area diameter 440 m')
+})
+
+it('requires a new game to connect its change of strategy to a real action and preserves older plans', () => {
+  const first = designOf(island)!
+  expect(() => checkDesign(island, first, true)).toThrow('Include playthrough')
+  expect(() => checkDesign(island, first)).not.toThrow()
+  const playthrough = {
+    shortcut: 'Keep returning to the nearest vein.',
+    change: 'When the vein goes dark, follow the glowing reef for a bigger load or wait for the local refill.',
+    mastery: 'Start the return while the tide still exposes the reef.',
+    action: 'mine'
+  }
+  const plan = { ...island, playthrough }
+  const design = designOf(plan)!
+  expect(checkDesign(plan, design, true)).toContain('130 s')
+  expect(design.text).toContain(playthrough.shortcut)
+  expect(design.text).toContain(playthrough.change)
+  expect(modelAssignment({ into: 'Vein', brief: 'Ore' }, design).brief).toContain(playthrough.change)
+  expect(modelAssignment({ into: 'Market', brief: 'Shop' }, design).brief).not.toContain(playthrough.change)
+  const draft = planDraft(undefined, () => design)
+  const stale = designOf(draft.prepare({ revise: design.revision, playthrough: { action: 'dig' } }))!
+  expect(() => checkDesign(stale.source!, stale)).toThrow('action ID')
+  const repeated = { ...plan, playthrough: { ...playthrough, change: playthrough.shortcut.toUpperCase() } }
+  expect(() => checkDesign(repeated, designOf(repeated)!, true)).toThrow('different decision')
 })
