@@ -44,7 +44,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     introduces: Type.String({ minLength: 3, maxLength: 200, description: 'What different skill or choice does this encounter demand? How does its geometry create that challenge?' }),
     height: Type.Number({ description: 'Playable elevation in metres. For traversal design the vertical profile before placing art.' }),
     x: Type.Number(), z: Type.Number(), radius: positive,
-    gate: Type.String({ maxLength: 200, description: 'How access changes, if relevant. Leave empty for open access.' }),
+    gate: Type.Optional(Type.String({ maxLength: 200, description: 'How access changes. Omit for open access.' })),
     mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
   }), {
     description: 'For games about travel, plan the entire journey here first. Map each encounter from the opening to the climax in its own playable area in route order, in metres. Use custom geometry for vertical spaces. Origin at the base parcel south-west corner. X east, Z north. For terrain paths allow at most 0.4 m climb per metre between edges.'

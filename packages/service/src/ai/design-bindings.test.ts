@@ -112,6 +112,12 @@ it('reports shortcuts without dictating a world shape, area count or minimum dis
   expect(check(20, 60, 140, 490)).toContain('farthest area: 450 m')
 })
 
+it('accepts open areas without retrying the route for empty gate fields', () => {
+  const area = { x: 32, z: 32, radius: 10, height: 20, name: 'Port', landmark: 'Dock', introduces: 'Board the ferry', mood: 'Mist' }
+  const plan = planDraft().prepare({ ...island, areas: [area] })
+  expect(designOf(plan)?.place).toContain('Gate: none')
+})
+
 it('allows custom geometry beyond the dimensions of one terrain helper', () => {
   const plan = planDraft().prepare({
     ...island, footprint: { width: 800, depth: 560 },
