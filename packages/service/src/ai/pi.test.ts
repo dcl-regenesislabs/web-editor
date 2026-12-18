@@ -632,6 +632,12 @@ const asks = (steps: readonly Asked[]) => steps.map(([name, args]) => fauxAssist
 
 /** The design the creator wrote for Build B ("Mercado Rush"), word for word, with the two headings it leaves out decided. */
 const DESIGN = {
+  playthrough: {
+    shortcut: 'Keep chopping the first order.',
+    change: 'A steaming pot warns the cook to leave the board or lose the soup. Resume chopping after serving.',
+    mastery: 'Prepare the next order while keeping two soups off the boil.',
+    action: 'chop'
+  },
   bindings: { owner: 'server', targets: ['Board'], actions: [{ id: 'chop', target: 'Board', input: 'hold', result: 'slice', via: 'station' }] },
   game: '"Mercado Rush": a street-food stall in a covered market at midday, run by 1 to 4 cooks. Everything is built from market things: counters are stacked fruit crates with a painted plank on top, stoves are cut oil drums with a grill, the sink is an enamel basin on a crate, the serving window is a striped awning with a brass bell.',
   look: 'Three colours and nothing else: chili red, market teal, cream. One material: hand-painted wood with a lighter stripe along every top edge. Every station is one family: same crate base, same plank top, same stripe, and a painted sign on its front with an icon of what it does. Stations are 2.4 m wide and 1.1 m tall so they read from the game camera; food on a counter is 0.5 m or larger. No text lying on the floor: words live on the signs and on the screen.',
@@ -777,6 +783,25 @@ it('takes the design the creator wrote for Mercado Rush under its nine headings,
   const turn = await gameTurn([...asks([['plan_game', placeless], ['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
   expect(turn.errors).toHaveLength(1)
   expect(turn.errors[0]).toContain('- place: ')
+})
+
+it('holds the writers when an obstacle course can ship without a planned decision', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  const { playthrough: _playthrough, ...old } = DESIGN
+  const course = {
+    ...old, game: 'Collect three tokens and reach the arch', loop: 'Jump the same gap and sweeper each time',
+    footprint: { width: 64, depth: 64 },
+    bindings: { owner: 'local', targets: ['Gate'], actions: [{ id: 'pass', target: 'Gate', via: 'Rules', input: 'run', result: 'finish' }] },
+    modules: { contract: 'Use Gate', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] },
+    defer: { models: 'Use existing objects' }
+  }
+  const calls: string[] = []
+  const turn = await gameTurn([...asks([['plan_game', course]]), fauxAssistantMessage('Waiting.')], (tool, args) => {
+    calls.push(tool)
+    return answered(tool, args)
+  }, [], undefined, 'Build a colourful rooftop platform game where I collect three tokens, dodge moving obstacles, and reach the finish.')
+  expect(turn.errors).toEqual([expect.stringContaining('Include playthrough')])
+  expect(calls).toEqual([])
 })
 
 it('fits the whole journey before placing art and retries a failed fit without starting writers', async () => {

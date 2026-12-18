@@ -394,7 +394,10 @@ For new games and substantial redesigns the service loads the
 [game design skill](./packages/service/skills/game-design/SKILL.md) automatically.
 Edit that file and restart the service to change the design guidance for new sessions.
 The assistant records the decisions in `plan_game`. For recognized English creation requests
-the service holds project changes until the game plan passes. With Scene Kit, the plan supplies
+the service holds project changes until the game plan passes. A new game records
+the opening strategy, what rewards adapting, the payoff and the responsible
+action in `playthrough`. This design step leaves Play closed.
+With Scene Kit, the plan supplies
 ready script and art jobs together and explains each missing job in `defer`.
 The assistant designs the world before choosing its footprint. Area distances and
 shortcut estimates guide the design. With ready Scene Kit jobs the editor fits

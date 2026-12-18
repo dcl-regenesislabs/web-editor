@@ -384,7 +384,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const fit = (grow === undefined ? waitingFor === 'new game' : grow === true) && (jobs !== undefined || models !== undefined)
           let checks: string
           try {
-            checks = checkDesign(args, planned)
+            checks = checkDesign(args, planned, waitingFor === 'new game' && !args.revise)
             if (modules && waitingFor === 'new game') checkAssignments(args)
             if (modules && jobs !== undefined) modules.check(jobs)
           } catch (error) {
