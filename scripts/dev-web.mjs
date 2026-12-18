@@ -11,8 +11,8 @@
 // WEB_EDITOR_DIR set to this checkout. Ctrl+C stops all of them.
 //
 // The assistant shows only with a model session for the service: sign in once with
-// `node packages/service/scripts/assistant-login.ts --provider codex --auth .data/assistant/.auth.json`,
-// then add `--ai-auth .data/assistant/.auth.json`. For thumbnails, pass the same path to --ai-image-auth or sign in separately:
+// `node packages/service/scripts/assistant-login.ts --provider claude --auth .data/assistant/.auth.json`,
+// then add `--ai-auth .data/assistant/.auth.json`. Thumbnails need a ChatGPT session too:
 // `npm run -w @dcl-editor/service image-login -- --out .data/assistant/image-auth.json`, then `--ai-image-auth` with it.
 //
 // Rebuild after editing the editor: `npm run build -w @dcl-editor/web`, then reload the page;

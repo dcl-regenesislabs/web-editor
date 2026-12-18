@@ -113,20 +113,20 @@ describe('component service', () => {
     expect(await (await fetch(base + '/health')).json()).toMatchObject({ flags: ['DCL_SCENE_KIT', 'DCL_FAST_MODELS'] })
   })
 
-  it('offers all three Astra versions to admins through the thumbnail login and hides them from creators', async () => {
+  it('offers all three Astra versions to admins, keeps the configured model until one is picked, and hides them from creators', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'dcl-astra-'))
     cleanup.push(() => rm(dir, { recursive: true, force: true }))
-    const imageAuth = join(dir, 'images.json')
+    const auth = join(dir, '.auth.json')
     const codex = { type: 'oauth', access: 'synthetic', refresh: 'synthetic', expires: Date.now() + 3_600_000 }
-    await writeFile(imageAuth, JSON.stringify({ 'openai-codex': codex }))
+    await writeFile(auth, JSON.stringify({ 'openai-codex': codex }))
     const program = await createTestService({ vars: {
-      ADMIN_LOCAL: '1', AI_AUTH_PATH: join(dir, 'chat.json'), ANTHROPIC_OAUTH_SETUP_TOKEN: 'sk-ant-oat-synthetic-test-token', AI_IMAGE_AUTH_PATH: imageAuth
+      ADMIN_LOCAL: '1', AI_AUTH_PATH: auth, ANTHROPIC_OAUTH_SETUP_TOKEN: 'sk-ant-oat-synthetic-test-token'
     } })
     cleanup.push(program.stop)
     const status = await fetch(program.base + '/admin/api/status')
     expect(await status.json()).toMatchObject({
       model: {
-        current: 'gpt-6.3-astra', pinned: false,
+        current: 'claude-opus-5-5', pinned: false,
         options: expect.arrayContaining(['gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.3-astra'].map((id) => ({ provider: 'codex', id, signedIn: true })))
       }
     })

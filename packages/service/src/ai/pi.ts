@@ -5,7 +5,7 @@ import type {
   AgentSession, CompactionResult, Extension, FileEntry, ResourceLoader, ToolDefinition
 } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASSET_KINDS, ASSISTANT_EFFORT, object } from '../../../contract/src/assistant.ts'
+import { ASSET_KINDS, ASSISTANT_EFFORT, ASSISTANT_MODEL, object } from '../../../contract/src/assistant.ts'
 import type { AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import { ASSET_ACTIONS, EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
@@ -136,6 +136,9 @@ const MAX_BUILD_ROUNDS = 4
 
 /** The code review beside a turn that writes enough scene code; the deadline and the end wait are for tests. */
 export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number; endWaitMs?: number }
+
+// one model for every turn, and no choice to make in the composer (contract/assistant.ts)
+export { ASSISTANT_MODEL }
 
 export interface PiTuning {
   /** Where the model an admin chose is kept. */

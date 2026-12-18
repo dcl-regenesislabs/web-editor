@@ -39,7 +39,7 @@ it('creates a browser-only agent with synthetic OAuth credentials without callin
   expect(await factory.providers()).toEqual([{ id: 'claude', label: 'Assistant', available: true, models: [PUBLIC_MODEL], defaultModel: PUBLIC_MODEL }])
   const resolved = await factory.resolve?.({ provider: 'claude', model: PUBLIC_MODEL, text: 'Not sent' })
   expect(resolved?.provider).toBe('claude')
-  expect(resolved?.model).toBe('claude-opus-5-5')
+  expect(resolved?.model).toMatch(/^claude-/)
   const agent = await factory.create({ provider: 'claude', text: 'Not sent' }, async () => 'unused', () => {})
   expect(agent.model).toBe(resolved?.model)
   await agent.abort()

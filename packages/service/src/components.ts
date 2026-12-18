@@ -19,7 +19,7 @@ import { createSessionLog, DEFAULT_SESSION_LOG_LIMITS } from './ai/session-log.t
 import { CODE_REVIEW_MODES, DEFAULT_CODE_REVIEW_MODE, isCodeReviewMode } from './ai/code-review-turn.ts'
 import { createUsageMeter, DEFAULT_USAGE_LIMITS } from './ai/usage.ts'
 import {
-  CACHE_WARMING_MODES, createPiFactory, DEFAULT_CACHE_WARMING, DEFAULT_COMPACT_AT_TOKENS, isCacheWarming, MIN_COMPACT_AT_TOKENS
+  ASSISTANT_MODEL, CACHE_WARMING_MODES, createPiFactory, DEFAULT_CACHE_WARMING, DEFAULT_COMPACT_AT_TOKENS, isCacheWarming, MIN_COMPACT_AT_TOKENS
 } from './ai/pi.ts'
 import { codexTokenSource, createCodexImageProvider } from './ai/images.ts'
 import type { AgentFactory } from './ai/types.ts'
@@ -116,7 +116,7 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   if (authPath !== undefined) {
     accounts = await createAccountPool({
       // named before Codex accounts joined it: the accounts already added stay where they are
-      primaryPath: authPath, imageAuthPath, dir: join(dirname(authPath), 'claude-accounts'), logger: logs.getLogger('assistant'),
+      primaryPath: authPath, dir: join(dirname(authPath), 'claude-accounts'), logger: logs.getLogger('assistant'),
       spend: () => telemetry.operations.snapshot().sinceStart.usage.estimatedCostUsd
     })
   }
@@ -145,7 +145,7 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     throw new Error('ASSISTANT_CODE_REVIEW=shadow keeps what it finds only in the session log: set ASSISTANT_SESSION_LOG=1, or choose on or off')
   }
   const factory = options.agentFactory ?? (authPath === undefined ? undefined :
-    await createPiFactory(authPath, await config.getString('AI_MODEL'), setupToken, skills,
+    await createPiFactory(authPath, (await config.getString('AI_MODEL')) ?? ASSISTANT_MODEL, setupToken, skills,
       logs.getLogger('assistant'), accounts, {
         compactAtTokens: compactAt, cacheWarming: warming, codeReview: { mode: codeReview },
         // beside the credential: the model an admin picks in the dashboard, over AI_MODEL
@@ -181,7 +181,7 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     usage,
     // one image counts 1, so the meter's daily limit is the image cap
     images: imageAuthPath === undefined ? undefined : {
-      provider: createCodexImageProvider({ token: await codexTokenSource(imageAuthPath, accounts?.imageStore) }),
+      provider: createCodexImageProvider({ token: await codexTokenSource(imageAuthPath) }),
       usage: createUsageMeter(join(dirname(imageAuthPath), 'image-usage'), { daily: limits.imagesPerDay, weekly: limits.imagesPerDay * 7 })
     }
   })

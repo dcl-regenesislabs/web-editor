@@ -139,10 +139,10 @@ The explorer is `dcl-one/rendering/bevy-explorer/source`; the paths below are re
    `--slot 1` (up to 9) runs another stack beside the first, from another checkout: every port
    moves by 100 and the printed URL carries `editor-projects`, `editor-mobile` and `bridgePort`.
 
-3. **The assistant locally** uses your Codex OAuth session for GPT-6.3 Astra:
+3. **The assistant locally** uses your own Claude session, never an API key:
 
    ```bash
-   node packages/service/scripts/assistant-login.ts --provider codex --auth .data/assistant/.auth.json
+   node packages/service/scripts/assistant-login.ts --provider claude --auth .data/assistant/.auth.json
    npm run dev -- --bevy ../dcl-one --ai-auth .data/assistant/.auth.json
    ```
 
@@ -200,7 +200,7 @@ The engine needs a real GPU: run gates headed. A Chrome tab in the background do
 ## The deployed project service
 
 `https://web-editor-dev.dclregenesislabs.xyz`, a DigitalOcean droplet (`162.243.43.60`, 4 GB)
-behind Cloudflare. It stores projects and runs the assistant with [server-side OAuth](WEB-ASSISTANT.md#model-selection).
+behind Cloudflare. It stores projects and runs the assistant on the team's Claude subscription.
 
 - **Layout.** `/opt/dcl-editor` holds a copy of `package.json`, `package-lock.json`,
   `packages/contract` and `packages/service` (not a git checkout). The image
@@ -209,7 +209,7 @@ behind Cloudflare. It stores projects and runs the assistant with [server-side O
 - **Secrets** live in `/opt/dcl-editor/packages/service/.env` (mode 600). Never commit or print it.
   Production refuses to start without `ALLOWED_ORIGINS` (`https://decentraland.zone`), `PUBLIC_URL`,
   `TICKET_SECRET`, `WKC_METRICS_BEARER_TOKEN`, `STORAGE_WALLETS` and, with a model credential,
-  `ASSISTANT_WALLETS` (both `*` here). The Claude credential is `ANTHROPIC_OAUTH_SETUP_TOKEN` from
+  `ASSISTANT_WALLETS` (both `*` here). The credential is `ANTHROPIC_OAUTH_SETUP_TOKEN` from
   `claude setup-token` (`sk-ant-oat…`); an empty `ANTHROPIC_OAUTH_SETUP_TOKEN=` line crashes startup.
 - **Redeploy:** the image installs the pinned mobile runtime from npm and builds
   `packages/mobile-preview/dist` itself; it rejects missing runtime artifacts.

@@ -1,4 +1,3 @@
-import type { CredentialStore } from '@earendil-works/pi-ai'
 import { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
 
@@ -163,8 +162,8 @@ export function createCodexImageProvider(options: { token(signal?: AbortSignal):
 }
 
 /** The ChatGPT access token in a pi OAuth session file, refreshed (and saved, mode 0600) by pi when it is about to expire. */
-export async function codexTokenSource(authPath: string, credentials?: CredentialStore): Promise<(signal?: AbortSignal) => Promise<string>> {
-  const runtime = await ModelRuntime.create({ authPath, credentials, modelsPath: null, refreshOnCreate: false })
+export async function codexTokenSource(authPath: string): Promise<(signal?: AbortSignal) => Promise<string>> {
+  const runtime = await ModelRuntime.create({ authPath, modelsPath: null, refreshOnCreate: false })
   return async (signal) => {
     const resolved = await runtime.getAuth('openai-codex', signal === undefined ? {} : { signal })
     const token = resolved?.auth.apiKey

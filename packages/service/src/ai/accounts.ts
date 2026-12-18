@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import type { Credential, CredentialInfo, CredentialStore } from '@earendil-works/pi-ai'
 import { object } from '../../../contract/src/assistant.ts'
 import { createQuotaMonitor, DISABLED_QUOTA } from './quota.ts'
@@ -57,7 +57,6 @@ export class AccountError extends Error {
  */
 export interface AccountPool {
   store: CredentialStore
-  imageStore?: CredentialStore
   /** Runs one turn's model requests, so each response is credited to the account its own request used. */
   scope<T>(work: () => Promise<T>): Promise<T>
   /** The account this turn's last credential was handed out for: its next response belongs to it. */
@@ -141,51 +140,9 @@ function limitedUntil(headers: Record<string, string>, now: number): number {
   return now + (Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, UNKNOWN_RESET_MS) : BURST_MS)
 }
 
-function credentialFile(path: string): CredentialStore & { readAll(): Promise<AuthData> } {
-  const queue = serialized()
-  async function readAll(): Promise<AuthData> {
-    let saved: unknown
-    try {
-      saved = JSON.parse(await readFile(path, 'utf8'))
-    } catch (error) {
-      if (object(error) && error.code === 'ENOENT') return {}
-      throw new Error('Could not load the assistant OAuth session file.')
-    }
-    if (!object(saved)) throw new Error('Invalid assistant OAuth session file.')
-    return Object.fromEntries(Object.entries(saved).filter((entry): entry is [string, Credential] => isCredential(entry[1])))
-  }
-
-  return {
-    readAll,
-    async read(id) { return (await readAll())[id] },
-    async list() {
-      return Object.entries(await readAll()).map(([providerId, credential]) => ({ providerId, type: credential.type }))
-    },
-    modify(id, change) {
-      return queue(async () => {
-        const data = await readAll()
-        const next = await change(data[id])
-        if (next === undefined) return data[id]
-        data[id] = next
-        await writePrivate(path, data)
-        return next
-      })
-    },
-    delete(id) {
-      return queue(async () => {
-        const data = await readAll()
-        if (!(id in data)) return
-        delete data[id]
-        await writePrivate(path, data)
-      })
-    }
-  }
-}
-
 export async function createAccountPool(options: {
   /** The auth file holding the primary Claude and Codex credentials and every other provider's. */
   primaryPath: string
-  imageAuthPath?: string
   /** Where accounts added from the dashboard are kept, one 0600 file each. */
   dir: string
   logger?: { info(message: string): void; warn(message: string): void }
@@ -195,15 +152,31 @@ export async function createAccountPool(options: {
 }): Promise<AccountPool> {
   const now = options.now ?? Date.now
   const fresh = () => ({ limitedUntil: 0, rejected: false, quota: createQuotaMonitor({ spend: options.spend, now }) })
-  const primary = credentialFile(options.primaryPath)
-  const imageStore = options.imageAuthPath === undefined ? undefined :
-    resolve(options.imageAuthPath) === resolve(options.primaryPath) ? primary : credentialFile(options.imageAuthPath)
+  const primaryQueue = serialized()
   const accountQueues = new Map<string, ReturnType<typeof serialized>>()
   const queueFor = (id: string) => {
     let queue = accountQueues.get(id)
     if (queue === undefined) accountQueues.set(id, queue = serialized())
     return queue
   }
+
+  async function readPrimary(): Promise<AuthData> {
+    let saved: unknown
+    try {
+      saved = JSON.parse(await readFile(options.primaryPath, 'utf8'))
+    } catch (error) {
+      if (object(error) && error.code === 'ENOENT') return {}
+      throw new Error('Could not load the assistant OAuth session file.')
+    }
+    if (!object(saved)) throw new Error('Invalid assistant OAuth session file.')
+    return Object.fromEntries(Object.entries(saved).filter((entry): entry is [string, Credential] => isCredential(entry[1])))
+  }
+
+  const updatePrimary = (change: (data: AuthData) => Promise<boolean>) => primaryQueue(async () => {
+    const data = await readPrimary()
+    if (await change(data)) await writePrivate(options.primaryPath, data)
+    return data
+  })
 
   const primaries = POOLED_PROVIDERS.map((provider): Account => ({
     id: PRIMARY_ACCOUNT[provider], provider, label: 'Configured account', addedAt: null, file: null, credential: undefined, ...fresh()
@@ -243,18 +216,9 @@ export async function createAccountPool(options: {
   const primaryOf = (provider: PooledProvider) => primaries[POOLED_PROVIDERS.indexOf(provider)]
   const ofProvider = (provider: PooledProvider) => accounts.filter((account) => account.provider === provider)
 
-  // Both runtimes must serialize refreshes against the same file. Thumbnails stay on their own login.
-  const hasCodexAccount = ofProvider('openai-codex').some((account) => account.credential !== undefined)
-  const useImages = imageStore !== undefined && imageStore !== primary && !hasCodexAccount &&
-    (await primary.read('openai-codex')) === undefined && (await imageStore.read('openai-codex'))?.type === 'oauth'
-  const codexStore = useImages ? imageStore : primary
-  if (useImages) primaryOf('openai-codex').label = 'Thumbnail account'
-  const storeFor = (id: string) => id === 'openai-codex' ? codexStore : primary
-
   async function refreshPrimary(): Promise<AuthData> {
-    const data = await primary.readAll()
-    for (const account of primaries) account.credential = data[account.provider]
-    if (useImages) primaryOf('openai-codex').credential = await codexStore.read('openai-codex')
+    const data = await readPrimary()
+    for (const primary of primaries) primary.credential = data[primary.provider]
     return data
   }
 
@@ -277,7 +241,7 @@ export async function createAccountPool(options: {
 
   const store: CredentialStore = {
     async read(providerId) {
-      if (!isPooledProvider(providerId)) return primary.read(providerId)
+      if (!isPooledProvider(providerId)) return (await readPrimary())[providerId]
       await refreshPrimary()
       const chosen = choose(providerId)
       const request = requests.getStore()
@@ -299,7 +263,14 @@ export async function createAccountPool(options: {
       const issued = byId(requests.getStore()?.issued)
       const account = !isPooledProvider(providerId) ? undefined : issued?.provider === providerId ? issued : choose(providerId)
       if (account === undefined || account.file === null) {
-        const result = await storeFor(providerId).modify(providerId, change)
+        let result: Credential | undefined
+        await updatePrimary(async (data) => {
+          const next = await change(data[providerId])
+          result = next ?? data[providerId]
+          if (next === undefined) return false
+          data[providerId] = next
+          return true
+        })
         if (isPooledProvider(providerId)) primaryOf(providerId).credential = result
         return result
       }
@@ -313,7 +284,11 @@ export async function createAccountPool(options: {
       })
     },
     async delete(providerId) {
-      await storeFor(providerId).delete(providerId)
+      await updatePrimary(async (data) => {
+        if (!(providerId in data)) return false
+        delete data[providerId]
+        return true
+      })
     }
   }
 
@@ -339,7 +314,6 @@ export async function createAccountPool(options: {
 
   return {
     store,
-    imageStore,
     scope: (work) => requests.run({}, work),
     current: () => requests.getStore()?.issued,
     responded(id, status, headers) {

@@ -190,10 +190,6 @@ files, open any of them side by side with the chat, and edit them yourself.
 You can also paste or attach screenshots and reference images — "make the door
 look like this" — and the assistant sees them.
 
-The default model is GPT-6.3 Astra when the service has Codex OAuth, including the
-thumbnail login. Claude-only installations keep Opus 5.5. A saved dashboard choice
-takes precedence. See [model selection](docs/WEB-ASSISTANT.md#model-selection).
-
 The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to

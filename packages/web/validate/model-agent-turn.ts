@@ -4,7 +4,7 @@ import { connectDevtoolsCli } from './devtools-cli.ts'
 import { connectPreview, type PreviewConnection } from './preview-cdp.mjs'
 import { createPiFactory } from '../../service/src/ai/pi.ts'
 import { createSkillsComponent } from '../../service/src/adapters/skills.ts'
-import { ASSISTANT_EFFORT, ASSISTANT_MAX_IMAGE_BYTES, isCatalogSearch } from '../../contract/src/assistant.ts'
+import { ASSISTANT_EFFORT, ASSISTANT_MAX_IMAGE_BYTES, ASSISTANT_MODEL, isCatalogSearch } from '../../contract/src/assistant.ts'
 import type { BrowserToolName } from '../../contract/src/assistant.ts'
 import { createToolQueue } from '../../contract/src/assistant-queue.ts'
 
@@ -15,8 +15,9 @@ const config = JSON.parse(await fs.readFile(configPath, 'utf8')) as {
 if (!config.devtools && (!config.cdp || !(config.frame ?? config.url))) throw new Error('Set devtools or cdp and frame/url for the open benchmark scene.')
 const frame: PreviewConnection = config.devtools ? connectDevtoolsCli(config.devtools) : await connectPreview(config.cdp!, (config.frame ?? config.url)!)
 const skills = await createSkillsComponent()
-const factory = await createPiFactory(config.auth, undefined, undefined, skills, { info: (message) => console.log(message) }, undefined, { codeReview: { mode: 'off' } })
-if (!factory.resolve || !(await factory.providers()).some((p) => p.available)) throw new Error('Sign in to the editor service before running the model benchmark.')
+const factory = await createPiFactory(config.auth, ASSISTANT_MODEL, undefined, skills, { info: (message) => console.log(message) }, undefined, { codeReview: { mode: 'off' } })
+const providers = await factory.providers()
+if (!providers.some((provider) => provider.id === 'claude' && provider.available)) throw new Error('Sign in to the editor service before running the model benchmark.')
 const tools: Array<{ name: string; args: unknown; startedMs: number; durationMs?: number; error?: string; result?: unknown }> = []
 const placements: Array<{ source: 'generated' | 'catalog'; model: string; id: string; elapsedMs: number }> = []
 let answer = ''
@@ -45,7 +46,7 @@ async function readReference(file: string) {
   return { name, dataUrl: `data:image/jpeg;base64,${jpeg.toString('base64')}` }
 }
 const images = config.referenceJpeg === undefined ? undefined : [await readReference(config.referenceJpeg)]
-const params = await factory.resolve({ provider: 'claude', text: config.prompt, context, images })
+const params = { provider: 'claude' as const, model: ASSISTANT_MODEL, text: config.prompt, context, images }
 const runBrowser = async (name: BrowserToolName, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> => {
   const call: typeof tools[number] = { name, args, startedMs: performance.now() - started }
   tools.push(call)

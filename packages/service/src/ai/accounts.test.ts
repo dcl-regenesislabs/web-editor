@@ -94,26 +94,6 @@ it('credits each response to the account its own turn was handed, while turns ov
 
 const codexLogin = (access: string, refresh: string) => JSON.stringify({ 'openai-codex': { type: 'oauth', access, refresh, expires: Date.now() + 3600_000 } })
 
-it('shares thumbnail refreshes without copying the login or rotating thumbnails with chat', async () => {
-  const { options, primaryPath } = await pool()
-  const imageAuthPath = join(options.dir, 'images.json')
-  await writeFile(imageAuthPath, codexLogin('original', 'refresh'))
-  const accounts = await createAccountPool({ ...options, imageAuthPath })
-  const provider = 'openai-codex'
-  expect(await accounts.store.read(provider)).toMatchObject({ access: 'original' })
-  await accounts.store.modify(provider, async (c) => c?.type === 'oauth' ? { ...c, access: 'renewed' } : undefined)
-  expect(await accounts.imageStore?.read(provider)).toMatchObject({ access: 'renewed' })
-  expect(await readFile(primaryPath, 'utf8')).not.toContain(provider)
-  const added = await accounts.add('Chat', codexLogin('dedicated', 'other'), provider)
-  await accounts.reorder([added.id, 'primary-codex'])
-  expect(await accounts.store.read(provider)).toMatchObject({ access: 'dedicated' })
-  expect(await accounts.imageStore?.read(provider)).toMatchObject({ access: 'renewed' })
-
-  const restarted = await createAccountPool({ ...options, imageAuthPath })
-  expect((await restarted.list()).filter((a) => a.provider === provider)).toMatchObject([{ label: 'Chat' }])
-  expect(await restarted.imageStore?.read(provider)).toMatchObject({ access: 'renewed' })
-})
-
 it('pools Codex logins apart from Claude, tries each provider in the order an admin set, and keeps that order across a restart', async () => {
   const { options, accounts } = await pool()
   await expect(accounts.add('Bad', '{"type":"oauth"}', 'openai-codex')).rejects.toThrow(new AccountError('invalid-credential'))
