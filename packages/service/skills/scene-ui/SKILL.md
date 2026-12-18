@@ -6,8 +6,9 @@ description: "Build 2D screen UI for Decentraland scenes (React-ECS) that works 
 # Scene UI — one UI for phones and desktops
 
 Many Decentraland players are on phones. A scene's UI is designed for **both** platforms from the first
-draft, never ported to mobile at the end. This skill is the rulebook and the loop; the component API
-(props of `UiEntity`, `Label`, `Button`, `Input`, `Dropdown`) is in
+draft, never ported to mobile at the end. This skill is the rulebook and the loop. In a Decentraland Studio
+project the screen is drawn with the editor's UI kit (below, from "Decentraland Studio projects"); the bare
+React-ECS props (`UiEntity`, `Label`, `Button`, `Input`, `Dropdown`), for a piece the kit has no part for, are in
 `{baseDir}/../build-ui/references/ui-components.md`.
 
 Every rule has an ID. Cite the ID when you apply it, when you break it on purpose (say why), and in your
@@ -140,6 +141,9 @@ The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobi
 
 ## Starting point
 
+Outside a Decentraland Studio project, a scene sets up its own renderer. A Studio project never does: skip to
+"Decentraland Studio projects" below.
+
 ```tsx
 import ReactEcs, { ReactEcsRenderer, UiEntity, InteractableArea, ScreenInsetArea } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
@@ -191,7 +195,9 @@ its title lands and its content comes in), a button lifts under the cursor and d
 action shimmers now and then (pass `shimmer` to a `DclButton` of your own only for the one that moves the player
 on), a HUD chip's value kicks and counts up when it changes, a toast drops in. Build with them and the
 scene gets that motion for free; do not animate the kit's pieces yourself, and do not draw panels or buttons
-with bare `UiEntity` and `Label`, which stay still and look unlike the rest. For a piece of your own that should
+with bare `UiEntity` and `Label`, which stay still and look unlike the rest. A build's scene check warns of a script
+of yours that draws with bare `Label`, `Button`, `Input` or `Dropdown`, or sets a renderer of its own, and names the
+kit's piece for each. For a piece of your own that should
 move the same way, `./runtime/uiMotion` gives its clock (its header is the API).
 
 ```tsx
