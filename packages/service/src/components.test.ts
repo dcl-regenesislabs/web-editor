@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
@@ -111,6 +111,34 @@ describe('component service', () => {
     vi.stubEnv('DCL_SCENE_KIT', '1')
     vi.stubEnv('DCL_FAST_MODELS', '1')
     expect(await (await fetch(base + '/health')).json()).toMatchObject({ flags: ['DCL_SCENE_KIT', 'DCL_FAST_MODELS'] })
+  })
+
+  it('offers all three Astra versions to admins, keeps the configured model until one is picked, and hides them from creators', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dcl-astra-'))
+    cleanup.push(() => rm(dir, { recursive: true, force: true }))
+    const auth = join(dir, '.auth.json')
+    const codex = { type: 'oauth', access: 'synthetic', refresh: 'synthetic', expires: Date.now() + 3_600_000 }
+    await writeFile(auth, JSON.stringify({ 'openai-codex': codex }))
+    const program = await createTestService({ vars: {
+      ADMIN_LOCAL: '1', AI_AUTH_PATH: auth, ANTHROPIC_OAUTH_SETUP_TOKEN: 'sk-ant-oat-synthetic-test-token'
+    } })
+    cleanup.push(program.stop)
+    const status = await fetch(program.base + '/admin/api/status')
+    expect(await status.json()).toMatchObject({
+      model: {
+        current: 'claude-opus-5-5', pinned: false,
+        options: expect.arrayContaining(['gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.3-astra'].map((id) => ({ provider: 'codex', id, signedIn: true })))
+      }
+    })
+    for (const model of ['gpt-6-astra', 'gpt-6.3-astra']) {
+      const changed = await fetch(program.base + '/admin/api/model', {
+        method: 'POST', headers: { origin: program.origin, 'content-type': 'application/json' }, body: JSON.stringify({ model })
+      })
+      expect(await changed.json()).toEqual({ current: model })
+    }
+    const wallet = await createTestWallet({ origin: TEST_ORIGIN })
+    const response = await wallet.signedFetch(program.base + '/assistant/providers')
+    expect(await response.json()).toMatchObject([{ label: 'Assistant', available: true, models: ['default'], defaultModel: 'default' }])
   })
 
   it('serves signed storage with its prefix, CORS, binary bodies, health probes and metrics', async () => {

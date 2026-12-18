@@ -1,4 +1,4 @@
-import { Type } from '@earendil-works/pi-ai'
+import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
 
 const roles = ['base', 'trim', 'accent', 'metal', 'light'] as const

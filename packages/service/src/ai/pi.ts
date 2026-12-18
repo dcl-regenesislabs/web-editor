@@ -4,7 +4,7 @@ import {
 import type {
   AgentSession, CompactionResult, Extension, FileEntry, ResourceLoader, ToolDefinition
 } from '@earendil-works/pi-coding-agent'
-import { Type } from '@earendil-works/pi-ai'
+import { Type } from 'typebox'
 import { ASSET_KINDS, ASSISTANT_EFFORT, ASSISTANT_MODEL, object } from '../../../contract/src/assistant.ts'
 import type { AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'

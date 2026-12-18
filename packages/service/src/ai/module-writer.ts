@@ -1,4 +1,4 @@
-import { Type } from '@earendil-works/pi-ai'
+import { Type } from 'typebox'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { OBJECT_INTERACTION_RULE } from '../../../contract/src/assistant-prompt.ts'
 import { assistantWritable, object } from '../../../contract/src/assistant.ts'

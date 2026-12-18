@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { Type } from '@earendil-works/pi-ai'
+import { Type } from 'typebox'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
 import type { ImageProvider, ImageRequest, PictureData } from './images.ts'

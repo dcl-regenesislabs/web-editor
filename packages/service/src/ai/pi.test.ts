@@ -49,6 +49,21 @@ it('creates a browser-only agent with synthetic OAuth credentials without callin
   expect((await pinned.resolve?.({ provider: 'codex', model: 'gpt-6-astra', text: '' }))?.model).toBe(resolved?.model)
 })
 
+it('routes the anonymous editor request to the exact Astra version picked by the admin', async () => {
+  const file = await authPath()
+  const accounts = await createAccountPool({ primaryPath: file, dir: join(dirname(file), 'accounts') })
+  await accounts.add('Test', JSON.stringify({ type: 'oauth', access: 'synthetic', refresh: 'synthetic', expires: Date.now() + 3_600_000 }), 'openai-codex')
+  const factory = await createPiFactory(file, 'claude-opus-5-5', 'sk-ant-oat-synthetic-test-token', undefined, undefined, accounts)
+  for (const model of ['gpt-6-astra', 'gpt-6.3-astra']) {
+    await factory.models?.set(model)
+    const resolved = await factory.resolve?.({ provider: 'claude', model: PUBLIC_MODEL, text: 'Not sent' })
+    expect(resolved).toMatchObject({ provider: 'codex', model })
+    const agent = await factory.create({ provider: 'claude', text: 'Not sent' }, async () => 'unused', () => {})
+    expect(agent.model).toBe(model)
+    agent.dispose()
+  }
+})
+
 it('switches every turn to a model an admin chose, keeps it across a restart, and refuses one nobody is signed in to', async () => {
   const file = await authPath()
   const modelChoicePath = join(dirname(file), 'model.json')

@@ -4,7 +4,7 @@
 // the assistant in the next tool result and through apply_review; nothing waits for the review except a bounded wait at
 // the turn's end.
 import { posix } from 'node:path'
-import { Type } from '@earendil-works/pi-ai'
+import { Type } from 'typebox'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
 import {
