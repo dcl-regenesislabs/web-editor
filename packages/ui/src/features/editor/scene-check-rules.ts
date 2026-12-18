@@ -36,6 +36,7 @@ import type { SceneCheck, SceneCheckContext, SceneCheckPrefab, SceneFinding } fr
 import { sceneBoundsCheck } from './scene-check-bounds'
 import { sceneThumbnailCheck, THUMBNAIL_CHECK_ID } from './scene-check-thumbnail'
 import { sceneTitleCheck, TITLE_CHECK_ID } from './scene-check-title'
+import { UI_KIT_CHECK_ID, uiDrawnByHand } from './scene-check-ui-kit'
 import { BUDGET_CHECK_ID, sceneBudgetCheck } from './scene-check-budget'
 import { SCRIPT_EXPORT_CHECK_ID, SCRIPT_USE_CHECK_ID, attachedScriptExports, scriptRunsNowhere } from './scene-check-script-use'
 import { CARRY_SCENE_CHECKS } from './scene-check-carry'
@@ -411,5 +412,6 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   [PICKS_CHECK_ID, pickSourcesTooClose],
   ...FALL_SCENE_CHECKS,
   [THUMBNAIL_CHECK_ID, sceneThumbnailCheck],
-  [TITLE_CHECK_ID, sceneTitleCheck]
+  [TITLE_CHECK_ID, sceneTitleCheck],
+  [UI_KIT_CHECK_ID, uiDrawnByHand]
 ]
