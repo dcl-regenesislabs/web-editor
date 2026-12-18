@@ -254,9 +254,20 @@ protect `models/src/` in `.dclignore` even before the first model build.
 The assistant uses medium reasoning effort on web and desktop, with model budgets,
 preview images and visual-check instructions. Its modeling skill covers camera distance, construction,
 material scale and both realistic and stylized art. Usual model budgets (8,000 triangles, six materials,
-four custom textures) produce warnings; browser safeguards remain at 100,000 triangles, 16 materials,
-16 custom textures and a 20 MB GLB. Custom textures can be up to 1024 pixels per side.
+four custom textures) produce warnings. The default browser build accepts up to 100,000 triangles,
+16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
+
+Ask for an **AAA** or **high-detail** model to opt a focal piece into a larger browser build.
+For example, “Make a high-detail offshore pilot boat for inspection from one metre away, with a rotating radar.”
+The assistant can set `detail: "high"` per model, including revisions. This enables 400,000 triangles,
+32 materials, 24 custom textures, 4096 px per side and 50,000,000 bytes per GLB.
+For revisions and failed builds at either detail level, the assistant first requests up to three
+targeted replacements with low reasoning effort.
+If an edit is ambiguous or fails the browser build, the writer can still regenerate the model with medium effort.
+The script still runs in a sandbox. A larger export can cost more to render or require adjustments for publishing.
+See the [assistant guide](docs/WEB-ASSISTANT.md#tools-and-lifecycle) for worker limits.
 [Model quality analysis](docs/MODEL-QUALITY.md) distinguishes authoring choices from runtime constraints.
+
 Parallel model writers also receive construction and surface-finish guidance: shell
 thickness, openings, joined parts and material choices appropriate to paint, bare
 metal, ceramic or timber. These instructions require visual validation; they do
@@ -336,8 +347,7 @@ three samples per clip for up to two moving clips. Generated models default to l
 when the entity has no Animator. Set `autoplay: false` for script-controlled actions. With the studio enabled, `DCL_FAST_MODELS=1` uses
 low reasoning effort for the first text-only model draft and for visual review of a simple
 inline prop that exports without visual warnings or animation on the first try. Other visual reviews,
-reference images, revisions and retries keep medium effort. Fast mode asks for up to three unique replacements on
-saved scripts and rejected model drafts. An explicit retry on the reported entity ID
+reference images and full rewrites keep medium effort. An explicit retry on the reported entity ID
 can still patch a failed draft during the same turn. When the requested change needs a full script or the patch is
 ambiguous, it uses the full writer. These settings are independent of the scene coordinator.
 For the paired test procedure see [browser scene generation](docs/SCENE-GENERATION.md).

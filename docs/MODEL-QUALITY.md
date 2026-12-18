@@ -40,8 +40,8 @@ asset conversion. Those are distinct from the editor's chosen per-model limits.
 | 8,000 triangles / six materials / four custom maps per model | Warn; a close-up asset can justify more |
 | Scene texture recommendation | Warn and measure the assembled scene |
 | Per-model delivery target | Optional for a measured constraint or creator limit. The browser reduces a copy after export and reports the actual count |
-| Custom texture resolution | Increase 512 → 1024; use UV density and tiling before oversized maps |
-| Browser safeguards | Keep 100,000 triangles, 16 materials, 16 custom maps and 20 MB per GLB; these are authoring bounds, not a performance guarantee |
+| Custom texture resolution | 1024 px by default, up to 4096 px for an explicit high-detail asset. Verify conversion on target devices. |
+| Browser safeguards | Standard models keep 100,000 triangles, 16 materials, 16 custom maps and 20 MiB per GLB. See the [high-detail option](WEB-ASSISTANT.md#tools-and-lifecycle) for close-up work. |
 | Runaway scripts and resource access | Keep the worker timeout, vertex guard, sandbox and checked external-resource list |
 | Deployment size, scene boundaries and client format support | Keep; handle publishing and runtime compatibility separately |
 

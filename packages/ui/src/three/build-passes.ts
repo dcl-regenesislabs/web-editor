@@ -2,15 +2,25 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { pascal } from './materials'
+import { HIGH_DETAIL_PIXELS, modelLimits, type ModelDetail } from './protocol'
 
-const MAX_CANVAS = 1024
-const powerOfTwo = (n: number): boolean => Number.isInteger(n) && n >= 1 && n <= MAX_CANVAS && (n & (n - 1)) === 0
+const powerOfTwo = (n: number): boolean => Number.isInteger(n) && n >= 1 && (n & (n - 1)) === 0
 
-// never rounded up: the drawing would fill one corner and stop matching the UVs
-export function checkCanvasSize(width: number, height: number): void {
-  if (powerOfTwo(width) && powerOfTwo(height)) return
-  throw new Error(`addons.canvas(${String(width)}, ${String(height)}): each side must be a power of two up to ${MAX_CANVAS} ` +
-    '(1, 2, 4, 8, 16, 32, 64, 128, 256, 512 or 1024); pick those sizes and draw to fit them.')
+// Never round up: the drawing would fill one corner and stop matching the UVs.
+export function checkCanvasSize(width: number, height: number, detail?: ModelDetail): void {
+  const max = modelLimits(detail).largestTexture
+  if (width <= max && height <= max && powerOfTwo(width) && powerOfTwo(height)) return
+  throw new Error(`addons.canvas(${String(width)}, ${String(height)}): each side must be a power of two up to ${max}. Pick those sizes and draw to fit them.`)
+}
+
+export function modelCanvas(detail?: ModelDetail) {
+  let pixels = 0
+  return (width: number, height: number) => {
+    checkCanvasSize(width, height, detail)
+    if (detail === 'high' && pixels + width * height > HIGH_DETAIL_PIXELS) throw Error('Custom canvases exceed 32 megapixels in total.')
+    pixels += width * height
+    return new OffscreenCanvas(width, height)
+  }
 }
 
 const attributeList = (geometry: THREE.BufferGeometry): string => Object.keys(geometry.attributes).sort().join(', ')

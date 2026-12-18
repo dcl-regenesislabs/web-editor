@@ -80,8 +80,9 @@ slots in use would lose a gameplay cue without improving the reported count. For
 start with hidden faces and subdivisions the gameplay camera cannot resolve. Check the affected
 metric in the revised export and include repeated objects when estimating scene cost.
 
-Browser authoring safeguards still reject models above 100,000 triangles, 16 materials,
-16 custom textures or 20 MB GLB. Texture sides must be powers of two up to 1024 px;
-scaling beyond this is not portable through Decentraland's asset conversion.
-A larger source does not justify tiny invisible details. Deployment file-size and
-file-count limits remain separate from these authoring safeguards.
+The default browser build accepts 100,000 triangles, 16 materials, 16 custom textures,
+1024 px per side and a 20 MiB GLB. Explicit high detail accepts 400,000 triangles,
+32 materials, 24 custom textures, 4096 px per side and a 50,000,000-byte GLB.
+Use power-of-two dimensions. High detail allows 32 megapixels across all custom canvases.
+Use larger maps for visible fine detail. Verify the exported result on target devices.
+Publishing has its own checks.
