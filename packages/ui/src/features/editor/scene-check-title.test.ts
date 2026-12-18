@@ -10,6 +10,7 @@ it('warns of a scene with content still under the new-scene name, and says the c
   expect(found).toHaveLength(1)
   expect(found[0]).toMatchObject({ id: TITLE_CHECK_ID, level: 'warning', title: 'The scene is still called "My Scene"' })
   expect(found[0].detail).toContain('Rename it in Scene settings (the gear at the top right)')
+  expect(found[0].detail).toContain('The assistant never picks one itself: it asks.')
   expect(run(context({ snapshot: built, title: '  ' })).map((f) => f.title)).toEqual(['The scene has no name'])
 })
 

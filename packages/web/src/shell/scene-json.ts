@@ -1,6 +1,7 @@
 // Reading and merge-writing a project's scene.json and main.composite.
 import { alignCompositeMetadata, type SceneSettings, type SpawnPointSetting } from '@dcl-editor/contract'
 import { terrainHeight } from './terrain-height'
+import { BIDI } from '../store/project-store'
 import type { AssistantSceneSettings } from '@ui/ai/scene'
 
 export const IMG_MIME: Record<string, string> = {
@@ -240,7 +241,8 @@ function point(v: unknown): { x: number; y: number; z: number } | null {
 export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings, files?: ReadonlyMap<string, Uint8Array>): RawSceneJson {
   const next: RawSceneJson = { ...raw }
   if (s.title !== undefined) {
-    const title = typeof s.title === 'string' ? s.title.trim() : ''
+    // the service refuses control characters and bidi controls in a name
+    const title = typeof s.title === 'string' ? s.title.replace(/[\x00-\x1f\x7f]/g, '').replace(new RegExp(BIDI.source, 'g'), '').trim() : ''
     if (title === '' || title.length > MAX_ASSISTANT_TITLE) throw new Error(`title must be a name of 1–${MAX_ASSISTANT_TITLE} characters`)
     if (title !== raw.display?.title) next.display = { ...(raw.display ?? {}), title }
   }

@@ -15,6 +15,6 @@ export const sceneTitleCheck: SceneCheck = ({ title, snapshot }) => {
     level: 'warning',
     title: name === '' ? 'The scene has no name' : `The scene is still called "${name}"`,
     detail: 'Places, the map and the teleport prompt show this name. Rename it in Scene settings (the gear at the top right) ' +
-      'or ask the assistant for the name you want.'
+      'or ask the assistant for the name you want. The assistant never picks one itself: it asks.'
   }]
 }
