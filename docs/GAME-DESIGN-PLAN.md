@@ -9,23 +9,25 @@ Creator prompt
       ↓
 Game design + world layout      One plan owns the decisions
       ↓
-Check actions, space and jobs, fit journey land
+Check actions, space and jobs, then fit the land
       ↓
 Terrain  |  Models  |  Gameplay and HUD
       ↓
 Connect the pieces and check the saved project in edit mode
 ```
 
-Choose `footprint.layout` in the same plan as the actions. Use `compact` for a shared
-play space and `fixed` for land the creator specified. For a `journey`, plan arrival
-and at least two playable destinations. The farthest needs 100 m of direct separation
-between area edges. This catches a tiny loop even on a large plot. The estimate
-assumes 10 m/s on foot and cannot establish which shortcuts are passable.
+Design the world around what the player can do and discover. Choose its
+footprint last. Optional named areas let the planner estimate both the route
+through their centres and the direct gap from arrival to the farthest area.
+These estimates assume 10 m/s on foot and cannot establish which shortcuts
+are passable. The creator and the game determine the shape, scale and pacing.
 
-A Scene Kit journey with ready jobs uses the existing `sceneSettings.fitArea` operation
-before dispatch. A failed fit leaves the plan available for correction and starts no
-writers. A plan without jobs leaves the land alone. Use `defer` for missing jobs.
-Change **World** in the guide to change how the assistant designs routes.
+With ready Scene Kit jobs, `footprint.fit` asks the editor to grow the land
+using `sceneSettings.fitArea` before dispatch. It defaults on for recognized
+new game requests. Set it to false for creator-fixed land. The resulting
+scene.json must stay readable by the assistant. A failed fit leaves the plan
+available for correction and starts no writers. A plan without jobs leaves
+the land alone. Change **World** in the guide to change the design guidance.
 
 Game rules and visuals use the same named actions. For example, `runtime:shove`
 gives the writers the shipped shove API. For a resource race the editor supplies

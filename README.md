@@ -396,11 +396,11 @@ Edit that file and restart the service to change the design guidance for new ses
 The assistant records the decisions in `plan_game`. For recognized English creation requests
 the service holds project changes until the game plan passes. With Scene Kit, the plan supplies
 ready script and art jobs together and explains each missing job in `defer`.
-For travel between places, a `journey` layout checks the direct distance from arrival
-to the farthest playable area. With script or model jobs the editor fits the planned
-footprint before starting the writers. Existing parcels and the base stay in place.
-The assistant can address up to 256 parcels. Compact and fixed layouts keep manual
-control over resizing. Planning alone does not change the land.
+The assistant designs the world before choosing its footprint. Area distances and
+shortcut estimates guide the design. With ready Scene Kit jobs the editor fits
+the land before dispatch for recognized new games. Set `footprint.fit` explicitly
+to request growth or keep existing land. Fitting preserves the base and every
+existing parcel. Planning alone does not change the land.
 Rules and HUD share action names and values. A `runtime:` binding shares the named
 helper with script writers. Balance races also receive `pure/roundTrade` for round-local
 inventory, sales and upgrades.

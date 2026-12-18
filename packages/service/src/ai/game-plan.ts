@@ -31,7 +31,6 @@ const SECTIONS = {
 
 const section = (description: string) => Type.String({ minLength: 1, pattern: '\\S', description })
 const positive = Type.Number({ exclusiveMinimum: 0 })
-const MIN_JOURNEY_METRES = 100
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
@@ -42,26 +41,24 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
   revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
   retry: Type.Optional(Type.Boolean({ description: 'After rejection in this turn send retry:true and only corrected fields.' })),
-  singleView: Type.Optional(Type.Boolean({ description: 'One camera frames the play space. Omit route areas.' })),
-  footprint: Type.Object({
-    width: positive, depth: positive,
-    layout: Type.Optional(Type.Union([Type.Literal('journey'), Type.Literal('compact'), Type.Literal('fixed')], {
-      description: 'Choose for new games. Use journey for travel between places. It fits land before starting jobs. ' +
-        `Give arrival and two destinations, one at least ${MIN_JOURNEY_METRES} m from arrival edge to edge. ` +
-        'Use compact for one shared play space or fixed for land the creator constrained.'
-    }))
-  }, { description: 'Local X and Z extent in metres including approaches and scenery. The starter parcels can grow.' }),
+  singleView: Type.Optional(Type.Boolean({ description: 'One camera frames the play space.' })),
   areas: Type.Optional(Type.Array(Type.Object({
     name: Type.String({ minLength: 1, maxLength: 40 }),
-    x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 60 }),
-    height: Type.Number({ minimum: 0, maximum: 60 }),
-    landmark: Type.String({ minLength: 3, maxLength: 200, description: 'The tall, lit, distinct object that marks it from afar.' }),
-    introduces: Type.String({ minLength: 3, maxLength: 200, description: 'The new threat, tool, puzzle or route met here.' }),
-    gate: Type.String({ maxLength: 200, description: 'What keeps it closed until earned and what the player sees when it opens; empty for the arrival.' }),
+    x: Type.Number(), z: Type.Number(), radius: positive,
+    height: Type.Number(),
+    landmark: Type.String({ minLength: 3, maxLength: 200, description: 'What makes this place unmistakable on approach.' }),
+    introduces: Type.String({ minLength: 3, maxLength: 200, description: 'What players discover or can do differently here.' }),
+    gate: Type.String({ maxLength: 200, description: 'How access changes, if relevant. Leave empty for open access.' }),
     mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
   }), {
-    minItems: 1, description: 'Route order in scene metres. Origin at the base parcel south-west corner. X east, Z north. For terrain paths allow at most 0.4 m climb per metre between edges.'
+    description: 'Optional places in approach order, in scene metres. Origin at the base parcel south-west corner. X east, Z north. For terrain paths allow at most 0.4 m climb per metre between edges.'
   })),
+  footprint: Type.Object({
+    width: positive, depth: positive,
+    fit: Type.Optional(Type.Boolean({
+      description: 'Grow land to cover the design before starting jobs. Defaults on for new game builds. Set false for creator-fixed land.'
+    }))
+  }, { description: 'Choose width and depth in metres from the experience, including approaches and scenery. The starter parcels can grow.' }),
   progression: Type.Optional(Type.Object({
     earn: section('Rewards'), tool: section('New ability'), mastery: section('Mastery')
   })),
@@ -110,8 +107,8 @@ export interface RecordedDesign {
 }
 
 const AREAS_HEADING = 'AREAS, in route order:'
-const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrain model at the scene origin, using the same names, ' +
-  'positions, radii and heights, and keep that table in src/scripts/world.ts for the game code (world-building skill).'
+const AREAS_RECORDED = '\nUse the same area names, positions and heights for terrain, spawn, art and gameplay. ' +
+  'Read world-building for terrain options. Use custom geometry where the terrain helper cannot express the design.'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
@@ -121,7 +118,10 @@ export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = fal
 function receipt(design: RecordedDesign | undefined, fitted: boolean): string {
   if (!design?.footprint) return GAME_PLAN_RECORDED
   const { width, depth } = design.footprint
-  if (fitted) return `${GAME_PLAN_RECORDED}\nLand confirmed for ${width} × ${depth} m. Build the full terrain and set spawn at the first area facing the route.`
+  if (fitted) return `${GAME_PLAN_RECORDED}\nLand confirmed for ${width} × ${depth} m. Set spawn facing the opening action.`
+  if (object(design.source?.footprint) && design.source.footprint.fit === false) {
+    return `${GAME_PLAN_RECORDED}\nKeep the existing parcels. Verify the design fits before placement.`
+  }
   return `${GAME_PLAN_RECORDED}\nPlanned ground: ${width} × ${depth} m. Compare it with the actual parcels in scene.json before placing anything. ` +
     `If it needs additional land, scene_request {type:"sceneSettings",fitArea:{width:${width},depth:${depth}}} grows from the base without removing existing parcels. ` +
     'Set x and z in local metres for an offset layout. Verify the returned parcels cover the route. An older editor can take the ' +
@@ -160,7 +160,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
     const route = `${AREAS_HEADING}\n${rows.join('\n')}`
     sections.push(route)
-    if (object(plan.footprint) && plan.footprint.layout === 'journey') place += '\n' + route
+    place += '\n' + route
   }
   if (Array.isArray(plan.models)) {
     const targets = plan.models.filter(object).map(({ into, area, at, face, requiredClips, autoplay, placePrefab, also }) => {
@@ -212,7 +212,6 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const conflict = bindingIssue(bindings) ?? outOfReach(plan)
   if (conflict) throw Error(conflict)
   const areas = design.origins ?? []
-  if (plan.singleView && areas.length) throw Error('Omit route areas for singleView.')
   const names = new Set<string>()
   const size = design.footprint
   const outside = (x: number, z: number, r = 0) =>
@@ -241,12 +240,7 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
     distances.push(route + ' ' + figure(metres) + ' m, about ' + figure(metres / 10) +
       ' s at 10 m/s before obstacles. Check the shortest playable shortcut too.')
   }
-  if (object(plan.footprint) && plan.footprint.layout === 'journey') {
-    if (areas.length < 3) throw Error('A journey needs arrival and at least two playable destinations in areas.')
-    if (farthest < MIN_JOURNEY_METRES) {
-      throw Error(`The farthest area is only ${figure(farthest)} m from arrival edge to edge. ` +
-        `Move a playable destination at least ${MIN_JOURNEY_METRES} m away. Grow the footprint with the route.`)
-    }
+  if (areas.length > 1) {
     distances.push(`Direct gap from arrival to the farthest area: ${figure(farthest)} m, about ${figure(farthest / 10)} s at 10 m/s.`)
   }
   const placed = new Set<string>()
