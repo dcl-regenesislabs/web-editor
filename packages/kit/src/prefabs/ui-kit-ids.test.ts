@@ -20,7 +20,7 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
 vi.mock('@dcl/sdk/ecs', () => ({}))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.phone }))
 vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), bindUiTheme: () => {} }))
-vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, markFixedWidthWindow: () => {}, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
+vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, HUD_GAP: 12, HUD_COLUMN_WIDTH: 340, markFixedWidthWindow: () => {}, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
 
 afterEach(() => {
   host.phone = true
@@ -107,7 +107,7 @@ it('gives a default text and every line of the status HUD a whole line of height
   expect(UiText({ value: 'Round', size: 20, color: createUiTheme().text }).props.uiTransform.height).toBeGreaterThanOrEqual(labelHeight(1, 20, BODY_LINE))
   mountStatusHud('top', () => ({ label: 'Objective', value: 'Collect 5', detail: '0 / 5' }))
   const card = checked(host.items[0]())
-  expect(card.map(node => node.id)).toEqual(['status-hud-label', 'status-hud-value', 'status-hud-detail'])
+  expect(card.map(node => node.id)).toEqual(['status-hud-value-label', 'status-hud-value', 'status-hud-detail'])
   for (const node of card) {
     const font = node.id === 'status-hud-value' ? uiSizes('hud').text : uiSizes('hud').small
     expect(node.height).toBeGreaterThanOrEqual(labelHeight(1, font, BODY_LINE))

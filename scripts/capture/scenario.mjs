@@ -1,7 +1,7 @@
 // The capture scenario (SKILL.md, "Capture a feature's screenshots"), read into a list of steps the
 // driver runs in order. Pure: no browser, no files, so a bad scenario fails before anything starts.
 
-const ACTIONS = ['place', 'set', 'play', 'stop', 'guest', 'move', 'aim', 'click', 'key', 'wait', 'waitFor', 'shot']
+const ACTIONS = ['place', 'set', 'tool', 'play', 'stop', 'guest', 'move', 'aim', 'click', 'key', 'wait', 'waitFor', 'shot']
 const WINDOWS = ['host', 'guest']
 const KEYS = ['E', 'F']
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -62,6 +62,10 @@ function step(raw, index) {
     case 'set':
       if (!record(raw.params)) fail(where, 'set names the entity; params is an object of param names to values')
       return { action, entity: text(raw.set, where, 'set (the entity)'), params: raw.params }
+    case 'tool':
+      // any of the assistant's tools by name, e.g. write_file then build to put a script of your own in the scene
+      if (raw.args !== undefined && !record(raw.args)) fail(where, "args is an object of the tool's arguments")
+      return { action, tool: text(raw.tool, where, 'tool (an assistant tool, e.g. "write_file")'), args: raw.args ?? {} }
     case 'play':
     case 'stop':
       return { action }
