@@ -196,8 +196,8 @@ action shimmers now and then (pass `shimmer` to a `DclButton` of your own only f
 on), a HUD chip's value kicks and counts up when it changes, a toast drops in. Build with them and the
 scene gets that motion for free; do not animate the kit's pieces yourself, and do not draw panels or buttons
 with bare `UiEntity` and `Label`, which stay still and look unlike the rest. A build's scene check warns of a script
-of yours that draws with bare `Label`, `Button`, `Input` or `Dropdown`, or sets a renderer of its own, and names the
-kit's piece for each. For a piece of your own that should
+of yours that draws with bare `Label`, `Button`, `Input` or `Dropdown`, sets text with a `uiText` prop, or sets a
+renderer of its own, and names the kit's piece for each. For a piece of your own that should
 move the same way, `./runtime/uiMotion` gives its clock (its header is the API).
 
 ```tsx

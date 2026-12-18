@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { UI_KIT_CHECK_ID, bareUiPieces, drawsOwnRenderer } from './scene-check-ui-kit'
+import { UI_KIT_CHECK_ID, bareUiPieces, drawsOwnRenderer, setsUiText } from './scene-check-ui-kit'
 import { check, context } from './scene-check-fixtures'
 
 const run = check(UI_KIT_CHECK_ID)
@@ -42,4 +42,19 @@ it('leaves alone the kit, comments, imports never drawn, the runtime and a creat
   expect(run(context({ scripts, written: ['src/scripts/intro.tsx', 'src/scripts/runtime/hudKit.tsx'] }))).toEqual([])
   // on the card, with no turn behind it
   expect(run(context({ scripts }))).toEqual([])
+})
+
+it('catches text set with uiText, the coded form of a bare Label', () => {
+  const coded = `import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'\nexport const Score = () => <UiEntity uiText={{ value: 'Score', fontSize: 20 }} />\n`
+  expect(setsUiText(coded)).toBe(true)
+  expect(setsUiText(WITH_THE_KIT)).toBe(false)
+  const found = run(context({ scripts: { 'src/scripts/score.tsx': coded }, written: ['src/scripts/score.tsx'] }))
+  expect(found[0].detail).toContain('uiText on a UiEntity → UiText from ./runtime/uiComponents')
+})
+
+// written holds what a turn edited as well as created: a one-line fix to the creator's own HUD lands here too
+it('tells the assistant to leave a creator\'s own UI as it is, or say why a bare piece stays', () => {
+  const found = run(context({ scripts: { 'src/scripts/hud.tsx': HAND_DRAWN }, written: ['src/scripts/hud.tsx'] }))
+  expect(found[0].detail).toContain('If the creator wrote this UI, leave it as it is and say so')
+  expect(found[0].detail).toContain('to keep a bare piece on purpose, say why')
 })

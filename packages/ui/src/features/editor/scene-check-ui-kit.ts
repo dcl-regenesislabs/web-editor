@@ -1,8 +1,9 @@
 // Screen UI the assistant drew by hand. The editor ships a UI kit (./runtime/dclKit, hudKit, uiComponents, uiWindow)
 // whose pieces share one look, follow a placed UI Theme and move on their own; text, buttons and fields drawn from
-// React-ECS's bare Label, Button, Input and Dropdown, or a UI renderer of the script's own, look unlike the rest and
-// sit outside the shared layout. The guide says so, and a turn still did it, so a build tells it.
-// Only scripts the assistant wrote this turn or since its last clean build are read: a creator's own UI is theirs.
+// React-ECS's bare Label, Button, Input and Dropdown, text set with a uiText prop, or a UI renderer of the script's
+// own, look unlike the rest and sit outside the shared layout. The guide says so, and a turn still did it, so a build
+// tells it. Only scripts the assistant touched this turn or since its last clean build are read (written: edited as
+// well as created), so the finding tells it to leave a creator's own UI alone; the card, with no turn, reads none.
 import { stripComments } from '../../prefabs/vendoring'
 import type { SceneCheck, SceneFinding } from './scene-checks'
 
@@ -11,6 +12,8 @@ export const UI_KIT_CHECK_ID = 'ui-drawn-by-hand'
 const REACT_ECS_IMPORT = /import\s+(?:\w+\s*,\s*)?\{([^}]*)\}\s*from\s*['"]@dcl\/sdk\/react-ecs['"]/g
 const SPECIFIER = /^\s*(?:type\s+)?(\w+)(?:\s+as\s+(\w+))?\s*$/
 const OWN_RENDERER = /\b(?:addUiRenderer|setUiRenderer)\s*\(/
+// the kit sets uiText inside runtime/, which is skipped: in a script of its own it is text drawn by hand
+const UI_TEXT_PROP = /\buiText\s*=\s*\{/
 
 // what the kit draws instead of each bare piece
 const INSTEAD: Record<string, string> = {
@@ -47,6 +50,10 @@ export function drawsOwnRenderer(text: string): boolean {
   return OWN_RENDERER.test(stripComments(text))
 }
 
+export function setsUiText(text: string): boolean {
+  return UI_TEXT_PROP.test(stripComments(text))
+}
+
 export const uiDrawnByHand: SceneCheck = ({ scripts, written }) => {
   if (written === undefined) return []
   const findings: SceneFinding[] = []
@@ -56,9 +63,11 @@ export const uiDrawnByHand: SceneCheck = ({ scripts, written }) => {
     if (text === undefined || !isAssistantUi(path)) continue
     const pieces = bareUiPieces(text)
     const renderer = drawsOwnRenderer(text)
-    if (pieces.length === 0 && !renderer) continue
+    const uiText = setsUiText(text)
+    if (pieces.length === 0 && !renderer && !uiText) continue
     const uses = [
       ...pieces.map((piece) => `${piece} → ${INSTEAD[piece]}`),
+      ...(uiText ? [`uiText on a UiEntity → ${INSTEAD.Label}`] : []),
       ...(renderer ? ['its own UI renderer → addHudItem(slot, render) from ./runtime/hudLayout'] : [])
     ]
     findings.push({
@@ -66,7 +75,8 @@ export const uiDrawnByHand: SceneCheck = ({ scripts, written }) => {
       level: 'warning',
       title: `${path} draws screen UI by hand`,
       detail: `Use the UI kit instead, so it looks like the rest, follows the UI Theme and moves: ${uses.join('; ')}. ` +
-        'A window is mountWindow from ./runtime/uiWindow with DclModal; HUD values are HudChip or mountCompactHud from ./runtime/hudKit.'
+        'A window is mountWindow from ./runtime/uiWindow with DclModal; HUD values are HudChip or mountCompactHud from ./runtime/hudKit. ' +
+        'If the creator wrote this UI, leave it as it is and say so; to keep a bare piece on purpose, say why.'
     })
   }
   return findings
