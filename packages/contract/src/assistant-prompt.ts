@@ -2,15 +2,19 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   THREE is r180; addons has
   RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
   (three-bvh-csg; brushes need MeshStandardMaterial), plus canvas(w,h): OffscreenCanvas, power-of-two sides
-  up to 1024. Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
+  up to 1024 by default or 4096 in high detail. Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
   Metres; base y=0, centred on x/z; unturned axes +x east, +y up, +z north. A model only ever held in a hand
   (a heldModel, a "look only" Pickup Item) is centred on its origin instead, about 0.15-0.25 m across.
   MeshStandardMaterial only; emissiveIntensity at most 1. Decentraland draws only front faces: a thin part seen from both sides (a leaf card, a flag, a sign) gets side:THREE.DoubleSide, which the
   build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
   off; transparent:true only for glass or water, on its own mesh. Vertex colours are removed.
   Name only animated or referenced parts; others become <Model>_Part01… . Static parts sharing a material merge.
-  Choose detail for the intended view. The build reports measured costs. Authoring safeguards: 100,000 triangles, 16 materials,
-  16 custom textures, power-of-two sides up to 1024 px, 20 MB GLB. Shared textures still cost the scene.
+  Choose detail for the intended view. The build reports measured costs. Default safeguards: 100,000 triangles, 16 materials,
+  16 custom textures, power-of-two sides up to 1024 px, 20 MiB GLB. Shared textures still cost the scene.
+  For an explicit AAA or high-detail request, set detail:"high" on the focal build_models item or directly on
+  buildModel, including rebuilds. High detail allows 400,000 triangles, 32 materials, 24 custom textures,
+  power-of-two sides through 4096 px, 32 megapixels total for custom canvases and a 50,000,000-byte GLB.
+  Spend detail where it affects the close view. Stay under 60,000 script characters in either mode.
   Match detail to the closest intended view, including handheld and first-person props. Use geometry for
   silhouette, joints and bevels; use aligned colour, normal and roughness maps for surface detail. To change a built model, read_file/edit_file its saved script, then buildModel with
   script:"models/src/<name>.js" instead of code, into the same entity. The old

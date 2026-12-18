@@ -1,14 +1,14 @@
 import type { GLTF, GLTFAccessor } from '@dcl/gltf-validator-ts'
 import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
 import { align4, encodeGlb } from './encode-glb'
+import { HIGH_DETAIL_GLB_BYTES } from './protocol'
 
-const MAX_GLB_BYTES = 20 * 1024 * 1024
 const RELATIVE_ERROR = 0.01
 const VECTOR_SIZE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }
 const INDEX_ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array } as const
 
 function unpack(input: Uint8Array) {
-  if (input.length < 28 || input.length > MAX_GLB_BYTES) throw Error('Expected a generated GLB of up to 20 MB.')
+  if (input.length < 28 || input.length > HIGH_DETAIL_GLB_BYTES) throw Error(`Expected a generated GLB of up to ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB.`)
   const bytes = input.byteOffset % 4 === 0 && input.buffer instanceof ArrayBuffer
     ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(input)
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -38,7 +38,7 @@ function unpack(input: Uint8Array) {
     const start = v.byteOffset ?? 0
     length += align4(v.byteLength)
     if (v.buffer !== 0 || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(v.byteLength) ||
-        v.byteLength <= 0 || start + v.byteLength > buffer.byteLength || length > MAX_GLB_BYTES) throw Error('Invalid GLB buffer view.')
+        v.byteLength <= 0 || start + v.byteLength > buffer.byteLength || length > HIGH_DETAIL_GLB_BYTES) throw Error('Invalid GLB buffer view.')
     return bin.subarray(start, start + v.byteLength)
   })
   return { json, accessors: json.accessors, meshes: json.meshes, views: json.bufferViews, parts, buffer }

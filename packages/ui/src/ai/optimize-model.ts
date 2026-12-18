@@ -11,7 +11,8 @@ import { preservesMotion } from '../clip-motion'
 import { inspectModel } from '../model-info'
 import { sha256Hex } from '../prefabs/hashes'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
-import { MAX_GLB_BYTES, optimizeCodeModel } from './code-model'
+import { optimizeCodeModel } from './code-model'
+import { HIGH_DETAIL_GLB_BYTES, modelByteLimit, MODEL_LIMITS } from '../three/protocol'
 import { sameBytes } from './file-tools'
 import { generatedModelPath } from './generated-model-path'
 import { previewCodeModel } from './model-preview'
@@ -45,8 +46,8 @@ export async function optimizePlacedModel(request: Record<string, unknown>, sign
   }
   assertCurrent()
   const bytes = await dataLayerReadFileBytes(sourcePath)
-  if (bytes.length > MAX_GLB_BYTES || bytes.length < 20 || new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true) !== 0x46546c67) {
-    throw new Error('The source must be a generated GLB under 20 MB.')
+  if (bytes.length > HIGH_DETAIL_GLB_BYTES || bytes.length < 20 || new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true) !== 0x46546c67) {
+    throw new Error(`The source must be a generated GLB of up to ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB.`)
   }
   if (!(await sha256Hex(bytes)).startsWith(master.hash)) throw new Error('The saved source contents changed after buildModel.')
   const original = inspectModel(bytes)
@@ -63,7 +64,8 @@ export async function optimizePlacedModel(request: Record<string, unknown>, sign
   assertCurrent()
   if (sourceStats.triangles <= triangles) return unchanged('The source already meets the triangle target.', 0)
   const start = performance.now()
-  const reduced = await optimizeCodeModel(bytes, triangles / sourceStats.triangles, signal)
+  const high = bytes.byteLength > modelByteLimit() || sourceStats.triangles > MODEL_LIMITS.triangles
+  const reduced = await optimizeCodeModel(bytes, triangles / sourceStats.triangles, signal, high ? 'high' : undefined)
   const optimizeMs = Math.round(performance.now() - start)
   assertCurrent()
   const info = inspectModel(reduced)

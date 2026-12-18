@@ -54,6 +54,18 @@ describe('a derived game model', () => {
     expect([...loaded.animations[0].tracks[0].values]).toEqual([0, 0, 0, 1, 0, 0])
   })
 
+  it('reduces a rigid master above the normal authoring size without truncating large buffer views', async () => {
+    const { json, bin } = chunks(await model())
+    const data = new Uint8Array(21 * 1024 * 1024)
+    data.set(bin)
+    data[data.length - 1] = 17
+    json.buffers![0].byteLength = data.length
+    json.bufferViews!.push({ buffer: 0, byteOffset: bin.length, byteLength: data.length - bin.length })
+    const result = await simplifyGeneratedGlb(encodeGlb(json, data), 0.5)
+    expect(result.triangles).toBeLessThan(result.originalTriangles)
+    expect(chunks(result.bytes).bin.at(-1)).toBe(17)
+  })
+
   it('keeps a sharp UV feature on an otherwise coplanar surface', async () => {
     const source = await model((_, surface) => surface.geometry.attributes.uv.setX(9 * 25 + 11, 8))
     const result = await simplifyGeneratedGlb(source, 0.12)

@@ -2,6 +2,7 @@ import { generateDistrict } from './district'
 import { architecture } from './district-architecture'
 import type { DistrictLayer } from '@dcl-editor/contract'
 import { surfaceTime } from './surface-time'
+import { supplySurfaceTangents } from './surface-tangents'
 import { craft, prepareCraft } from './craft'
 // The editor's only copy of three.js: builds the assistant's models and draws the catalog preview.
 import * as THREE from 'three'
@@ -10,7 +11,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import type { ThreeReply, ThreeRequest, WorkSurface } from './protocol'
+import type { ModelDetail, ThreeReply, ThreeRequest, WorkSurface } from './protocol'
 import { scriptError } from './script-error'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
@@ -24,7 +25,7 @@ import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
 import { renderModelPreview } from './model-preview'
 import { modelStudio } from './model-studio'
-import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
+import { modelCanvas, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 
 // white at the shore, broken into streaks and fading out to sea
 function foamMaterial(): THREE.MeshBasicMaterial {
@@ -190,10 +191,6 @@ const addons = {
   },
   RoundedBoxGeometry, mergeGeometries: mergeParts, mergeVertices,
   Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION,
-  canvas: (width: number, height: number) => {
-    checkCanvasSize(width, height)
-    return new OffscreenCanvas(width, height)
-  },
   // tracks for an AnimationClip; a part moves around its own origin, so put it in a group at the pivot
   spin: (node: THREE.Object3D, o: { axis?: Axis; seconds?: number } = {}) => turned(node, o.axis ?? 'y', (p) => p, o.seconds ?? 4),
   swing: (node: THREE.Object3D, o: { axis?: Axis; degrees?: number; seconds?: number } = {}) =>
@@ -211,21 +208,20 @@ const reply = (message: ThreeReply, transfer: Transferable[] = []): void => port
 
 // every geometry three makes, cut shapes included, goes through setAttribute: stopping there ends a
 // runaway script long before it can exhaust memory, well above anything the model budget allows
-const MAX_VERTICES = 1_000_000
-
-function capGeometry(): void {
+function capGeometry(detail?: ModelDetail): void {
+  const maxVertices = detail === 'high' ? 4_000_000 : 1_000_000
   let vertices = 0
   const setAttribute = THREE.BufferGeometry.prototype.setAttribute
   THREE.BufferGeometry.prototype.setAttribute = function (this: THREE.BufferGeometry, name, attribute) {
     if (name === 'position') {
       vertices += attribute.count
-      if (vertices > MAX_VERTICES) throw new Error(`the script made over ${MAX_VERTICES.toLocaleString('en')} vertices; build less detail`)
+      if (vertices > maxVertices) throw new Error(`the script made over ${maxVertices.toLocaleString('en')} vertices; build less detail`)
     }
     return setAttribute.call(this, name, attribute)
   }
 }
 
-async function build(code: string, model: string, surface?: WorkSurface): Promise<void> {
+async function build(code: string, model: string, surface?: WorkSurface, detail?: ModelDetail): Promise<void> {
   // a build worker runs one script and is thrown away, so it is locked for good
   const now = performance.now.bind(performance)
   const started = now()
@@ -233,11 +229,11 @@ async function build(code: string, model: string, surface?: WorkSurface): Promis
   lockDown(self)
   const refused = refusedSyntax(code)
   if (refused !== null) throw new Error(refused)
-  capGeometry()
+  capGeometry(detail)
   namer = partNamer(model)
   const root = new THREE.Group()
   const clips: unknown[] = []
-  new Function('THREE', 'addons', 'root', 'clips', code)(THREE, addons, root, clips)
+  new Function('THREE', 'addons', 'root', 'clips', code)(THREE, { ...addons, canvas: modelCanvas(detail) }, root, clips)
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)
@@ -254,6 +250,7 @@ async function build(code: string, model: string, surface?: WorkSurface): Promis
   warnings.push(...geometryAudit(root, animations, surface))
   const output = prepareCraft(root, animations)
   mergeStatic(root, animations)
+  supplySurfaceTangents(output, detail)
   namer.nameAll(output)
   const surfaces = surfaceTime() - previous
   const ready = now()
@@ -350,7 +347,7 @@ function handle(event: MessageEvent<ThreeRequest>): void {
     if (!['build', 'view', 'preview', 'clip'].includes(request.kind) && view === null) return
     if ((request.kind === 'build' && mode !== 'build') || ((request.kind === 'view' || request.kind === 'preview') && mode !== 'view')) throw new Error(`a ${String(mode)} worker does not ${request.kind}`)
     if (request.kind === 'build') {
-      build(request.code, request.name, request.surface).catch((error: unknown) => reply({ kind: 'failed', error: scriptError(error, request.code) }))
+      build(request.code, request.name, request.surface, request.detail).catch((error: unknown) => reply({ kind: 'failed', error: scriptError(error, request.code) }))
     } else if (request.kind === 'view') {
       show(request)
     } else if (request.kind === 'preview') {

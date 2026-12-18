@@ -108,7 +108,7 @@ export function createFileTools(project: ProjectFiles, reads: FileReads = new Ma
       if (bytes === undefined) return JSON.stringify({ path, content: null, revision: null })
       if (bytes.byteLength > ASSISTANT_MAX_FILE_BYTES) throw new Error('This file is too large for the assistant.')
       const content = decoder.decode(bytes)
-      const revision = crypto.randomUUID()
+      const revision = knownWhole ? known.revision : crypto.randomUUID()
       const offset = lineArg(args.offset, 'offset')
       const limit = lineArg(args.limit, 'limit')
       const whole = offset === undefined && limit === undefined && args.query === undefined

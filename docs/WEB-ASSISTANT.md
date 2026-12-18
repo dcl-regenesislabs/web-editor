@@ -158,9 +158,21 @@ components; see the [service README](../packages/service/README.md).
   policy that allows no network; the page checks the reply (size caps, known material
   names) and measures the exported GLB. The editor reports advisory thresholds (8,000 triangles,
   6 materials, 4 custom textures). Writers receive the visual brief. The browser applies the
-  coordinator’s optional triangle target after the master exports. Browser safeguards reject more than
-  100,000 triangles, 16 materials, 16 custom textures or a 20 MB GLB; custom maps must
-  be power-of-two images through 1024 px. It writes `models/<name>-<hash>.glb`, the script
+  coordinator’s optional triangle target after the master exports. Standard builds allow up to
+  100,000 triangles, 16 materials, 16 custom textures, 1024 px per side and a 20 MiB GLB.
+  The worker has 20 seconds for a build and counts up to one million vertices across geometry construction.
+  Explicit AAA or high-detail requests use `detail: "high"` on the relevant `build_models` item,
+  game plan model or direct `buildModel` request. Keep that field when rebuilding a saved script.
+  High detail allows 400,000 triangles, 32 materials, 24 custom textures, 4096 px per side,
+  50,000,000 GLB bytes, four million constructed vertices and 45 seconds for the worker.
+  The worker caps `addons.canvas` allocations at 33,554,432 pixels in total. The editor separately
+  checks the same total for images embedded in the exported file.
+  Both modes require power-of-two textures and keep the script limit of 60,000 characters.
+  A revision or repair at either detail level first asks for up to three unique, non-overlapping replacements.
+  The patch writer uses low reasoning effort. The full writer takes over for ambiguous or missing edits,
+  or if the last patch fails to build.
+  These limits apply to authoring. Preview, delivery and publication have their own checks.
+  The editor writes `models/<name>-<hash>.glb`, the script
   to `models/src/` (kept out of the published scene) and the shared materials it
   uses to `models/materials/T_<Name>_D.jpg` (colour, 1024 px) and `T_<Name>_N.jpg` (relief,
   512 px), plus `T_<Name>_RM.png` for packed roughness/metalness. These maps are

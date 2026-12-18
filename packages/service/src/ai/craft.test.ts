@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { applyReview } from './craft.ts'
-import { createModelBuilds, type WriterTurn } from './model-builds.ts'
+import { createModelBuilds, type ModelWriter, type WriterTurn } from './model-builds.ts'
 
 it('requires exact unambiguous disjoint corrections and applies them against the original', () => {
   const fix = (...edits: string[][]) => applyReview('one two two', JSON.stringify({ finding: 'edges', edits })).code
@@ -171,12 +171,13 @@ it('carries the whole art direction across batches, including reviews, and rejec
   }
 })
 
-it.each(['retry', 'new turn', 'delete', 'replace', 'another target'])(
+it.each(['retry', 'rewrite', 'new turn', 'delete', 'replace', 'another target'])(
   'limits a second model order to the rejected source of the same target and turn (%s)',
   async mode => {
-    const write = vi.fn(async () => ({ text: 'make(0)', usage }))
+    const write = vi.fn<ModelWriter>(async () => ({ text: 'make(0)', usage }))
     const revise = vi.fn(async (turns: WriterTurn[]) => {
       const from = turns.at(-1)?.text.endsWith('make(1)') ? '1' : '0'
+      if (mode === 'rewrite' && from === '1') return { text: JSON.stringify({ finding: 'Rebuild', edits: [] }), usage }
       return { text: JSON.stringify({ finding: 'Range', edits: [[from, String(Number(from) + 1)]] }), usage }
     })
     const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) =>
@@ -184,24 +185,61 @@ it.each(['retry', 'new turn', 'delete', 'replace', 'another target'])(
     call.mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '720' } }] }))
       .mockRejectedValueOnce(Error('The model script failed: too small'))
       .mockRejectedValueOnce(Error('The model script failed: still too small'))
+      .mockRejectedValueOnce(Error('The model script failed: still too small'))
+    write.mockResolvedValueOnce({ text: 'make(0)', usage }).mockResolvedValueOnce({ text: 'make(1)', usage })
     const builds = createModelBuilds({ call, write, revise, composition: true })
     async function order(into: string, at?: number[]) {
-      await builds.tool.execute('order', { style: 'paint', models: [{ into, at, brief: 'Latch' }] }, undefined, undefined, {} as never)
+      const detail = mode === 'retry' ? 'high' : undefined
+      await builds.tool.execute('order', { style: 'paint', models: [{ into, at, detail, brief: 'Latch' }] }, undefined, undefined, {} as never)
       await builds.settled()
       return builds.takeReport()?.text
     }
-    expect(await order('Latch', [1, 0, 1])).toContain('into "720"')
-    expect(call).toHaveBeenCalledTimes(3)
+    const refusal = await order('Latch', [1, 0, 1])
+    expect(refusal).toContain('into "720"')
+    expect(call).toHaveBeenCalledTimes(4)
     if (mode === 'new turn') builds.resetImages()
     if (mode === 'delete') builds.observeExport({ type: 'deleteEntity' }, '{"deleted":[{"id":"720"}]}')
     if (mode === 'replace') builds.observeExport({ type: 'buildModel', into: '720' }, '{"id":"720"}')
     const target = mode === 'another target' ? '721' : '720'
     expect(await order(target)).toContain('built')
-    expect(write).toHaveBeenCalledTimes(mode === 'retry' ? 1 : 2)
+    expect(write).toHaveBeenCalledTimes(mode === 'retry' ? 2 : 3)
+    if (mode === 'rewrite') {
+      const [turns, , effort] = write.mock.calls[2]
+      expect(turns.slice(1)).toEqual([
+        { role: 'assistant', text: 'make(1)' },
+        { role: 'user', text: expect.stringContaining('still too small') }
+      ])
+      expect(effort).toBe('medium')
+    }
     expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: target, code: mode === 'retry' ? 'make(2)' : 'make(0)' } })
     if (mode === 'retry') {
+      expect(refusal).toContain('detail:"high"')
+      expect(revise.mock.calls[1][0][0].text).toContain('400000 triangles')
+      expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { detail: 'high' } })
       expect(revise.mock.calls[1][0].at(-1)?.text).toContain('still too small')
       expect(revise.mock.calls[1][0].at(-1)?.text).toContain('make(1)')
     }
   }
 )
+
+it.each(['standard', 'high', 'rewrite'])('tries a focused correction before a full retry (%s)', async mode => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make(2)', usage }))
+    .mockResolvedValueOnce({ text: 'make(5)', usage })
+  const revise = vi.fn<ModelWriter>(async () => ({
+    text: JSON.stringify({ finding: 'Reduce tessellation', edits: [['5', '3']] }), usage
+  }))
+  const call = vi.fn(async (_name: string, _args: Record<string, unknown>) =>
+    JSON.stringify({ id: '512', model: 'models/part.glb', clips: [] }))
+    .mockRejectedValueOnce(Error('The model script failed: too many vertices'))
+  if (mode === 'rewrite') call.mockRejectedValueOnce(Error('The model script failed: still too large'))
+  const builds = createModelBuilds({ call, write, revise })
+  const detail = mode === 'standard' ? undefined : 'high'
+  await builds.tool.execute('call', { style: 'steel', models: [{ into: 'Part', detail, brief: 'A wheel' }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(revise).toHaveBeenCalledOnce()
+  expect(revise.mock.calls[0][2]).toBe('low')
+  expect(call.mock.calls[1][1]).toMatchObject({ request: { code: 'make(3)' } })
+  expect(write).toHaveBeenCalledTimes(mode === 'rewrite' ? 2 : 1)
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { code: mode === 'rewrite' ? 'make(2)' : 'make(3)' } })
+  expect(builds.takeReport()?.text).toContain('built')
+})

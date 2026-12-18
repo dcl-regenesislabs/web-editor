@@ -8,7 +8,8 @@ self.onmessage = (event: MessageEvent) => {
     if (data.kind !== 'optimize') return
     try {
       const { bytes } = await simplifyGeneratedGlb(new Uint8Array(data.bytes), data.ratio)
-      const glb = bytes.slice().buffer
+      const glb = bytes.buffer instanceof ArrayBuffer && bytes.byteLength === bytes.buffer.byteLength
+        ? bytes.buffer : bytes.slice().buffer
       port.postMessage({ kind: 'optimized', glb } satisfies ThreeReply, [glb])
     } catch (error) {
       port.postMessage({ kind: 'failed', error: error instanceof Error ? error.message : String(error) } satisfies ThreeReply)
