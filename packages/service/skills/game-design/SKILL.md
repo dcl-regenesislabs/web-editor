@@ -20,18 +20,28 @@ inferred choices in assumptions. Give the setting a mechanic only this place sug
 
 ## World
 
-In place, footprint and areas, compose the view from spawn out to a distant landmark.
-Use foreground detail, a readable approach, a moving attraction and a continuous horizon.
-Size the world from the playable route. Mark destinations, reasons to visit them
-and the shortest path between useful actions. Estimate travel at 10 m/s and try
-the shortcut with a double jump or glide on paper. Water, scenery and unused
-land add no travel. If one leap solves a journey, move the objectives apart,
-add a choice of approaches and bind required progress to actions along the way.
-Put hazards where they change a decision. Provide a warning and a way around.
-For exploration or competition spread rewards across distinct places. Make a
-distant landmark worth reaching and give the return journey a different risk.
-For a shared table or compact arena keep the action in view. Respect fixed land.
-Give requested weather a visible source and a response where the player goes.
+Choose footprint.layout from the activity. Use journey by default when players
+travel, explore, chase, race or compete for resources across a world. Use compact
+for one shared play space such as a board or a ring. Use fixed when the creator
+specified land. Keep the first useful action close in all three.
+
+For a journey, sketch areas before choosing land. Start at arrival. Give each
+destination a reason to go there, a landmark visible on approach and a change
+in what players can do. Place a valuable objective well beyond the first encounter.
+Provide a tempting shortcut with a readable risk and a safer route. Make required
+progress depend on actions a double jump or glide cannot skip. Estimate the
+direct run at 10 m/s. A winding path or unused water adds no difficulty.
+
+Fit the footprint around those places, approaches and a scenic border. The starter
+meadow can grow. For example, a broad valley could use 224 × 192 m and a river
+route 384 × 128 m. Allow up to 256 parcels including existing land, rounding
+each side up to 16 m cells. Let repeated interactions stay close together.
+
+In place, describe the view at player height. Frame a moving attraction with
+foreground detail, carry the skyline behind it and hide a second vista until
+a turn or a climb. Change sound, light, silhouette or motion as the player crosses
+each threshold. Give requested weather a visible effect where the player goes.
+Set spawn on the finished ground facing the first action and the way onward.
 
 ## Actions
 
@@ -65,9 +75,9 @@ related props. Keep approach lanes, hands and contact points visible.
 
 For a new build, send the design and independent jobs together in plan_game when
 the tool offers them. Start gameplay, effects and HUD from one short typed
-interface with stable names. Give ready art its positions on confirmed land.
-Use defer.models or defer.modules for each missing job and explain why.
-Grow land after acceptance, then order any waiting art immediately. Build terrain while writers work.
+interface with stable names. Position art relative to named areas. For a journey
+with jobs the editor fits the land before starting them. Use defer.models or
+defer.modules for a missing job and explain why. Build terrain while writers work.
 Wait only to attach or build. Reuse shipped parts before writing custom logic.
 
 - Prefer kit behaviors when their ownership, reset and feedback match the design.

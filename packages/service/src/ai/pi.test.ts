@@ -310,7 +310,9 @@ it('hands every model writer the recorded ONE LOOK word for word, before and aft
   })
   const order = (into: string) => fauxAssistantMessage(fauxToolCall('build_models', { style: 'Satin paint', models: [{ into, brief: `The ${into}, 2.4 m wide`, triangles: 300 }] }), { stopReason: 'toolUse' })
   const script = [
-    fauxAssistantMessage(fauxToolCall('plan_game', DESIGN), { stopReason: 'toolUse' }), order('Stove'),
+    fauxAssistantMessage(fauxToolCall('plan_game', {
+      ...DESIGN, defer: { models: 'Order appliances separately', modules: 'Using kit behaviors' }
+    }), { stopReason: 'toolUse' }), order('Stove'),
     ...Array.from({ length: 8 }, (_, index) => fauxAssistantMessage(fauxToolCall('read_file', { path: `src/part${index}.ts` }), { stopReason: 'toolUse' })),
     order('Basin'), fauxAssistantMessage('Done.')
   ]
@@ -640,7 +642,7 @@ const DESIGN = {
   session: '3 minutes. Nothing starts until someone first grabs an ingredient. Orders arrive every 20 s, at most 2 plus the number of cooks waiting at once; each waits 75 s. A served order pays 20 coins plus up to 10 for speed. A missed order burns one of three chili-pepper lives; with none left the shift ends early. At the end: one to three stars at 60, 140 and 220 coins for one cook, 45% more per extra cook, and a "play again" button.',
   feedback: 'Every action answers at the thing itself, with a sound and something that moves: a chop makes the board hop, a stove shows steam while it cooks and smoke when it burns, a serve rings the bell and makes the cook cheer, a missed order shakes its ticket. The prompt at each station names the action and the thing ("Chop tomato", "Picar tomate").',
   firstTenSeconds: 'The player arrives facing the stall, a ticket for the first ensalada slides in, and one line says what to do. No rules window.',
-  footprint: { width: 28, depth: 20 },
+  footprint: { width: 28, depth: 20, layout: 'compact' },
   creatorScope: 'The camera looks down from the south and frames the whole stall.',
   reach: { seconds: 180, every: 20, pays: 30, top: 220 }
 }
@@ -775,6 +777,58 @@ it('takes the design the creator wrote for Mercado Rush under its nine headings,
   const turn = await gameTurn([...asks([['plan_game', placeless], ['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
   expect(turn.errors).toHaveLength(1)
   expect(turn.errors[0]).toContain('- place: ')
+})
+
+it('fits the whole journey before placing art and retries a failed fit without starting writers', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  const area = (name: string, x: number) => ({
+    name, x, z: 64, radius: 10, height: 1, landmark: name + ' beacon', introduces: 'Deliver to ' + name, gate: '', mood: 'Mist'
+  })
+  const trip = {
+    ...DESIGN, footprint: { width: 224, depth: 128, layout: 'journey' },
+    areas: [area('Port', 20), area('Fort', 90), area('Cape', 196)],
+    models: [{ into: 'Beacon', area: 'Cape', at: [1, 0, 0], brief: 'Tall lantern' }],
+    defer: { modules: 'Use kit behaviors' }
+  }
+  const { models: _models, defer: _defer, ...outline } = trip
+  const planned = await gameTurn([...asks([['plan_game', outline]]), fauxAssistantMessage('Planned.')],
+    answered, [], undefined, 'Plan a delivery game.')
+  expect(planned.errors).toEqual([])
+  expect(planned.writers).toBe(0)
+
+  const calls: unknown[] = []
+  const turn = await gameTurn([...asks([
+    ['plan_game', trip], ['plan_game', { retry: true }], ...VALIDATED_GAME.slice(2)
+  ]), fauxAssistantMessage('Done.')], (tool, args) => {
+    if (tool === 'scene_request' && object(args.request)) {
+      calls.push(args.request)
+      if (args.request.type === 'sceneSettings') return JSON.stringify({ previewReady: calls.length > 1 })
+      if (args.request.type === 'batch') return JSON.stringify({ results: [{ ok: true, result: { id: '501' } }] })
+    }
+    return answered(tool, args)
+  }, [], undefined, 'Make a delivery game.')
+  expect(turn.errors).toEqual([expect.stringContaining('Land fit failed')])
+  const fit = { type: 'sceneSettings', fitArea: { width: 224, depth: 128 } }
+  expect(calls.slice(0, 3)).toMatchObject([fit, fit, {
+    type: 'batch', requests: [{ components: { Transform: { position: { x: 197, y: 1, z: 64 } } } }]
+  }])
+  expect(turn.writers).toBe(1)
+  expect(turn.briefs[0]).toContain('Fort beacon')
+  expect(JSON.stringify(turn.snapshot)).toContain('Land confirmed for 224 × 128 m')
+})
+
+it('keeps fixed land free of automatic parcel edits', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  const requests: unknown[] = []
+  const editor = (tool: string, args: Record<string, unknown>) => {
+    if (tool === 'scene_request') requests.push(args.request)
+    return answered(tool, args)
+  }
+  const fixed = { ...DESIGN, footprint: { ...DESIGN.footprint, layout: 'fixed' },
+    modules: { contract: 'Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }, defer: { models: 'Existing art' } }
+  const turn = await gameTurn([...asks([['plan_game', fixed]]), fauxAssistantMessage('Done.')], editor, [], undefined, 'Make a game on this land.')
+  expect(turn.errors).toEqual([])
+  expect(requests).not.toContainEqual(expect.objectContaining({ type: 'sceneSettings' }))
 })
 
 it('allows compact games without a forced campaign and checks the extent of a journey', async () => {

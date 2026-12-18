@@ -95,3 +95,14 @@ it('reports actual route distance independently of surrounding scenery', () => {
   const route = { ...island, areas }
   expect(checkDesign(route, designOf(route)!)).toContain('50 m, about 5 s at 10 m/s')
 })
+
+it('counts separation between playable areas, excluding the scenery and detours', () => {
+  const area = (x: number) => ({ name: String(x), x, z: 50, radius: 10, height: 0 })
+  const check = (...positions: number[]) => {
+    const plan = { ...island, footprint: { layout: 'journey', width: 256, depth: 256 }, areas: positions.map(area) }
+    return checkDesign(plan, designOf(plan)!)
+  }
+  expect(() => check(20)).toThrow('two playable destinations')
+  expect(() => check(20, 120, 40)).toThrow('only 80 m')
+  expect(check(20, 60, 140)).toContain('100 m, about 10 s')
+})
