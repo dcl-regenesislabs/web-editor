@@ -185,7 +185,7 @@ export const ASSISTANT_PERMISSIONS = [
 ]
 
 
-const MAX_ASSISTANT_PARCELS = 100
+const MAX_ASSISTANT_PARCELS = 256
 
 function parcelSpan(start: unknown, length: unknown, base: number): [number, number] {
   if (typeof start !== 'number' || !Number.isFinite(start) || typeof length !== 'number' || !Number.isFinite(length) || length <= 0) {

@@ -9,21 +9,23 @@ Creator prompt
       ↓
 Game design + world layout      One plan owns the decisions
       ↓
-Check actions, space and jobs
+Check actions, space and jobs, fit journey land
       ↓
 Terrain  |  Models  |  Gameplay and HUD
       ↓
 Connect the pieces and check the saved project in edit mode
 ```
 
-The coordinator can start independent jobs when it accepts the plan. A larger world
-may need more land before model placement. In that case `defer.models` explains the
-dependency and the script writers can start from the agreed names. For a project
-built entirely with kit behaviors, `defer.modules` explains why no new code is needed.
+Choose `footprint.layout` in the same plan as the actions. Use `compact` for a shared
+play space and `fixed` for land the creator specified. For a `journey`, plan arrival
+and at least two playable destinations. The farthest needs 100 m of direct separation
+between area edges. This catches a tiny loop even on a large plot. The estimate
+assumes 10 m/s on foot and cannot establish which shortcuts are passable.
 
-A 19 m radius clearing takes about 3.8 seconds to cross at 10 m/s, even on a much
-larger plot. The planner gets this estimate so it can compare the actual route with
-the intended experience. Change **World** in the guide to change how it designs routes.
+A Scene Kit journey with ready jobs uses the existing `sceneSettings.fitArea` operation
+before dispatch. A failed fit leaves the plan available for correction and starts no
+writers. A plan without jobs leaves the land alone. Use `defer` for missing jobs.
+Change **World** in the guide to change how the assistant designs routes.
 
 Game rules and visuals use the same named actions. For example, `runtime:shove`
 gives the writers the shipped shove API. For a resource race the editor supplies

@@ -10,8 +10,8 @@ Use the layout and scope in the accepted design. The examples below explain terr
 Use the route and dimensions from the World section of the game design. Transfer
 each area's name, centre, height, radius and approaches into the terrain settings.
 Reserve room outside the playable route for slopes, shore and scenery. For a
-single play surface keep its footprint flat. Confirm the parcel fit with sceneSettings
-before placing targets. If the fit changes, update the design coordinates first.
+single play surface keep its footprint flat. If plan_game has not confirmed land, check the parcel fit
+with sceneSettings before placing targets. If the fit changes, update the design coordinates first.
 
 ## 2. Build the ground with addons.terrain
 

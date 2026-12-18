@@ -49,7 +49,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     collisions: Type.Optional(COLLISIONS), ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
-    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Put repeated visuals in also on one model. At most 200 new targets in all, copies included. Omit for edits or pending land changes.'
+    description: 'Start build_models alongside modules for ready NEW visuals. A journey fits the land first. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Put repeated visuals in also on one model. At most 200 new targets in all, copies included. Omit for edits.'
   })),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
     minItems: 1, maxItems: 24,
@@ -63,6 +63,13 @@ export function checkAssignments(plan: Record<string, unknown>): void {
       throw Error('Include ready ' + key + ' now or explain the dependency or reason in defer.' + key + '.')
     }
   }
+}
+
+export async function fitJourney(footprint: { width: number; depth: number }, call: BrowserCall, signal?: AbortSignal) {
+  const result: unknown = JSON.parse(await call('scene_request', {
+    request: { type: 'sceneSettings', fitArea: footprint }, label: 'Fitting the playable route'
+  }, signal))
+  if (!object(result) || result.previewReady !== true) throw Error('The editor did not confirm the planned parcels.')
 }
 
 function patchModels(failed: Record<string, unknown> | undefined, input: Record<string, unknown>) {

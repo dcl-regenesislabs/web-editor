@@ -31,6 +31,7 @@ const SECTIONS = {
 
 const section = (description: string) => Type.String({ minLength: 1, pattern: '\\S', description })
 const positive = Type.Number({ exclusiveMinimum: 0 })
+const MIN_JOURNEY_METRES = 100
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
@@ -42,7 +43,14 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
   retry: Type.Optional(Type.Boolean({ description: 'After rejection in this turn send retry:true and only corrected fields.' })),
   singleView: Type.Optional(Type.Boolean({ description: 'One camera frames the play space. Omit route areas.' })),
-  footprint: Type.Object({ width: positive, depth: positive }, { description: 'Local X and Z extent in metres. Confirm parcels before placement.' }),
+  footprint: Type.Object({
+    width: positive, depth: positive,
+    layout: Type.Optional(Type.Union([Type.Literal('journey'), Type.Literal('compact'), Type.Literal('fixed')], {
+      description: 'Choose for new games. Use journey for travel between places. It fits land before starting jobs. ' +
+        `Give arrival and two destinations, one at least ${MIN_JOURNEY_METRES} m from arrival edge to edge. ` +
+        'Use compact for one shared play space or fixed for land the creator constrained.'
+    }))
+  }, { description: 'Local X and Z extent in metres including approaches and scenery. The starter parcels can grow.' }),
   areas: Type.Optional(Type.Array(Type.Object({
     name: Type.String({ minLength: 1, maxLength: 40 }),
     x: Type.Number(), z: Type.Number(), radius: Type.Number({ minimum: 2, maximum: 60 }),
@@ -105,14 +113,15 @@ const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nBuild the ground from the AREAS with one addons.terrain model at the scene origin, using the same names, ' +
   'positions, radii and heights, and keep that table in src/scripts/world.ts for the game code (world-building skill).'
 
-export function gamePlanReceipt(design: RecordedDesign | undefined): string {
+export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
-  return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design) + areas
+  return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas
 }
 
-function receipt(design: RecordedDesign | undefined): string {
+function receipt(design: RecordedDesign | undefined, fitted: boolean): string {
   if (!design?.footprint) return GAME_PLAN_RECORDED
   const { width, depth } = design.footprint
+  if (fitted) return `${GAME_PLAN_RECORDED}\nLand confirmed for ${width} × ${depth} m. Build the full terrain and set spawn at the first area facing the route.`
   return `${GAME_PLAN_RECORDED}\nPlanned ground: ${width} × ${depth} m. Compare it with the actual parcels in scene.json before placing anything. ` +
     `If it needs additional land, scene_request {type:"sceneSettings",fitArea:{width:${width},depth:${depth}}} grows from the base without removing existing parcels. ` +
     'Set x and z in local metres for an offset layout. Verify the returned parcels cover the route. An older editor can take the ' +
@@ -136,6 +145,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
+  let place = plan.place
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
     for (const area of plan.areas.filter(object)) {
@@ -148,7 +158,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const rows = plan.areas.filter(object).map((a) =>
       `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
       `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
-    sections.push(`${AREAS_HEADING}\n${rows.join('\n')}`)
+    const route = `${AREAS_HEADING}\n${rows.join('\n')}`
+    sections.push(route)
+    if (object(plan.footprint) && plan.footprint.layout === 'journey') place += '\n' + route
   }
   if (Array.isArray(plan.models)) {
     const targets = plan.models.filter(object).map(({ into, area, at, face, requiredClips, autoplay, placePrefab, also }) => {
@@ -169,9 +181,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       Number.isFinite(size.width) && Number.isFinite(size.depth) && size.width > 0 && size.depth > 0) {
     const footprint = { width: size.width, depth: size.depth }
     sections.push(`GROUND FOOTPRINT. ${footprint.width} × ${footprint.depth} m (width × depth).`)
-    return { source, revision, ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n'), footprint }
+    return { source, revision, ...(origins.length ? { origins } : {}), look: plan.look, place, text: sections.join('\n'), footprint }
   }
-  return { source, revision, ...(origins.length ? { origins } : {}), look: plan.look, place: plan.place, text: sections.join('\n') }
+  return { source, revision, ...(origins.length ? { origins } : {}), look: plan.look, place, text: sections.join('\n') }
 }
 
 /** A repaired call contains only the patch. Its result records the validated plan. */
@@ -206,6 +218,7 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const outside = (x: number, z: number, r = 0) =>
     size && (x - r < 0 || z - r < 0 || x + r > size.width || z + r > size.depth)
   const distances: string[] = []
+  let farthest = 0
   let metres = 0
   for (const [index, area] of areas.entries()) {
     if (names.has(area.name.trim().toLowerCase())) throw Error('Duplicate area ' + area.name)
@@ -215,6 +228,8 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
     if (!previous) continue
     const distance = Math.hypot(area.x - previous.x, area.z - previous.z)
     metres += distance
+    const start = areas[0]
+    farthest = Math.max(farthest, Math.hypot(area.x - start.x, area.z - start.z) - (start.radius ?? 0) - (area.radius ?? 0))
     const gap = distance - (area.radius ?? 0) - (previous.radius ?? 0)
     const steep = Math.abs(area.height - previous.height) > gap * 0.4
     distances.push(previous.name + ' to ' + area.name + ' ' + figure(distance) + ' m' +
@@ -225,6 +240,14 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
     const route = areas.length === 1 ? 'Across the play area' : 'Route through area centres'
     distances.push(route + ' ' + figure(metres) + ' m, about ' + figure(metres / 10) +
       ' s at 10 m/s before obstacles. Check the shortest playable shortcut too.')
+  }
+  if (object(plan.footprint) && plan.footprint.layout === 'journey') {
+    if (areas.length < 3) throw Error('A journey needs arrival and at least two playable destinations in areas.')
+    if (farthest < MIN_JOURNEY_METRES) {
+      throw Error(`The farthest area is only ${figure(farthest)} m from arrival edge to edge. ` +
+        `Move a playable destination at least ${MIN_JOURNEY_METRES} m away. Grow the footprint with the route.`)
+    }
+    distances.push(`Direct gap from arrival to the farthest area: ${figure(farthest)} m, about ${figure(farthest / 10)} s at 10 m/s.`)
   }
   const placed = new Set<string>()
   for (const model of Array.isArray(plan.models) ? plan.models.filter(object) : []) {
@@ -240,7 +263,7 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
       }
     }
   }
-  return [balanceNote(bindings.race), distances.join(', ')].filter(Boolean).join(' ')
+  return [balanceNote(bindings.race), distances.join(' ')].filter(Boolean).join(' ')
 }
 
 const figure = (value: number): string => String(Math.round(value * 100) / 100)
