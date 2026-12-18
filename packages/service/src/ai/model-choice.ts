@@ -39,8 +39,8 @@ export async function createModelSelection(options: {
   choicePath?: string
   logger?: { info(message: string): void }
 }): Promise<{
-  /** What the service offers, provider by provider. */
-  offered(): Promise<AiProviderInfo[]>
+  /** Whether a provider (pi's id) has a signed-in account. */
+  signedIn(provider: string): Promise<boolean>
   providers: AgentFactory['providers']
   resolve: NonNullable<AgentFactory['resolve']>
   models: ModelChoice
@@ -51,26 +51,35 @@ export async function createModelSelection(options: {
     entries.find(([, provider]) => runtime.getModels(provider).some((model) => model.id === id))?.[0]
   if (preferredModel !== undefined && providerOf(preferredModel) === undefined) throw new Error('AI_MODEL is not a supported model')
   let chosenModel = preferredModel ?? null
+  let pinned = false
   if (choicePath !== undefined) {
     const saved = await readChoice(choicePath)
-    if (saved !== null && providerOf(saved) !== undefined) chosenModel = saved
-    else if (saved !== null) logger?.info(`assistant model "${saved}" chosen in the dashboard is not supported; using ${chosenModel ?? 'the default'}`)
+    if (saved !== null && providerOf(saved) !== undefined) {
+      chosenModel = saved
+      pinned = true
+    } else if (saved !== null) logger?.info(`assistant model "${saved}" chosen in the dashboard is not supported; using ${chosenModel ?? 'the default'}`)
   }
-  const signedIn = async (provider: string) => (await runtime.listCredentials()).some((c) => c.providerId === provider && c.type === 'oauth')
+  let writes: Promise<void> = Promise.resolve()
+  // one read of the credential store answers for every provider: each read rereads the auth file
+  const signedInProviders = async (): Promise<Set<string>> =>
+    new Set((await runtime.listCredentials()).filter((c) => c.type === 'oauth').map((c) => c.providerId))
 
-  const offered = async (): Promise<AiProviderInfo[]> => Promise.all(entries.map(async ([id, provider]) => {
-    const all = runtime.getModels(provider).map((model) => model.id)
-    // a configured model is the only one offered, so clients cannot pick a costlier one
-    const models = chosenModel === null ? all : all.filter((model) => model === chosenModel)
-    const available = await signedIn(provider) && models.length > 0
-    return {
-      id, label: id === 'claude' ? 'Claude' : 'Codex', available, models,
-      defaultModel: models.find((model) => model === chosenModel) ?? [...models].reverse().find((m) => m.includes('opus')) ?? models[models.length - 1] ?? ''
-    }
-  }))
+  const offered = async (): Promise<AiProviderInfo[]> => {
+    const signedIn = await signedInProviders()
+    return entries.map(([id, provider]) => {
+      const all = runtime.getModels(provider).map((model) => model.id)
+      // a configured model is the only one offered, so clients cannot pick a costlier one
+      const models = chosenModel === null ? all : all.filter((model) => model === chosenModel)
+      const available = signedIn.has(provider) && models.length > 0
+      return {
+        id, label: id === 'claude' ? 'Claude' : 'Codex', available, models,
+        defaultModel: models.find((model) => model === chosenModel) ?? [...models].reverse().find((m) => m.includes('opus')) ?? models[models.length - 1] ?? ''
+      }
+    })
+  }
 
   return {
-    offered,
+    signedIn: async (provider) => (await signedInProviders()).has(provider),
     // the creator's page is told neither the provider nor the model: the service picks both for every turn
     async providers() {
       const available = (await offered()).some((provider) => provider.available)
@@ -91,20 +100,29 @@ export async function createModelSelection(options: {
     models: {
       configured: preferredModel ?? null,
       current: () => chosenModel,
+      pinned: () => pinned,
       async options() {
-        return Promise.all(entries.flatMap(([id, provider]) =>
-          runtime.getModels(provider).map(async (model) => ({ provider: id, id: model.id, signedIn: await signedIn(provider) }))))
+        const signedIn = await signedInProviders()
+        return entries.flatMap(([id, provider]) =>
+          runtime.getModels(provider).map((model) => ({ provider: id, id: model.id, signedIn: signedIn.has(provider) })))
       },
-      async set(id) {
-        const next = id ?? preferredModel ?? null
-        if (next !== null) {
-          const provider = providerOf(next)
-          if (provider === undefined) throw new ModelChoiceError('unknown-model')
-          if (!await signedIn(options.providers[provider])) throw new ModelChoiceError('not-signed-in')
-        }
-        if (choicePath !== undefined) await writeChoice(choicePath, id)
-        chosenModel = next
-        logger?.info(`assistant model set to ${next ?? 'any'}${id === null ? ' (configured)' : ''}`)
+      set(id) {
+        // one at a time, so the file and what turns resolve to end on the same pick when two admins switch at once
+        const run = writes.then(async () => {
+          const next = id ?? preferredModel ?? null
+          // going back to AI_MODEL is always allowed: the dashboard says when its provider has no account
+          if (id !== null) {
+            const provider = providerOf(id)
+            if (provider === undefined) throw new ModelChoiceError('unknown-model')
+            if (!(await signedInProviders()).has(options.providers[provider])) throw new ModelChoiceError('not-signed-in')
+          }
+          if (choicePath !== undefined) await writeChoice(choicePath, id)
+          chosenModel = next
+          pinned = id !== null
+          logger?.info(`assistant model set to ${next ?? 'any'}${id === null ? ' (configured)' : ''}`)
+        })
+        writes = run.catch(() => {})
+        return run
       }
     }
   }

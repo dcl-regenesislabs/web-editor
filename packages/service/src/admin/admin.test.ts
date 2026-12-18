@@ -144,7 +144,7 @@ describe('Codex accounts, their order and the model from the dashboard', () => {
     const accounts = await createAccountPool({ primaryPath: join(dir, '.auth.json'), dir: join(dir, 'claude-accounts') })
     let current: string | null = 'claude-opus-5-5'
     const models: ModelChoice = {
-      configured: 'claude-opus-5-5', current: () => current,
+      configured: 'claude-opus-5-5', current: () => current, pinned: () => current !== 'claude-opus-5-5',
       options: async () => [{ provider: 'codex', id: 'gpt-6-astra', signedIn: true }],
       set: async (id) => {
         if (id !== null && id !== 'gpt-6-astra') throw new ModelChoiceError('unknown-model')
@@ -173,7 +173,7 @@ describe('Codex accounts, their order and the model from the dashboard', () => {
     expect((await post('model', { model: 'gpt-6-astra' }, { ...page, origin: 'https://evil.example' }))?.status).toBe(403)
     expect(await (await post('model', { model: 'nope' }))?.json()).toEqual({ error: 'unknown-model' })
     const status = JSON.parse(await (await component.handle(new Request(`${BASE}/admin/api/status`, { headers: signedIn })))?.text() ?? '')
-    expect(status.model).toEqual({ current: 'gpt-6-astra', configured: 'claude-opus-5-5', options: [{ provider: 'codex', id: 'gpt-6-astra', signedIn: true }] })
+    expect(status.model).toEqual({ current: 'gpt-6-astra', configured: 'claude-opus-5-5', pinned: true, options: [{ provider: 'codex', id: 'gpt-6-astra', signedIn: true }] })
     expect(status.accounts.filter((account: { provider: string }) => account.provider === 'openai-codex').map((account: { label: string }) => account.label))
       .toEqual(['Codex 2', 'Codex 1'])
     // only the last four characters of a token, to tell accounts apart

@@ -172,24 +172,25 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       } } })
     }
   }
-  const { offered, providers, resolve, models } = await createModelSelection({
+  const { signedIn, providers, resolve, models } = await createModelSelection({
     runtime, providers: PROVIDERS, preferredModel, choicePath: tuning.modelChoicePath, logger
   })
   return {
     providers,
     resolve,
     models,
+    // the caller resolved these (connection.ts keys the conversation on the result), so a model an admin switched
+    // away from in between still runs this turn: the next one resolves again and moves the conversation
     async create(asked, call, emit, restore, images, onCompaction) {
-      const params = await resolve(asked)
-      const info = (await offered()).find((p) => p.id === params.provider)
-      if (info === undefined || !info.available) throw new Error('Provider unavailable')
-      const chosen = params.model ?? info.defaultModel
-      if (!info.models.includes(chosen)) throw new Error('Unknown model')
-      const model = runtime.getModel(PROVIDERS[info.id], chosen)
+      const params = asked.model === undefined ? await resolve(asked) : asked
+      const providerId = PROVIDERS[params.provider]
+      const chosen = params.model ?? ''
+      const model = runtime.getModel(providerId, chosen)
       if (model === undefined) throw new Error('Unknown model')
+      if (!await signedIn(providerId)) throw new Error('Provider unavailable')
       // a burst parks the account for a minute or two, which retries wait out; only a longer block is the plan's limit
       const longBlock = (): number | null => {
-        const until = accounts?.blockedUntil(PROVIDERS[info.id]) ?? null
+        const until = accounts?.blockedUntil(providerId) ?? null
         return until !== null && until - Date.now() > SHORT_BLOCK_MS ? until : null
       }
       const blocked = () => {
@@ -465,7 +466,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         mode: codeReviewSettings.mode ?? DEFAULT_CODE_REVIEW_MODE, checklist: readOnce, call, apply: observedCall, slot: builds.slot, logger,
         // its own scope: the account it draws is not the one the turn's requests stay on
         write: (turns, signal) => accounts !== undefined ? accounts.scope(() => reviewer(turns, signal)) : reviewer(turns, signal),
-        blocked: () => accounts?.blockedUntil(PROVIDERS[info.id]) != null,
+        blocked: () => accounts?.blockedUntil(providerId) != null,
         deadlineMs: codeReviewSettings.deadlineMs, endWaitMs: codeReviewSettings.endWaitMs
       })
       if (codeReview.tool !== undefined) tools.push(codeReview.tool)
@@ -715,7 +716,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         takeReview: () => codeReview.takeRecord(),
         takeTiming: () => timing.take(),
         review: (input, signal) => {
-          const run = () => runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => accounts?.blockedUntil(PROVIDERS[info.id]) != null })
+          const run = () => runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => accounts?.blockedUntil(providerId) != null })
           return accounts !== undefined ? accounts.scope(run) : run()
         },
         abort: () => {

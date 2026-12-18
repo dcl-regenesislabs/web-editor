@@ -470,10 +470,10 @@ export function createConnection(options: {
           // keep the agent: the next prompt carries on from what this turn already did
           turn.resumable = true
           const after = error.until === null ? 'an operator adds an account' : new Date(error.until).toUTCString()
-          send({ kind: 'event', event: { kind: 'error', turnId, message: `The assistant's Claude accounts have all reached their usage limit. Try again after ${after}.`, resumable: true } })
+          send({ kind: 'event', event: { kind: 'error', turnId, message: `The assistant's accounts have all reached their usage limit. Try again after ${after}.`, resumable: true } })
         } else if (error instanceof ProviderRateLimited) {
           turn.resumable = true
-          send({ kind: 'event', event: { kind: 'error', turnId, message: 'Claude is rate-limiting this account right now. Your work is kept: try again in a few minutes.', resumable: true } })
+          send({ kind: 'event', event: { kind: 'error', turnId, message: 'The provider is rate-limiting this account right now. Your work is kept: try again in a few minutes.', resumable: true } })
         } else if (started && turn.limit !== undefined) {
           // only the reply failed: paused, so the conversation stays for Continue
           pause(turn, turn.limit)

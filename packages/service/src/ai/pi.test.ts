@@ -62,10 +62,47 @@ it('switches every turn to a model an admin chose, keeps it across a restart, an
   await factory.models?.set(other?.id ?? '')
   expect((await factory.resolve?.({ provider: 'claude', model: PUBLIC_MODEL, text: '' }))?.model).toBe(other?.id)
   const restarted = await createPiFactory(file, 'claude-opus-5-5', undefined, undefined, undefined, undefined, { modelChoicePath })
-  expect(restarted.models?.current()).toBe(other?.id)
+  expect([restarted.models?.current(), restarted.models?.pinned()]).toEqual([other?.id, true])
+  // clearing the pick, not picking what AI_MODEL names, is what lets a later AI_MODEL change apply
   await restarted.models?.set(null)
-  expect(restarted.models?.current()).toBe('claude-opus-5-5')
+  expect([restarted.models?.current(), restarted.models?.pinned()]).toEqual(['claude-opus-5-5', false])
   expect(JSON.parse(await readFile(modelChoicePath, 'utf8'))).toEqual({})
+})
+
+it('runs a turn on the model it was resolved to even if an admin switches in between, and reads credentials once per listing', async () => {
+  const file = await authPath()
+  const factory = await createPiFactory(file, 'claude-opus-5-5', 'sk-ant-oat-synthetic-test-token')
+  const resolved = await factory.resolve?.({ provider: 'claude', model: PUBLIC_MODEL, text: '' })
+  const other = (await factory.models?.options())?.find((option) => option.provider === 'claude' && option.id !== 'claude-opus-5-5')
+  await factory.models?.set(other?.id ?? '')
+  const agent = await factory.create(resolved ?? { provider: 'claude', text: '' }, async () => 'unused', () => {})
+  expect(agent.model).toBe('claude-opus-5-5')
+  agent.dispose()
+
+  const reads = vi.spyOn(ModelRuntime.prototype, 'listCredentials')
+  await factory.models?.options()
+  expect(reads).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the saved pick and the one in use the same when two switches overlap', async () => {
+  const file = await authPath()
+  const modelChoicePath = join(dirname(file), 'model.json')
+  const factory = await createPiFactory(file, 'claude-opus-5-5', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, { modelChoicePath })
+  const other = (await factory.models?.options())?.find((option) => option.provider === 'claude' && option.id !== 'claude-opus-5-5')
+  await Promise.all([factory.models?.set(null), factory.models?.set(other?.id ?? '')])
+  const restarted = await createPiFactory(file, 'claude-opus-5-5', undefined, undefined, undefined, undefined, { modelChoicePath })
+  expect([restarted.models?.current(), restarted.models?.pinned()]).toEqual([factory.models?.current(), factory.models?.pinned()])
+  expect(factory.models?.current()).toBe(other?.id)
+})
+
+it('goes back to AI_MODEL even when its provider has no account, which the dashboard then reports', async () => {
+  const file = await authPath()
+  const factory = await createPiFactory(file, 'gpt-6-astra', 'sk-ant-oat-synthetic-test-token')
+  await factory.models?.set('claude-opus-5-5')
+  await factory.models?.set(null)
+  expect(factory.models?.current()).toBe('gpt-6-astra')
+  expect((await factory.models?.options())?.find((option) => option.id === 'gpt-6-astra')?.signedIn).toBe(false)
+  expect((await factory.providers())[0].available).toBe(false)
 })
 
 it('fails closed when the configured model is unknown', async () => {

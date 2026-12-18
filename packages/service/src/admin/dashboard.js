@@ -156,8 +156,8 @@ function orderButton(account, step, siblings) {
 }
 
 function renderAccounts(accounts) {
-  // no assistant credential, no account pool to add to
-  $('add-account').hidden = last.quota.state === 'disabled'
+  // no assistant credential, no account pool to add to; the pool always lists Claude's configured slot
+  $('add-account').hidden = accounts.length === 0
   rows('accounts', 9, accounts.map((account) => {
     const siblings = accounts.filter((entry) => entry.provider === account.provider)
     const order = el('td', 'order')
@@ -193,30 +193,40 @@ function renderModel(model) {
   if (model === null) return
   const select = $('model-select')
   // rebuilding the list while an admin has it open would close it on them
-  const shown = JSON.stringify([model.current, model.options])
+  const shown = JSON.stringify([model.current, model.pinned, model.options])
   if (shown !== modelShown && document.activeElement !== select) {
     modelShown = shown
+    // the empty value clears the pick, so a later AI_MODEL change applies again
+    const configured = el('option', '', `Configured on the service (AI_MODEL): ${model.configured ?? 'any'}`)
+    configured.value = ''
+    configured.selected = !model.pinned
     const groups = new Map()
     for (const option of model.options) {
       if (!groups.has(option.provider)) groups.set(option.provider, [])
       groups.get(option.provider).push(option)
     }
-    select.replaceChildren(...[...groups].map(([provider, options]) => {
+    const groupNodes = [...groups].map(([provider, options]) => {
       const group = el('optgroup')
       group.label = `${PROVIDERS[provider] ?? provider}${options[0].signedIn ? '' : ' · not signed in'}`
       for (const option of options) {
         const node = el('option', '', option.id)
         node.value = option.id
         node.disabled = !option.signedIn
-        node.selected = option.id === model.current
+        node.selected = model.pinned && option.id === model.current
         group.append(node)
       }
       return group
-    }))
+    })
+    select.replaceChildren(configured, ...groupNodes)
   }
-  const configured = model.configured === null ? 'none' : model.configured
-  $('model-note').textContent = `In use: ${model.current ?? 'any'}. Configured on the service (AI_MODEL): ${configured}. ` +
-    'A switch reaches every conversation on its next turn, with what it remembers so far; creators are not told which model runs.'
+  const inUse = model.options.find((option) => option.id === model.current)
+  const off = inUse !== undefined && !inUse.signedIn
+  const note = $('model-note')
+  note.dataset.tone = off ? 'error' : ''
+  note.textContent = off
+    ? `In use: ${model.current}, but no ${PROVIDERS[inUse.provider] ?? inUse.provider} account is signed in, so the assistant is off for every creator. Add one under Accounts, or switch to another model.`
+    : `In use: ${model.current ?? 'any'}${model.pinned ? ', picked here' : ', as configured on the service'}. ` +
+      'A switch reaches every conversation on its next turn, with what it remembers so far; creators are not told which model runs.'
 }
 
 $('model-form').addEventListener('submit', async (event) => {
@@ -229,7 +239,7 @@ $('model-form').addEventListener('submit', async (event) => {
   try {
     const response = await fetch('api/model', {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: $('model-select').value })
+      body: JSON.stringify({ model: $('model-select').value === '' ? null : $('model-select').value })
     })
     const body = await response.json().catch(() => ({}))
     if (!response.ok) {
@@ -238,7 +248,7 @@ $('model-form').addEventListener('submit', async (event) => {
         `Could not switch (${body.error ?? response.status}).`
       return
     }
-    note.textContent = `Turns now run on ${body.current}.`
+    note.textContent = `Turns now run on ${body.current ?? 'any model'}.`
     modelShown = null
     await poll()
   } catch {

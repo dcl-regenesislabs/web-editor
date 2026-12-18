@@ -36,7 +36,7 @@ export interface AdminStatus extends Omit<OperationsSnapshot, 'users'> {
   /** The Claude and Codex accounts turns go to, each provider's in the order they are tried. */
   accounts: AccountView[]
   /** The model every turn runs on; null while the assistant is off. */
-  model: { current: string | null; configured: string | null; options: ModelOption[] } | null
+  model: { current: string | null; configured: string | null; pinned: boolean; options: ModelOption[] } | null
   telemetry: DeliveryHealth
   historyUrl: string | null
   /** Shared worlds; null while the pool is off or could not be read. */
@@ -175,7 +175,8 @@ export function createAdminComponent({ logs }: { logs: ILoggerComponent }, optio
       quota: options.quota?.() ?? DISABLED_QUOTA,
       accounts: await options.accounts?.list() ?? [],
       model: options.models === undefined ? null : {
-        current: options.models.current(), configured: options.models.configured, options: await options.models.options()
+        current: options.models.current(), configured: options.models.configured, pinned: options.models.pinned(),
+        options: await options.models.options()
       },
       telemetry: options.telemetry?.() ?? DISABLED_DELIVERY,
       historyUrl: options.historyUrl ?? null,

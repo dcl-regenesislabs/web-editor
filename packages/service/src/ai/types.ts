@@ -115,6 +115,8 @@ export interface ModelChoice {
   current(): string | null
   /** AI_MODEL (or the built-in default): what clearing the choice goes back to. */
   readonly configured: string | null
+  /** An admin's pick is in force, so a later AI_MODEL change does not apply until it is cleared. */
+  pinned(): boolean
   options(): Promise<ModelOption[]>
   /** null goes back to `configured`. The next turn of every conversation runs on it. */
   set(id: string | null): Promise<void>
@@ -123,7 +125,7 @@ export interface ModelChoice {
 export interface AgentFactory {
   /** What the creator's page is told it can use. */
   providers(): Promise<AiProviderInfo[]>
-  /** The provider and model a turn runs on: what it asked for only while the service offers it. */
+  /** The provider and model a turn runs on: what it asked for only while the service offers it. `create` takes the result as is. */
   resolve?(params: AiSendParams): Promise<AiSendParams>
   models?: ModelChoice
   create(

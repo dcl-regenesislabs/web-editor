@@ -38,7 +38,7 @@ export function createBrowserAssistant(options: {
   let paused: WebSocket | null = null
   const emit = (event: AiEvent) => { for (const listener of listeners) listener(event) }
   const unavailable = (reason: string): AiProviderInfo[] => [{
-    id: 'claude', label: 'Claude', available: false, models: [], defaultModel: '', reason
+    id: 'claude', label: 'Assistant', available: false, models: [], defaultModel: '', reason
   }]
   const send = (message: AssistantClientMessage) => {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
