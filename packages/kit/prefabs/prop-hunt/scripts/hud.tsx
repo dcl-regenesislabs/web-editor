@@ -3,7 +3,12 @@ import { isMobile } from '@dcl/sdk/platform'
 import { mountCompactHud, type CompactHudState } from '~runtime/hudKit'
 import { HUD_COLUMN_WIDTH, addHudItem } from '~runtime/hudLayout'
 import { sceneUiTheme } from '~runtime/uiTheme'
-import { UiButton, UiPanel, UiText, uiSizes } from '~runtime/uiComponents'
+import { ThemedEntity, UiText, uiSizes } from '~runtime/uiComponents'
+import { DclButton, DclText, dclKitPalette } from '~runtime/dclKit'
+import { gameScreenSizes } from '~runtime/gameScreens'
+import { changedFor } from '~runtime/uiMotion'
+import { slam } from '~runtime/pure/uiMotion'
+import { BODY_LINE, labelHeight } from '~runtime/pure/dclModalLayout'
 
 export interface HuntHudView {
   hud: CompactHudState
@@ -21,25 +26,37 @@ function Picker(props: { view: NonNullable<HuntHudView['picker']>; actions: Hunt
   const size = uiSizes('hud')
   const hint = isMobile() ? 'E / F or the arrows' : 'E / F to change'
   const thumb = size.button + 2 * size.pad
-  return <UiPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: 4 * size.pad + thumb + size.text + size.small + 20, padding: size.pad, elementId: 'prop-hunt-picker' }}>
-    <UiEntity uiTransform={{ width: '100%', height: thumb, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <UiButton theme={theme} label="<" secondary onClick={() => props.actions.previous()} uiTransform={{ width: size.button, height: size.button, elementId: 'prop-hunt-previous' }} />
-      <UiEntity uiTransform={{ width: thumb, height: thumb, pointerFilter: 'none' }}
+  const name = labelHeight(1, size.text, BODY_LINE)
+  const line = labelHeight(1, size.small, BODY_LINE)
+  return <ThemedEntity uiTransform={{ elementId: 'prop-hunt-picker', width: HUD_COLUMN_WIDTH, height: 2 * size.pad + thumb + size.gap + name + line,
+    flexDirection: 'column', padding: size.pad, borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
+    <UiEntity uiTransform={{ width: '100%', height: thumb, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0,
+      margin: { bottom: size.gap }, pointerFilter: 'none' }}>
+      <DclButton id="prop-hunt-previous" label="<" variant="secondary" width={size.button} height={size.button} onPress={() => props.actions.previous()} />
+      <ThemedEntity uiTransform={{ width: thumb, height: thumb, borderRadius: theme.radius, pointerFilter: 'none' }}
         uiBackground={props.view.thumb === '' ? { color: theme.surface } : { texture: { src: props.view.thumb }, textureMode: 'stretch' }} />
-      <UiButton theme={theme} label=">" secondary onClick={() => props.actions.next()} uiTransform={{ width: size.button, height: size.button, elementId: 'prop-hunt-next' }} />
+      <DclButton id="prop-hunt-next" label=">" variant="secondary" width={size.button} height={size.button} onPress={() => props.actions.next()} />
     </UiEntity>
-    <UiText value={props.view.name} color={theme.text} size={size.text} align="middle-center" uiTransform={{ width: '100%', height: size.text + 10 }} />
-    <UiText value={`${hint} · ${props.view.index + 1}/${props.view.count}`} color={theme.muted} size={size.small} align="middle-center" uiTransform={{ width: '100%', height: size.small + 10 }} />
-  </UiPanel>
+    <UiText value={props.view.name} color={theme.text} size={size.text} height={name} align="middle-center" uiTransform={{ elementId: 'prop-hunt-name' }} />
+    <UiText value={`${hint} · ${props.view.index + 1}/${props.view.count}`} color={theme.muted} size={size.small} height={line} align="middle-center"
+      uiTransform={{ elementId: 'prop-hunt-hint' }} />
+  </ThemedEntity>
 }
 
+// hunters see nothing while the hiders hide: an opaque screen, the seconds landing one by one
 function Blind(props: { view: NonNullable<HuntHudView['blind']> }) {
-  const theme = sceneUiTheme()
-  const size = uiSizes('window')
+  const palette = dclKitPalette()
+  const sizes = gameScreenSizes()
+  const width = 900
+  const title = labelHeight(1, sizes.statValue, BODY_LINE)
+  const number = labelHeight(1, sizes.countdown, BODY_LINE)
+  const land = slam(changedFor('prop-hunt-blind', String(props.view.seconds)))
   return <UiEntity uiTransform={{ width: '100%', height: '100%', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
     uiBackground={{ color: { r: 0, g: 0, b: 0, a: 0.94 } }}>
-    <UiText value={props.view.title} color={theme.text} size={size.title} align="middle-center" uiTransform={{ width: 900, height: size.title * 2 }} />
-    <UiText value={String(props.view.seconds)} color={theme.accentText} size={size.title * 2} align="middle-center" mono uiTransform={{ width: 400, height: size.title * 3 }} />
+    <DclText id="prop-hunt-blind-title" value={props.view.title} size={sizes.statValue} color={palette.title} width={width} height={title} />
+    <UiEntity uiTransform={{ width, height: number, flexShrink: 0, opacity: land.opacity, pointerFilter: 'none' }}>
+      <DclText id="prop-hunt-blind-seconds" value={String(props.view.seconds)} size={sizes.countdown * land.scale} color={palette.primary} width={width} height={number} />
+    </UiEntity>
   </UiEntity>
 }
 

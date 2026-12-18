@@ -8,9 +8,9 @@ const host = vi.hoisted(() => ({
 }))
 vi.mock('@dcl/sdk/ecs', () => ({ engine: { addSystem: () => {}, removeSystem: () => {} } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.mobile }))
-vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), bindUiTheme: () => {} }))
+vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), hasSceneUiTheme: () => false, bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({
-  HUD_COLUMN_WIDTH: 360, HUD_NOTICE_WIDTH: 520, controlsHint: () => 'Move with WASD',
+  HUD_COLUMN_WIDTH: 360, HUD_NOTICE_WIDTH: 520, HUD_GAP: 12, controlsHint: () => 'Move with WASD', markFixedWidthWindow: () => {},
   addHudItem: (slot: string, render: () => unknown, options?: { open?: () => boolean }) => {
     host.items.push({ slot, render, open: options?.open })
     return () => {}
@@ -90,7 +90,7 @@ it.each([false, true])('keeps the results and replay action measurable on mobile
   readable(rendered)
   expect(rendered.some(node => node.value === 'RUN COMPLETE')).toBe(true)
   expect(rendered.some(node => node.value === '2 / 3')).toBe(true)
-  const replay = rendered.find(node => node.uiTransform?.elementId === 'game:completion:restart')
+  const replay = rendered.find(node => node.uiTransform?.elementId === 'game:completion-action-0')
   replay?.onMouseDown?.()
   expect(run.restart).toHaveBeenCalledOnce()
 })

@@ -127,7 +127,8 @@ Use UI Theme for prefab HUDs. Custom UI uses sceneUiTheme from
 './runtime/uiTheme' and the components in './runtime/uiComponents', and places every panel with addHudItem from
 './runtime/hudLayout' (read its header), never its own addUiRenderer. UI is two things.
 Keep the HUD at the edges with mountCompactHud from './runtime/hudKit'. Fit growing lists to hudSpace and count
-the prefab HUDs already in each slot. Window can show messages, choices and results. For custom shops
+the prefab HUDs already in each slot. Window can show messages, choices and results. Results, rewards, countdowns,
+dialogs and leaderboards come ready in './runtime/gameScreens' (read its header): use them, never your own. For custom shops
 mountWindow from './runtime/uiWindow' with DclModal from './runtime/dclKit'. Set contentHeight with uiChoiceGridHeight
 for UiChoiceGrid; page long lists. Use scene_request findIcons then addIcon for item, resource and upgrade images;
 pass the returned paths to grid choices or HUD chips. Each panel and label needs a width and height. Phone canvas

@@ -14,6 +14,10 @@
 //   <HudChip label="Coins" value="12" icon={actionIcon('pick-up')} tone="good" id="hud-coins" />
 //   <HudTimer seconds={42} />  <HudObjective text="Reach the tower" />  <HudStatus text="Holding: tomato" />
 //   <HudIconButton icon={actionIcon('use')} label="Menu" onClick={openMenu} id="hud-menu" />
+//   <HudPanel uiTransform={{ width: 340, height: 120 }}>…</HudPanel>  (a panel of your own, with the chips' look)
+//   <HudBoard title="Top scores" kind="High scores" rows={[{ rank: 1, name: 'Ana', score: '120', me: true }]} id="board" />
+//   (a compact leaderboard for a side column: 3 rows on a phone, 10 on desktop unless `most` says otherwise; the
+//   full one, in a window, is LeaderboardScreen from ./gameScreens)
 // Each has a fixed height from uiSizes('hud') (./uiComponents), so a whole compact HUD covers under 5% of a phone
 // screen. HudIconButton is for rare actions (menu, mute, language): put it in the right column or the top corners,
 // never under the right thumb, where the phone's own action buttons are. `id` becomes the uiTransform elementId of
@@ -22,7 +26,7 @@
 // (`still` turns that off, as the timer does).
 // A chip without `width` grows from 200 to hold its label and value on one line, up to HUD_COLUMN_WIDTH: past
 // that a long label wraps.
-import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
+import ReactEcs, { UiEntity, type UiTransformProps } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight, sansFits } from './pure/dclModalLayout'
@@ -113,6 +117,53 @@ export function HudIconButton(props: { icon: string; label: string; onClick(): v
     ...(props.id === undefined ? {} : { elementId: props.id }) }} uiBackground={{ color: theme.surface }} onMouseDown={() => props.onClick()}>
     <UiEntity uiTransform={{ width: mark, height: mark, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: theme.text }} />
     {!phone && <UiText value={props.label} color={theme.text} size={size.small} height={size.button} uiTransform={{ width: 'auto', margin: { left: size.gap } }} />}
+  </ThemedEntity>
+}
+
+/** A HUD panel for what the pieces above do not cover (a run's goals, a health bar): the chips' surface and corners. */
+export function HudPanel(props: { children?: ReactEcs.JSX.ReactNode; uiTransform?: UiTransformProps; theme?: UiTheme }) {
+  const theme = props.theme ?? sceneUiTheme()
+  return <ThemedEntity uiTransform={{ flexDirection: 'column', padding: uiSizes('hud').pad * 1.5, borderRadius: theme.radius, flexShrink: 0,
+    pointerFilter: 'none', ...props.uiTransform }} uiBackground={{ color: theme.panel }}>{props.children}</ThemedEntity>
+}
+
+export interface HudBoardRow { rank: number; name: string; score: string; me?: boolean }
+
+export function hudBoardHeight(rows: number, kind: boolean): number {
+  const phone = isMobile()
+  const size = uiSizes('hud', { dense: phone })
+  const row = phone ? 30 : 36
+  const heading = labelHeight(1, size.title, BODY_LINE) + (kind && !phone ? labelHeight(1, size.small, BODY_LINE) : 0)
+  return 2 * size.pad + heading + Math.max(1, rows) * row
+}
+
+export function HudBoard(props: { title: string; rows: HudBoardRow[]; kind?: string; empty?: string; most?: number; width?: number; id?: string; theme?: UiTheme }) {
+  const theme = props.theme ?? sceneUiTheme()
+  const phone = isMobile()
+  const size = uiSizes('hud', { dense: phone })
+  const id = props.id ?? 'hud-board'
+  const text = phone ? size.small : 18
+  const row = phone ? 30 : 36
+  const width = props.width ?? HUD_COLUMN_WIDTH
+  const rows = props.rows.slice(0, props.most ?? (phone ? 3 : 10))
+  const showKind = props.kind !== undefined && props.kind !== '' && !phone
+  const rank = 40
+  const score = 96
+  const name = width - 2 * size.pad - rank - score
+  return <ThemedEntity uiTransform={{ elementId: id, width, height: hudBoardHeight(rows.length, showKind), flexDirection: 'column', padding: size.pad,
+    borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
+    <UiText value={props.title} color={theme.text} size={size.title} height={labelHeight(1, size.title, BODY_LINE)} uiTransform={{ elementId: `${id}-title` }} />
+    {showKind && <UiText value={props.kind ?? ''} color={theme.muted} size={size.small} height={labelHeight(1, size.small, BODY_LINE)} uiTransform={{ elementId: `${id}-kind` }} />}
+    {rows.length === 0 && <UiText value={props.empty ?? 'No scores yet'} color={theme.muted} size={text} height={row} uiTransform={{ elementId: `${id}-empty` }} />}
+    {rows.map((entry, i) => {
+      const kick = kickScale(changedFor(`${id}-score-${entry.name}`, entry.score))
+      return <ThemedEntity key={i} uiTransform={{ width: '100%', height: row, flexDirection: 'row', flexShrink: 0, borderRadius: 6, pointerFilter: 'none' }}
+        uiBackground={{ color: entry.me === true ? theme.tint : { ...theme.panel, a: 0 } }}>
+        <UiText value={String(entry.rank).padStart(2, '0')} color={theme.accentText} size={text} mono height={row} uiTransform={{ width: rank, elementId: `${id}-rank-${i}` }} />
+        <UiText value={entry.name} color={theme.text} size={text} nowrap height={row} uiTransform={{ width: name, elementId: `${id}-name-${i}` }} />
+        <UiText value={entry.score} color={theme.text} size={text * kick} mono align="middle-right" height={row} uiTransform={{ width: score, elementId: `${id}-score-${i}` }} />
+      </ThemedEntity>
+    })}
   </ThemedEntity>
 }
 

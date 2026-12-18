@@ -211,6 +211,25 @@ mountWindow({ open: () => shopOpen, close: closeShop, render: () => {
 } })
 ```
 
+The screens most games need come ready in `./runtime/gameScreens` (its header is the API), built on `DclModal`
+with the same look and motion; use them rather than building your own:
+
+- `mountResults(read)`: the end of a round or a run, with a kicker tag, one big headline (a time, a score), up to
+  three stat tiles that count up, a note line and up to three actions (`ResultsScreen` is the window itself);
+- `showReward({ amount, label, icon, title, onClaim })`: "+50 Coins" counting up beside its icon, and a Claim button;
+- `showCountdown(3, { go: 'GO!', title, onDone })`: 3, 2, 1, GO! landing in the middle of the screen;
+- `showDialog({ speaker, lines, image, choices, onEnd })`: a character's lines one at a time, then up to three choices;
+- `LeaderboardScreen`: a ranked window, the player's own row highlighted. `HudBoard` from `./runtime/hudKit` is the
+  compact board for a side column during play.
+
+```tsx
+import { mountResults, showCountdown } from './runtime/gameScreens'
+
+showCountdown(3, { title: 'Get ready', onDone: startRound })
+mountResults(() => roundOver() ? { title: 'Round over', kicker: 'You win', headline: `${myScore()} pts`,
+  stats: [{ label: 'Coins', value: String(coins()) }], actions: [{ label: 'Play again', onPress: restart }] } : null)
+```
+
 Page inventories that outgrow the available height. Budget the title, buttons and padding alongside the grid,
 and use short labels that fit beside the icons at the narrowest tile width.
 
