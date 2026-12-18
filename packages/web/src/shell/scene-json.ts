@@ -186,6 +186,7 @@ export const ASSISTANT_PERMISSIONS = [
 
 
 const MAX_ASSISTANT_PARCELS = 100
+const MAX_ASSISTANT_TITLE = 100
 
 function parcelSpan(start: unknown, length: unknown, base: number): [number, number] {
   if (typeof start !== 'number' || !Number.isFinite(start) || typeof length !== 'number' || !Number.isFinite(length) || length <= 0) {
@@ -235,12 +236,17 @@ function point(v: unknown): { x: number; y: number; z: number } | null {
   return [x, y, z].every((n) => typeof n === 'number' && Number.isFinite(n)) ? { x: x as number, y: y as number, z: z as number } : null
 }
 
-// Adds permissions, replaces the spawn points, the parcels and the thumbnail; throws on anything it would not write.
+// Adds permissions, replaces the title, the spawn points, the parcels and the thumbnail; throws on anything it would not write.
 export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings, files?: ReadonlyMap<string, Uint8Array>): RawSceneJson {
   const next: RawSceneJson = { ...raw }
+  if (s.title !== undefined) {
+    const title = typeof s.title === 'string' ? s.title.trim() : ''
+    if (title === '' || title.length > MAX_ASSISTANT_TITLE) throw new Error(`title must be a name of 1–${MAX_ASSISTANT_TITLE} characters`)
+    if (title !== raw.display?.title) next.display = { ...(raw.display ?? {}), title }
+  }
   if (s.thumbnailPath !== undefined) {
     if (typeof s.thumbnailPath !== 'string' || !/^assets\/images\/[\w-]+\.(jpg|png)$/.test(s.thumbnailPath)) throw new Error('thumbnailPath must be an image under assets/images/')
-    next.display = { ...(raw.display ?? {}), navmapThumbnail: s.thumbnailPath }
+    next.display = { ...(next.display ?? {}), navmapThumbnail: s.thumbnailPath }
   }
   if (s.permissions !== undefined) {
     if (!Array.isArray(s.permissions) || s.permissions.some((p) => typeof p !== 'string' || !ASSISTANT_PERMISSIONS.includes(p))) {

@@ -319,7 +319,8 @@ scene_request accepts one request:
   the scene's parcels: one connected area, each parcel sharing an edge with another. Alternatively fitArea:{width:40,depth:24,x:0,z:0}
   expands a flexible layout to cover that rectangle in metres from the base (x and z default to 0); it keeps existing parcels and base. Positions are metres from the
   base parcel's south-west corner, so add parcels east/north of the base to keep existing positions inside. The
-  request waits for the preview to load the new parcels. It cannot change the title.
+  request waits for the preview to load the new parcels. title:"Rooftop Rush" renames the scene, the name Places, the
+  map and the teleport prompt show: set it only when the creator asks, with the name they gave.
 - {type:"check"} runs the editor's scene checks (wrong prefab wiring, unanswered game events, things outside the
   parcels, …) and returns its findings; a blocker is something the creator would be shown as broken.
   It also returns budget: the scene's triangles, entities, bodies, materials, textures and files (publishable files;
