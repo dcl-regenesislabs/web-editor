@@ -15,7 +15,10 @@ with sceneSettings before placing targets. If the fit changes, update the design
 
 ## 2. Build the ground with addons.terrain
 
-One buildModel script makes the ground for the whole scene: noise relief, an edge (hills, sea, a drop or open land) that
+For a continuous outdoor surface, one buildModel script can cover up to 512 m
+per side. The terrain helper supports up to 40 areas, radii from 1 to 200 m
+and heights from −2 to 60 m. Use separate pieces or custom geometry for other
+shapes and scales. The helper provides noise relief, an edge (hills, sea, a drop or open land) that
 frames the skyline, shaped landmarks, each area flattened at its height, graded ramps between them, rock on steep faces, gravel on paths,
 trees and boulders outside the play space. Coordinates are scene metres, so **place the model at
 {x:0,y:0,z:0}**.

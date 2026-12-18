@@ -96,13 +96,27 @@ it('reports actual route distance independently of surrounding scenery', () => {
   expect(checkDesign(route, designOf(route)!)).toContain('50 m, about 5 s at 10 m/s')
 })
 
-it('counts separation between playable areas, excluding the scenery and detours', () => {
-  const area = (x: number) => ({ name: String(x), x, z: 50, radius: 10, height: 0 })
+it('reports shortcuts without dictating a world shape, area count or minimum distance', () => {
   const check = (...positions: number[]) => {
-    const plan = { ...island, footprint: { layout: 'journey', width: 256, depth: 256 }, areas: positions.map(area) }
-    return checkDesign(plan, designOf(plan)!)
+    const areas = positions.map(x => ({
+      name: String(x), x, z: 50, radius: 10, height: 0, landmark: 'Spire', introduces: 'Climbing', gate: '', mood: 'Storm'
+    }))
+    const plan = planDraft().prepare({ ...island, singleView: true, footprint: { width: 512, depth: 256 }, areas })
+    const design = designOf(plan)!
+    return checkDesign(design.source!, design)
   }
-  expect(() => check(20)).toThrow('two playable destinations')
-  expect(() => check(20, 120, 40)).toThrow('only 80 m')
-  expect(check(20, 60, 140)).toContain('100 m, about 10 s')
+  expect(check()).not.toContain('Direct gap')
+  expect(check(20)).toContain('Across the play area 20 m')
+  expect(check(20, 60)).toContain('farthest area: 20 m')
+  expect(check(20, 120, 40)).toContain('farthest area: 80 m')
+  expect(check(20, 60, 140, 490)).toContain('farthest area: 450 m')
+})
+
+it('allows custom geometry beyond the dimensions of one terrain helper', () => {
+  const plan = planDraft().prepare({
+    ...island, footprint: { width: 800, depth: 560 },
+    areas: [{ name: 'Caldera', x: 400, z: 280, radius: 220, height: 120, landmark: 'Crown', introduces: 'Gliding', gate: '', mood: 'Ash' }]
+  })
+  const design = designOf(plan)!
+  expect(checkDesign(design.source!, design)).toContain('Across the play area 440 m')
 })

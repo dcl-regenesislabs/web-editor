@@ -642,7 +642,7 @@ const DESIGN = {
   session: '3 minutes. Nothing starts until someone first grabs an ingredient. Orders arrive every 20 s, at most 2 plus the number of cooks waiting at once; each waits 75 s. A served order pays 20 coins plus up to 10 for speed. A missed order burns one of three chili-pepper lives; with none left the shift ends early. At the end: one to three stars at 60, 140 and 220 coins for one cook, 45% more per extra cook, and a "play again" button.',
   feedback: 'Every action answers at the thing itself, with a sound and something that moves: a chop makes the board hop, a stove shows steam while it cooks and smoke when it burns, a serve rings the bell and makes the cook cheer, a missed order shakes its ticket. The prompt at each station names the action and the thing ("Chop tomato", "Picar tomate").',
   firstTenSeconds: 'The player arrives facing the stall, a ticket for the first ensalada slides in, and one line says what to do. No rules window.',
-  footprint: { width: 28, depth: 20, layout: 'compact' },
+  footprint: { width: 28, depth: 20 },
   creatorScope: 'The camera looks down from the south and frames the whole stall.',
   reach: { seconds: 180, every: 20, pays: 30, top: 220 }
 }
@@ -661,7 +661,8 @@ const SCENE = 'a picture of the changed scene'
 // a real picture: the agent drops one it cannot decode from a message it sends
 const PICTURE = { image: readFileSync(new URL('./avatar-lineup.jpg', import.meta.url)).toString('base64'), mimeType: 'image/jpeg' }
 
-function answered(tool: string, _args: Record<string, unknown> = {}): string {
+function answered(tool: string, args: Record<string, unknown> = {}): string {
+  if (tool === 'scene_request' && object(args.request) && args.request.type === 'sceneSettings') return JSON.stringify({ previewReady: true })
   return tool === 'view' ? JSON.stringify(PICTURE) : '{"ok":true}'
 }
 
@@ -732,7 +733,7 @@ it('keeps a new game read-only through a failed design and dispatches ready jobs
   vi.stubEnv('DCL_SCENE_KIT', '1')
   try {
     const sent: string[] = []
-    const settings = { type: 'sceneSettings', fitArea: { width: 128, depth: 128 } }
+    const settings = { type: 'sceneSettings', fitArea: DESIGN.footprint }
     const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
     const turn = await gameTurn([...asks([
       ['scene_request', { request: { type: 'outline' } }],
@@ -740,8 +741,7 @@ it('keeps a new game read-only through a failed design and dispatches ready jobs
       ['build_models', { style: 'oak', models: [{ into: 'Board', brief: 'Kitchen board', triangles: 100 }] }],
       ['asset_request', { action: 'import_prefab', ref: 'station' }],
       ['plan_game', DESIGN], HUD,
-      ['plan_game', { retry: true, modules, defer: { models: 'Art needs confirmed land' } }],
-      ['scene_request', { request: settings }], ['build', {}]
+      ['plan_game', { retry: true, modules, defer: { models: 'Use existing art' } }], ['build', {}]
     ]), fauxAssistantMessage('Done.')], (tool, args) => {
       sent.push(tool)
       if (tool === 'write_file') return JSON.stringify({ created: true })
@@ -785,7 +785,7 @@ it('fits the whole journey before placing art and retries a failed fit without s
     name, x, z: 64, radius: 10, height: 1, landmark: name + ' beacon', introduces: 'Deliver to ' + name, gate: '', mood: 'Mist'
   })
   const trip = {
-    ...DESIGN, footprint: { width: 224, depth: 128, layout: 'journey' },
+    ...DESIGN, footprint: { width: 224, depth: 128 },
     areas: [area('Port', 20), area('Fort', 90), area('Cape', 196)],
     models: [{ into: 'Beacon', area: 'Cape', at: [1, 0, 0], brief: 'Tall lantern' }],
     defer: { modules: 'Use kit behaviors' }
@@ -824,10 +824,11 @@ it('keeps fixed land free of automatic parcel edits', async () => {
     if (tool === 'scene_request') requests.push(args.request)
     return answered(tool, args)
   }
-  const fixed = { ...DESIGN, footprint: { ...DESIGN.footprint, layout: 'fixed' },
+  const fixed = { ...DESIGN, footprint: { ...DESIGN.footprint, fit: false },
     modules: { contract: 'Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }, defer: { models: 'Existing art' } }
   const turn = await gameTurn([...asks([['plan_game', fixed]]), fauxAssistantMessage('Done.')], editor, [], undefined, 'Make a game on this land.')
   expect(turn.errors).toEqual([])
+  expect(JSON.stringify(turn.snapshot)).toContain('Keep the existing parcels')
   expect(requests).not.toContainEqual(expect.objectContaining({ type: 'sceneSettings' }))
 })
 

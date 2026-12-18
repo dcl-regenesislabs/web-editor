@@ -24,7 +24,7 @@ import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
-import { checkAssignments, expandLayout, fitJourney, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
+import { checkAssignments, expandLayout, fitPlannedLand, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
 import { changesProject, gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { turnTiming } from './turn-timing.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, checkDesign, requestsNewGame, recordedDesign, scopeQuote } from './game-plan.ts'
@@ -380,13 +380,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (!planned) throw Error('Supply the complete design before starting new files.')
           const jobs = composition && !args.revise ? args.modules : undefined
           const models = composition && !args.revise ? args.models : undefined
-          const layout = object(args.footprint) ? args.footprint.layout : undefined
-          const fit = layout === 'journey' && (jobs !== undefined || models !== undefined)
+          const grow = object(args.footprint) ? args.footprint.fit : undefined
+          const fit = (grow === undefined ? waitingFor === 'new game' : grow === true) && (jobs !== undefined || models !== undefined)
           let checks: string
           try {
-            if (waitingFor === 'new game' && !args.revise && !args.singleView && !layout) {
-              throw Error('Choose footprint.layout for the new game: journey, compact or fixed.')
-            }
             checks = checkDesign(args, planned)
             if (modules && waitingFor === 'new game') checkAssignments(args)
             if (modules && jobs !== undefined) modules.check(jobs)
@@ -409,7 +406,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           if (fit && planned.footprint) {
             try {
-              await fitJourney(planned.footprint, observedCall, signal)
+              await fitPlannedLand(planned.footprint, observedCall, signal)
             } catch (error) {
               if (signal?.aborted || error instanceof ToolRefused) throw error
               draft.reject(args)

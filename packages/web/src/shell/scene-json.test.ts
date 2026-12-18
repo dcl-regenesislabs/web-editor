@@ -25,12 +25,12 @@ it('fits a metre rectangle to the original base, preserving the existing order a
   expect(start.scene.parcels).toHaveLength(3)
 })
 
-it('expands a starter meadow to a 256 m world without losing its original parcels', () => {
+it('expands a starter meadow to a 512 m world without losing its original parcels', () => {
   const starter = applyAssistantSettings(raw, { fitArea: { width: 64, depth: 64 } })
-  const world = applyAssistantSettings(starter, { fitArea: { width: 256, depth: 256 } })
-  expect(world.scene?.parcels).toHaveLength(256)
+  const world = applyAssistantSettings(starter, { fitArea: { width: 512, depth: 512 } })
+  expect(world.scene?.parcels).toHaveLength(1024)
   expect(world.scene?.parcels?.slice(0, 16)).toEqual(starter.scene?.parcels)
-  expect(world.scene?.parcels).toContain('15,15')
+  expect(world.scene?.parcels).toContain('31,31')
   expect(world.scene?.base).toBe('0,0')
 })
 
@@ -56,8 +56,8 @@ it('rejects conflicting, disconnected, oversized and unrepresentable fits', () =
   expect(() => applyAssistantSettings(raw, { fitArea: area, parcels: ['0,0'] })).toThrow('separately')
   expect(() => applyAssistantSettings(raw, { fitArea: { ...area, x: 32 } })).toThrow('connected')
   expect(() => applyAssistantSettings(raw, { fitArea: { ...area, x: 1e60 } })).toThrow('representable')
-  expect(() => applyAssistantSettings(raw, { fitArea: { ...area, width: 1e14 } })).toThrow('256')
-  expect(() => applyAssistantSettings(raw, { fitArea: { ...area, width: 4096, x: 16 } })).toThrow('existing layout')
+  expect(() => applyAssistantSettings(raw, { fitArea: { ...area, width: 1e14 } })).toThrow('scene.json')
+  expect(() => applyAssistantSettings(raw, { fitArea: { width: 3200, depth: 1600 } })).toThrow('scene.json')
   expect(() => applyAssistantSettings({ scene: { parcels: ['1,1'] } }, { fitArea: area })).toThrow('existing base')
   for (const fitArea of [null, [], { ...area, depth: 0 }, { ...area, x: null }, { ...area, x: NaN }, { ...area, z: Infinity }, { width: 5 }]) {
     expect(() => applyAssistantSettings(raw, { fitArea })).toThrow('fitArea')

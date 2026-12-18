@@ -1,5 +1,5 @@
 // Reading and merge-writing a project's scene.json and main.composite.
-import { alignCompositeMetadata, type SceneSettings, type SpawnPointSetting } from '@dcl-editor/contract'
+import { ASSISTANT_MAX_FILE_BYTES, alignCompositeMetadata, type SceneSettings, type SpawnPointSetting } from '@dcl-editor/contract'
 import { terrainHeight } from './terrain-height'
 import type { AssistantSceneSettings } from '@ui/ai/scene'
 
@@ -184,9 +184,6 @@ export const ASSISTANT_PERMISSIONS = [
   'USE_WEBSOCKET'
 ]
 
-
-const MAX_ASSISTANT_PARCELS = 256
-
 function parcelSpan(start: unknown, length: unknown, base: number): [number, number] {
   if (typeof start !== 'number' || !Number.isFinite(start) || typeof length !== 'number' || !Number.isFinite(length) || length <= 0) {
     throw new Error('fitArea needs positive width and depth and finite x and z in metres')
@@ -206,12 +203,14 @@ function fitParcels(area: unknown, base: string, existing: string[]): string[] {
   const [baseX, baseZ] = base.split(',').map(Number)
   const [left, right] = parcelSpan(x, width, baseX)
   const [bottom, top] = parcelSpan(z, depth, baseZ)
-  if ((right - left + 1) * (top - bottom + 1) > MAX_ASSISTANT_PARCELS) throw new Error(`fitArea exceeds ${MAX_ASSISTANT_PARCELS} parcels`)
+  // Even the shortest parcel takes six bytes in a JSON list. Reject impossible fits before enumerating them.
+  if ((right - left + 1) * (top - bottom + 1) * 6 > ASSISTANT_MAX_FILE_BYTES) {
+    throw new Error('fitArea would make scene.json too large for the assistant to read.')
+  }
   const union = new Set(existing)
   for (let pz = bottom; pz <= top; pz++) {
     for (let px = left; px <= right; px++) union.add(`${px},${pz}`)
   }
-  if (union.size > MAX_ASSISTANT_PARCELS) throw new Error(`fitArea exceeds ${MAX_ASSISTANT_PARCELS} parcels with the existing layout`)
   return [...union]
 }
 
@@ -253,9 +252,9 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
     if (s.fitArea !== undefined && (s.parcels !== undefined || s.base !== undefined)) throw new Error('Use fitArea separately from parcels or base')
     const current = raw.scene ?? {}
     const parcels = s.parcels ?? current.parcels
-    if (!Array.isArray(parcels) || parcels.length === 0 || parcels.length > MAX_ASSISTANT_PARCELS ||
+    if (!Array.isArray(parcels) || parcels.length === 0 ||
       parcels.some((p) => typeof p !== 'string' || !PARCEL_RE.test(p))) {
-      throw new Error(`parcels must be a list of 1–${MAX_ASSISTANT_PARCELS} "x,y" coordinates`)
+      throw new Error('parcels must be a nonempty list of "x,y" coordinates')
     }
     const list = (parcels as string[]).map((p) => {
       const coords = p.split(',').map(Number)
@@ -294,6 +293,9 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
         ...(cameraTarget !== undefined ? { cameraTarget } : {})
       }
     })
+  }
+  if (next.scene !== raw.scene && sceneJsonBytes(next).byteLength > ASSISTANT_MAX_FILE_BYTES) {
+    throw new Error('The new parcel layout would make scene.json too large for the assistant to read.')
   }
   return Object.keys(next).every(key => next[key] === raw[key]) ? raw : next
 }

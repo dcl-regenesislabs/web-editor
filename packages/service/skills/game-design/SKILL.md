@@ -20,28 +20,27 @@ inferred choices in assumptions. Give the setting a mechanic only this place sug
 
 ## World
 
-Choose footprint.layout from the activity. Use journey by default when players
-travel, explore, chase, race or compete for resources across a world. Use compact
-for one shared play space such as a board or a ring. Use fixed when the creator
-specified land. Keep the first useful action close in all three.
+Invent the world from the player's fantasy before looking at how much land is
+available. In place, describe the moment that makes this setting worth entering.
+Push past the first workable idea. What can the player see, reach or change here
+that would be impossible in a generic arena? Build the world around that moment.
 
-For a journey, sketch areas before choosing land. Start at arrival. Give each
-destination a reason to go there, a landmark visible on approach and a change
-in what players can do. Place a valuable objective well beyond the first encounter.
-Provide a tempting shortcut with a readable risk and a safer route. Make required
-progress depend on actions a double jump or glide cannot skip. Estimate the
-direct run at 10 m/s. A winding path or unused water adds no difficulty.
+Sketch the experience from the player's eyes. Keep the first useful action close.
+Frame the view with foreground detail, movement and a skyline that continues
+beyond the action. Give the player something striking to discover later. Let
+terrain, architecture, light, sound and weather reveal how the world works.
 
-Fit the footprint around those places, approaches and a scenic border. The starter
-meadow can grow. For example, a broad valley could use 224 × 192 m and a river
-route 384 × 128 m. Allow up to 256 parcels including existing land, rounding
-each side up to 16 m cells. Let repeated interactions stay close together.
+Where travel matters, use areas to place meaningful destinations. Decide what
+makes each approach interesting and how an experienced player might cut across
+it. Estimate a direct run at 10 m/s and account for double jumps and gliding.
+If a shortcut collapses the experience, spread the action farther, change the
+terrain or put a consequential decision along the way. Keep frequent actions
+convenient. Extra distance needs a reason to cross it.
 
-In place, describe the view at player height. Frame a moving attraction with
-foreground detail, carry the skyline behind it and hide a second vista until
-a turn or a climb. Change sound, light, silhouette or motion as the player crosses
-each threshold. Give requested weather a visible effect where the player goes.
-Set spawn on the finished ground facing the first action and the way onward.
+Choose footprint last. Allow room for the action at full speed, the camera,
+the horizon and future exploration. Expand beyond starter parcels whenever
+the experience benefits. Preserve land the creator fixed with footprint.fit
+set to false. Set spawn on the finished ground facing the opening action.
 
 ## Actions
 
@@ -75,8 +74,8 @@ related props. Keep approach lanes, hands and contact points visible.
 
 For a new build, send the design and independent jobs together in plan_game when
 the tool offers them. Start gameplay, effects and HUD from one short typed
-interface with stable names. Position art relative to named areas. For a journey
-with jobs the editor fits the land before starting them. Use defer.models or
+interface with stable names. Position art relative to named areas where useful.
+Set footprint.fit to true to fit land before jobs start. Use defer.models or
 defer.modules for a missing job and explain why. Build terrain while writers work.
 Wait only to attach or build. Reuse shipped parts before writing custom logic.
 
