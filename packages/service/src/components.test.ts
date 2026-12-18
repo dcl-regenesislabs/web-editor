@@ -113,22 +113,32 @@ describe('component service', () => {
     expect(await (await fetch(base + '/health')).json()).toMatchObject({ flags: ['DCL_SCENE_KIT', 'DCL_FAST_MODELS'] })
   })
 
-  it('offers only Astra through the existing thumbnail sign-in when chat has Claude OAuth', async () => {
+  it('offers all three Astra versions to admins through the thumbnail login and hides them from creators', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'dcl-astra-'))
     cleanup.push(() => rm(dir, { recursive: true, force: true }))
     const imageAuth = join(dir, 'images.json')
     const codex = { type: 'oauth', access: 'synthetic', refresh: 'synthetic', expires: Date.now() + 3_600_000 }
     await writeFile(imageAuth, JSON.stringify({ 'openai-codex': codex }))
     const program = await createTestService({ vars: {
-      AI_AUTH_PATH: join(dir, 'chat.json'), ANTHROPIC_OAUTH_SETUP_TOKEN: 'sk-ant-oat-synthetic-test-token', AI_IMAGE_AUTH_PATH: imageAuth
+      ADMIN_LOCAL: '1', AI_AUTH_PATH: join(dir, 'chat.json'), ANTHROPIC_OAUTH_SETUP_TOKEN: 'sk-ant-oat-synthetic-test-token', AI_IMAGE_AUTH_PATH: imageAuth
     } })
     cleanup.push(program.stop)
+    const status = await fetch(program.base + '/admin/api/status')
+    expect(await status.json()).toMatchObject({
+      model: {
+        current: 'gpt-6.3-astra', pinned: false,
+        options: expect.arrayContaining(['gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.3-astra'].map((id) => ({ provider: 'codex', id, signedIn: true })))
+      }
+    })
+    for (const model of ['gpt-6-astra', 'gpt-6.3-astra']) {
+      const changed = await fetch(program.base + '/admin/api/model', {
+        method: 'POST', headers: { origin: program.origin, 'content-type': 'application/json' }, body: JSON.stringify({ model })
+      })
+      expect(await changed.json()).toEqual({ current: model })
+    }
     const wallet = await createTestWallet({ origin: TEST_ORIGIN })
     const response = await wallet.signedFetch(program.base + '/assistant/providers')
-    expect(await response.json()).toMatchObject([
-      { id: 'claude', available: false, models: [] },
-      { id: 'codex', available: true, models: ['gpt-6.3-astra'], defaultModel: 'gpt-6.3-astra' }
-    ])
+    expect(await response.json()).toMatchObject([{ label: 'Assistant', available: true, models: ['default'], defaultModel: 'default' }])
   })
 
   it('serves signed storage with its prefix, CORS, binary bodies, health probes and metrics', async () => {

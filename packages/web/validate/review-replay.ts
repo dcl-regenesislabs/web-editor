@@ -117,9 +117,8 @@ for (const line of [...point.input.missing, ...point.problems]) print(`  note: $
 if (values.dry) process.exit(0)
 
 const factory = await createPiFactory(values.auth ?? '')
-const provider = (await factory.providers()).find((p) => p.available)
-if (!provider) throw new Error('The auth file holds no signed-in assistant session.')
-const agent = await factory.create({ provider: provider.id, model: provider.defaultModel, text: '' }, async () => { throw new Error('The reviewer has no tools.') }, () => {})
+if (!factory.resolve || !(await factory.providers()).some((p) => p.available)) throw new Error('The auth file holds no signed-in assistant session.')
+const agent = await factory.create(await factory.resolve({ provider: 'claude', text: '' }), async () => { throw new Error('The reviewer has no tools.') }, () => {})
 if (agent.review === undefined) throw new Error('This agent cannot review.')
 try {
   const runs = Math.max(1, Number(values.runs))

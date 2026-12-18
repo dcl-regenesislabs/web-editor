@@ -16,8 +16,7 @@ if (!config.devtools && (!config.cdp || !(config.frame ?? config.url))) throw ne
 const frame: PreviewConnection = config.devtools ? connectDevtoolsCli(config.devtools) : await connectPreview(config.cdp!, (config.frame ?? config.url)!)
 const skills = await createSkillsComponent()
 const factory = await createPiFactory(config.auth, undefined, undefined, skills, { info: (message) => console.log(message) }, undefined, { codeReview: { mode: 'off' } })
-const provider = (await factory.providers()).find((p) => p.available)
-if (!provider) throw new Error('Sign in to the editor service before running the model benchmark.')
+if (!factory.resolve || !(await factory.providers()).some((p) => p.available)) throw new Error('Sign in to the editor service before running the model benchmark.')
 const tools: Array<{ name: string; args: unknown; startedMs: number; durationMs?: number; error?: string; result?: unknown }> = []
 const placements: Array<{ source: 'generated' | 'catalog'; model: string; id: string; elapsedMs: number }> = []
 let answer = ''
@@ -46,7 +45,7 @@ async function readReference(file: string) {
   return { name, dataUrl: `data:image/jpeg;base64,${jpeg.toString('base64')}` }
 }
 const images = config.referenceJpeg === undefined ? undefined : [await readReference(config.referenceJpeg)]
-const params = { provider: provider.id, model: provider.defaultModel, text: config.prompt, context, images }
+const params = await factory.resolve({ provider: 'claude', text: config.prompt, context, images })
 const runBrowser = async (name: BrowserToolName, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> => {
   const call: typeof tools[number] = { name, args, startedMs: performance.now() - started }
   tools.push(call)

@@ -190,13 +190,14 @@ files, open any of them side by side with the chat, and edit them yourself.
 You can also paste or attach screenshots and reference images — "make the door
 look like this" — and the assistant sees them.
 
-The assistant connects through the editor service. It defaults to GPT-6.3 Astra
-when the service has Codex OAuth, including the thumbnail login. Claude-only
-installations keep Opus 5.5. See [model selection](docs/WEB-ASSISTANT.md#model-selection).
+The default model is GPT-6.3 Astra when the service has Codex OAuth, including the
+thumbnail login. Claude-only installations keep Opus 5.5. A saved dashboard choice
+takes precedence. See [model selection](docs/WEB-ASSISTANT.md#model-selection).
 
-The assistant reads, edits and builds the project open in your browser, including
-imported projects. Sign in to Decentraland to use it when the hosting service has
-enabled it.
+The assistant connects through the editor service. You don't install a coding
+tool on your computer: it reads and edits the project open
+in your browser, including imported projects, and builds there. Sign in to
+Decentraland and use the assistant when the hosting service has enabled it.
 For a new game it first writes a full design of its own (nine headings, each with a bar to meet, every name
 and number decided; a design you wrote is copied instead) and then builds the whole requested game in one turn. It asks when a consequential choice cannot be inferred. It validates what it built: a
 clean build, the scene check, the phone layout check, one desktop and one phone picture of the running game,

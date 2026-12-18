@@ -1,6 +1,5 @@
 import { dirname, join, resolve, sep } from 'node:path'
 import { createServerComponent, createStatusCheckComponent, instrumentHttpServerWithPromClientRegistry } from '@dcl/http-server'
-import { ModelRuntime } from '@earendil-works/pi-coding-agent'
 import { createMetricsComponent } from '@dcl/metrics'
 import { createLogComponent } from '@well-known-components/logger'
 import type { IConfigComponent } from '@well-known-components/interfaces'
@@ -116,7 +115,8 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   })
   if (authPath !== undefined) {
     accounts = await createAccountPool({
-      primaryPath: authPath, dir: join(dirname(authPath), 'claude-accounts'), logger: logs.getLogger('assistant'),
+      // named before Codex accounts joined it: the accounts already added stay where they are
+      primaryPath: authPath, imageAuthPath, dir: join(dirname(authPath), 'claude-accounts'), logger: logs.getLogger('assistant'),
       spend: () => telemetry.operations.snapshot().sinceStart.usage.estimatedCostUsd
     })
   }
@@ -144,13 +144,13 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   if (codeReview === 'shadow' && !recorded) {
     throw new Error('ASSISTANT_CODE_REVIEW=shadow keeps what it finds only in the session log: set ASSISTANT_SESSION_LOG=1, or choose on or off')
   }
-  const imageRuntime = imageAuthPath === undefined ? undefined : await ModelRuntime.create({
-    authPath: imageAuthPath, modelsPath: null, refreshOnCreate: false,
-    credentials: authPath !== undefined && resolve(authPath) === resolve(imageAuthPath) ? accounts?.store : undefined
-  })
   const factory = options.agentFactory ?? (authPath === undefined ? undefined :
     await createPiFactory(authPath, await config.getString('AI_MODEL'), setupToken, skills,
-      logs.getLogger('assistant'), accounts, { imageRuntime, compactAtTokens: compactAt, cacheWarming: warming, codeReview: { mode: codeReview } }))
+      logs.getLogger('assistant'), accounts, {
+        compactAtTokens: compactAt, cacheWarming: warming, codeReview: { mode: codeReview },
+        // beside the credential: the model an admin picks in the dashboard, over AI_MODEL
+        modelChoicePath: join(dirname(authPath), 'model.json')
+      }))
   const pool = await createPoolComponent({ config, logs })
   env.pool = pool.service
   const poolService = pool.service
@@ -164,6 +164,7 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     }),
     basePath: env.basePath, version: env.version, historyUrl: telemetry.historyUrl,
     operations: telemetry.operations, quota: telemetry.quota, telemetry: telemetry.delivery, accounts,
+    models: factory?.models,
     allowance: usage === undefined ? undefined : async (wallet) => usage.forWallet(wallet).balance(),
     pool: poolService === undefined ? undefined : () => poolService.status(),
     sessions
@@ -179,8 +180,8 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     countsPath: authPath === undefined ? undefined : join(dirname(authPath), 'prompt-counts.json'),
     usage,
     // one image counts 1, so the meter's daily limit is the image cap
-    images: imageAuthPath === undefined || imageRuntime === undefined ? undefined : {
-      provider: createCodexImageProvider({ token: codexTokenSource(imageRuntime) }),
+    images: imageAuthPath === undefined ? undefined : {
+      provider: createCodexImageProvider({ token: await codexTokenSource(imageAuthPath, accounts?.imageStore) }),
       usage: createUsageMeter(join(dirname(imageAuthPath), 'image-usage'), { daily: limits.imagesPerDay, weekly: limits.imagesPerDay * 7 })
     }
   })

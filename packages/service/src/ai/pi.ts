@@ -5,13 +5,15 @@ import type {
   AgentSession, CompactionResult, Extension, FileEntry, ResourceLoader, ToolDefinition
 } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASSET_KINDS, ASSISTANT_EFFORT, ASSISTANT_MODEL, object } from '../../../contract/src/assistant.ts'
-import type { AiProvider, AiSendParams } from '../../../contract/src/shell.ts'
+import { ASSET_KINDS, ASSISTANT_EFFORT, object } from '../../../contract/src/assistant.ts'
+import type { AiSendParams } from '../../../contract/src/shell.ts'
 import type { BrowserToolName } from '../../../contract/src/assistant.ts'
 import { ASSET_ACTIONS, EDITOR_TOOL_DESCRIPTIONS, PLAYTEST_KEYS, editorToolContent, isEditorTool, type EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import type { AccountPool } from './accounts.ts'
 import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import type { AgentFactory, TurnClose } from './types.ts'
+import { createModelSelection } from './model-choice.ts'
+export { PUBLIC_MODEL } from './model-choice.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, runReview, type Checklist } from './code-review.ts'
 import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from './code-review-turn.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
@@ -54,7 +56,7 @@ const PI_RESERVE_TOKENS = 16_384
 // longer than the retries wait (about three minutes), so a block past it is the plan's limit, not a burst
 const SHORT_BLOCK_MS = 3 * 60_000
 
-// Credits each Claude response (its status, and the plan usage in its headers) to the
+// Credits each Claude or Codex response (its status, and Claude's plan usage in its headers) to the
 // account that served it. Headers are prepared right after the credential is read, so the account handed
 // out then is this request's.
 function accountResponses(accounts: AccountPool): Extension {
@@ -75,7 +77,7 @@ function accountResponses(accounts: AccountPool): Extension {
   }
 }
 
-// The service spends a shared subscription for anyone signed in, so the web assistant gets these on top of
+// The service spends a shared Claude plan for anyone signed in, so the web assistant gets these on top of
 // the shared prompt: the desktop assistant runs on the creator's own account.
 const PREFAB_COMPOSITION = `${DISTRICT_RULE}
 For an environment aim for three minutes from Send to Play. Start the batch while placing independent details. For a complete game target six minutes. Parallelize creation, keep the full game and validate. For a new game:
@@ -136,42 +138,24 @@ const MAX_BUILD_ROUNDS = 4
 export interface CodeReviewSettings { mode?: CodeReviewMode; deadlineMs?: number; endWaitMs?: number }
 
 export interface PiTuning {
-  imageRuntime?: ModelRuntime
+  /** Where the model an admin chose is kept. */
+  modelChoicePath?: string
   compactAtTokens?: number
   cacheWarming?: CacheWarming
   codeReview?: CodeReviewSettings
 }
 
-async function selectModel(primary: ModelRuntime, preferred?: string, images?: ModelRuntime) {
-  const modelId = preferred ?? ASSISTANT_MODEL
-  const selected = Object.values(PROVIDERS).find((provider) => primary.getModel(provider, modelId) !== undefined)
-  if (selected === undefined) throw new Error('AI_MODEL is not a supported model')
-  const choice = { runtime: primary, modelId, selected }
-  if (selected !== PROVIDERS.codex) return choice
-
-  const credentials = await primary.listCredentials()
-  if (credentials.some((c) => c.providerId === PROVIDERS.codex && c.type === 'oauth')) return choice
-  // Reuse the thumbnail runtime so both callers refresh one OAuth session in place.
-  if (images && (await images.listCredentials()).some((c) => c.providerId === PROVIDERS.codex && c.type === 'oauth')) {
-    return { ...choice, runtime: images }
-  }
-  if (preferred === undefined && credentials.some((c) => c.providerId === PROVIDERS.claude && c.type === 'oauth')) {
-    return { runtime: primary, modelId: 'claude-opus-5-5', selected: PROVIDERS.claude }
-  }
-  return choice
-}
-
 /**
- * With `accounts`, Claude requests go to its accounts in turn as each reaches its limit. `compactAtTokens` 0 leaves
- * compaction to pi, which waits until the model's window is nearly full.
+ * With `accounts`, Claude and Codex requests go to their accounts in turn as each reaches its limit. `compactAtTokens` 0
+ * leaves compaction to pi, which waits until the model's window is nearly full. With `modelChoicePath`, a model an admin
+ * chose (`models.set`) is kept there and outlives a restart, over `preferredModel` (AI_MODEL).
  */
 export async function createPiFactory(authPath: string, preferredModel?: string, setupToken?: string, skills?: SkillsComponent,
   logger?: { info(message: string): void }, accounts?: AccountPool, tuning: PiTuning = {}): Promise<AgentFactory> {
   const { compactAtTokens = DEFAULT_COMPACT_AT_TOKENS, cacheWarming = DEFAULT_CACHE_WARMING, codeReview: codeReviewSettings = {} } = tuning
   const skillLibrary = skills ?? await createSkillsComponent()
   if (setupToken !== undefined) await seedSetupToken(authPath, setupToken)
-  const primary = await ModelRuntime.create({ authPath, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })
-  const { runtime, modelId, selected } = await selectModel(primary, preferredModel, tuning.imageRuntime)
+  const runtime = await ModelRuntime.create({ authPath, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })
   for (const id of Object.values(PROVIDERS)) {
     const provider = runtime.getProvider(id)
     const oauth = provider?.auth.oauth
@@ -185,32 +169,25 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       } } })
     }
   }
-  const providers: AgentFactory['providers'] = async () => {
-    const credentials = await runtime.listCredentials()
-    return (Object.entries(PROVIDERS) as Array<[AiProvider, string]>).map(([id, provider]) => {
-      const models = provider === selected ? [modelId] : []
-      const available = provider === selected && credentials.some((c) => c.providerId === provider && c.type === 'oauth')
-      return {
-        id, label: id === 'claude' ? 'Claude' : 'Codex', available, models,
-        defaultModel: models[0] ?? '',
-        transport: 'service' as const,
-        ...(!available ? { reason: 'This provider is not signed in on the assistant service.' } : {})
-      }
-    })
-  }
+  const { signedIn, providers, resolve, models } = await createModelSelection({
+    runtime, providers: PROVIDERS, preferredModel, choicePath: tuning.modelChoicePath, logger
+  })
   return {
     providers,
-    async create(params, call, emit, restore, images, onCompaction) {
-      const info = (await providers()).find((p) => p.id === params.provider)
-      if (info === undefined || !info.available) throw new Error('Provider unavailable')
-      const chosen = params.model ?? info.defaultModel
-      if (!info.models.includes(chosen)) throw new Error('Unknown model')
-      const model = runtime.getModel(PROVIDERS[info.id], chosen)
+    resolve,
+    models,
+    // the caller resolved these (connection.ts keys the conversation on the result), so a model an admin switched
+    // away from in between still runs this turn: the next one resolves again and moves the conversation
+    async create(asked, call, emit, restore, images, onCompaction) {
+      const params = asked.model === undefined ? await resolve(asked) : asked
+      const providerId = PROVIDERS[params.provider]
+      const chosen = params.model ?? ''
+      const model = runtime.getModel(providerId, chosen)
       if (model === undefined) throw new Error('Unknown model')
-      const claude = info.id === 'claude'
+      if (!await signedIn(providerId)) throw new Error('Provider unavailable')
       // a burst parks the account for a minute or two, which retries wait out; only a longer block is the plan's limit
       const longBlock = (): number | null => {
-        const until = claude ? accounts?.blockedUntil() ?? null : null
+        const until = accounts?.blockedUntil(providerId) ?? null
         return until !== null && until - Date.now() > SHORT_BLOCK_MS ? until : null
       }
       const blocked = () => {
@@ -485,8 +462,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const codeReview = createCodeReview({
         mode: codeReviewSettings.mode ?? DEFAULT_CODE_REVIEW_MODE, checklist: readOnce, call, apply: observedCall, slot: builds.slot, logger,
         // its own scope: the account it draws is not the one the turn's requests stay on
-        write: (turns, signal) => claude && accounts !== undefined ? accounts.scope(() => reviewer(turns, signal)) : reviewer(turns, signal),
-        blocked: () => claude && accounts?.blockedUntil() != null,
+        write: (turns, signal) => accounts !== undefined ? accounts.scope(() => reviewer(turns, signal)) : reviewer(turns, signal),
+        blocked: () => accounts?.blockedUntil(providerId) != null,
         deadlineMs: codeReviewSettings.deadlineMs, endWaitMs: codeReviewSettings.endWaitMs
       })
       if (codeReview.tool !== undefined) tools.push(codeReview.tool)
@@ -525,7 +502,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       }
       const { session } = await createAgentSession({
         modelRuntime: runtime, model,
-        resourceLoader: resources(skillLibrary, [editorCompaction(summarize, logger)], claude ? accounts : undefined),
+        resourceLoader: resources(skillLibrary, [editorCompaction(summarize, logger)], accounts),
         sessionManager, settingsManager, tools: tools.map((tool) => tool.name), customTools: admitted
       })
       current = session
@@ -699,7 +676,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               builds.resetImages()
             }
           }
-          await (claude && accounts !== undefined ? accounts.scope(run) : run())
+          await (accounts !== undefined ? accounts.scope(run) : run())
           const last = session.messages.at(-1)
           // a cancelled retry leaves the failed reply out of the messages
           const failed = last?.role === 'assistant' && (last.stopReason === 'error' || last.stopReason === 'aborted')
@@ -736,8 +713,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         takeReview: () => codeReview.takeRecord(),
         takeTiming: () => timing.take(),
         review: (input, signal) => {
-          const run = () => runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => claude && accounts?.blockedUntil() != null })
-          return claude && accounts !== undefined ? accounts.scope(run) : run()
+          const run = () => runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => accounts?.blockedUntil(providerId) != null })
+          return accounts !== undefined ? accounts.scope(run) : run()
         },
         abort: () => {
           modules?.abort()

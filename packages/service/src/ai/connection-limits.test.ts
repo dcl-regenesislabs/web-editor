@@ -180,8 +180,10 @@ it('tells the creator when every Claude account is at its limit, and keeps the c
   connection.receive({ kind: 'prompt', turnId: 'limited', projectId: 'scene', params })
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: {
     kind: 'error', turnId: 'limited', resumable: true,
-    message: "The assistant's Claude accounts have all reached their usage limit. Try again after Thu, 29 Oct 2026 03:00:00 GMT."
+    message: "The assistant's accounts have all reached their usage limit. Try again after Thu, 29 Oct 2026 03:00:00 GMT."
   } }))
+  // the page is never told which provider runs the assistant
+  expect(JSON.stringify(events)).not.toMatch(/claude|codex|anthropic|openai/i)
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'limited', ok: false } }))
   connection.receive({ kind: 'prompt', turnId: 'later', projectId: 'scene', params })
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'later', ok: true } }))
@@ -202,8 +204,9 @@ it('says a rate limit is temporary instead of blaming the sign-in, and keeps the
   connection.receive({ kind: 'prompt', turnId: 'busy', projectId: 'scene', params })
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: {
     kind: 'error', turnId: 'busy', resumable: true,
-    message: 'The model provider is rate-limiting this account right now. Your work is kept: try again in a few minutes.'
+    message: 'The provider is rate-limiting this account right now. Your work is kept: try again in a few minutes.'
   } }))
+  expect(JSON.stringify(events)).not.toMatch(/claude|codex|anthropic|openai/i)
   connection.receive({ kind: 'prompt', turnId: 'later', projectId: 'scene', params })
   await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'later', ok: true } }))
   expect([create.mock.calls.length, dispose.mock.calls.length]).toEqual([1, 0])

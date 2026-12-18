@@ -109,7 +109,7 @@ code { font-family: var(--font-mono); }
 .add label { display: grid; gap: var(--space-1); color: var(--text-3); font-size: var(--fs-xs); }
 .add .grow { flex: 1 1 260px; }
 .add .note { flex-basis: 100%; margin: 0; }
-.add .note[data-tone="error"] { color: var(--error-text); }
+.note[data-tone="error"] { color: var(--error-text); }
 .input {
   height: var(--control-h-md); padding: 0 var(--space-3); border: 1px solid var(--divider); border-radius: var(--r-control);
   background: var(--input); color: var(--text); font: inherit; font-size: var(--fs-sm);
@@ -122,3 +122,7 @@ code { font-family: var(--font-mono); }
 .state[data-state="active"] { color: var(--success); }
 .state[data-state="limited"] { color: var(--warning); }
 .state[data-state="rejected"], .state[data-state="signed-out"] { color: var(--error-text); }
+.add label[hidden] { display: none; }
+textarea.input { resize: vertical; min-height: 4.5em; }
+.order { white-space: nowrap; }
+.order .btn { padding-inline: var(--space-2); }
