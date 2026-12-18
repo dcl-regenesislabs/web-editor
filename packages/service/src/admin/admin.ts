@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import type { ILoggerComponent } from '@well-known-components/interfaces'
 import { object } from '../../../contract/src/assistant.ts'
-import { AccountError } from '../ai/accounts.ts'
+import { AccountError, isPooledProvider } from '../ai/accounts.ts'
 import type { AccountPool, AccountView } from '../ai/accounts.ts'
+import { ModelChoiceError } from '../ai/types.ts'
+import type { ModelChoice, ModelOption } from '../ai/types.ts'
 import { DISABLED_DELIVERY } from '../ai/analytics.ts'
 import type { DeliveryHealth } from '../ai/analytics.ts'
 import { createOperations } from '../ai/operations.ts'
@@ -31,8 +33,10 @@ export interface AdminStatus extends Omit<OperationsSnapshot, 'users'> {
   now: string
   version: string | null
   quota: QuotaView
-  /** The Claude accounts turns go to, in the order they are tried. */
+  /** The Claude and Codex accounts turns go to, each provider's in the order they are tried. */
   accounts: AccountView[]
+  /** The model every turn runs on; null while the assistant is off. */
+  model: { current: string | null; configured: string | null; pinned: boolean; options: ModelOption[] } | null
   telemetry: DeliveryHealth
   historyUrl: string | null
   /** Shared worlds; null while the pool is off or could not be read. */
@@ -64,9 +68,12 @@ function respond(status: number, body: string, type: string): Response {
 const json = (status: number, value: unknown) => respond(status, JSON.stringify(value), 'application/json')
 
 const ACCOUNT_ERRORS: Record<AccountError['code'], number> = {
-  'invalid-token': 400, 'invalid-label': 400, duplicate: 409, 'too-many': 409, 'not-found': 404, 'not-removable': 403
+  'invalid-token': 400, 'invalid-credential': 400, 'invalid-label': 400, 'invalid-order': 400,
+  duplicate: 409, 'too-many': 409, 'not-found': 404, 'not-removable': 403
 }
-const MAX_BODY = 2048
+const MODEL_ERRORS: Record<ModelChoiceError['code'], number> = { 'unknown-model': 400, 'not-signed-in': 409 }
+// a Codex credential is two JWTs and a refresh token
+const MAX_BODY = 24 * 1024
 const WRITES_PER_MINUTE = 20
 
 // Access cookies are SameSite Lax, but a write must also come from this page: refuse other sites' requests
@@ -124,8 +131,10 @@ export function createAdminComponent({ logs }: { logs: ILoggerComponent }, optio
   telemetry?: () => DeliveryHealth
   allowance?: (wallet: string) => Promise<Allowance>
   pool?: () => Promise<PoolStatus>
-  /** Claude accounts admins may add and remove; unset, the dashboard only shows usage. */
+  /** Claude and Codex accounts admins may add, remove and order; unset, the dashboard only shows usage. */
   accounts?: AccountPool
+  /** The model admins may switch every turn to; unset, the dashboard does not offer it. */
+  models?: ModelChoice
   /** Recorded assistant sessions (ASSISTANT_SESSION_LOG); unset, the session API answers 404. */
   sessions?: SessionLog
 }): AdminComponent {
@@ -165,6 +174,10 @@ export function createAdminComponent({ logs }: { logs: ILoggerComponent }, optio
       version: options.version ?? null,
       quota: options.quota?.() ?? DISABLED_QUOTA,
       accounts: await options.accounts?.list() ?? [],
+      model: options.models === undefined ? null : {
+        current: options.models.current(), configured: options.models.configured, pinned: options.models.pinned(),
+        options: await options.models.options()
+      },
       telemetry: options.telemetry?.() ?? DISABLED_DELIVERY,
       historyUrl: options.historyUrl ?? null,
       pool: options.pool === undefined ? null : await options.pool().catch(() => {
@@ -174,30 +187,65 @@ export function createAdminComponent({ logs }: { logs: ILoggerComponent }, optio
     }
   }
 
+  async function jsonBody(request: Request): Promise<{ body: Record<string, unknown> } | Response> {
+    if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return json(415, { error: 'json-required' })
+    const text = await readSmallBody(request)
+    if (text === null) return json(413, { error: 'body-too-large' })
+    let body: unknown
+    try { body = JSON.parse(text) } catch { return json(400, { error: 'invalid-json' }) }
+    return object(body) ? { body } : json(400, { error: 'invalid-body' })
+  }
+
   async function changeAccounts(request: Request, admin: string, id: string | undefined): Promise<Response> {
     const accounts = options.accounts
     if (accounts === undefined) return json(404, { error: 'not-found' })
     if (!sameOrigin(request)) return json(403, { error: 'cross-site' })
     if (writes.take('accounts', Date.now(), WRITES_PER_MINUTE) > 0) return json(429, { error: 'rate-limited' })
     try {
-      if (id !== undefined) {
+      if (id !== undefined && id !== 'order') {
         await accounts.remove(id)
-        logger.info(`${admin} removed Claude account ${id}`)
+        logger.info(`${admin} removed account ${id}`)
         return json(200, { ok: true })
       }
-      if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return json(415, { error: 'json-required' })
-      const text = await readSmallBody(request)
-      if (text === null) return json(413, { error: 'body-too-large' })
-      let body: unknown
-      try { body = JSON.parse(text) } catch { return json(400, { error: 'invalid-json' }) }
-      if (!object(body) || typeof body.token !== 'string' || typeof body.label !== 'string') return json(400, { error: 'invalid-body' })
-      const account = await accounts.add(body.label, body.token)
-      logger.info(`${admin} added Claude account ${account.id} "${account.label}"`)
+      const read = await jsonBody(request)
+      if (read instanceof Response) return read
+      const { body } = read
+      if (id === 'order') {
+        if (!Array.isArray(body.ids) || !body.ids.every((entry): entry is string => typeof entry === 'string')) return json(400, { error: 'invalid-body' })
+        await accounts.reorder(body.ids)
+        logger.info(`${admin} reordered accounts ${body.ids.join(',')}`)
+        return json(200, { ok: true })
+      }
+      const provider = body.provider ?? 'anthropic'
+      if (typeof body.token !== 'string' || typeof body.label !== 'string' || typeof provider !== 'string' || !isPooledProvider(provider)) {
+        return json(400, { error: 'invalid-body' })
+      }
+      const account = await accounts.add(body.label, body.token, provider)
+      logger.info(`${admin} added ${provider} account ${account.id} "${account.label}"`)
       return json(201, { account })
     } catch (error) {
       if (error instanceof AccountError) return json(ACCOUNT_ERRORS[error.code], { error: error.code })
       throw error
     }
+  }
+
+  async function changeModel(request: Request, admin: string): Promise<Response> {
+    const models = options.models
+    if (models === undefined) return json(404, { error: 'not-found' })
+    if (!sameOrigin(request)) return json(403, { error: 'cross-site' })
+    if (writes.take('model', Date.now(), WRITES_PER_MINUTE) > 0) return json(429, { error: 'rate-limited' })
+    const read = await jsonBody(request)
+    if (read instanceof Response) return read
+    const model = read.body.model
+    if (model !== null && (typeof model !== 'string' || model.length > 120)) return json(400, { error: 'invalid-body' })
+    try {
+      await models.set(model)
+    } catch (error) {
+      if (error instanceof ModelChoiceError) return json(MODEL_ERRORS[error.code], { error: error.code })
+      throw error
+    }
+    logger.info(`${admin} set the assistant model to ${model ?? 'the configured one'}`)
+    return json(200, { current: models.current() })
   }
 
   async function readSessions(rest: string, admin: string): Promise<Response> {
@@ -228,8 +276,10 @@ export function createAdminComponent({ logs }: { logs: ILoggerComponent }, optio
       const path = new URL(request.url).pathname
       if (path !== root && !path.startsWith(`${root}/`)) return null
       if (options.access === null) return json(404, { error: 'not-found' })
-      const accountPath = /^\/api\/accounts(?:\/([a-z0-9]+))?$/.exec(path.slice(root.length))
-      const write = accountPath !== null && (accountPath[1] === undefined ? request.method === 'POST' : request.method === 'DELETE')
+      const accountPath = /^\/api\/accounts(?:\/([a-z0-9-]+))?$/.exec(path.slice(root.length))
+      const modelPath = path === `${root}/api/model`
+      const write = (modelPath && request.method === 'POST') ||
+        (accountPath !== null && (accountPath[1] === undefined || accountPath[1] === 'order' ? request.method === 'POST' : request.method === 'DELETE'))
       if (request.method !== 'GET' && request.method !== 'HEAD' && !write) return json(405, { error: 'method-not-allowed' })
       const verdict = await allowed(request)
       const api = path.startsWith(`${root}/api/`)
@@ -243,7 +293,8 @@ export function createAdminComponent({ logs }: { logs: ILoggerComponent }, optio
       if (path === `${root}/api/sessions` || path.startsWith(`${root}/api/sessions/`)) {
         return readSessions(path.slice(`${root}/api/sessions`.length), verdict)
       }
-      if (write) return changeAccounts(request, verdict, accountPath[1])
+      if (write && modelPath) return changeModel(request, verdict)
+      if (write && accountPath !== null) return changeAccounts(request, verdict, accountPath[1])
       return json(404, { error: 'not-found' })
     }
   }

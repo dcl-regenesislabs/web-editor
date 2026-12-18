@@ -74,6 +74,47 @@ describe('assistant tool bridge', () => {
     await connection.close()
   })
 
+  it('moves a conversation to the model an admin switched to on its next turn, with what it remembers, and records the model only server-side', async () => {
+    const events: AssistantServerMessage[] = []
+    const record = vi.fn(async (_turn: TurnRecord, _transcript: unknown[] | undefined) => {})
+    const info = vi.fn()
+    let current: AiSendParams['provider'] = 'claude'
+    const created: Array<{ model?: string; restore?: unknown[] }> = []
+    const factory: AgentFactory = {
+      providers: async () => [],
+      resolve: async (asked) => ({ ...asked, provider: current, model: current === 'claude' ? 'claude-opus-5-5' : 'gpt-6-astra' }),
+      create: async (resolved, _call, _emit, restore) => {
+        created.push({ model: resolved.model, restore })
+        const remembered = [...restore ?? []]
+        return {
+          model: resolved.model,
+          prompt: async (turn) => { remembered.push(turn.text) },
+          abort: async () => {}, dispose: () => {}, snapshot: () => remembered, takeUsage: () => ({ cost: 0, responseModel: resolved.model })
+        }
+      }
+    }
+    const connection = createConnection({ factory, logger: { error: vi.fn(), info }, send: (e) => events.push(e), allowTurn: () => true, sessions: { record } })
+    const ask = async (turnId: string, text: string) => {
+      connection.receive({ kind: 'prompt', turnId, projectId: 'scene', params: { provider: 'claude', model: 'default', text } })
+      await vi.waitFor(() => expect(events.some((e) => e.kind === 'event' && e.event.kind === 'done' && e.event.turnId === turnId)).toBe(true))
+    }
+    await ask('one', 'Build a game')
+    await ask('two', 'Add coins')
+    current = 'codex'
+    await ask('three', 'Make it faster')
+    expect(created).toEqual([{ model: 'claude-opus-5-5', restore: undefined }, { model: 'gpt-6-astra', restore: ['Build a game', 'Add coins'] }])
+    await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(3))
+    const turns = record.mock.calls.map(([turn]) => turn)
+    expect(turns.map((turn) => [turn.model, turn.responseModel])).toEqual([
+      ['claude-opus-5-5', 'claude-opus-5-5'], ['claude-opus-5-5', 'claude-opus-5-5'], ['gpt-6-astra', 'gpt-6-astra']
+    ])
+    // one conversation in the log, across both models
+    expect(new Set(turns.map((turn) => turn.conversation)).size).toBe(1)
+    expect(info.mock.calls.some(([line]) => String(line).startsWith('assistant turn=three model=gpt-6-astra '))).toBe(true)
+    expect(JSON.stringify(events)).not.toMatch(/opus|astra/)
+    await connection.close()
+  })
+
   it('waits for the matching browser result and retains the agent for the next turn', async () => {
     const events: AssistantServerMessage[] = []
     const results: string[] = []

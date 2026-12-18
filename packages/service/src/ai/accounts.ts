@@ -7,10 +7,17 @@ import { object } from '../../../contract/src/assistant.ts'
 import { createQuotaMonitor, DISABLED_QUOTA } from './quota.ts'
 import type { QuotaMonitor, QuotaView } from './quota.ts'
 
-const CLAUDE_PROVIDER = 'anthropic'
-const PRIMARY_ACCOUNT = 'primary'
+/** The providers whose accounts the pool rotates; every other provider's credential is read from the auth file as is. */
+export const POOLED_PROVIDERS = ['anthropic', 'openai-codex'] as const
+export type PooledProvider = typeof POOLED_PROVIDERS[number]
+export const isPooledProvider = (id: string): id is PooledProvider => (POOLED_PROVIDERS as readonly string[]).includes(id)
+// 'primary' predates Codex accounts, and the dashboard's saved order may name it
+const PRIMARY_ACCOUNT: Record<PooledProvider, string> = { anthropic: 'primary', 'openai-codex': 'primary-codex' }
+const PROVIDER_NAME: Record<PooledProvider, string> = { anthropic: 'Claude', 'openai-codex': 'Codex' }
 const SETUP_TOKEN = /^sk-ant-oat[\w-]{1,400}$/
+const MAX_CODEX_CREDENTIAL = 16 * 1024
 const ACCOUNT_FILE = /^([a-f0-9]{16})\.json$/
+const ORDER_FILE = 'order.json'
 const MAX_ACCOUNTS = 20
 // a 429 that is not the plan's limit (a burst) parks the account briefly; a plan limit without a reset time, longer
 const BURST_MS = 60_000
@@ -21,9 +28,10 @@ export type AccountState = 'active' | 'ready' | 'limited' | 'rejected' | 'signed
 
 export interface AccountView {
   id: string
+  provider: PooledProvider
   label: string
   addedAt: string | null
-  /** The configured account (ANTHROPIC_OAUTH_SETUP_TOKEN or AI_AUTH_PATH) is managed there, not from the dashboard. */
+  /** The configured account (ANTHROPIC_OAUTH_SETUP_TOKEN or the AI_AUTH_PATH file) is managed there, not from the dashboard. */
   removable: boolean
   state: AccountState
   limitedUntil: string | null
@@ -32,7 +40,7 @@ export interface AccountView {
   quota: QuotaView
 }
 
-type AccountErrorCode = 'invalid-token' | 'invalid-label' | 'duplicate' | 'too-many' | 'not-found' | 'not-removable'
+type AccountErrorCode = 'invalid-token' | 'invalid-credential' | 'invalid-label' | 'invalid-order' | 'duplicate' | 'too-many' | 'not-found' | 'not-removable'
 
 export class AccountError extends Error {
   readonly code: AccountErrorCode
@@ -43,29 +51,35 @@ export class AccountError extends Error {
 }
 
 /**
- * The Claude accounts the assistant spends, behind one credential store: pi asks it for the `anthropic`
- * credential before every request, so moving to another account needs no new session.
+ * The Claude and Codex accounts the assistant spends, behind one credential store: pi asks it for the provider's
+ * credential before every request, so moving to another account needs no new session. Each provider's accounts
+ * are tried in the order an admin set.
  */
 export interface AccountPool {
   store: CredentialStore
   /** Runs one turn's model requests, so each response is credited to the account its own request used. */
   scope<T>(work: () => Promise<T>): Promise<T>
-  /** The account this turn's last Claude credential was handed out for: its next response belongs to it. */
+  /** The account this turn's last credential was handed out for: its next response belongs to it. */
   current(): string | undefined
   responded(id: string | undefined, status: number, headers: Record<string, string>): void
-  /** null while an account can take a request; else when the first limited one frees up (Infinity: none will, or there is none). */
-  blockedUntil(): number | null
+  /** null while an account of the provider can take a request; else when the first limited one frees up (Infinity: none will, or there is none). */
+  blockedUntil(provider?: PooledProvider): number | null
+  /** The Claude plan reading of the Claude account in use. */
   quota(): QuotaView
   list(): Promise<AccountView[]>
-  add(label: string, token: string): Promise<AccountView>
+  /** A Claude setup token, or for Codex the auth file assistant-login writes (or its `openai-codex` entry alone). */
+  add(label: string, secret: string, provider?: PooledProvider): Promise<AccountView>
   remove(id: string): Promise<void>
+  /** Puts these accounts of one provider in this order; the next request goes to the first that can take it. */
+  reorder(ids: string[]): Promise<void>
 }
 
 interface Account {
   id: string
+  provider: PooledProvider
   label: string
   addedAt: number | null
-  /** null for the primary account, whose credential is the `anthropic` entry of the shared auth file */
+  /** null for a primary account, whose credential is the provider's entry of the shared auth file */
   file: string | null
   credential: Credential | undefined
   limitedUntil: number
@@ -77,6 +91,16 @@ type AuthData = Record<string, Credential>
 
 const isCredential = (value: unknown): value is Credential =>
   object(value) && (value.type === 'oauth' || value.type === 'api_key')
+
+function codexCredential(secret: string): Credential | undefined {
+  if (secret.length > MAX_CODEX_CREDENTIAL) return undefined
+  let parsed: unknown
+  try { parsed = JSON.parse(secret) } catch { return undefined }
+  const entry = object(parsed) && object(parsed['openai-codex']) ? parsed['openai-codex'] : parsed
+  if (!isCredential(entry) || entry.type !== 'oauth' || typeof entry.access !== 'string' || entry.access === '' ||
+    typeof entry.refresh !== 'string' || entry.refresh === '' || typeof entry.expires !== 'number') return undefined
+  return entry
+}
 
 async function writePrivate(path: string, value: unknown): Promise<void> {
   const temporary = `${path}.${crypto.randomUUID()}.tmp`
@@ -105,7 +129,7 @@ function windowsAtLimit(headers: Record<string, string>): number[] {
   return resets
 }
 
-/** When a 429 from Claude lets this account work again. */
+/** When a 429 lets this account work again; Claude's plan headers say exactly, any other provider's retry-after at best. */
 function limitedUntil(headers: Record<string, string>, now: number): number {
   const atLimit = windowsAtLimit(headers)
   if (headers[`${HEADER}status`] === 'rejected' || atLimit.length > 0) {
@@ -117,7 +141,7 @@ function limitedUntil(headers: Record<string, string>, now: number): number {
 }
 
 export async function createAccountPool(options: {
-  /** The auth file holding the primary Claude credential and every other provider's. */
+  /** The auth file holding the primary Claude and Codex credentials and every other provider's. */
   primaryPath: string
   /** Where accounts added from the dashboard are kept, one 0600 file each. */
   dir: string
@@ -154,67 +178,90 @@ export async function createAccountPool(options: {
     return data
   })
 
-  const accounts: Account[] = [{ id: PRIMARY_ACCOUNT, label: 'Configured account', addedAt: null, file: null, credential: undefined, ...fresh() }]
+  const primaries = POOLED_PROVIDERS.map((provider): Account => ({
+    id: PRIMARY_ACCOUNT[provider], provider, label: 'Configured account', addedAt: null, file: null, credential: undefined, ...fresh()
+  }))
+  const accounts: Account[] = []
   await mkdir(options.dir, { recursive: true, mode: 0o700 })
   for (const name of await readdir(options.dir)) {
     const id = ACCOUNT_FILE.exec(name)?.[1]
     if (id === undefined) continue
     const file = join(options.dir, name)
     const saved: unknown = await readFile(file, 'utf8').then((text) => JSON.parse(text), () => undefined)
-    if (!object(saved) || !isCredential(saved.credential) || typeof saved.label !== 'string' || typeof saved.addedAt !== 'number') {
-      options.logger?.warn(`Skipping an unreadable Claude account file: ${name}`)
+    // files from before Codex accounts carry no provider: they are Claude's
+    const provider = object(saved) && saved.provider !== undefined ? saved.provider : 'anthropic'
+    if (!object(saved) || !isCredential(saved.credential) || typeof saved.label !== 'string' || typeof saved.addedAt !== 'number' ||
+      typeof provider !== 'string' || !isPooledProvider(provider)) {
+      options.logger?.warn(`Skipping an unreadable account file: ${name}`)
       continue
     }
-    accounts.push({ id, label: saved.label, addedAt: saved.addedAt, file, credential: saved.credential, ...fresh() })
+    accounts.push({ id, provider, label: saved.label, addedAt: saved.addedAt, file, credential: saved.credential, ...fresh() })
   }
-  accounts.splice(1, accounts.length, ...accounts.slice(1).sort((a, b) => (a.addedAt ?? 0) - (b.addedAt ?? 0)))
+  accounts.sort((a, b) => (a.addedAt ?? 0) - (b.addedAt ?? 0))
+  accounts.unshift(...primaries)
+  const orderPath = join(options.dir, ORDER_FILE)
+  const saved: unknown = await readFile(orderPath, 'utf8').then((text) => JSON.parse(text), () => undefined)
+  if (Array.isArray(saved)) {
+    const rank = (id: string) => { const at = saved.indexOf(id); return at === -1 ? Infinity : at }
+    accounts.sort((a, b) => rank(a.id) - rank(b.id))
+  }
+  const saveOrder = () => writePrivate(orderPath, accounts.map((account) => account.id))
 
-  let active: string | undefined
+  const active = new Map<PooledProvider, string>()
   // concurrent turns share the store, so what each was handed out lives in its own async context
   const requests = new AsyncLocalStorage<{ issued?: string }>()
   const byId = (id: string | undefined) => accounts.find((account) => account.id === id)
   const usable = (account: Account, at: number) => account.credential !== undefined && !account.rejected && account.limitedUntil <= at
 
+  const primaryOf = (provider: PooledProvider) => primaries[POOLED_PROVIDERS.indexOf(provider)]
+  const ofProvider = (provider: PooledProvider) => accounts.filter((account) => account.provider === provider)
+
   async function refreshPrimary(): Promise<AuthData> {
     const data = await readPrimary()
-    accounts[0].credential = data[CLAUDE_PROVIDER]
+    for (const primary of primaries) primary.credential = data[primary.provider]
     return data
   }
 
   // Stay on one account while it works, so its prompt cache keeps paying off.
-  function choose(): Account | undefined {
+  function choose(provider: PooledProvider): Account | undefined {
     const at = now()
-    const chosen = accounts.find((account) => account.id === active && usable(account, at)) ??
-      accounts.find((account) => usable(account, at)) ??
-      accounts.filter((account) => account.credential !== undefined && !account.rejected).sort((a, b) => a.limitedUntil - b.limitedUntil)[0] ??
-      accounts.find((account) => account.credential !== undefined)
-    if (chosen !== undefined && chosen.id !== active) {
-      if (active !== undefined) options.logger?.info(`Claude account switched to "${chosen.label}"`)
+    const candidates = ofProvider(provider)
+    const current = active.get(provider)
+    const chosen = candidates.find((account) => account.id === current && usable(account, at)) ??
+      candidates.find((account) => usable(account, at)) ??
+      candidates.filter((account) => account.credential !== undefined && !account.rejected).sort((a, b) => a.limitedUntil - b.limitedUntil)[0] ??
+      candidates.find((account) => account.credential !== undefined)
+    if (chosen !== undefined && chosen.id !== current) {
+      if (current !== undefined) options.logger?.info(`${PROVIDER_NAME[provider]} account switched to "${chosen.label}"`)
       chosen.quota.rebase()
-      active = chosen.id
+      active.set(provider, chosen.id)
     }
     return chosen
   }
 
   const store: CredentialStore = {
     async read(providerId) {
-      if (providerId !== CLAUDE_PROVIDER) return (await readPrimary())[providerId]
+      if (!isPooledProvider(providerId)) return (await readPrimary())[providerId]
       await refreshPrimary()
-      const chosen = choose()
+      const chosen = choose(providerId)
       const request = requests.getStore()
       if (request !== undefined) request.issued = chosen?.id
       return chosen?.credential
     },
     async list() {
       const listed: CredentialInfo[] = Object.entries(await refreshPrimary())
-        .filter(([providerId]) => providerId !== CLAUDE_PROVIDER)
+        .filter(([providerId]) => !isPooledProvider(providerId))
         .map(([providerId, credential]) => ({ providerId, type: credential.type }))
-      const claude = accounts.find((account) => account.credential !== undefined)?.credential
-      return claude === undefined ? listed : [...listed, { providerId: CLAUDE_PROVIDER, type: claude.type }]
+      for (const provider of POOLED_PROVIDERS) {
+        const credential = ofProvider(provider).find((account) => account.credential !== undefined)?.credential
+        if (credential !== undefined) listed.push({ providerId: provider, type: credential.type })
+      }
+      return listed
     },
     async modify(providerId, change) {
       // pi refreshes inside modify right after a read: the account just issued to this turn is the one being refreshed
-      const account = providerId === CLAUDE_PROVIDER ? byId(requests.getStore()?.issued) ?? choose() : undefined
+      const issued = byId(requests.getStore()?.issued)
+      const account = !isPooledProvider(providerId) ? undefined : issued?.provider === providerId ? issued : choose(providerId)
       if (account === undefined || account.file === null) {
         let result: Credential | undefined
         await updatePrimary(async (data) => {
@@ -224,14 +271,14 @@ export async function createAccountPool(options: {
           data[providerId] = next
           return true
         })
-        if (providerId === CLAUDE_PROVIDER) accounts[0].credential = result
+        if (isPooledProvider(providerId)) primaryOf(providerId).credential = result
         return result
       }
       const file = account.file
       return queueFor(account.id)(async () => {
         const next = await change(account.credential)
         if (next === undefined) return account.credential
-        await writePrivate(file, { label: account.label, addedAt: account.addedAt, credential: next })
+        await writePrivate(file, { provider: account.provider, label: account.label, addedAt: account.addedAt, credential: next })
         account.credential = next
         return next
       })
@@ -249,14 +296,14 @@ export async function createAccountPool(options: {
     if (account.credential === undefined) return 'signed-out'
     if (account.rejected) return 'rejected'
     if (account.limitedUntil > at) return 'limited'
-    return account.id === active ? 'active' : 'ready'
+    return account.id === active.get(account.provider) ? 'active' : 'ready'
   }
 
   function view(account: Account): AccountView {
     const at = now()
     const credential = account.credential
     return {
-      id: account.id, label: account.label,
+      id: account.id, provider: account.provider, label: account.label,
       addedAt: account.addedAt === null ? null : new Date(account.addedAt).toISOString(),
       removable: account.file !== null, state: stateOf(account, at),
       limitedUntil: account.limitedUntil > at ? new Date(account.limitedUntil).toISOString() : null,
@@ -274,50 +321,62 @@ export async function createAccountPool(options: {
       if (account === undefined) return
       account.quota.record(headers)
       const at = now()
+      const name = PROVIDER_NAME[account.provider]
       if (status === 429) {
         account.limitedUntil = limitedUntil(headers, at)
-        options.logger?.warn(`Claude account "${account.label}" is limited until ${new Date(account.limitedUntil).toISOString()}`)
+        options.logger?.warn(`${name} account "${account.label}" is limited until ${new Date(account.limitedUntil).toISOString()}`)
       } else if (status === 401 || status === 403) {
         account.rejected = true
-        options.logger?.warn(`Claude refused the token of account "${account.label}"; replace it`)
+        options.logger?.warn(`${name} refused the token of account "${account.label}"; replace it`)
       } else if (status < 400) {
         account.rejected = false
         account.limitedUntil = 0
       }
     },
-    blockedUntil() {
+    blockedUntil(provider = 'anthropic') {
       const at = now()
-      const signedIn = accounts.filter((account) => account.credential !== undefined)
+      const signedIn = ofProvider(provider).filter((account) => account.credential !== undefined)
       if (signedIn.length === 0) return Infinity
       if (signedIn.some((account) => usable(account, at))) return null
       const limited = signedIn.filter((account) => !account.rejected).map((account) => account.limitedUntil)
       return limited.length === 0 ? Infinity : Math.min(...limited)
     },
     quota: () => {
-      const shown = byId(active) ?? accounts.find((account) => account.credential !== undefined)
+      const shown = byId(active.get('anthropic')) ?? ofProvider('anthropic').find((account) => account.credential !== undefined)
       return shown?.quota.view() ?? DISABLED_QUOTA
     },
     async list() {
       await refreshPrimary()
-      return accounts.map(view)
+      // a provider nobody signed in to on the service is not offered, so its empty slot is noise
+      return POOLED_PROVIDERS.flatMap((provider) => ofProvider(provider))
+        .filter((account) => account.file !== null || account.credential !== undefined || account.provider === 'anthropic').map(view)
     },
-    async add(rawLabel, rawToken) {
-      const token = rawToken.trim()
+    async add(rawLabel, rawSecret, provider = 'anthropic') {
+      const secret = rawSecret.trim()
       const label = rawLabel.trim()
-      if (!SETUP_TOKEN.test(token)) throw new AccountError('invalid-token')
+      const addedAt = now()
+      let credential: Credential
+      if (provider === 'anthropic') {
+        if (!SETUP_TOKEN.test(secret)) throw new AccountError('invalid-token')
+        // a setup token is an access token: it cannot be refreshed, and lasts a year
+        credential = { type: 'oauth', access: secret, refresh: '', expires: addedAt + 365 * 24 * 60 * 60_000, setupToken: true }
+      } else {
+        const parsed = codexCredential(secret)
+        if (parsed === undefined) throw new AccountError('invalid-credential')
+        credential = parsed
+      }
       if (label.length === 0 || label.length > 60 || /[\u0000-\u001f\u007f]/.test(label)) throw new AccountError('invalid-label')
       await refreshPrimary()
-      if (accounts.some((account) => account.credential?.type === 'oauth' && account.credential.access === token)) throw new AccountError('duplicate')
-      if (accounts.length >= MAX_ACCOUNTS) throw new AccountError('too-many')
-      const addedAt = now()
+      const same = (other: Credential | undefined) => other?.type === 'oauth' && credential.type === 'oauth' &&
+        (other.access === credential.access || (credential.refresh !== '' && other.refresh === credential.refresh))
+      if (ofProvider(provider).some((account) => same(account.credential))) throw new AccountError('duplicate')
+      if (accounts.length - primaries.length >= MAX_ACCOUNTS) throw new AccountError('too-many')
       const id = randomBytes(8).toString('hex')
       const file = join(options.dir, `${id}.json`)
-      // a setup token is an access token: it cannot be refreshed, and lasts a year
-      const credential: Credential = { type: 'oauth', access: token, refresh: '', expires: addedAt + 365 * 24 * 60 * 60_000, setupToken: true }
-      await writePrivate(file, { label, addedAt, credential })
-      const account: Account = { id, label, addedAt, file, credential, ...fresh() }
+      await writePrivate(file, { provider, label, addedAt, credential })
+      const account: Account = { id, provider, label, addedAt, file, credential, ...fresh() }
       accounts.push(account)
-      options.logger?.info(`Claude account "${label}" added`)
+      options.logger?.info(`${PROVIDER_NAME[provider]} account "${label}" added`)
       return view(account)
     },
     async remove(id) {
@@ -328,8 +387,21 @@ export async function createAccountPool(options: {
       await queueFor(id)(() => rm(file, { force: true }))
       accounts.splice(accounts.indexOf(account), 1)
       accountQueues.delete(id)
-      if (active === id) active = undefined
-      options.logger?.info(`Claude account "${account.label}" removed`)
+      if (active.get(account.provider) === id) active.delete(account.provider)
+      options.logger?.info(`${PROVIDER_NAME[account.provider]} account "${account.label}" removed`)
+    },
+    async reorder(ids) {
+      const moved = ids.map(byId).filter((account): account is Account => account !== undefined)
+      const provider = moved[0]?.provider
+      if (provider === undefined || moved.length !== ids.length || new Set(ids).size !== ids.length ||
+        moved.some((account) => account.provider !== provider)) throw new AccountError('invalid-order')
+      // the named accounts swap places among the slots they hold; the rest stay where they are
+      const slots = moved.map((account) => accounts.indexOf(account)).sort((a, b) => a - b)
+      slots.forEach((slot, at) => { accounts[slot] = moved[at] })
+      await saveOrder()
+      // an admin's order applies from the next request, even at the cost of the current account's prompt cache
+      active.delete(provider)
+      options.logger?.info(`${PROVIDER_NAME[provider]} accounts reordered: ${moved.map((account) => `"${account.label}"`).join(', ')}`)
     }
   }
 }

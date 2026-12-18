@@ -1,5 +1,5 @@
-// Polls the service's in-memory status every five seconds while the page is visible; its only writes add and
-// remove Claude accounts.
+// Polls the service's in-memory status every five seconds while the page is visible; its only writes switch the
+// model and add, remove and order Claude and Codex accounts.
 const POLL_MS = 5000
 // listing sessions reads every recorded conversation's turns, so it refreshes less often than the status
 const SESSIONS_MS = 30000
@@ -120,6 +120,8 @@ function windowPercent(quota, name) {
   return window === undefined ? '—' : `${window.percent}%`
 }
 
+const PROVIDERS = { anthropic: 'Claude', 'openai-codex': 'Codex', claude: 'Claude', codex: 'Codex' }
+
 async function removeAccount(id) {
   const response = await fetch(`api/accounts/${id}`, { method: 'DELETE', credentials: 'same-origin' })
   confirming = null
@@ -127,10 +129,39 @@ async function removeAccount(id) {
   await poll()
 }
 
+// swaps an account with its neighbour among the same provider's, which is the order that provider's turns try them in
+async function moveAccount(account, step) {
+  const ids = last.accounts.filter((entry) => entry.provider === account.provider).map((entry) => entry.id)
+  const at = ids.indexOf(account.id)
+  const to = at + step
+  if (at === -1 || to < 0 || to >= ids.length) return
+  const swapped = ids[to]
+  ids[to] = ids[at]
+  ids[at] = swapped
+  const response = await fetch('api/accounts/order', {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids })
+  })
+  if (!response.ok) message(`Could not reorder (${(await response.json().catch(() => ({}))).error ?? response.status}).`, 'error')
+  await poll()
+}
+
+function orderButton(account, step, siblings) {
+  const button = el('button', 'btn quiet', step < 0 ? '↑' : '↓')
+  button.type = 'button'
+  button.title = step < 0 ? 'Try it earlier' : 'Try it later'
+  const at = siblings.indexOf(account)
+  button.disabled = at + step < 0 || at + step >= siblings.length
+  button.addEventListener('click', () => { button.disabled = true; void moveAccount(account, step) })
+  return button
+}
+
 function renderAccounts(accounts) {
-  // no assistant credential, no account pool to add to
-  $('add-account').hidden = last.quota.state === 'disabled'
-  rows('accounts', 7, accounts.map((account) => {
+  // no assistant credential, no account pool to add to; the pool always lists Claude's configured slot
+  $('add-account').hidden = accounts.length === 0
+  rows('accounts', 9, accounts.map((account) => {
+    const siblings = accounts.filter((entry) => entry.provider === account.provider)
+    const order = el('td', 'order')
+    if (siblings.length > 1) order.append(orderButton(account, -1, siblings), orderButton(account, 1, siblings))
     const limited = account.limitedUntil === null ? '' : ` · until ${time(account.limitedUntil)}`
     const state = el('td', 'state', `${ACCOUNT_STATES[account.state] ?? account.state}${limited}`)
     state.dataset.state = account.state
@@ -147,11 +178,86 @@ function renderAccounts(accounts) {
       actions.append(button)
     }
     return [
-      el('td', '', account.label), state, el('td', 'num', windowPercent(account.quota, 'five_hour')), el('td', 'num', windowPercent(account.quota, 'seven_day')),
-      el('td', 'mono', account.hint === null ? '—' : `…${account.hint}`), el('td', '', account.addedAt === null ? 'configured' : time(account.addedAt)), actions
+      el('td', '', account.label), el('td', '', PROVIDERS[account.provider] ?? account.provider), state,
+      el('td', 'num', windowPercent(account.quota, 'five_hour')), el('td', 'num', windowPercent(account.quota, 'seven_day')),
+      el('td', 'mono', account.hint === null ? '—' : `…${account.hint}`), el('td', '', account.addedAt === null ? 'configured' : time(account.addedAt)),
+      order, actions
     ]
-  }), 'No Claude account is configured.')
+  }), 'No account is configured.')
 }
+
+let modelShown = null
+
+function renderModel(model) {
+  $('model-card').hidden = model === null
+  if (model === null) return
+  const select = $('model-select')
+  // rebuilding the list while an admin has it open would close it on them
+  const shown = JSON.stringify([model.current, model.pinned, model.options])
+  if (shown !== modelShown && document.activeElement !== select) {
+    modelShown = shown
+    // the empty value clears the pick, so a later AI_MODEL change applies again
+    const configured = el('option', '', `Configured on the service (AI_MODEL): ${model.configured ?? 'any'}`)
+    configured.value = ''
+    configured.selected = !model.pinned
+    const groups = new Map()
+    for (const option of model.options) {
+      if (!groups.has(option.provider)) groups.set(option.provider, [])
+      groups.get(option.provider).push(option)
+    }
+    const groupNodes = [...groups].map(([provider, options]) => {
+      const group = el('optgroup')
+      group.label = `${PROVIDERS[provider] ?? provider}${options[0].signedIn ? '' : ' · not signed in'}`
+      for (const option of options) {
+        const node = el('option', '', option.id)
+        node.value = option.id
+        node.disabled = !option.signedIn
+        node.selected = model.pinned && option.id === model.current
+        group.append(node)
+      }
+      return group
+    })
+    select.replaceChildren(configured, ...groupNodes)
+  }
+  const inUse = model.options.find((option) => option.id === model.current)
+  const off = inUse !== undefined && !inUse.signedIn
+  const note = $('model-note')
+  note.dataset.tone = off ? 'error' : ''
+  note.textContent = off
+    ? `In use: ${model.current}, but no ${PROVIDERS[inUse.provider] ?? inUse.provider} account is signed in, so the assistant is off for every creator. Add one under Accounts, or switch to another model.`
+    : `In use: ${model.current ?? 'any'}${model.pinned ? ', picked here' : ', as configured on the service'}. ` +
+      'A switch reaches every conversation on its next turn, with what it remembers so far; creators are not told which model runs.'
+}
+
+$('model-form').addEventListener('submit', async (event) => {
+  event.preventDefault()
+  const button = event.target.querySelector('button')
+  button.disabled = true
+  const note = $('model-message')
+  note.dataset.tone = ''
+  note.textContent = 'Switching…'
+  try {
+    const response = await fetch('api/model', {
+      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: $('model-select').value === '' ? null : $('model-select').value })
+    })
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      note.dataset.tone = 'error'
+      note.textContent = { 'not-signed-in': 'Add an account of that provider first.', 'unknown-model': 'The service does not know that model.' }[body.error] ??
+        `Could not switch (${body.error ?? response.status}).`
+      return
+    }
+    note.textContent = `Turns now run on ${body.current ?? 'any model'}.`
+    modelShown = null
+    await poll()
+  } catch {
+    note.dataset.tone = 'error'
+    note.textContent = 'Could not reach the service.'
+  } finally {
+    button.disabled = false
+  }
+})
 
 function message(text, tone) {
   const note = $('account-message')
@@ -161,8 +267,18 @@ function message(text, tone) {
 
 const ADD_ERRORS = {
   'invalid-token': 'That is not a token from claude setup-token.', 'invalid-label': 'Give it a name of up to 60 characters.',
+  'invalid-credential': 'That is not a Codex login file from assistant-login.', 'body-too-large': 'That is too long for a login file.',
   duplicate: 'That token is already added.', 'too-many': 'Remove an account before adding another.', 'rate-limited': 'Too many changes; wait a minute.'
 }
+
+function showSecretField() {
+  const codex = $('account-provider').value === 'openai-codex'
+  $('account-token').closest('label').hidden = codex
+  $('account-token').required = !codex
+  $('account-json').closest('label').hidden = !codex
+  $('account-json').required = codex
+}
+$('account-provider').addEventListener('change', showSecretField)
 
 $('add-account').addEventListener('submit', async (event) => {
   event.preventDefault()
@@ -172,11 +288,15 @@ $('add-account').addEventListener('submit', async (event) => {
   try {
     const response = await fetch('api/accounts', {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ label: $('account-label').value, token: $('account-token').value })
+      body: JSON.stringify({
+        provider: $('account-provider').value, label: $('account-label').value,
+        token: $('account-provider').value === 'openai-codex' ? $('account-json').value : $('account-token').value
+      })
     })
     const body = await response.json().catch(() => ({}))
     if (!response.ok) { message(ADD_ERRORS[body.error] ?? `Could not add it (${body.error ?? response.status}).`, 'error'); return }
     $('account-token').value = ''
+    $('account-json').value = ''
     $('account-label').value = ''
     message(`Added "${body.account.label}". It is checked on the first reply it serves.`)
     await poll()
@@ -239,6 +359,7 @@ function render(status) {
   renderTurns()
   renderQuota(status.quota)
   renderAccounts(status.accounts)
+  renderModel(status.model)
 
   rows('users', 10, status.users.map((user) => {
     const wallet = el('td', 'mono', shortWallet(user.wallet))

@@ -52,7 +52,10 @@ export interface TurnRecord {
   outcome: AssistantTurnOutcome
   /** The limit the turn reached. With outcome `completed`, it closed with the assistant's reply. */
   limit?: TurnLimit
+  /** The model the turn ran on, which the creator's page is never told. */
   model?: string
+  /** The model the provider said answered, when it named one. */
+  responseModel?: string
   prompt: string
   steps: StepRecord[]
   toolCalls: number
