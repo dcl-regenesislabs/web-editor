@@ -349,7 +349,14 @@ export function createConnection(options: {
           signal?.removeEventListener('abort', cancel)
           controller.signal.removeEventListener('abort', cancel)
           if (ok) resolve(text)
-          else reject(new Error(text))
+          else {
+            reject(new Error(text))
+            if (tool === 'scene_request' && object(args.request) && args.request.type === 'buildModel' &&
+                text.startsWith('The scene request did not answer within ')) {
+              options.logger.info('assistant model timeout background=' + text.includes('tab is in the background'))
+              abort('The editor stopped responding during a model build. Continue to check what was saved before retrying.', true, 'timed_out')
+            }
+          }
         }
         pending.set(callId, { turnId: turn.id, tool, writerOnly, by, finish })
         signal?.addEventListener('abort', cancel, { once: true })

@@ -63,6 +63,14 @@ describe('assistant browser tools', () => {
     expect(JSON.parse(await run('read_file', { path })).content).toBe('local HUD')
   })
 
+  it('exposes round transactions to writers before any script or prefab is placed', async () => {
+    const { run, files } = setup()
+    const path = 'src/scripts/runtime/pure/roundTrade.ts'
+    const { content } = JSON.parse(await run('read_file', { path }))
+    for (const name of ['gather', 'sell', 'buyLevel']) expect(content).toContain('export function ' + name)
+    expect(files.has(path)).toBe(false)
+  })
+
   it('can study a runtime API before importing it without materializing or editing the module', async () => {
     const { run, files, encoder } = setup()
     const path = 'src/scripts/runtime/game.ts'

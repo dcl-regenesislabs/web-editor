@@ -8,9 +8,8 @@ export type CompactionPreparation = SessionBeforeCompactEvent['preparation']
 export const COMPACTION_FOCUS = 'This is a Decentraland SDK7 scene built for a creator through editor tools. Keep: the creator\'s requests, ' +
   'the latest one quoted in full; the plan and which of its steps are done; every file path written or edited and what it now holds; ' +
   'the scene entity, component, prefab and asset names in use; the art direction, with every material and colour of its palette ' +
-  'word for word; and every build, scene check, ui_layout or mobile_check failure that is not fixed yet, with its exact message. Preserve the latest plan_game design, ' +
-  'and which of this turn\'s validation is already done (the clean build with its scene check, mobile_check, the desktop picture, the phone picture, the LOOP CHECK and whether it applied) with what each showed, ' +
-  'any fix still owed, and whether the game is still playing, so none is repeated.'
+  'word for word, the latest plan_game design, unresolved build and scene errors with exact messages, ' +
+  'and which changes the latest clean build already covers.'
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 

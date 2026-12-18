@@ -39,8 +39,7 @@ Params of the prefab's script — set them in the placePrefab request:
 - `startsWhen`: `'Start button'` (default: with enough players in, a Start
   button starts the countdown, so entering the scene never starts a game) or
   `'enough players'` (it starts by itself). An empty scene goes back to the lobby
-  at round 0. Never build your own Start button; set this param. To playtest a
-  round: Play, then click the Start button at the top.
+  at round 0. Never build your own Start button; set this param.
 - `endsWhen`: `'timer'` ends at the deadline; `'script'` lets the game end it
   early, the deadline a ceiling; `'objective'` has no deadline and lasts until
   the server calls `game.newRound()`.

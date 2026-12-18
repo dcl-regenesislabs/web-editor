@@ -1,0 +1,152 @@
+import { expect, it } from 'vitest'
+import { balanceNote, bindingIssue, type Bindings } from './design-bindings.ts'
+import { checkDesign, designOf, modelAssignment } from './game-plan.ts'
+import { checkAssignments, planDraft } from './prefab-plan.ts'
+
+const race = {
+  work: 'mine', sale: 'sell', payout: 5, goal: 50, workSeconds: 5, tripSeconds: 8,
+  upgrade: { buy: 'buy', grants: 'Iron', price: 5, workSeconds: 2.5, detourSeconds: 0 }
+}
+const bindings: Bindings = {
+  owner: 'server', starter: 'Wood', targets: ['Wood', 'Iron', 'Vein', 'Market', 'Forge'],
+  actions: [
+    { id: 'mine', target: 'Vein', via: 'resource-node', tool: 'Wood', input: 'hold', motion: 'strike',
+      contact: 'chips', result: 'ore', clip: 'Split', cancel: 'out of reach' },
+    { id: 'sell', target: 'Market', via: 'Rules', input: 'tap', result: 'exchange ore' },
+    { id: 'buy', target: 'Forge', via: 'Rules', input: 'tap', result: 'replace tool' }
+  ],
+  race
+}
+
+const island = {
+  game: 'Tropical race', look: 'Weathered timber', place: 'Reef', screen: 'Balance', firstTenSeconds: 'Shore',
+  loop: 'Choose a route', feedback: 'Chips', session: 'Race', content: 'Forge', bindings,
+  footprint: { width: 128, depth: 96 }, assumptions: ['Banked coins survive a knockout']
+}
+
+it('shares one revised price across scripts and HUD without reordering art or changing the initial plan', () => {
+  const first = designOf(island)!
+  const draft = planDraft(undefined, () => first)
+  expect(checkDesign(island, first)).toMatch(/130 s.*118 s/)
+  const change = { revise: first.revision, bindings: { race: { upgrade: { price: 15 } } } }
+  const next = designOf(draft.prepare(change))!
+  expect(next.revision).not.toBe(first.revision)
+  expect(next.text).toContain('"price":15')
+  expect(next.text).not.toContain('"price":5,')
+  expect(next.text).toContain('Banked coins survive')
+  expect(checkDesign(next.source!, next)).toMatch(/144 s.*No time advantage/)
+  expect(first.text).toContain('"price":5')
+  expect(() => draft.prepare({ ...change, revise: next.revision })).toThrow('Stale')
+  expect(() => draft.prepare({ ...change, modules: {} })).toThrow('without jobs')
+})
+
+it('passes only the relevant physical action and exact exported clip to each artist', () => {
+  const design = designOf(island)!
+  const spec = (into: string) => modelAssignment({ into, brief: 'carved' }, design)
+  expect(spec('Wood').brief).toContain('strike')
+  expect(spec('Wood').brief).not.toMatch(/price|Banked/)
+  expect(spec('Iron').brief).toContain('strike')
+  expect(spec('Iron').brief).not.toContain('Wood')
+  expect(spec('Vein')).toMatchObject({ requiredClips: ['Split'], autoplay: false })
+  expect(spec('Scenery')).toEqual({ into: 'Scenery', brief: 'carved' })
+})
+
+it('rejects unresolved dependencies, a mismatched gesture, persistent upgrade and unreachable payouts', () => {
+  expect(bindingIssue(bindings)).toBeUndefined()
+  expect(bindingIssue({ ...bindings, starter: undefined })).toContain('starter')
+  expect(bindingIssue({ ...bindings, targets: bindings.targets.slice(0, 3) })).toContain('Market')
+  const replace = (id: string, props: Partial<Bindings['actions'][number]>) =>
+    bindingIssue({ ...bindings, actions: bindings.actions.map(a => a.id === id ? { ...a, ...props } : a) })
+  expect(replace('mine', { motion: 'robot' })).toContain('work motion')
+  expect(replace('buy', { via: 'builtin:shop' })).toContain('persists')
+  expect(bindingIssue({ ...bindings, race: { ...race, maxTrips: 9 } })).toContain('cannot reach')
+  expect(balanceNote({ ...race, maxTrips: 10 })).toContain('unreachable')
+})
+
+it.each([
+  ['Cooperative repair', 'server', 'Generator', 'restore the whole team’s lights'],
+  ['Rescue journey', 'local', 'Beacon', 'open the ridge route to the next survivor'],
+  ['Quiet garden', 'local', 'Pond', 'reveal a reflection']
+])('accepts %s without imposing an economy or a campaign', (game, owner, target, result) => {
+  const action = { id: 'interact', via: 'script', input: 'tap', target, result }
+  const plan = planDraft().prepare({
+    game, look: 'Morning light', place: target, firstTenSeconds: 'Approach ' + target, feedback: result,
+    screen: 'World cues', loop: result, session: 'Open', content: target, footprint: { width: 48, depth: 32 },
+    bindings: { owner, targets: [target], actions: [action] }
+  })
+  const design = designOf(plan)!
+  expect(checkDesign(design.source!, design)).toBe('')
+  expect(design.text).toContain(result)
+  expect(design.text).not.toContain('price')
+})
+
+it('keeps dependencies separate and out of the reusable design', () => {
+  const pending = { ...island, defer: { models: 'Waiting for land' } }
+  expect(() => checkAssignments(pending)).toThrow('defer.modules')
+  const jobs = { ...pending, modules: { files: [{ path: 'src/scripts/Rules.ts' }] } }
+  expect(() => checkAssignments(jobs)).not.toThrow()
+  expect(designOf(jobs)?.revision).toBe(designOf(island)?.revision)
+})
+
+it('reports actual route distance independently of surrounding scenery', () => {
+  const areas = [{ name: 'Trailhead', x: 5, z: 5, height: 0 }, { name: 'Falls', x: 35, z: 45, height: 0 }]
+  const clearing = { ...island, areas: [{ ...areas[0], x: 40, z: 40, radius: 19 }] }
+  expect(checkDesign(clearing, designOf(clearing)!)).toContain('Single area diameter 38 m, about 3.8 s')
+  const route = { ...island, areas }
+  expect(checkDesign(route, designOf(route)!)).toContain('50 m, about 5 s at 10 m/s')
+})
+
+it('reports shortcuts without dictating a world shape, area count or minimum distance', () => {
+  const check = (...positions: number[]) => {
+    const areas = positions.map(x => ({
+      name: String(x), x, z: 50, radius: 10, height: 0, landmark: 'Spire', introduces: 'Climbing', gate: '', mood: 'Storm'
+    }))
+    const plan = planDraft().prepare({ ...island, singleView: true, footprint: { width: 512, depth: 256 }, areas })
+    const design = designOf(plan)!
+    return checkDesign(design.source!, design)
+  }
+  expect(check()).not.toContain('Direct gap')
+  expect(check(20)).toContain('Single area diameter 20 m')
+  expect(check(20, 60)).toContain('farthest area: 20 m')
+  expect(check(20, 120, 40)).toContain('farthest area: 80 m')
+  expect(check(20, 60, 140, 490)).toContain('farthest area: 450 m')
+})
+
+it('accepts open areas without retrying the route for empty gate fields', () => {
+  const area = { x: 32, z: 32, radius: 10, height: 20, name: 'Port', landmark: 'Dock', introduces: 'Board the ferry', mood: 'Mist' }
+  const plan = planDraft().prepare({ ...island, areas: [area] })
+  expect(designOf(plan)?.place).toContain('Gate: none')
+})
+
+it('allows custom geometry beyond the dimensions of one terrain helper', () => {
+  const plan = planDraft().prepare({
+    ...island, footprint: { width: 800, depth: 560 },
+    areas: [{ name: 'Caldera', x: 400, z: 280, radius: 220, height: 120, landmark: 'Crown', introduces: 'Gliding', gate: '', mood: 'Ash' }]
+  })
+  const design = designOf(plan)!
+  expect(checkDesign(design.source!, design)).toContain('Single area diameter 440 m')
+})
+
+it('requires a new game to connect its change of strategy to a real action and preserves older plans', () => {
+  const first = designOf(island)!
+  expect(() => checkDesign(island, first, true)).toThrow('Include playthrough')
+  expect(() => checkDesign(island, first)).not.toThrow()
+  const playthrough = {
+    shortcut: 'Keep returning to the nearest vein.',
+    change: 'When the vein goes dark, follow the glowing reef for a bigger load or wait for the local refill.',
+    mastery: 'Start the return while the tide still exposes the reef.',
+    action: 'mine'
+  }
+  const plan = { ...island, playthrough }
+  const design = designOf(plan)!
+  expect(checkDesign(plan, design, true)).toContain('130 s')
+  expect(design.text).toContain(playthrough.shortcut)
+  expect(design.text).toContain(playthrough.change)
+  expect(modelAssignment({ into: 'Vein', brief: 'Ore' }, design).brief).toContain(playthrough.change)
+  expect(modelAssignment({ into: 'Market', brief: 'Shop' }, design).brief).not.toContain(playthrough.change)
+  const draft = planDraft(undefined, () => design)
+  const stale = designOf(draft.prepare({ revise: design.revision, playthrough: { action: 'dig' } }))!
+  expect(() => checkDesign(stale.source!, stale)).toThrow('action ID')
+  const repeated = { ...plan, playthrough: { ...playthrough, change: playthrough.shortcut.toUpperCase() } }
+  expect(() => checkDesign(repeated, designOf(repeated)!, true)).toThrow('different decision')
+})
