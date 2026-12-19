@@ -1,50 +1,11 @@
-import type { GLTF, GLTFAccessor } from '@dcl/gltf-validator-ts'
+import type { GLTFAccessor } from '@dcl/gltf-validator-ts'
 import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
-import { align4, encodeGlb } from './encode-glb'
-import { HIGH_DETAIL_GLB_BYTES } from './protocol'
+import { align4 } from './encode-glb'
+import { unpack, repack, type Model } from './glb-parts'
 
 const RELATIVE_ERROR = 0.01
 const VECTOR_SIZE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }
 const INDEX_ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array } as const
-
-function unpack(input: Uint8Array) {
-  if (input.length < 28 || input.length > HIGH_DETAIL_GLB_BYTES) throw Error(`Expected a generated GLB of up to ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB.`)
-  const bytes = input.byteOffset % 4 === 0 && input.buffer instanceof ArrayBuffer
-    ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(input)
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const binHeader = 20 + view.getUint32(12, true)
-  if (view.getUint32(0, true) !== 0x46546c67 || view.getUint32(4, true) !== 2 || view.getUint32(8, true) !== bytes.length ||
-      view.getUint32(16, true) !== 0x4e4f534a || binHeader % 4 !== 0 || binHeader + 8 > bytes.length ||
-      view.getUint32(binHeader + 4, true) !== 0x004e4942 || binHeader + 8 + view.getUint32(binHeader, true) !== bytes.length) {
-    throw Error('Expected a GLB 2.0 file with a JSON and a binary chunk.')
-  }
-  const json: GLTF = JSON.parse(new TextDecoder().decode(bytes.subarray(20, binHeader)))
-  const bin = bytes.subarray(binHeader + 8)
-  const buffer = json.buffers?.[0]
-  if (json.asset?.version !== '2.0' || json.buffers?.length !== 1 || !buffer || buffer.uri !== undefined ||
-      !Number.isSafeInteger(buffer.byteLength) || buffer.byteLength <= 0 || align4(buffer.byteLength) !== bin.length ||
-      !json.accessors || !json.meshes || !json.bufferViews) throw Error('Expected generated geometry in one embedded buffer.')
-  if (json.skins?.length || json.accessors.some(a => a.sparse) || json.meshes.some(m => m.primitives.some(p => p.targets?.length))) {
-    throw Error('Mesh reduction supports rigid meshes and node animations. Skinning, morph targets and sparse accessors are unsupported.')
-  }
-  for (const extensions of [json.extensionsUsed, json.extensionsRequired]) {
-    if (extensions === undefined) continue
-    if (!Array.isArray(extensions) || extensions.some(name => typeof name !== 'string' || !/^(KHR_materials_\w+|KHR_texture_transform)$/.test(name))) {
-      throw Error('Mesh reduction cannot preserve this GLB extension.')
-    }
-  }
-  let length = 0
-  const parts = json.bufferViews.map(v => {
-    const start = v.byteOffset ?? 0
-    length += align4(v.byteLength)
-    if (v.buffer !== 0 || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(v.byteLength) ||
-        v.byteLength <= 0 || start + v.byteLength > buffer.byteLength || length > HIGH_DETAIL_GLB_BYTES) throw Error('Invalid GLB buffer view.')
-    return bin.subarray(start, start + v.byteLength)
-  })
-  return { json, accessors: json.accessors, meshes: json.meshes, views: json.bufferViews, parts, buffer }
-}
-
-type Model = ReturnType<typeof unpack>
 
 // A shared accessor may drive another primitive, image or animation. Only rewrite private geometry streams.
 function sharedStreams(model: Model): Set<number> {
@@ -117,19 +78,6 @@ function compact(model: Model, { a, width, values }: Attribute, remap: Uint32Arr
   model.parts[a.bufferView!] = new Uint8Array(data.buffer)
 }
 
-function repack(model: Model) {
-  let length = 0
-  for (const [i, part] of model.parts.entries()) {
-    model.views[i].byteOffset = length
-    model.views[i].byteLength = part.length
-    length += align4(part.length)
-  }
-  const bin = new Uint8Array(length)
-  model.parts.forEach((part, i) => bin.set(part, model.views[i].byteOffset!))
-  model.buffer.byteLength = length
-  return encodeGlb(model.json, bin)
-}
-
 function colliderMeshes(model: Model): Set<number> {
   const meshes = new Set<number>()
   const nodes = model.json.nodes ?? []
@@ -190,7 +138,11 @@ function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFA
 
 export async function simplifyGeneratedGlb(bytes: Uint8Array, ratio: number) {
   if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) throw Error('Mesh reduction ratio must be between 0 and 1.')
-  const model = unpack(bytes)
+  const model = unpack(bytes, 'mesh')
+  const { json } = model
+  if (json.skins?.length || model.accessors.some(a => a.sparse) || model.meshes.some(m => m.primitives.some(p => p.targets?.length))) {
+    throw Error('Mesh reduction supports rigid meshes and node animations. Skinning, morph targets and sparse accessors are unsupported.')
+  }
   const reserved = sharedStreams(model)
   const colliders = colliderMeshes(model)
   if (!MeshoptSimplifier.supported) throw Error('This browser cannot run the mesh simplifier.')

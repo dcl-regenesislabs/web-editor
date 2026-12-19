@@ -2,13 +2,14 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { pascal } from './materials'
-import { HIGH_DETAIL_PIXELS, modelLimits, type ModelDetail } from './protocol'
+import { HIGH_DETAIL_CANVAS_SIZE, MODEL_LIMITS } from '../../../contract/src/model-budget'
+import { HIGH_DETAIL_PIXELS, type ModelDetail } from './protocol'
 
 const powerOfTwo = (n: number): boolean => Number.isInteger(n) && n >= 1 && (n & (n - 1)) === 0
 
 // Never round up: the drawing would fill one corner and stop matching the UVs.
 export function checkCanvasSize(width: number, height: number, detail?: ModelDetail): void {
-  const max = modelLimits(detail).largestTexture
+  const max = detail === 'high' ? HIGH_DETAIL_CANVAS_SIZE : MODEL_LIMITS.largestTexture
   if (width <= max && height <= max && powerOfTwo(width) && powerOfTwo(height)) return
   throw new Error(`addons.canvas(${String(width)}, ${String(height)}): each side must be a power of two up to ${max}. Pick those sizes and draw to fit them.`)
 }

@@ -62,21 +62,24 @@ export async function optimizePlacedModel(request: Record<string, unknown>, sign
     ...result, model: sourcePath, stats: sourceStats, kb: sourceKb, clips: original.animations, clipDetails: original.clipDetails, unchanged: true, reason, optimizeMs, previewMs: 0
   })
   assertCurrent()
-  if (sourceStats.triangles <= triangles) return unchanged('The source already meets the triangle target.', 0)
+  const resize = sourceStats.largestTexture > MODEL_LIMITS.largestTexture
+  const reduce = sourceStats.triangles > triangles
+  if (!resize && !reduce) return unchanged('The source already meets the triangle target.', 0)
   const start = performance.now()
-  const high = bytes.byteLength > modelByteLimit() || sourceStats.triangles > MODEL_LIMITS.triangles
-  const reduced = await optimizeCodeModel(bytes, triangles / sourceStats.triangles, signal, high ? 'high' : undefined)
+  const high = resize || bytes.byteLength > modelByteLimit() || sourceStats.triangles > MODEL_LIMITS.triangles
+  const reduced = await optimizeCodeModel(bytes, reduce ? triangles / sourceStats.triangles : 1, signal, high ? 'high' : undefined)
   const optimizeMs = Math.round(performance.now() - start)
   assertCurrent()
-  const info = inspectModel(reduced)
+  const info = inspectModel(reduced, 'generated')
+  if (info.textureProblems.length) throw Error(`Invalid optimized textures: ${info.textureProblems.join(', ')}.`)
   const moving = original.clipDetails.filter(clip => clip.changing).map(clip => clip.name)
   const retained = new Set(info.animations)
   if (!preservesMotion(moving, info.clipDetails) || original.animations.some(name => !retained.has(name))) {
     return unchanged('Kept the source to preserve its animations.', optimizeMs)
   }
   const stats = modelStats(info)
-  if (stats.triangles >= sourceStats.triangles) return unchanged('The optimizer could not remove triangles within its fidelity limits.', optimizeMs)
-  if (stats.triangles === 0 || info.externalResources.some((uri) => !original.externalResources.includes(uri))) throw new Error('Invalid optimized model.')
+  if (!resize && stats.triangles >= sourceStats.triangles) return unchanged('The optimizer could not remove triangles within its fidelity limits.', optimizeMs)
+  if (stats.triangles === 0 || stats.triangles > sourceStats.triangles || info.externalResources.some((uri) => !original.externalResources.includes(uri))) throw new Error('Invalid optimized model.')
   const model = sourcePath.replace(/\.glb$/, `-optimized-${await sha256Hex(reduced)}.glb`)
   const warnings: string[] = []
   if (stats.triangles > triangles) warnings.push(`Retained ${stats.triangles} triangles to preserve detail (target ${triangles}).`)

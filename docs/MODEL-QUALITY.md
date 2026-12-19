@@ -31,16 +31,16 @@ joinery, UVs or composition. More generated code is not automatically better art
 
 Decentraland's current documentation treats triangle, entity, mesh, material and
 texture counts as performance recommendations. Deployment still enforces file
-size and count. It also documents 1024 px as the portable texture maximum through
-asset conversion. Those are distinct from the editor's chosen per-model limits.
-[Scene limitations](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations).
+size and count. [Decentraland’s asset bundle converter](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)
+scales textures larger than 1024 px down to fit. The editor applies that resolution limit
+before the assistant reviews the generated GLB, so the review can catch lost detail.
 
 | Boundary | Decision |
 |---|---|
 | 8,000 triangles / six materials / four custom maps per model | Warn; a close-up asset can justify more |
 | Scene texture recommendation | Warn and measure the assembled scene |
 | Per-model delivery target | Optional for a measured constraint or creator limit. The browser reduces a copy after export and reports the actual count |
-| Custom texture resolution | 1024 px by default, up to 4096 px for an explicit high-detail asset. Verify conversion on target devices. |
+| Custom texture resolution | Deliver up to 1024 px per side in both modes. High detail accepts source canvases up to 4096 px per side. Keep originals of resized images in `models/src/`. |
 | Browser safeguards | Standard models keep 100,000 triangles, 16 materials, 16 custom maps and 20 MiB per GLB. See the [high-detail option](WEB-ASSISTANT.md#tools-and-lifecycle) for close-up work. |
 | Runaway scripts and resource access | Keep the worker timeout, vertex guard, sandbox and checked external-resource list |
 | Deployment size, scene boundaries and client format support | Keep; handle publishing and runtime compatibility separately |

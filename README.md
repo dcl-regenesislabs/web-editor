@@ -260,7 +260,14 @@ four custom textures) produce warnings. The default browser build accepts up to 
 Ask for an **AAA** or **high-detail** model to opt a focal piece into a larger browser build.
 For example, “Make a high-detail offshore pilot boat for inspection from one metre away, with a rotating radar.”
 The assistant can set `detail: "high"` per model, including revisions. This enables 400,000 triangles,
-32 materials, 24 custom textures, 4096 px per side and 50,000,000 bytes per GLB.
+32 materials, 24 custom textures and 50,000,000 bytes per GLB.
+
+In both modes the assistant targets [Decentraland’s texture limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)
+of **1024 px per side** or smaller. For deliberate downsampling, high-detail scripts can draw
+on canvases up to 4096 px per side. The editor saves the original images it resizes alongside
+the script in `models/src/`. The assistant reviews the exported GLB with the same downscaled
+textures that appear in the scene.
+
 For revisions and failed builds at either detail level, the assistant first requests up to three
 targeted replacements with low reasoning effort.
 If an edit is ambiguous or fails the browser build, the writer can still regenerate the model with medium effort.

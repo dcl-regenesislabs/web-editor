@@ -1,6 +1,7 @@
 import { validateToolArguments } from '@earendil-works/pi-ai'
 import { expect, it, vi } from 'vitest'
-import { createModelBuilds, type ModelWriter, type WriterTurn } from './model-builds.ts'
+import { createModelBuilds, MODEL_WRITER_PROMPT, type ModelWriter, type WriterTurn } from './model-builds.ts'
+import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 
 const usage = { cost: 0, input: 7, output: 4, cacheRead: 0, cacheWrite: 0 }
 const preview = { mimeType: 'image/jpeg', width: 40, height: 40, image: 'AAAA' }
@@ -60,6 +61,13 @@ it.each([false, true])('keeps inline props on the reviewed export path, refusal 
   expect(builds.takeReport()?.text).toContain('visual review: Small lip (edited)')
 })
 
+it('defaults the coordinator and model writer to Decentraland texture sizes even in high detail', () => {
+  for (const prompt of [WEB_ASSISTANT_PROMPT, MODEL_WRITER_PROMPT]) {
+    expect(prompt).toContain('power-of-two textures up to 1024 px per side, even for AAA models')
+    expect(prompt).toContain('Reserve larger high-detail canvases (up to 4096 px) for deliberate downsampling')
+  }
+})
+
 it('keeps a high-detail model in the specialist writer, including repair and visual edits', async () => {
   const { builds, execute, call, write, review } = display(true, true)
   await execute([{ into: 'Pot', brief: spec.brief, nearSpawn: true, detail: 'high' }])
@@ -67,6 +75,8 @@ it('keeps a high-detail model in the specialist writer, including repair and vis
   expect(write).toHaveBeenCalledTimes(2)
   for (const [turns, , effort] of [...write.mock.calls, ...review.mock.calls]) {
     expect(turns[0].text).toContain('400000 triangles')
+    expect(turns[0].text).toContain('Author textures at 1024 px per side or smaller')
+    expect(turns[0].text).toContain('1024 px per side in the exported GLB')
     expect(turns[0].text).toContain(spec.brief)
     expect(effort).toBe('medium')
   }

@@ -82,7 +82,15 @@ metric in the revised export and include repeated objects when estimating scene 
 
 The default browser build accepts 100,000 triangles, 16 materials, 16 custom textures,
 1024 px per side and a 20 MiB GLB. Explicit high detail accepts 400,000 triangles,
-32 materials, 24 custom textures, 4096 px per side and a 50,000,000-byte GLB.
-Use power-of-two dimensions. High detail allows 32 megapixels across all custom canvases.
-Use larger maps for visible fine detail. Verify the exported result on target devices.
-Publishing has its own checks.
+32 materials, 24 custom textures and a 50,000,000-byte GLB.
+
+Use power-of-two textures up to 1024 px per side in both modes. Reserve larger high-detail
+canvases (up to 4096 px per side and 32 megapixels in total) for deliberate downsampling.
+The worker scales them proportionally to fit 1024 px per side before preview and placement.
+The editor keeps the originals of resized images in `models/src/` with the script.
+
+Give signs and decals enough UV space for legible strokes in the exported GLB. Tile a
+seamless texture across large surfaces at a consistent physical scale. Map repeated edges
+to a trim sheet. Pack distinct markings into an atlas with padding around each island,
+extending its edge colors into the padding to avoid bleed at smaller mip levels.
+Check the exported model at gameplay distance before adding smaller details.

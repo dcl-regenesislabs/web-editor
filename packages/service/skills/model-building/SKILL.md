@@ -7,7 +7,8 @@ description: Build and refine custom 3D models with the editor's buildModel tool
 
 For an explicit AAA or high-detail request, use `build_models` even for one model and set
 `detail: "high"` on each requested focal model. Keep background props at standard detail.
-Inspect the studio views and the closest intended gameplay view before revising.
+Use power-of-two textures up to 1024 px per side in both modes. Check lettering and thin
+edges in the exported studio views and at the closest intended gameplay distance.
 
 For a direct build use `scene_request` with `type: "buildModel"`. Keep `detail: "high"`
 on direct rebuilds of high-detail assets. The code receives `THREE`, `addons`,

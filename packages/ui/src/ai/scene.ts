@@ -42,7 +42,7 @@ import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
 import { soundBytes } from './library-bytes'
-import { saveModelFiles } from './model-delivery'
+import { prepareModelTextures, saveModelFiles } from './model-delivery'
 import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
 import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
@@ -647,10 +647,10 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const detail = request.detail
   if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
-  const { bytes, library, warnings, notes, times } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
+  const { bytes: raw, library, warnings, notes, times } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
+  const { bytes, info, sourceTextures } = await prepareModelTextures(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
-  // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
-  const info = inspectModel(bytes, detail)
+  if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
   checkExport(info.clipDetails ?? [], warnings)
   // the only files a built model may point at are the shared materials written beside it
   const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
@@ -677,7 +677,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     signal.throwIfAborted()
   }
   const { saveMs, mapMs, placeStarted, mapped } = await saveModelFiles({
-    rel, bytes, scriptPath, source: request.script === undefined ? source : undefined, images: info.sharedImages, allowed
+    rel, bytes, sourceTextures, scriptPath, source: request.script === undefined ? source : undefined, images: info.sharedImages, allowed
   })
   if (!mapped) {
     warnings.push('The model or its shared textures will appear after the next scene build.')

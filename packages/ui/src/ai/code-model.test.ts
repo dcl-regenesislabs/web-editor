@@ -94,12 +94,13 @@ describe('a built model against its budget', () => {
   })
 
   it('keeps performance guidance and enforces high-detail ceilings', () => {
-    const hero = { triangles: 131980, materials: 16, textures: 5, largestTexture: 2048 }
+    const hero = { triangles: 131980, materials: 16, textures: 5, largestTexture: 1024 }
     expect(overBudget(hero, [], 'high')).toEqual([])
+    expect(overBudget({ ...hero, largestTexture: 2048 }, [], 'high')).toEqual(['largestTexture 2048 > 1024'])
     expect(modelBudgetWarnings(hero)[0]).toContain('131980 triangles')
     expect(overBudget({ ...hero, triangles: 322960 }, [], 'high')).toEqual([])
     expect(overBudget({ triangles: 400001, materials: 33, textures: 25, largestTexture: 8192 }, [], 'high')).toEqual([
-      'triangles 400001 > 400000', 'materials 33 > 32', 'textures 25 > 24', 'largestTexture 8192 > 4096'
+      'triangles 400001 > 400000', 'materials 33 > 32', 'textures 25 > 24', 'largestTexture 8192 > 1024'
     ])
   })
 

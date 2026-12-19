@@ -9,6 +9,7 @@ import { inspectModel } from '../model-info'
 import { sceneBudget, sceneTextures } from '../scene-budget'
 import { buildCodeModel, optimizeCodeModel, overBudget } from './code-model'
 import { encodeGlb } from '../three/encode-glb'
+import { repack, unpack } from '../three/glb-parts'
 import { sha256Hex } from '../prefabs/hashes'
 import { materialFile } from '../three/materials'
 import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
@@ -172,6 +173,27 @@ describe('optimizeModel', () => {
     const run = (changes: Record<string, unknown> = {}) => browserSceneRequest({ type: 'optimizeModel', source, into: '512', triangles: 40, ...changes }, controller.signal)
     return { source, master, script, files, gltf, run, location, controller }
   }
+
+  it('resizes an earlier high-detail master even when its geometry already fits', async () => {
+    function panel(height: number) {
+      const model = unpack(glb(100))
+      const image = new DataView(new ArrayBuffer(24))
+      image.setUint32(0, 0x89504e47)
+      image.setUint32(16, height / 4)
+      image.setUint32(20, height)
+      model.parts.push(new Uint8Array(image.buffer))
+      model.views.push({ buffer: 0, byteLength: image.byteLength })
+      model.json.images!.push({ bufferView: 1, mimeType: 'image/png' })
+      return repack(model)
+    }
+    const { master, source, files, run, controller } = await placed(panel(2048))
+    const resized = panel(1024)
+    vi.mocked(optimizeCodeModel).mockResolvedValue(resized)
+    await expect(run({ triangles: 110 })).resolves.toMatchObject({ stats: { triangles: 100, largestTexture: 1024 }, sourceStats: { largestTexture: 2048 } })
+    expect(optimizeCodeModel).toHaveBeenCalledWith(master, 1, controller.signal, 'high')
+    expect(files.get(source)).toEqual(master)
+    expect(previewCodeModel).toHaveBeenCalledWith(resized, [shared], controller.signal)
+  })
 
   it('places the measured derivative on one entity and reuses its file on another', async () => {
     const { source, master, script, files, gltf, run, controller } = await placed()
@@ -737,11 +759,16 @@ describe('assistant scene requests', () => {
     const build = (detail: unknown) => browserSceneRequest({ type: 'buildModel', name: 'Boat', into: '512', code: 'root', detail }, signal)
     editing({ '512': { Transform: {} } })
     await expect(build(true)).rejects.toThrow('detail')
-    buildOnce(await sceneBudget())
-    await expect(build('high')).resolves.toMatchObject({ limits: { triangles: 400000, largestTexture: 4096 } })
+    const budget = await sceneBudget()
+    buildOnce(budget)
+    await expect(build('high')).resolves.toMatchObject({ limits: { triangles: 400000, largestTexture: 1024 } })
     expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, 'high')
-    expect(inspectModel).toHaveBeenCalledWith(expect.any(Uint8Array), 'high')
+    expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
     expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], 'high')
+    buildOnce(budget)
+    await expect(build(undefined)).resolves.toMatchObject({ limits: { triangles: 100000, largestTexture: 1024 } })
+    expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
+    expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], undefined)
   })
 
   it('rebuilds the saved model script without resending its code', async () => {

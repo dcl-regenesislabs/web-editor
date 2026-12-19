@@ -1,7 +1,8 @@
 import { object } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { imageSize } from './three/image-size'
 import { motionReader } from './clip-motion'
-import { HIGH_DETAIL_PIXELS, modelLimits, type ModelDetail } from './three/protocol'
+import { HIGH_DETAIL_PIXELS, MODEL_LIMITS } from './three/protocol'
 import { measureSkinnedMeshes } from './skinned-bounds'
 
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value)
@@ -64,23 +65,7 @@ function embeddedImageSizes(gltf: Record<string, unknown>, bin: Uint8Array): { w
 
 const powerOfTwo = (n: number): boolean => n > 0 && (n & (n - 1)) === 0
 
-// Width and height from a PNG or JPEG header, without decoding it.
-export function imageSize(image: Uint8Array): { width: number; height: number } | null {
-  const view = new DataView(image.buffer, image.byteOffset, image.byteLength)
-  if (image.length >= 24 && view.getUint32(0) === 0x89504e47) return { width: view.getUint32(16), height: view.getUint32(20) }
-  if (image.length < 4 || view.getUint16(0) !== 0xffd8) return null
-  for (let at = 2; at + 9 < image.length;) {
-    if (image[at] !== 0xff) return null
-    const marker = image[at + 1]
-    const length = view.getUint16(at + 2)
-    // a start-of-frame segment carries the size; the others are skipped by their length
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) }
-    at += 2 + length
-  }
-  return null
-}
-
-export function inspectModel(bytes: Uint8Array, detail?: ModelDetail) {
+export function inspectModel(bytes: Uint8Array, purpose?: 'generated') {
   const gltf = gltfDocument(bytes)
   const nodes = rows(gltf.nodes), meshes = rows(gltf.meshes), accessors = rows(gltf.accessors)
   const scenes = rows(gltf.scenes)
@@ -212,11 +197,11 @@ export function inspectModel(bytes: Uint8Array, detail?: ModelDetail) {
   const animations = clipDetails.map((clip) => clip.name)
   // a caveat about the bounds, not a problem with the model: it must not reach the creator as a warning
   const images = embeddedImageSizes(gltf, bin)
-  const maxSide = modelLimits(detail).largestTexture
+  const maxSide = MODEL_LIMITS.largestTexture
   const textureProblems = images.flatMap(({ width, height }) =>
     !powerOfTwo(width) || !powerOfTwo(height) ? [`${width}x${height} is not a power of two`]
       : Math.max(width, height) > maxSide ? [`${width}x${height} is over ${maxSide}`] : [])
-  if (detail === 'high') {
+  if (purpose === 'generated') {
     const mixed = sources.some(image => image.uri !== undefined && image.bufferView !== undefined)
     if (mixed || sources.length !== images.length + sharedImages.length) {
       textureProblems.push('expected embedded PNG or JPEG images with readable dimensions')

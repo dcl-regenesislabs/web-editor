@@ -163,11 +163,15 @@ components; see the [service README](../packages/service/README.md).
   The worker has 20 seconds for a build and counts up to one million vertices across geometry construction.
   Explicit AAA or high-detail requests use `detail: "high"` on the relevant `build_models` item,
   game plan model or direct `buildModel` request. Keep that field when rebuilding a saved script.
-  High detail allows 400,000 triangles, 32 materials, 24 custom textures, 4096 px per side,
-  50,000,000 GLB bytes, four million constructed vertices and 45 seconds for the worker.
-  The worker caps `addons.canvas` allocations at 33,554,432 pixels in total. The editor separately
-  checks the same total for images embedded in the exported file.
-  Both modes require power-of-two textures and keep the script limit of 60,000 characters.
+  High detail allows 400,000 triangles, 32 materials, 24 custom textures, 50,000,000 GLB bytes,
+  four million constructed vertices and 45 seconds for the worker. Both modes keep the script limit
+  of 60,000 characters. Author power-of-two textures up to 1024 px per side in either mode.
+  For deliberate downsampling, high detail allows `addons.canvas` dimensions up to 4096 px per
+  side and 33,554,432 pixels across all canvases.
+  The worker scales oversized images proportionally to fit [Decentraland’s 1024 px limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)
+  before review. A 512 × 2048 source becomes 256 × 1024 in the GLB. The editor keeps the original
+  images it resizes in `models/src/` with the script. The assistant’s studio previews and the scene
+  use the exported textures. Check decals and fine lettering at the intended viewing distance.
   A revision or repair at either detail level first asks for up to three unique, non-overlapping replacements.
   The patch writer uses low reasoning effort. The full writer takes over for ambiguous or missing edits,
   or if the last patch fails to build.
