@@ -1,5 +1,20 @@
 # Measuring assistant changes
 
+## Origen de los cambios guardados en Git
+
+El commit `266e7886` reúne el trabajo local del 18 al 21 de diciembre de 2026 sobre
+`0469684c`. Las variantes intermedias se ensayaron antes de guardar el conjunto en Git.
+Cada informe identifica su propio control. El [ensayo frente a main](bench/assistant-main-all-2026-12-21.md)
+fue anterior a las correcciones del volcán y al diagnóstico de foco. Los ahorros de ensayos distintos
+pueden solaparse y sus porcentajes no se suman.
+
+| Pregunta de origen | Implementación o medición en `266e7886` | Cómo se tomó la decisión |
+|---|---|---|
+| ¿Por qué una vista rápida puede llegar vacía? | [Inspección](../packages/service/src/ai/model-inspection.ts) y [entrega de modelos](../packages/service/src/ai/model-delivery.ts) | Los [P0](bench/assistant-p0-2026-12-18.md) mejoraron el encuadre. [Anticipar la imagen](bench/assistant-early-view-2026-12-18.md) trasladó la espera al build. Se conservó el texto de [colocación](bench/assistant-placement-2026-12-18.md). |
+| ¿Qué trabajo se repite al poner objetos y construir juegos? | [Plan de prefabs](../packages/service/src/ai/prefab-plan.ts), [Collection Field](../packages/kit/prefabs/collection-field/ai.md) y [skills](../packages/service/src/adapters/skills.ts) | Las [tres sesiones emparejadas](bench/assistant-real-pairs-2026-12-20.md) llevaron a aislar la [recolección](bench/assistant-collection-field-2026-12-21.md) y la [coordinación](bench/assistant-coordination-2026-12-21.md). |
+| ¿Cuándo debe arrancar otra vista? | [Detección del pedido](../packages/service/src/ai/mobile-preview-request.ts) y [manejo de Play](../packages/ui/src/ai/play-change.ts) | Primero se midieron [el solapamiento](bench/assistant-phone-overlap-2026-12-18.md) y [el cierre de Play](bench/assistant-layout-stop-2026-12-18.md). La decisión posterior fue [abrir Mobile Preview solo ante pedido explícito](bench/assistant-mobile-preview-2026-12-21.md). |
+| ¿Qué demoró el juego del volcán? | [Reinicio local](../packages/kit/runtime-modules/localRestart.ts), [medición de botones](../packages/ui/src/ai/ui-measure.ts) y [cuadros del navegador](../packages/ui/src/engine/validation-delay.ts) | La [prueba de reinicio](bench/assistant-restart-2026-12-21.md) separó el resultado jugable de las esperas. La [reproducción con otra ventana](bench/assistant-window-coverage-2026-12-21.md) aisló el costo de crear hijos uno por uno. |
+
 ## Decisiones de producto
 
 | Fecha | Cambio | Evidencia de tiempo | Decisión |
