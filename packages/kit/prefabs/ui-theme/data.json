@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.7.1",
+  "version": "1.7.2",
   "changelog": [
+    {
+      "version": "1.7.2",
+      "notes": "Styled text is measured at the size it is drawn, so it keeps its box where a style's font does not load; long button labels shrink to fit; shop and bag rows use the style's font; the Sci-Fi window is opaque."
+    },
     {
       "version": "1.7.1",
       "notes": "Sci-Fi and Racing buttons have a smooth fill, no stripes."

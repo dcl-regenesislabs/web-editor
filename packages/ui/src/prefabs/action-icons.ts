@@ -2,7 +2,8 @@
 // UI Theme styles' frames, buttons, chips and close buttons (runtime-modules/pure/uiTheme.ts).
 //
 // A texture has to be a file in the scene, so these travel the way the runtime modules do, but only into
-// a project whose runtime holds the module that draws them: a scene that never names an icon ships none. An icon is
+// a project whose runtime holds the module that draws them: a scene that never names an icon ships none, and the style
+// pictures go only with a placed UI Theme (the runtime holds uiTheme.ts for any kit UI, styled or not). An icon is
 // written only where no file stands, so a creator who redraws one keeps theirs. The style pictures are the kit's
 // own art, like the modules: a copy that differs from this build's is rewritten once per connection
 // (refreshUiStylePictures), or a UI Theme update would carry new code drawing old pictures. Sources and the scripts that render
@@ -10,6 +11,7 @@
 import { dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
 import { ACTION_ICON_PNGS } from './action-icon-data'
 import { UI_STYLE_PNGS } from './ui-style-data'
+import { PREFAB_ROOT_DIR } from './format'
 
 export const ACTION_ICONS_MODULE = 'actionIcons.tsx'
 export const ACTION_ICON_DIR = 'assets/images/action-icons'
@@ -31,22 +33,30 @@ export function uiStyleFiles(): Record<string, Uint8Array> {
   return STYLES
 }
 
-function shipped(runtimeModules: string[]): Record<string, Uint8Array> {
-  const files: Record<string, Uint8Array> = {}
-  if (runtimeModules.includes(ACTION_ICONS_MODULE)) for (const [name, bytes] of Object.entries(ICONS)) files[`${ACTION_ICON_DIR}/${name}`] = bytes
-  if (runtimeModules.includes(UI_THEME_MODULE)) for (const [name, bytes] of Object.entries(STYLES)) files[`${UI_STYLE_DIR}/${name}`] = bytes
-  return files
+// the UI Theme prefab's script, as placement copies it into the project
+const UI_THEME_SCRIPT = new RegExp(`^${PREFAB_ROOT_DIR}/[^/]+/scripts/ui-theme\\.ts$`)
+
+/** Whether the project holds a placed UI Theme, the one thing that picks a style. */
+export function hasUiTheme(files: string[]): boolean {
+  return files.some((path) => UI_THEME_SCRIPT.test(path))
+}
+
+function shipped(runtimeModules: string[], files: string[]): Record<string, Uint8Array> {
+  const out: Record<string, Uint8Array> = {}
+  if (runtimeModules.includes(ACTION_ICONS_MODULE)) for (const [name, bytes] of Object.entries(ICONS)) out[`${ACTION_ICON_DIR}/${name}`] = bytes
+  if (runtimeModules.includes(UI_THEME_MODULE) && hasUiTheme(files)) for (const [name, bytes] of Object.entries(STYLES)) out[`${UI_STYLE_DIR}/${name}`] = bytes
+  return out
 }
 
 /** The pictures a project's runtime needs and lacks, as scene paths. */
 export function missingActionIcons(runtimeModules: string[], files: string[]): string[] {
   const present = new Set(files)
-  return Object.keys(shipped(runtimeModules)).sort().filter((path) => !present.has(path))
+  return Object.keys(shipped(runtimeModules, files)).sort().filter((path) => !present.has(path))
 }
 
 /** Writes the pictures the project lacks; returns the paths written. */
 export async function vendorActionIcons(runtimeModules: string[], files: string[]): Promise<string[]> {
-  const all = shipped(runtimeModules)
+  const all = shipped(runtimeModules, files)
   const missing = missingActionIcons(runtimeModules, files)
   for (const path of missing) await dataLayerSaveFileBytes(path, all[path])
   return missing

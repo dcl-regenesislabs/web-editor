@@ -40,16 +40,18 @@ const STYLE_LOOKS: Record<StyleWithLook, StyleLook> = {
 
 /** A nine-slice's borders, as fractions of its picture: they keep their size and the middle stretches. */
 export interface UiSlices { top: number; right: number; bottom: number; left: number }
-/** A Google Fonts family the engine fetches (or a ttf in the scene), and the size it is drawn at against the kit's
- *  sans-serif, which every width in the kit is measured in: a wide face is drawn smaller so it still fits. */
+/** A Google Fonts family the engine fetches (or a ttf in the scene), and its size against the kit's sans-serif:
+ *  a wide face is set smaller. The kit measures and draws at the same scaled size, so where the face does not load
+ *  (no network; a client that resolves no family names, like the Unity desktop explorer) the built-in face still
+ *  fits the boxes it was measured for. */
 export interface StyleFont { src: string; scale: number }
 
 /** How much of a style's desktop text scale a phone takes: its window text is already 24 and more. */
 export const PHONE_TEXT_GROWTH = 0.4
 
-/** A text size grown by a style's scale (1 for the kit's own). */
-export function styledSize(size: number, scale: number, phone: boolean): number {
-  return Math.round(size * (phone ? 1 + (scale - 1) * PHONE_TEXT_GROWTH : scale))
+/** A text size grown by a style's scale (1 for the kit's own), set in its font: what the kit both measures and draws. */
+export function styledSize(size: number, scale: number, font: StyleFont, phone: boolean): number {
+  return Math.round(size * (phone ? 1 + (scale - 1) * PHONE_TEXT_GROWTH : scale) * font.scale)
 }
 /** Text colour, with an optional drop shadow and an outline `rim` font sizes thick (1/16 by default). */
 export interface StyleInk { text: string; shadow?: string; outline?: string; rim?: number }
@@ -93,13 +95,13 @@ const STYLE_ART: Record<Exclude<UiStyle, 'Custom'>, StyleArt> = {
     title: { text: '#6B3F17', shadow: '#FFFFFF' }, body: { text: '#6B5B45' },
     button: { text: '#FFFFFF', outline: '#2E6A24' }, secondary: { text: '#5A4A35' },
     scale: { title: 1.75, body: 1.3, button: 1.5 }, upper: { title: false, button: false }, align: 'center', heading: 'rule', mark: '#E0B465', ornament: false },
-  'Sci-Fi': { name: 'sci-fi', fonts: { title: font('Orbitron', 0.78), body: font('Rajdhani', 1.05), button: font('Orbitron', 0.75) },
+  'Sci-Fi': { name: 'sci-fi', fonts: { title: font('Orbitron', 0.78), body: font('Rajdhani', 1), button: font('Orbitron', 0.75) },
     title: { text: '#E6F7FF' }, body: { text: '#9FD4EA' }, button: { text: '#00121C' }, secondary: { text: '#BFE9F7' },
     scale: { title: 1.55, body: 1.45, button: 1.75 }, upper: { title: true, button: true }, align: 'center', heading: 'band', mark: '#2FD3FF', ornament: false },
   Racing: { name: 'racing', fonts: { title: font('Denk One', 0.95), body: font('Denk One', 0.92), button: font('Denk One', 0.95) },
     title: { text: '#FFFFFF', shadow: '#000000' }, body: { text: '#B8BDC7' }, button: { text: '#111111' }, secondary: { text: '#FFFFFF', shadow: '#000000' },
     scale: { title: 1.85, body: 1.4, button: 1.55 }, upper: { title: true, button: true }, align: 'left', heading: 'stripe', mark: '#FFD000', ornament: false },
-  Arcade: { name: 'arcade', fonts: { title: font('Bangers', 1.1), body: font('Bangers', 1.05), button: font('Bangers', 1.05) },
+  Arcade: { name: 'arcade', fonts: { title: font('Bangers', 1), body: font('Bangers', 1), button: font('Bangers', 1) },
     title: { text: '#FFE14D', outline: '#7A0F55', shadow: '#000000', rim: 1 / 7 }, body: { text: '#E4DCFF' },
     button: { text: '#FFFFFF', outline: '#063A5A', rim: 1 / 10 }, secondary: { text: '#FFFFFF', outline: '#2B0E57', rim: 1 / 10 },
     scale: { title: 2, body: 1.45, button: 1.7 }, upper: { title: true, button: true }, align: 'center', heading: 'none', mark: '#FF3EA5', ornament: false },

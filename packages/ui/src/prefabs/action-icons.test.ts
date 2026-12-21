@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { ACTION_ICON_DIR, UI_STYLE_DIR, actionIconFiles, missingActionIcons, uiStyleFiles } from './action-icons'
+import { ACTION_ICON_DIR, UI_STYLE_DIR, actionIconFiles, hasUiTheme, missingActionIcons, uiStyleFiles } from './action-icons'
 import { uiStylePictures } from '../../../kit/runtime-modules/pure/uiTheme'
 
 const ASSETS = fileURLToPath(new URL('../../../kit/runtime-assets/action-icons/', import.meta.url))
@@ -42,9 +42,16 @@ describe('the shipped UI style pictures', () => {
     expect(Object.keys(uiStyleFiles()).map((name) => `${UI_STYLE_DIR}/${name}`).sort()).toEqual(uiStylePictures().sort())
   })
 
-  it('go with the theme module, and only where no file stands', () => {
-    const missing = missingActionIcons(['uiTheme.ts'], [`${UI_STYLE_DIR}/fantasy-frame.png`])
+  it('go with a placed UI Theme, and only where no file stands', () => {
+    const theme = 'custom/ui_theme/scripts/ui-theme.ts'
+    const missing = missingActionIcons(['uiTheme.ts'], [theme, `${UI_STYLE_DIR}/fantasy-frame.png`])
     expect(missing).toHaveLength(Object.keys(uiStyleFiles()).length - 1)
     expect(missing.every((path) => path.startsWith(`${UI_STYLE_DIR}/`))).toBe(true)
+  })
+
+  it('stay out of a scene whose kit UI has no UI Theme to pick a style', () => {
+    expect(missingActionIcons(['uiTheme.ts'], ['src/scripts/runtime/uiTheme.ts'])).toEqual([])
+    expect(hasUiTheme(['custom/ui_theme_2/scripts/ui-theme.ts'])).toBe(true)
+    expect(hasUiTheme(['custom/ui_theme/scripts/ui-theme.ts.bak'])).toBe(false)
   })
 })

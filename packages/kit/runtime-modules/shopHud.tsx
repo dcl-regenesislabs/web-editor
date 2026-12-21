@@ -16,7 +16,7 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { PointerLock, engine, type Entity } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
-import { DclButton, DclModal, DclText, dclButtonWidth, dclKitPalette, dclModalSize, dclModalSizes, showDclToast } from './dclKit'
+import { DclButton, DclModal, DclText, dclButtonWidth, dclKitPalette, dclModalSize, dclModalSizes, dclRowText, showDclToast } from './dclKit'
 import { addInteractions } from './interactPrompt'
 import { localPlayerPosition } from './playerPositions'
 import { entityWorld } from './sceneNames'
@@ -105,24 +105,24 @@ function buy(spec: ShopHudSpec, state: HudState, kind: string): void {
 function ShopRow(props: { id: string; label: string; level: string; priceText: string; coin: boolean; verb: string; can: boolean; busy: boolean;
   height: number; gap: number; columns: { name: number; price: number; buy: number }; onBuy(): void }) {
   const palette = dclKitPalette()
-  const font = dclModalSizes().body
+  const { size: font, face } = dclRowText(dclModalSizes().body)
   const { size: coin, space } = shopCoin(font)
   const name = fitText(props.label, props.columns.name, font, 1).text
   const priceText = props.priceText
   const priceWidth = props.columns.price - coin - space
   return <UiEntity uiTransform={{ elementId: props.id, width: '100%', height: props.height, flexShrink: 0, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
     {props.level === ''
-      ? <DclText id={`${props.id}-name`} value={name} size={font} color={palette.title} width={props.columns.name} height={props.height} align="middle-left" />
+      ? <DclText id={`${props.id}-name`} value={name} size={font} font={face} color={palette.title} width={props.columns.name} height={props.height} align="middle-left" />
       : <UiEntity uiTransform={{ width: props.columns.name, height: props.height, flexShrink: 0, flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
-        <DclText id={`${props.id}-name`} value={name} size={font} color={palette.title} width={props.columns.name} height={Math.round(font * 1.3)} align="middle-left" />
-        <DclText id={`${props.id}-level`} value={fitText(props.level, props.columns.name, shopLevelFont(font), 1).text} size={shopLevelFont(font)}
+        <DclText id={`${props.id}-name`} value={name} size={font} font={face} color={palette.title} width={props.columns.name} height={Math.round(font * 1.3)} align="middle-left" />
+        <DclText id={`${props.id}-level`} value={fitText(props.level, props.columns.name, shopLevelFont(font), 1).text} size={shopLevelFont(font)} font={face}
           color={palette.muted} width={props.columns.name} height={Math.round(shopLevelFont(font) * 1.3)} align="middle-left" />
       </UiEntity>}
     <UiEntity uiTransform={{ elementId: `${props.id}-price`, width: props.columns.price, height: props.height, flexShrink: 0, flexDirection: 'row',
       alignItems: 'center', margin: { left: props.gap }, pointerFilter: 'none' }}>
       <UiEntity uiTransform={{ elementId: `${props.id}-coin`, width: coin, height: coin, flexShrink: 0, borderRadius: Math.round(coin / 2),
         margin: { right: space }, pointerFilter: 'none' }} uiBackground={{ color: props.coin ? dclPalette.brand.yellow : Color4.Clear() }} />
-      <DclText id={`${props.id}-price-text`} value={fitText(priceText, priceWidth, font, 1).text} size={font}
+      <DclText id={`${props.id}-price-text`} value={fitText(priceText, priceWidth, font, 1).text} size={font} font={face}
         color={props.can ? palette.text : palette.muted} width={priceWidth} height={props.height} align="middle-left" />
     </UiEntity>
     <DclButton id={`${props.id}-buy`} label={props.verb} width={props.columns.buy} disabled={!props.can || props.busy} onPress={props.onBuy} />
@@ -136,7 +136,8 @@ function Pager(props: { id: string; page: number; pages: number; height: number;
     margin: { top: props.gap }, pointerFilter: 'none' }}>
     <DclButton id={`${props.id}-prev`} label="<" variant="secondary" width={width} disabled={props.page === 0} onPress={() => { props.state.page = props.page - 1 }} />
     <UiEntity uiTransform={{ width: 'auto', flexGrow: 1, height: props.height, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>
-      <DclText id={`${props.id}-page`} value={`${props.page + 1} / ${props.pages}`} size={dclModalSizes().body} color={palette.text} width={width * 2} height={props.height} />
+      <DclText id={`${props.id}-page`} value={`${props.page + 1} / ${props.pages}`} size={dclRowText(dclModalSizes().body).size} font={dclRowText(dclModalSizes().body).face}
+        color={palette.text} width={width * 2} height={props.height} />
     </UiEntity>
     <DclButton id={`${props.id}-next`} label=">" variant="secondary" width={width} disabled={props.page >= props.pages - 1} onPress={() => { props.state.page = props.page + 1 }} />
   </UiEntity>

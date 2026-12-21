@@ -169,7 +169,7 @@ function pieces(I) {
     'sci-fi': {
       frame: [160, 140, (x, w, h) => {
         x.beginPath(); x.moveTo(18, 6); x.lineTo(w - 18, 6); x.lineTo(w - 6, 18); x.lineTo(w - 6, h - 18); x.lineTo(w - 18, h - 6); x.lineTo(18, h - 6); x.lineTo(6, h - 18); x.lineTo(6, 18); x.closePath()
-        x.fillStyle = 'rgba(6,16,24,.95)'; x.fill()
+        x.fillStyle = '#061018'; x.fill()
         x.save(); x.clip(); const gg = x.createLinearGradient(0, 0, 0, 40); gg.addColorStop(0, 'rgba(47,211,255,.2)'); gg.addColorStop(1, 'rgba(47,211,255,0)'); x.fillStyle = gg; x.fillRect(0, 0, w, 40); x.restore()
         nine(x, colorize(I.tacBorder, '#7FA6B8', 1.25), 56, 40, 56, 40, 0.5, 0, 0, w, h, false)
         x.fillStyle = '#2FD3FF'
@@ -177,7 +177,7 @@ function pieces(I) {
       }],
       button: [150, 40, (x, w, h) => { chamferFill(x, w, h, '#7FEBFF', '#1FB8E6', '#0A86B3'); three(x, colorize(I.tacBorder, '#BFE9F7', 1.2), 60, 60, 0, 0, w, h) }],
       secondary: [150, 40, (x, w, h) => { chamferFill(x, w, h, '#3A6F86', '#1E4A60', '#12303F'); three(x, colorize(I.tacBorder, '#7FA6B8', 1.2), 60, 60, 0, 0, w, h) }],
-      chip: [120, 34, (x, w, h) => { x.fillStyle = 'rgba(6,16,24,.94)'; rr(x, 6, 6, w - 12, h - 12, 2); x.fill(); three(x, colorize(I.tacBorder, '#7FA6B8', 1.25), 60, 60, 0, 0, w, h) }],
+      chip: [120, 34, (x, w, h) => { x.fillStyle = '#061018'; rr(x, 6, 6, w - 12, h - 12, 2); x.fill(); three(x, colorize(I.tacBorder, '#7FA6B8', 1.25), 60, 60, 0, 0, w, h) }],
       close: [48, 48, (x) => {
         const X = 24, Y = 24
         x.beginPath(); for (let a = 0; a < 6; a++) { const t = a * Math.PI / 3 + Math.PI / 6; x.lineTo(X + Math.cos(t) * 19, Y + Math.sin(t) * 19) } x.closePath()

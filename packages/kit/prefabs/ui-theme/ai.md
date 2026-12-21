@@ -10,7 +10,7 @@ Place one UI Theme from the library and pick a Style that fits the game, then Pl
 
 ## API
 
-- `style`: Custom, Decentraland, Racing, Fantasy, Arcade, Cozy or Sci-Fi. A preset brings its own colours, window pace, framed pictures (windows, buttons, close buttons, HUD chips; Fantasy's title ribbon) and fonts, and ignores accentColor and appearance. The editor copies the pictures to `assets/images/ui-styles/`; the kit draws them, so never draw a frame or load a font for a styled scene by hand.
+- `style`: Custom, Decentraland, Racing, Fantasy, Arcade, Cozy or Sci-Fi. A preset brings its own colours, window pace, framed pictures (windows, buttons, close buttons, HUD chips; Fantasy's title ribbon) and fonts, and ignores accentColor and appearance. The editor copies the pictures to `assets/images/ui-styles/`; the kit draws them, so never draw a frame or load a font for a styled scene by hand. The fonts load on the web explorer; where a font does not load (no network, or a client such as the Unity desktop explorer that resolves no font names) the text keeps its layout in the built-in face.
 - `accentColor`: six-digit hex color, edited with a color picker; Custom only.
 - `appearance`: Dark or Light; Custom only.
 

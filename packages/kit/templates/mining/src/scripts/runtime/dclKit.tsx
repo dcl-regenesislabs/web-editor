@@ -172,7 +172,7 @@ export function dclTextWidth(text: string, fontSize: number): number {
 
 export function DclText(props: { id?: string; value: string; size: number; color: DclColor; width: number; height: number;
   align?: 'middle-left' | 'middle-center' | 'middle-right' | 'top-left' | 'top-center'; wrap?: boolean
-  /** A style's font (a UI Theme's), drawn bold at its own scale. */
+  /** A style's font (a UI Theme's), drawn bold at `size`: its scale is in the size already (styledSize). */
   font?: StyleFont
   /** A copy of the text a little below and behind it, in this colour: a style's drop shadow. */
   shadow?: DclColor
@@ -183,7 +183,7 @@ export function DclText(props: { id?: string; value: string; size: number; color
   const value = props.font === undefined ? props.value : `<b>${props.value}</b>`
   const layered = props.shadow !== undefined || props.outline !== undefined
   const label = (key: string, color: DclColor, id: string | undefined, left: number, top: number) => {
-    const labelProps: Parameters<typeof Label>[0] = { key, value, color, fontSize: props.size * (props.font?.scale ?? 1), font: 'sans-serif',
+    const labelProps: Parameters<typeof Label>[0] = { key, value, color, fontSize: props.size, font: 'sans-serif',
       textAlign: props.align ?? 'middle-center', textWrap: props.wrap === true ? 'wrap' : 'nowrap',
       uiTransform: { elementId: id, width: props.width, height: props.height, flexShrink: 0, pointerFilter: 'none',
         ...(layered ? { positionType: 'absolute' as const, position: { left, top } } : {}) } }
@@ -202,12 +202,19 @@ export function DclText(props: { id?: string; value: string; size: number; color
   </UiEntity>
 }
 
+/** Row text inside a kit window (a shop's items, a bag's kinds, a pager): the style's body face at the kit's own
+ *  size, set in that face's scale so it is measured and drawn alike. */
+export function dclRowText(size: number): { size: number; face?: StyleFont } {
+  const art = sceneUiShape().art
+  return art === undefined ? { size } : { size: Math.round(size * art.fonts.body.scale), face: art.fonts.body }
+}
+
 /** The kit's window sizes for a style: its text larger, as its fonts are drawn, its buttons and close button bigger. */
 export function styledModalSizes(sizes: DclModalSizes, art: StyleArt | undefined, phone = isMobile()): DclModalSizes {
   if (art === undefined) return sizes
   const under = art.heading === 'rule' || art.heading === 'stripe'
-  return { ...sizes, title: styledSize(sizes.title, art.scale.title, phone), body: styledSize(sizes.body, art.scale.body, phone),
-    buttonFont: styledSize(sizes.buttonFont, art.scale.button, phone), button: phone ? sizes.button : Math.round(sizes.button * 1.2),
+  return { ...sizes, title: styledSize(sizes.title, art.scale.title, art.fonts.title, phone), body: styledSize(sizes.body, art.scale.body, art.fonts.body, phone),
+    buttonFont: styledSize(sizes.buttonFont, art.scale.button, art.fonts.button, phone), button: phone ? sizes.button : Math.round(sizes.button * 1.2),
     section: phone ? sizes.section : Math.round(sizes.section * 0.6), close: phone ? sizes.close : Math.round(sizes.close * 1.4),
     textGap: sizes.textGap + (under ? Math.round(sizes.title * 0.5) : 0) }
 }
@@ -255,6 +262,10 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
   const sweep = live && props.shimmer === true && art === undefined ? shimmer(motionNow()) : null
   const band = Math.round(face.height * 0.9)
   const corner = (props.radius ?? sizes.buttonRadius * sceneUiShape().corner) * scale
+  const label = art === undefined || art.upper.button ? props.label.toUpperCase() : props.label
+  // a caller's fixed width (a shop's buy column) can be narrower than a style's bigger label: it shrinks to fit
+  const fontSize = props.fontSize ?? sizes.buttonFont
+  const fitted = Math.min(fontSize, fontSize * (width - 2 * 12) / Math.max(1, dclTextWidth(label, fontSize)))
   return <UiEntity uiTransform={{ elementId: props.id, width, height, flexShrink: 0, opacity: props.disabled === true ? 0.4 : 1, pointerFilter: 'block' }}
     onMouseDown={() => {
       if (props.disabled === true) return
@@ -264,7 +275,7 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
     <UiEntity uiTransform={{ elementId: `${props.id}-face`, positionType: 'absolute', position: { left: (width - face.width) / 2, top: (height - face.height) / 2 - lift },
       width: face.width, height: face.height, alignItems: 'center', justifyContent: 'center',
-      ...(art === undefined ? { borderRadius: corner, overflow: 'hidden' as const } : {}), pointerFilter: 'none' }}
+      ...(art === undefined ? { borderRadius: corner } : {}), overflow: 'hidden' as const, pointerFilter: 'none' }}
       uiBackground={art === undefined ? { color: fill } : { texture: { src: uiStylePicture(art, primary ? 'button' : 'secondary') }, textureMode: 'nine-slices',
         textureSlices: UI_STYLE_SLICES.button, color: hovered ? PICTURE_HOVER : PICTURE_REST }}>
       {sweep !== null && <UiEntity uiTransform={{ elementId: `${props.id}-shimmer`, positionType: 'absolute', position: { left: -band + (face.width + band) * sweep, top: 0 },
@@ -272,7 +283,7 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
         {[0.16, 0.36, 0.16].map((alpha, i) => <UiEntity key={i} uiTransform={{ width: band / 3, height: face.height, pointerFilter: 'none' }}
           uiBackground={{ color: { r: 1, g: 1, b: 1, a: alpha } }} />)}
       </UiEntity>}
-      <DclText id={`${props.id}-label`} value={art === undefined || art.upper.button ? props.label.toUpperCase() : props.label} size={(props.fontSize ?? sizes.buttonFont) * scale} width={face.width} height={face.height}
+      <DclText id={`${props.id}-label`} value={label} size={fitted * scale} width={face.width} height={face.height}
         font={art?.fonts.button} {...inkColor(art === undefined ? undefined : primary ? art.button : art.secondary, primary ? palette.onPrimary : palette.onSecondary)} />
     </UiEntity>
   </UiEntity>
@@ -348,7 +359,7 @@ export function DclModal(props: DclModalProps) {
   const art = shape.art
   const titleWidth = inner - (art?.align === 'left' ? 1 : 2) * layout.titleInset
   // Fantasy's ribbon sits behind a title that fits on one line, its tails past the words
-  const titleLine = dclTextWidth(layout.titleText, sizes.title) * (art?.fonts.title.scale ?? 1)
+  const titleLine = dclTextWidth(layout.titleText, sizes.title)
   const banner = art?.heading === 'ribbon' && layout.title > 0 && titleLine <= titleWidth
     ? { src: uiStylePicture(art, 'title'), width: Math.min(inner, titleLine + sizes.title * 5), height: layout.title + sizes.title } : null
   const align = art?.align === 'left' ? 'top-left' as const : 'top-center' as const

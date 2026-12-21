@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createUiTheme, themeColorBinding, uiStyle, uiStylePicture, uiStylePictures, UI_STYLE_DIR, type UiColor } from '../../runtime-modules/pure/uiTheme'
+import { createUiTheme, styledSize, themeColorBinding, uiStyle, uiStylePicture, uiStylePictures, UI_STYLE_DIR, type UiColor } from '../../runtime-modules/pure/uiTheme'
 import { dclColor, dclPalette } from '../../runtime-modules/pure/dclUi'
 
 // WCAG 2.x relative luminance, independent of the module under test.
@@ -94,8 +94,12 @@ describe('styles', () => {
       expect(art).toBeDefined()
       if (art === undefined) continue
       expect(uiStylePicture(art, 'frame')).toBe(`${UI_STYLE_DIR}/${art.name}-frame.png`)
-      for (const font of Object.values(art.fonts)) expect(font.scale).toBeLessThanOrEqual(1.15)
+      // the kit measures in its sans-serif: a scale over 1 (a narrow face set bigger) would be measured wider than it draws
+      for (const font of Object.values(art.fonts)) expect(font.scale).toBeLessThanOrEqual(1)
     }
+    // measured and drawn at one size, the font's scale folded in, so a face that does not load still fits its box
+    expect(styledSize(20, 1.5, { src: 'Cinzel', scale: 0.8 }, false)).toBe(24)
+    expect(styledSize(20, 1.5, { src: 'Cinzel', scale: 1 }, true)).toBe(24)
     expect(uiStylePictures().filter((path) => path.endsWith('-title.png'))).toEqual([`${UI_STYLE_DIR}/fantasy-title.png`])
   })
 
