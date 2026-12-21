@@ -1,5 +1,7 @@
 # Measuring assistant changes
 
+[Session review and experiment index, December 18–21](bench/assistant-session-2026-12-21.md)
+
 ## Origen de los cambios guardados en Git
 
 El commit `266e7886` reúne el trabajo local del 18 al 21 de diciembre de 2026 sobre
