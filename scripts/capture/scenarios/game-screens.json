@@ -1,0 +1,118 @@
+{
+  "scene": {
+    "player": "Host"
+  },
+  "steps": [
+    {
+      "place": "run-progress"
+    },
+    {
+      "place": "leaderboard",
+      "name": "Kills Board",
+      "params": {
+        "title": "Kills",
+        "display": "2D UI"
+      }
+    },
+    {
+      "tool": "write_file",
+      "args": {
+        "path": "src/scripts/ScreensDemo.tsx",
+        "content": "import ReactEcs from '@dcl/sdk/react-ecs'\nimport { engine, type Entity } from '@dcl/sdk/ecs'\nimport { isServer } from '@dcl/sdk/network'\nimport { closeDialog, closeReward, LeaderboardScreen, mountResults, showCountdown, showDialog, showReward } from './runtime/gameScreens'\nimport { mountWindow } from './runtime/uiWindow'\n\nexport class ScreensDemo {\n  constructor(public src: string, public entity: Entity) {}\n\n  start() {\n    if (isServer()) return\n    let time = 0\n    let stage = 0\n    let results = false\n    let board = false\n    mountResults(() => results ? { title: 'Round over', kicker: 'You win', headline: '1250 pts', note: 'Best this week: 1400',\n      stats: [{ label: 'Coins', value: '12' }, { label: 'Correct', value: '4 / 5' }, { label: 'Time', value: '1:12' }],\n      actions: [{ label: 'Leaderboard', variant: 'secondary', onPress: () => {} }, { label: 'Play again', onPress: () => {} }] } : null)\n    mountWindow({ open: () => board, close: () => { board = false }, render: () => <LeaderboardScreen id=\"board\" title=\"Top players\"\n      onClose={() => { board = false }} rows={[{ rank: 1, name: 'Mana', score: '1400' }, { rank: 2, name: 'Host', score: '1250', me: true },\n        { rank: 3, name: 'Kai', score: '980' }, { rank: 4, name: 'Lu', score: '720' }, { rank: 5, name: 'Rex', score: '410' }]} /> })\n    showCountdown(3, { title: 'Get ready' })\n    engine.addSystem((dt) => {\n      time += dt\n      if (stage === 0 && time > 7) {\n        stage = 1\n        showDialog({ speaker: 'Quizmaster Mana', lines: ['Ready for five questions about Decentraland?'],\n          choices: [{ label: 'Not now', onPick: () => {} }, { label: \"Let's go\", onPick: () => {} }] })\n      } else if (stage === 1 && time > 15) {\n        stage = 2\n        closeDialog()\n        showReward({ amount: 50, label: 'Coins', title: 'Daily reward', description: 'Day 3 in a row' })\n      } else if (stage === 2 && time > 23) {\n        stage = 3\n        closeReward()\n        results = true\n      } else if (stage === 3 && time > 31) {\n        stage = 4\n        results = false\n        board = true\n      }\n    })\n  }\n}\n",
+        "revision": null
+      }
+    },
+    {
+      "tool": "scene_request",
+      "args": {
+        "request": {
+          "type": "createEntity",
+          "name": "Screens Demo",
+          "components": {
+            "Transform": {
+              "position": {
+                "x": 8,
+                "y": 0,
+                "z": 8
+              },
+              "rotation": {
+                "x": 0,
+                "y": 0,
+                "z": 0,
+                "w": 1
+              },
+              "scale": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "tool": "scene_request",
+      "args": {
+        "request": {
+          "type": "attachScript",
+          "script": "src/scripts/ScreensDemo.tsx",
+          "to": "Screens Demo"
+        }
+      }
+    },
+    {
+      "shot": "1-editor"
+    },
+    {
+      "play": true
+    },
+    {
+      "waitFor": "Get ready",
+      "ms": 30000
+    },
+    {
+      "shot": "2-countdown"
+    },
+    {
+      "waitFor": "Quizmaster Mana",
+      "ms": 20000
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "3-dialog"
+    },
+    {
+      "waitFor": "Daily reward",
+      "ms": 20000
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "shot": "4-reward"
+    },
+    {
+      "waitFor": "Round over",
+      "ms": 20000
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "shot": "5-results"
+    },
+    {
+      "waitFor": "Top players",
+      "ms": 20000
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "6-leaderboard"
+    }
+  ]
+}

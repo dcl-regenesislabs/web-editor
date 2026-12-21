@@ -124,6 +124,7 @@ the inspector shows a root entity.
 | --- | --- |
 | `{"place": "leaderboard", "name": "…", "position": {x,y,z}, "params": {…}}` | places a prefab from the library (the folder name, e.g. `health-respawn`) and sets its params |
 | `{"set": "Kills Board", "params": {…}}` | sets params on an entity already placed |
+| `{"tool": "write_file", "args": {…}}` | runs any of the assistant's tools with those arguments: write a script, then `scene_request` `attachScript` to put it on an entity (`game-screens.json` does) |
 | `{"play": true}`, `{"stop": true}` | Play and Stop, as the assistant's playtest does |
 | `{"guest": {"at": {x,y,z}}}` | opens a second window as a guest player on the same preview realm (`true` leaves it at spawn) |
 | `{"move": {x,y,z}, "window": "guest"}` | walks a player there |

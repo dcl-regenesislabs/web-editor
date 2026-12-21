@@ -61,9 +61,14 @@ export const BODY_LINE = 1.2
 export const LABEL_SPACE = 14
 const TITLE_LINES = 2
 
+// Lines past the first of a wrapped label sit further apart than one line is tall: about 1.42 font sizes, measured
+// on a five-line dialog in the 1600x720 phone preview, whose last line a 1.2 pitch cut in half.
+export const WRAPPED_LINE = 1.45
+
 /** The height a label needs to draw this many lines whole. */
 export function labelHeight(lines: number, fontSize: number, lineHeight: number): number {
-  return lines <= 0 ? 0 : Math.ceil(lines * fontSize * lineHeight + LABEL_SPACE)
+  if (lines <= 0) return 0
+  return Math.ceil(fontSize * lineHeight + (lines - 1) * fontSize * Math.max(lineHeight, WRAPPED_LINE) + LABEL_SPACE)
 }
 
 /** The average glyph width of the sans-serif font, in ems: every width and wrap in the kit is estimated with it. A
