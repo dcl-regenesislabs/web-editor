@@ -1,21 +1,24 @@
+import { avatarMotions, withWorkMotion } from './plan-motion.ts'
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
 
-export function modelAssignment<T extends { into: string; brief: string; requiredClips?: string[]; autoplay?: boolean }>(
+export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
 ): T {
   const bindings = design?.source?.bindings
   if (!object(bindings) || !Array.isArray(bindings.actions)) return spec
+  const placement = spec.placePrefab && withWorkMotion(spec.placePrefab, bindings)
+  const target = placement?.name ?? spec.into
   const race = bindings.race
   const upgradedWork = object(race) && object(race.upgrade) && race.upgrade.grants === spec.into ? race.work : undefined
   const actions = bindings.actions.filter(object).filter(a =>
-    a.target === spec.into || a.tool === spec.into || (upgradedWork !== undefined && upgradedWork === a.id))
+    a.target === target || a.target === spec.into || a.tool === spec.into || (upgradedWork !== undefined && upgradedWork === a.id))
   if (!actions.length) return spec
-  const clips = actions.flatMap(a => a.target === spec.into && typeof a.clip === 'string' ? [a.clip] : [])
-  const use = actions.map(({ id, target, tool, motion, contact, clip }) =>
-    ({ id, target, tool: id === upgradedWork ? spec.into : tool, motion, contact, clip }))
+  const clips = actions.flatMap(a => (a.target === target || a.target === spec.into) && typeof a.clip === 'string' ? [a.clip] : [])
+  const use = actions.map(({ id, target, tool, avatar, motion, contact, feedback, clip }) =>
+    ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip }))
   const play = design?.source?.playthrough
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const avatar = design?.source?.avatarClips
@@ -23,7 +26,7 @@ export function modelAssignment<T extends { into: string; brief: string; require
     ? '\nThe player wears their own avatar. Model the equipment alone without a body or rider.' : ''
   const brief = spec.brief + equipment + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
-    ...spec, brief,
+    ...spec, brief, ...(placement ? { placePrefab: placement } : {}),
     ...(clips.length ? { autoplay: false, requiredClips: [...new Set([...(spec.requiredClips ?? []), ...clips])] } : {})
   }
 }
@@ -63,6 +66,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
+  avatarMotions,
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
   revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
   retry: Type.Optional(Type.Boolean({ description: 'After rejection in this turn send retry:true and only corrected fields.' })),
@@ -101,7 +105,7 @@ export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Pr
   'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full.'
 
 const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look and place. Use exact target names. ' +
-  'Use search_animations for existing actions or game-feel/avatar-motion.md for custom motion. Check clip paths, permissions and action bindings in code. ' +
+  'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
 export const GAME_PLAN_RULE = `Call plan_game before implementing a new game or substantial redesign.
@@ -128,9 +132,14 @@ export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = fal
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
   const clips = design?.source?.avatarClips
   const motion = Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : ''
-  const permission = Array.isArray(clips) && clips.some(c => object(c) && c.playback === 'emote')
+  const bindings = design?.source?.bindings
+  const prefab = object(bindings) && Array.isArray(bindings.actions) && bindings.actions.some(a =>
+    object(a) && ['chop', 'stir', 'mine'].includes(String(a.avatar)))
+  const emote = Array.isArray(clips) && clips.some(c => object(c) && c.playback === 'emote')
+  const permission = prefab || emote
     ? '\nDeclare ALLOW_TO_TRIGGER_AVATAR_EMOTE for scene emotes.' : ''
-  return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas + motion + permission
+  return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas + motion + permission +
+    (emote ? '\nUse playAction and stopAction from ./runtime/avatarAction for the local player.' : '')
 }
 
 function receipt(design: RecordedDesign | undefined, fitted: boolean): string {
@@ -175,8 +184,10 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
         'Release with AvatarMovement.deleteFrom(engine.PlayerEntity).')
     }
     if (plan.avatarClips.some(c => object(c) && c.playback === 'emote')) {
-      sections.push('For scene emotes use triggerSceneEmote({src,loop}) and stopEmote({}) on exit. ' +
-        'For gestures during normal walking add mask: AvatarMask.AM_UPPER_BODY from @dcl/sdk/ecs so the legs keep moving.')
+      sections.push('Import playAction and stopAction from ./runtime/avatarAction. For each local action call ' +
+        'playAction("action ID","exact path",loop,upperBody) with literal strings and booleans on entry. ' +
+        'Call stopAction("action ID") on release, cancellation, completion and reset. The helper owns triggerSceneEmote ' +
+        'and sets AvatarMask.AM_UPPER_BODY for upperBody:true. Coordinate contact, tool, sound and result from gameplay state.')
     }
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
@@ -199,7 +210,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   }
   if (Array.isArray(plan.models)) {
     const targets = plan.models.filter(object).map(({ into, area, at, face, requiredClips, autoplay, placePrefab, also }) => {
-      const root = object(placePrefab) ? { name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params } : undefined
+      const root = object(placePrefab) ? withWorkMotion({
+        name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params
+      }, plan.bindings) : undefined
       // the design goes to every writer: copies keep where they stand, the first 12 of a row, and how many there are
       const copies = Array.isArray(also) ? also.filter(object).map(({ into, area, at }) => ({ into, area, at })) : undefined
       return { into, area, at, face, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }

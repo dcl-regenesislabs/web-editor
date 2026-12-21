@@ -328,7 +328,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             ...(design?.source?.avatarClips ? { plannedAvatarClips: design.source.avatarClips } : {}),
             ...(object(design?.source?.bindings) ? { plannedActions: design.source.bindings.actions } : {})
           } : name === 'view' ? { ...args, target: 'editor', openIfClosed: false, compareFrames: composition && craftEnabled }
-            : composition && name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args
+            : name === 'scene_request' ? { ...args, request: expandLayout(args.request, design, composition) } : args
           const ranAt = Date.now()
           let text = ''
           let reached = true
@@ -389,7 +389,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             checks = checkDesign(args, planned, waitingFor === 'new game' && !args.revise)
             if (modules && waitingFor === 'new game') checkAssignments(args)
             if (modules && jobs !== undefined) modules.check(jobs)
-            if (composition) checkMotions(args)
+            checkMotions(args, waitingFor === 'new game')
           } catch (error) {
             draft.reject(args)
             throw Error((error instanceof Error ? error.message : 'Invalid design.') +
@@ -418,7 +418,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             }
           }
           let resolvedPlan = args
-          if (composition && args.avatarMotions) {
+          if (args.avatarMotions) {
             try {
               resolvedPlan = await bakeMotions(args, observedCall, signal)
             } catch (error) {

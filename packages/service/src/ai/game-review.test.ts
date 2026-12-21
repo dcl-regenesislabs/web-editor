@@ -215,3 +215,12 @@ it('counts a build the playing scene held back as not loaded', () => {
   expect(loadedClean(JSON.stringify({ ok: true, run: { errors: [], serverErrors: [], check: { notRun: true, playing: true } } }))).toBe(false)
   expect(loadedClean('not json')).toBe(false)
 })
+
+it('keeps a compiled game in the repair pass until the planned avatar actions are bound', () => {
+  const { saw, review } = watched()
+  saw('write_file', { path: 'src/scripts/Work.ts' }, { ok: true })
+  saw('build', {}, { ...BUILT, avatarMotion: { blockers: ['missing chop'] } })
+  expect(review.missing()).toEqual([BUILD])
+  saw('build', {}, { ...BUILT, avatarMotion: { blockers: [], issues: ['check contact'] } })
+  expect(review.missing()).toEqual([])
+})

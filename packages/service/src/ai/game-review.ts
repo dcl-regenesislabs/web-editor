@@ -56,7 +56,10 @@ function clean(result: Record<string, unknown>): boolean {
 export function cleanBuild(text: string): boolean {
   let result: unknown
   try { result = JSON.parse(text) } catch { return false }
-  return object(result) && result.ok === true && (!object(result.run) || clean(result.run))
+  if (!object(result) || result.ok !== true) return false
+  const motion = result.avatarMotion
+  if (object(motion) && Array.isArray(motion.blockers) && motion.blockers.length) return false
+  return !object(result.run) || clean(result.run)
 }
 function picture(value: unknown): value is { image: string; mimeType: string; framed?: unknown } {
   return object(value) && typeof value.image === 'string' && value.image.length > 0 && value.image.length <= 2_000_000 && value.mimeType === 'image/jpeg'

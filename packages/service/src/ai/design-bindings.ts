@@ -14,8 +14,11 @@ export const BINDINGS = Type.Object({
   actions: Type.Array(Type.Object({
     id: name, target: name, input: detail, result: detail,
     via: detail, tool: Type.Optional(name), motion: Type.Optional(detail), contact: Type.Optional(detail),
-    clip: Type.Optional(clip), cancel: Type.Optional(detail)
-  }), { minItems: 1, description: 'One per required action. via names its producer (kit slug, script or runtime:module without extension to share its API with writers). For physical work give tool, body motion and contact. clip is an exact GLB clip on target.' }),
+    avatar: Type.Optional(Type.Union(['native', 'chop', 'stir', 'mine', 'clip'].map(v => Type.Literal(v)), {
+      description: 'Required for each new game action. native for ordinary travel, UI or automation. chop/stir for Work Station, mine for Resource Node, clip for avatarMotions.'
+    })),
+    feedback: Type.Optional(detail), clip: Type.Optional(clip), cancel: Type.Optional(detail)
+  }), { minItems: 1, description: 'One per required action. via names its producer (kit slug, script or runtime:module without extension to share its API with writers). For physical actions give avatar, motion, contact, feedback and cancel. Name equipment as tool. clip is an exact GLB clip on target.' }),
   race: Type.Optional(Type.Object({
     payout: positive, goal: positive, sale: name, work: name,
     workSeconds: positive, tripSeconds: Type.Number({ minimum: 0 }),
@@ -37,7 +40,7 @@ export function bindingIssue({ targets, starter, actions, race, owner }: Binding
     if (!targets.includes(action.target)) return action.id + ' needs target ' + action.target
     if (action.tool && !targets.includes(action.tool)) return action.id + ' needs tool ' + action.tool
     if (action.tool && (!action.motion || !action.contact)) return action.id + ' needs motion and tool contact.'
-    if (action.tool && /^(?:robot|fistpump|dance\d*)$/i.test(action.motion?.trim() ?? '')) return action.id + ' needs a work motion.'
+    if ((action.tool || ['chop', 'stir', 'mine'].includes(action.avatar ?? '')) && /^(?:robot|fistpump|dance\d*)$/i.test(action.motion?.trim() ?? '')) return action.id + ' needs a work motion.'
   }
   if (!race) return
   const { sale, work, upgrade, maxTrips, payout, goal } = race

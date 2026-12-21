@@ -73,25 +73,34 @@ Keep the player's Decentraland avatar and wearables visible. Only replace the
 player when the creator asks to control a separate character. Build equipment
 on its own. Never hide the avatar to fake a pose with a model or an NPC.
 
-For each physical action plan how the player's body moves, where it contacts
-equipment and how it returns to normal. Use native motion for ordinary travel.
-For a signature stance or action without an exact match, create custom avatar
-clips even when the creator only names the game. For riding and balance sports
-design a planted stance, weight shifts, takeoff and recovery as the rules require.
-Use AvatarMovement on engine.PlayerEntity for motion while travelling.
+List each physical verb in `bindings.actions` even when the creator only names
+the game. Set `avatar` on every action before building.
+
+- `native` covers ordinary travel, UI and automatic processes. A pot can simmer
+  on its own. A player stirring it needs a body motion.
+- `chop` or `stir` on a held `work-station` and `mine` on a `resource-node`
+  use their own animation. Give the prefab slug in `via` and its root name in
+  `target`. Let the prefab own playback.
+- `clip` covers other physical actions. Search `asset_request` with
+  `action:"search_animations"` for an exact importable pose. Check the described
+  gesture and contact height. If none fits, read game-feel/avatar-motion.md
+  and write the pose on the avatar rig. Include one `avatarMotions` job per
+  clip in plan_game, with the action ID and either `ref` or `code`. Use
+  `playback:"emote"` for actions, `upperBody:true` for gestures while walking
+  and `playback:"movement"` for controlled locomotion.
+
+For physical verbs give `motion`, `contact`, `feedback` and `cancel`. Describe
+the windup, which hand or foot meets what, the visible result and recovery.
+Name held equipment in `tool`. Reserve `clip` on the action for the target
+object's animation. A dance cannot stand in for work. Declare
+`ALLOW_TO_TRIGGER_AVATAR_EMOTE` for emotes. Resolve `avatarMotion.blockers` at build.
+
+For riding and balance sports design a planted stance, weight shifts, takeoff
+and recovery. Use AvatarMovement on engine.PlayerEntity for motion while travelling.
 For gear fixed underfoot share one stance across model and controller jobs.
 Specify +Z forward, the support height and both foot positions in metres.
 Keep the same plant contacts through turns and jumps. Use ./runtime/ride
 for heading and mounting. The gear inherits the player's full motion.
-
-Read game-feel/avatar-motion.md **before plan_game** for custom poses. With
-Scene Kit include avatarMotions in the plan alongside the game jobs. Bind each
-pose script to an action ID. Use playback movement for custom locomotion. Use emote
-for stationary actions or an upper-body gesture over normal walking.
-Writers receive the exported paths automatically. Keep bindings.actions[].clip
-for the target object's own animation. If plan_game lacks
-avatarMotions, generate clips after planning and pass their returned paths
-to the controller. Check avatarMotion.issues at build.
 
 ## World
 
@@ -128,9 +137,7 @@ Use loop and feedback for intent. In bindings name the actual targets and equipm
 and trace input through the responsible system to a visible change. Include rejection,
 interruption and recovery. Use native pointer hover and outlines for aimed interactions.
 Equip the first tool visibly at spawn, restore it after reset and replace it on upgrade.
-For physical work sync a fitting body motion, prop contact, sound and result. A dance or
-celebration cannot represent work. A hazard needs a
-reachable trigger, a readable warning, counterplay and a consequence.
+A hazard needs a reachable trigger, a readable warning, counterplay and a consequence.
 
 ## Progression
 

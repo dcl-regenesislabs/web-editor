@@ -1,46 +1,81 @@
 import { Type, type Static } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
+import type { Bindings } from './design-bindings.ts'
 import type { BrowserCall } from './types.ts'
 
 export const avatarMotions = Type.Optional(Type.Array(Type.Object({
-  action: Type.String({ minLength: 1, description: 'Action ID from bindings.actions.' }),
+  action: Type.String({ minLength: 1, description: 'Action ID from bindings.actions with avatar:clip.' }),
   name: Type.String({ minLength: 1, maxLength: 44 }),
   playback: Type.Union([Type.Literal('movement'), Type.Literal('emote')]),
   loop: Type.Boolean(),
-  code: Type.String({ minLength: 1, maxLength: 60_000, description: 'Pose script from game-feel/avatar-motion.md.' })
+  upperBody: Type.Optional(Type.Boolean({ description: 'Overlay an emote while walking.' })),
+  ref: Type.Optional(Type.String({ pattern: '\\S', description: 'Exact importable search_animations ref when the pose fits. Omit code.' })),
+  code: Type.Optional(Type.String({ pattern: '\\S', maxLength: 60_000, description: 'Otherwise write a pose script from game-feel/avatar-motion.md.' }))
 }, { additionalProperties: false }), {
   minItems: 1,
-  description: 'Build these custom player poses before dispatching writers. Use movement for a riding stance or custom locomotion, emote for stationary work or an upper-body gesture over normal walking. Writers receive actual paths. Omit for planning only.'
+  description: 'Resolve exact library matches or bake custom poses before dispatch. Use movement for locomotion and emote for actions. Omit jobs for planning only.'
 }))
 
 type Motion = Static<typeof avatarMotions>[number]
 
-export function checkMotions(plan: Record<string, unknown>) {
-  if (!Array.isArray(plan.avatarMotions)) return
-  if (plan.revise || (!plan.models && !plan.modules)) throw Error('Include avatarMotions only with new game build jobs.')
-  const actions = object(plan.bindings) && Array.isArray(plan.bindings.actions) ? plan.bindings.actions.filter(object) : []
+export function checkMotions(plan: Record<string, unknown>, newGame = false) {
+  const jobs = plan.avatarMotions as Motion[] | undefined
+  if (plan.revise && jobs) throw Error('Send design edits without avatar motion jobs.')
+  if (plan.revise || (!newGame && !plan.models && !plan.modules && !plan.defer && !jobs)) return
+  const actions = (plan.bindings as Bindings).actions
   const names = new Set<string>()
-  for (const motion of plan.avatarMotions as Motion[]) {
+  for (const motion of jobs ?? []) {
     const slug = modelSlug(motion.name)
     if (!slug || names.has(slug)) throw Error('Give each avatar motion a distinct name with letters or numbers.')
     names.add(slug)
     if (!actions.some(action => action.id === motion.action)) throw Error('Unknown avatar motion action ID ' + motion.action)
+    if (!!motion.code === !!motion.ref) throw Error(motion.name + ' needs exactly one catalog ref or custom pose code.')
+    if (motion.ref?.startsWith('builtin:')) throw Error('Choose an importable clip or write a pose. Built-in social emotes have no clip file.')
+    if (motion.upperBody && motion.playback !== 'emote') throw Error('Only emotes support upperBody.')
+  }
+  for (const a of actions) {
+    const clips = jobs?.filter(m => m.action === a.id) ?? []
+    if (!a.avatar) throw Error(a.id + ' needs an explicit avatar choice. Use native for ordinary travel, UI or automatic processes.')
+    if (a.avatar === 'clip' && !clips.length) throw Error(a.id + ' needs avatarMotions with an exact catalog ref or custom pose code.')
+    if (a.avatar !== 'clip' && clips.length) throw Error(a.id + ' has conflicting playback. Use avatar:clip for avatarMotions.')
+    if (a.avatar === 'native') {
+      if (a.tool || a.motion || a.contact) throw Error(a.id + ' describes physical work. Bind a matching prefab motion or avatar:clip.')
+      continue
+    }
+    if (!a.motion || !a.contact || !a.feedback || !a.cancel)
+      throw Error(a.id + ' needs motion, contact, feedback and cancel for the player action.')
+    if (a.avatar === 'clip') continue
+    const station = a.avatar !== 'mine'
+    const via = station ? 'work-station' : 'resource-node'
+    if (a.via !== via && a.via !== 'builtin:' + via) throw Error(a.id + ' needs ' + via + ' for ' + a.avatar + ' or avatar:clip for custom scripts.')
+    if (actions.some(other => other.target === a.target && (other.via === via || other.via === 'builtin:' + via) && other.avatar !== 'native' && other.avatar !== a.avatar))
+      throw Error(a.target + ' cannot play different built-in work motions. Use separate stations or a custom controller.')
   }
 }
 
 export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCall, signal?: AbortSignal) {
   if (!Array.isArray(plan.avatarMotions)) return plan
   const avatarClips = []
-  for (const { action, playback, name, loop, code } of plan.avatarMotions as Motion[]) {
+  for (const { action, playback, name, loop, code, ref, upperBody } of plan.avatarMotions as Motion[]) {
     signal?.throwIfAborted()
-    const result: unknown = JSON.parse(await call('scene_request', {
-      request: { type: 'buildModel', avatar: true, name, loop, code }, label: 'Animating ' + name
-    }, signal))
-    if (!object(result) || typeof result.seconds !== 'number' || typeof result.path !== 'string' || !/^animations\/[a-z0-9-]+_emote\.glb$/.test(result.path)) {
+    const result: unknown = JSON.parse(ref
+      ? await call('asset_request', { action: 'import_animation', ref, label: 'Importing ' + name }, signal)
+      : await call('scene_request', {
+          request: { type: 'buildModel', avatar: true, name, loop, code }, label: 'Animating ' + name
+        }, signal))
+    if (!object(result) || typeof result.seconds !== 'number' || typeof result.path !== 'string' || !/^animations\/[\w-]+_emote\.glb$/i.test(result.path)) {
       throw Error('Missing avatar clip for ' + name)
     }
-    avatarClips.push({ action, playback, name, loop, path: result.path, seconds: result.seconds })
+    avatarClips.push({ action, playback, name, loop, ...(upperBody ? { upperBody } : {}), path: result.path, seconds: result.seconds })
   }
   const { avatarMotions: _jobs, ...rest } = plan
   return { ...rest, avatarClips }
+}
+
+export function withWorkMotion<T extends { name?: unknown; slug?: unknown; params?: unknown }>(placement: T, bindings: unknown): T {
+  if (placement.slug !== 'builtin:work-station' || !object(bindings) || !Array.isArray(bindings.actions)) return placement
+  const match = bindings.actions.find(a => object(a) && a.target === placement.name && (a.avatar === 'chop' || a.avatar === 'stir'))
+  if (!object(match)) return placement
+  const params = object(placement.params) ? placement.params : {}
+  return { ...placement, params: { mode: 'hold to work', workAnimation: match.avatar, ...(match.clip ? { workClip: match.clip } : {}), ...params } }
 }

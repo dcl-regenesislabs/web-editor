@@ -6,14 +6,14 @@ For sustained manual work, coordinate the worker's body, tool and contact with t
 the knife at the board, or the hammer meets the workpiece. An idle worker beside a moving tool is an
 unfinished action. Automatic processes instead animate their mechanism or material, such as a cooker
 simmering without a nearby worker. Read animations-tweens for prop motion.
-For custom poses or when no clip fits, [create avatar motion](avatar-motion.md).
-For existing clips, search `asset_request` with `action: "search_animations"`.
-Play a built-in with the returned call. For other results use `import_animation` with the exact ref,
-declare the returned permission and play the local path with `triggerSceneEmote`.
-A name does not say what a clip does: an emote called "hammer" can be a dance,
-and a working pose may put the hands above or below this game's countertop. Choose by the search result's
-description and match facing, distance, hand height and tool motion to the action. Report an unseen
+Use the [game design action choices](../game-design/SKILL.md#player-body).
+Work Station and Resource Node already play their selected animations.
+For a custom controller choose an importable clip by description, checking
+facing, distance, hand height and tool motion. If the pose differs,
+[create avatar motion](avatar-motion.md). Use the returned path with
+`playAction` and `stopAction` from `./runtime/avatarAction`. Report an unseen
 pose as unverified.
+
 For Work Station props, `stationActivity(name)` from './runtime/carry' reports whether work is active,
 its input/output kinds, worker and progress. It distinguishes paused hold work from timed work. Map this
 state to named model clips or supported effects; inspect the returned build clips before wiring Animator.
@@ -21,6 +21,4 @@ Start and stop effects from the existing gameplay state; do not add a second aut
 Cancellation, moving away, losing authority and restarting must stop the animation and looping audio.
 Avatar playback belongs to the local worker: compare the active station's worker with the local player,
 and change playback only when that state changes. Do not animate every player's avatar because one station
-is busy. Serialize asynchronous starts/stops so a delayed stop cannot cancel newly resumed work. Release,
-walking interruption and rapid resume are the cases to write for; upper-body masking matters while moving,
-not just in a stationary pose. Keep gameplay progress independent of emote completion.
+is busy. Keep gameplay progress independent of emote completion.

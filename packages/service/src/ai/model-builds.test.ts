@@ -726,6 +726,24 @@ it.each([
   expect(builds.takeReport()?.text).toContain('clips: Lift')
 })
 
+it('binds a planned chop to both the placed station and the model writer before either starts', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700', visualId: '701' } }] }))
+    .mockResolvedValue(JSON.stringify({ clips: ['Slice'], clipDetails: [{ name: 'Slice', tracks: 1, keyframes: 3, changing: true }] }))
+  const action = { id: 'prep', target: 'Board', avatar: 'chop', clip: 'Slice', contact: 'waist height' }
+  const design = () => ({ look: 'oak', place: 'kitchen', source: { bindings: { actions: [action] } } })
+  const builds = createModelBuilds({ write, call, composition: true, design })
+  const placePrefab = { slug: 'builtin:work-station', name: 'Board', params: { turns: 'Apple > Slices' } }
+  const models = [{ into: 'Countertop', brief: 'A cutting board', at: [2, 0, 4], placePrefab }]
+  await builds.tool.execute('job', { style: 'Oak', models }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call.mock.calls[0][1].request.requests[0]).toMatchObject({
+    name: 'Board', params: { mode: 'hold to work', turns: 'Apple > Slices', workAnimation: 'chop', workClip: 'Slice' }
+  })
+  expect(write.mock.calls[0][0][0].text).toContain('0.6 s loop')
+  expect(write.mock.calls[0][0][0].text).toContain('waist height')
+})
+
 it('replaces the pickup box itself without keeping a scaled cube in the hand', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
   const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700' } }] }))

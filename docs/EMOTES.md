@@ -16,6 +16,21 @@ A scene emote file: the Decentraland rig (`Armature`, bones `Avatar_*`, 62 of th
 `<Name>_Avatar`, at most 300 frames at 30 fps, at most 3 MB. A prop emote adds an `Armature_Prop`
 and a `<Name>_Prop` clip of the same length (≤3k triangles, 2 materials, 2 textures).
 
+## Actions in generated games
+
+The [game design skill](../packages/service/skills/game-design/SKILL.md#player-body)
+defines the choices. A held chopping action names its Work Station in the
+plan. Placement sets its work animation and the station plays it while the
+player works. A timed cooker can run without an avatar.
+
+For a custom action such as pulling a lever, the assistant supplies an importable
+catalog reference or writes a pose script. The planner resolves the GLB before
+script generation. The client calls `playAction` on entry and `stopAction` on
+completion or interruption. The shared helper handles rapid transitions.
+The build checks the action ID, clip file, loop, upper-body mask and emote
+permission. These checks cannot tell whether the action is reachable or
+whether the hand actually touches the lever.
+
 ## Custom avatar motion
 
 Ask the assistant to create an emote, for example “Make a looping bow with a short pause at the bottom.”

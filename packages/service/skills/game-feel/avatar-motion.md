@@ -1,9 +1,10 @@
 # Create an avatar emote
 
 For a custom motion or a gap in the catalog, write the choreography yourself.
-For a new game with Scene Kit, use `plan_game.avatarMotions` with one
+For a new game, use `plan_game.avatarMotions` with one
 `{action, name, playback:"movement"|"emote", loop, code}` per clip. The editor
-bakes them before sending their paths to writers. Do not generate them twice.
+bakes them before sending their paths to writers. For a matching importable
+catalog clip replace `code` with its exact `ref`. Do not generate them twice.
 For individual clips call `scene_request` with `{type:"buildModel", avatar:true, name:"Lookout", loop:true, code:"..."}`.
 This creates an animation for the player's existing body and wearables. No entity or model search.
 Use a separate call per clip. Save the returned path before writing playback code.
@@ -55,15 +56,21 @@ bow(1.6,.03,0)
 
 ## Playback
 
-For file-only requests stop after generation. For a stationary action declare
-ALLOW_TO_TRIGGER_AVATAR_EMOTE in scene.json and use triggerSceneEmote({src:path, loop:true})
-from ~system/RestrictedActions on entry. Match loop to the clip. Call stopEmote({}) on
-exit or cancellation. Walking can interrupt a full-body emote. See [work animation](work-animation.md).
+For file-only requests stop after generation. For an emote declare
+`ALLOW_TO_TRIGGER_AVATAR_EMOTE` in scene.json. In the local player's controller
+import `playAction` and `stopAction` from `./runtime/avatarAction`. Use literal
+arguments from the resolved plan so the build can check them. For example,
+with a one-shot reach at a counter, call
+`playAction("reach", "animations/Pickup_Table_emote.glb", false, false)` on
+entry and `stopAction("reach")` on completion, interruption and reset.
+The last two arguments are loop and upperBody. The helper serializes
+triggerSceneEmote and stopEmote. See [work animation](work-animation.md).
 
-For a gesture during normal walking in Bevy, choose playback emote and pass
-`mask: AvatarMask.AM_UPPER_BODY` from `@dcl/sdk/ecs` to triggerSceneEmote.
-Animate the spine and arms. The player keeps control of the hips and legs.
-A rig or prop animation alone does not move the player's collider.
+Walking can interrupt full-body emotes. For a gesture during normal walking
+in Bevy set `upperBody:true` in the job. The helper applies
+`AvatarMask.AM_UPPER_BODY`. Animate the spine and arms. The player keeps
+control of the hips and legs. A rig or prop animation alone does not move
+the player's collider.
 
 The web editor's Bevy runtime supports moving poses on AvatarMovement.animation.
 For other runtimes check support before relying on it.
