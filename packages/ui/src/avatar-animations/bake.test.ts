@@ -15,6 +15,7 @@ function bake(code: string, loop = false) {
 
 describe('avatar motion', () => {
   it.each([
+    { stance: 'plant([.01,.27,68],[-.01,-.27,101])', left: [-.01,-.27], right: [.01,.27], yaw: 84 },
     { stance: 'plant()', left: [.089, 0], right: [-.089, 0], yaw: 0 },
     { stance: 'plant([.039,.277,-73],[.039,-.277,-107])', left: [.039,.277], right: [.039,-.277], yaw: -80 }
   ])('keeps both feet planted through a full crouch with $stance', async ({ stance, left, right, yaw }) => {
@@ -84,6 +85,7 @@ describe('avatar motion', () => {
     ['pose(0,{LeftReach:{at:[0,0,0]},LeftArm:[0,0,0]})', /controls the arm/],
     ['pose(0,{Elbow:[1,2,3]})', /Unknown avatar bone/],
     ['pose(0,{Head:[1,2,NaN]})', /finite/],
+    ['plant();pose(0,{});pose(1,{Hips:[0,165,0],offset:[0,-.2,0]})', /turn across planted legs/],
     ['plant();pose(0,{LeftLeg:[0,0,0]})', /plant controls/],
     ['plant();pose(0,{RightToeBase:[0,0,0]})', /plant controls/],
     ['plant();pose(0,{});pose(1,{offset:[0,2,0]})', /out of reach/],

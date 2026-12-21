@@ -123,7 +123,7 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
       deltas[mid].slerp(basis(dir.multiplyScalar(dist).sub(first), bend).multiply(fromB), weight)
       deltas[tip].slerp(target.turn, weight)
     }
-    return { side, tip, solve }
+    return { side, top, tip, solve }
   }
 
   const legs = [...targets].map(([side, target]) => {
@@ -153,6 +153,18 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
       rig[i].children?.forEach(apply)
     }
     apply(hips)
+    if (legs.length === 2) {
+      const [left, right] = legs
+      const axis = points[left.top].clone().sub(points[right.top])
+      const stance = left.target.at.clone().sub(right.target.at)
+      // Assign the two contacts once. Swapping them mid-clip would teleport both feet.
+      if (axis.dot(stance) < -1e-6) {
+        if (frame > 0) throw Error('Hips turn across planted legs at ' + time.toFixed(2) + ' s. Reduce hip rotation or animate the steps.')
+        const swap = left.target
+        left.target = right.target
+        right.target = swap
+      }
+    }
     for (const leg of legs) {
       leg.solve(leg.target, 1, time)
       rig[leg.tip].children?.forEach(apply)
