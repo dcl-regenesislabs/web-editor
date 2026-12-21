@@ -72,7 +72,7 @@ it.each([true, false])(
 it('shares scene colors across batches and rejects a malformed override before writing', async () => {
   const palette = { base: '#fedc00', trim: '#224466', metal: '#556677', light: '#fffbea', accent: '#a41233' }
   const write = vi.fn(async (_turns: WriterTurn[]) => ({ text: 'root.add(mesh)', usage }))
-  const builds = createModelBuilds({ write, composition: true, colors: {}, call: async () => '{}' })
+  const builds = createModelBuilds({ write, colors: {}, call: async () => '{}' })
   const order = (into: string, colors?: unknown) =>
     builds.tool.execute(
       'call',
@@ -96,7 +96,7 @@ it('shares scene colors across batches and rejects a malformed override before w
 it('reserves targets across overlapping batches and releases failed placements', async () => {
   let finish: (result: string) => void = () => {}
   const call = vi.fn(() => new Promise<string>(resolve => { finish = resolve }))
-  const builds = createModelBuilds({ composition: true, call, write: async () => ({ text: 'ok', usage }) })
+  const builds = createModelBuilds({ call, write: async () => ({ text: 'ok', usage }) })
   const order = (into: string) => builds.tool.execute('call', {
     style: 'brass', models: [{ into, at: [1, 0, 2], brief: 'lamp' }]
   }, undefined, undefined, {} as never)
@@ -152,7 +152,7 @@ it('carries the whole art direction across batches, including reviews, and rejec
   }
   const write = vi.fn(async (_turns: WriterTurn[]) => ({ text: 'make()', usage }))
   const review = vi.fn(async (_turns: WriterTurn[]) => ({ text: '{"finding":"ok","edits":[]}', usage }))
-  const builds = createModelBuilds({ composition: true, colors: {}, write, review,
+  const builds = createModelBuilds({ colors: {}, write, review,
     call: async () => JSON.stringify({ id: '512', model: 'models/part.glb', script: 'models/src/part.js', sourceHash: 'hash', warnings: ['Check UVs'], preview })
   })
   const order = (into: string, art?: unknown) => builds.tool.execute('x', {
@@ -184,7 +184,7 @@ it.each(['retry', 'new turn', 'delete', 'replace', 'another target'])(
     call.mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '720' } }] }))
       .mockRejectedValueOnce(Error('The model script failed: too small'))
       .mockRejectedValueOnce(Error('The model script failed: still too small'))
-    const builds = createModelBuilds({ call, write, revise, composition: true })
+    const builds = createModelBuilds({ call, write, revise })
     async function order(into: string, at?: number[]) {
       await builds.tool.execute('order', { style: 'paint', models: [{ into, at, brief: 'Latch' }] }, undefined, undefined, {} as never)
       await builds.settled()

@@ -104,13 +104,9 @@ async function reviewedTurn(vars: Record<string, string>) {
 
 describe('component service', () => {
   it('names the release it runs on /health, so a deploy can be checked', async () => {
-    for (const name of ['DCL_SCENE_KIT', 'DCL_MODEL_STUDIO', 'DCL_FAST_MODELS', 'DCL_FAST_COORDINATOR']) vi.stubEnv(name, '')
     const { base, stop } = await createTestService({ vars: { SERVICE_VERSION: 'v9.9.9' } })
     cleanup.push(stop)
-    expect(await (await fetch(base + '/health')).json()).toEqual({ ok: true, version: 'v9.9.9', flags: [] })
-    vi.stubEnv('DCL_SCENE_KIT', '1')
-    vi.stubEnv('DCL_FAST_MODELS', '1')
-    expect(await (await fetch(base + '/health')).json()).toMatchObject({ flags: ['DCL_SCENE_KIT', 'DCL_FAST_MODELS'] })
+    expect(await (await fetch(base + '/health')).json()).toEqual({ ok: true, version: 'v9.9.9' })
   })
 
   it('offers all three Astra versions to admins, keeps the configured model until one is picked, and hides them from creators', async () => {

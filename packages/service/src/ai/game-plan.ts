@@ -104,19 +104,6 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   }))
 })
 
-export const GAME_PLAN_DESCRIPTION = 'Record the design of a new game or a substantial redesign before building it: nine headings, ' +
-  'each meeting the bar its field states, every name and number decided. A bar about something the game does not have ' +
-  '(stations, teammates, lives, a second language) does not apply, and what the creator asked for stands over a bar. ' +
-  'What a request leaves unsaid is yours to fill with a whole game, not to leave out: an open-ended request gets at least ' +
-  MIN_AREAS + ' areas on ' + MIN_LONG_SIDE + ' m of ground and a progression. When the creator\'s message already carries a design, ' +
-  'copy it word for word under the heading each part fits, keeping every name and number. Decide only what it leaves open. ' +
-  'Choose one action or discovery made possible by this particular setting and build the game around it. ' +
-  'Make it immersive and specific to this request: arrival inside the world, sound and light that set the mood of each area, ' +
-  'height to climb or look down from, and something to find off the main path. Avoid a generic arena layout. ' +
-  'For a timed or competitive game, name the clock trigger, scoring and recovery. For a persistent or quiet experience, ' +
-  'say how changes endure and how another player discovers them. Clear progress only when there is a reason in the brief or design. ' +
-  'Use plan_game for a substantial game redesign as well. When restyling a recorded game, update ONE LOOK and keep its other decisions.'
-
 const GAME_PLAN_RECORDED = 'Design recorded. Its ONE LOOK and THE PLACE go to every model writer verbatim. Lay out the route and ' +
   'approach space with the actual footprints of the stand-ins. For each model give its neighbors, camera-visible shape, functional ' +
   'parts and finishes. Order the models the game needs with build_models; where a catalog model (findModels) fits ONE LOOK, ' +
@@ -223,11 +210,11 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
 }
 
 /** A first plan the creator did not size themselves must be a whole world: what it lacks, or undefined. */
-export function underScope(plan: unknown, composition = false): string | undefined {
+export function underScope(plan: unknown): string | undefined {
   if (!object(plan) || (typeof plan.creatorScope === 'string' && plan.creatorScope.trim() !== '')) return undefined
   const lacks: string[] = []
   const areas = Array.isArray(plan.areas) ? plan.areas.length : 0
-  if (composition && plan.singleView === true) {
+  if (plan.singleView === true) {
     if (areas) return 'A singleView plan uses the shared place field for its layout. Omit route areas or choose a journey.'
     if (!object(plan.progression)) return 'Keep progression in a single view. Include earn, tool and mastery.'
     return undefined

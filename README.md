@@ -319,27 +319,25 @@ section for the LOOP CHECK.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.
-The experimental service flag `DCL_MODEL_STUDIO=1` enables the browser craft toolkit guidance and a visual review of eligible first exports.
-Use a matching web build. The toolkit supports textured bands on curved surfaces, tapered fibers,
+Model writers get the browser craft toolkit's guidance, and eligible first exports get a visual review.
+The toolkit supports textured bands on curved surfaces, tapered fibers,
 veined blades, raised circular markings, blended and carved volumes, UV paint, stitched seams,
 curved skeletons and two-link inverse kinematics. For furred animals, combine a proportioned
 trunk, static paws or a four-leg gait, and a poseable portrait with painted coats and rigged tails.
 Use the gait blend to move from rest to a walk or trot. Writers can share finishes and proportions across
 batches, then vary details such as branch forks, gear teeth, doorway offsets and roof courses.
-With scene composition enabled, a single new model on level ground can use `nearSpawn: true`
+A single new model on level ground can use `nearSpawn: true`
 in place of coordinates. This uses the default spawn height and heading and checks the target parcel.
 For a small decorative model without size constraints, `showcase: true` with `nearSpawn`
 can enlarge the display instance. Reset its scale to 1 to restore the GLB's original size.
 Use explicit coordinates for sloped terrain, existing objects and groups. Selected finishes include normal and packed
 occlusion, roughness and metalness maps. The preview includes a magnified front view and
 three samples per clip for up to two moving clips. Generated models default to looping the first clip
-when the entity has no Animator. Set `autoplay: false` for script-controlled actions. With the studio enabled, `DCL_FAST_MODELS=1` uses
-low reasoning effort for the first text-only model draft and for visual review of a simple
-inline prop that exports without visual warnings or animation on the first try. Other visual reviews,
-reference images, revisions and retries keep medium effort. Fast mode asks for up to three unique replacements on
-saved scripts and rejected model drafts. An explicit retry on the reported entity ID
+when the entity has no Animator. Set `autoplay: false` for script-controlled actions.
+The assistant and its writers and reviewers all use medium reasoning effort. A correction first asks for up to
+three unique replacements on the saved script or rejected model draft. An explicit retry on the reported entity ID
 can still patch a failed draft during the same turn. When the requested change needs a full script or the patch is
-ambiguous, it uses the full writer. These settings are independent of the scene coordinator.
+ambiguous, it uses the full writer.
 For the paired test procedure see [browser scene generation](docs/SCENE-GENERATION.md).
 
 Model writers can join paneled wall sections with `addons.craft` using `wallBay` and `portal`.
@@ -348,7 +346,7 @@ For street views through openings use `addons.architecture(options).frontage` to
 Use `shelf` to fill shelves with books, cases or vessels in the same materials.
 Use `pendants` for hanging lights that leave a clear center aisle. The model review
 flags low rows of bright fixtures crossing the middle of a floor edge.
-For fresh landscapes and settlements, the scene kit can build a district through the normal `buildModel` request
+For fresh landscapes and settlements, the assistant can build a district through the normal `buildModel` request
 on untouched card terrain. Settlements score six alternatives for the approach, lot count
 and balance. Domed cities mix towers and storefronts with smaller rooftop domes.
 A landscape leaves the lots open and supports planted borders and a shorter approach.
@@ -370,11 +368,11 @@ keep their authored weather. Model writers receive the shared palette and route.
 and custom geometry for existing layouts. Omit the seed to get a new layout. The generated
 source records the seed used for that layout.
 
-With `DCL_SCENE_KIT=1`, the assistant can use the planned footprint and area table for terrain,
+The assistant can use the planned footprint and area table for terrain,
 bend paths around other planned areas and create model targets directly in `build_models`.
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
-After a Scene Kit plan fails schema validation, the assistant can retry just the
+After a plan fails schema validation, the assistant can retry just the
 invalid fields or individual model rows in that turn. The complete plan must pass before any jobs start.
 The assistant can also draft one new script or up to four independent files with a shared interface. Including `modules` in `plan_game` starts those writes
 when the design is accepted. If a script depends on a catalog lookup the assistant can defer
@@ -383,12 +381,10 @@ start `models` through `build_models` alongside the scripts. Both share the exis
 Matching props can [share one animated model](docs/SCENE-GENERATION.md#place-repeated-art-in-the-same-order)
 while keeping separate positions and facing directions in the editor.
 Script attachment and builds wait for pending files. Play also waits for model jobs.
-The optional service flag `DCL_FAST_COORDINATOR=1` lowers reasoning effort for the coordinating
-assistant and first script drafts when the scene kit is enabled. It leaves model and review effort unchanged.
 The browser checks static imports in new top-level game scripts. It corrects a misplaced
 `../runtime/` prefix for known kit modules when no matching project module exists there.
 These calls use the existing writer pool and subscription. All writes use the editor's normal file tools and run through build review.
-In Scene Kit, the model writer can reuse Work Station settings from a prior
+The model writer can reuse Work Station settings from a prior
 placement in the same turn. The browser samples centered work surfaces and
 flags large gaps between the model and the configured item height. It also
 checks whether a held work animation stays off to one side of the item.
@@ -451,7 +447,7 @@ two contacts together. It can return two staggered images during a hold and one 
 feedback and animation. Cancellation, minimize, close and scene reload request release. These browser
 touches follow the mobile input path but do not establish physical-device performance.
 
-With Scene Kit and Model Studio enabled, the assistant's desktop `view` during Play samples a
+The assistant's desktop `view` during Play samples a
 second frame. It reports changes across the image and includes the second frame when it fits.
 Check the moving subject directly because camera and lighting changes count too.
 

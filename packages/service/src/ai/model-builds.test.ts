@@ -21,7 +21,6 @@ it('points the coordinator directly at the pending display model without polling
     { position: { x: 8, y: 0, z: 4 }, cameraTarget: { x: 8, y: 1, z: 10 } }
   ] }
   const builds = createModelBuilds({
-    composition: true,
     write: async () => ({ text: 'build()', usage }),
     call: async (tool, args) => {
       if (tool === 'read_file') return JSON.stringify({ content: JSON.stringify(scene) })
@@ -550,7 +549,7 @@ it('creates new model targets in one pass and uses the returned IDs for writing 
     }
     return JSON.stringify({ id: '704', clips: ++exports > 1 ? ['Open'] : [] })
   })
-  const builds = createModelBuilds({ write, call, composition: true,
+  const builds = createModelBuilds({ write, call,
     design: () => ({ look: '', place: '', origins: [{ name: 'Grove', x: 20, z: 10, height: 3 }] }) })
   const models: Array<Record<string, string | number[] | string[]>> = [
     { into: 'Bloom', brief: 'Opening flower', area: 'Grove', at: [1, 0, -4], requiredClips: ['Open'] },
@@ -577,7 +576,7 @@ it('places a parented model\'s copies under the same parent, and refuses copies 
   const call = vi.fn(async (_: string, args: Record<string, unknown>) => args.label === 'Placing model targets'
     ? JSON.stringify({ results: [{ ok: true, result: { id: '700' } }, { ok: true, result: { id: '701' } }] })
     : JSON.stringify({ id: '700', also: [{ into: '701', id: '701' }] }))
-  const builds = createModelBuilds({ write, call, composition: true, design: () => ({ look: '', place: '', origins: [] }) })
+  const builds = createModelBuilds({ write, call, design: () => ({ look: '', place: '', origins: [] }) })
   const order = async (models: JsonValue[]) => {
     const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'test', name: 'build_models', arguments: { models, style: '' } })
     return builds.tool.execute('call', args, undefined, undefined, {} as never)
@@ -596,7 +595,7 @@ it('places repeated art once by ID and never falls back to the name of a failed 
   const call = vi.fn(async (_: string, args: Record<string, unknown>) => args.label === 'Placing model targets'
     ? JSON.stringify({ results: [{ ok: true, result: { id: '700' } }, { ok: true, result: { id: '701' } }, { ok: false, error: 'Occupied' }] })
     : JSON.stringify({ id: '700', also: [{ into: '701', id: '701' }, { into: 'Existing', id: '720' }] }))
-  const builds = createModelBuilds({ write, call, composition: true,
+  const builds = createModelBuilds({ write, call,
     design: () => ({ look: '', place: '', origins: [{ name: 'Pier', x: 20, z: 10, height: 3 }] }) })
   const models: JsonValue[] = [{ into: 'Lantern', at: [20, 3, 8], brief: 'Copper lantern', also: [
     { into: 'Left', area: 'Pier', at: [2, 0, -2], face: [0, -2], collisions: 'none' },
@@ -631,7 +630,7 @@ it('places existing behaviors together and builds only confirmed children under 
     ] })
     return built
   })
-  const builds = createModelBuilds({ write, call, composition: true,
+  const builds = createModelBuilds({ write, call,
     design: () => ({ look: '', place: '', origins: [{ name: 'Pier', x: 6, z: 15, height: 2 }] }) })
   const slug = 'builtin:task-point'
   const params = { verb: 'Ring', gives: 'Signal', amount: 2 }
@@ -663,7 +662,7 @@ it('places existing behaviors together and builds only confirmed children under 
 it('rejects invalid new model placements before edits or writer calls', async () => {
   const call = vi.fn(async () => '{}')
   const write = vi.fn<ModelWriter>(async () => ({ text: '', usage }))
-  const builds = createModelBuilds({ write, call, composition: true })
+  const builds = createModelBuilds({ write, call })
   const placePrefab = { slug: 'builtin:task-point', name: 'Grow' }
   for (const patch of [
     { placePrefab }, { placePrefab, nearSpawn: true }, { at: [1, 2, 3], placePrefab: { ...placePrefab, name: ' leaf ' } },
@@ -712,7 +711,7 @@ it.each([
   const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result }] }))
   if (!station) call.mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '701' } }] }))
   call.mockResolvedValueOnce(model(false)).mockResolvedValueOnce(model(true))
-  const builds = createModelBuilds({ write, call, composition: true })
+  const builds = createModelBuilds({ write, call })
   const placePrefab = { slug, name: 'Operate', params }
   const models = [{ into: 'Gate', brief: 'A sluice', at: [3, 0, 4], placePrefab }]
   await builds.tool.execute('job', { style: 'Iron', models }, undefined, undefined, {} as never)
@@ -730,7 +729,7 @@ it('replaces the pickup box itself without keeping a scaled cube in the hand', a
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
   const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700' } }] }))
     .mockResolvedValueOnce(JSON.stringify({ clips: [] }))
-  const builds = createModelBuilds({ write, call, composition: true })
+  const builds = createModelBuilds({ write, call })
   const placePrefab = { slug: 'builtin:pickup-item', name: 'Parcel' }
   const models = [{ into: 'Gift', brief: 'Folded paper', at: [3, 1, 4], placePrefab }]
   await builds.tool.execute('job', { style: 'Paper', models }, undefined, undefined, {} as never)
@@ -742,7 +741,7 @@ it('reserves the live item position even for an offset counter without a clip', 
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
   const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { rootId: '700', visualId: '701' } }] }))
     .mockResolvedValueOnce(JSON.stringify({ clips: [] }))
-  const builds = createModelBuilds({ write, call, composition: true })
+  const builds = createModelBuilds({ write, call })
   const placePrefab = { slug: 'builtin:work-station', name: 'Press', offset: [0.1, 0.2, -0.3], params: { itemHeight: 0.9 } }
   const models = [{ into: 'Surface', brief: 'Press', at: [3, 0, 4], placePrefab }]
   await builds.tool.execute('job', { style: 'Iron', models }, undefined, undefined, {} as never)
@@ -753,7 +752,7 @@ it('reserves the live item position even for an offset counter without a clip', 
 it('carries contact and motion from an earlier station batch into a separate model order', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.clear()', usage }))
   const call = vi.fn().mockResolvedValue(JSON.stringify({ clips: ['Lift'], clipDetails: [{ name: 'Lift', changing: true }] }))
-  const builds = createModelBuilds({ write, call, composition: true })
+  const builds = createModelBuilds({ write, call })
   const station = { type: 'placePrefab', slug: 'builtin:work-station', name: 'Press',
     params: { itemHeight: 1.2, mode: 'hold to work', workClip: 'Lift' } }
   const placed = { rootId: '811', visualId: '812' }

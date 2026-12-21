@@ -12,8 +12,6 @@ import { StorageFull } from './quota-store.ts'
 import { purgeTickets } from './purge.ts'
 import { MAX_ENTITY_BYTES } from './pool/entity.ts'
 
-// the assistant's switches, read from the service's environment: the web bundle's own Scene Kit build must match DCL_SCENE_KIT
-const ASSISTANT_FLAGS = ['DCL_SCENE_KIT', 'DCL_MODEL_STUDIO', 'DCL_FAST_MODELS', 'DCL_FAST_COORDINATOR']
 import { PHONE_TUNNEL_CONNECT_PATH } from '../../contract/src/phone-tunnel.ts'
 
 const MAX_JSON_BYTES = 2 * 1024 * 1024
@@ -594,7 +592,7 @@ async function route(request: Request, env: Env, client: string | undefined): Pr
     if (wait != null) return wait
   }
   if (method === 'OPTIONS') return preflight(request)
-  if (path === '/health') return json(200, { ok: true, ...(env.version === undefined ? {} : { version: env.version }), flags: ASSISTANT_FLAGS.filter((name) => process.env[name] === '1') })
+  if (path === '/health') return json(200, { ok: true, ...(env.version === undefined ? {} : { version: env.version }) })
   const blob = /^\/blobs\/([^/]+)$/.exec(path)
   if (blob != null) return method === 'PUT' ? putBlob(run, env, request, blob[1]) : fail(405, 'method-not-allowed')
   if (path.startsWith('/assistant/')) {

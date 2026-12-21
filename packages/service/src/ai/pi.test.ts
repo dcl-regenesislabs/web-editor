@@ -12,8 +12,7 @@ import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { designOf, recordedDesign } from './game-plan.ts'
-import { createPiFactory, exploring, PUBLIC_MODEL, standInsNote, TURN_LENGTH } from './pi.ts'
-import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
+import { createPiFactory, exploring, PUBLIC_MODEL, standInsNote } from './pi.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
 import type { TurnRecord } from './session-log.ts'
 import { ModelChoiceError, ProviderLimited, ToolRefused } from './types.ts'
@@ -1000,8 +999,7 @@ it('asks a validated game for one more build when a model lands after its last o
   expect(turn).toMatchObject({ writers: 1, unasked: 0, answer: 'The door has its model.\n\nBuilt with the door in.' })
 })
 
-it.each(['0', '1'])('offers a measurable footprint and open-ended play with Scene Kit %s', async (mode) => {
-  vi.stubEnv('DCL_SCENE_KIT', mode)
+it('offers a measurable footprint, open-ended play and background game scripts', async () => {
   const faux = registerTestModel()
   let offered: Record<string, unknown> = {}
   let described: Record<string, string> = {}
@@ -1018,6 +1016,7 @@ it.each(['0', '1'])('offers a measurable footprint and open-ended play with Scen
     await agent.prompt(params)
     expect(offered.playtest).toMatchObject({ properties: { action: expect.anything(), steps: expect.anything() } })
     expect(offered.playtest).not.toHaveProperty('properties.check')
+    expect(offered).toHaveProperty('write_modules')
     const { properties, required } = offered.plan_game as { properties: Record<string, { description?: string }>; required: string[] }
     expect(required).toEqual(expect.arrayContaining(['footprint', 'session', 'place', 'loop', 'content']))
     expect(properties.look.description).toMatch(/silhouette.*gameplay camera.*finish/)
@@ -1223,82 +1222,66 @@ it('pauses a turn that goes on asking for tools after its 15 minutes of checking
 })
 
 it('accepts focused play on existing land with progression and no forced terrain route', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
-  try {
-    const { creatorScope: _scope, ...open } = DESIGN
-    const focused = { ...open, singleView: true }
-    const progression = { earn: 'Buy a second wheel with gems.', tool: 'Place a diverter near a wheel.', mastery: 'Chain matches to unlock a bonus.' }
-    const turn = await gameTurn([...asks([['plan_game', focused], ['plan_game', { ...focused, progression }]]), fauxAssistantMessage('Ready.')])
-    expect(turn.errors).toEqual([expect.stringContaining('Keep progression')])
-    expect(JSON.stringify(turn.snapshot)).toContain('Planned ground: 28 × 20 m')
-    expect(JSON.stringify(turn.snapshot)).not.toContain('Build the ground from the AREAS')
-  } finally { vi.unstubAllEnvs() }
+  const { creatorScope: _scope, ...open } = DESIGN
+  const focused = { ...open, singleView: true }
+  const progression = { earn: 'Buy a second wheel with gems.', tool: 'Place a diverter near a wheel.', mastery: 'Chain matches to unlock a bonus.' }
+  const turn = await gameTurn([...asks([['plan_game', focused], ['plan_game', { ...focused, progression }]]), fauxAssistantMessage('Ready.')])
+  expect(turn.errors).toEqual([expect.stringContaining('Keep progression')])
+  expect(JSON.stringify(turn.snapshot)).toContain('Planned ground: 28 × 20 m')
+  expect(JSON.stringify(turn.snapshot)).not.toContain('Build the ground from the AREAS')
 })
 
 it('discovers planned parts once and sends the native editor a flat batch after restoring the design', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
-  try {
-    const calls: Array<[string, Record<string, unknown>]> = []
-    const editor = (name: string, args: Record<string, unknown>) => {
-      calls.push([name, args])
-      if (name === 'asset_request') return JSON.stringify({ results: [{ ref: 'builtin:trigger-zone', description: 'Entry sensor' }] })
-      return answered(name, args)
-    }
-    const area = (name: string, x: number) => ({ name, x, z: 10, radius: 5, height: 2, landmark: 'Canopy', introduces: 'Fruit', gate: '', mood: 'Day' })
-    const planned = await gameTurn([...asks([['plan_game', {
-      ...DESIGN, parts: ['zone', 'light', 'zone'], areas: [area('Canal', 5), area('Terrace', 19)]
-    }]]), fauxAssistantMessage('Planned.')], editor)
-    expect(planned.errors).toEqual([])
-    expect(calls).toEqual([['asset_request', expect.objectContaining({ action: 'search_prefabs', query: 'zone | light' })]])
-    expect(JSON.stringify(planned.snapshot)).toContain('Entry sensor')
-    const request = { type: 'placePrefab', slug: 'builtin:trigger-zone', name: 'Drop', area: 'Terrace', at: [1, 0, -2] }
-    const built = await gameTurn([...asks([['scene_request', { request }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')], editor, planned.snapshot)
-    expect(built.errors).toEqual([])
-    expect(calls[1][1].request).toEqual({ type: 'batch', requests: [
-      { type: 'placePrefab', slug: 'builtin:trigger-zone', name: 'Drop', position: { x: 20, y: 2, z: 8 } }
-    ] })
-    expect(calls.find(([tool]) => tool === 'build')?.[1].reviewMotion).toBe(true)
-  } finally { vi.unstubAllEnvs() }
+  const calls: Array<[string, Record<string, unknown>]> = []
+  const editor = (name: string, args: Record<string, unknown>) => {
+    calls.push([name, args])
+    if (name === 'asset_request') return JSON.stringify({ results: [{ ref: 'builtin:trigger-zone', description: 'Entry sensor' }] })
+    return answered(name, args)
+  }
+  const area = (name: string, x: number) => ({ name, x, z: 10, radius: 5, height: 2, landmark: 'Canopy', introduces: 'Fruit', gate: '', mood: 'Day' })
+  const planned = await gameTurn([...asks([['plan_game', {
+    ...DESIGN, parts: ['zone', 'light', 'zone'], areas: [area('Canal', 5), area('Terrace', 19)]
+  }]]), fauxAssistantMessage('Planned.')], editor)
+  expect(planned.errors).toEqual([])
+  expect(calls).toEqual([['asset_request', expect.objectContaining({ action: 'search_prefabs', query: 'zone | light' })]])
+  expect(JSON.stringify(planned.snapshot)).toContain('Entry sensor')
+  const request = { type: 'placePrefab', slug: 'builtin:trigger-zone', name: 'Drop', area: 'Terrace', at: [1, 0, -2] }
+  const built = await gameTurn([...asks([['scene_request', { request }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')], editor, planned.snapshot)
+  expect(built.errors).toEqual([])
+  expect(calls[1][1].request).toEqual({ type: 'batch', requests: [
+    { type: 'placePrefab', slug: 'builtin:trigger-zone', name: 'Drop', position: { x: 20, y: 2, z: 8 } }
+  ] })
+  expect(calls.find(([tool]) => tool === 'build')?.[1].reviewMotion).toBe(true)
 })
 
 it.each(['single', 'plan', 'separate'])('sends %s module writes through the ordinary editor and build review', async mode => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
-  try {
-    const files = (mode === 'single' ? ['Rules'] : ['Rules', 'Motion']).map(job => ({ path: 'src/scripts/' + job + '.ts', job }))
-    const written: string[] = []
-    const calls: unknown[] = []
-    const modules = { contract: 'export go()', files }
-    const start: Asked[] = mode !== 'separate'
-      ? [['plan_game', { ...DESIGN, modules }]]
-      : [['plan_game', DESIGN], ['write_modules', modules]]
-    const turn = await gameTurn([...asks([...start, ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')], (tool, args) => {
-      if (tool === 'write_file') {
-        expect(args.revision).toBeNull()
-        expect(args.content).toContain('export const go')
-        written.push(String(args.path))
-        return JSON.stringify({ path: args.path, created: true, revision: 'one' })
-      }
-      if (tool === 'build') calls.push(args.written)
-      return answered(tool, args)
-    })
-    expect(turn.errors).toEqual([])
-    expect(written.sort()).toEqual(files.map(f => f.path).sort())
-    expect(calls[0]).toEqual(expect.arrayContaining(written))
-  } finally { vi.unstubAllEnvs() }
+  const files = (mode === 'single' ? ['Rules'] : ['Rules', 'Motion']).map(job => ({ path: 'src/scripts/' + job + '.ts', job }))
+  const written: string[] = []
+  const calls: unknown[] = []
+  const modules = { contract: 'export go()', files }
+  const start: Asked[] = mode !== 'separate'
+    ? [['plan_game', { ...DESIGN, modules }]]
+    : [['plan_game', DESIGN], ['write_modules', modules]]
+  const turn = await gameTurn([...asks([...start, ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')], (tool, args) => {
+    if (tool === 'write_file') {
+      expect(args.revision).toBeNull()
+      expect(args.content).toContain('export const go')
+      written.push(String(args.path))
+      return JSON.stringify({ path: args.path, created: true, revision: 'one' })
+    }
+    if (tool === 'build') calls.push(args.written)
+    return answered(tool, args)
+  })
+  expect(turn.errors).toEqual([])
+  expect(written.sort()).toEqual(files.map(f => f.path).sort())
+  expect(calls[0]).toEqual(expect.arrayContaining(written))
 })
 
 it('records no design when the modules it starts are refused, so the retry still meets the scope floor', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
-  try {
-    const { creatorScope: _scope, ...open } = DESIGN
-    const whole = { ...DESIGN, modules: { contract: 'export go()', files: [{ path: 'src/index.ts', job: 'Rules' }] } }
-    const turn = await gameTurn([...asks([['plan_game', whole], ['plan_game', open]]), fauxAssistantMessage('Planned.')])
-    expect(turn.errors).toEqual([expect.stringContaining('1–4 new script files'), expect.stringContaining('Design not recorded')])
-  } finally { vi.unstubAllEnvs() }
-})
-
-it('finds the turn length the scene kit replaces in the shared prompt', () => {
-  expect(WEB_ASSISTANT_PROMPT).toContain(TURN_LENGTH)
+  const { creatorScope: _scope, ...open } = DESIGN
+  const whole = { ...DESIGN, modules: { contract: 'export go()', files: [{ path: 'src/index.ts', job: 'Rules' }] } }
+  const turn = await gameTurn([...asks([['plan_game', whole], ['plan_game', open]]), fauxAssistantMessage('Planned.')])
+  expect(turn.errors).toEqual([expect.stringContaining('1–4 new script files'), expect.stringContaining('Design not recorded')])
 })
 
 it('gives script writers the gameplay root and placement settings without repeating model briefs', () => {
@@ -1310,107 +1293,94 @@ it('gives script writers the gameplay root and placement settings without repeat
 })
 
 it('starts planned visuals without waiting for the script to finish', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
   let landed = () => {}
   const ready = new Promise<void>(resolve => { landed = resolve })
   const events: string[] = []
-  try {
-    const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
-    const info = vi.fn<(line: string) => void>()
-    const models = [{ into: 'Bell', at: [12, 0, 10], brief: 'A tarnished brass market bell' }]
-    const turn = await gameTurn([
-      ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
-    ], async (tool, args) => {
-      if (args.label === 'Placing model targets') {
-        events.push('placed')
-        return JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] })
-      }
-      if (tool === 'scene_request' && String(args.label).startsWith('Building ')) {
-        events.push('model')
-        landed()
-      }
-      if (tool === 'write_file') {
-        await ready
-        events.push('script')
-        return JSON.stringify({ path: args.path, created: true, revision: 'one' })
-      }
-      if (tool === 'build') events.push('build')
-      return answered(tool, args)
-    }, [], { info })
-    const sizes = info.mock.calls.map(([line]) => line).find(line => line.startsWith('assistant plan sections'))
-    expect(sizes).toBe('assistant plan sections design=' + JSON.stringify(DESIGN).length +
-      ' models=' + JSON.stringify(models).length + ' modules=' + JSON.stringify(modules).length +
-      ' contract=' + JSON.stringify(modules.contract).length)
-    expect(turn.errors).toEqual([])
-    expect(turn.writers).toBe(1)
-    expect(turn.briefs[0]).toContain(DESIGN.look)
-    expect(turn.briefs[0]).toContain(models[0].brief)
-    expect(events).toEqual(['placed', 'model', 'script', 'build'])
-  } finally { vi.unstubAllEnvs() }
+  const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+  const info = vi.fn<(line: string) => void>()
+  const models = [{ into: 'Bell', at: [12, 0, 10], brief: 'A tarnished brass market bell' }]
+  const turn = await gameTurn([
+    ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
+  ], async (tool, args) => {
+    if (args.label === 'Placing model targets') {
+      events.push('placed')
+      return JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] })
+    }
+    if (tool === 'scene_request' && String(args.label).startsWith('Building ')) {
+      events.push('model')
+      landed()
+    }
+    if (tool === 'write_file') {
+      await ready
+      events.push('script')
+      return JSON.stringify({ path: args.path, created: true, revision: 'one' })
+    }
+    if (tool === 'build') events.push('build')
+    return answered(tool, args)
+  }, [], { info })
+  const sizes = info.mock.calls.map(([line]) => line).find(line => line.startsWith('assistant plan sections'))
+  expect(sizes).toBe('assistant plan sections design=' + JSON.stringify(DESIGN).length +
+    ' models=' + JSON.stringify(models).length + ' modules=' + JSON.stringify(modules).length +
+    ' contract=' + JSON.stringify(modules.contract).length)
+  expect(turn.errors).toEqual([])
+  expect(turn.writers).toBe(1)
+  expect(turn.briefs[0]).toContain(DESIGN.look)
+  expect(turn.briefs[0]).toContain(models[0].brief)
+  expect(events).toEqual(['placed', 'model', 'script', 'build'])
 })
 
 it('starts one writer for a row of animated props and gives the layout to the game scripts', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
-  try {
-    const also = [{ into: 'East', at: [6, 0, 3], face: [4, 3] }, { into: 'West', at: [2, 0, 3], face: [4, 3] }]
-    const models = [{ into: 'Center', at: [4, 0, 3], brief: 'Brass pendulum', requiredClips: ['Tick'], also }]
-    const requests: unknown[] = []
-    const turn = await gameTurn([
-      ...asks([['plan_game', { ...DESIGN, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
-    ], (tool, args) => {
-      if (args.label === 'Placing model targets') {
-        return JSON.stringify({ results: ['510', '511', '512'].map(id => ({ ok: true, result: { id } })) })
-      }
-      if (args.label === 'Building Center') {
-        requests.push(args.request)
-        return JSON.stringify({ id: '510', clips: ['Tick'], also: [{ id: '511' }, { id: '512' }] })
-      }
-      return answered(tool, args)
-    })
-    expect(turn.errors).toEqual([])
-    expect(turn.writers).toBe(1)
-    expect(requests).toMatchObject([{ into: '510', also: [{ into: '511' }, { into: '512' }] }])
-    expect(recordedDesign(turn.snapshot)?.text).toContain(JSON.stringify(also.map(({ into, at }) => ({ into, at }))))
-  } finally { vi.unstubAllEnvs() }
+  const also = [{ into: 'East', at: [6, 0, 3], face: [4, 3] }, { into: 'West', at: [2, 0, 3], face: [4, 3] }]
+  const models = [{ into: 'Center', at: [4, 0, 3], brief: 'Brass pendulum', requiredClips: ['Tick'], also }]
+  const requests: unknown[] = []
+  const turn = await gameTurn([
+    ...asks([['plan_game', { ...DESIGN, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
+  ], (tool, args) => {
+    if (args.label === 'Placing model targets') {
+      return JSON.stringify({ results: ['510', '511', '512'].map(id => ({ ok: true, result: { id } })) })
+    }
+    if (args.label === 'Building Center') {
+      requests.push(args.request)
+      return JSON.stringify({ id: '510', clips: ['Tick'], also: [{ id: '511' }, { id: '512' }] })
+    }
+    return answered(tool, args)
+  })
+  expect(turn.errors).toEqual([])
+  expect(turn.writers).toBe(1)
+  expect(requests).toMatchObject([{ into: '510', also: [{ into: '511' }, { into: '512' }] }])
+  expect(recordedDesign(turn.snapshot)?.text).toContain(JSON.stringify(also.map(({ into, at }) => ({ into, at }))))
 })
 
 it('reports a rejected planned model without resubmitting the running module', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
-  try {
-    const models = [{ into: 'Bell', at: [1, 0, 2], area: 'Missing', brief: 'A brass bell' }]
-    const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
-    let writes = 0
-    const turn = await gameTurn([
-      ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
-    ], (tool, args) => {
-      if (tool === 'write_file') {
-        writes++
-        return JSON.stringify({ path: args.path, created: true, revision: 'one' })
-      }
-      return answered(tool, args)
-    })
-    expect(JSON.stringify(turn.snapshot)).toContain('Unknown or ambiguous planned area')
-    expect(turn.writers).toBe(0)
-    expect(writes).toBe(1)
-  } finally { vi.unstubAllEnvs() }
+  const models = [{ into: 'Bell', at: [1, 0, 2], area: 'Missing', brief: 'A brass bell' }]
+  const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+  let writes = 0
+  const turn = await gameTurn([
+    ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
+  ], (tool, args) => {
+    if (tool === 'write_file') {
+      writes++
+      return JSON.stringify({ path: args.path, created: true, revision: 'one' })
+    }
+    return answered(tool, args)
+  })
+  expect(JSON.stringify(turn.snapshot)).toContain('Unknown or ambiguous planned area')
+  expect(turn.writers).toBe(0)
+  expect(writes).toBe(1)
 })
 
 it('checks actions in interactive districts even without a game plan', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
-  try {
-    const request = { type: 'buildModel', into: 'Terrain', district: { seed: 42, weather: 'rain' } }
-    const checks: unknown[] = []
-    await gameTurn([...asks([['scene_request', { request }], ['build', {}]]), fauxAssistantMessage('Built.')], (name, args) => {
-      if (name === 'scene_request') return JSON.stringify({ art: request.district, spawnApplied: true })
-      if (name === 'build') checks.push(args.reviewMotion)
-      return answered(name, args)
-    })
-    expect(checks).toEqual([true])
-  } finally { vi.unstubAllEnvs() }
+  const request = { type: 'buildModel', into: 'Terrain', district: { seed: 42, weather: 'rain' } }
+  const checks: unknown[] = []
+  await gameTurn([...asks([['scene_request', { request }], ['build', {}]]), fauxAssistantMessage('Built.')], (name, args) => {
+    if (name === 'scene_request') return JSON.stringify({ art: request.district, spawnApplied: true })
+    if (name === 'build') checks.push(args.reviewMotion)
+    return answered(name, args)
+  })
+  expect(checks).toEqual([true])
 })
 
 it('counts coordinator time before the provider emits the first response event', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
   const info = vi.fn<(line: string) => void>()
   const now = Date.now.bind(Date)
   const clock = vi.spyOn(Date, 'now')
@@ -1425,35 +1395,30 @@ it('counts coordinator time before the provider emits the first response event',
     expect(Number(calls[0].match(/coordinator ms=(\d+)/)?.[1])).toBeGreaterThanOrEqual(1300)
   } finally {
     clock.mockRestore()
-    vi.unstubAllEnvs()
   }
 })
 
 it('repairs only rejected fields before dispatch and restores the complete plan', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
-  try {
-    const models = [{ into: 'Gate', at: [12, 0, 10], brief: 'A lacquered arch' }]
-    const turn = await gameTurn([...asks([
-      ['plan_game', { ...DESIGN, models, look: 'x', screen: 'y' }],
-      ['plan_game', { retry: true, look: DESIGN.look }],
-      ['plan_game', { retry: true, screen: DESIGN.screen }],
-      ['plan_game', { retry: true, screen: DESIGN.screen }],
-      ...VALIDATED_GAME.slice(2)
-    ]), fauxAssistantMessage('Done.')], (tool, args) => args.label === 'Placing model targets'
-      ? JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] }) : answered(tool, args))
-    expect(turn.errors).toHaveLength(3)
-    expect(turn.errors[0]).toContain('retry:true')
-    expect(turn.errors[0]).not.toContain(DESIGN.game.slice(30, 70))
-    expect(turn.errors[1]).toContain('screen')
-    expect(turn.errors[2]).toContain('No rejected plan')
-    expect(turn.writers).toBe(1)
-    expect(turn.briefs[0]).toContain(DESIGN.look)
-    expect(recordedDesign(turn.snapshot)).toMatchObject({ look: DESIGN.look, place: DESIGN.place })
-  } finally { vi.unstubAllEnvs() }
+  const models = [{ into: 'Gate', at: [12, 0, 10], brief: 'A lacquered arch' }]
+  const turn = await gameTurn([...asks([
+    ['plan_game', { ...DESIGN, models, look: 'x', screen: 'y' }],
+    ['plan_game', { retry: true, look: DESIGN.look }],
+    ['plan_game', { retry: true, screen: DESIGN.screen }],
+    ['plan_game', { retry: true, screen: DESIGN.screen }],
+    ...VALIDATED_GAME.slice(2)
+  ]), fauxAssistantMessage('Done.')], (tool, args) => args.label === 'Placing model targets'
+    ? JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] }) : answered(tool, args))
+  expect(turn.errors).toHaveLength(3)
+  expect(turn.errors[0]).toContain('retry:true')
+  expect(turn.errors[0]).not.toContain(DESIGN.game.slice(30, 70))
+  expect(turn.errors[1]).toContain('screen')
+  expect(turn.errors[2]).toContain('No rejected plan')
+  expect(turn.writers).toBe(1)
+  expect(turn.briefs[0]).toContain(DESIGN.look)
+  expect(recordedDesign(turn.snapshot)).toMatchObject({ look: DESIGN.look, place: DESIGN.place })
 })
 
 it('dispatches all planned writers once after repairing one model and logs only the failed field name and count', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
   const info = vi.fn<(line: string) => void>()
   const models = Array.from({ length: 3 }, (_, i) => ({ into: 'Arch ' + i, at: [10 + i, 0, 10], brief: 'A glazed arch of height ' + (i + 2) }))
   const invalid = models.map((item, i) => i === 1 ? { ...item, at: [11] } : item)
@@ -1478,31 +1443,28 @@ it('dispatches all planned writers once after repairing one model and logs only 
 })
 
 it('keeps the gameplay camera for every model in a district', async () => {
-  vi.stubEnv('DCL_SCENE_KIT', '1')
-  try {
-    const district = { seed: 42, trim: '#318472' }
-    const request = { type: 'buildModel', into: 'Terrain', district }
-    const place = 'At the south counter the player looks south from positive Z at the instruments.'
-    const models = ['Scale', 'Dial'].map((into, i) => ({ into, brief: 'A readable instrument', at: [31 + i, 1, 30] }))
-    const turn = await gameTurn([...asks([
-      ['scene_request', { request }], ['plan_game', { ...DESIGN, place, models }], ...VALIDATED_GAME.slice(2)
-    ]), fauxAssistantMessage('Done.')], (name, args) => {
-      if (args.label === 'Placing model targets') {
-        return JSON.stringify({ results: models.map((_, i) => ({ ok: true, result: { id: String(512 + i) } })) })
-      }
-      if (name === 'scene_request' && object(args.request) && args.request.district) {
-        return JSON.stringify({ art: district, spawnApplied: true })
-      }
-      return answered(name, args)
-    })
-    expect(turn.briefs).toHaveLength(2)
-    for (const brief of turn.briefs) {
-      expect(brief).toContain(place)
-      expect(brief).toContain('#318472')
-      expect(brief).toContain(DESIGN.look)
-      expect(brief).toContain('district landmark')
+  const district = { seed: 42, trim: '#318472' }
+  const request = { type: 'buildModel', into: 'Terrain', district }
+  const place = 'At the south counter the player looks south from positive Z at the instruments.'
+  const models = ['Scale', 'Dial'].map((into, i) => ({ into, brief: 'A readable instrument', at: [31 + i, 1, 30] }))
+  const turn = await gameTurn([...asks([
+    ['scene_request', { request }], ['plan_game', { ...DESIGN, place, models }], ...VALIDATED_GAME.slice(2)
+  ]), fauxAssistantMessage('Done.')], (name, args) => {
+    if (args.label === 'Placing model targets') {
+      return JSON.stringify({ results: models.map((_, i) => ({ ok: true, result: { id: String(512 + i) } })) })
     }
-  } finally { vi.unstubAllEnvs() }
+    if (name === 'scene_request' && object(args.request) && args.request.district) {
+      return JSON.stringify({ art: district, spawnApplied: true })
+    }
+    return answered(name, args)
+  })
+  expect(turn.briefs).toHaveLength(2)
+  for (const brief of turn.briefs) {
+    expect(brief).toContain(place)
+    expect(brief).toContain('#318472')
+    expect(brief).toContain(DESIGN.look)
+    expect(brief).toContain('district landmark')
+  }
 })
 
 it('lets a look around the scene go on while models build, and keeps a check of the running game waiting', () => {

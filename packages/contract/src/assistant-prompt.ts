@@ -402,7 +402,7 @@ Outdoors, build the ground with addons.terrain from the plan's areas (world-buil
 area; never place the landscape, Ocean or Island prefabs. Build that ground into the scene's
 "Terrain" (into:"Terrain"): keep the areas, paths and features a creator added to models/src/terrain.js.
 
-A turn has 60 minutes. Lay out the opening with stand-ins at their physical sizes. Connect the things used
+Aim to deliver in six minutes. Lay out the opening with stand-ins at their physical sizes. Connect the things used
 together, and leave enough space for the player's movement and camera. Where progression fits, use a change
 in the place to offer a fresh decision: a crossing opens, a lookout reveals a route, or a rival changes tactics.
 Direct the focal asset from that layout. Reuse supporting pieces and implement the rules while models build.
