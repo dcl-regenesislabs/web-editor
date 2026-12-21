@@ -19,7 +19,7 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
 }))
 vi.mock('@dcl/sdk/ecs', () => ({}))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.phone }))
-vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), bindUiTheme: () => {} }))
+vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }), bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, HUD_GAP: 12, HUD_COLUMN_WIDTH: 340, markFixedWidthWindow: () => {}, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
 
 afterEach(() => {

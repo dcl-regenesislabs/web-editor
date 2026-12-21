@@ -38,6 +38,11 @@ import { changedFor, countedValue } from './uiMotion'
 import { kickScale } from './pure/uiMotion'
 import type { UiColor, UiTheme } from './pure/uiTheme'
 
+// a style's rim (Fantasy's gold, Arcade's neon), thinner on a HUD piece than on a window
+function hudRim(theme: UiTheme): { borderWidth?: number; borderColor?: UiTheme['border'] } {
+  return theme.outline > 0 ? { borderWidth: Math.min(2, theme.outline), borderColor: theme.border } : {}
+}
+
 export type HudTone = 'normal' | 'good' | 'warn' | 'danger'
 
 function toneColor(theme: UiTheme, tone: HudTone | undefined): UiColor {
@@ -68,7 +73,7 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
   const shown = props.still === true ? props.value : countedValue(key, props.value)
   const kick = props.still === true ? 1 : kickScale(changedFor(key, props.value))
   return <ThemedEntity uiTransform={{ width: props.width ?? fit.width, height, flexDirection: 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
-    borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
+    borderRadius: theme.radius, ...hudRim(theme), flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
     {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} nowrap={fit.oneLine} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
@@ -88,7 +93,7 @@ export function HudObjective(props: { text: string; width?: number; id?: string;
   const size = uiSizes('hud')
   const height = labelHeight(1, size.small, BODY_LINE) + size.pad
   const width = props.width ?? HUD_COLUMN_WIDTH
-  return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad, right: size.pad }, borderRadius: theme.radius,
+  return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad, right: size.pad }, borderRadius: theme.radius, ...hudRim(theme),
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.tint }}>
     <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" nowrap={sansFits(props.text, size.small, width - 2 * size.pad)}
       uiTransform={{ elementId: props.id ?? 'hud-objective' }} />
@@ -100,7 +105,7 @@ export function HudStatus(props: { text: string; tone?: HudTone; width?: number;
   const size = uiSizes('hud')
   const height = labelHeight(1, size.small, BODY_LINE) + size.pad
   const width = props.width ?? 260
-  return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad * 1.5, right: size.pad }, borderRadius: theme.radius,
+  return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad * 1.5, right: size.pad }, borderRadius: theme.radius, ...hudRim(theme),
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
     <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} nowrap={sansFits(props.text, size.small, width - 2.5 * size.pad)}
       uiTransform={{ elementId: props.id ?? 'hud-status' }} />
@@ -113,7 +118,7 @@ export function HudIconButton(props: { icon: string; label: string; onClick(): v
   const phone = isMobile()
   const mark = Math.round(size.button * 0.55)
   return <ThemedEntity uiTransform={{ width: phone ? size.button : 'auto', height: size.button, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    padding: phone ? 0 : { left: size.pad, right: size.pad * 1.5 }, borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'block',
+    padding: phone ? 0 : { left: size.pad, right: size.pad * 1.5 }, borderRadius: theme.radius, ...hudRim(theme), flexShrink: 0, pointerFilter: 'block',
     ...(props.id === undefined ? {} : { elementId: props.id }) }} uiBackground={{ color: theme.surface }} onMouseDown={() => props.onClick()}>
     <UiEntity uiTransform={{ width: mark, height: mark, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: theme.text }} />
     {!phone && <UiText value={props.label} color={theme.text} size={size.small} height={size.button} uiTransform={{ width: 'auto', margin: { left: size.gap } }} />}
@@ -123,7 +128,7 @@ export function HudIconButton(props: { icon: string; label: string; onClick(): v
 /** A HUD panel for what the pieces above do not cover (a run's goals, a health bar): the chips' surface and corners. */
 export function HudPanel(props: { children?: ReactEcs.JSX.ReactNode; uiTransform?: UiTransformProps; theme?: UiTheme }) {
   const theme = props.theme ?? sceneUiTheme()
-  return <ThemedEntity uiTransform={{ flexDirection: 'column', padding: uiSizes('hud').pad * 1.5, borderRadius: theme.radius, flexShrink: 0,
+  return <ThemedEntity uiTransform={{ flexDirection: 'column', padding: uiSizes('hud').pad * 1.5, borderRadius: theme.radius, ...hudRim(theme), flexShrink: 0,
     pointerFilter: 'none', ...props.uiTransform }} uiBackground={{ color: theme.panel }}>{props.children}</ThemedEntity>
 }
 
@@ -151,7 +156,7 @@ export function HudBoard(props: { title: string; rows: HudBoardRow[]; kind?: str
   const score = 96
   const name = width - 2 * size.pad - rank - score
   return <ThemedEntity uiTransform={{ elementId: id, width, height: hudBoardHeight(rows.length, showKind), flexDirection: 'column', padding: size.pad,
-    borderRadius: theme.radius, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
+    borderRadius: theme.radius, ...hudRim(theme), flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: theme.panel }}>
     <UiText value={props.title} color={theme.text} size={size.title} height={labelHeight(1, size.title, BODY_LINE)} uiTransform={{ elementId: `${id}-title` }} />
     {showKind && <UiText value={props.kind ?? ''} color={theme.muted} size={size.small} height={labelHeight(1, size.small, BODY_LINE)} uiTransform={{ elementId: `${id}-kind` }} />}
     {rows.length === 0 && <UiText value={props.empty ?? 'No scores yet'} color={theme.muted} size={text} height={row} uiTransform={{ elementId: `${id}-empty` }} />}

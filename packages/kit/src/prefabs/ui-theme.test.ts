@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createUiTheme, themeColorBinding, type UiColor } from '../../runtime-modules/pure/uiTheme'
+import { createUiTheme, themeColorBinding, uiStyle, type UiColor } from '../../runtime-modules/pure/uiTheme'
 import { dclColor, dclPalette } from '../../runtime-modules/pure/dclUi'
 
 // WCAG 2.x relative luminance, independent of the module under test.
@@ -57,5 +57,41 @@ describe('the look with no UI Theme placed', () => {
       expect(contrast(t.danger, t.panel), accent).toBeGreaterThanOrEqual(4.5)
       expect(contrast(t.accent, t.onAccent), accent).toBeGreaterThanOrEqual(3)
     }
+  })
+})
+
+describe('styles', () => {
+  it.each(['Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi'] as const)('%s keeps every text readable and brings its own shape', (style) => {
+    const t = createUiTheme('#FF2D55', 'Dark', '#FF2D55', style)
+    for (const [name, color] of [['text', t.text], ['muted', t.muted], ['accentText', t.accentText]] as const) {
+      expect(contrast(color, t.panel), name).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(color, t.surface), name).toBeGreaterThanOrEqual(3)
+    }
+    expect(contrast(t.accent, t.onAccent)).toBeGreaterThanOrEqual(4.5)
+    // its own colours, whatever accent and appearance the inspector still holds
+    expect(createUiTheme('#00FF00', 'Light', '#00FF00', style).panel).toEqual(t.panel)
+    expect(t.radius).toBe(Math.round(12 * t.corner))
+    expect(t.speed).toBeGreaterThan(0)
+  })
+
+  it('makes Decentraland the brand look, Custom the accent of the inspector, and reads anything else as Custom', () => {
+    expect(createUiTheme('#59E0AC', 'Light', '#59E0AC', 'Decentraland')).toEqual(createUiTheme('#FF2D55', 'Brand', '#59E0AC'))
+    expect(createUiTheme('#59E0AC', 'Light', '#59E0AC', 'Custom')).toEqual(createUiTheme('#59E0AC', 'Light'))
+    expect(createUiTheme('#59E0AC', 'Dark')).toMatchObject({ corner: 1, outline: 0, speed: 1, radius: 12 })
+    expect(uiStyle('Arcade')).toBe('Arcade')
+    expect(uiStyle(undefined)).toBe('Custom')
+    expect(uiStyle('Steampunk')).toBe('Custom')
+  })
+
+  it('looks different per style', () => {
+    const looks = (['Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi'] as const).map((style) => createUiTheme('#FF2D55', 'Dark', '#FF2D55', style))
+    expect(new Set(looks.map((t) => JSON.stringify([t.panel, t.accent, t.corner]))).size).toBe(5)
+  })
+
+  it('draws Cozy light, whatever appearance the inspector holds', () => {
+    const cozy = createUiTheme('#FF2D55', 'Dark', '#FF2D55', 'Cozy')
+    expect(contrast(cozy.panel, { r: 1, g: 1, b: 1, a: 1 })).toBeLessThan(1.2)
+    expect(contrast(cozy.text, cozy.panel)).toBeGreaterThanOrEqual(7)
+    expect(uiStyle('Sci-Fi')).toBe('Sci-Fi')
   })
 })
