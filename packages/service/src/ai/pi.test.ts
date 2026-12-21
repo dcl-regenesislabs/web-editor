@@ -758,6 +758,7 @@ it('waits for real avatar clips before dispatch and restores paths without the p
         if (events.length === 1) throw Error('Foot out of reach')
         return JSON.stringify({ path, seconds: 1 })
       }
+      if (tool === 'read_file' && args.path === 'src/scripts/runtime/ride.ts') return JSON.stringify({ content: 'export function rideFrame() {}' })
       if (tool === 'write_file') {
         events.push('write')
         return JSON.stringify({ created: true })
@@ -770,6 +771,9 @@ it('waits for real avatar clips before dispatch and restores paths without the p
     expect(turn.moduleBriefs).toHaveLength(1)
     expect(turn.moduleBriefs[0]).toContain(path)
     expect(turn.moduleBriefs[0]).toContain('AvatarMovement.createOrReplace(engine.PlayerEntity')
+    expect(turn.moduleBriefs[0]).toContain('...rideFrame(heading, downhill, bank)')
+    expect(turn.moduleBriefs[0]).toContain('mountGear(visual, localOffset)')
+    expect(turn.moduleBriefs[0]).toContain('ride.ts')
     expect(turn.moduleBriefs[0]).not.toContain(job.code)
     const design = recordedDesign(turn.snapshot)!
     expect(design.text).toContain(path)

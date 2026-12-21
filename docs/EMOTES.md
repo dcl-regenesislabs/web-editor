@@ -8,7 +8,7 @@ Researched 2026-11-03 from bevy-explorer's source and docs.decentraland.org.
 | Call | Plays | Notes |
 |---|---|---|
 | `triggerEmote({ predefinedEmote })` | a base emote by name (`wave`, `clap`, `openChest`, `lever`, `sittingChair1`…) | bevy passes the string through as an emote URN (`crates/dcl/src/js/restricted_actions.rs`), so a marketplace `urn:` probably works too; untested, undocumented |
-| `triggerSceneEmote({ src, loop })` | a `*_emote.glb` from the scene's own files | the player must stand still in the scene; walking cuts it short; **no sound** (`crates/avatar/src/animate.rs`), so pair an AudioSource |
+| `triggerSceneEmote({ src, loop })` | a `*_emote.glb` from the scene's own files | walking can interrupt full-body playback. In Bevy, pass `mask: AvatarMask.AM_UPPER_BODY` to keep walking during a gesture; **no sound** (`crates/avatar/src/animate.rs`), so pair an AudioSource |
 | AvatarShape `expressionTriggerId` (NPCs) | a base name, a scene file or a marketplace URN | always full-body and not looping (`crates/avatar/src/lib.rs`) |
 | `AvatarAttach` | an entity on any of 26 anchor points | local player, other players or NPCs (`crates/avatar/src/attach.rs`); the Pickup Item already uses it |
 
@@ -28,7 +28,11 @@ rig and replaces all of its animation tracks. There is no separate motion servic
 The project gets a versioned clip in `animations/` and unpublished JavaScript in `models/src/`.
 Editing and rebuilding a script can produce a new path. Bind that path to the action. For moving stances
 the Bevy player controller can set `AvatarMovement.animation.src`. This requires a scene that controls
-movement. Other clients may need a fallback. Hand contact with props still needs individual choreography.
+movement. For rigid equipment under the feet, the assistant can import
+[`ride`](../packages/kit/runtime-modules/ride.ts) from `./runtime/ride`. It mounts a visual once on
+the player and converts scene headings and lean to Bevy angles. Model the gear with +Z forward
+and match the sole offset and foot positions to the bindings across all clips.
+Other clients may need a fallback. Hand contact with props still needs individual choreography.
 
 ## What ships
 

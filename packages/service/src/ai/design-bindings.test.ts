@@ -59,6 +59,8 @@ it('separates the player from equipment and leaves unbound art and existing acti
   expect(gear.brief).not.toContain('_emote.glb')
   expect(modelAssignment({ into: 'Market', brief: 'Stand' }, design).brief).not.toContain('without a body')
   expect(design.text).toContain('triggerSceneEmote')
+  expect(design.text).toContain('AvatarMask.AM_UPPER_BODY')
+  expect(design.text).not.toContain('rideFrame')
   expect(design.text).not.toContain('AvatarMovement')
   const draft = planDraft(undefined, () => design)
   expect(() => draft.prepare({ ...island, avatarClips })).toThrow('editor supplies')

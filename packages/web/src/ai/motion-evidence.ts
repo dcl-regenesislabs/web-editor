@@ -61,7 +61,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       issues.push('No player movement animation found. Bind the moving clips on engine.PlayerEntity via AvatarMovement.')
     }
     if (plannedClips.some(c => object(c) && c.playback === 'emote') && (!sceneEmote || !permission)) {
-      issues.push('Check triggerSceneEmote and ALLOW_TO_TRIGGER_AVATAR_EMOTE for the planned stationary motion.')
+      issues.push('Check triggerSceneEmote and ALLOW_TO_TRIGGER_AVATAR_EMOTE for the planned scene emote.')
     }
   }
   if (hidesPlayers) issues.push('Check AMT_HIDE_AVATARS. Keep the player visible unless the creator requested a separate character.')

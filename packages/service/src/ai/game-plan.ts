@@ -129,7 +129,7 @@ export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = fal
   const clips = design?.source?.avatarClips
   const motion = Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : ''
   const permission = Array.isArray(clips) && clips.some(c => object(c) && c.playback === 'emote')
-    ? '\nDeclare ALLOW_TO_TRIGGER_AVATAR_EMOTE for stationary actions.' : ''
+    ? '\nDeclare ALLOW_TO_TRIGGER_AVATAR_EMOTE for scene emotes.' : ''
   return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas + motion + permission
 }
 
@@ -167,12 +167,16 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     sections.push('PLAYER AVATAR. Use the exact paths for these actions. ' + JSON.stringify(plan.avatarClips))
     if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
       sections.push('For movement the local controller updates AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
-        '{velocity, orientation, groundDirection:{x:0,y:-1,z:0}, animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) ' +
-        'each tick. Supply gravity, heading in degrees and state changes. Align equipment with the player. ' +
+        '{velocity, ...rideFrame(heading, downhill, bank), groundDirection:{x:0,y:-1,z:0}, animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) ' +
+        'each tick. Supply gravity and state changes. Use ./runtime/ride. Heading = atan2(vx,vz) in degrees (+X right), ' +
+        'retain facing at rest. Positive downhill pitches the nose down and positive bank leans right. ' +
+        'For rigid gear underfoot call mountGear(visual, localOffset) once on entry. Match the support surface to ' +
+        'the planted soles. Never move or rotate the gear separately. Call the returned cleanup on dismount. ' +
         'Release with AvatarMovement.deleteFrom(engine.PlayerEntity).')
     }
     if (plan.avatarClips.some(c => object(c) && c.playback === 'emote')) {
-      sections.push('For stationary actions use triggerSceneEmote({src,loop}) and stopEmote({}) on exit.')
+      sections.push('For scene emotes use triggerSceneEmote({src,loop}) and stopEmote({}) on exit. ' +
+        'For gestures during normal walking add mask: AvatarMask.AM_UPPER_BODY from @dcl/sdk/ecs so the legs keep moving.')
     }
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')

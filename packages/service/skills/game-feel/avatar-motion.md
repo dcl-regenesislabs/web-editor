@@ -41,7 +41,7 @@ bow(1.6,.03,0)
   At the first key the solver swaps reversed contacts to keep the legs uncrossed.
   Keep those feet on their sides for the whole clip. Lower the hips for a wide stance. If a foot
   is out of reach, reduce stance width or lower the hips at the reported time. Omit
-  plant for steps, airborne moves or manual leg rotations. Animate travel in gameplay.
+  plant for steps, free feet in the air or manual leg rotations. Keep plant through jumps if strapped in. Animate travel in gameplay.
 - For contact, use the built-in arm solver instead of calculating angles. Inside a pose use
   `RightReach:{from:"Ground",at:[-.2,1.18,.36],turn:[0,90,0]}` or LeftReach. Target the wrist,
   allowing another 9 cm to the knuckles. From Head or Hips, the offset in metres and turn
@@ -58,15 +58,27 @@ bow(1.6,.03,0)
 For file-only requests stop after generation. For a stationary action declare
 ALLOW_TO_TRIGGER_AVATAR_EMOTE in scene.json and use triggerSceneEmote({src:path, loop:true})
 from ~system/RestrictedActions on entry. Match loop to the clip. Call stopEmote({}) on
-exit or cancellation. Walking interrupts these actions. See [work animation](work-animation.md).
+exit or cancellation. Walking can interrupt a full-body emote. See [work animation](work-animation.md).
+
+For a gesture during normal walking in Bevy, choose playback emote and pass
+`mask: AvatarMask.AM_UPPER_BODY` from `@dcl/sdk/ecs` to triggerSceneEmote.
+Animate the spine and arms. The player keeps control of the hips and legs.
+A rig or prop animation alone does not move the player's collider.
 
 The web editor's Bevy runtime supports moving poses on AvatarMovement.animation.
 For other runtimes check support before relying on it.
-Only take over when the game controls movement. Update from the controller each tick:
+Only take over when the game controls movement. Import `rideFrame` from
+`./runtime/ride`. For forward travel use heading = Math.atan2(velocity.x, velocity.z) * 180 / Math.PI.
+Keep facing at rest. All angles are degrees, positive right, nose down, bank right.
+For a rigid platform under both feet use `const unmount = mountGear(visual, offset)`
+from the same module once on entry. Use a collider-free visual with +Z forward and
+offset its top surface to sole height. It inherits turns, lean and jumps. Never copy
+the player's world transform onto it. Call unmount() on exit.
+Update from the controller each tick:
 
 ```ts
 AvatarMovement.createOrReplace(engine.PlayerEntity, {
-  velocity, orientation: yawDegrees, groundDirection: { x: 0, y: -1, z: 0 },
+  velocity, ...rideFrame(heading, downhill, bank), groundDirection: { x: 0, y: -1, z: 0 },
   animation: { src: path, idle: false, loop: true, speed: 1, transitionSeconds: .12, sounds: [] }
 })
 ```

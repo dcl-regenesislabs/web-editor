@@ -35,6 +35,8 @@ function sharedRuntime(design: RecordedDesign): string[] {
   const bindings = design.source?.bindings
   if (!object(bindings) || !Array.isArray(bindings.actions)) return []
   const names = new Set<string>()
+  const clips = design.source?.avatarClips
+  if (Array.isArray(clips) && clips.some(c => object(c) && c.playback === 'movement')) names.add('ride.ts')
   if (bindings.race) names.add('pure/roundTrade.ts')
   for (const { via } of bindings.actions.filter(object)) {
     if (typeof via !== 'string' || !via.startsWith('runtime:')) continue

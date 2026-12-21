@@ -79,12 +79,17 @@ For a signature stance or action without an exact match, create custom avatar
 clips even when the creator only names the game. For riding and balance sports
 design a planted stance, weight shifts, takeoff and recovery as the rules require.
 Use AvatarMovement on engine.PlayerEntity for motion while travelling.
+For gear fixed underfoot share one stance across model and controller jobs.
+Specify +Z forward, the support height and both foot positions in metres.
+Keep the same plant contacts through turns and jumps. Use ./runtime/ride
+for heading and mounting. The gear inherits the player's full motion.
 
 Read game-feel/avatar-motion.md **before plan_game** for custom poses. With
 Scene Kit include avatarMotions in the plan alongside the game jobs. Bind each
-pose script to an action ID. Use playback movement while travelling or emote
-while stationary. Writers receive the exported paths automatically. Keep
-bindings.actions[].clip for the target object's own animation. If plan_game lacks
+pose script to an action ID. Use playback movement for custom locomotion. Use emote
+for stationary actions or an upper-body gesture over normal walking.
+Writers receive the exported paths automatically. Keep bindings.actions[].clip
+for the target object's own animation. If plan_game lacks
 avatarMotions, generate clips after planning and pass their returned paths
 to the controller. Check avatarMotion.issues at build.
 
@@ -136,6 +141,11 @@ player's work change another's options. In a race declare the authority, tie han
 recovery and reset. Check both saving and spending against the win condition. Use
 one set of prices and rewards for rules and HUD. Preserve a quiet or finite experience
 when it fits. Discovery needs no invented clock, shop or score.
+
+For a server-timed run, confirm the player and start state before releasing
+controls at the start line. Allow for delayed or batched position samples.
+Trace a late first sample and a retry. If timing fails, preserve steering and
+offer a clear restart. Keep unverified runs off the leaderboard.
 
 ## Art
 

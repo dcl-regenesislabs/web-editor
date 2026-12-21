@@ -10,7 +10,7 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
   code: Type.String({ minLength: 1, maxLength: 60_000, description: 'Pose script from game-feel/avatar-motion.md.' })
 }, { additionalProperties: false }), {
   minItems: 1,
-  description: 'Build these custom player poses before dispatching writers. Use movement for a riding stance or custom locomotion, emote for stationary work. Writers receive actual paths. Omit for planning only.'
+  description: 'Build these custom player poses before dispatching writers. Use movement for a riding stance or custom locomotion, emote for stationary work or an upper-body gesture over normal walking. Writers receive actual paths. Omit for planning only.'
 }))
 
 type Motion = Static<typeof avatarMotions>[number]

@@ -49,6 +49,7 @@ Rules for modules in this folder:
 
 | Module | What it owns |
 |---|---|
+| `ride` | Convert scene heading and lean for Bevy AvatarMovement and mount rigid gear at the player’s feet |
 | `propMotion` | One-shot and looping motion on an interaction's direct model child |
 | `timeSync` | one clock: server time, offset, readiness |
 | `schedule` | `interval` / `after` systems, and the phase helpers over `pure/phase.ts` |
