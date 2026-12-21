@@ -1,0 +1,213 @@
+{
+  "scenario": "co-op-kitchen",
+  "model": "claude-opus-5-5",
+  "gpu": "nvidia lovelace",
+  "parcels": 16,
+  "config": {
+    "kit": true,
+    "studio": true,
+    "compactSkills": true,
+    "skillMissIndex": true,
+    "livePickup": true,
+    "fieldLayout": true,
+    "moduleApi": true,
+    "collectionField": true,
+    "prefabGrid": true,
+    "fastModels": true,
+    "fastCoordinator": true,
+    "earlyModelView": false,
+    "pairLayoutStop": true,
+    "fastLayout": false,
+    "phoneOverlap": "playtest",
+    "review": "off",
+    "compactAtTokens": 400000,
+    "cacheWarming": "off"
+  },
+  "runs": [
+    {
+      "arm": "b2",
+      "revision": "0ae8087a",
+      "cameraGuide": true,
+      "layoutPasses": [
+        false,
+        true
+      ],
+      "playtestCalls": 7,
+      "failedSteps": 0,
+      "firstPlayImageMs": 193708,
+      "firstVerifiedServeMs": 213704,
+      "scoreAtServe": 17,
+      "totalMs": 273303,
+      "costUsd": 3.349749,
+      "outcome": "completed",
+      "firstCleanBuildMs": 164561,
+      "preview": "closed",
+      "failedCalls": 1,
+      "sceneUiReads": 1,
+      "modelsCompleted": 18,
+      "modelsQueued": 18,
+      "exposure": {
+        "preambleChars": 70839,
+        "catalogChars": 2029,
+        "toolsChars": 43293
+      },
+      "kitchen": {
+        "validation.recovery": 1,
+        "kitchen.required": 1,
+        "kitchen.baselines": 4,
+        "kitchen.attempts": 2,
+        "kitchen.failedCalls": 0,
+        "kitchen.retried": 1,
+        "kitchen.revised": 1,
+        "kitchen.verified": 1,
+        "kitchen.firstServedMs": 213693,
+        "validation.required": 1,
+        "validation.trigger.skill": 1,
+        "validation.outstanding": 0
+      },
+      "phaseMs": {
+        "build": 164560,
+        "repair": 15898,
+        "checks": 25457,
+        "loopCheck": 26146,
+        "reply": 14530,
+        "recovery": 26701
+      },
+      "frameGaps": 0,
+      "cameraPitchDegAtPlayImages": [
+        5.0,
+        5.0
+      ],
+      "buildAttempts": 3,
+      "failedBuilds": 0,
+      "firstSceneBatchMs": 50282,
+      "firstScriptWriteMs": 147950,
+      "cookGuideReads": 1,
+      "identicalPromptAndContext": true,
+      "postTurnDesktopTextPx": null
+    },
+    {
+      "arm": "c",
+      "revision": "3d345c6e",
+      "cameraGuide": true,
+      "layoutPasses": [
+        false,
+        false
+      ],
+      "playtestCalls": 3,
+      "failedSteps": 0,
+      "firstPlayImageMs": 254793,
+      "firstVerifiedServeMs": 277322,
+      "scoreAtServe": 30,
+      "totalMs": 293496,
+      "costUsd": 3.780071,
+      "outcome": "completed",
+      "firstCleanBuildMs": 223949,
+      "preview": "closed",
+      "failedCalls": 2,
+      "sceneUiReads": 1,
+      "modelsCompleted": 20,
+      "modelsQueued": 20,
+      "exposure": {
+        "preambleChars": 70839,
+        "catalogChars": 2029,
+        "toolsChars": 43293
+      },
+      "kitchen": {
+        "kitchen.required": 1,
+        "kitchen.baselines": 2,
+        "kitchen.attempts": 1,
+        "kitchen.failedCalls": 0,
+        "kitchen.retried": 0,
+        "kitchen.revised": 0,
+        "kitchen.verified": 1,
+        "kitchen.firstServedMs": 277312,
+        "validation.required": 1,
+        "validation.trigger.skill": 1,
+        "validation.outstanding": 1,
+        "validation.unavailable": 1
+      },
+      "phaseMs": {
+        "build": 223946,
+        "repair": 13740,
+        "checks": 16264,
+        "loopCheck": 31648,
+        "reply": 7885
+      },
+      "frameGaps": 0,
+      "cameraPitchDegAtPlayImages": [
+        55.0
+      ],
+      "buildAttempts": 4,
+      "failedBuilds": 1,
+      "firstSceneBatchMs": 78590,
+      "firstScriptWriteMs": 196528,
+      "cookGuideReads": 1,
+      "identicalPromptAndContext": true,
+      "postTurnDesktopTextPx": {
+        "action": 12,
+        "dish": 12
+      }
+    },
+    {
+      "arm": "d",
+      "revision": "a1eb1916",
+      "cameraGuide": true,
+      "layoutPasses": [
+        true
+      ],
+      "playtestCalls": 5,
+      "failedSteps": 1,
+      "firstPlayImageMs": 245176,
+      "firstVerifiedServeMs": 270206,
+      "scoreAtServe": 26,
+      "totalMs": 282407,
+      "costUsd": 3.728983,
+      "outcome": "completed",
+      "firstCleanBuildMs": 201773,
+      "preview": "closed",
+      "failedCalls": 1,
+      "sceneUiReads": 1,
+      "modelsCompleted": 20,
+      "modelsQueued": 20,
+      "exposure": {
+        "preambleChars": 70839,
+        "catalogChars": 2029,
+        "toolsChars": 43293
+      },
+      "kitchen": {
+        "kitchen.required": 1,
+        "kitchen.baselines": 2,
+        "kitchen.attempts": 1,
+        "kitchen.failedCalls": 1,
+        "kitchen.retried": 0,
+        "kitchen.revised": 0,
+        "kitchen.verified": 1,
+        "kitchen.firstServedMs": 270197,
+        "validation.required": 1,
+        "validation.trigger.skill": 1,
+        "validation.outstanding": 0
+      },
+      "phaseMs": {
+        "build": 201810,
+        "checks": 35773,
+        "loopCheck": 36200,
+        "reply": 8613
+      },
+      "frameGaps": 0,
+      "cameraPitchDegAtPlayImages": [
+        55.0
+      ],
+      "buildAttempts": 2,
+      "failedBuilds": 0,
+      "firstSceneBatchMs": 152022,
+      "firstScriptWriteMs": 129794,
+      "cookGuideReads": 1,
+      "identicalPromptAndContext": true,
+      "postTurnDesktopTextPx": {
+        "action": 18,
+        "dish": 19
+      }
+    }
+  ]
+}
