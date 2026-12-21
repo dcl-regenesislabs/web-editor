@@ -13,7 +13,7 @@ import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { designOf, recordedDesign } from './game-plan.ts'
 import { createPiFactory, PUBLIC_MODEL, TURN_LENGTH } from './pi.ts'
-import { exploring, standInsNote } from './model-inspection.ts'
+import * as inspection from './model-inspection.ts'
 import { exposure } from './measurements.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
@@ -1554,12 +1554,12 @@ it('keeps the gameplay camera for every model in a district', async () => {
 })
 
 it('lets a look around the scene go on while models build, and keeps a check of the running game waiting', () => {
-  expect(exploring('view', { from: { x: 1, y: 2, z: 3 }, lookAt: { x: 4, y: 1, z: 6 } })).toBe(true)
-  expect(exploring('view', { entity: 'Farmhouse' })).toBe(true)
-  expect(exploring('view', { target: 'editor' })).toBe(false)
-  expect(exploring('view', {})).toBe(false)
-  expect(exploring('playtest', { action: 'start', view: true })).toBe(false)
-  expect(standInsNote(['Farmhouse', 'School Bus'])).toContain('Farmhouse, School Bus')
+  expect(inspection.exploring('view', { from: { x: 1, y: 2, z: 3 }, lookAt: { x: 4, y: 1, z: 6 } })).toBe(true)
+  expect(inspection.exploring('view', { entity: 'Farmhouse' })).toBe(true)
+  expect(inspection.exploring('view', { target: 'editor' })).toBe(false)
+  expect(inspection.exploring('view', {})).toBe(false)
+  expect(inspection.exploring('playtest', { action: 'start', view: true })).toBe(false)
+  expect(inspection.standInsNote(['Farmhouse', 'School Bus'])).toContain('Farmhouse, School Bus')
 })
 
 it('takes the requested picture after that model lands while free views and unrelated builds proceed', async () => {
@@ -1568,6 +1568,13 @@ it('takes the requested picture after that model lands while free views and unre
   let finishSink = () => {}
   const stove = new Promise<void>(resolve => { finishStove = resolve })
   const sink = new Promise<void>(resolve => { finishSink = resolve })
+  // Keep the target pending until the inspection has registered its wait, even on a busy runner.
+  const prepare = inspection.prepareInspection
+  vi.spyOn(inspection, 'prepareInspection').mockImplementation((...args) => {
+    const pending = prepare(...args)
+    if (args[0] === 'view' && args[1].entity === 'Stove') finishStove()
+    return pending
+  })
   const models = ['Stove', 'Sink'].map(into => ({ into, brief: 'A brass prop', triangles: 100 }))
   const turn = await gameTurn([...asks([
     ['build_models', { style: 'brass', models }],
@@ -1582,7 +1589,6 @@ it('takes the requested picture after that model lands while free views and unre
     }
     if (tool === 'view' && args.entity === undefined) {
       events.push('free')
-      setTimeout(finishStove, 100)
     } else if (tool === 'view') {
       events.push('target')
       finishSink()
