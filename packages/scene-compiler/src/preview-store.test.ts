@@ -1,7 +1,7 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { previewManifestUrl, previewRealmUrl, publishPreview } from './preview-store'
 
-it('rehashes changed assets and outputs, restores evictions and prunes only the current realm after publishing', async () => {
+it('rehashes changed assets and outputs, restores evictions and prunes only the current realm, a version late, after publishing', async () => {
   const realmUrl = previewRealmUrl('https://example.org/', 'island')
   const manifest = previewManifestUrl(realmUrl)
   const entries = new Map<string, Response>()
@@ -33,15 +33,18 @@ it('rehashes changed assets and outputs, restores evictions and prunes only the 
   code[0]++
   await publish()
   expect(digest).toHaveBeenCalledTimes(3)
-  expect(events).toEqual([expect.stringContaining('content/contents/'), manifest, 'delete'])
+  expect(events).toEqual([expect.stringContaining('content/contents/'), manifest])
   expect(entries.has(asset)).toBe(true)
   entries.delete(asset)
   await publish()
   expect(entries.has(asset)).toBe(true)
   files.set('sail.glb', new Uint8Array([4, 5]))
   await publish()
+  // a scene started on the version before still finds the old model
+  expect(entries.has(asset)).toBe(true)
+  await publish()
   expect(entries.has(asset)).toBe(false)
   expect(entries.has(other)).toBe(true)
   expect(cache.match.mock.calls.every(([url]) => url === manifest)).toBe(true)
-  expect(await entries.get(manifest)?.json()).toMatchObject({ version: 4 })
+  expect(await entries.get(manifest)?.json()).toMatchObject({ version: 5 })
 })

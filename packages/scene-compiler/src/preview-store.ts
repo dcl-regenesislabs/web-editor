@@ -41,6 +41,11 @@ export const previewContentUrl = (realmUrl: string, hash: string): string => `${
 // Always with the id: a bare "/reload" respawns every scene, the HUD's included.
 export const reloadCommand = (entityId: string): string => `/reload ${entityId}`
 
+function previousHashes(stored: unknown): string[] {
+  if (!isRecord(stored) || !isRecord(stored.entity) || !Array.isArray(stored.entity.content)) return []
+  return stored.entity.content.flatMap((item: unknown) => (isRecord(item) && typeof item.hash === 'string' ? [item.hash] : []))
+}
+
 export async function publishPreview(input: PublishPreviewInput): Promise<{ realmUrl: string; entityId: string }> {
   const realmUrl = new URL(input.realmUrl).href
   if (realmUrl !== previewRealmUrl(new URL('../../', realmUrl), input.projectId)) {
@@ -87,6 +92,9 @@ export async function publishPreview(input: PublishPreviewInput): Promise<{ real
     previewManifestUrl(realmUrl),
     new Response(JSON.stringify(manifest), { headers: { 'Content-Type': 'application/json' } })
   )
+  // A running scene asks for a texture when it first draws it, by the hash its entity named when it loaded:
+  // dropping the previous version's bytes here would leave a picture blank in a scene started just before.
+  for (const hash of previousHashes(stored)) stale.delete(new URL(previewContentUrl(realmUrl, hash)).href)
   for (const url of stale) await cache.delete(url)
   return { realmUrl, entityId: entity.id }
 }
