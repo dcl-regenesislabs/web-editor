@@ -1,0 +1,957 @@
+{
+  "config": {
+    "date": "2026-12-21",
+    "control": "origin/main d8a5eff4",
+    "variant": "perf/assistant-iterations cb4cb173",
+    "model": "claude-opus-5-5",
+    "engine": "WebGPU NVIDIA Lovelace",
+    "order": [
+      "A1",
+      "B1",
+      "B2",
+      "A2",
+      "A3",
+      "B3"
+    ],
+    "common": {
+      "DCL_SCENE_KIT": 1,
+      "DCL_FAST_MODELS": 1,
+      "DCL_FAST_COORDINATOR": 1,
+      "DCL_MODEL_STUDIO": 1,
+      "cacheWarming": "off",
+      "codeReview": "off"
+    },
+    "variantFlags": {
+      "label": "trio/b",
+      "version": "cb4cb173",
+      "kit": true,
+      "studio": true,
+      "compactSkills": true,
+      "skillMissIndex": true,
+      "livePickup": true,
+      "fieldLayout": true,
+      "moduleApi": true,
+      "collectionField": true,
+      "prefabGrid": true,
+      "fastModels": true,
+      "fastCoordinator": true,
+      "earlyModelView": false,
+      "pairLayoutStop": true,
+      "fastLayout": false,
+      "phoneOverlap": "playtest",
+      "review": "off",
+      "compactAtTokens": 400000,
+      "cacheWarming": "off"
+    },
+    "editorFiles": {
+      "A": {
+        ".js": "6597afee70a8e86fbc09ff58df6988dd825b9dd4739a0700af9b8084952db704",
+        ".worker.js": "134add0d3809a692f2fb74884c68da6b1905a7b6731364374d4df3ce33ecc820",
+        ".catalog.json": "add8b8ae712363f12335720fe1de9290ba3ac72bd0bde25e705195f9970ab870"
+      },
+      "B": {
+        ".js": "bd85bad8025d479725752b9024a1c3200c3cf4e3db8610b898bd0f9a662181bf",
+        ".worker.js": "34260803517d30c68288c1c1c46fa07e2be21e7d2835ffeb2a541fdbd956fff1",
+        ".catalog.json": "1663099e449a4d1dc54ba427da32735053ab6743c04790428c2e8746715448f2"
+      }
+    },
+    "criteria": {
+      "savingPct": 10,
+      "winsRequired": 2,
+      "allVerified": true,
+      "costAlertPct": 10,
+      "runsPerCell": 1
+    },
+    "firstEvidence": [
+      "three mailboxes visible in one frame",
+      "first passing mobile_check after a successful build",
+      "first returned playtest with positive HUD progress"
+    ],
+    "host": "Chrome 159.0.8154.58, Linux",
+    "notes": "The validation callback samples children only in the variant. Both arms recorded per-turn frames. The second panel audit reused generated code without another model call."
+  },
+  "pairs": [
+    {
+      "id": "buzones",
+      "request": "En el claro quiero una estación de correo futurista al aire libre. Hacé tres buzones 3D distintos, uno rojo con forma de cohete, uno azul con aletas de pez y uno amarillo con alas de abeja. Ubicalos en fila mirando hacia la entrada, en (27,34), (32,34) y (37,34) del plano X,Z. Que cada uno tenga su propia luz blanca arriba como objeto hijo para que pueda moverlos con su luz. Que se vean los tres juntos al entrar. Es una escena estática.",
+      "control": {
+        "ms": 41337,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [],
+        "layout": [],
+        "imagesMs": [
+          {
+            "at": 18189,
+            "tool": "view"
+          },
+          {
+            "at": 20976,
+            "tool": "view"
+          },
+          {
+            "at": 24703,
+            "tool": "view"
+          },
+          {
+            "at": 27553,
+            "tool": "view"
+          }
+        ],
+        "coordinatorCalls": 12,
+        "calls": {
+          "scene_request": 10,
+          "read_file": 2,
+          "view": 4
+        },
+        "callMs": {
+          "scene_request": 7454,
+          "read_file": 2,
+          "view": 4516
+        },
+        "distinctModelTargets": 3,
+        "revisions": 3,
+        "fileChars": 0,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 0,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 39931,
+          "output": 8891,
+          "cacheRead": 529783,
+          "cacheWrite": 56438
+        },
+        "cost": 0.7256906,
+        "previewEnd": "closed",
+        "contextChars": 250,
+        "limit": null,
+        "phasesMs": {
+          "build": 27580,
+          "reply": 13749
+        },
+        "previewBlocked": null,
+        "exposure": null,
+        "promptChars": 82159,
+        "toolSchemaChars": 41953,
+        "systemHash": "fc5c1762d56051d5",
+        "modelCalls": 18,
+        "failedAuditActions": null,
+        "assistantTools": {
+          "scene_request": 3,
+          "read_file": 2,
+          "build_models": 1,
+          "view": 4
+        },
+        "artWaitMs": null,
+        "firstModelQueuedMs": null,
+        "moduleWaitWallMs": null,
+        "turnFollowUps": 1,
+        "sceneRequests": {
+          "outline": 2,
+          "createEntity": 6,
+          "buildModel": 6
+        },
+        "failures": {},
+        "createCalls": [
+          {
+            "ms": 131,
+            "batch": true,
+            "count": 3,
+            "creates": 3,
+            "children": 0,
+            "grouping": null
+          },
+          {
+            "ms": 907,
+            "batch": true,
+            "count": 3,
+            "creates": 3,
+            "children": 3,
+            "grouping": null
+          }
+        ],
+        "childTotals": null,
+        "frames": {
+          "gaps": 0,
+          "max": 53.38499999999476,
+          "n": 3073,
+          "unfocused": 0
+        },
+        "mobileViews": 0,
+        "usefulMs": 27553,
+        "verified": false,
+        "lightChecks": [
+          {
+            "parentPosition": {
+              "x": 27,
+              "y": 0,
+              "z": 34
+            },
+            "localY": 2.3,
+            "white": true,
+            "active": true
+          },
+          {
+            "parentPosition": {
+              "x": 32,
+              "y": 0,
+              "z": 34
+            },
+            "localY": 2.3,
+            "white": true,
+            "active": true
+          },
+          {
+            "parentPosition": {
+              "x": 37,
+              "y": 0,
+              "z": 34
+            },
+            "localY": 2.3,
+            "white": true,
+            "active": true
+          }
+        ],
+        "threeParentsWithLights": true,
+        "autoplayObjects": 2
+      },
+      "variant": {
+        "ms": 44204,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [],
+        "layout": [],
+        "imagesMs": [
+          {
+            "at": 16691,
+            "tool": "view"
+          },
+          {
+            "at": 33920,
+            "tool": "view"
+          },
+          {
+            "at": 36698,
+            "tool": "view"
+          }
+        ],
+        "coordinatorCalls": 7,
+        "calls": {
+          "scene_request": 9,
+          "view": 3
+        },
+        "callMs": {
+          "scene_request": 5772,
+          "view": 3388
+        },
+        "distinctModelTargets": 3,
+        "revisions": 2,
+        "fileChars": 0,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 0,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 39239,
+          "output": 8139,
+          "cacheRead": 265864,
+          "cacheWrite": 50957
+        },
+        "cost": 0.6276938,
+        "previewEnd": "closed",
+        "contextChars": 447,
+        "limit": null,
+        "phasesMs": {
+          "build": 36757,
+          "reply": 7436
+        },
+        "previewBlocked": 0,
+        "exposure": "b42c43dca22e3ad3",
+        "promptChars": 70422,
+        "toolSchemaChars": 42999,
+        "systemHash": "b42c43dca22e3ad3",
+        "modelCalls": 13,
+        "failedAuditActions": null,
+        "assistantTools": {
+          "scene_request": 3,
+          "build_models": 1,
+          "view": 3
+        },
+        "artWaitMs": 15195,
+        "firstModelQueuedMs": 10374,
+        "moduleWaitWallMs": 0,
+        "turnFollowUps": 0,
+        "sceneRequests": {
+          "outline": 1,
+          "createEntity": 6,
+          "sceneSettings": 1,
+          "buildModel": 5
+        },
+        "failures": {},
+        "createCalls": [
+          {
+            "ms": 116,
+            "batch": true,
+            "count": 3,
+            "creates": 3,
+            "children": 0,
+            "grouping": null
+          },
+          {
+            "ms": 171,
+            "batch": true,
+            "count": 3,
+            "creates": 3,
+            "children": 3,
+            "grouping": {
+              "requested": 3,
+              "groups": 1,
+              "grouped": 3,
+              "applied": 3,
+              "retry": 0
+            }
+          }
+        ],
+        "childTotals": {
+          "requested": 3,
+          "groups": 1,
+          "grouped": 3,
+          "applied": 3,
+          "retry": 0
+        },
+        "frames": {
+          "gaps": 0,
+          "max": 66.7300000000032,
+          "n": 3286,
+          "unfocused": 0
+        },
+        "mobileViews": 0,
+        "usefulMs": null,
+        "verified": false,
+        "lightChecks": [
+          {
+            "parentPosition": {
+              "x": 27,
+              "y": 0,
+              "z": 34
+            },
+            "localY": 2.3,
+            "white": true,
+            "active": true
+          },
+          {
+            "parentPosition": {
+              "x": 32,
+              "y": 0,
+              "z": 34
+            },
+            "localY": 2.3,
+            "white": true,
+            "active": true
+          },
+          {
+            "parentPosition": {
+              "x": 37,
+              "y": 0,
+              "z": 34
+            },
+            "localY": 2.3,
+            "white": true,
+            "active": true
+          }
+        ],
+        "threeParentsWithLights": true,
+        "autoplayObjects": 2
+      }
+    },
+    {
+      "id": "compuertas",
+      "request": "Armá solo una interfaz para operar dos compuertas de una estación espacial. Mostrá botones «Interior» y «Exterior» y un indicador de estado. Al empezar dice «Sellada». Si toco un botón, se abre esa compuerta y el indicador dice «Interior abierta» o «Exterior abierta». Volver a tocarla la cierra. Si intento abrir la otra mientras hay una abierta, rechazalo, mostrá «Bloqueada» y mantené abierta la original. Quiero poder usarlo con mouse o touch y ver libre el centro de la pantalla.",
+      "control": {
+        "ms": 65472,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [
+          41895
+        ],
+        "layout": [
+          {
+            "at": 45928,
+            "passed": true,
+            "issues": []
+          }
+        ],
+        "imagesMs": [
+          {
+            "at": 52148,
+            "tool": "view"
+          }
+        ],
+        "coordinatorCalls": 18,
+        "calls": {
+          "read_file": 8,
+          "search_files": 5,
+          "scene_request": 2,
+          "write_file": 1,
+          "build": 1,
+          "mobile_check": 1,
+          "playtest": 2,
+          "view": 1
+        },
+        "callMs": {
+          "read_file": 11,
+          "search_files": 4,
+          "scene_request": 1124,
+          "write_file": 3,
+          "build": 4535,
+          "mobile_check": 3111,
+          "playtest": 7135,
+          "view": 1160
+        },
+        "distinctModelTargets": 0,
+        "revisions": 0,
+        "fileChars": 3540,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 0,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 38,
+          "output": 4846,
+          "cacheRead": 1047319,
+          "cacheWrite": 20037
+        },
+        "cost": 0.4067208,
+        "previewEnd": "closed",
+        "contextChars": 250,
+        "limit": null,
+        "phasesMs": {
+          "build": 41888,
+          "checks": 10332,
+          "loopCheck": 6766,
+          "reply": 6478
+        },
+        "previewBlocked": null,
+        "exposure": null,
+        "promptChars": 82159,
+        "toolSchemaChars": 41953,
+        "systemHash": "fc5c1762d56051d5",
+        "modelCalls": 18,
+        "failedAuditActions": 0,
+        "assistantTools": {
+          "read_file": 8,
+          "read_skill": 1,
+          "search_files": 5,
+          "scene_request": 2,
+          "write_file": 1,
+          "build": 1,
+          "mobile_check": 1,
+          "playtest": 2,
+          "view": 1
+        },
+        "artWaitMs": null,
+        "firstModelQueuedMs": null,
+        "moduleWaitWallMs": null,
+        "turnFollowUps": 0,
+        "sceneRequests": {
+          "addSound": 2,
+          "outline": 1,
+          "createEntity": 1,
+          "attachScript": 1
+        },
+        "failures": {},
+        "createCalls": [
+          {
+            "ms": 438,
+            "batch": true,
+            "count": 2,
+            "creates": 1,
+            "children": 0,
+            "grouping": null
+          }
+        ],
+        "childTotals": null,
+        "frames": {
+          "gaps": 0,
+          "max": 53.38500000000931,
+          "n": 4890,
+          "unfocused": 0
+        },
+        "mobileViews": 0,
+        "verified": true,
+        "usefulMs": 45928,
+        "doorChecks": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "checksAfterReplay": true,
+        "originalAuditStates": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "variant": {
+        "ms": 57029,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [
+          25047,
+          30815,
+          48450
+        ],
+        "layout": [
+          {
+            "at": 36282,
+            "passed": true,
+            "issues": []
+          }
+        ],
+        "imagesMs": [
+          {
+            "at": 41554,
+            "tool": "playtest"
+          }
+        ],
+        "coordinatorCalls": 8,
+        "calls": {
+          "read_file": 4,
+          "write_file": 1,
+          "scene_request": 1,
+          "build": 3,
+          "edit_file": 2,
+          "mobile_check": 1,
+          "playtest": 2
+        },
+        "callMs": {
+          "read_file": 6,
+          "write_file": 4,
+          "scene_request": 419,
+          "build": 12011,
+          "edit_file": 861,
+          "mobile_check": 3127,
+          "playtest": 6148
+        },
+        "distinctModelTargets": 0,
+        "revisions": 0,
+        "fileChars": 3593,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 0,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 18,
+          "output": 3891,
+          "cacheRead": 406440,
+          "cacheWrite": 16020
+        },
+        "cost": 0.23928,
+        "previewEnd": "closed",
+        "contextChars": 447,
+        "limit": null,
+        "phasesMs": {
+          "build": 25037,
+          "repair": 12626,
+          "loopCheck": 10776,
+          "checks": 1800,
+          "reply": 6780
+        },
+        "previewBlocked": 0,
+        "exposure": "b42c43dca22e3ad3",
+        "promptChars": 70422,
+        "toolSchemaChars": 42999,
+        "systemHash": "b42c43dca22e3ad3",
+        "modelCalls": 8,
+        "failedAuditActions": 0,
+        "assistantTools": {
+          "read_file": 4,
+          "write_file": 1,
+          "scene_request": 1,
+          "build": 3,
+          "edit_file": 2,
+          "mobile_check": 1,
+          "playtest": 2
+        },
+        "artWaitMs": null,
+        "firstModelQueuedMs": null,
+        "moduleWaitWallMs": 0,
+        "turnFollowUps": 0,
+        "sceneRequests": {
+          "createEntity": 1,
+          "attachScript": 1
+        },
+        "failures": {},
+        "createCalls": [
+          {
+            "ms": 419,
+            "batch": true,
+            "count": 2,
+            "creates": 1,
+            "children": 0,
+            "grouping": null
+          }
+        ],
+        "childTotals": null,
+        "frames": {
+          "gaps": 0,
+          "max": 40.0399999999936,
+          "n": 4257,
+          "unfocused": 0
+        },
+        "mobileViews": 0,
+        "verified": true,
+        "usefulMs": 36282,
+        "doorChecks": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "checksAfterReplay": true,
+        "originalAuditStates": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ]
+      }
+    },
+    {
+      "id": "correo",
+      "request": "Creá un juego individual de recolección llamado Correo nocturno. Arranco en (32,27) y tengo que juntar cuatro sobres dorados flotantes caminando cerca de ellos. Colocalos en (26,31), (26,38), (38,38) y (38,31) del plano X,Z. Cada sobre desaparece al recogerlo y suma una sola vez. Mostrá el contador de 0/4 a 4/4. Al completar el recorrido aparece «Correo listo» y un botón «Otra ronda». Al pulsarlo debo volver al inicio con los cuatro sobres y el contador en cero, listo para jugar otra vez. Sin reloj ni menú inicial.",
+      "control": {
+        "ms": 128549,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [
+          35193,
+          66520,
+          104871
+        ],
+        "layout": [
+          {
+            "at": 57257,
+            "passed": false,
+            "issues": [
+              "M1"
+            ]
+          },
+          {
+            "at": 71219,
+            "passed": true,
+            "issues": []
+          }
+        ],
+        "imagesMs": [
+          {
+            "at": 83581,
+            "tool": "playtest"
+          },
+          {
+            "at": 92639,
+            "tool": "playtest"
+          }
+        ],
+        "coordinatorCalls": 17,
+        "calls": {
+          "read_file": 7,
+          "scene_request": 4,
+          "write_file": 1,
+          "build": 3,
+          "mobile_check": 2,
+          "edit_file": 6,
+          "playtest": 5
+        },
+        "callMs": {
+          "read_file": 7,
+          "scene_request": 3877,
+          "write_file": 3,
+          "build": 10204,
+          "mobile_check": 8612,
+          "edit_file": 1786,
+          "playtest": 32799
+        },
+        "distinctModelTargets": 1,
+        "revisions": 1,
+        "fileChars": 3133,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 1,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 13037,
+          "output": 7987,
+          "cacheRead": 936559,
+          "cacheWrite": 19169
+        },
+        "cost": 0.4950448,
+        "previewEnd": "closed",
+        "contextChars": 250,
+        "limit": null,
+        "phasesMs": {
+          "build": 35186,
+          "checks": 35190,
+          "repair": 13024,
+          "loopCheck": 38130,
+          "reply": 7011
+        },
+        "previewBlocked": null,
+        "exposure": null,
+        "promptChars": 82159,
+        "toolSchemaChars": 41953,
+        "systemHash": "fc5c1762d56051d5",
+        "modelCalls": 19,
+        "failedAuditActions": 0,
+        "assistantTools": {
+          "read_file": 7,
+          "scene_request": 2,
+          "write_file": 1,
+          "build_models": 1,
+          "build": 3,
+          "mobile_check": 2,
+          "edit_file": 6,
+          "playtest": 5
+        },
+        "artWaitMs": null,
+        "firstModelQueuedMs": null,
+        "moduleWaitWallMs": null,
+        "turnFollowUps": 0,
+        "sceneRequests": {
+          "outline": 1,
+          "addSound": 1,
+          "sceneSettings": 1,
+          "createEntity": 5,
+          "attachScript": 1,
+          "buildModel": 2
+        },
+        "failures": {},
+        "createCalls": [
+          {
+            "ms": 1287,
+            "batch": true,
+            "count": 8,
+            "creates": 5,
+            "children": 0,
+            "grouping": null
+          }
+        ],
+        "childTotals": null,
+        "frames": {
+          "gaps": 0,
+          "max": 66.7300000000032,
+          "n": 9589,
+          "unfocused": 0
+        },
+        "mobileViews": 0,
+        "usefulMs": 83581,
+        "verified": true,
+        "score": [
+          0,
+          1,
+          1,
+          1,
+          2,
+          3,
+          4,
+          0,
+          1
+        ],
+        "visibleEnvelopes": [
+          4,
+          3,
+          3,
+          3,
+          2,
+          1,
+          0,
+          4,
+          3
+        ],
+        "victory": true,
+        "restartDistanceMetres": 0.0,
+        "auditErrors": 0
+      },
+      "variant": {
+        "ms": 80612,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [
+          33942,
+          73505
+        ],
+        "layout": [
+          {
+            "at": 51874,
+            "passed": true,
+            "issues": []
+          }
+        ],
+        "imagesMs": [
+          {
+            "at": 54810,
+            "tool": "playtest"
+          }
+        ],
+        "coordinatorCalls": 10,
+        "calls": {
+          "read_file": 7,
+          "write_file": 1,
+          "scene_request": 5,
+          "build": 2,
+          "mobile_check": 1,
+          "playtest": 3
+        },
+        "callMs": {
+          "read_file": 8,
+          "write_file": 4,
+          "scene_request": 5026,
+          "build": 4637,
+          "mobile_check": 4464,
+          "playtest": 15073
+        },
+        "distinctModelTargets": 1,
+        "revisions": 1,
+        "fileChars": 2915,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 0,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 12264,
+          "output": 6202,
+          "cacheRead": 464002,
+          "cacheWrite": 57983
+        },
+        "cost": 0.5558114,
+        "previewEnd": "closed",
+        "contextChars": 447,
+        "limit": null,
+        "phasesMs": {
+          "build": 33932,
+          "checks": 25573,
+          "loopCheck": 13989,
+          "reply": 7108
+        },
+        "previewBlocked": 0,
+        "exposure": "b42c43dca22e3ad3",
+        "promptChars": 70422,
+        "toolSchemaChars": 42999,
+        "systemHash": "b42c43dca22e3ad3",
+        "modelCalls": 12,
+        "failedAuditActions": 0,
+        "assistantTools": {
+          "read_file": 7,
+          "write_file": 1,
+          "scene_request": 1,
+          "build_models": 1,
+          "build": 2,
+          "mobile_check": 1,
+          "playtest": 3
+        },
+        "artWaitMs": null,
+        "firstModelQueuedMs": 29763,
+        "moduleWaitWallMs": 0,
+        "turnFollowUps": 0,
+        "sceneRequests": {
+          "addSound": 1,
+          "sceneSettings": 1,
+          "createEntity": 5,
+          "attachScript": 1,
+          "placePrefab": 1,
+          "buildModel": 2,
+          "optimizeModel": 1
+        },
+        "failures": {},
+        "createCalls": [
+          {
+            "ms": 1604,
+            "batch": true,
+            "count": 5,
+            "creates": 1,
+            "children": 0,
+            "grouping": null
+          },
+          {
+            "ms": 112,
+            "batch": true,
+            "count": 4,
+            "creates": 4,
+            "children": 0,
+            "grouping": null
+          }
+        ],
+        "childTotals": null,
+        "frames": {
+          "gaps": 0,
+          "max": 66.7300000000032,
+          "n": 6017,
+          "unfocused": 0
+        },
+        "mobileViews": 0,
+        "usefulMs": 68838,
+        "verified": true,
+        "score": [
+          0,
+          1,
+          1,
+          1,
+          2,
+          3,
+          4,
+          0,
+          1
+        ],
+        "visibleEnvelopes": [
+          4,
+          3,
+          3,
+          3,
+          2,
+          1,
+          0,
+          4,
+          3
+        ],
+        "victory": true,
+        "restartDistanceMetres": 0.0,
+        "auditErrors": 0
+      }
+    }
+  ]
+}

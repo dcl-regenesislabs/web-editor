@@ -19,6 +19,7 @@ pueden solaparse y sus porcentajes no se suman.
 
 | Fecha | Cambio | Evidencia de tiempo | Decisión |
 |---|---|---|---|
+| 2026-12-21 | [Tres pedidos nuevos frente a main](bench/assistant-trio-2026-12-21.md) | Seis turnos de 235,36 a 181,85 s en total (−22,7 %). Dos pares verificados de 194,02 a 137,64 s (−29,1 %). | Mantener agrupación y reinicio. El juego explica 47,94 s del ahorro. Revisar animaciones en pedidos estáticos y encuadre de conjuntos. |
 | 2026-12-21 | [Agrupación automática de hijos](bench/assistant-child-batches-2026-12-21.md) | 15 operaciones con inspección de 3,054 a 1,499 s al frente y de 50,012 a 12,912 s con el editor cubierto. | Conservar para hijos independientes. Una corrida por celda. Falta medir turnos completos. |
 | 2026-12-21 | [Editor cubierto por otra ventana](bench/assistant-window-coverage-2026-12-21.md) | Las 15 operaciones pasaron de 2,956 a 0,608 s en primer plano y de 49,211 a 14,928 s con cobertura total al agrupar hijos. | Registrar pausas entre cuadros. Probar la agrupación dentro del editor antes de activarla. |
 | 2026-12-21 | [Reinicio, botones y edición en Play](bench/assistant-restart-2026-12-21.md) | Con LocalRestart y 3/3 visible, 150,30 s frente a 194,93 s previos y 150,56 s en main. Otra sesión de 105,66 s omitió el 3/3. | Conservar las correcciones puntuales. Ganancia general pendiente. Medir foco y cuadros en las próximas pruebas. |
