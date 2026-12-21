@@ -54,7 +54,9 @@ cancel out and leave a one-move finish. On a small reversible board, work outwar
 to pick positions at known distances. For larger puzzles, use authored starts with checked solutions.
 Introduce a new rule or clue as the player progresses, and base any advertised move target on a solution.
 
-For cooking, read [the interaction checks](cooking-review.md).
+For cooking, read [the interaction checks](cooking-review.md) and `scene-ui/SKILL.md` together before
+choosing prefabs. For one shared kitchen, default to a fixed elevated Camera Rig so both cooks can see
+each other's work. Teach the first easy order in play. Change the preparation route for later dishes.
 
 Choose the environment light with the visual style, before judging model materials. When the game
 needs a fixed time or controlled day/night changes, read [the lighting review](lighting-review.md)
@@ -167,7 +169,8 @@ measures them; this is the look:
 
 The system prompt's VALIDATE section is the whole of it: a clean build with its scene check, `mobile_check`,
 one desktop gameplay picture, and the LOOP CHECK of a new
-goal-based game. Nothing else is played: the other rules are read in the code.
+goal-based game. A new scored kitchen checks one real delivery even in a shared round.
+Trace the remaining rules in the code.
 
 - When the creator asks for a test or reports a bug, play to reproduce it: `playtest` steps with waitFor on
   game.state for a stateful action; the reported motion for movement, since walking and jumping need not

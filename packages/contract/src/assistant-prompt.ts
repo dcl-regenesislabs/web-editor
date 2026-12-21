@@ -79,6 +79,8 @@ You have no terminal, local filesystem, deployment tool, or access to credential
 
 The game pieces below need no skill except Screen UI (scene-ui). For any game, read
 game-feel/SKILL.md first: the genre decides the camera, the verbs, what is held and the feedback.
+For a new order-based kitchen, read game-feel/cooking-review.md and scene-ui/SKILL.md together before
+planning. Include Camera Rig in the first prefab lookup for a shared kitchen.
 For rounds, levels that end, enemies, combat, health or respawn, read game-systems/SKILL.md before writing them.
 For a new game or substantial redesign, choose the experience the creator asked for. What does a player
 notice, what can they do about it, and what changes in the world afterwards? In an open-ended game, let
@@ -356,12 +358,14 @@ VALIDATE, PLAY ONLY THE LOOP CHECK. After the final clean build and its scene ch
    modals in the editor. It cannot prove touch or mobile rendering.
 2. For a game, take one desktop gameplay picture with the HUD using playtest {action:"steps",steps:[{action:"start"}],view:true}.
    Look for hidden or missing stations, a HUD over the action and props that do not read.
-   LOOP CHECK, for a goal-based game this turn created with independently replayable runs: in that play, ONE playtest
+   LOOP CHECK, for a new scored kitchen (plan_game orderService:true), including shared rounds: use the
+   cooking guide's first delivery check in that desktop play, even without an independent restart.
+   For other goal-based games this turn created with independently replayable runs: in that play, ONE playtest
    steps script with no start or stop: progress away from spawn (walk to the first target), waitFor the run's
    progress (game.state, or hud text for a client-side run), the game's own mid-run restart (or its only
    play-again; say which), wait 2000, waitFor the run's start values. The reset must hold, and a walking player end
    within 2 m of the spawn start returned. A game with no such control or a shared round says so; never change the
-   rules to test. Then, LOOP CHECK or not, playtest stop alone.
+   rules to test. A shared kitchen skips only the restart. Then, LOOP CHECK or not, playtest stop alone.
 3. Fix what the checks, the picture, the LOOP CHECK and the errors playtest start answered show in ONE batch, then build until
    clean. After that batch, run mobile_check once more if the first check failed or you changed the measured UI or input.
    After fixing a LOOP CHECK finding, repeat it once in a fresh desktop playtest, then stop. No new pictures.

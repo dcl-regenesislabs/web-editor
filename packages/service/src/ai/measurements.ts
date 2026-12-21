@@ -169,6 +169,8 @@ export function observations(startedAt?: number) {
       mobile: args.target === 'mobile', leaves, modelBatch, grid
     })
     if (name === 'asset_request') add('assets.' + known(args.action, ASSET_ACTIONS))
+    if (name === 'asset_request' && args.action === 'import_prefab' && args.ref === 'builtin:camera-rig') add('prefab.cameraRigRequested')
+    if (name === 'read_skill' && args.path === 'game-feel/cooking-review.md') add('guide.cooking')
     if (name === 'view' && typeof args.entity === 'string' && args.target === undefined) add('view.entity')
     if (name === 'view') add('view.' + (args.target === 'mobile' ? 'mobile' : args.target === 'editor' ? 'editor' : 'scene'))
     if (name === 'playtest') add('play.' + known(args.action, ['start', 'steps', 'stop']))

@@ -393,3 +393,76 @@ it('updates the review after an edit stops the assistant test', () => {
   saw('scene_request', { request: { type: 'setComponent' } }, { stoppedPlay: { ok: true } })
   expect(review.playing()).toBe(false)
 })
+
+function kitchenTurn() {
+  const { review, saw } = watched()
+  review.plan(true)
+  saw('write_file', { path: 'src/scripts/Kitchen.ts' }, { ok: true })
+  saw('build', {}, BUILT)
+  saw('mobile_check', {}, { passed: true })
+  const baseline = { orders: [{ id: 'sample-ticket' }], served: 0, score: 0 }
+  const served = { orders: [], served: 1, score: 20, lastServedId: 'sample-ticket' }
+  const game = (value: unknown, round = 1) => ({ round: { id: round }, read: { path: 'kitchen', value } })
+  const play = { playing: true, platform: 'desktop', ok: true }
+  const start = () => saw('playtest', { action: 'steps', steps: [{ action: 'start' }] }, { ...play, view: image, game: game(baseline) })
+  const deliver = (overrides = {}, result = {}) => saw('playtest', { action: 'steps', steps: [{ action: 'input', keys: ['E'] }] },
+    { ...play, game: game({ ...served, ...overrides }), ...result })
+  start()
+  return { review, saw, start, deliver, served, game, play, baseline }
+}
+
+const ORDER = 'a scored kitchen delivery'
+it('checks one live order across playtest calls, keeps the proof after Stop and only emits numeric metrics', () => {
+  const { review, saw, deliver, baseline, play } = kitchenTurn()
+  expect(review.missing()).toEqual([ORDER])
+  expect(validationPrompt(review.missing())).toContain('kitchen.served')
+  expect(validationPrompt(review.missing())).not.toContain('send the game no input')
+  saw('playtest', { action: 'walk' }, { ...play, game: { round: { id: 1 }, state: { kitchen: baseline } } })
+  deliver()
+  saw('playtest', { action: 'stop' }, { playing: false })
+  expect(review.missing()).toEqual([])
+  expect(review.deliveryMetrics()).toEqual({
+    'kitchen.required': 1, 'kitchen.attempts': 1, 'kitchen.failedCalls': 0, 'kitchen.revised': 0,
+    'kitchen.verified': 1, 'kitchen.firstServedMs': expect.any(Number)
+  })
+  review.begin()
+  saw('edit_file', { path: 'src/scripts/Other.ts' }, { ok: true })
+  expect(review.missing()).not.toContain(ORDER)
+  expect(review.deliveryMetrics()).toEqual({})
+})
+
+it.each([
+  { served: 0 }, { score: 0 }, { orders: [{ id: 'sample-ticket' }] }, { lastServedId: 'other' }, { lastServedId: null }
+])('rejects incomplete delivery evidence %o', patch => {
+  const { review, deliver } = kitchenTurn()
+  deliver(patch)
+  expect(review.missing()).toEqual([ORDER])
+  expect(review.deliveryMetrics()).not.toHaveProperty(['kitchen.firstServedMs'])
+})
+
+it('rejects passive, failed, mobile, cross-round and cross-build evidence', () => {
+  for (const scenario of ['passive', 'failed', 'mobile', 'round', 'build', 'restart']) {
+    const { review, saw, deliver, play, game, served } = kitchenTurn()
+    if (scenario === 'passive' || scenario === 'restart') {
+      saw('playtest', { action: scenario === 'restart' ? 'start' : 'status' }, { ...play, game: game(served) })
+    } else {
+      if (scenario === 'build') saw('build', {}, BUILT)
+      deliver({}, scenario === 'failed' ? { ok: false } : scenario === 'mobile' ? { platform: 'mobile' }
+        : scenario === 'round' ? { game: game(served, 2) } : {})
+    }
+    expect(review.missing(), scenario).toEqual([ORDER])
+  }
+})
+
+it('requires fresh delivery evidence after a repair and preserves time to the first success', () => {
+  const { review, saw, deliver, start } = kitchenTurn()
+  deliver()
+  const first = review.deliveryMetrics()['kitchen.firstServedMs']
+  saw('edit_file', { path: 'src/scripts/Kitchen.ts' }, { ok: true })
+  saw('build', {}, BUILT)
+  expect(review.missing()).toEqual([ORDER])
+  start()
+  deliver()
+  expect(review.missing()).toEqual([])
+  expect(review.deliveryMetrics()).toMatchObject({ 'kitchen.attempts': 2, 'kitchen.revised': 1, 'kitchen.firstServedMs': first })
+})

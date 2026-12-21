@@ -1694,3 +1694,17 @@ it('does not carry a preview request into the next message or capture an embedde
   expect(calls).toEqual(['mobile', 'editor'])
   expect(next.timing?.measurements?.counts).toMatchObject({ 'view.previewOff': 1, 'view.previewBlocked': 1 })
 })
+
+it('requests kitchen play once after an image-only check and reports a skipped delivery', async () => {
+  const turn = await gameTurn([
+    ...asks([['plan_game', { ...DESIGN, orderService: true }], ...VALIDATED_GAME.slice(1)]),
+    fauxAssistantMessage('First picture.'), fauxAssistantMessage('Could not serve.')
+  ])
+  expect(turn.errors).toEqual([])
+  expect(turn.followUps).toHaveLength(1)
+  expect(turn.followUps[0].text).toContain('kitchen.served')
+  expect(turn.answer).toContain('Not done this turn: a scored kitchen delivery.')
+  expect(turn.timing?.measurements?.counts).toMatchObject({
+    'kitchen.required': 1, 'kitchen.attempts': 0, 'kitchen.verified': 0, 'validation.outstanding': 1
+  })
+})

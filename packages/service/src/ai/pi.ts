@@ -26,6 +26,7 @@ import { createModelBuilds, MODEL_WRITER_PROMPT, sessionWriter } from './model-b
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { districtDirection } from './district.ts'
 import { expandLayout, GRID_RULE, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft } from './prefab-plan.ts'
+import { ORDER_INSTRUCTIONS } from './order-check.ts'
 import { gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { prepareInspection } from './model-inspection.ts'
 import { mobilePreviewRequested } from './mobile-preview-request.ts'
@@ -429,7 +430,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if ((jobs !== undefined || models !== undefined) && !planned) throw Error('Supply the complete design before starting new files.')
           // a refused module launch leaves no design behind, or the retry would skip the scope floor
           if (modules && jobs !== undefined) modules.check(jobs)
-          review.plan()
+          const orders = object(args) && args.orderService === true
+          review.plan(orders)
           design = planned ?? design
           let next = composition && jobs === undefined
             ? '\nUse the selected prefabs for the rules they own. Only call write_modules for uncovered rules after reading their dependencies.' : ''
@@ -457,6 +459,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               matches = '\nCatalog lookup failed. Use search_prefabs to retry.'
             }
           }
+          if (orders) next += '\nKitchen LOOP CHECK. ' + ORDER_INSTRUCTIONS +
+            ' Expose game.state.kitchen with orders [{id}], score, served and lastServedId. Include the order id only after a successful serve.'
           const details = object(args) && args.retry === true && composition ? { resolvedPlan: args } : {}
           return { content: [{ type: 'text', text: gamePlanReceipt(design) + matches + next }], details }
         }
@@ -755,6 +759,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         takeTiming: () => {
           const result = timing.take()
           if (result === undefined) return
+          for (const [name, count] of Object.entries(review.deliveryMetrics())) measures.add(name, count)
           if (review.needsValidation()) measures.add('validation.required')
           measures.add('validation.trigger.' + (review.trigger() ?? 'none'))
           const missing = review.missing()

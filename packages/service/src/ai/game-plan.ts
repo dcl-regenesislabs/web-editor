@@ -55,6 +55,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   game: section(SECTIONS.game), look: section(SECTIONS.look), place: section(SECTIONS.place), screen: section(SECTIONS.screen),
   loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
+  orderService: Type.Optional(Type.Boolean({ description: 'Set true when creating a kitchen game with live orders and points for serving. Read game-feel/cooking-review.md and scene-ui/SKILL.md together before planning it.' })),
   footprint: Type.Object({ width: positive, depth: positive }, { description: 'Ground footprint in metres along local X and Z, including ' +
     'the playable route, approaches and scenery visible along it. Size it for travel, reveals and the player camera. The starter scene\'s ' +
     '2x2 parcels are not a target. Unless creatorScope applies, plan at least ' + MIN_LONG_SIDE + ' m on the longer side and ' +

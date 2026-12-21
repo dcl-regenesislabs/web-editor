@@ -1,3 +1,4 @@
+import { ORDER_CHECK, ORDER_INSTRUCTIONS, orderCheck } from './order-check.ts'
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_INTERRUPTED, MOBILE_VIEW_SKIPPED, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
 
@@ -103,6 +104,7 @@ const PHONE_PICTURE = 'a phone picture of the running game' as const
 const SCENE_PICTURE = 'a picture of the changed scene' as const
 // what a turn can still owe its changes, as the creator reads it, and the calls that give it
 const HOW = {
+  [ORDER_CHECK]: ORDER_INSTRUCTIONS,
   'a clean build after the last change': 'build, and fix what it reports',
   [PHONE_LAYOUT]: 'mobile_check',
   [UPDATED_LAYOUT]: 'run mobile_check once on the updated UI',
@@ -122,10 +124,12 @@ const NO_PHONE_PICTURE = [
   [MOBILE_VIEW_UNSUPPORTED, 'this editor takes no mobile preview pictures']
 ] as const
 
-/** What a turn's changes were validated with: machine checks and the desktop picture. The prompt's LOOP CHECK is not tracked here. */
+/** Records machine, picture and delivery evidence. Other restart checks stay in the prompt. */
 export function gameReview() {
   // a game is being built: its skill was read or its brief recorded
   let game: 'skill' | 'plan' | undefined
+  let startedAt = 0
+  let delivery: ReturnType<typeof orderCheck> | undefined
   let changed = false
   // the game's code or behaviour changed this turn (an edit, an import, a script, a prefab, a collider, a moved or
   // deleted entity), not only its art
@@ -153,6 +157,8 @@ export function gameReview() {
   let noPhonePicture: string | undefined
   return {
     begin(): void {
+      startedAt = Date.now()
+      delivery = undefined
       changed = pictured = ui = desktop = mobile = playing = false
       code = unbuiltCode
       layoutNeeded = PHONE_LAYOUT
@@ -162,7 +168,11 @@ export function gameReview() {
       turnWrites.clear()
     },
     skill(path: string): void { if (path.startsWith('game-feel/')) game ??= 'skill' },
-    plan(): void { game ??= 'plan' },
+    plan(orderService = false): void {
+      game ??= 'plan'
+      if (orderService) delivery ??= orderCheck(startedAt)
+    },
+    deliveryMetrics: () => delivery?.metrics() ?? {},
     trigger: () => game,
     needsValidation: () => (game !== undefined && changed) || ui,
     /** `failure` is what a call that failed answered. */
@@ -182,7 +192,12 @@ export function gameReview() {
       if (edit && effect === 'behaviour' || imported || tool === 'scene_request' && effect !== 'none' && (!artOnly(args.request) || landedOnPrimitive(result))) {
         code = unbuiltCode = true
       }
-      if (effect === 'behaviour' || imported) unbuilt = true
+      if (effect === 'behaviour' || imported) {
+        unbuilt = true
+        if (failure === undefined) delivery?.changed()
+      }
+      if (tool === 'build' || tool === 'mobile_check') delivery?.stop()
+      if (tool === 'playtest' && !unbuilt) delivery?.observe(args, failure === undefined ? result : undefined)
       if (edit && failure === undefined && changedUi(args, result)) {
         ui = true
         if (layoutChecks > 0) layoutNeeded = UPDATED_LAYOUT
@@ -232,6 +247,7 @@ export function gameReview() {
         // a phone check that failed this turn is owed its repair, whatever the turn changed
         ...(played || ui || gameChanged && layoutNeeded === PASS_LAYOUT) && layoutNeeded !== undefined ? [layoutNeeded] : [],
         ...played && !desktop ? ['a desktop picture of the running game' as const] : [],
+        ...played && delivery && !delivery.verified() ? [ORDER_CHECK] : [],
         ...noPhonePicture && !mobile ? [PHONE_PICTURE] : [],
         ...gameChanged && !played && !pictured ? [SCENE_PICTURE] : []
       ]
@@ -252,6 +268,13 @@ export function gameReview() {
 }
 
 export function validationPrompt(missing: Unvalidated[], playing = false): string {
+  if (missing.includes(ORDER_CHECK)) {
+    const other = missing.filter(name => name !== ORDER_CHECK).map(name => HOW[name])
+    return (other.length ? 'First complete the remaining checks in order: ' + other.join('; ') + '. ' : '') +
+      'The kitchen LOOP CHECK has no verified delivery on the current build. ' + ORDER_INSTRUCTIONS +
+      ' If it failed, use the observed failure for one batch of fixes, rebuild, remeasure changed UI and retry once. ' +
+      'Do not repeat a repair already tried. Stop and report any missing evidence.'
+  }
   return `Still missing for this turn's changes: ${missing.map(name => `${name} (${HOW[name]})`).join('; ')}. ` +
     'Do only that now, once each, and send the game no input: this is validation recovery, not play, so do not start or repeat a LOOP CHECK. ' +
     (missing.some((name) => IN_PLAY.has(name))

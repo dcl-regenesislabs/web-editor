@@ -2,6 +2,22 @@
 
 The creator supplies the intent and style. The assistant owns these design decisions without requiring a long questionnaire.
 
+## Opening and teamwork
+
+Follow any specific camera, menu or difficulty the creator supplied. For an open co-op kitchen,
+read `scene-ui/SKILL.md` before planning the HUD. Look up Camera Rig with Pickup Item, Work Station
+and Game Flow. Import the chosen prefabs together and read their project guides. Default to a fixed
+elevated view of the entire workspace, including the serving edge. Frame the art for that angle.
+For a moving camera give players a way to track their partner's work and timers out of view.
+
+Plan three local dishes that use at least two different sequences of stations. Start with a short
+recipe that one cook can complete. Then change the work itself, for example a cold assembly and a
+cooked dish that need different handoffs. A new filling alone leaves the same decisions.
+Put the starting ingredient in interaction range or mark it clearly from spawn. Give brief bilingual
+help when requested languages call for it, a next step during play and a shift summary with served,
+missed, score and an attainable rating. Fit every active ticket on screen or cap the queue to fit.
+Let players read instructions before their own timer starts. Preserve the clock for late arrivals.
+
 ## Shared parts
 
 Choose original dishes, layout and setting for each request. For carrying, processing and handoffs,
@@ -40,6 +56,21 @@ Use these states to brief the model writers and wire the matching inputs, effect
 | Serve | One matching live order yields one reward. Empty or repeated input yields no extra reward. |
 | Reject | A wrong or expired order hands the dish back to the cook with a useful reason; the station stays free. |
 | Restart | Clear work, carried items, effects and stale results; show the next valid objective. |
+
+## First delivery LOOP CHECK
+
+For a new scored order game set `orderService:true` in `plan_game`. Use the authoritative
+`game.state.kitchen` with numeric `score` and `served`, live `orders` with stable unique `id` fields,
+and `lastServedId` set to the removed ticket's id on a successful delivery. Share this contract
+with script writers. Omit this check for edits or games without scored orders.
+
+In the desktop gameplay picture call, start the shift if needed and wait for `kitchen.orders.0`
+to exist. Read `path:"kitchen"` to capture the baseline. With playtest steps, walk to the working
+edges and use the actual controls to make and serve that dish. Wait for readiness and then for
+`kitchen.served` to change. Read `path:"kitchen"` again. Confirm that the served ticket disappeared
+and both counters rose. Do this even for a shared clock. Stop after the first reward.
+If blocked, use the failed step and picture for one batch of corrections, rebuild and retry once.
+Report precisely where play stopped if the delivery is still unverified.
 
 Trace an actual recipe in the code through serving and rejection. Check who owns the item at
 each step. A worker with empty hands may have just started a process or passed an item to a
