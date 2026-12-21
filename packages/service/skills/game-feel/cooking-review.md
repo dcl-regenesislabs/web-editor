@@ -65,7 +65,11 @@ and `lastServedId` set to the removed ticket's id on a successful delivery. Shar
 with script writers. Omit this check for edits or games without scored orders.
 
 In the desktop gameplay picture call, start the shift if needed and wait for `kitchen.orders.0`
-to exist. Read `path:"kitchen"` to capture the baseline. With playtest steps, walk to the working
+to exist. Check the actual shot before walking. For a fixed view, can you see the first ingredient,
+the cook, the work surface and the serving edge together? Tighten excess scenery while keeping
+the route clear of the HUD. At 657 px of desktop height, 18 canvas units render at about 11 px.
+Try 30–40 units for the next action and dish names. Budget for the longest label and maximum queue in code.
+Read `path:"kitchen"` to capture the baseline. With playtest steps, walk to the working
 edges and use the actual controls to make and serve that dish. Wait for readiness and then for
 `kitchen.served` to change. Read `path:"kitchen"` again. Confirm that the served ticket disappeared
 and both counters rose. Do this even for a shared clock. Stop after the first reward.
