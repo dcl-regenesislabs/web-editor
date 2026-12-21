@@ -38,6 +38,94 @@ const STYLE_LOOKS: Record<StyleWithLook, StyleLook> = {
     success: '#4ADE80', danger: '#FF6B8A', corner: 0.15, outline: 1, speed: 1.3 }
 }
 
+/** A nine-slice's borders, as fractions of its picture: they keep their size and the middle stretches. */
+export interface UiSlices { top: number; right: number; bottom: number; left: number }
+/** A Google Fonts family the engine fetches (or a ttf in the scene), and its size against the kit's sans-serif:
+ *  a wide face is set smaller. The kit measures and draws at the same scaled size, so where the face does not load
+ *  (no network; a client that resolves no family names, like the Unity desktop explorer) the built-in face still
+ *  fits the boxes it was measured for. */
+export interface StyleFont { src: string; scale: number }
+
+/** How much of a style's desktop text scale a phone takes: its window text is already 24 and more. */
+export const PHONE_TEXT_GROWTH = 0.4
+
+/** A text size grown by a style's scale (1 for the kit's own), set in its font: what the kit both measures and draws. */
+export function styledSize(size: number, scale: number, font: StyleFont, phone: boolean): number {
+  return Math.round(size * (phone ? 1 + (scale - 1) * PHONE_TEXT_GROWTH : scale) * font.scale)
+}
+/** Text colour, with an optional drop shadow and an outline `rim` font sizes thick (1/16 by default). */
+export interface StyleInk { text: string; shadow?: string; outline?: string; rim?: number }
+/** A style's pictures (assets/images/ui-styles/<name>-<piece>.png, which the editor copies into the scene) and fonts. */
+export interface StyleArt {
+  name: string
+  fonts: { title: StyleFont; body: StyleFont; button: StyleFont }
+  title: StyleInk
+  body: StyleInk
+  button: StyleInk
+  secondary: StyleInk
+  /** Title, body and button text against the kit's sizes on a desktop; a phone's text is already large and grows less. */
+  scale: { title: number; body: number; button: number }
+  upper: { title: boolean; button: boolean }
+  align: 'center' | 'left'
+  /** What goes with a window's title: Fantasy's ribbon behind it, a short rule or a slanted stripe under it, a band
+   *  across it, in `mark`. */
+  heading: 'ribbon' | 'rule' | 'stripe' | 'band' | 'none'
+  mark: string
+  /** Fantasy's gold ornament between a window's text and its buttons. */
+  ornament: boolean
+}
+export const UI_STYLE_DIR = 'assets/images/ui-styles'
+export const UI_STYLE_PIECES = ['frame', 'button', 'secondary', 'chip', 'close'] as const
+export type UiStylePiece = typeof UI_STYLE_PIECES[number] | 'title' | 'ornament'
+export const UI_STYLE_SLICES: Record<'frame' | 'button' | 'secondary' | 'chip' | 'title', UiSlices> = {
+  frame: { top: 0.3, right: 0.3, bottom: 0.3, left: 0.3 },
+  button: { top: 0.45, right: 0.2, bottom: 0.45, left: 0.2 },
+  secondary: { top: 0.45, right: 0.2, bottom: 0.45, left: 0.2 },
+  chip: { top: 0.4, right: 0.25, bottom: 0.4, left: 0.25 },
+  title: { top: 0, right: 0.22, bottom: 0, left: 0.22 }
+}
+
+const font = (src: string, scale = 1): StyleFont => ({ src, scale })
+const STYLE_ART: Record<Exclude<UiStyle, 'Custom'>, StyleArt> = {
+  Fantasy: { name: 'fantasy', fonts: { title: font('Cinzel Decorative', 0.8), body: font('Cinzel', 0.85), button: font('Cinzel', 0.85) },
+    title: { text: '#FFE9A8', outline: '#3A0B04', rim: 1 / 12 }, body: { text: '#F3E1BB', shadow: '#000000' },
+    button: { text: '#FFE9A8', outline: '#3A0E06' }, secondary: { text: '#F3E1BB', outline: '#2A1606' },
+    scale: { title: 1.5, body: 1.3, button: 1.45 }, upper: { title: true, button: true }, align: 'center', heading: 'ribbon', mark: '#E2B04A', ornament: true },
+  Cozy: { name: 'cozy', fonts: { title: font('Fredoka', 0.95), body: font('Fredoka', 0.95), button: font('Fredoka', 0.95) },
+    title: { text: '#6B3F17', shadow: '#FFFFFF' }, body: { text: '#6B5B45' },
+    button: { text: '#FFFFFF', outline: '#2E6A24' }, secondary: { text: '#5A4A35' },
+    scale: { title: 1.75, body: 1.3, button: 1.5 }, upper: { title: false, button: false }, align: 'center', heading: 'rule', mark: '#E0B465', ornament: false },
+  'Sci-Fi': { name: 'sci-fi', fonts: { title: font('Orbitron', 0.78), body: font('Rajdhani', 1), button: font('Orbitron', 0.75) },
+    title: { text: '#E6F7FF' }, body: { text: '#9FD4EA' }, button: { text: '#00121C' }, secondary: { text: '#BFE9F7' },
+    scale: { title: 1.55, body: 1.45, button: 1.75 }, upper: { title: true, button: true }, align: 'center', heading: 'band', mark: '#2FD3FF', ornament: false },
+  Racing: { name: 'racing', fonts: { title: font('Denk One', 0.95), body: font('Denk One', 0.92), button: font('Denk One', 0.95) },
+    title: { text: '#FFFFFF', shadow: '#000000' }, body: { text: '#B8BDC7' }, button: { text: '#111111' }, secondary: { text: '#FFFFFF', shadow: '#000000' },
+    scale: { title: 1.85, body: 1.4, button: 1.55 }, upper: { title: true, button: true }, align: 'left', heading: 'stripe', mark: '#FFD000', ornament: false },
+  Arcade: { name: 'arcade', fonts: { title: font('Bangers', 1), body: font('Bangers', 1), button: font('Bangers', 1) },
+    title: { text: '#FFE14D', outline: '#7A0F55', shadow: '#000000', rim: 1 / 7 }, body: { text: '#E4DCFF' },
+    button: { text: '#FFFFFF', outline: '#063A5A', rim: 1 / 10 }, secondary: { text: '#FFFFFF', outline: '#2B0E57', rim: 1 / 10 },
+    scale: { title: 2, body: 1.45, button: 1.7 }, upper: { title: true, button: true }, align: 'center', heading: 'none', mark: '#FF3EA5', ornament: false },
+  Decentraland: { name: 'decentraland', fonts: { title: font('Montserrat', 0.88), body: font('Montserrat', 0.88), button: font('Montserrat', 0.88) },
+    title: { text: '#FFFFFF' }, body: { text: '#D9CDE6' }, button: { text: '#FFFFFF' }, secondary: { text: '#FFFFFF' },
+    scale: { title: 1.7, body: 1.3, button: 1.45 }, upper: { title: false, button: false }, align: 'center', heading: 'none', mark: '#FF2D55', ornament: false }
+}
+
+/** A style's pictures and fonts; Custom draws with colours alone. */
+export function styleArt(style: UiStyle): StyleArt | undefined {
+  return style === 'Custom' ? undefined : STYLE_ART[style]
+}
+
+/** The scene path of a style's piece. */
+export function uiStylePicture(art: StyleArt, piece: UiStylePiece): string {
+  return `${UI_STYLE_DIR}/${art.name}-${piece}.png`
+}
+
+/** Every picture the styles draw with, as scene paths. */
+export function uiStylePictures(): string[] {
+  return Object.values(STYLE_ART).flatMap((art) => [...UI_STYLE_PIECES, ...(art.heading === 'ribbon' ? ['title' as const] : []),
+    ...(art.ornament ? ['ornament' as const] : [])].map((piece) => uiStylePicture(art, piece)))
+}
+
 export function uiStyle(value: unknown): UiStyle {
   return UI_STYLES.find((style) => style === value) ?? 'Custom'
 }
@@ -49,7 +137,7 @@ export function themeColorBinding(color: UiColor | undefined): UiColorBinding | 
   return color === undefined ? undefined : colorBindings.get(color)
 }
 
-function hexColor(hex: string): UiColor {
+export function hexColor(hex: string): UiColor {
   const value = /^#[\da-f]{6}$/i.test(hex) ? hex : '#FF2D55'
   const n = Number.parseInt(value.slice(1), 16)
   return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, a: 1 }
@@ -101,10 +189,12 @@ export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 
     /** Corner radius against the kit's own, the outline's width (0 for none), and how fast windows open. */
     corner: look?.corner ?? 1,
     outline: look?.outline ?? 0,
-    speed: look?.speed ?? 1
+    speed: look?.speed ?? 1,
+    /** The style's pictures and fonts, or undefined for Custom. */
+    art: styleArt(style)
   }
   for (const key of Object.keys(theme)) {
-    if (key === 'radius' || key === 'gap' || key === 'corner' || key === 'outline' || key === 'speed') continue
+    if (key === 'radius' || key === 'gap' || key === 'corner' || key === 'outline' || key === 'speed' || key === 'art') continue
     const token = key as UiColorToken
     colorBindings.set(theme[token], { token, fallbackAccent })
   }

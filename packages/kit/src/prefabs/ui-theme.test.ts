@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createUiTheme, themeColorBinding, uiStyle, type UiColor } from '../../runtime-modules/pure/uiTheme'
+import { createUiTheme, styledSize, themeColorBinding, uiStyle, uiStylePicture, uiStylePictures, UI_STYLE_DIR, type UiColor } from '../../runtime-modules/pure/uiTheme'
 import { dclColor, dclPalette } from '../../runtime-modules/pure/dclUi'
 
 // WCAG 2.x relative luminance, independent of the module under test.
@@ -75,12 +75,32 @@ describe('styles', () => {
   })
 
   it('makes Decentraland the brand look, Custom the accent of the inspector, and reads anything else as Custom', () => {
-    expect(createUiTheme('#59E0AC', 'Light', '#59E0AC', 'Decentraland')).toEqual(createUiTheme('#FF2D55', 'Brand', '#59E0AC'))
+    const { art, ...brand } = createUiTheme('#59E0AC', 'Light', '#59E0AC', 'Decentraland')
+    expect(brand).toEqual({ ...createUiTheme('#FF2D55', 'Brand', '#59E0AC'), art: undefined })
+    expect(art?.name).toBe('decentraland')
+    expect(createUiTheme('#59E0AC', 'Light').art).toBeUndefined()
     expect(createUiTheme('#59E0AC', 'Light', '#59E0AC', 'Custom')).toEqual(createUiTheme('#59E0AC', 'Light'))
     expect(createUiTheme('#59E0AC', 'Dark')).toMatchObject({ corner: 1, outline: 0, speed: 1, radius: 12 })
     expect(uiStyle('Arcade')).toBe('Arcade')
     expect(uiStyle(undefined)).toBe('Custom')
     expect(uiStyle('Steampunk')).toBe('Custom')
+  })
+
+  it('gives every style but Custom its own pictures and fonts', () => {
+    const arts = (['Decentraland', 'Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi'] as const).map((style) => createUiTheme('#FF2D55', 'Dark', '#FF2D55', style).art)
+    expect(new Set(arts.map((art) => art?.name)).size).toBe(6)
+    expect(new Set(arts.map((art) => art?.fonts.title.src)).size).toBe(6)
+    for (const art of arts) {
+      expect(art).toBeDefined()
+      if (art === undefined) continue
+      expect(uiStylePicture(art, 'frame')).toBe(`${UI_STYLE_DIR}/${art.name}-frame.png`)
+      // the kit measures in its sans-serif: a scale over 1 (a narrow face set bigger) would be measured wider than it draws
+      for (const font of Object.values(art.fonts)) expect(font.scale).toBeLessThanOrEqual(1)
+    }
+    // measured and drawn at one size, the font's scale folded in, so a face that does not load still fits its box
+    expect(styledSize(20, 1.5, { src: 'Cinzel', scale: 0.8 }, false)).toBe(24)
+    expect(styledSize(20, 1.5, { src: 'Cinzel', scale: 1 }, true)).toBe(24)
+    expect(uiStylePictures().filter((path) => path.endsWith('-title.png'))).toEqual([`${UI_STYLE_DIR}/fantasy-title.png`])
   })
 
   it('looks different per style', () => {

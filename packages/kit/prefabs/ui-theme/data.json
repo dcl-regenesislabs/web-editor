@@ -11,8 +11,24 @@
     "hud",
     "design"
   ],
-  "version": "1.5.0",
+  "version": "1.7.2",
   "changelog": [
+    {
+      "version": "1.7.2",
+      "notes": "Styled text is measured at the size it is drawn, so it keeps its box where a style's font does not load; long button labels shrink to fit; shop and bag rows use the style's font; the Sci-Fi window is opaque."
+    },
+    {
+      "version": "1.7.1",
+      "notes": "Sci-Fi and Racing buttons have a smooth fill, no stripes."
+    },
+    {
+      "version": "1.7.0",
+      "notes": "Styles read like a game's own UI: bold style fonts, larger and outlined where the style calls for it, with title decorations (Fantasy's ornament, Cozy's rule, Sci-Fi's band, Racing's left-aligned title and stripe) and bigger buttons and close buttons."
+    },
+    {
+      "version": "1.6.0",
+      "notes": "Each style draws with its own art and fonts: a framed window (Fantasy's carved wood and title ribbon, Cozy's gold capsule, Sci-Fi's chamfered steel, Racing's slanted frame, Arcade's neon capsule, Decentraland's purple), matching buttons, close buttons and HUD chips."
+    },
     {
       "version": "1.5.0",
       "notes": "Two more styles: Cozy (cream and sage, very round, the one light style) for calm games, and Sci-Fi (navy and cyan, near-square, a thin cyan rim) for space and shooters."
