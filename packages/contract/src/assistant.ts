@@ -12,6 +12,7 @@ export type BrowserToolName = (typeof BROWSER_TOOLS)[number]
 export interface ValidationSample {
   visibility: 'visible' | 'hidden' | 'mixed'
   clock: 'control' | 'page' | 'worker' | 'fallback' | 'none'
+  children?: { requested: number; groups: number; grouped: number; applied: number; retry: number }
   render?: {
     focus: 'focused' | 'unfocused' | 'mixed'
     elapsedMs: number

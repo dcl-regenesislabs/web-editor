@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { BACKGROUND_SKIPPED, BACKGROUND_TIMEOUT, MOBILE_VIEW_INTERRUPTED, MOBILE_VIEW_SKIPPED,
   editorToolDeadlineMs, type BrowserToolCall } from '@dcl-editor/contract'
+import { recordChildren } from '@ui/ai/child-batches'
 import { turnTools } from './deadline'
 
 const call = (tool: BrowserToolCall['tool'], args: Record<string, unknown> = {}): BrowserToolCall =>
@@ -91,13 +92,15 @@ it('measures visible but stalled scene edits without activating the validation w
   vi.stubGlobal('document', doc)
   const report = vi.fn()
   const run = turnTools()
-  await run(async () => {
+  await run(async (_, inner) => {
+    recordChildren(inner, [{ type: 'createEntity', parent: 'private' }])
     await vi.advanceTimersByTimeAsync(800)
     tick()
     await vi.advanceTimersByTimeAsync(200)
     return 'ok'
   }, call('scene_request'), signal, report)
   expect(report).toHaveBeenCalledWith({
+    children: { requested: 1, groups: 0, grouped: 0, applied: 0, retry: 0 },
     visibility: 'visible', clock: 'none', render: { focus: 'unfocused', elapsedMs: 1000, frames: 1, maxGapMs: 800 }
   })
   expect(view.cancelAnimationFrame).toHaveBeenCalledWith(42)

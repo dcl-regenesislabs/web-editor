@@ -1,0 +1,141 @@
+{
+  "baseline": "266e7886",
+  "variant": "automatic child batches",
+  "minSavingsPercentExclusive": 20,
+  "modelCalls": 0,
+  "runs": [
+    {
+      "arm": "control",
+      "condition": "focused",
+      "calls": [
+        {
+          "ms": 2254,
+          "ok": 11,
+          "attempts": 11
+        },
+        {
+          "ms": 799,
+          "ok": 4,
+          "attempts": 4
+        }
+      ],
+      "bothMs": 3053,
+      "withInspectMs": 3054,
+      "matchedEntities": 11,
+      "editor": {
+        "visible": "visible",
+        "focus": true,
+        "frames": 226,
+        "maxFrameGapMs": 40
+      }
+    },
+    {
+      "arm": "control",
+      "condition": "covered",
+      "calls": [
+        {
+          "ms": 29984,
+          "ok": 11,
+          "attempts": 11
+        },
+        {
+          "ms": 20024,
+          "ok": 4,
+          "attempts": 4
+        }
+      ],
+      "bothMs": 50008,
+      "withInspectMs": 50012,
+      "matchedEntities": 11,
+      "editor": {
+        "visible": "visible",
+        "focus": false,
+        "frames": 59,
+        "maxFrameGapMs": 1014
+      }
+    },
+    {
+      "arm": "grouped",
+      "condition": "focused",
+      "calls": [
+        {
+          "ms": 1362,
+          "ok": 11,
+          "attempts": 11
+        },
+        {
+          "ms": 135,
+          "ok": 4,
+          "attempts": 4
+        }
+      ],
+      "bothMs": 1497,
+      "withInspectMs": 1499,
+      "matchedEntities": 11,
+      "editor": {
+        "visible": "visible",
+        "focus": true,
+        "frames": 106,
+        "maxFrameGapMs": 53
+      }
+    },
+    {
+      "arm": "grouped",
+      "condition": "covered",
+      "calls": [
+        {
+          "ms": 9931,
+          "ok": 11,
+          "attempts": 11
+        },
+        {
+          "ms": 2979,
+          "ok": 4,
+          "attempts": 4
+        }
+      ],
+      "bothMs": 12910,
+      "withInspectMs": 12912,
+      "matchedEntities": 11,
+      "editor": {
+        "visible": "visible",
+        "focus": false,
+        "frames": 17,
+        "maxFrameGapMs": 1001
+      }
+    }
+  ],
+  "variantChecks": [
+    {
+      "mode": "initial",
+      "count": 11,
+      "matched": 11,
+      "ok": true
+    },
+    {
+      "mode": "Undo",
+      "count": 10,
+      "matched": 10,
+      "ok": true
+    },
+    {
+      "mode": "Redo",
+      "count": 11,
+      "matched": 11,
+      "ok": true
+    },
+    {
+      "mode": "CC_reloaded",
+      "count": 11,
+      "matched": 11,
+      "ok": true
+    },
+    {
+      "mode": "FC_reloaded",
+      "count": 11,
+      "matched": 11,
+      "ok": true
+    }
+  ],
+  "savedEntitiesVerified": 22
+}

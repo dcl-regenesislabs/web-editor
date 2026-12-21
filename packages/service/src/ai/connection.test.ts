@@ -486,9 +486,10 @@ describe('assistant tool bridge', () => {
       await vi.waitFor(() => expect(events.some(e => e.kind === 'call' && e.tool === 'scene_request')).toBe(true))
       const edit = events.find(e => e.kind === 'call' && e.tool === 'scene_request')
       if (edit?.kind !== 'call') throw new Error('Missing scene request')
+      const children = { requested: 7, groups: 2, grouped: 6, applied: 4, retry: 1 }
       const sample = { focus: 'unfocused', elapsedMs: 2050, frames: 2, maxGapMs: 1000 }
       connection.receive({ kind: 'result', turnId: 'one', callId: edit.callId, ok: true, text: '{}',
-        validation: { visibility: 'visible', clock: 'none', render: { ...sample, private: 'ignored' } } })
+        validation: { visibility: 'visible', clock: 'none', children: { ...children, private: 'ignored' }, render: { ...sample, private: 'ignored' } } })
       await vi.waitFor(() => expect(events.some((e) => e.kind === 'event' && e.event.kind === 'done')).toBe(true))
       expect(events.at(-1)).toEqual({
         kind: 'event', event: { kind: 'done', turnId: 'one', ok: true, usage: { input: 1, output: 200, cacheRead: 3000, cacheWrite: 40, cost: 0.25, calls: 2 } }
@@ -505,8 +506,9 @@ describe('assistant tool bridge', () => {
         ]
       })
       expect(turn.steps[0].validation).toEqual({ visibility: 'mixed', clock: 'fallback' })
-      expect(turn.steps[1].validation).toEqual({ visibility: 'visible', clock: 'none', render: sample })
+      expect(turn.steps[1].validation).toEqual({ visibility: 'visible', clock: 'none', render: sample, children })
       expect(turn.timing?.measurements?.counts).toEqual({
+        'children.requested': 7, 'children.groups': 2, 'children.grouped': 6, 'children.applied': 4, 'children.retry': 1,
         'browser.scene_request.visible.none.calls': 1,
         'browser.scene_request.visible.none.ms': turn.steps[1].toolMs,
         'render.scene_request.visible.unfocused.calls': 1,

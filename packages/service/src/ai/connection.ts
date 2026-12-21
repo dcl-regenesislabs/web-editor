@@ -127,12 +127,24 @@ function renderSample(raw: unknown): ValidationSample['render'] {
     count(frames) && count(elapsedMs) && count(maxGapMs) && maxGapMs <= elapsedMs) return { focus, frames, elapsedMs, maxGapMs }
 }
 
+function childSample(raw: unknown): ValidationSample['children'] {
+  if (!object(raw)) return
+  const { requested, groups, grouped, applied, retry } = raw
+  const count = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 200
+  if (count(requested) && requested > 0 && count(groups) && count(grouped) && count(applied) && count(retry) &&
+    (groups > 0) === (grouped > 0) && groups * 2 <= grouped && grouped <= requested && applied + retry <= grouped)
+    return { requested, groups, grouped, applied, retry }
+}
+
 function validationSample(tool: BrowserToolName, raw: unknown): ValidationSample | undefined {
   if (!object(raw)) return
   const { visibility, clock } = raw
   if (visibility !== 'hidden' && visibility !== 'visible' && visibility !== 'mixed') return
   const render = renderSample(raw.render)
-  if (tool === 'scene_request') return clock === 'none' && render ? { visibility, clock, render } : undefined
+  if (tool === 'scene_request') {
+    const children = childSample(raw.children)
+    return clock === 'none' && render ? { visibility, clock, render, ...(children ? { children } : {}) } : undefined
+  }
   if (tool !== 'build' && tool !== 'mobile_check' && tool !== 'playtest') return
   if (clock === 'control' || clock === 'page' || clock === 'worker' || clock === 'fallback')
     return { visibility, clock, ...(render ? { render } : {}) }
@@ -528,6 +540,12 @@ export function createConnection(options: {
           const key = 'browser.' + step.tool + '.' + step.validation.visibility + '.' + step.validation.clock
           counts[key + '.calls'] = (counts[key + '.calls'] ?? 0) + 1
           counts[key + '.ms'] = (counts[key + '.ms'] ?? 0) + step.toolMs
+          if (step.validation.children) {
+            for (const [field, value] of Object.entries(step.validation.children)) {
+              const metric = 'children.' + field
+              counts[metric] = (counts[metric] ?? 0) + value
+            }
+          }
           const render = step.validation.render
           if (render) {
             const prefix = 'render.' + step.tool + '.' + step.validation.visibility + '.' + render.focus + '.'

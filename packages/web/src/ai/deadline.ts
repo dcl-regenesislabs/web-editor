@@ -1,5 +1,6 @@
 import { BACKGROUND_SKIPPED, BACKGROUND_TIMEOUT, MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_INTERRUPTED, MOBILE_VIEW_SKIPPED,
   editorToolDeadlineMs, editorToolTimeoutMessage, type BrowserToolCall, type ValidationSample } from '@dcl-editor/contract'
+import { childCounts } from '@ui/ai/child-batches'
 import { withSceneTiming, withValidationClock } from '@ui/engine/validation-delay'
 import { log } from '@ui/log'
 
@@ -46,7 +47,17 @@ export function turnTools() {
     }
     try {
       const run = () => withDeadline(execute, call, signal)
-      if (call.tool === 'scene_request' && report) return await withSceneTiming(run, report)
+      if (call.tool === 'scene_request' && report) {
+        let active: AbortSignal | undefined
+        const timed = () => withDeadline((request, inner) => {
+          active = inner
+          return execute(request, inner)
+        }, call, signal)
+        return await withSceneTiming(timed, sample => {
+          const children = active && childCounts(active)
+          report(children ? { ...sample, children: { ...children } } : sample)
+        })
+      }
       return await (call.tool === 'build' || call.tool === 'playtest' || call.tool === 'mobile_check' ? withValidationClock(run, report) : run())
     } catch (error) {
       if (error instanceof Error) {

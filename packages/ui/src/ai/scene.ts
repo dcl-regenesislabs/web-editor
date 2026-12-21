@@ -50,7 +50,8 @@ import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText, type PlacementRun } from './requests'
 import { batchAnswer, cutShort, type BatchAnswer, type BatchOutcome } from './batch-answer'
-import { createInOnePass, createsInOnePass, engineJson, ownRun, type CreateRequest } from './batch-runs'
+import { recordChildren } from './child-batches'
+import { createInOnePass, creationRun, engineJson, ownRun } from './batch-runs'
 import { editTransition, playChangeSettled } from './play-change'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
@@ -151,6 +152,7 @@ async function runSceneRequest(request: unknown, signal: AbortSignal, settings: 
     if (request.requests.some((item) => object(item) && item.type === 'batch')) throw new Error('Batches do not nest.')
     const results: Array<{ type: string; outcome: BatchOutcome }> = []
     const items: unknown[] = request.requests
+    recordChildren(signal, items)
     const outcomeOf = async (item: unknown, group?: PlacementRun): Promise<BatchOutcome> => {
       try {
         if (group) {
@@ -183,19 +185,17 @@ async function runSceneRequest(request: unknown, signal: AbortSignal, settings: 
         if (signal.aborted) return stopped()
         continue
       }
-      if (createsInOnePass(item)) {
-        const run: CreateRequest[] = [item]
-        for (let next = items[i + 1]; createsInOnePass(next); next = items[i + 1]) {
-          run.push(next)
-          i++
-        }
+      if (type === 'createEntity') {
+        const run = creationRun(items, i)
         if (run.length > 1) {
-          await playChangeSettled(signal)
+          const outcomes = await createInOnePass(run, signal, outcomeOf)
+          if (outcomes) {
+            for (const outcome of outcomes) results.push({ type, outcome })
+            if (signal.aborted) return stopped()
+            i += run.length - 1
+            continue
+          }
           if (signal.aborted) return stopped()
-          // the one pass writes to the engine itself: while the scene plays each goes the single way, which refuses it
-          const outcomes = state.frozen ? await createInOnePass(run, outcomeOf) : await Promise.all(run.map(entry => outcomeOf(entry)))
-          for (const outcome of outcomes) results.push({ type, outcome })
-          continue
         }
       }
       const together = ownRun(items, i)

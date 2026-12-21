@@ -19,6 +19,7 @@ pueden solaparse y sus porcentajes no se suman.
 
 | Fecha | Cambio | Evidencia de tiempo | Decisión |
 |---|---|---|---|
+| 2026-12-21 | [Agrupación automática de hijos](bench/assistant-child-batches-2026-12-21.md) | 15 operaciones con inspección de 3,054 a 1,499 s al frente y de 50,012 a 12,912 s con el editor cubierto. | Conservar para hijos independientes. Una corrida por celda. Falta medir turnos completos. |
 | 2026-12-21 | [Editor cubierto por otra ventana](bench/assistant-window-coverage-2026-12-21.md) | Las 15 operaciones pasaron de 2,956 a 0,608 s en primer plano y de 49,211 a 14,928 s con cobertura total al agrupar hijos. | Registrar pausas entre cuadros. Probar la agrupación dentro del editor antes de activarla. |
 | 2026-12-21 | [Reinicio, botones y edición en Play](bench/assistant-restart-2026-12-21.md) | Con LocalRestart y 3/3 visible, 150,30 s frente a 194,93 s previos y 150,56 s en main. Otra sesión de 105,66 s omitió el 3/3. | Conservar las correcciones puntuales. Ganancia general pendiente. Medir foco y cuadros en las próximas pruebas. |
 | 2026-12-21 | [Main frente a todas las mejoras](bench/assistant-main-all-2026-12-21.md) | Tres pares reales, 244,70 a 296,46 s (+21,15 %). Ganó uno de tres. | No recomendar el conjunto por velocidad. Aislar el reinicio y la medición de botones. |
@@ -135,6 +136,12 @@ Para probar la vista móvil, medí cuánto tarda el turno y cuándo llega la pri
 que muestra el juego sin la pantalla de carga. Indicá cuántos pedidos recibieron esa captura
 sobre todos los que la requerían. Revisá después el encuadre, los errores y las validaciones
 pendientes. Compará el costo al final.
+
+### Creación de entidades hijas
+
+En los lotes de `scene_request` con hijos, `children.requested` cuenta los pedidos con un padre explícito distinto de la raíz, incluso si el lote se corta. `children.grouped` cuenta los hijos enviados al motor en `children.groups` grupos. La cobertura es `grouped / requested`. Un pedido fuera del grupo puede haberse procesado de forma individual o haber quedado pendiente.
+
+`children.applied` cuenta hijos creados en grupo con todos los componentes solicitados presentes. `children.retry` cuenta los que necesitaron la vía individual porque faltó la asignación. La diferencia `grouped - applied - retry` incluye componentes faltantes o trabajo interrumpido. Consultar también las fallas y operaciones sin respuesta. Los contadores viajan con la telemetría de la llamada y se omiten cuando falta la muestra de cuadros. Tratar ausencias como datos faltantes.
 
 ### Visibilidad durante la validación
 
