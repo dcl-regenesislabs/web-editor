@@ -18,7 +18,10 @@ export function modelAssignment<T extends { into: string; brief: string; require
     ({ id, target, tool: id === upgradedWork ? spec.into : tool, motion, contact, clip }))
   const play = design?.source?.playthrough
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
-  const brief = spec.brief + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
+  const avatar = design?.source?.avatarClips
+  const equipment = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a => a.id === c.action))
+    ? '\nThe player wears their own avatar. Model the equipment alone without a body or rider.' : ''
+  const brief = spec.brief + equipment + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
     ...spec, brief,
     ...(clips.length ? { autoplay: false, requiredClips: [...new Set([...(spec.requiredClips ?? []), ...clips])] } : {})
@@ -123,7 +126,11 @@ const AREAS_RECORDED = '\nUse the same area names, positions and heights for ter
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
-  return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas
+  const clips = design?.source?.avatarClips
+  const motion = Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : ''
+  const permission = Array.isArray(clips) && clips.some(c => object(c) && c.playback === 'emote')
+    ? '\nDeclare ALLOW_TO_TRIGGER_AVATAR_EMOTE for stationary actions.' : ''
+  return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas + motion + permission
 }
 
 function receipt(design: RecordedDesign | undefined, fitted: boolean): string {
@@ -144,7 +151,7 @@ const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 /** A brief an earlier service took is no design: its style sentence was that conversation's first style, not a look to keep. */
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
-  const { modules: _jobs, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
+  const { avatarMotions: _motions, modules: _jobs, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
   const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex').slice(0, 12)
   const sections = ['Design revision ' + revision]
   for (const key of HEADINGS) {
@@ -156,6 +163,18 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
   if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
+  if (Array.isArray(plan.avatarClips)) {
+    sections.push('PLAYER AVATAR. Use the exact paths for these actions. ' + JSON.stringify(plan.avatarClips))
+    if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
+      sections.push('For movement the local controller updates AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
+        '{velocity, orientation, groundDirection:{x:0,y:-1,z:0}, animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) ' +
+        'each tick. Supply gravity, heading in degrees and state changes. Align equipment with the player. ' +
+        'Release with AvatarMovement.deleteFrom(engine.PlayerEntity).')
+    }
+    if (plan.avatarClips.some(c => object(c) && c.playback === 'emote')) {
+      sections.push('For stationary actions use triggerSceneEmote({src,loop}) and stopEmote({}) on exit.')
+    }
+  }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
   const origins: AreaOrigin[] = []

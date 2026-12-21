@@ -400,6 +400,10 @@ the opening strategy, what rewards adapting, the payoff and the responsible
 action in `playthrough`. This design step leaves Play closed.
 With Scene Kit, the plan supplies
 ready script and art jobs together and explains each missing job in `defer`.
+For custom player actions, `avatarMotions` uses the same browser emote builder
+before dispatch. Writers receive actual clip paths and model instructions keep
+equipment separate from the player. Build checks flag missing clips, apparent
+player hiding and missing playback references. They cannot verify the pose in motion.
 The assistant designs the world before choosing its footprint. Area distances and
 shortcut estimates guide the design. With ready Scene Kit jobs the editor fits
 the land before dispatch for recognized new games. Set `footprint.fit` explicitly

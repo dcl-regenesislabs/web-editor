@@ -1,7 +1,10 @@
 # Create an avatar emote
 
 For a custom motion or a gap in the catalog, write the choreography yourself.
-Call `scene_request` with `{type:"buildModel", avatar:true, name:"Lookout", loop:true, code:"..."}`.
+For a new game with Scene Kit, use `plan_game.avatarMotions` with one
+`{action, name, playback:"movement"|"emote", loop, code}` per clip. The editor
+bakes them before sending their paths to writers. Do not generate them twice.
+For individual clips call `scene_request` with `{type:"buildModel", avatar:true, name:"Lookout", loop:true, code:"..."}`.
 This creates an animation for the player's existing body and wearables. No entity or model search.
 Use a separate call per clip. Save the returned path before writing playback code.
 
@@ -34,7 +37,9 @@ bow(1.6,.03,0)
   (Thumb, Index, Middle, Ring, Pinky, segments 1–4).
 - Optional plant() before the first pose holds both ankles in place and bends knees toward
   the toes. For a custom stance pass two [x,z,yawDegrees] arrays, left then right,
-  e.g. plant([.2,.04,10],[-.2,-.04,-10]). Lower the hips for a wide stance. If a foot
+  e.g. plant([.2,.04,10],[-.2,-.04,-10]). With hip yaw +90°, left is at negative z.
+  At the first key the solver swaps reversed contacts to keep the legs uncrossed.
+  Keep those feet on their sides for the whole clip. Lower the hips for a wide stance. If a foot
   is out of reach, reduce stance width or lower the hips at the reported time. Omit
   plant for steps, airborne moves or manual leg rotations. Animate travel in gameplay.
 - For contact, use the built-in arm solver instead of calculating angles. Inside a pose use
@@ -55,7 +60,8 @@ ALLOW_TO_TRIGGER_AVATAR_EMOTE in scene.json and use triggerSceneEmote({src:path,
 from ~system/RestrictedActions on entry. Match loop to the clip. Call stopEmote({}) on
 exit or cancellation. Walking interrupts these actions. See [work animation](work-animation.md).
 
-For custom locomotion on Bevy, check the project's SDK for AvatarMovement first.
+The web editor's Bevy runtime supports moving poses on AvatarMovement.animation.
+For other runtimes check support before relying on it.
 Only take over when the game controls movement. Update from the controller each tick:
 
 ```ts

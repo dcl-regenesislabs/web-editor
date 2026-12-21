@@ -707,6 +707,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
   const faux = registerTestModel()
   let writers = 0
   const briefs: string[] = []
+  const moduleBriefs: string[] = []
   faux.setResponses(Array.from({ length: responses.length + 8 }, (): FauxResponseFactory => (context, options, state, model) => {
     if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
       writers++
@@ -714,6 +715,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
       return fauxAssistantMessage('root.clear()')
     }
     if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('Write one new TypeScript file'))) {
+      moduleBriefs.push(textOf(context.messages.filter(message => message.role !== 'system')))
       return fauxAssistantMessage('export const go = () => 1')
     }
     const next = responses.shift() ?? fauxAssistantMessage('Sent back once more.')
@@ -731,9 +733,49 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     })
     const errors = (snapshot as FileEntry[]).slice(restore.length).flatMap(entry =>
       entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.isError ? [JSON.stringify(entry.message.content)] : [])
-    return { answer, followUps, writers, briefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
+    return { answer, followUps, writers, briefs, moduleBriefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
   } finally { agent.dispose() }
 }
+
+it('waits for real avatar clips before dispatch and restores paths without the pose programs', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const path = 'animations/kneel-20134a21_emote.glb'
+    const job = { action: 'chop', name: 'Kneel', playback: 'movement', loop: true, code: 'pose(0,{});pose(1,{})' }
+    const plan = {
+      ...DESIGN, avatarMotions: [job], defer: { models: 'Keep existing equipment' },
+      modules: { contract: 'Use Board', files: [{ path: 'src/scripts/Control.ts', job: 'Control player' }] }
+    }
+    const events: string[] = []
+    const turn = await gameTurn([...asks([
+      ['plan_game', { ...plan, avatarMotions: [{ ...job, action: 'unknown' }] }],
+      ['plan_game', { retry: true, avatarMotions: [job] }],
+      ['plan_game', { retry: true, avatarMotions: [job] }], ['build', {}]
+    ]), fauxAssistantMessage('Done.')], (tool, args) => {
+      if (tool === 'scene_request' && object(args.request) && args.request.avatar === true) {
+        expect(args.request).toEqual({ type: 'buildModel', avatar: true, name: 'Kneel', loop: true, code: job.code })
+        events.push('bake')
+        if (events.length === 1) throw Error('Foot out of reach')
+        return JSON.stringify({ path, seconds: 1 })
+      }
+      if (tool === 'write_file') {
+        events.push('write')
+        return JSON.stringify({ created: true })
+      }
+      if (tool === 'build') expect(args.plannedAvatarClips).toMatchObject([{ action: 'chop', playback: 'movement', path }])
+      return answered(tool, args)
+    }, [], undefined, 'Make a game.')
+    expect(turn.errors).toEqual([expect.stringContaining('Unknown avatar motion action'), expect.stringContaining('Foot out of reach')])
+    expect(events).toEqual(['bake', 'bake', 'write'])
+    expect(turn.moduleBriefs).toHaveLength(1)
+    expect(turn.moduleBriefs[0]).toContain(path)
+    expect(turn.moduleBriefs[0]).toContain('AvatarMovement.createOrReplace(engine.PlayerEntity')
+    expect(turn.moduleBriefs[0]).not.toContain(job.code)
+    const design = recordedDesign(turn.snapshot)!
+    expect(design.text).toContain(path)
+    expect(design.source).not.toHaveProperty('avatarMotions')
+  } finally { vi.unstubAllEnvs() }
+})
 
 it('keeps a new game read-only through a failed design and dispatches ready jobs on acceptance', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')

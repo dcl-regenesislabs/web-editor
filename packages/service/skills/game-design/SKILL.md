@@ -67,6 +67,27 @@ the safest line and the daring line different advantages. Keep rewarding
 movement abilities and give shortcuts a skill cost.
 Use game-feel/movement.md for tuning.
 
+## Player body
+
+Keep the player's Decentraland avatar and wearables visible. Only replace the
+player when the creator asks to control a separate character. Build equipment
+on its own. Never hide the avatar to fake a pose with a model or an NPC.
+
+For each physical action plan how the player's body moves, where it contacts
+equipment and how it returns to normal. Use native motion for ordinary travel.
+For a signature stance or action without an exact match, create custom avatar
+clips even when the creator only names the game. For riding and balance sports
+design a planted stance, weight shifts, takeoff and recovery as the rules require.
+Use AvatarMovement on engine.PlayerEntity for motion while travelling.
+
+Read game-feel/avatar-motion.md **before plan_game** for custom poses. With
+Scene Kit include avatarMotions in the plan alongside the game jobs. Bind each
+pose script to an action ID. Use playback movement while travelling or emote
+while stationary. Writers receive the exported paths automatically. Keep
+bindings.actions[].clip for the target object's own animation. If plan_game lacks
+avatarMotions, generate clips after planning and pass their returned paths
+to the controller. Check avatarMotion.issues at build.
+
 ## World
 
 Sketch the experience from the player's eyes. Keep the first useful action close.
@@ -103,8 +124,7 @@ and trace input through the responsible system to a visible change. Include reje
 interruption and recovery. Use native pointer hover and outlines for aimed interactions.
 Equip the first tool visibly at spawn, restore it after reset and replace it on upgrade.
 For physical work sync a fitting body motion, prop contact, sound and result. A dance or
-celebration cannot represent work. Prefer a matching kit action or verified clip. Otherwise create
-a custom clip with [avatar motion](../game-feel/avatar-motion.md). A hazard needs a
+celebration cannot represent work. A hazard needs a
 reachable trigger, a readable warning, counterplay and a consequence.
 
 ## Progression

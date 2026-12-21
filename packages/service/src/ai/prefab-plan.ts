@@ -4,6 +4,7 @@ import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
+import { avatarMotions } from './plan-motion.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -37,6 +38,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     minItems: 1, maxItems: MAX_MODEL_BUILDS, uniqueItems: true,
     description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
   })),
+  avatarMotions,
   modules: Type.Optional(MODULE_SCHEMA),
   defer: Type.Optional(Type.Object({
     models: Type.Optional(Type.String({ pattern: '\\S' })),
@@ -108,6 +110,7 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
         failed = undefined
         return input
       }
+      if (input.avatarClips !== undefined) throw Error('The editor supplies avatarClips. Submit pose scripts in avatarMotions.')
       if (input.retry === true && !failed) throw Error('No rejected plan in this turn. Send a full plan without retry.')
       const base = current?.()
       if (input.revise !== undefined && (!base?.source || input.revise !== base.revision)) {

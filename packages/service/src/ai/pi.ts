@@ -25,6 +25,7 @@ import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter 
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
 import { checkAssignments, expandLayout, fitPlannedLand, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
+import { bakeMotions, checkMotions } from './plan-motion.ts'
 import { changesProject, gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { turnTiming } from './turn-timing.ts'
 import { designOf, gamePlanReceipt, GAME_PLAN_DESCRIPTION, GAME_PLAN_RULE, GAME_PLAN_SCHEMA, checkDesign, requestsNewGame, recordedDesign, scopeQuote } from './game-plan.ts'
@@ -324,6 +325,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             ...args, modelBuilds: builds.status(), written: review.written(),
             ...(composition && craftEnabled ? { reviewArt: true } : {}),
             ...(design || (composition && district) ? { reviewMotion: true } : {}),
+            ...(design?.source?.avatarClips ? { plannedAvatarClips: design.source.avatarClips } : {}),
             ...(object(design?.source?.bindings) ? { plannedActions: design.source.bindings.actions } : {})
           } : name === 'view' ? { ...args, target: 'editor', openIfClosed: false, compareFrames: composition && craftEnabled }
             : composition && name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args
@@ -387,6 +389,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             checks = checkDesign(args, planned, waitingFor === 'new game' && !args.revise)
             if (modules && waitingFor === 'new game') checkAssignments(args)
             if (modules && jobs !== undefined) modules.check(jobs)
+            if (composition) checkMotions(args)
           } catch (error) {
             draft.reject(args)
             throw Error((error instanceof Error ? error.message : 'Invalid design.') +
@@ -414,10 +417,22 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 (error instanceof Error ? error.message : String(error)))
             }
           }
+          let resolvedPlan = args
+          if (composition && args.avatarMotions) {
+            try {
+              resolvedPlan = await bakeMotions(args, observedCall, signal)
+            } catch (error) {
+              if (signal?.aborted || error instanceof ToolRefused) throw error
+              draft.reject(args)
+              throw Error('Avatar motion failed before writers started. Retry plan_game with retry:true and corrected avatarMotions. ' +
+                (error instanceof Error ? error.message : String(error)))
+            }
+          }
           signal?.throwIfAborted()
+          const resolved = resolvedPlan === args ? planned : designOf(resolvedPlan)!
           review.plan()
           waitingFor = undefined
-          design = matches ? { ...planned, text: planned.text + matches } : planned
+          design = matches ? { ...resolved, text: resolved.text + matches } : resolved
           let next = ''
           if (modules && jobs !== undefined) {
             const started = await modules.tool.execute(id, jobs, signal, update, context)
@@ -434,7 +449,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 (error instanceof Error ? error.message : '')
             }
           }
-          const details = args.retry === true || args.revise ? { resolvedPlan: args } : {}
+          const details = args.retry === true || args.revise || resolvedPlan !== args ? { resolvedPlan } : {}
           const receipt = args.revise
             ? 'Design revision ' + design.revision + '. Update only affected bindings in the current project. Preserve manual changes.'
             : gamePlanReceipt(design, fit)

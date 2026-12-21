@@ -41,6 +41,24 @@ describe('assistant browser tools', () => {
     expect((await build()).avatarMotion.aimedActions).toEqual([])
   })
 
+  it('flags a hidden avatar or unwired riding clip even when a model is animated', async () => {
+    const { run, files, encoder } = setup()
+    const path = 'animations/balance-emote_emote.glb'
+    const file = 'src/scripts/Balance.ts'
+    const review = async () => JSON.parse(await run('build', {
+      reviewMotion: true, plannedAvatarClips: [{ path, playback: 'movement' }]
+    })).avatarMotion.issues
+    files.set(file, encoder.encode('hide(AvatarModifierType.AMT_HIDE_AVATARS); Animator.create(body, {})'))
+    const ordinary = JSON.parse(await run('build', { reviewMotion: true, plannedActions: [{ id: 'ride' }] }))
+    expect(ordinary.avatarMotion.issues).toEqual([expect.stringContaining('AMT_HIDE_AVATARS')])
+    expect(await review()).toEqual([expect.stringContaining('Missing avatar file'), expect.stringContaining('movement'), expect.stringContaining('AMT_HIDE_AVATARS')])
+    files.set(path, new Uint8Array())
+    files.set(file, encoder.encode('// "' + path + '"\nAvatarMovement.createOrReplace(engine.PlayerEntity, {animation:{src}})'))
+    expect(await review()).toEqual([expect.stringContaining('No script reference')])
+    files.set(file, encoder.encode('AvatarMovement.createOrReplace(engine.PlayerEntity, {animation:{src:"' + path + '"}})'))
+    expect(await review()).toEqual([])
+  })
+
   it('distinguishes movement clips from actions requiring emote permission', async () => {
     const { run, files, encoder } = setup()
     files.set('scene.json', encoder.encode('{}'))

@@ -51,6 +51,20 @@ it('passes only the relevant physical action and exact exported clip to each art
   expect(spec('Scenery')).toEqual({ into: 'Scenery', brief: 'carved' })
 })
 
+it('separates the player from equipment and leaves unbound art and existing actions alone', () => {
+  const avatarClips = [{ action: 'mine', playback: 'emote', path: 'animations/work_emote.glb' }]
+  const design = designOf({ ...island, avatarClips })!
+  const gear = modelAssignment({ into: 'Wood', brief: 'Equipment' }, design)
+  expect(gear.brief).toContain('without a body')
+  expect(gear.brief).not.toContain('_emote.glb')
+  expect(modelAssignment({ into: 'Market', brief: 'Stand' }, design).brief).not.toContain('without a body')
+  expect(design.text).toContain('triggerSceneEmote')
+  expect(design.text).not.toContain('AvatarMovement')
+  const draft = planDraft(undefined, () => design)
+  expect(() => draft.prepare({ ...island, avatarClips })).toThrow('editor supplies')
+  expect(designOf(draft.prepare({ revise: design.revision, screen: 'Score' }))?.text).toContain(avatarClips[0].path)
+})
+
 it('rejects unresolved dependencies, a mismatched gesture, persistent upgrade and unreachable payouts', () => {
   expect(bindingIssue(bindings)).toBeUndefined()
   expect(bindingIssue({ ...bindings, starter: undefined })).toContain('starter')
