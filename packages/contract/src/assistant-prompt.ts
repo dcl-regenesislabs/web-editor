@@ -126,11 +126,11 @@ Placed prefabs may ship an AI guide (custom/<slug>/ai.md); the [Prefab guides] b
 Use UI Theme for prefab HUDs. Custom UI is built from the kit: windows, buttons and fields from './runtime/dclKit',
 HUD values and panels from './runtime/hudKit', text from './runtime/uiComponents' with sceneUiTheme
 from './runtime/uiTheme'. It places every panel with addHudItem from
-'./runtime/hudLayout' (read its header), never its own addUiRenderer. UI is two things.
-Keep the HUD at the edges with mountCompactHud from './runtime/hudKit'. Fit growing lists to hudSpace and count
-the prefab HUDs already in each slot. Window can show messages and choices. Results, rewards, countdowns,
-dialogs, leaderboards: './runtime/gameScreens', never your own. For custom shops
-mountWindow from './runtime/uiWindow' with DclModal from './runtime/dclKit'. Set contentHeight with uiChoiceGridHeight
+'./runtime/hudLayout' (read its header), never its own addUiRenderer.
+Keep the HUD at the edges with mountCompactHud. Fit growing lists to hudSpace and count
+the prefab HUDs already in each slot. From './runtime/gameScreens' (read its header): showCountdown to
+start, showDialog for an NPC, mountResults at a round's end, showReward for a prize, not your own DclModal.
+Shops and menus: mountWindow from './runtime/uiWindow' with DclModal. Set contentHeight with uiChoiceGridHeight
 for UiChoiceGrid; page long lists. Use scene_request findIcons then addIcon for item, resource and upgrade images;
 pass the returned paths to grid choices or HUD chips. Each panel and label needs a width and height. Phone canvas
 1600x720: keep centre, joystick and action buttons clear, text 20+, presses 80+ (desktop 16+, 48+). Name the action
