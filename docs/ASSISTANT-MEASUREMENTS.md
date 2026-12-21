@@ -19,6 +19,7 @@ pueden solaparse y sus porcentajes no se suman.
 
 | Fecha | Cambio | Evidencia de tiempo | Decisión |
 |---|---|---|---|
+| 2026-12-21 | [Entrega comprobada en cocina](bench/assistant-order-check-2026-12-21.md) | De 202,47 s sin cobro a 273,30 s con primer cobro a los 213,70 s y repetición tras corregir. Otro intento interrumpido. | Conservar como candidato de calidad. Sin ahorro comparable. El encuadre en la partida sigue pendiente. |
 | 2026-12-21 | [Tres pedidos nuevos frente a main](bench/assistant-trio-2026-12-21.md) | Seis turnos de 235,36 a 181,85 s en total (−22,7 %). Dos pares verificados de 194,02 a 137,64 s (−29,1 %). | Mantener agrupación y reinicio. El juego explica 47,94 s del ahorro. Revisar animaciones en pedidos estáticos y encuadre de conjuntos. |
 | 2026-12-21 | [Agrupación automática de hijos](bench/assistant-child-batches-2026-12-21.md) | 15 operaciones con inspección de 3,054 a 1,499 s al frente y de 50,012 a 12,912 s con el editor cubierto. | Conservar para hijos independientes. Una corrida por celda. Falta medir turnos completos. |
 | 2026-12-21 | [Editor cubierto por otra ventana](bench/assistant-window-coverage-2026-12-21.md) | Las 15 operaciones pasaron de 2,956 a 0,608 s en primer plano y de 49,211 a 14,928 s con cobertura total al agrupar hijos. | Registrar pausas entre cuadros. Probar la agrupación dentro del editor antes de activarla. |
@@ -38,6 +39,20 @@ pueden solaparse y sus porcentajes no se suman.
 
 La [priorización del 19 de diciembre](bench/assistant-candidates-2026-12-19.md) distingue
 el tiempo observado en diez sesiones de lo que se podría recuperar con cambios futuros.
+
+## Comprobar una entrega de cocina
+
+Para una cocina nueva con pedidos y puntos, el plan declara `orderService: true`. La
+[guía de cocina](../packages/service/skills/game-feel/cooking-review.md) describe los campos
+del servidor y los dos momentos de observación. El [verificador](../packages/service/src/ai/order-check.ts)
+conserva los identificadores de pedido en memoria solo mientras compara los estados. El informe
+agrega contadores, sin ingredientes, identificadores ni texto de usuario.
+
+- `guide.cooking`, `guide.scene-ui` y `prefab.cameraRigRequested` cuentan solicitudes. Consultar el resultado y la captura para saber qué llegó a usarse.
+- `kitchen.required` cuenta turnos que declararon la mecánica. Auditar también los pedidos elegibles que omitieron la declaración.
+- `kitchen.baselines` cuenta grupos de observaciones con comandas activas. `kitchen.attempts` cuenta los que tuvieron entrada posterior de teclado o clic en una llamada exitosa. `kitchen.failedCalls` cuenta llamadas de prueba fallidas.
+- `kitchenDelivery` divide turnos con prueba vigente por turnos que declararon la mecánica. La prueba requiere la salida del pedido identificado, una entrega más y aumento del puntaje en la misma ronda. Una modificación de comportamiento invalida la prueba anterior.
+- `kitchenFirstServedMs` resume los tiempos desde el inicio hasta el primer cobro observado. Un turno sin cobro queda fuera del percentil y dentro del denominador de entregas. Si hubo correcciones, comparar además `kitchen.revised`, `kitchen.retried` y `kitchen.verified`. Haber cobrado en una versión anterior no acredita la versión entregada.
 
 ## Configuración actual de Scene Kit
 
