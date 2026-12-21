@@ -1336,6 +1336,14 @@ it('finds the turn length the scene kit replaces in the shared prompt', () => {
   expect(WEB_ASSISTANT_PROMPT).toContain(TURN_LENGTH)
 })
 
+it('passes desktop readability and station cues to order game writers even when the coordinator omitted them', () => {
+  const design = designOf({ ...DESIGN, orderService: true })
+  expect(design?.text).toContain('30–40 canvas units for dish names and the next action')
+  expect(design?.text).toContain('occupied stations and held items')
+  expect(designOf(DESIGN)?.text).not.toContain('ORDER HUD')
+  expect(designOf({ ...DESIGN, orderService: false })?.text).not.toContain('ORDER HUD')
+})
+
 it('gives script writers the gameplay root and placement settings without repeating model briefs', () => {
   const root = { name: 'East Press', slug: 'builtin:work-station', params: { workClip: 'Stamp', itemHeight: 1.14 } }
   const model = { into: 'Brass art', at: [12, 0, 10], brief: 'Fine brass tooling', placePrefab: { ...root, offset: [0, 1, 0] } }

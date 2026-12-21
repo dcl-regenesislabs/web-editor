@@ -165,6 +165,12 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     sections.push(`${heading}. ${value}`)
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
+  // Script writers get the design and runtime sources, but cannot read the coordinator's cooking guide.
+  if (plan.orderService === true) {
+    sections.push('ORDER HUD. On desktop use 30–40 canvas units for dish names and the next action, with explicit DclText sizes. ' +
+      'At 657 px height a 20-unit hint renders at 12 px. Allow two lines for longer translations and size the queue to fit. ' +
+      'Keep the phone layout separate. Point out the first ingredient from spawn and update the cue from occupied stations and held items.')
+  }
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
     for (const area of plan.areas.filter(object)) {
