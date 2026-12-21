@@ -7,7 +7,7 @@ import { ThemedEntity, UiText, uiSizes } from '~runtime/uiComponents'
 import { DclButton, DclText, dclKitPalette } from '~runtime/dclKit'
 import { gameScreenSizes } from '~runtime/gameScreens'
 import { changedFor } from '~runtime/uiMotion'
-import { slam } from '~runtime/pure/uiMotion'
+import { SLAM, slam } from '~runtime/pure/uiMotion'
 import { BODY_LINE, labelHeight } from '~runtime/pure/dclModalLayout'
 
 export interface HuntHudView {
@@ -49,7 +49,8 @@ function Blind(props: { view: NonNullable<HuntHudView['blind']> }) {
   const sizes = gameScreenSizes()
   const width = 900
   const title = labelHeight(1, sizes.statValue, BODY_LINE)
-  const number = labelHeight(1, sizes.countdown, BODY_LINE)
+  // the seconds land 1.3 times their size, so the box holds that peak
+  const number = labelHeight(1, sizes.countdown * SLAM.from, BODY_LINE)
   const land = slam(changedFor('prop-hunt-blind', String(props.view.seconds)))
   return <UiEntity uiTransform={{ width: '100%', height: '100%', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
     uiBackground={{ color: { r: 0, g: 0, b: 0, a: 0.94 } }}>
