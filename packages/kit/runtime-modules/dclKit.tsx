@@ -37,7 +37,7 @@ import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { dclColor, dclPalette, type DclColor } from './pure/dclUi'
 import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, dclModalLayout, textWidth, toastWidth, wrappedLines, type DclModalSize, type DclModalSizes } from './pure/dclModalLayout'
-import { hasSceneUiTheme, sceneUiTheme } from './uiTheme'
+import { hasSceneUiTheme, sceneUiShape, sceneUiTheme } from './uiTheme'
 import { actionIcon } from './actionIcons'
 import { HUD_COLUMN_WIDTH, addHudItem, markFixedWidthWindow } from './hudLayout'
 import { leavingFor, markMotion, motionNow, motionSince, motionStill, shownFor } from './uiMotion'
@@ -208,6 +208,7 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
   const lift = live && hovered ? HOVER_LIFT : 0
   const sweep = live && props.shimmer === true ? shimmer(motionNow()) : null
   const band = Math.round(face.height * 0.9)
+  const corner = (props.radius ?? sizes.buttonRadius * sceneUiShape().corner) * scale
   return <UiEntity uiTransform={{ elementId: props.id, width, height, flexShrink: 0, opacity: props.disabled === true ? 0.4 : 1, pointerFilter: 'block' }}
     onMouseDown={() => {
       if (props.disabled === true) return
@@ -216,7 +217,7 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
     }}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
     <UiEntity uiTransform={{ elementId: `${props.id}-face`, positionType: 'absolute', position: { left: (width - face.width) / 2, top: (height - face.height) / 2 - lift },
-      width: face.width, height: face.height, alignItems: 'center', justifyContent: 'center', borderRadius: (props.radius ?? sizes.buttonRadius) * scale,
+      width: face.width, height: face.height, alignItems: 'center', justifyContent: 'center', borderRadius: corner,
       overflow: 'hidden', pointerFilter: 'none' }} uiBackground={{ color: fill }}>
       {sweep !== null && <UiEntity uiTransform={{ elementId: `${props.id}-shimmer`, positionType: 'absolute', position: { left: -band + (face.width + band) * sweep, top: 0 },
         width: band, height: face.height, flexDirection: 'row', pointerFilter: 'none' }}>
@@ -283,7 +284,9 @@ export function DclModal(props: DclModalProps) {
   // opening: brackets fly out to the corners, the panel unfolds from a line to its height, then the title lands and
   // the sections come in one after another; closing: it shrinks and fades. The box keeps its full size throughout,
   // so nothing around it moves.
-  const opened = shownFor(props.id)
+  const shape = sceneUiShape()
+  // a style's pace: Racing and Arcade open quicker, Fantasy slower
+  const opened = shownFor(props.id) * shape.speed
   const leaving = leavingFor()
   const open = unfold(opened)
   const titleWidth = inner - 2 * layout.titleInset
@@ -337,7 +340,8 @@ export function DclModal(props: DclModalProps) {
   return <UiEntity uiTransform={{ elementId: props.id, width: layout.width, height: layout.height, flexShrink: 0, pointerFilter: 'block',
     opacity: leaving === null ? appear(opened, 0, 0.08) : out }}>
     <UiEntity uiTransform={{ elementId: `${props.id}-panel`, positionType: 'absolute', position: { left: (layout.width - panelWidth) / 2, top: (layout.height - panelHeight) / 2 },
-      width: panelWidth, height: panelHeight, borderRadius: Math.min(sizes.radius, panelHeight / 2), pointerFilter: 'none' }} uiBackground={{ color: palette.surface }} />
+      width: panelWidth, height: panelHeight, borderRadius: Math.min(sizes.radius * shape.corner, panelHeight / 2), pointerFilter: 'none',
+      ...(shape.outline > 0 ? { borderWidth: shape.outline, borderColor: palette.divider } : {}) }} uiBackground={{ color: palette.surface }} />
     {leaving === null && open.brackets > 0 && <DclBrackets id={`${props.id}-brackets`} width={layout.width} height={layout.height} across={open.across}
       down={open.down} opacity={open.brackets} color={palette.primary} />}
     <UiEntity uiTransform={{ elementId: `${props.id}-body`, positionType: 'absolute', position: { left: 0, top: 0 }, width: layout.width, height: layout.height,

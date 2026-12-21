@@ -1,7 +1,7 @@
 {
   "id": "41939776-72b2-45f1-b40a-097fa66c9790",
   "name": "UI Theme",
-  "description": "One accent color and appearance for game HUDs, timers, leaderboards, buttons, results and announcements.",
+  "description": "One look for game HUDs, timers, leaderboards, buttons, results and announcements: a Racing, Fantasy, Arcade or Decentraland style, or an accent color of your own.",
   "category": "custom",
   "group": "Scene UI",
   "tags": [
@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.3.2",
+  "version": "1.4.0",
   "changelog": [
+    {
+      "version": "1.4.0",
+      "notes": "A Style param: Racing, Fantasy and Arcade restyle every HUD, window and button at once (colours, corners, a rim and how quickly windows open); Decentraland is the brand purple; Custom keeps Accent Color with Dark or Light."
+    },
     {
       "version": "1.3.2",
       "notes": "Its guide points the assistant at the kit's HUD pieces and ready-made game screens (results, rewards, countdowns, dialogs, leaderboards) instead of plain panels."

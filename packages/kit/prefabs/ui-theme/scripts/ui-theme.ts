@@ -6,11 +6,15 @@ export class UiTheme {
   constructor(
     public src: string,
     public entity: Entity,
+    /** The accent of the Custom style. */
     public accentColor: ColorHex = '#FF2D55',
-    public appearance: 'Dark' | 'Light' = 'Dark'
+    /** Dark or light surfaces for the Custom style. */
+    public appearance: 'Dark' | 'Light' = 'Dark',
+    /** A whole look for every HUD, window and button: Custom uses Accent Color and Appearance; Racing, Fantasy and Arcade bring their own colours, corners and pace. */
+    public style: 'Custom' | 'Decentraland' | 'Racing' | 'Fantasy' | 'Arcade' = 'Custom'
   ) {}
 
   start(): void {
-    setUiTheme(this.entity, this.accentColor, this.appearance)
+    setUiTheme(this.entity, this.accentColor, this.appearance, this.style)
   }
 }

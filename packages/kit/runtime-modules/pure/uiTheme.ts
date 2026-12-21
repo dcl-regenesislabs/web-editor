@@ -5,6 +5,33 @@ export interface UiColor { r: number; g: number; b: number; a: number }
 // 'Brand' is the look with no UI Theme placed: Decentraland's purple surface, the one DclModal draws, so a HUD and a
 // window match from a game's first build. A placed UI Theme picks Dark or Light.
 export type UiAppearance = 'Dark' | 'Light' | 'Brand'
+// A style is a whole look for the kit: its colours, how round its corners are, an outline, and how quickly its
+// windows open. 'Custom' is Accent Color with Dark or Light; 'Decentraland' is the brand purple and pink.
+export const UI_STYLES = ['Custom', 'Decentraland', 'Racing', 'Fantasy', 'Arcade'] as const
+export type UiStyle = typeof UI_STYLES[number]
+
+interface StyleLook {
+  accent: string; panel: string; surface: string; hover: string; text: string; muted: string; border: string
+  success: string; danger: string
+  /** Corner radius against the kit's own (1 is the kit's), the outline's width, and how fast windows open (1 is the kit's). */
+  corner: number; outline: number; speed: number
+}
+
+const STYLE_LOOKS: Record<'Racing' | 'Fantasy' | 'Arcade', StyleLook> = {
+  // carbon black and a signal yellow, square corners, quick
+  Racing: { accent: '#FFD000', panel: '#0E0F12', surface: '#1B1D22', hover: '#2A2D34', text: '#FFFFFF', muted: '#A7ACB6', border: '#3A3D46',
+    success: '#4ADE80', danger: '#FF6B6B', corner: 0.25, outline: 0, speed: 1.4 },
+  // dark wood and gold, round corners, a gold rim, unhurried
+  Fantasy: { accent: '#E2B04A', panel: '#2A1D13', surface: '#3A2A1C', hover: '#4B3725', text: '#F7E8C9', muted: '#CDB892', border: '#9A7440',
+    success: '#8FD694', danger: '#FF8F7A', corner: 1.5, outline: 2, speed: 0.8 },
+  // deep violet, a neon cyan rim and a hot pink accent, quick
+  Arcade: { accent: '#FF3EA5', panel: '#120A2E', surface: '#1F1546', hover: '#2D2063', text: '#FFFFFF', muted: '#B9AEE6', border: '#00E5FF',
+    success: '#5CFF9D', danger: '#FF7A9C', corner: 0.5, outline: 3, speed: 1.2 }
+}
+
+export function uiStyle(value: unknown): UiStyle {
+  return UI_STYLES.find((style) => style === value) ?? 'Custom'
+}
 export type UiColorToken = 'accent' | 'accentText' | 'onAccent' | 'panel' | 'text' | 'accentHover' | 'surface' | 'hover' | 'muted' | 'border' | 'tint' | 'success' | 'danger'
 export interface UiColorBinding { token: UiColorToken; fallbackAccent: string }
 const colorBindings = new WeakMap<UiColor, UiColorBinding>()
@@ -31,13 +58,19 @@ function mix(a: UiColor, b: UiColor, weight: number): UiColor {
 const opaque = (color: UiColor): UiColor => ({ ...color, a: 1 })
 const WHITE: UiColor = { r: 1, g: 1, b: 1, a: 1 }
 
-export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 'Dark', fallbackAccent = accentHex) {
-  const brand = appearance === 'Brand'
-  const dark = appearance !== 'Light'
+export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 'Dark', fallbackAccent = accentHex, style: UiStyle = 'Custom') {
+  const look = style === 'Racing' || style === 'Fantasy' || style === 'Arcade' ? STYLE_LOOKS[style] : undefined
+  if (style === 'Decentraland') {
+    appearance = 'Brand'
+    accentHex = '#FF2D55'
+  }
+  if (look !== undefined) accentHex = look.accent
+  const brand = appearance === 'Brand' && look === undefined
+  const dark = appearance !== 'Light' || look !== undefined
   const accent = hexColor(accentHex)
-  const panel = brand ? opaque(dclColor.bg.surfaceBrand) : hexColor(dark ? '#16161E' : '#F7F7FA')
+  const panel = look !== undefined ? hexColor(look.panel) : brand ? opaque(dclColor.bg.surfaceBrand) : hexColor(dark ? '#16161E' : '#F7F7FA')
   const tint = mix(panel, accent, dark ? 0.16 : 0.1)
-  const text = brand ? opaque(dclColor.text.primary) : hexColor(dark ? '#FFFFFF' : '#191922')
+  const text = look !== undefined ? hexColor(look.text) : brand ? opaque(dclColor.text.primary) : hexColor(dark ? '#FFFFFF' : '#191922')
   const contrast = (a: UiColor, b: UiColor) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05)
   // Decentraland's buttons put white on its pink (a large-text contrast); any other accent keeps the 4.5 rule
   const onAccent = brand && contrast(WHITE, accent) >= 3 ? { ...WHITE } : hexColor(luminance(accent) > 0.179 ? '#000000' : '#FFFFFF')
@@ -47,18 +80,22 @@ export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 
   const theme = {
     accent, accentText: { ...accentText }, onAccent, panel, text,
     accentHover: mix(accent, hexColor(luminance(accent) > 0.179 ? '#FFFFFF' : '#000000'), 0.1),
-    surface: brand ? mix(panel, WHITE, 0.1) : hexColor(dark ? '#22222C' : '#EDEDF3'),
-    hover: brand ? mix(panel, WHITE, 0.2) : hexColor(dark ? '#32323E' : '#DDDDE7'),
-    muted: brand ? opaque(dclColor.text.secondaryOnBrand) : hexColor(dark ? '#AAAAB9' : '#626274'),
-    border: brand ? mix(panel, WHITE, 0.2) : hexColor(dark ? '#3C3C4A' : '#CDCDD9'),
+    surface: look !== undefined ? hexColor(look.surface) : brand ? mix(panel, WHITE, 0.1) : hexColor(dark ? '#22222C' : '#EDEDF3'),
+    hover: look !== undefined ? hexColor(look.hover) : brand ? mix(panel, WHITE, 0.2) : hexColor(dark ? '#32323E' : '#DDDDE7'),
+    muted: look !== undefined ? hexColor(look.muted) : brand ? opaque(dclColor.text.secondaryOnBrand) : hexColor(dark ? '#AAAAB9' : '#626274'),
+    border: look !== undefined ? hexColor(look.border) : brand ? mix(panel, WHITE, 0.2) : hexColor(dark ? '#3C3C4A' : '#CDCDD9'),
     tint,
-    success: hexColor(dark ? '#4ADE80' : '#197044'),
-    danger: hexColor(dark ? '#FF839B' : '#B91C42'),
-    radius: 12,
-    gap: 12
+    success: hexColor(look?.success ?? (dark ? '#4ADE80' : '#197044')),
+    danger: hexColor(look?.danger ?? (dark ? '#FF839B' : '#B91C42')),
+    radius: Math.round(12 * (look?.corner ?? 1)),
+    gap: 12,
+    /** Corner radius against the kit's own, the outline's width (0 for none), and how fast windows open. */
+    corner: look?.corner ?? 1,
+    outline: look?.outline ?? 0,
+    speed: look?.speed ?? 1
   }
   for (const key of Object.keys(theme)) {
-    if (key === 'radius' || key === 'gap') continue
+    if (key === 'radius' || key === 'gap' || key === 'corner' || key === 'outline' || key === 'speed') continue
     const token = key as UiColorToken
     colorBindings.set(theme[token], { token, fallbackAccent })
   }
