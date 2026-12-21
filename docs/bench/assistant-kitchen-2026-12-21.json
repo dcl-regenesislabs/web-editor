@@ -1,0 +1,175 @@
+{
+  "scenario": "co-op-kitchen",
+  "runs": [
+    {
+      "ms": 228535,
+      "outcome": "completed",
+      "visible": true,
+      "buildMs": [
+        177406
+      ],
+      "layout": [
+        {
+          "at": 181901,
+          "passed": true,
+          "issues": []
+        }
+      ],
+      "imagesMs": [
+        {
+          "at": 198616,
+          "tool": "playtest"
+        }
+      ],
+      "coordinatorCalls": 22,
+      "calls": {
+        "asset_request": 4,
+        "read_file": 10,
+        "scene_request": 43,
+        "write_file": 1,
+        "build": 1,
+        "mobile_check": 1,
+        "playtest": 3
+      },
+      "callMs": {
+        "asset_request": 294,
+        "read_file": 13,
+        "scene_request": 47520,
+        "write_file": 5,
+        "build": 4373,
+        "mobile_check": 3064,
+        "playtest": 31171
+      },
+      "distinctModelTargets": 19,
+      "revisions": 16,
+      "fileChars": 10810,
+      "importedPrefabs": 3,
+      "toolErrors": 2,
+      "partial": 0,
+      "failedSteps": 0,
+      "runtimeErrors": 0,
+      "failedBuilds": 0,
+      "tokens": {
+        "input": 272450,
+        "output": 56078,
+        "cacheRead": 1766752,
+        "cacheWrite": 114176
+      },
+      "cost": 3.1355904,
+      "previewEnd": "closed",
+      "contextChars": 447,
+      "limit": null,
+      "phasesMs": {
+        "build": 177393,
+        "checks": 17652,
+        "loopCheck": 25145,
+        "reply": 8333
+      },
+      "previewBlocked": 0,
+      "exposure": "b42c43dca22e3ad3",
+      "sceneRequests": {
+        "sceneSettings": 1,
+        "placePrefab": 22,
+        "createEntity": 3,
+        "buildModel": 37,
+        "addSound": 3,
+        "outline": 1,
+        "deleteEntity": 1,
+        "setComponent": 6,
+        "removeComponent": 9,
+        "attachScript": 1
+      },
+      "frames": {
+        "gaps": 21,
+        "max": 1000.9549999999872,
+        "n": 15438,
+        "unfocused": 44,
+        "stopped": true
+      },
+      "model": "claude-opus-5-5",
+      "version": "d593dcf2",
+      "cohort": {
+        "label": "kitchen/b",
+        "version": "cb4cb173",
+        "kit": true,
+        "studio": true,
+        "compactSkills": true,
+        "skillMissIndex": true,
+        "livePickup": true,
+        "fieldLayout": true,
+        "moduleApi": true,
+        "collectionField": true,
+        "prefabGrid": true,
+        "fastModels": true,
+        "fastCoordinator": true,
+        "earlyModelView": false,
+        "pairLayoutStop": true,
+        "fastLayout": false,
+        "phoneOverlap": "playtest",
+        "review": "off",
+        "compactAtTokens": 400000,
+        "cacheWarming": "off"
+      },
+      "toolCalls": 63,
+      "firstPlayMs": 198616,
+      "twoPlayers": true,
+      "deliveryVerified": false
+    }
+  ],
+  "historicalFirstTurns": [
+    {
+      "date": "2026-11-05",
+      "model": "claude-opus-5-5",
+      "outcome": "completed",
+      "ms": 732442,
+      "cost": 3.2345701999999994,
+      "failedBuilds": 0,
+      "calls": 77
+    },
+    {
+      "date": "2026-11-05",
+      "model": "claude-opus-5-5",
+      "outcome": "completed",
+      "ms": 812892,
+      "cost": 3.2573840000000005,
+      "failedBuilds": 0,
+      "calls": 80
+    },
+    {
+      "date": "2026-11-05",
+      "model": "claude-opus-5-5",
+      "outcome": "completed",
+      "ms": 947536,
+      "cost": 4.935288600000002,
+      "failedBuilds": 0,
+      "calls": 115
+    },
+    {
+      "date": "2026-11-05",
+      "model": "claude-opus-5-5",
+      "outcome": "completed",
+      "ms": 962207,
+      "cost": 4.6625454,
+      "failedBuilds": 0,
+      "calls": 110
+    },
+    {
+      "date": "2026-11-05",
+      "model": "claude-opus-5-5",
+      "outcome": "completed",
+      "ms": 1066087,
+      "cost": 5.296084999999998,
+      "failedBuilds": 0,
+      "calls": 116
+    },
+    {
+      "date": "2026-11-05",
+      "model": "claude-opus-5-5",
+      "outcome": "completed",
+      "ms": 1195037,
+      "cost": 5.091059199999998,
+      "failedBuilds": 0,
+      "calls": 108
+    }
+  ]
+}
