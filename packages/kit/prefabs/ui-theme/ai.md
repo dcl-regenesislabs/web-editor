@@ -6,11 +6,11 @@ prefab: ui-theme
 
 ## When to use
 
-Place one UI Theme from the library and pick a Style that fits the game, then Play: Racing (carbon and yellow, square corners) for races, time trials and cars; Fantasy (dark wood and gold, round corners and a gold rim) for adventures, quests and magic; Arcade (deep violet, neon rim, pink) for party games, quizzes and score chasers; Decentraland for the brand's purple and pink; Custom for Accent Color with Dark or Light. Run Progress, Announcer, and the 2D UI modes of Game Flow, Server Clock and Leaderboard share the palette. A single color change restyles their buttons, timers, scores, progress indicators and results together; text contrast is derived automatically. Keep one theme per scene.
+Place one UI Theme from the library and pick a Style that fits the game, then Play: Racing (carbon and yellow, square corners) for races, time trials and cars; Fantasy (dark wood and gold, round corners and a gold rim) for adventures, quests and magic; Arcade (deep violet, neon rim, pink) for party games, quizzes and score chasers; Cozy (cream and sage, very round, the one light style) for farms, islands, fishing, decorating and calm games; Sci-Fi (navy and cyan, near-square, thin cyan rim) for space, ships, cyberpunk and shooters; Decentraland for the brand's purple and pink; Custom for Accent Color with Dark or Light. Run Progress, Announcer, and the 2D UI modes of Game Flow, Server Clock and Leaderboard share the palette. A single color change restyles their buttons, timers, scores, progress indicators and results together; text contrast is derived automatically. Keep one theme per scene.
 
 ## API
 
-- `style`: Custom, Decentraland, Racing, Fantasy or Arcade. A preset brings its own colours, corners, rim and window pace, and ignores accentColor and appearance.
+- `style`: Custom, Decentraland, Racing, Fantasy, Arcade, Cozy or Sci-Fi. A preset brings its own colours, corners, rim and window pace, and ignores accentColor and appearance.
 - `accentColor`: six-digit hex color, edited with a color picker; Custom only.
 - `appearance`: Dark or Light; Custom only.
 

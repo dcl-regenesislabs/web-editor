@@ -61,7 +61,7 @@ describe('the look with no UI Theme placed', () => {
 })
 
 describe('styles', () => {
-  it.each(['Racing', 'Fantasy', 'Arcade'] as const)('%s keeps every text readable and brings its own shape', (style) => {
+  it.each(['Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi'] as const)('%s keeps every text readable and brings its own shape', (style) => {
     const t = createUiTheme('#FF2D55', 'Dark', '#FF2D55', style)
     for (const [name, color] of [['text', t.text], ['muted', t.muted], ['accentText', t.accentText]] as const) {
       expect(contrast(color, t.panel), name).toBeGreaterThanOrEqual(4.5)
@@ -84,7 +84,14 @@ describe('styles', () => {
   })
 
   it('looks different per style', () => {
-    const looks = (['Racing', 'Fantasy', 'Arcade'] as const).map((style) => createUiTheme('#FF2D55', 'Dark', '#FF2D55', style))
-    expect(new Set(looks.map((t) => JSON.stringify([t.panel, t.accent, t.corner]))).size).toBe(3)
+    const looks = (['Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi'] as const).map((style) => createUiTheme('#FF2D55', 'Dark', '#FF2D55', style))
+    expect(new Set(looks.map((t) => JSON.stringify([t.panel, t.accent, t.corner]))).size).toBe(5)
+  })
+
+  it('draws Cozy light, whatever appearance the inspector holds', () => {
+    const cozy = createUiTheme('#FF2D55', 'Dark', '#FF2D55', 'Cozy')
+    expect(contrast(cozy.panel, { r: 1, g: 1, b: 1, a: 1 })).toBeLessThan(1.2)
+    expect(contrast(cozy.text, cozy.panel)).toBeGreaterThanOrEqual(7)
+    expect(uiStyle('Sci-Fi')).toBe('Sci-Fi')
   })
 })

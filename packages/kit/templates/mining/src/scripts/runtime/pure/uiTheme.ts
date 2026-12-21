@@ -7,7 +7,7 @@ export interface UiColor { r: number; g: number; b: number; a: number }
 export type UiAppearance = 'Dark' | 'Light' | 'Brand'
 // A style is a whole look for the kit: its colours, how round its corners are, an outline, and how quickly its
 // windows open. 'Custom' is Accent Color with Dark or Light; 'Decentraland' is the brand purple and pink.
-export const UI_STYLES = ['Custom', 'Decentraland', 'Racing', 'Fantasy', 'Arcade'] as const
+export const UI_STYLES = ['Custom', 'Decentraland', 'Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi'] as const
 export type UiStyle = typeof UI_STYLES[number]
 
 interface StyleLook {
@@ -15,9 +15,12 @@ interface StyleLook {
   success: string; danger: string
   /** Corner radius against the kit's own (1 is the kit's), the outline's width, and how fast windows open (1 is the kit's). */
   corner: number; outline: number; speed: number
+  /** A light look: dark text on a pale panel. */
+  light?: boolean
 }
+type StyleWithLook = Exclude<UiStyle, 'Custom' | 'Decentraland'>
 
-const STYLE_LOOKS: Record<'Racing' | 'Fantasy' | 'Arcade', StyleLook> = {
+const STYLE_LOOKS: Record<StyleWithLook, StyleLook> = {
   // carbon black and a signal yellow, square corners, quick
   Racing: { accent: '#FFD000', panel: '#0E0F12', surface: '#1B1D22', hover: '#2A2D34', text: '#FFFFFF', muted: '#A7ACB6', border: '#3A3D46',
     success: '#4ADE80', danger: '#FF6B6B', corner: 0.25, outline: 0, speed: 1.4 },
@@ -26,7 +29,13 @@ const STYLE_LOOKS: Record<'Racing' | 'Fantasy' | 'Arcade', StyleLook> = {
     success: '#8FD694', danger: '#FF8F7A', corner: 1.5, outline: 2, speed: 0.8 },
   // deep violet, a neon cyan rim and a hot pink accent, quick
   Arcade: { accent: '#FF3EA5', panel: '#120A2E', surface: '#1F1546', hover: '#2D2063', text: '#FFFFFF', muted: '#B9AEE6', border: '#00E5FF',
-    success: '#5CFF9D', danger: '#FF7A9C', corner: 0.5, outline: 3, speed: 1.2 }
+    success: '#5CFF9D', danger: '#FF7A9C', corner: 0.5, outline: 3, speed: 1.2 },
+  // cream and sage, very round corners, a soft green rim, slow: the one light style
+  Cozy: { accent: '#4E7D4B', panel: '#F6F0E4', surface: '#ECE4D3', hover: '#E2D8C2', text: '#2F3A2C', muted: '#5E6B57', border: '#B9C7A8',
+    success: '#197044', danger: '#B4262F', corner: 2, outline: 2, speed: 0.7, light: true },
+  // deep navy and cyan, near-square corners, a thin cyan rim, quick
+  'Sci-Fi': { accent: '#2FD3FF', panel: '#07131F', surface: '#0F2133', hover: '#183049', text: '#E6F7FF', muted: '#8FB3C7', border: '#2FD3FF',
+    success: '#4ADE80', danger: '#FF6B8A', corner: 0.15, outline: 1, speed: 1.3 }
 }
 
 export function uiStyle(value: unknown): UiStyle {
@@ -59,14 +68,14 @@ const opaque = (color: UiColor): UiColor => ({ ...color, a: 1 })
 const WHITE: UiColor = { r: 1, g: 1, b: 1, a: 1 }
 
 export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 'Dark', fallbackAccent = accentHex, style: UiStyle = 'Custom') {
-  const look = style === 'Racing' || style === 'Fantasy' || style === 'Arcade' ? STYLE_LOOKS[style] : undefined
+  const look = style === 'Custom' || style === 'Decentraland' ? undefined : STYLE_LOOKS[style]
   if (style === 'Decentraland') {
     appearance = 'Brand'
     accentHex = '#FF2D55'
   }
   if (look !== undefined) accentHex = look.accent
   const brand = appearance === 'Brand' && look === undefined
-  const dark = appearance !== 'Light' || look !== undefined
+  const dark = look !== undefined ? look.light !== true : appearance !== 'Light'
   const accent = hexColor(accentHex)
   const panel = look !== undefined ? hexColor(look.panel) : brand ? opaque(dclColor.bg.surfaceBrand) : hexColor(dark ? '#16161E' : '#F7F7FA')
   const tint = mix(panel, accent, dark ? 0.16 : 0.1)

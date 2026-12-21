@@ -10,8 +10,8 @@ export class UiTheme {
     public accentColor: ColorHex = '#FF2D55',
     /** Dark or light surfaces for the Custom style. */
     public appearance: 'Dark' | 'Light' = 'Dark',
-    /** A whole look for every HUD, window and button: Custom uses Accent Color and Appearance; Racing, Fantasy and Arcade bring their own colours, corners and pace. */
-    public style: 'Custom' | 'Decentraland' | 'Racing' | 'Fantasy' | 'Arcade' = 'Custom'
+    /** A whole look for every HUD, window and button: Custom uses Accent Color and Appearance; Racing, Fantasy, Arcade, Cozy and Sci-Fi bring their own colours, corners and pace. */
+    public style: 'Custom' | 'Decentraland' | 'Racing' | 'Fantasy' | 'Arcade' | 'Cozy' | 'Sci-Fi' = 'Custom'
   ) {}
 
   start(): void {
