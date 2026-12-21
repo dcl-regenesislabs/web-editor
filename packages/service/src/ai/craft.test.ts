@@ -237,7 +237,7 @@ it.each(['standard', 'high', 'rewrite'])('tries a focused correction before a fu
   await builds.tool.execute('call', { style: 'steel', models: [{ into: 'Part', detail, brief: 'A wheel' }] }, undefined, undefined, {} as never)
   await builds.settled()
   expect(revise).toHaveBeenCalledOnce()
-  expect(revise.mock.calls[0][2]).toBe('low')
+  expect(revise.mock.calls[0][2]).not.toBe('low')
   expect(call.mock.calls[1][1]).toMatchObject({ request: { code: 'make(3)' } })
   expect(write).toHaveBeenCalledTimes(mode === 'rewrite' ? 2 : 1)
   expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { code: mode === 'rewrite' ? 'make(2)' : 'make(3)' } })

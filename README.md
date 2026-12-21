@@ -265,8 +265,8 @@ the script in `models/src/`. The assistant reviews the exported GLB with the sam
 textures that appear in the scene.
 
 For revisions and failed builds at either detail level, the assistant first requests up to three
-targeted replacements with low reasoning effort.
-If an edit is ambiguous or fails the browser build, the writer can still regenerate the model with medium effort.
+targeted replacements.
+If an edit is ambiguous or fails the browser build, the writer can still regenerate the model. Both use medium effort.
 The script still runs in a sandbox. A larger export can cost more to render or require adjustments for publishing.
 See the [assistant guide](docs/WEB-ASSISTANT.md#tools-and-lifecycle) for worker limits.
 [Model quality analysis](docs/MODEL-QUALITY.md) distinguishes authoring choices from runtime constraints.

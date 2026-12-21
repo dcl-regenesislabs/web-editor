@@ -361,7 +361,7 @@ export function createModelBuilds(options: {
         if (source && options.revise && attempt <= ATTEMPTS) {
           const correction = attempt === 1 && original ? 'Saved source' : `Fix the editor rejection: ${detail}\nRejected source`
           try {
-            const patch = await options.revise([turns[0], { role: 'user', text: correction + ':\n' + source }], signal, 'low')
+            const patch = await options.revise([turns[0], { role: 'user', text: correction + ':\n' + source }], signal)
             charge(patch.usage)
             writerTokens += patch.usage.output
             const edited = applyReview(source, patch.text).code

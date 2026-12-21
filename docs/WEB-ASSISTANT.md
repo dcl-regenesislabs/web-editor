@@ -173,7 +173,7 @@ components; see the [service README](../packages/service/README.md).
   images it resizes in `models/src/` with the script. The assistant’s studio previews and the scene
   use the exported textures. Check decals and fine lettering at the intended viewing distance.
   A revision or repair at either detail level first asks for up to three unique, non-overlapping replacements.
-  The patch writer uses low reasoning effort. The full writer takes over for ambiguous or missing edits,
+  The patch writer uses medium reasoning effort. The full writer takes over for ambiguous or missing edits,
   or if the last patch fails to build.
   These limits apply to authoring. Preview, delivery and publication have their own checks.
   The editor writes `models/<name>-<hash>.glb`, the script
