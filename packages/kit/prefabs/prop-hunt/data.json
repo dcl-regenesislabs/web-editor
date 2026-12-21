@@ -17,8 +17,12 @@
   "requiredPermissions": [
     "ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"
   ],
-  "version": "1.0.3",
+  "version": "1.0.4",
   "changelog": [
+    {
+      "version": "1.0.4",
+      "notes": "The hunters' blind holds its seconds at their landing size, so the number is never cut as it lands."
+    },
     {
       "version": "1.0.3",
       "notes": "The prop picker and the hunters' blind are drawn with the UI kit: the picker as a HUD panel with the kit's buttons, the blind's countdown landing with a slam each second."

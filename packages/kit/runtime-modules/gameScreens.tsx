@@ -18,18 +18,19 @@
 // A reward the player has just earned:
 //   showReward({ amount: 50, label: 'Coins', icon: 'assets/images/coin.png', title: 'Daily reward', onClaim })
 //   a window with the icon and "+50 Coins" counting up, and a Claim button (`button` renames it). One at a time: a
-//   second call replaces the one showing. closeReward() closes it from a script.
+//   second call replaces the one showing, whose onClaim then never runs. closeReward() closes it from a script.
 //
 // A countdown before a round starts:
 //   showCountdown(3, { go: 'GO!', title: 'Get ready', onDone: startRound })
 //   "3", "2", "1" then "GO!" in the middle of the screen, each landing with a slam; onDone runs as GO shows. The
-//   phone's touch controls are hidden while it counts.
+//   phone's touch controls are hidden while it counts. A second call restarts it: the first one's onDone never runs.
 //
 // A character speaking, a line at a time:
 //   showDialog({ speaker: 'Quizmaster Mana', lines: ['Welcome!', 'Ready for five questions?'], image: portrait,
 //     choices: [{ label: 'Not now', onPick: later }, { label: "Let's go", onPick: start }], onEnd })
 //   Next moves through the lines; the last one shows the choices (up to three) or Close. onEnd runs when it closes,
-//   whichever way. closeDialog() closes it from a script. In a game in another language, name those two buttons:
+//   whichever way; a second showDialog replaces the one open without running its onEnd. closeDialog() closes it from
+//   a script. In a game in another language, name those two buttons:
 //   showDialog({ ..., next: 'Siguiente', close: 'Cerrar' }).
 //
 // A leaderboard window:
@@ -44,12 +45,12 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
-import { DclModal, DclTag, DclText, dclKitPalette, dclModalSize, dclTagSize, type DclAction, type DclModalProps, type DclModalSize } from './dclKit'
+import { DclModal, DclTag, DclText, dclKitPalette, dclTextWidth, dclModalSize, dclTagSize, type DclAction, type DclModalProps, type DclModalSize } from './dclKit'
 import { mountWindow } from './uiWindow'
 import { addHudItem } from './hudLayout'
 import { countedValue, changedFor, motionNow, shownFor } from './uiMotion'
-import { countUp, kickScale, slam } from './pure/uiMotion'
-import { GAME_SCREEN_SIZES, MAX_STATS, boardRows, countdownStep, dialogLine, resultsContentHeight, rewardContentHeight, statTileHeight,
+import { SLAM, countUp, kickScale, slam } from './pure/uiMotion'
+import { GAME_SCREEN_SIZES, MAX_STATS, boardRows, countdownStep, dialogLine, resultsContentHeight, rewardContentHeight, slammedHeight, statTileHeight,
   type GameScreenSizes } from './pure/gameScreens'
 
 export function gameScreenSizes(phone = isMobile()): GameScreenSizes {
@@ -101,9 +102,9 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
   const palette = dclKitPalette()
   const { sizes, stats, kicker, gap, modal, inner } = resultsLayout(props)
   const headline = props.headline ?? ''
-  // the headline lands just after the window has unfolded
-  const landing = slam(shownFor(`${props.id}-headline`), 0.35)
-  const headlineHeight = labelHeight(1, sizes.headline, BODY_LINE)
+  // the headline lands just after the window has unfolded, when its peak size still fits across the window
+  const landing = dclTextWidth(headline, sizes.headline * SLAM.from) <= inner ? slam(shownFor(`${props.id}-headline`), 0.35) : { scale: 1, opacity: 1 }
+  const headlineHeight = slammedHeight(sizes.headline)
   const tile = stats.length === 0 ? 0 : Math.floor((inner - (stats.length - 1) * gap) / stats.length)
   return <DclModal {...modal}>
     {kicker > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-kicker-box`, width: inner, height: kicker, flexShrink: 0, justifyContent: 'center', pointerFilter: 'none' }}>
@@ -223,7 +224,7 @@ function CountdownView(props: { id: string; run: Countdown }) {
   const land = slam(step.since)
   const go = step.step >= Math.round(props.run.seconds)
   const width = isMobile() ? 600 : 720
-  const number = labelHeight(1, sizes.countdown, BODY_LINE)
+  const number = slammedHeight(sizes.countdown)
   const title = props.run.title === '' ? 0 : labelHeight(1, sizes.statValue, BODY_LINE)
   return <UiEntity uiTransform={{ elementId: props.id, width, height: title + number, flexShrink: 0, flexDirection: 'column', alignItems: 'center',
     pointerFilter: 'none' }}>
@@ -235,21 +236,25 @@ function CountdownView(props: { id: string; run: Countdown }) {
   </UiEntity>
 }
 
+// a plain function, not a closure made in the call: the first showCountdown may come from a round's callback, and the
+// engine stops a scene that registers a system it created inside a frame
+function countdownTick(): void {
+  const run = countdown
+  if (run === null) return
+  const elapsed = motionNow() - run.startedAt
+  if (!run.done && elapsed >= Math.round(run.seconds)) {
+    run.done = true
+    run.onDone?.()
+  }
+  if (countdownStep(elapsed, run.seconds, run.go) === null && countdown === run) countdown = null
+}
+
 /** Counts down `seconds` in the middle of the screen, then shows `go` (default 'GO!') and calls onDone. */
 export function showCountdown(seconds: number, options: { go?: string; title?: string; onDone?: () => void } = {}): void {
   countdown = { seconds, go: options.go ?? 'GO!', title: options.title ?? '', startedAt: motionNow(), onDone: options.onDone, done: false }
   if (countdownMounted) return
   countdownMounted = true
-  engine.addSystem(() => {
-    const run = countdown
-    if (run === null) return
-    const elapsed = motionNow() - run.startedAt
-    if (!run.done && elapsed >= Math.round(run.seconds)) {
-      run.done = true
-      run.onDone?.()
-    }
-    if (countdownStep(elapsed, run.seconds, run.go) === null && countdown === run) countdown = null
-  })
+  engine.addSystem(countdownTick)
   addHudItem('modal', () => countdown === null ? null : <CountdownView id="countdown" run={countdown} />,
     { open: () => countdown !== null, centred: true })
 }

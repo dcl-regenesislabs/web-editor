@@ -144,8 +144,8 @@
     "digest": "405518a6538f10209ac8cbe1aa0c72c8db15a7e7a6d5c5fb045c126c294d0ce2"
   },
   "prop-hunt": {
-    "version": "1.0.3",
-    "digest": "d4b28951f85ffa8118233e2ff871fc9e783378b18f72bc0751de53cc5583db5f"
+    "version": "1.0.4",
+    "digest": "b48d3f4197a920f3d3a12d1d7e05cd16eb072a0c03308e28d9b4cf2bd731224d"
   },
   "resource-node": {
     "version": "1.3.0",
