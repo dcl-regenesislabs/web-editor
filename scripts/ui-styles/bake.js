@@ -63,6 +63,20 @@ function leaf(x, X, Y, angle) {
   x.beginPath(); x.ellipse(6, 4, 6, 3, 0.8, 0, 7); x.fillStyle = '#A3D08C'; x.fill(); x.restore()
 }
 
+function chamferFill(x, w, h, top, mid, bottom) {
+  const c = 7
+  x.beginPath(); x.moveTo(5 + c, 5); x.lineTo(w - 5 - c, 5); x.lineTo(w - 5, 5 + c); x.lineTo(w - 5, h - 5 - c); x.lineTo(w - 5 - c, h - 5); x.lineTo(5 + c, h - 5); x.lineTo(5, h - 5 - c); x.lineTo(5, 5 + c); x.closePath()
+  const g = x.createLinearGradient(0, 5, 0, h - 5); g.addColorStop(0, top); g.addColorStop(0.5, mid); g.addColorStop(1, bottom); x.fillStyle = g; x.fill()
+  x.save(); x.clip(); x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(5, 5, w - 10, (h - 10) * 0.4); x.restore()
+}
+
+// Repaints what is drawn so far with a plain gradient and a top sheen, keeping its shape: the DUCK fills are ribbed.
+function smooth(x, w, h, top, mid, bottom) {
+  x.save(); x.globalCompositeOperation = 'source-atop'
+  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, top); g.addColorStop(0.5, mid); g.addColorStop(1, bottom); x.fillStyle = g; x.fillRect(0, 0, w, h)
+  x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(0, 0, w, h * 0.42); x.restore()
+}
+
 function pieces(I) {
   const bevel = crop(I.bevel, 0, 0, 256, 128)
   const glow = crop(I.icons, 0, 128, 128, 128)
@@ -161,8 +175,8 @@ function pieces(I) {
         x.fillStyle = '#2FD3FF'
         for (const [cx, cy, sx, sy] of [[16, 16, 1, 1], [w - 16, 16, -1, 1], [16, h - 16, 1, -1], [w - 16, h - 16, -1, -1]]) { x.fillRect(cx, cy, 12 * sx, 1.5 * sy); x.fillRect(cx, cy, 1.5 * sx, 12 * sy) }
       }],
-      button: [150, 40, (x, w, h) => { three(x, colorize(I.tacFill, '#2FD3FF', 1.6), 40, 40, 5, 5, w - 10, h - 10); three(x, colorize(I.tacBorder, '#BFE9F7', 1.2), 60, 60, 0, 0, w, h) }],
-      secondary: [150, 40, (x, w, h) => { three(x, colorize(I.tacFill, '#1E4A60', 1.3), 40, 40, 5, 5, w - 10, h - 10); three(x, colorize(I.tacBorder, '#7FA6B8', 1.2), 60, 60, 0, 0, w, h) }],
+      button: [150, 40, (x, w, h) => { chamferFill(x, w, h, '#7FEBFF', '#1FB8E6', '#0A86B3'); three(x, colorize(I.tacBorder, '#BFE9F7', 1.2), 60, 60, 0, 0, w, h) }],
+      secondary: [150, 40, (x, w, h) => { chamferFill(x, w, h, '#3A6F86', '#1E4A60', '#12303F'); three(x, colorize(I.tacBorder, '#7FA6B8', 1.2), 60, 60, 0, 0, w, h) }],
       chip: [120, 34, (x, w, h) => { x.fillStyle = 'rgba(6,16,24,.94)'; rr(x, 6, 6, w - 12, h - 12, 2); x.fill(); three(x, colorize(I.tacBorder, '#7FA6B8', 1.25), 60, 60, 0, 0, w, h) }],
       close: [48, 48, (x) => {
         const X = 24, Y = 24
@@ -179,8 +193,8 @@ function pieces(I) {
         for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { x.fillStyle = (i + j) % 2 ? '#FFFFFF' : '#16181C'; x.fillRect(w - 50 + i * 4.5, h - 30 + j * 4.5, 4.5, 4.5) }
         x.fillStyle = '#FFD000'; x.beginPath(); x.moveTo(w - 48, h - 14); x.lineTo(w - 26, h - 14); x.lineTo(w - 28, h - 11); x.lineTo(w - 50, h - 11); x.fill()
       }],
-      button: [150, 40, (x, w, h) => { three(x, colorize(I.neonFill, '#FFC400', 1.7), 50, 50, 6, 6, w - 12, h - 12); three(x, colorize(I.neonBorder, '#D8DDE6', 1.2), 70, 70, 0, 0, w, h) }],
-      secondary: [150, 40, (x, w, h) => { three(x, colorize(I.neonFill, '#4A505B', 1.3), 50, 50, 6, 6, w - 12, h - 12); three(x, colorize(I.neonBorder, '#9AA3B2', 1.2), 70, 70, 0, 0, w, h) }],
+      button: [150, 40, (x, w, h) => { three(x, colorize(I.neonFill, '#FFC400', 1.7), 50, 50, 6, 6, w - 12, h - 12); smooth(x, w, h, '#FFE55C', '#FFC400', '#E09A00'); three(x, colorize(I.neonBorder, '#D8DDE6', 1.2), 70, 70, 0, 0, w, h) }],
+      secondary: [150, 40, (x, w, h) => { three(x, colorize(I.neonFill, '#4A505B', 1.3), 50, 50, 6, 6, w - 12, h - 12); smooth(x, w, h, '#6A717D', '#4A505B', '#30353D'); three(x, colorize(I.neonBorder, '#9AA3B2', 1.2), 70, 70, 0, 0, w, h) }],
       chip: [120, 34, (x, w, h) => {
         x.fillStyle = '#0E0F12'; x.beginPath(); x.moveTo(14, 5); x.lineTo(w - 5, 5); x.lineTo(w - 14, h - 5); x.lineTo(5, h - 5); x.fill()
         three(x, colorize(I.neonBorder, '#9AA3B2', 1.2), 70, 70, 0, 0, w, h)

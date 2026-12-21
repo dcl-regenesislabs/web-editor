@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.7.0",
+  "version": "1.7.1",
   "changelog": [
+    {
+      "version": "1.7.1",
+      "notes": "Sci-Fi and Racing buttons have a smooth fill, no stripes."
+    },
     {
       "version": "1.7.0",
       "notes": "Styles read like a game's own UI: bold style fonts, larger and outlined where the style calls for it, with title decorations (Fantasy's ornament, Cozy's rule, Sci-Fi's band, Racing's left-aligned title and stripe) and bigger buttons and close buttons."

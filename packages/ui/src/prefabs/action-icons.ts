@@ -2,10 +2,12 @@
 // UI Theme styles' frames, buttons, chips and close buttons (runtime-modules/pure/uiTheme.ts).
 //
 // A texture has to be a file in the scene, so these travel the way the runtime modules do, but only into
-// a project whose runtime holds the module that draws them: a scene that never names an icon ships none. Written
-// only where no file stands, so a creator who redraws one keeps theirs. Sources and the scripts that render
+// a project whose runtime holds the module that draws them: a scene that never names an icon ships none. An icon is
+// written only where no file stands, so a creator who redraws one keeps theirs. The style pictures are the kit's
+// own art, like the modules: a copy that differs from this build's is rewritten once per connection
+// (refreshUiStylePictures), or a UI Theme update would carry new code drawing old pictures. Sources and the scripts that render
 // them: packages/kit/runtime-assets/, scripts/build-action-icons.mjs, scripts/build-ui-styles.mjs.
-import { dataLayerSaveFileBytes } from '../engine/datalayer'
+import { dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
 import { ACTION_ICON_PNGS } from './action-icon-data'
 import { UI_STYLE_PNGS } from './ui-style-data'
 
@@ -48,4 +50,19 @@ export async function vendorActionIcons(runtimeModules: string[], files: string[
   const missing = missingActionIcons(runtimeModules, files)
   for (const path of missing) await dataLayerSaveFileBytes(path, all[path])
   return missing
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
+
+/** Rewrites the project's UI style pictures that differ from this build's; returns the paths written. */
+export async function refreshUiStylePictures(files: string[]): Promise<string[]> {
+  const written: string[] = []
+  for (const [name, bytes] of Object.entries(STYLES)) {
+    const path = `${UI_STYLE_DIR}/${name}`
+    if (!files.includes(path)) continue
+    if (sameBytes(await dataLayerReadFileBytes(path), bytes)) continue
+    await dataLayerSaveFileBytes(path, bytes)
+    written.push(path)
+  }
+  return written
 }
