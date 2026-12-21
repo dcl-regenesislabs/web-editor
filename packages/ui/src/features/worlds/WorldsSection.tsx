@@ -37,8 +37,7 @@ export function WorldsSection(props: {
             <div className="eui-account-empty-icon"><GlobeIcon size={22} /></div>
             <p className="t">Sign in to see your worlds</p>
             <p className="s">
-              You are in Decentraland as a guest. Your NAMEs are worlds you can publish to, and seeing them needs a
-              wallet: sign out from your profile in Decentraland, then sign in with a wallet.
+              Your NAMEs are worlds you can publish to, and seeing them needs you signed in to Decentraland.
             </p>
             {host !== null && (
               <Button variant="primary" size="md" onClick={() => host.exit()}>Back to Decentraland</Button>

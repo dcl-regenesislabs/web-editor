@@ -164,7 +164,7 @@ export function App(props: { playing?: boolean }): JSX.Element {
         {studioHere && <AiPanel shown={rightOpen} fill={!ready || inspectorMin || entry} height={dockHeight} entry={entry} />}
         {ready && entry && !studioHere && aiAnswered && (
           <Panel title="Assistant">
-            <Notice>The assistant isn’t available to this account right now. Sign in with a wallet, or try again later.</Notice>
+            <Notice>The assistant isn’t available to this account right now. Try again later.</Notice>
           </Panel>
         )}
       </div>

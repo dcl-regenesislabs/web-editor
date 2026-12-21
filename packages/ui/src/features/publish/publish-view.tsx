@@ -16,7 +16,7 @@ import {
   CONFLICT_HEADING,
   conflictConsequence,
   conflictRows,
-  GUEST_NOTE,
+  SIGNED_OUT_NOTE,
   KEEPS_PUBLISHING,
   moveLine,
   NO_NAME_HEADING,
@@ -328,7 +328,7 @@ export function publishView(input: PublishViewInput): PublishView {
       family: 'blocked',
       mark: 'world',
       headline: SIGN_IN_TO_PUBLISH,
-      note: GUEST_NOTE,
+      note: SIGNED_OUT_NOTE,
       actions: input.exit !== undefined ? { primary: { label: 'Back to Decentraland', onClick: input.exit } } : {},
       scrimClose: true
     })
