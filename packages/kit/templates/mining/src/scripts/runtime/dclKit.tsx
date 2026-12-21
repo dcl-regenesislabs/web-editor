@@ -41,6 +41,7 @@ import { hasSceneUiTheme, sceneUiShape, sceneUiTheme } from './uiTheme'
 import { actionIcon } from './actionIcons'
 import { HUD_COLUMN_WIDTH, addHudItem, markFixedWidthWindow } from './hudLayout'
 import { leavingFor, markMotion, motionNow, motionSince, motionStill, shownFor } from './uiMotion'
+import { hexColor, uiStylePicture, UI_STYLE_SLICES, type StyleFont, type StyleInk } from './pure/uiTheme'
 import { HOVER_LIFT, appear, pressScale, sectionIn, shimmer, slam, toastIn, unfold, windowOut } from './pure/uiMotion'
 
 export { DCL_MODAL_WIDTHS, type DclModalSize }
@@ -78,6 +79,9 @@ export interface DclKitPalette {
 }
 
 const clear = (color: DclColor): DclColor => ({ ...color, a: 0 })
+// a style's picture is tinted down a touch and lights up to its own colours under the pointer
+const PICTURE_REST: DclColor = { r: 0.9, g: 0.9, b: 0.9, a: 1 }
+const PICTURE_HOVER: DclColor = { r: 1, g: 1, b: 1, a: 1 }
 
 /** The colors the components draw with: Decentraland's brand, or the scene's UI Theme when one is placed. */
 export function dclKitPalette(): DclKitPalette {
@@ -167,10 +171,31 @@ export function dclTextWidth(text: string, fontSize: number): number {
 // ---------------------------------------------------------------- basics
 
 export function DclText(props: { id?: string; value: string; size: number; color: DclColor; width: number; height: number;
-  align?: 'middle-left' | 'middle-center' | 'middle-right' | 'top-left' | 'top-center'; wrap?: boolean }) {
-  return <Label value={props.value} color={props.color} fontSize={props.size} font="sans-serif" textAlign={props.align ?? 'middle-center'}
-    textWrap={props.wrap === true ? 'wrap' : 'nowrap'}
-    uiTransform={{ elementId: props.id, width: props.width, height: props.height, flexShrink: 0, pointerFilter: 'none' }} />
+  align?: 'middle-left' | 'middle-center' | 'middle-right' | 'top-left' | 'top-center'; wrap?: boolean
+  /** A style's font (a UI Theme's), drawn at its own scale. */
+  font?: StyleFont
+  /** A copy of the text a little below and behind it, in this colour: a style's drop shadow. */
+  shadow?: DclColor }) {
+  const label = (color: DclColor, id: string | undefined, offset: number) => {
+    const labelProps: Parameters<typeof Label>[0] = { value: props.value, color, fontSize: props.size * (props.font?.scale ?? 1), font: 'sans-serif',
+      textAlign: props.align ?? 'middle-center', textWrap: props.wrap === true ? 'wrap' : 'nowrap',
+      uiTransform: { elementId: id, width: props.width, height: props.height, flexShrink: 0, pointerFilter: 'none',
+        ...(props.shadow === undefined ? {} : { positionType: 'absolute' as const, position: { left: offset, top: offset } }) } }
+    // fontSrc is newer than some scenes' SDK, so it goes on beside the typed props
+    if (props.font !== undefined) Object.assign(labelProps, { fontSrc: props.font.src })
+    return <Label {...labelProps} />
+  }
+  if (props.shadow === undefined) return label(props.color, props.id, 0)
+  const drop = Math.max(1, Math.round(props.size / 12))
+  return <UiEntity uiTransform={{ width: props.width, height: props.height, flexShrink: 0, pointerFilter: 'none' }}>
+    {label(props.shadow, undefined, drop)}
+    {label(props.color, props.id, 0)}
+  </UiEntity>
+}
+
+function inkColor(ink: StyleInk | undefined, fallback: DclColor): { color: DclColor; shadow?: DclColor } {
+  if (ink === undefined) return { color: fallback }
+  return { color: hexColor(ink.text), ...(ink.shadow === undefined ? {} : { shadow: hexColor(ink.shadow) }) }
 }
 
 export function DclDivider(props: { id?: string; width: number; palette?: DclKitPalette }) {
@@ -197,6 +222,7 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
   const [hovered, setHovered] = ReactEcs.useState(false)
   const sizes = dclModalSizes()
   const palette = props.palette ?? dclKitPalette()
+  const art = sceneUiShape().art
   const height = props.height ?? sizes.button
   const width = props.width ?? dclButtonWidth(props.label)
   const primary = (props.variant ?? 'primary') === 'primary'
@@ -206,7 +232,7 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
   const face = { width: width * scale, height: height * scale }
   const live = props.disabled !== true && !motionStill()
   const lift = live && hovered ? HOVER_LIFT : 0
-  const sweep = live && props.shimmer === true ? shimmer(motionNow()) : null
+  const sweep = live && props.shimmer === true && art === undefined ? shimmer(motionNow()) : null
   const band = Math.round(face.height * 0.9)
   const corner = (props.radius ?? sizes.buttonRadius * sceneUiShape().corner) * scale
   return <UiEntity uiTransform={{ elementId: props.id, width, height, flexShrink: 0, opacity: props.disabled === true ? 0.4 : 1, pointerFilter: 'block' }}
@@ -217,15 +243,17 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
     }}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
     <UiEntity uiTransform={{ elementId: `${props.id}-face`, positionType: 'absolute', position: { left: (width - face.width) / 2, top: (height - face.height) / 2 - lift },
-      width: face.width, height: face.height, alignItems: 'center', justifyContent: 'center', borderRadius: corner,
-      overflow: 'hidden', pointerFilter: 'none' }} uiBackground={{ color: fill }}>
+      width: face.width, height: face.height, alignItems: 'center', justifyContent: 'center',
+      ...(art === undefined ? { borderRadius: corner, overflow: 'hidden' as const } : {}), pointerFilter: 'none' }}
+      uiBackground={art === undefined ? { color: fill } : { texture: { src: uiStylePicture(art, primary ? 'button' : 'secondary') }, textureMode: 'nine-slices',
+        textureSlices: UI_STYLE_SLICES.button, color: hovered ? PICTURE_HOVER : PICTURE_REST }}>
       {sweep !== null && <UiEntity uiTransform={{ elementId: `${props.id}-shimmer`, positionType: 'absolute', position: { left: -band + (face.width + band) * sweep, top: 0 },
         width: band, height: face.height, flexDirection: 'row', pointerFilter: 'none' }}>
         {[0.16, 0.36, 0.16].map((alpha, i) => <UiEntity key={i} uiTransform={{ width: band / 3, height: face.height, pointerFilter: 'none' }}
           uiBackground={{ color: { r: 1, g: 1, b: 1, a: alpha } }} />)}
       </UiEntity>}
-      <DclText id={`${props.id}-label`} value={props.label.toUpperCase()} size={(props.fontSize ?? sizes.buttonFont) * scale}
-        color={primary ? palette.onPrimary : palette.onSecondary} width={face.width} height={face.height} />
+      <DclText id={`${props.id}-label`} value={props.label.toUpperCase()} size={(props.fontSize ?? sizes.buttonFont) * scale} width={face.width} height={face.height}
+        font={art?.fonts.button} {...inkColor(art === undefined ? undefined : primary ? art.button : art.secondary, primary ? palette.onPrimary : palette.onSecondary)} />
     </UiEntity>
   </UiEntity>
 }
@@ -236,6 +264,12 @@ export function DclCloseButton(props: { id: string; onPress(): void; size?: numb
   const sizes = dclModalSizes()
   const size = props.size ?? sizes.close
   const palette = props.palette ?? dclKitPalette()
+  const art = sceneUiShape().art
+  if (art !== undefined) {
+    return <UiEntity uiTransform={{ elementId: props.id, width: size, height: size, flexShrink: 0, pointerFilter: 'block' }}
+      uiBackground={{ texture: { src: uiStylePicture(art, 'close') }, textureMode: 'stretch', color: hovered ? PICTURE_HOVER : PICTURE_REST }}
+      onMouseDown={() => props.onPress()} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} />
+  }
   return <UiEntity uiTransform={{ elementId: props.id, width: size, height: size, flexShrink: 0, alignItems: 'center',
     justifyContent: 'center', borderRadius: props.radius ?? sizes.closeRadius, pointerFilter: 'block' }}
     uiBackground={{ color: hovered ? palette.closeHover : palette.close }}
@@ -289,7 +323,12 @@ export function DclModal(props: DclModalProps) {
   const opened = shownFor(props.id) * shape.speed
   const leaving = leavingFor()
   const open = unfold(opened)
+  const art = shape.art
   const titleWidth = inner - 2 * layout.titleInset
+  // Fantasy's ribbon sits behind a title that fits on one line, its tails past the words
+  const titleLine = dclTextWidth(layout.titleText, sizes.title) * (art?.fonts.title.scale ?? 1)
+  const banner = art?.banner === true && layout.title > 0 && titleLine <= titleWidth
+    ? { src: uiStylePicture(art, 'title'), width: Math.min(inner, titleLine + sizes.title * 5), height: layout.title + sizes.title } : null
   const landing = leaving === null && dclTextWidth(layout.titleText, sizes.title * 1.3) <= titleWidth ? slam(open.content) : { scale: 1, opacity: 1 }
   const sections: Array<{ height: number; element: ReactEcs.JSX.Element }> = []
   if (layout.image > 0) {
@@ -304,13 +343,16 @@ export function DclModal(props: DclModalProps) {
       alignItems: 'center', pointerFilter: 'none' }}>
       {layout.title > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-title-box`, width: titleWidth, height: layout.title,
         flexShrink: 0, opacity: landing.opacity, pointerFilter: 'none' }}>
-        <DclText id={`${props.id}-title`} value={layout.titleText} size={sizes.title * landing.scale} color={palette.title} width={titleWidth}
-          height={layout.title} align="top-center" wrap />
+        {banner !== null && <UiEntity uiTransform={{ elementId: `${props.id}-banner`, positionType: 'absolute', position: { left: (titleWidth - banner.width) / 2,
+          top: (layout.title - banner.height) / 2 }, width: banner.width, height: banner.height, pointerFilter: 'none' }}
+          uiBackground={{ texture: { src: banner.src }, textureMode: 'nine-slices', textureSlices: UI_STYLE_SLICES.title }} />}
+        <DclText id={`${props.id}-title`} value={layout.titleText} size={sizes.title * landing.scale} width={titleWidth}
+          height={layout.title} align="top-center" wrap font={art?.fonts.title} {...inkColor(art?.title, palette.title)} />
       </UiEntity>}
       {layout.description > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-description-box`, width: inner, height: layout.description, flexShrink: 0,
         margin: { top: layout.title > 0 ? sizes.textGap : 0 }, overflow: 'hidden', pointerFilter: 'none' }}>
         <DclText id={`${props.id}-description`} value={layout.descriptionText} size={sizes.body} color={palette.text} width={inner}
-          height={layout.description} align="top-center" wrap />
+          height={layout.description} align="top-center" wrap font={art?.fonts.body} />
       </UiEntity>}
     </UiEntity> })
   }
@@ -340,8 +382,10 @@ export function DclModal(props: DclModalProps) {
   return <UiEntity uiTransform={{ elementId: props.id, width: layout.width, height: layout.height, flexShrink: 0, pointerFilter: 'block',
     opacity: leaving === null ? appear(opened, 0, 0.08) : out }}>
     <UiEntity uiTransform={{ elementId: `${props.id}-panel`, positionType: 'absolute', position: { left: (layout.width - panelWidth) / 2, top: (layout.height - panelHeight) / 2 },
-      width: panelWidth, height: panelHeight, borderRadius: Math.min(sizes.radius * shape.corner, panelHeight / 2), pointerFilter: 'none',
-      ...(shape.outline > 0 ? { borderWidth: shape.outline, borderColor: palette.divider } : {}) }} uiBackground={{ color: palette.surface }} />
+      width: panelWidth, height: panelHeight, pointerFilter: 'none',
+      ...(art !== undefined ? {} : { borderRadius: Math.min(sizes.radius * shape.corner, panelHeight / 2),
+        ...(shape.outline > 0 ? { borderWidth: shape.outline, borderColor: palette.divider } : {}) }) }}
+      uiBackground={art === undefined ? { color: palette.surface } : { texture: { src: uiStylePicture(art, 'frame') }, textureMode: 'nine-slices', textureSlices: UI_STYLE_SLICES.frame }} />
     {leaving === null && open.brackets > 0 && <DclBrackets id={`${props.id}-brackets`} width={layout.width} height={layout.height} across={open.across}
       down={open.down} opacity={open.brackets} color={palette.primary} />}
     <UiEntity uiTransform={{ elementId: `${props.id}-body`, positionType: 'absolute', position: { left: 0, top: 0 }, width: layout.width, height: layout.height,

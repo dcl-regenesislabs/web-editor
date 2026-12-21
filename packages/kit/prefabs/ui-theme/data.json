@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.5.0",
+  "version": "1.6.0",
   "changelog": [
+    {
+      "version": "1.6.0",
+      "notes": "Each style draws with its own art and fonts: a framed window (Fantasy's carved wood and title ribbon, Cozy's gold capsule, Sci-Fi's chamfered steel, Racing's slanted frame, Arcade's neon capsule, Decentraland's purple), matching buttons, close buttons and HUD chips."
+    },
     {
       "version": "1.5.0",
       "notes": "Two more styles: Cozy (cream and sage, very round, the one light style) for calm games, and Sci-Fi (navy and cyan, near-square, a thin cyan rim) for space and shooters."
