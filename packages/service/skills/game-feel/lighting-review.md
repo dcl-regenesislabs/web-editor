@@ -42,17 +42,16 @@ after a gameplay event, explicitly restore that value through the owner.
 
 ## Judge the cause before changing the asset
 
-A game turn's two pictures are the comparison: the same game under the intended
-light on desktop and in the actual mobile preview. A successful component write
-does not establish the requested appearance, and a phone-shaped desktop view does
-not show mobile lighting.
+Judge the intended light in the desktop gameplay picture. Compare mobile lighting
+only when the creator explicitly requested Mobile Preview this turn. The layout
+check cannot establish how the mobile renderer lights the scene.
 
 A dark surface can be caused by environment light, material response, normals or
-missing textures. Name the one cause the pictures and the model's own data point
+missing textures. Name the one cause the gameplay picture and the model's own data point
 to and change that, in the turn's one batch of fixes. Preserve deliberate dark
 scenes while making action targets readable. Decorative lamps and emissive
 surfaces do not establish illumination of surrounding geometry; judge that in
-the pictures before adding or tuning `LightSource`.
+the gameplay picture before adding or tuning `LightSource`.
 
 Do not infer the effective mobile quality profile from the local-preview footer:
 in the tested runtime its label used a default while profile initialization was

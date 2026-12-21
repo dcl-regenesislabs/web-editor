@@ -8,11 +8,13 @@ import { createAssistantMessageEventStream, fauxAssistantMessage, fauxProvider, 
 import type { FauxResponseFactory, FauxResponseStep, Provider } from '@earendil-works/pi-ai'
 import { afterEach, expect, it, vi } from 'vitest'
 import { object, type AssistantServerMessage } from '../../../contract/src/assistant.ts'
-import { MOBILE_VIEW_CANNOT_OPEN } from '../../../contract/src/editor-tools.ts'
+import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_INTERRUPTED } from '../../../contract/src/editor-tools.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection, TURN_PICTURE_CHARS } from './connection.ts'
 import { designOf, recordedDesign } from './game-plan.ts'
-import { createPiFactory, exploring, PUBLIC_MODEL, standInsNote, TURN_LENGTH } from './pi.ts'
+import { createPiFactory, PUBLIC_MODEL, TURN_LENGTH } from './pi.ts'
+import { exploring, standInsNote } from './model-inspection.ts'
+import { exposure } from './measurements.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
 import type { TurnRecord } from './session-log.ts'
@@ -672,19 +674,20 @@ const DESIGN = {
   reach: { seconds: 180, every: 20, pays: 30, top: 220 }
 }
 const BRIEF = { loop: 'Unlock the exit', controls: 'E to use a key, click Retry', camera: 'Third person', style: 'Brass keys on dark oak', feedback: 'The lock turns and the door swings' }
-/** A game turn that validates without playing: a build, the machine checks and one picture of each screen. */
+/** A game turn that validates without playing: a build, the machine checks and one desktop picture. */
 const VALIDATED_GAME = [
   ['read_skill', { path: 'game-feel/SKILL.md' }],
   ['write_file', { path: 'src/scripts/Game.ts', content: 'export {}', revision: null }],
   ['build', {}], ['scene_request', { request: { type: 'check' } }], ['mobile_check', {}],
   ['playtest', { action: 'steps', steps: [{ action: 'start' }], view: true }],
-  ['view', { target: 'mobile', openIfClosed: true }], ['playtest', { action: 'stop' }]
+  ['playtest', { action: 'stop' }]
 ] as const
+const REQUESTED_PREVIEW = [...VALIDATED_GAME.slice(0, -1), ['view', { target: 'mobile', openIfClosed: true }], ['playtest', { action: 'stop' }]] as const
 const HUD = ['write_file', { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }] as const
 const EDIT_GAME = ['edit_file', { path: 'src/scripts/Game.ts', old: 'export {}', new: 'export const changed = true' }] as const
 const [BUILD, LAYOUT, DESKTOP, PHONE] = ['a clean build after the last change', 'the phone layout check', 'a desktop picture of the running game', 'a phone picture of the running game']
 const SCENE = 'a picture of the changed scene'
-const NOT_VALIDATED = `\n\nNot done this turn: ${LAYOUT}; ${DESKTOP}; ${PHONE}.`
+const NOT_VALIDATED = `\n\nNot done this turn: ${LAYOUT}; ${DESKTOP}.`
 
 // a real picture: the agent drops one it cannot decode from a message it sends
 const PICTURE = { image: readFileSync(new URL('./avatar-lineup.jpg', import.meta.url)).toString('base64'), mimeType: 'image/jpeg' }
@@ -728,7 +731,7 @@ const textOf = (messages: Parameters<FauxResponseFactory>[0]['messages']) => mes
  * each reply, the model writers it started, what each writer was sent and the tool calls that failed.
  */
 async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = [],
-  logger?: { info(message: string): void }) {
+  logger?: { info(message: string): void }, text = 'Build a game.') {
   const faux = registerTestModel()
   let writers = 0
   const briefs: string[] = []
@@ -745,7 +748,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     return typeof next === 'function' ? next(context, options, state, model) : next
   }))
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, logger)
-  const params = { provider: 'claude' as const, model: 'test', text: 'Build a game.' }
+  const params = { provider: 'claude' as const, model: 'test', text }
   let answer = ''
   const agent = await factory.create(params, async (tool, args) => browser(tool, args), event => { answer += event.text }, restore.length === 0 ? undefined : [...restore])
   try {
@@ -894,25 +897,32 @@ it('sends a game known only by its design back once when it replied without vali
   const turn = await gameTurn([...asks([['plan_game', DESIGN], ...VALIDATED_GAME.slice(1, 3)]), fauxAssistantMessage('Finished.'), fauxAssistantMessage('Nothing to add.')])
   expect(turn.followUps).toHaveLength(1)
   const followUp = turn.followUps[0].text
-  for (const missing of [LAYOUT, DESKTOP, PHONE]) expect(followUp).toContain(missing)
+  for (const missing of [LAYOUT, DESKTOP]) expect(followUp).toContain(missing)
+  expect(followUp).not.toContain(PHONE)
   expect(followUp).not.toContain(BUILD)
   // mobile_check and playtest start leave the game playing, and the editor refuses edits until a stop has run
   expect(followUp.indexOf('playtest stop')).toBeGreaterThan(-1)
   expect(followUp.indexOf('playtest stop')).toBeLessThan(followUp.indexOf('batch'))
   expect(turn).toMatchObject({ unasked: 0, answer: `Finished.\n\nNothing to add.${NOT_VALIDATED}` })
   // the first build came back clean, after the plan and the write; the recovery message counts as asked
+  const system = (turn.snapshot as FileEntry[]).flatMap(e => e.type === 'message' && e.message.role === 'system' ? [e.message] : [])[0]
+  expect(turn.timing?.measurements?.exposure).toEqual(exposure(system.sections?.preamble ?? '', system.toolsAdded ?? []))
+  expect(turn.timing?.measurements?.counts).toMatchObject({
+    'calls.plan_game': 1, 'plan.accepted': 1, 'validation.trigger.plan': 1, 'build.clean': 1,
+    'validation.recovery': 1, 'validation.outstanding': 2, pending: 0
+  })
   expect(turn.timing).toMatchObject({ firstCleanBuildMs: expect.any(Number), followUps: 1, sentBack: 1, checks: { build: { count: 1 } },
     coordinator: { calls: 5 }, beforeCleanBuild: { calls: 3 }, phases: { build: { calls: 3 }, reply: { calls: 2 } } })
 })
 
 it.each([
-  { left: 'nothing else', steps: VALIDATED_GAME, asked: [], line: `${PHONE} (the mobile preview could not open)` },
-  { left: 'the phone check', steps: VALIDATED_GAME.filter(([tool]) => tool !== 'mobile_check'), asked: [LAYOUT], line: `${LAYOUT}; ${PHONE} (the mobile preview could not open)` }
+  { left: 'nothing else', steps: REQUESTED_PREVIEW, asked: [], line: `${PHONE} (the mobile preview could not open)` },
+  { left: 'the phone check', steps: REQUESTED_PREVIEW.filter(([tool]) => tool !== 'mobile_check'), asked: [LAYOUT], line: `${LAYOUT}; ${PHONE} (the mobile preview could not open)` }
 ])('does not send a game back for a phone picture the editor answered it cannot give, with $left missing: the reply names it and why', async ({ steps, asked, line }) => {
   const turn = await gameTurn([...asks(steps), fauxAssistantMessage('Built; the phone preview would not open.')], (tool, args) => {
     if (tool === 'view' && args.target === 'mobile') throw new Error(MOBILE_VIEW_CANNOT_OPEN)
     return answered(tool, args)
-  })
+  }, [], undefined, 'Build a game and open Mobile Preview.')
   expect(turn.followUps).toHaveLength(asked.length === 0 ? 0 : 1)
   for (const name of asked) expect(turn.followUps[0].text).toContain(name)
   for (const followUp of turn.followUps) expect(followUp.text).not.toContain(PHONE)
@@ -1211,7 +1221,7 @@ it('closes a game turn 15 minutes after the assistant was sent back to validate 
   }])
   expect(turn).toMatchObject({ sent: ['write_file', 'build', 'playtest'], ended: [DONE], turn: { outcome: 'completed', limit: 'review' } })
   expect(told).toMatch(/did not run: the 15 minutes this turn had to finish checking the game are over\. Call no more tools/)
-  expect(turn.reply).toBe(`The game is built.\n\nBuilt, but not validated.\n\nNot done this turn: ${BUILD}; ${LAYOUT}; ${DESKTOP}; ${PHONE}.`)
+  expect(turn.reply).toBe(`The game is built.\n\nBuilt, but not validated.\n\nNot done this turn: ${BUILD}; ${LAYOUT}; ${DESKTOP}.`)
 })
 
 it('pauses a turn that goes on asking for tools after its 15 minutes of checking, as one that ran out of time', async () => {
@@ -1232,6 +1242,31 @@ it('accepts focused play on existing land with progression and no forced terrain
     expect(turn.errors).toEqual([expect.stringContaining('Keep progression')])
     expect(JSON.stringify(turn.snapshot)).toContain('Planned ground: 28 × 20 m')
     expect(JSON.stringify(turn.snapshot)).not.toContain('Build the ground from the AREAS')
+  } finally { vi.unstubAllEnvs() }
+})
+
+it.each(['0', '1'])('only dispatches expanded grids when enabled (flag %s)', async mode => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  vi.stubEnv('DCL_PREFAB_GRID', mode)
+  try {
+    const sent: unknown[] = []
+    const request = { type: 'placePrefab', slug: 'builtin:black-chair', name: 'Seat',
+      at: [1, 0, 0], grid: { columns: 2, rows: 1, dx: 2 } }
+    const turn = await gameTurn([...asks([['scene_request', { request }]]), fauxAssistantMessage('Done.')], (tool, args) => {
+      if (tool !== 'scene_request') return answered(tool, args)
+      sent.push(args.request)
+      return JSON.stringify({ results: [{ ok: true }, { ok: true }] })
+    })
+    expect(turn.timing?.measurements?.cohort.prefabGrid).toBe(mode === '1')
+    if (mode === '0') {
+      expect(sent).toEqual([])
+      expect(turn.errors.join()).toContain('copies')
+    } else {
+      expect(sent).toEqual([{ type: 'batch', requests: [1, 3].map((x, i) => ({
+        type: request.type, slug: request.slug, name: 'Seat ' + (i + 1), position: { x, y: 0, z: 0 }
+      })) }])
+      expect(turn.timing?.measurements?.counts).toMatchObject({ 'prefab.gridConfirmed': 1, 'sceneSuccess.placePrefab': 2 })
+    }
   } finally { vi.unstubAllEnvs() }
 })
 
@@ -1346,6 +1381,11 @@ it('starts planned visuals without waiting for the script to finish', async () =
     expect(turn.briefs[0]).toContain(DESIGN.look)
     expect(turn.briefs[0]).toContain(models[0].brief)
     expect(events).toEqual(['placed', 'model', 'script', 'build'])
+    expect(turn.timing?.measurements).toMatchObject({
+      cohort: { kit: true },
+      counts: { 'orders.planModels': 1, 'orders.planFiles': 1, 'models.queued': 1, 'models.succeeded': 1,
+        'files.started': 1, 'files.created': 1, 'validation.outstanding': 0 }
+    })
   } finally { vi.unstubAllEnvs() }
 })
 
@@ -1512,4 +1552,145 @@ it('lets a look around the scene go on while models build, and keeps a check of 
   expect(exploring('view', {})).toBe(false)
   expect(exploring('playtest', { action: 'start', view: true })).toBe(false)
   expect(standInsNote(['Farmhouse', 'School Bus'])).toContain('Farmhouse, School Bus')
+})
+
+it('takes the requested picture after that model lands while free views and unrelated builds proceed', async () => {
+  const events: string[] = []
+  let finishStove = () => {}
+  let finishSink = () => {}
+  const stove = new Promise<void>(resolve => { finishStove = resolve })
+  const sink = new Promise<void>(resolve => { finishSink = resolve })
+  const models = ['Stove', 'Sink'].map(into => ({ into, brief: 'A brass prop', triangles: 100 }))
+  const turn = await gameTurn([...asks([
+    ['build_models', { style: 'brass', models }],
+    ['view', { from: { x: 0, y: 8, z: 1 }, lookAt: { x: 0, y: 0, z: 0 } }],
+    ['view', { entity: 'Stove' }]
+  ]), fauxAssistantMessage('Done.')], async (tool, args) => {
+    if (tool === 'scene_request' && String(args.label).startsWith('Building ')) {
+      const first = args.label === 'Building Stove'
+      await (first ? stove : sink)
+      events.push(first ? 'stove' : 'sink')
+      return JSON.stringify({ id: first ? '512' : '513' })
+    }
+    if (tool === 'view' && args.entity === undefined) {
+      events.push('free')
+      setTimeout(finishStove, 100)
+    } else if (tool === 'view') {
+      events.push('target')
+      finishSink()
+    }
+    return answered(tool, args)
+  })
+  expect(events).toEqual(['free', 'stove', 'target', 'sink'])
+  expect(turn.timing?.measurements?.counts).toMatchObject({ 'view.targetWait': 1, 'view.otherTargetsPending': 1 })
+})
+
+it('reports a dismissed phone as outstanding without asking for another capture', async () => {
+  const turn = await gameTurn([...asks(REQUESTED_PREVIEW), fauxAssistantMessage('Built.')], (tool, args) => {
+    if (tool === 'view') throw new Error(MOBILE_VIEW_INTERRUPTED)
+    return answered(tool, args)
+  }, [], undefined, 'Build a game and open Mobile Preview.')
+  expect(turn.followUps).toHaveLength(0)
+  expect(turn.answer).toContain(PHONE + ' (the preview was closed or minimized during capture)')
+  expect(turn.timing?.measurements?.counts).toMatchObject({
+    'view.mobileInterrupted': 1, 'validation.outstanding': 1, 'validation.unavailable': 1
+  })
+})
+
+it.each(['0', '1'])('measures layout and stop independently of the pairing instruction (%s)', async mode => {
+  vi.stubEnv('DCL_PAIR_LAYOUT_STOP', mode)
+  const seen: string[] = []
+  const turn = await gameTurn([
+    fauxAssistantMessage([fauxToolCall('mobile_check', {}), fauxToolCall('playtest', { action: 'stop' })],
+      { stopReason: 'toolUse' }), fauxAssistantMessage('Checked.')
+  ], (tool, args) => {
+    seen.push(tool)
+    return answered(tool, args, false)
+  })
+  expect(seen).toEqual(['mobile_check', 'playtest'])
+  expect(turn.timing?.measurements).toMatchObject({
+    cohort: { pairLayoutStop: mode === '1' },
+    counts: { 'mobile.failed': 1, 'mobile.stopPaired': 1, 'mobile.stopConfirmed': 1 }
+  })
+})
+
+it.each(['0', '1'])('only accelerates the final phone check immediately followed by Stop in one reply (%s)', async mode => {
+  vi.stubEnv('DCL_FAST_LAYOUT', mode)
+  const seen: boolean[] = []
+  const turn = await gameTurn([
+    ...asks([['mobile_check', {}], ['playtest', { action: 'stop' }]]),
+    fauxAssistantMessage([fauxToolCall('mobile_check', {}), fauxToolCall('playtest', { action: 'status' }), fauxToolCall('playtest', { action: 'stop' })],
+      { stopReason: 'toolUse' }),
+    fauxAssistantMessage([fauxToolCall('mobile_check', {}), fauxToolCall('playtest', { action: 'stop' })],
+      { stopReason: 'toolUse' }), fauxAssistantMessage('Checked.')
+  ], (tool, args) => {
+    if (tool === 'mobile_check') seen.push(args.layoutOnly === true)
+    return answered(tool, args, true)
+  })
+  expect(seen).toEqual([false, false, mode === '1'])
+  expect(turn.timing?.measurements?.cohort.fastLayout).toBe(mode === '1')
+  expect(turn.timing?.measurements?.counts['mobile.layoutOnlyRequested'] ?? 0).toBe(mode === '1' ? 1 : 0)
+})
+
+it.each(['0', '1', 'all'])('limits a phone head start after Play with DCL_PHONE_OVERLAP=%s', async mode => {
+  vi.stubEnv('DCL_PHONE_OVERLAP', mode)
+  const lead: string[] = []
+  const turn = await gameTurn([
+    fauxAssistantMessage([
+      fauxToolCall('view', { target: 'editor' }), fauxToolCall('view', { target: 'mobile', openIfClosed: true })
+    ], { stopReason: 'toolUse' }), fauxAssistantMessage('Done.')
+  ], (tool, args) => {
+    if (args.preparePhone) lead.push(tool)
+    return answered(tool, args)
+  }, [], undefined, 'Build a game and open Mobile Preview.')
+  expect(lead).toEqual(mode === 'all' ? ['view'] : [])
+  expect(turn.timing?.measurements?.counts).toMatchObject({ 'view.mobileGroup.editor': 1 })
+})
+
+it.each(['0', '1'])('records the same phone opportunity with DCL_PHONE_OVERLAP=%s', async mode => {
+  vi.stubEnv('DCL_PHONE_OVERLAP', mode)
+  const lead: string[] = []
+  const turn = await gameTurn([
+    fauxAssistantMessage([
+      fauxToolCall('playtest', { action: 'start' }), fauxToolCall('view', { target: 'editor' }),
+      fauxToolCall('view', { target: 'mobile', openIfClosed: true }), fauxToolCall('playtest', { action: 'stop' })
+    ], { stopReason: 'toolUse' }), fauxAssistantMessage('Done.')
+  ], (tool, args) => {
+    if (args.preparePhone) lead.push(tool)
+    return answered(tool, args)
+  }, [], undefined, 'Build a game and open Mobile Preview.')
+  expect(lead).toEqual(mode === '1' ? ['playtest'] : [])
+  const counts = turn.timing?.measurements?.counts
+  expect(counts).toMatchObject({ 'view.mobileOverlapEligible': 1, 'view.mobileGroup.playtest': 1 })
+  expect(counts?.['view.mobileOverlapRequested'] ?? 0).toBe(Number(mode))
+})
+
+it.each(['Build a game.', 'Make it mobile friendly.', 'No abras el Mobile Preview.'])('blocks both eager and direct mobile openings for %s', async text => {
+  vi.stubEnv('DCL_PHONE_OVERLAP', 'all')
+  const delivered: string[] = []
+  const turn = await gameTurn([
+    fauxAssistantMessage([
+      fauxToolCall('view', { target: 'editor' }), fauxToolCall('view', { target: 'mobile', openIfClosed: true })
+    ], { stopReason: 'toolUse' }), fauxAssistantMessage('Done.')
+  ], (tool, args) => {
+    delivered.push(String(args.target))
+    expect(args.preparePhone).not.toBe(true)
+    return answered(tool, args)
+  }, [], undefined, text)
+  expect(delivered).toEqual(['editor'])
+  expect(turn.timing?.measurements?.counts).toMatchObject({ 'view.previewOff': 1, 'view.previewBlocked': 1 })
+  expect(turn.followUps).toHaveLength(0)
+})
+
+it('does not carry a preview request into the next message or capture an embedded phone by default', async () => {
+  const calls: string[] = []
+  const browser = (tool: string, args: Record<string, unknown>) => {
+    calls.push(String(args.target))
+    return answered(tool, args)
+  }
+  const preview = ['view', { target: 'mobile', openIfClosed: true }] as const
+  const first = await gameTurn([...asks([preview]), fauxAssistantMessage('Listo.')], browser, [], undefined, 'Abrí la vista móvil.')
+  const next = await gameTurn([...asks([['view', {}], preview]), fauxAssistantMessage('Done.')], browser, first.snapshot)
+  expect(calls).toEqual(['mobile', 'editor'])
+  expect(next.timing?.measurements?.counts).toMatchObject({ 'view.previewOff': 1, 'view.previewBlocked': 1 })
 })

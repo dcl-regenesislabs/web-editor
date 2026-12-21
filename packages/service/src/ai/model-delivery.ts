@@ -1,6 +1,19 @@
+import type { ModelCopy } from '../../../contract/src/model-placement.ts'
 import { object } from '../../../contract/src/assistant.ts'
 import { modelPreviewLimit, type ModelPreview } from '../../../contract/src/editor-tools.ts'
 import type { BrowserCall } from './types.ts'
+
+// how many of the model's other targets show it, and why any does not: each reason once, as one runs to 200 characters
+export function copiesOf(parsed: Record<string, unknown>, sent: ModelCopy[]): string {
+  // an editor page from before `also` places into alone and answers none: the service is deployed ahead of the page
+  const also = Array.isArray(parsed.also) ? parsed.also.filter(object) : sent.map((copy) => ({ into: copy.into,
+    refused: `this editor does not place also targets: copy ${typeof parsed.model === 'string' ? parsed.model : 'the model'} onto them yourself, and again after each rebuild` }))
+  const refused = new Map<string, string[]>()
+  for (const copy of also) if (typeof copy.refused === 'string') refused.set(copy.refused, [...refused.get(copy.refused) ?? [], `"${String(copy.into)}"`])
+  const placed = also.length - [...refused.values()].flat().length
+  return (placed > 0 ? `; also on ${placed} target${placed === 1 ? '' : 's'}` : '') +
+    [...refused].map(([reason, targets]) => `; not on ${targets.join(', ')}: ${reason}`).join('')
+}
 
 export function shortBuildDetail(value: unknown): string {
   return (value instanceof Error ? value.message : String(value)).slice(0, 2000)

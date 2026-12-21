@@ -1,0 +1,1331 @@
+{
+  "date": "2026-12-21",
+  "editor": "0469684c with local improvements",
+  "explorer": "b8d6e3d35",
+  "chrome": "159.0.8154.58",
+  "environment": "Fedora / XWayland / NVIDIA RTX 4070 / ANGLE Vulkan / WebGPU",
+  "modelCalls": 0,
+  "intervalMs": 50,
+  "legend": {
+    "events": "[top document, editor iframe]",
+    "raf": "[callbacks, average interval in ms, max interval in ms]",
+    "timer": "[callbacks, average interval in ms, max interval in ms]",
+    "mode": "focused, small (partial cover), covered (full cover), coveredForcedFocus (emulated focus only)",
+    "fast": "true when resolving named parents ahead of grouped creation",
+    "wall": "ms before inspect",
+    "total": "ms including inspect for 4 children",
+    "ms": "ms including inspect for 15 operations",
+    "same": "number of entities matching named-parent reference after normalizing names and resolving links"
+  },
+  "children": [
+    {
+      "mode": "focused",
+      "fast": false,
+      "wall": 782,
+      "total": 782,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            59,
+            13,
+            14
+          ],
+          "timer": [
+            16,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            58,
+            14,
+            27
+          ],
+          "timer": [
+            15,
+            50,
+            51
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "focused",
+      "fast": true,
+      "wall": 133,
+      "total": 134,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            10,
+            13,
+            13
+          ],
+          "timer": [
+            2,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            10,
+            13,
+            13
+          ],
+          "timer": [
+            2,
+            50,
+            50
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "small",
+      "fast": false,
+      "wall": 783,
+      "total": 784,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            59,
+            13,
+            14
+          ],
+          "timer": [
+            16,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            59,
+            13,
+            13
+          ],
+          "timer": [
+            16,
+            50,
+            52
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "small",
+      "fast": true,
+      "wall": 134,
+      "total": 136,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            10,
+            13,
+            13
+          ],
+          "timer": [
+            3,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            10,
+            13,
+            13
+          ],
+          "timer": [
+            3,
+            50,
+            52
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "covered",
+      "fast": false,
+      "wall": 20962,
+      "total": 20963,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            42,
+            490,
+            1001
+          ],
+          "timer": [
+            419,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            32,
+            647,
+            1001
+          ],
+          "timer": [
+            419,
+            50,
+            54
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "covered",
+      "fast": true,
+      "wall": 3040,
+      "total": 3041,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            6,
+            406,
+            1001
+          ],
+          "timer": [
+            61,
+            50,
+            52
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            5,
+            504,
+            1001
+          ],
+          "timer": [
+            61,
+            50,
+            55
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "small",
+      "fast": true,
+      "wall": 114,
+      "total": 115,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            9,
+            13,
+            13
+          ],
+          "timer": [
+            2,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            9,
+            13,
+            13
+          ],
+          "timer": [
+            2,
+            49,
+            49
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "small",
+      "fast": false,
+      "wall": 797,
+      "total": 798,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            60,
+            13,
+            13
+          ],
+          "timer": [
+            16,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            60,
+            13,
+            13
+          ],
+          "timer": [
+            16,
+            50,
+            53
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "focused",
+      "fast": true,
+      "wall": 126,
+      "total": 127,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            9,
+            13,
+            13
+          ],
+          "timer": [
+            3,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            9,
+            13,
+            13
+          ],
+          "timer": [
+            3,
+            51,
+            53
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "focused",
+      "fast": false,
+      "wall": 790,
+      "total": 791,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            59,
+            13,
+            13
+          ],
+          "timer": [
+            15,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            58,
+            14,
+            27
+          ],
+          "timer": [
+            15,
+            50,
+            50
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "covered",
+      "fast": true,
+      "wall": 2921,
+      "total": 2923,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            6,
+            403,
+            988
+          ],
+          "timer": [
+            58,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            6,
+            403,
+            988
+          ],
+          "timer": [
+            58,
+            50,
+            55
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "covered",
+      "fast": false,
+      "wall": 19037,
+      "total": 19038,
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            41,
+            451,
+            988
+          ],
+          "timer": [
+            381,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            23,
+            820,
+            1001
+          ],
+          "timer": [
+            381,
+            50,
+            80
+          ],
+          "events": []
+        }
+      ]
+    }
+  ],
+  "originalBatches": [
+    {
+      "mode": "focused",
+      "fast": false,
+      "calls": [
+        {
+          "ms": 2155,
+          "ok": 11,
+          "attempts": 11
+        },
+        {
+          "ms": 800,
+          "ok": 4,
+          "attempts": 4
+        }
+      ],
+      "wall": 2955,
+      "ms": 2956,
+      "same": 11,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            221,
+            13,
+            14
+          ],
+          "timer": [
+            59,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            221,
+            13,
+            13
+          ],
+          "timer": [
+            59,
+            50,
+            52
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "focused",
+      "fast": true,
+      "calls": [
+        {
+          "ms": 137,
+          "ok": 4,
+          "attempts": 4
+        },
+        {
+          "ms": 326,
+          "ok": 7,
+          "attempts": 7
+        },
+        {
+          "ms": 139,
+          "ok": 4,
+          "attempts": 4
+        }
+      ],
+      "wall": 603,
+      "ms": 608,
+      "same": 11,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            45,
+            13,
+            14
+          ],
+          "timer": [
+            13,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            45,
+            13,
+            13
+          ],
+          "timer": [
+            13,
+            50,
+            50
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "covered",
+      "fast": true,
+      "calls": [
+        {
+          "ms": 2891,
+          "ok": 4,
+          "attempts": 4
+        },
+        {
+          "ms": 9053,
+          "ok": 7,
+          "attempts": 7
+        },
+        {
+          "ms": 2983,
+          "ok": 4,
+          "attempts": 4
+        }
+      ],
+      "wall": 14927,
+      "ms": 14928,
+      "same": 11,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            31,
+            468,
+            1001
+          ],
+          "timer": [
+            298,
+            50,
+            52
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            18,
+            826,
+            1014
+          ],
+          "timer": [
+            298,
+            50,
+            82
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "covered",
+      "fast": false,
+      "calls": [
+        {
+          "ms": 30198,
+          "ok": 11,
+          "attempts": 11
+        },
+        {
+          "ms": 19012,
+          "ok": 4,
+          "attempts": 4
+        }
+      ],
+      "wall": 49210,
+      "ms": 49211,
+      "same": 11,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            102,
+            486,
+            1001
+          ],
+          "timer": [
+            985,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            61,
+            819,
+            1014
+          ],
+          "timer": [
+            985,
+            50,
+            69
+          ],
+          "events": []
+        }
+      ]
+    }
+  ],
+  "instrumentedCalls": [
+    {
+      "mode": "focused",
+      "metric": {
+        "visibility": "visible",
+        "clock": "none",
+        "render": {
+          "focus": "focused",
+          "frames": 58,
+          "elapsedMs": 778,
+          "maxGapMs": 17
+        }
+      },
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            59,
+            13,
+            13
+          ],
+          "timer": [
+            16,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            59,
+            13,
+            13
+          ],
+          "timer": [
+            16,
+            50,
+            50
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "small",
+      "metric": {
+        "visibility": "visible",
+        "clock": "none",
+        "render": {
+          "focus": "unfocused",
+          "frames": 61,
+          "elapsedMs": 882,
+          "maxGapMs": 91
+        }
+      },
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            66,
+            13,
+            14
+          ],
+          "timer": [
+            18,
+            50,
+            51
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            61,
+            14,
+            80
+          ],
+          "timer": [
+            17,
+            53,
+            142
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "covered",
+      "metric": {
+        "visibility": "visible",
+        "clock": "none",
+        "render": {
+          "focus": "unfocused",
+          "frames": 21,
+          "elapsedMs": 20369,
+          "maxGapMs": 1039
+        }
+      },
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            43,
+            478,
+            1001
+          ],
+          "timer": [
+            407,
+            50,
+            52
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": false,
+          "raf": [
+            21,
+            1003,
+            1014
+          ],
+          "timer": [
+            405,
+            50,
+            124
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "focused",
+      "metric": {
+        "visibility": "visible",
+        "clock": "none",
+        "render": {
+          "focus": "focused",
+          "frames": 58,
+          "elapsedMs": 789,
+          "maxGapMs": 47
+        }
+      },
+      "ok": 4,
+      "events": [
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            59,
+            13,
+            13
+          ],
+          "timer": [
+            15,
+            50,
+            50
+          ],
+          "events": []
+        },
+        {
+          "visible": "visible",
+          "focus": true,
+          "raf": [
+            58,
+            14,
+            27
+          ],
+          "timer": [
+            15,
+            50,
+            65
+          ],
+          "events": []
+        }
+      ]
+    }
+  ],
+  "staticPage": [
+    {
+      "mode": "focused",
+      "plain": {
+        "visible": "visible",
+        "focus": true,
+        "raf": [
+          330,
+          13,
+          14
+        ],
+        "timer": [
+          88,
+          50,
+          50
+        ],
+        "events": []
+      },
+      "events": [
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            4,
+            1000,
+            1000
+          ],
+          "events": []
+        },
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            4,
+            1000,
+            1000
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "small",
+      "plain": {
+        "visible": "visible",
+        "focus": false,
+        "raf": [
+          330,
+          13,
+          14
+        ],
+        "timer": [
+          88,
+          50,
+          50
+        ],
+        "events": []
+      },
+      "events": [
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            4,
+            1000,
+            1000
+          ],
+          "events": []
+        },
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            4,
+            1000,
+            1000
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "covered",
+      "plain": {
+        "visible": "visible",
+        "focus": false,
+        "raf": [
+          330,
+          13,
+          14
+        ],
+        "timer": [
+          88,
+          50,
+          50
+        ],
+        "events": []
+      },
+      "events": [
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            5,
+            1000,
+            1000
+          ],
+          "events": []
+        },
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            5,
+            1000,
+            1000
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "focused",
+      "plain": {
+        "visible": "visible",
+        "focus": true,
+        "raf": [
+          330,
+          13,
+          14
+        ],
+        "timer": [
+          88,
+          50,
+          53
+        ],
+        "events": []
+      },
+      "events": [
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            5,
+            1000,
+            1000
+          ],
+          "events": []
+        },
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            5,
+            1000,
+            1000
+          ],
+          "events": []
+        }
+      ]
+    }
+  ],
+  "animatedCanvas": [
+    {
+      "mode": "focused",
+      "plain": {
+        "visible": "visible",
+        "focus": true,
+        "raf": [
+          331,
+          13,
+          14
+        ],
+        "timer": [
+          88,
+          50,
+          50
+        ],
+        "events": []
+      },
+      "events": [
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            4,
+            1000,
+            1000
+          ],
+          "events": []
+        },
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            4,
+            1000,
+            1009
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "small",
+      "plain": {
+        "visible": "visible",
+        "focus": false,
+        "raf": [
+          330,
+          13,
+          14
+        ],
+        "timer": [
+          88,
+          50,
+          50
+        ],
+        "events": []
+      },
+      "events": [
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            4,
+            1000,
+            1000
+          ],
+          "events": []
+        },
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            4,
+            1000,
+            1000
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "covered",
+      "plain": {
+        "visible": "visible",
+        "focus": false,
+        "raf": [
+          5,
+          1001,
+          1001
+        ],
+        "timer": [
+          88,
+          50,
+          50
+        ],
+        "events": []
+      },
+      "events": [
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            5,
+            1000,
+            1000
+          ],
+          "events": []
+        },
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            5,
+            1000,
+            1000
+          ],
+          "events": []
+        }
+      ]
+    },
+    {
+      "mode": "focused",
+      "plain": {
+        "visible": "visible",
+        "focus": true,
+        "raf": [
+          331,
+          13,
+          14
+        ],
+        "timer": [
+          88,
+          50,
+          50
+        ],
+        "events": []
+      },
+      "events": [
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            5,
+            1000,
+            1000
+          ],
+          "events": []
+        },
+        {
+          "visible": "hidden",
+          "focus": false,
+          "raf": [
+            0,
+            0,
+            0
+          ],
+          "timer": [
+            5,
+            1000,
+            1000
+          ],
+          "events": []
+        }
+      ]
+    }
+  ],
+  "forcedFocus": {
+    "mode": "coveredForcedFocus",
+    "events": [
+      {
+        "visible": "visible",
+        "focus": true,
+        "raf": [
+          10,
+          448,
+          1001
+        ],
+        "timer": [
+          92,
+          50,
+          50
+        ],
+        "events": []
+      },
+      {
+        "visible": "visible",
+        "focus": true,
+        "raf": [
+          10,
+          448,
+          1001
+        ],
+        "timer": [
+          92,
+          50,
+          50
+        ],
+        "events": []
+      }
+    ]
+  }
+}

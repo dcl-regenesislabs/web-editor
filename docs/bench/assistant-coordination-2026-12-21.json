@@ -1,0 +1,855 @@
+{
+  "version": "0469684c with local changes",
+  "model": "claude-opus-5-5",
+  "order": [
+    "J1",
+    "K1",
+    "K2",
+    "J2",
+    "L1",
+    "L2"
+  ],
+  "editor": "f4cf2d38c05421906ce13d1728336c4db0f52434a4a5647298599ee0a7375ce7",
+  "missReplay": {
+    "aggregate": {
+      "catalogSize": 28,
+      "sections": 296,
+      "skillsWithSections": 28,
+      "pageChars": 405196,
+      "indexChars": 22559,
+      "confirmedSectionOffsets": 296,
+      "successfulQueries": 28,
+      "fullReadUnchanged": 28
+    },
+    "largest": 1169,
+    "previous": {
+      "sessions": 31,
+      "queries": 7,
+      "count": 1,
+      "prior": 16589,
+      "new": 705,
+      "changedResults": 0
+    }
+  },
+  "pairs": [
+    {
+      "id": "pair-1",
+      "control": {
+        "ms": 105915,
+        "usefulMs": 33558,
+        "verified": true,
+        "cost": 0.7859626,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "toolCalls": 23,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "coordinatorCalls": 16,
+        "tokens": {
+          "input": 38861,
+          "output": 8950,
+          "cacheRead": 742793,
+          "cacheWrite": 60592
+        },
+        "phasesMs": {
+          "build": 33585,
+          "checks": 47053,
+          "loopCheck": 18746,
+          "reply": 6522
+        },
+        "models": {
+          "attempts": 4,
+          "delivered": 4,
+          "additionalCopies": 0,
+          "rebuilt": 1,
+          "distinctTargets": 3
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 1,
+        "reportedRuntimeErrors": 0,
+        "pendingValidation": 0,
+        "artQueuedMs": 12901,
+        "builds": 2,
+        "runtimeErrorsDuringBuild": 0,
+        "mobilePictures": 1,
+        "fieldPlaced": 1,
+        "writtenChars": 0,
+        "scoreAtPlay": 1,
+        "roundSeconds": [
+          90
+        ],
+        "lastArtMs": 40843,
+        "firstBuildWithAllArtMs": 40843,
+        "firstScoreMs": 99393,
+        "mobilePass": [
+          true
+        ],
+        "guides": {
+          "reads": 4,
+          "chars": 6141,
+          "empty": 2,
+          "found": 2
+        },
+        "operations": {
+          "placePrefab": 6,
+          "placePrefabGuide": 5,
+          "search_prefabs": 1,
+          "import_prefab": 1,
+          "importOptions": 1,
+          "pipeLiteralMiss": 2,
+          "placePrefabOptions": 4
+        },
+        "exposure": "dc4b4458fa8215c0",
+        "clicks": {
+          "button.requested": 1,
+          "button.dispatched": 1,
+          "button.checks": 1,
+          "button.checkPassed": 1,
+          "button.waitMs": 2766
+        },
+        "toolResultChars": 22656,
+        "discoveryChars": {
+          "read_skill": 179,
+          "read_file": 6861,
+          "search_files": 0,
+          "asset_request": 661
+        },
+        "discoveryTotal": 7701,
+        "skillMisses": 0,
+        "projectGuideViaSkill": 0,
+        "mobileViewMs": 23319,
+        "auditAlreadyPlaying": true,
+        "skillReads": 1,
+        "skillErrors": 0,
+        "inTurnMeasures": {
+          "guide.game-feel": 1,
+          "prefabGuide.chars": 6141,
+          "prefabGuide.empty": 2,
+          "prefabGuide.found": 2,
+          "prefab.options": 4
+        },
+        "cohort": {
+          "label": "coordination/j",
+          "version": "0469684c-J",
+          "kit": true,
+          "studio": true,
+          "compactSkills": true,
+          "moduleApi": false,
+          "collectionField": true,
+          "prefabGrid": true,
+          "fastModels": true,
+          "fastCoordinator": true,
+          "earlyModelView": false,
+          "pairLayoutStop": true,
+          "fastLayout": false,
+          "phoneOverlap": "playtest",
+          "review": "off",
+          "compactAtTokens": 400000,
+          "cacheWarming": "off"
+        },
+        "fixedChars": 112534,
+        "phoneOverlap": 1,
+        "playToMobileMs": 27796,
+        "groundExposed": 1,
+        "launchToLastArtMs": 27942,
+        "liveWalk": {},
+        "countdownSeconds": [
+          3
+        ],
+        "skillChars": 179,
+        "fieldBriefEligible": null,
+        "fieldBriefSent": null,
+        "missIndexReplies": 0,
+        "desktopPictures": 2,
+        "firstWalkScored": false,
+        "walks": 2,
+        "reachedWalks": 2,
+        "initialFieldInside": true,
+        "initialSpawnInside": true,
+        "freshRoundInPriorReply": false,
+        "failedStepMs": 5100
+      },
+      "variant": {
+        "ms": 93180,
+        "usefulMs": 28878,
+        "verified": true,
+        "cost": 0.6364438,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "toolCalls": 20,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "coordinatorCalls": 12,
+        "tokens": {
+          "input": 39741,
+          "output": 7922,
+          "cacheRead": 564024,
+          "cacheWrite": 41247
+        },
+        "phasesMs": {
+          "build": 28918,
+          "checks": 47453,
+          "loopCheck": 9965,
+          "reply": 6834
+        },
+        "models": {
+          "attempts": 4,
+          "delivered": 4,
+          "additionalCopies": 0,
+          "rebuilt": 1,
+          "distinctTargets": 3
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 0,
+        "reportedRuntimeErrors": 0,
+        "pendingValidation": 0,
+        "artQueuedMs": 14202,
+        "builds": 2,
+        "runtimeErrorsDuringBuild": 0,
+        "mobilePictures": 1,
+        "fieldPlaced": 1,
+        "writtenChars": 0,
+        "scoreAtPlay": 1,
+        "roundSeconds": [
+          90
+        ],
+        "lastArtMs": 38823,
+        "firstBuildWithAllArtMs": 38823,
+        "firstScoreMs": 83980,
+        "mobilePass": [
+          true
+        ],
+        "guides": {},
+        "operations": {
+          "placePrefab": 5,
+          "placePrefabGuide": 5,
+          "search_prefabs": 1,
+          "placePrefabOptions": 4,
+          "setParams": 4
+        },
+        "exposure": "b95adb9ab7fcd622",
+        "clicks": {
+          "button.requested": 1,
+          "button.dispatched": 1,
+          "button.checks": 1,
+          "button.checkPassed": 1,
+          "button.waitMs": 2767
+        },
+        "toolResultChars": 17937,
+        "discoveryChars": {
+          "read_skill": 172,
+          "read_file": 0,
+          "search_files": 0,
+          "asset_request": 0
+        },
+        "discoveryTotal": 172,
+        "skillMisses": 0,
+        "projectGuideViaSkill": 1,
+        "mobileViewMs": 22576,
+        "auditAlreadyPlaying": true,
+        "skillReads": 1,
+        "skillErrors": 1,
+        "inTurnMeasures": {
+          "guide.other": 1,
+          "prefab.options": 4
+        },
+        "cohort": {
+          "label": "coordination/k",
+          "version": "0469684c-K",
+          "kit": true,
+          "studio": true,
+          "compactSkills": true,
+          "skillMissIndex": true,
+          "fieldLayout": true,
+          "moduleApi": false,
+          "collectionField": true,
+          "prefabGrid": true,
+          "fastModels": true,
+          "fastCoordinator": true,
+          "earlyModelView": false,
+          "pairLayoutStop": true,
+          "fastLayout": false,
+          "phoneOverlap": "playtest",
+          "review": "off",
+          "compactAtTokens": 400000,
+          "cacheWarming": "off"
+        },
+        "fixedChars": 113137,
+        "phoneOverlap": 1,
+        "playToMobileMs": 26987,
+        "groundExposed": 1,
+        "launchToLastArtMs": 24621,
+        "liveWalk": {},
+        "countdownSeconds": [
+          3
+        ],
+        "skillChars": 172,
+        "fieldBriefEligible": 2,
+        "fieldBriefSent": 2,
+        "missIndexReplies": 0,
+        "desktopPictures": 1,
+        "firstWalkScored": true,
+        "walks": 1,
+        "reachedWalks": 1,
+        "initialFieldInside": true,
+        "initialSpawnInside": true,
+        "freshRoundInPriorReply": true,
+        "failedStepMs": 0
+      },
+      "first": "control"
+    },
+    {
+      "id": "pair-2",
+      "control": {
+        "ms": 99196,
+        "usefulMs": 28591,
+        "verified": true,
+        "cost": 0.6496402,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "toolCalls": 19,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "coordinatorCalls": 11,
+        "tokens": {
+          "input": 38634,
+          "output": 7365,
+          "cacheRead": 564071,
+          "cacheWrite": 46998
+        },
+        "phasesMs": {
+          "build": 28629,
+          "checks": 51719,
+          "loopCheck": 11457,
+          "reply": 7382
+        },
+        "models": {
+          "attempts": 4,
+          "delivered": 4,
+          "additionalCopies": 0,
+          "rebuilt": 1,
+          "distinctTargets": 3
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 0,
+        "reportedRuntimeErrors": 0,
+        "pendingValidation": 0,
+        "artQueuedMs": 14915,
+        "builds": 2,
+        "runtimeErrorsDuringBuild": 0,
+        "mobilePictures": 1,
+        "fieldPlaced": 1,
+        "writtenChars": 0,
+        "scoreAtPlay": 1,
+        "roundSeconds": [
+          90
+        ],
+        "lastArtMs": 40336,
+        "firstBuildWithAllArtMs": 40336,
+        "firstScoreMs": 89253,
+        "mobilePass": [
+          true
+        ],
+        "guides": {},
+        "operations": {
+          "placePrefab": 6,
+          "placePrefabGuide": 5,
+          "search_prefabs": 1,
+          "placePrefabOptions": 4,
+          "setParams": 3
+        },
+        "exposure": "dc4b4458fa8215c0",
+        "clicks": {
+          "button.requested": 1,
+          "button.dispatched": 1,
+          "button.checks": 1,
+          "button.checkPassed": 1,
+          "button.waitMs": 4766
+        },
+        "toolResultChars": 34102,
+        "discoveryChars": {
+          "read_skill": 16589,
+          "read_file": 0,
+          "search_files": 0,
+          "asset_request": 0
+        },
+        "discoveryTotal": 16589,
+        "skillMisses": 1,
+        "projectGuideViaSkill": 0,
+        "mobileViewMs": 23027,
+        "auditAlreadyPlaying": true,
+        "skillReads": 1,
+        "skillErrors": 0,
+        "inTurnMeasures": {
+          "guide.game-feel": 1,
+          "prefab.options": 4
+        },
+        "cohort": {
+          "label": "coordination/j",
+          "version": "0469684c-J",
+          "kit": true,
+          "studio": true,
+          "compactSkills": true,
+          "skillMissIndex": false,
+          "fieldLayout": false,
+          "moduleApi": false,
+          "collectionField": true,
+          "prefabGrid": true,
+          "fastModels": true,
+          "fastCoordinator": true,
+          "earlyModelView": false,
+          "pairLayoutStop": true,
+          "fastLayout": false,
+          "phoneOverlap": "playtest",
+          "review": "off",
+          "compactAtTokens": 400000,
+          "cacheWarming": "off"
+        },
+        "fixedChars": 112534,
+        "phoneOverlap": 1,
+        "playToMobileMs": 27525,
+        "groundExposed": 1,
+        "launchToLastArtMs": 25421,
+        "liveWalk": {},
+        "countdownSeconds": [
+          5
+        ],
+        "skillChars": 16589,
+        "fieldBriefEligible": 2,
+        "fieldBriefSent": 0,
+        "missIndexReplies": 0,
+        "desktopPictures": 2,
+        "firstWalkScored": true,
+        "walks": 1,
+        "reachedWalks": 1,
+        "initialFieldInside": true,
+        "initialSpawnInside": true,
+        "freshRoundInPriorReply": false,
+        "failedStepMs": 0
+      },
+      "variant": {
+        "ms": 92916,
+        "usefulMs": 31167,
+        "verified": true,
+        "cost": 0.6055516,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "toolCalls": 24,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "coordinatorCalls": 13,
+        "tokens": {
+          "input": 38872,
+          "output": 8312,
+          "cacheRead": 736468,
+          "cacheWrite": 27306
+        },
+        "phasesMs": {
+          "build": 31204,
+          "checks": 45441,
+          "loopCheck": 8567,
+          "reply": 7694
+        },
+        "models": {
+          "attempts": 5,
+          "delivered": 5,
+          "additionalCopies": 0,
+          "rebuilt": 2,
+          "distinctTargets": 3
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 0,
+        "reportedRuntimeErrors": 0,
+        "pendingValidation": 0,
+        "artQueuedMs": 14860,
+        "builds": 2,
+        "runtimeErrorsDuringBuild": 0,
+        "mobilePictures": 1,
+        "fieldPlaced": 1,
+        "writtenChars": 0,
+        "scoreAtPlay": 1,
+        "roundSeconds": [
+          90
+        ],
+        "lastArtMs": 37755,
+        "firstBuildWithAllArtMs": 37755,
+        "firstScoreMs": 82661,
+        "mobilePass": [
+          true
+        ],
+        "guides": {
+          "reads": 3,
+          "chars": 14453,
+          "found": 3
+        },
+        "operations": {
+          "placePrefab": 6,
+          "placePrefabGuide": 5,
+          "search_prefabs": 1,
+          "import_prefab": 2,
+          "importOptions": 2,
+          "placePrefabOptions": 4
+        },
+        "exposure": "b95adb9ab7fcd622",
+        "clicks": {
+          "button.requested": 1,
+          "button.dispatched": 1,
+          "button.checks": 1,
+          "button.checkPassed": 1,
+          "button.waitMs": 2767
+        },
+        "toolResultChars": 46993,
+        "discoveryChars": {
+          "read_skill": 16466,
+          "read_file": 14453,
+          "search_files": 0,
+          "asset_request": 1345
+        },
+        "discoveryTotal": 32264,
+        "skillMisses": 0,
+        "projectGuideViaSkill": 0,
+        "mobileViewMs": 21649,
+        "auditAlreadyPlaying": true,
+        "skillReads": 1,
+        "skillErrors": 0,
+        "inTurnMeasures": {
+          "guide.game-feel": 1,
+          "prefabGuide.chars": 14453,
+          "prefabGuide.found": 3,
+          "prefab.options": 4
+        },
+        "cohort": {
+          "label": "coordination/k",
+          "version": "0469684c-K",
+          "kit": true,
+          "studio": true,
+          "compactSkills": true,
+          "skillMissIndex": true,
+          "fieldLayout": true,
+          "moduleApi": false,
+          "collectionField": true,
+          "prefabGrid": true,
+          "fastModels": true,
+          "fastCoordinator": true,
+          "earlyModelView": false,
+          "pairLayoutStop": true,
+          "fastLayout": false,
+          "phoneOverlap": "playtest",
+          "review": "off",
+          "compactAtTokens": 400000,
+          "cacheWarming": "off"
+        },
+        "fixedChars": 113137,
+        "phoneOverlap": 1,
+        "playToMobileMs": 26651,
+        "groundExposed": 1,
+        "launchToLastArtMs": 22895,
+        "liveWalk": {},
+        "countdownSeconds": [
+          3
+        ],
+        "skillChars": 16466,
+        "fieldBriefEligible": 2,
+        "fieldBriefSent": 2,
+        "missIndexReplies": 0,
+        "desktopPictures": 2,
+        "firstWalkScored": true,
+        "walks": 1,
+        "reachedWalks": 1,
+        "initialFieldInside": true,
+        "initialSpawnInside": true,
+        "freshRoundInPriorReply": false,
+        "failedStepMs": 0
+      },
+      "first": "variant"
+    }
+  ],
+  "livePickup": {
+    "editor": "e9cfa12c1fdad5982acca155e2e395ed107b89bb126f59260545dd9b478d637d",
+    "rows": [
+      {
+        "ms": 102744,
+        "usefulMs": 32880,
+        "verified": true,
+        "cost": 0.7802608,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "toolCalls": 29,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "coordinatorCalls": 13,
+        "tokens": {
+          "input": 38375,
+          "output": 8384,
+          "cacheRead": 661279,
+          "cacheWrite": 65365
+        },
+        "phasesMs": {
+          "build": 32871,
+          "checks": 52193,
+          "loopCheck": 10163,
+          "reply": 7508
+        },
+        "models": {
+          "attempts": 6,
+          "delivered": 6,
+          "additionalCopies": 0,
+          "rebuilt": 3,
+          "distinctTargets": 3
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 0,
+        "reportedRuntimeErrors": 0,
+        "pendingValidation": 0,
+        "artQueuedMs": 22405,
+        "builds": 2,
+        "runtimeErrorsDuringBuild": 0,
+        "mobilePictures": 1,
+        "fieldPlaced": 1,
+        "writtenChars": 0,
+        "scoreAtPlay": 2,
+        "roundSeconds": [
+          90
+        ],
+        "lastArtMs": 46479,
+        "firstBuildWithAllArtMs": 46479,
+        "firstScoreMs": 93071,
+        "mobilePass": [
+          true
+        ],
+        "guides": {
+          "reads": 4,
+          "chars": 17948,
+          "found": 4
+        },
+        "operations": {
+          "search_prefabs": 1,
+          "import_prefab": 5,
+          "importOptions": 4,
+          "placePrefab": 5,
+          "placePrefabGuide": 5,
+          "placePrefabOptions": 4
+        },
+        "exposure": "27535e5b3396c3e5",
+        "clicks": {
+          "button.requested": 1,
+          "button.dispatched": 1,
+          "button.checks": 1,
+          "button.checkPassed": 1,
+          "button.waitMs": 4765
+        },
+        "toolResultChars": 36406,
+        "discoveryChars": {
+          "read_skill": 0,
+          "read_file": 17948,
+          "search_files": 0,
+          "asset_request": 6125
+        },
+        "discoveryTotal": 24073,
+        "skillMisses": 0,
+        "projectGuideViaSkill": 0,
+        "mobileViewMs": 22346,
+        "auditAlreadyPlaying": true,
+        "skillReads": 0,
+        "skillErrors": 0,
+        "inTurnMeasures": {
+          "prefabGuide.chars": 17948,
+          "prefabGuide.found": 4,
+          "prefab.options": 4
+        },
+        "cohort": {
+          "label": "coordination/l",
+          "version": "0469684c-L",
+          "kit": true,
+          "studio": true,
+          "compactSkills": true,
+          "skillMissIndex": true,
+          "livePickup": true,
+          "fieldLayout": true,
+          "moduleApi": false,
+          "collectionField": true,
+          "prefabGrid": true,
+          "fastModels": true,
+          "fastCoordinator": true,
+          "earlyModelView": false,
+          "pairLayoutStop": true,
+          "fastLayout": false,
+          "phoneOverlap": "playtest",
+          "review": "off",
+          "compactAtTokens": 400000,
+          "cacheWarming": "off"
+        },
+        "fixedChars": 113387,
+        "phoneOverlap": 1,
+        "playToMobileMs": 26857,
+        "groundExposed": 1,
+        "launchToLastArtMs": 24074,
+        "liveWalk": {
+          "pickupWalk.requested": 1,
+          "pickupWalk.arrived": 1,
+          "pickupWalk.ms": 991
+        },
+        "countdownSeconds": [
+          5
+        ],
+        "skillChars": 0,
+        "fieldBriefEligible": 2,
+        "fieldBriefSent": 2,
+        "missIndexReplies": 0,
+        "desktopPictures": 1,
+        "firstWalkScored": true,
+        "walks": 1,
+        "reachedWalks": 1,
+        "initialFieldInside": true,
+        "initialSpawnInside": true,
+        "freshRoundInPriorReply": false,
+        "failedStepMs": 0
+      },
+      {
+        "ms": 96681,
+        "usefulMs": 34384,
+        "verified": true,
+        "cost": 0.538016,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "toolCalls": 25,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "coordinatorCalls": 14,
+        "tokens": {
+          "input": 39020,
+          "output": 8083,
+          "cacheRead": 689955,
+          "cacheWrite": 16457
+        },
+        "phasesMs": {
+          "build": 34375,
+          "checks": 40012,
+          "loopCheck": 14919,
+          "reply": 7365
+        },
+        "models": {
+          "attempts": 5,
+          "delivered": 5,
+          "additionalCopies": 0,
+          "rebuilt": 2,
+          "distinctTargets": 3
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 0,
+        "reportedRuntimeErrors": 0,
+        "pendingValidation": 0,
+        "artQueuedMs": 13244,
+        "builds": 2,
+        "runtimeErrorsDuringBuild": 0,
+        "mobilePictures": 1,
+        "fieldPlaced": 1,
+        "writtenChars": 0,
+        "scoreAtPlay": 1,
+        "roundSeconds": [
+          90
+        ],
+        "lastArtMs": 36672,
+        "firstBuildWithAllArtMs": 36672,
+        "firstScoreMs": 87350,
+        "mobilePass": [
+          true
+        ],
+        "guides": {
+          "reads": 4,
+          "chars": 3005,
+          "empty": 3,
+          "found": 1
+        },
+        "operations": {
+          "placePrefab": 6,
+          "placePrefabGuide": 5,
+          "search_prefabs": 1,
+          "placePrefabOptions": 4,
+          "pipeLiteralMiss": 3,
+          "setParams": 2
+        },
+        "exposure": "27535e5b3396c3e5",
+        "clicks": {
+          "button.requested": 1,
+          "button.dispatched": 1,
+          "button.checks": 1,
+          "button.checkPassed": 1,
+          "button.waitMs": 9767
+        },
+        "toolResultChars": 18698,
+        "discoveryChars": {
+          "read_skill": 172,
+          "read_file": 3005,
+          "search_files": 0,
+          "asset_request": 0
+        },
+        "discoveryTotal": 3177,
+        "skillMisses": 0,
+        "projectGuideViaSkill": 1,
+        "mobileViewMs": 21740,
+        "auditAlreadyPlaying": true,
+        "skillReads": 1,
+        "skillErrors": 1,
+        "inTurnMeasures": {
+          "guide.other": 1,
+          "prefab.options": 4,
+          "prefabGuide.chars": 3005,
+          "prefabGuide.empty": 3,
+          "prefabGuide.found": 1
+        },
+        "cohort": {
+          "label": "coordination/l",
+          "version": "0469684c-L",
+          "kit": true,
+          "studio": true,
+          "compactSkills": true,
+          "skillMissIndex": true,
+          "livePickup": true,
+          "fieldLayout": true,
+          "moduleApi": false,
+          "collectionField": true,
+          "prefabGrid": true,
+          "fastModels": true,
+          "fastCoordinator": true,
+          "earlyModelView": false,
+          "pairLayoutStop": true,
+          "fastLayout": false,
+          "phoneOverlap": "playtest",
+          "review": "off",
+          "compactAtTokens": 400000,
+          "cacheWarming": "off"
+        },
+        "fixedChars": 113387,
+        "phoneOverlap": 1,
+        "playToMobileMs": 26234,
+        "groundExposed": 1,
+        "launchToLastArtMs": 23428,
+        "liveWalk": {
+          "pickupWalk.requested": 1,
+          "pickupWalk.arrived": 1,
+          "pickupWalk.ms": 1167
+        },
+        "countdownSeconds": [],
+        "skillChars": 172,
+        "fieldBriefEligible": 2,
+        "fieldBriefSent": 2,
+        "missIndexReplies": 0,
+        "desktopPictures": 1,
+        "firstWalkScored": true,
+        "walks": 1,
+        "reachedWalks": 1,
+        "initialFieldInside": true,
+        "initialSpawnInside": true,
+        "freshRoundInPriorReply": false,
+        "failedStepMs": 0
+      }
+    ]
+  }
+}

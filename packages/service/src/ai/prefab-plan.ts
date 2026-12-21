@@ -1,3 +1,4 @@
+import { NEAR_SPAWN_ALONE } from './model-targets.ts'
 import { MAX_MODEL_COPIES, MODEL_COLLISION_MODES } from '../../../contract/src/model-placement.ts'
 import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
@@ -7,7 +8,7 @@ import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
-export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Keep progression. Use areas for journeys. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
+export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Keep progression. Use areas for journeys. The look and place go to every model writer. Include modules only for new rules missing from the chosen prefabs and with known interfaces. Models can start independently. Omit modules for prefab-only games, edits and unresolved APIs. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
 
 const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
 
@@ -56,7 +57,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   game: intent('Title, player role, setting and concrete goal.'),
   look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
   place: intent('Camera, spatial composition and approach. Enter inside a world with depth, enclosure and a reveal. Area details below.'),
-  screen: intent('World cues and essential HUD, including touch controls and requested languages.'),
+  screen: intent('World cues and essential HUD. Map each verb including retry to desktop and touch. Reuse prefab controls. Include requested languages.'),
   loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
   content: intent('Opening action and a later twist that changes strategy. Give actual values and a discovery off the route.'),
   session: intent('Progress across visits in an open-ended world or across rounds. Include relevant timing, scoring, recovery and retry.'),
@@ -142,9 +143,12 @@ export async function partMatches(plan: unknown, call: BrowserCall, signal?: Abo
     (typeof page.nextOffset === 'number' ? ` More with search_prefabs offset ${page.nextOffset}.` : '')
 }
 
+export const GRID_RULE = ' For regular rows or grids of identical prefabs use ONE {type:"placePrefab",slug,name:"Item",at:[x,y,z],grid:{columns:4,rows:2,dx:2,dz:3}}. ' +
+  'Start at the given point. Signed spacing in metres along X and Z. Use 1 for a single row or column. Names are Item 1, Item 2, ... across columns first. No copies. Up to 200 placements including children.'
+
 type Entry = Record<string, unknown>
 const isLayout = (r: unknown): r is Entry => object(r) && (r.type === 'placePrefab' || r.type === 'createEntity') &&
-  ['area', 'at', 'face', 'copies', 'children'].some(k => k in r)
+  ['area', 'at', 'face', 'copies', 'children', 'grid'].some(k => k in r)
 const key = (name: string) => name.trim().toLowerCase()
 
 function position(entry: Entry, design: Pick<RecordedDesign, 'origins'> | undefined) {
@@ -176,17 +180,44 @@ function orientation(at: unknown, face: unknown) {
   return { rotation: { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) } }
 }
 
-export function expandLayout(request: unknown, design?: RecordedDesign): unknown {
+function gridStep(count: number, spacing: unknown): number {
+  if (count === 1 && spacing === undefined) return 0
+  if (typeof spacing !== 'number' || !Number.isFinite(spacing) || (count !== 1 && spacing === 0))
+    throw Error('Give each repeated grid axis a finite nonzero spacing in metres.')
+  return spacing
+}
+
+export function expandLayout(request: unknown, design?: RecordedDesign, allowGrid = true): unknown {
   if (!object(request)) return request
   if (request.type === 'buildModel' && request.terrain !== undefined) return plannedTerrain(request, design)
   const batch = request.type === 'batch' && Array.isArray(request.requests)
   const input: unknown[] = batch ? request.requests as unknown[] : [request]
   if (!input.some(item => isLayout(item) || (object(item) && item.type === 'buildModel' && item.terrain !== undefined))) return request
+  const hasGrid = input.some(item => isLayout(item) && item.grid !== undefined)
   const requests: unknown[] = []
   const names = new Set<string>()
   function add(entry: Entry, depth = 0): void {
     if (depth > 12 || requests.length >= 200) throw Error('Split this layout across smaller batches.')
-    const { at, area, face, copies, children, ...base } = entry
+    const { at, area, face, copies, children, grid, ...base } = entry
+    if (grid !== undefined) {
+      if (!allowGrid) throw Error('Use copies for multiple placements.')
+      if (entry.type !== 'placePrefab' || copies !== undefined || depth || typeof entry.name !== 'string' || !entry.name.trim() ||
+        !Array.isArray(at) || at.length !== 3 || !at.every(Number.isFinite))
+        throw Error('Use grid on a named placePrefab with at:[x,y,z] and no copies.')
+      if (!object(grid) || Object.keys(grid).some(k => !['columns', 'rows', 'dx', 'dz'].includes(k)))
+        throw Error('Use grid:{columns,rows,dx,dz}.')
+      const { columns, rows } = grid
+      if (typeof columns !== 'number' || !Number.isInteger(columns) || columns < 1 ||
+        typeof rows !== 'number' || !Number.isInteger(rows) || rows < 1 || columns * rows > 200 - requests.length)
+        throw Error('Grid rows and columns must be positive integers within the 200 placement batch limit.')
+      const dx = gridStep(columns, grid.dx), dz = gridStep(rows, grid.dz)
+      const [x, y, z] = at as number[]
+      for (let i = 0; i < columns * rows; i++) {
+        const point = [x + (i % columns) * dx, y, z + Math.floor(i / columns) * dz]
+        add({ ...base, area, face, children, name: entry.name.trim() + ' ' + (i + 1), at: point }, depth)
+      }
+      return
+    }
     if (copies !== undefined) {
       if (entry.type !== 'placePrefab' || !Array.isArray(copies) || copies.length === 0) throw Error('Give placePrefab at least one copy.')
       for (const copy of copies) {
@@ -224,7 +255,7 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
     }
   }
   for (const item of input) {
-    if (isLayout(item)) add(item)
+    if (isLayout(item) || (hasGrid && object(item) && (item.type === 'placePrefab' || item.type === 'createEntity'))) add(item)
     else if (object(item) && item.type === 'buildModel' && item.terrain !== undefined) requests.push(plannedTerrain(item, design))
     else requests.push(item)
   }
@@ -273,7 +304,13 @@ export interface TargetSpec {
   copyOf?: string
 }
 
-export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>) {
+export interface FieldLayout {
+  enabled: boolean
+  observe(sent: boolean): void
+}
+
+export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>,
+  fieldLayout?: FieldLayout) {
   const points = models.flatMap(model => {
     if (!model.at || !placed.has(model.into) || model.placePrefab?.params?.supply === 'look only') return []
     const at = position({ ...model }, design)
@@ -281,10 +318,16 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
     const yaw = facing(model.at, model.face)
     const c = Math.cos(yaw), s = Math.sin(yaw)
-    return [{ name: model.into, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
+    const radius = model.placePrefab?.params?.radius ?? 6
+    // The disk belongs to the prefab root, even if its visual has a local offset.
+    const field = model.placePrefab?.slug === 'builtin:collection-field' && !model.parent &&
+      typeof radius === 'number' && Number.isFinite(radius) ? { ...at, radius: Math.max(1, radius) } : undefined
+    return [{ field, name: model.into, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
       x: at.x + c * x + s * z, y: at.y + y, z: at.z - s * x + c * z }]
   })
   const notes = new Map<string, string>()
+  const fields = points.filter(p => p.field)
+  const disk = fields.length === 1 ? fields[0].field : undefined
   for (const origin of points) {
     // past six copies a model's own instances would crowd out the neighbours it has to fit between
     const nearest = points.filter(p => p !== origin && p.parent === origin.parent && p.copyOf !== origin.name)
@@ -294,7 +337,17 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
       })
       .sort((a, b) => Math.hypot(...a.delta) - Math.hypot(...b.delta)).slice(0, 6)
     const copies = points.filter(p => p.copyOf === origin.name).length
-    const direction = (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
+    let clearance = ''
+    if (fieldLayout && disk && origin.parent === '0' && !origin.field && !origin.copyOf) {
+      fieldLayout.observe(fieldLayout.enabled)
+      if (fieldLayout.enabled) {
+        const x = disk.x - origin.x, z = disk.z - origin.z
+        const center = [origin.c * x - origin.s * z, disk.y - origin.y, origin.s * x + origin.c * z]
+        clearance = '\nPlayable disk in your local metres: center ' + JSON.stringify(center.map(v => Number(v.toFixed(3)))) +
+          ', radius ' + disk.radius + '. Keep it flat and walkable. Use flush markings inside, obstacles outside. Pickups are separate.'
+      }
+    }
+    const direction = clearance + (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
       (copies ? `\nThe editor also places ${copies} ${copies === 1 ? 'copy' : 'copies'} of this piece. Build one.` : '')
     if (!nearest.length) {
       if (direction) notes.set(origin.name, direction)
@@ -312,7 +365,7 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
   if (models.some(m => m.face !== undefined && !m.at)) throw Error('Give face with at on a new target only.')
   const display = models.find(m => m.nearSpawn)
   if (display && (models.length !== 1 || display.at !== undefined || display.area !== undefined ||
-    display.placePrefab !== undefined || display.parent !== undefined || display.script !== undefined)) throw Error('Use nearSpawn alone for one new model.')
+    display.placePrefab !== undefined || display.parent !== undefined || display.script !== undefined)) throw Error(NEAR_SPAWN_ALONE)
   const transform = display && await displayTransform(call, signal)
   const targets = models.filter(m => m.placePrefab !== undefined || m.nearSpawn || m.at !== undefined || m.area !== undefined || m.parent !== undefined)
   const ids = new Map<string, string>()

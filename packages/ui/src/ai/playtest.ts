@@ -1,3 +1,4 @@
+import { validationDelay } from '../engine/validation-delay'
 import { object, PLAYTEST_KEYS } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { syncFrozenState, writeCustomComponent } from '@scene/inspector'
@@ -16,7 +17,9 @@ import { resolveEntityRef } from './request-format'
 import { captureView, viewRequest } from './view'
 import { mobileTouch } from './mobile-touch'
 import { captureKeyHold } from './input-frames'
-import { playChange } from './play-change'
+import { buttonPoint } from './button-point'
+import { subscribe } from '@scene/reactive'
+import { ownAssistantPlay, playChange, releaseAssistantPlay } from './play-change'
 
 const WAIT_FOR_TEXT_MS = 15_000
 const SETTLE_MS = 300
@@ -103,6 +106,7 @@ export function playtestPlatform(): 'desktop' | 'mobile' {
 
 // a turn that ended on the phone leaves the creator's scene as it was before: desktop, editing
 export async function leavePhone(): Promise<void> {
+  releaseAssistantPlay()
   if (platform === 'desktop') return
   await playChange(async () => {
     await usePlatform('desktop')
@@ -154,7 +158,7 @@ async function trackMotion(press: () => Promise<void>, signal: AbortSignal): Pro
   let running = true
   const sampling = (async () => {
     while (running && !signal.aborted && unavailable === undefined) {
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      await validationDelay(100)
       if (running && !signal.aborted) await sample()
     }
   })()
@@ -193,7 +197,7 @@ async function wait(ms: number, signal: AbortSignal): Promise<void> {
   const until = Date.now() + ms
   while (Date.now() < until) {
     signal.throwIfAborted()
-    await new Promise((resolve) => setTimeout(resolve, Math.min(50, until - Date.now())))
+    await validationDelay(Math.min(50, until - Date.now()))
   }
   signal.throwIfAborted()
 }
@@ -213,9 +217,14 @@ function hudTexts(snapshot: Record<string, Record<string, unknown>>): string[] {
 }
 
 // a press that must land inside a short window (a bite, a prompt): it waits for the text itself
-async function untilText(text: string, signal: AbortSignal, ms = WAIT_FOR_TEXT_MS): Promise<void> {
+async function untilText(text: string, signal: AbortSignal, ms = WAIT_FOR_TEXT_MS, kitLabel = false): Promise<'literal' | 'uppercase'> {
   const until = Date.now() + ms
-  while (!hudTexts(await cmd.crdtSnapshot()).some((value) => value.includes(text))) {
+  const upper = text.toUpperCase()
+  for (;;) {
+    const labels = hudTexts(await cmd.crdtSnapshot())
+    if (labels.some(value => value.includes(text))) return 'literal'
+    // DclButton uppercases its complete label. Never relax a substring or an input timing condition.
+    if (kitLabel && labels.includes(upper)) return 'uppercase'
     if (Date.now() > until) throw new Error(`"${text}" did not appear on the HUD within ${ms / 1000} s.`)
     await wait(30, signal)
   }
@@ -294,6 +303,35 @@ function walkAction(to: unknown): PlayerAction {
         throw new Error(`The walk stopped before ${to.x} ${to.y} ${to.z}: something blocks the way or the target is higher than a step. The player is at ${at}. Walk around it in shorter legs, or test a jump with input keys ["W", "Space"] relative to the gameplay camera.`)
       })
       return { position: playerPosition(await consoleCommand('player_position')) }
+    }
+  }
+}
+
+function walkToCollectible(signal: AbortSignal): PlayerAction {
+  return {
+    run: async (budgetMs) => {
+      // A lobby snapshot belongs to the previous scatter. Resolve only when this step runs.
+      const game = await probeGame(signal)
+      if (!game || !object(game.state.flow) || game.state.flow.phase !== 'round' || !Array.isArray(game.state.collectibles))
+        throw new Error('Wait for flow.phase round and check game.state.collectibles before walking.')
+      const from = playerPosition(await consoleCommand('player_position'))
+      if (!from) throw new Error('The player position is unavailable.')
+      let target: { x: number; y: number; z: number } | undefined
+      let distance = Infinity
+      for (const item of game.state.collectibles) {
+        if (!object(item)) continue
+        const { x, y, z, readyAt } = item
+        if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number' || typeof readyAt !== 'number' ||
+          ![x, y, z, readyAt].every(Number.isFinite) || readyAt > game.now) continue
+        const metres = Math.hypot(x - from.x, z - from.z)
+        if (metres < distance) {
+          distance = metres
+          target = { x, y, z }
+        }
+      }
+      if (!target) throw new Error('No ready collectible with a position. Check the current round.')
+      signal.throwIfAborted()
+      return { target, ...await walkAction(target).run(budgetMs) }
     }
   }
 }
@@ -377,6 +415,11 @@ function playerAction(request: Record<string, unknown>, signal: AbortSignal, mea
       }
     }
     case 'walk': {
+      if (request.nearest !== undefined) {
+        if (request.nearest !== 'collectibles' || request.entity !== undefined || request.to !== undefined)
+          throw new Error('Use nearest:"collectibles" alone, without entity or to.')
+        return walkToCollectible(signal)
+      }
       if (request.entity === undefined) return walkAction(request.to)
       if (typeof request.entity !== 'string' || request.entity.trim() === '') throw new Error('walk entity is the name of an entity in the scene.')
       if (request.to !== undefined) throw new Error('walk takes to or entity, not both.')
@@ -384,7 +427,19 @@ function playerAction(request: Record<string, unknown>, signal: AbortSignal, mea
       if (within < 0.5) throw new Error('within must be at least 0.5 m.')
       return walkToEntity(request.entity, within, duration(request.timeoutMs, WALK_TO_ENTITY_MS, MAX_WALK_MS, 'timeoutMs'))
     }
-    case 'click': return clickAction(request.x, request.y, signal, measure)
+    case 'click': {
+      const button = request.button
+      if (button === undefined) return clickAction(request.x, request.y, signal, measure)
+      if (typeof button !== 'string' || !button.trim() || request.x !== undefined || request.y !== undefined)
+        throw new Error('click takes either button (visible text) or x/y.')
+      return {
+        run: async budget => {
+          const point = buttonPoint(await cmd.crdtSnapshot(), button)
+          signal.throwIfAborted()
+          return clickAction(point.x, point.y, signal, measure).run(budget)
+        }
+      }
+    }
     default: throw new Error('Unknown playtest action.')
   }
 }
@@ -426,7 +481,12 @@ function platformOf(value: unknown): 'desktop' | 'mobile' {
   return value === 'mobile' ? 'mobile' : 'desktop'
 }
 
-function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise<void> {
+// When Stop follows immediately, the layout check waits for the HUD and needs no game-state baseline.
+export function startLayoutPlay(signal: AbortSignal): Promise<void> {
+  return withActiveViewport(() => startPlay('mobile', signal, 'layout'))
+}
+
+function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal, purpose: 'game' | 'layout' = 'game'): Promise<void> {
   return playChange(async () => {
     forget()
     await usePlatform(on)
@@ -435,6 +495,8 @@ function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise<void>
     await uiPlay()
     await syncFrozenState()
     if (state.frozen) throw new Error(`Play did not start: ${state.saveStatus}`)
+    ownAssistantPlay(stopPlay, subscribe, () => state.frozen)
+    if (purpose === 'layout') return
     // A standalone scene still gets a short probe for custom runtimes.
     const settle = wait(1200, signal)
     const paths: string[] = await Promise.race([dataLayerListFiles().catch((error: unknown) => { log.warn('playtest file probe failed', error); return [] }), settle.then(() => [])])
@@ -457,8 +519,7 @@ export function stopPlay(): Promise<void> {
 interface Steps {
   /** the game's answer the next step's changes are measured from */
   last: ProbeAnswer | null
-  /** what a wait for a change compares with: `last`, or right after a press what `last` was before it, so a change
-   * the press made at once, already reported by its own step, still counts */
+  /** A change already observed during the preceding input, click or walk still counts. */
   from: ProbeAnswer | null
   /** an answer a step read itself, which stands for the read after it */
   fresh: ProbeAnswer | null
@@ -531,8 +592,8 @@ function waitForStep(raw: Record<string, unknown>, observe: boolean, signal: Abo
       run: async (steps) => {
         needPlay()
         const started = Date.now()
-        await untilText(hud, signal, Math.min(timeout, steps.deadline - started))
-        return { hud, waitedMs: Date.now() - started }
+        const uppercaseLabel = (await untilText(hud, signal, Math.min(timeout, steps.deadline - started), true)) === 'uppercase'
+        return { hud, ...(uppercaseLabel ? { uppercaseLabel } : {}), waitedMs: Date.now() - started }
       }
     }
   }
@@ -626,13 +687,12 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   }
   const outcomes: Array<Record<string, unknown>> = []
   let failed: { step: number; error: string } | null = null
-  let pressed = false
-  let beforePress: ProbeAnswer | null = null
+  let beforePrevious: ProbeAnswer | null = null
   for (const [i, current] of chain.entries()) {
     const started = Date.now()
-    steps.from = pressed ? beforePress : steps.last
-    pressed = current.action === 'input' || current.action === 'click'
-    if (pressed) beforePress = steps.last
+    const previous = chain[i - 1]?.action
+    steps.from = previous === 'input' || previous === 'click' || previous === 'walk' ? beforePrevious : steps.last
+    beforePrevious = steps.last
     const outcome: Record<string, unknown> = { step: i + 1, action: current.action }
     outcomes.push(outcome)
     try {

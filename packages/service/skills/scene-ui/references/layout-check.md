@@ -89,7 +89,7 @@ column ends above the action buttons (y ≈ 394 with four or more buttons, 439 w
 (D5): one line of score instead of a table, detail in a modal the player opens.
 
 Report each failure with the rule, the node and the numbers: `L3 node 512 (Use button): 96×64, short side 64 < 80`.
-Fix every failure in the turn's one batch of fixes (after its two pictures, when the turn builds a game), then
+Fix every failure in the turn's one batch of fixes (after its desktop picture, when the turn builds a game), then
 take one new dump if a rule had failed. A dump covers only what is on screen; in the Decentraland editor
 `mobile_check` opens each modal itself. Say which screens and which canvas you measured and which you
 checked only in the code.

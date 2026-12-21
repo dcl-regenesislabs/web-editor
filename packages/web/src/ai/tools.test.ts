@@ -27,6 +27,20 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('passes only a boolean layout hint to the phone check', async () => {
+    const uiLayout = vi.fn(async (_request: Record<string, unknown>) => ({}))
+    const execute = createBrowserTools({
+      files: () => new Map(), write: async () => {}, scene: async () => ({}),
+      build: async () => ({}), view: async () => ({}), uiLayout
+    })
+    for (const value of [undefined, 'true', true]) {
+      await execute({ kind: 'call', turnId: 't', callId: 'c', tool: 'mobile_check', args: { layoutOnly: value } }, new AbortController().signal)
+    }
+    expect(uiLayout.mock.calls.map(([request]) => request)).toEqual([
+      { check: true, layoutOnly: false }, { check: true, layoutOnly: false }, { check: true, layoutOnly: true }
+    ])
+  })
+
   it('identifies aimed primary actions that need a near-player check in Play', async () => {
     const { run, files, encoder } = setup()
     const build = async () => JSON.parse(await run('build', { reviewMotion: true }))

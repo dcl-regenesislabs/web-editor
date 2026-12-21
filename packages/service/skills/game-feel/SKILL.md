@@ -13,7 +13,7 @@ before choosing which assets, layout and systems to keep.
 Place stand-ins at their real footprints. Trace a first trip and a later choice through them, including where
 players approach, turn, pass an item or get in each other's way. Give each model writer the camera, its
 asset's neighbors, and the shape that distinguishes its job at that distance. Develop the game while its assets build.
-Read the loop and its payoff in the code. Judge the assembled scene in the turn's two pictures.
+Read the loop and its payoff in the code. Judge the assembled scene in the desktop gameplay picture.
 
 ## 1. Read the genre
 
@@ -68,8 +68,8 @@ explicit owner for scene lighting. Inspect it from the gameplay camera in both r
   For custom cameras check the pinned SDK and restore the player's camera on exit.
 - Size the area around travel time, movement speed and the player's decision. Place a warning far enough
   before a fast turn for the driver to react; at walking pace, use sightlines and sound to invite a detour.
-- Frame playable bounds and avatar height with the HUD present on desktop and phone. Check the actual
-  runtime frame, including edge stations. The scene's pinned SDK determines the available camera settings.
+- Frame playable bounds and avatar height with the HUD present on desktop and phone. Allow for the shorter phone frame. Check edge stations
+  in the desktop gameplay picture. The scene's pinned SDK determines the available camera settings.
 
 ## 3. Controls and verbs (F2)
 
@@ -158,21 +158,29 @@ measures them; this is the look:
   preserve the player's work unless losing it is an explicit, signposted game rule: a rejected dish goes
   back to the hand that brought it, not onto the station, where it would block every later delivery.
 - In a round-based game, show the result in the terms the player cared about and offer a quick restart.
+  For solo pickups, use one client LocalRestart from `./runtime/localRestart`. Clear progress on
+  `restart.move(start, cameraTarget)` with start outside all zones. Skip pickups while `restart.pending()`.
+  If `restart.failed`, offer retry or walk to start. On exit call `restart.cancel()`.
   An open-ended experience can leave the world in the state the player created.
 
 ## 8. Before you reply
 
 The system prompt's VALIDATE section is the whole of it: a clean build with its scene check, `mobile_check`,
-two pictures taken and looked at once, on desktop and on the phone runtime, and the LOOP CHECK of a new
+one desktop gameplay picture, and the LOOP CHECK of a new
 goal-based game. Nothing else is played: the other rules are read in the code.
 
-- In the two pictures, look for what a player would run into first: every required station and the held
+- When the creator asks for a test or reports a bug, play to reproduce it: `playtest` steps with waitFor on
+  game.state for a stateful action; the reported motion for movement, since walking and jumping need not
+  change game.state; a standalone input with `view:true` for motion while a key is held. Only use Mobile Preview and `touch`
+  if the creator explicitly asks for a mobile test this turn. Keyboard input and a phone-shaped desktop viewport say nothing
+  about the phone's touch controls.
+- In the desktop picture, look for what a player would run into first: every required station and the held
   item's place readable from the gameplay camera, no core control hidden or covered by the HUD, the play
-  area inside the frame on the phone's wider and shorter screen, materials and silhouettes that read at
+  area clear of HUD slots, materials and silhouettes that read at
   that distance. `mobile_check` passing is layout evidence, not a judgment of fun or art.
 - When the game opens under a window (one the creator asked for, or an existing game's), judge what shows
-  around it, say in the reply that the pictures were taken under it, and do not press it away for them.
-- Fix what the checks, the pictures and the LOOP CHECK show in one batch, the art included and with any errors
+  around it, say in the reply that the picture was taken under it, and do not press it away.
+- Fix what the checks, the picture and the LOOP CHECK show in one batch, the art included and with any errors
   `playtest start` answered, then build clean. Use techniques the target runtime supports; adding a Three.js
   post-processing pass to a model script cannot change DCL rendering.
 - Read the action contract against the code: input acknowledged, visible active work, completed model,
@@ -182,16 +190,11 @@ goal-based game. Nothing else is played: the other rules are read in the code.
   If the game tracks individual contributions, make sure its credit reflects the work each role performs.
 - Claim only what a check or a play showed, and give no self-awarded quality score. Trust a clean build and
   clean checks: don't ask the creator to test the game.
-- When the creator asks for a test or reports a bug, play to reproduce it: `playtest` steps with waitFor on
-  game.state for a stateful action; the reported motion for movement, since walking and jumping need not
-  change game.state; a standalone input with `view:true` for motion while a key is held; action `touch` on
-  the mobile preview for touch controls. Keyboard input and a phone-shaped desktop viewport say nothing
-  about the phone's touch controls.
 
 ## Report
 
 List the decisions F1–F8 of section 1 in one line each (the camera you chose, the verbs and their buttons, what
 is held and how it shows, the pace, how failure shows coming, the first minute, how rivals act on each other,
-the movement allowed), then what was built, what the machine checks said, what the two pictures showed and what
+the movement allowed), then what was built, what the machine checks said, what the desktop picture showed and what
 you fixed after them. A turn that played says what it exercised. The system prompt sets the reply's length and
 its closing block.

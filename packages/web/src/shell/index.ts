@@ -621,7 +621,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       readyListeners.push(listener)
     },
     requestReady: async () => ready,
-    phonePreview: async (mode) => (ready === null ? { ok: false, reason: 'no-scene' } : phone.open(ready.realm, ready.position, mode)),
+    phonePreview: async (mode, signal) => (ready === null ? { ok: false, reason: 'no-scene' } : phone.open(ready.realm, ready.position, mode, signal)),
     phonePreviewState: phone.state,
     phoneLink: async () => (ready === null || current === null ? { ok: false, reason: 'no-scene' } : tunnel.open(ready.realm, ready.position, current.id)),
     onPhonePreviewState: phone.subscribe,

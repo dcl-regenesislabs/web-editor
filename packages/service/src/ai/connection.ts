@@ -1,7 +1,7 @@
 import { createToolQueue } from '../../../contract/src/assistant-queue.ts'
 import type { ILoggerComponent } from '@well-known-components/interfaces'
 import { ASSISTANT_ID, ASSISTANT_MAX_IMAGE_BYTES, isCatalogSearch, object } from '../../../contract/src/assistant.ts'
-import type { AssistantServerMessage, BrowserToolName } from '../../../contract/src/assistant.ts'
+import type { AssistantServerMessage, BrowserToolName, ValidationSample } from '../../../contract/src/assistant.ts'
 import type { AiSendParams } from '../../../contract/src/shell.ts'
 import { editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage } from '../../../contract/src/editor-tools.ts'
 import type { EditorToolContent } from '../../../contract/src/editor-tools.ts'
@@ -15,11 +15,7 @@ import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import { timingLine } from './turn-timing.ts'
 import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep, TurnLimit } from './types.ts'
 import type { WalletImages } from './thumbnail.ts'
-
-const sceneOperations = new Set([
-  'buildModel', 'placeModel', 'optimizeModel', 'findModels', 'inspect', 'outline', 'check', 'sceneSettings',
-  'placePrefab', 'createPrefab', 'setParams', 'attachScript', 'createEntity', 'move', 'setComponent', 'deleteEntity'
-])
+import { measurementRow, sceneOperations } from './measurements.ts'
 
 export function sceneTiming(request: unknown): string {
   if (!object(request)) return 'other'
@@ -103,7 +99,7 @@ const NOT_KEPT_NOTE: Partial<Record<MemorySaveResult, string>> = {
     'It remembers it while this page stays open, but not after a reload.'
 }
 const TOOL_LABELS: Record<BrowserToolName, string> = {
-  playtest: 'Testing the game', ui_layout: 'Measuring the UI', mobile_check: 'Checking it on a phone',
+  playtest: 'Testing the game', ui_layout: 'Measuring the UI', mobile_check: 'Checking the phone layout in the editor',
   build: 'Building the scene', scene_request: 'Editing the scene', write_file: 'Saving a file', asset_request: 'Working with assets',
   read_file: 'Reading a file', list_files: 'Listing files', view: 'Looking at the scene',
   search_files: 'Searching the code', edit_file: 'Editing a file'
@@ -123,13 +119,32 @@ export function toolTimeout(tool: BrowserToolName, args: Record<string, unknown>
   return deadline === undefined ? 15 * 60_000 : deadline + DEADLINE_GRACE_MS
 }
 
+function renderSample(raw: unknown): ValidationSample['render'] {
+  if (!object(raw)) return
+  const { focus, frames, elapsedMs, maxGapMs } = raw
+  const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 3_600_000
+  if ((focus === 'focused' || focus === 'unfocused' || focus === 'mixed') &&
+    count(frames) && count(elapsedMs) && count(maxGapMs) && maxGapMs <= elapsedMs) return { focus, frames, elapsedMs, maxGapMs }
+}
+
+function validationSample(tool: BrowserToolName, raw: unknown): ValidationSample | undefined {
+  if (!object(raw)) return
+  const { visibility, clock } = raw
+  if (visibility !== 'hidden' && visibility !== 'visible' && visibility !== 'mixed') return
+  const render = renderSample(raw.render)
+  if (tool === 'scene_request') return clock === 'none' && render ? { visibility, clock, render } : undefined
+  if (tool !== 'build' && tool !== 'mobile_check' && tool !== 'playtest') return
+  if (clock === 'control' || clock === 'page' || clock === 'worker' || clock === 'fallback')
+    return { visibility, clock, ...(render ? { render } : {}) }
+}
+
 interface Pending {
   turnId: string
   tool: BrowserToolName
   writerOnly: boolean
   by?: BrowserCallOptions['by']
   /** counted: what a result the browser sent took of the turn's reading limit. */
-  finish(ok: boolean, text: string, counted?: number): void
+  finish(ok: boolean, text: string, counted?: number, validation?: ValidationSample): void
 }
 
 /** What a result's content counts against a turn's reading limit: its text in full, each picture a fixed amount plus its excess. */
@@ -331,7 +346,7 @@ export function createConnection(options: {
           // paused, not ended: the conversation keeps the failed call, so Continue picks up from it
           abort(`${label ?? TOOL_LABELS[tool]} timed out. Check the scene, then continue.`, true, 'timed_out')
         }, limit)
-        function finish(ok: boolean, text: string, counted?: number) {
+        function finish(ok: boolean, text: string, counted?: number, validation?: ValidationSample) {
           if (!pending.delete(callId)) return
           clearTimeout(timer)
           const toolMs = Date.now() - asked
@@ -342,6 +357,7 @@ export function createConnection(options: {
           if (live.stepLog.length < MAX_STEPS_LOGGED) {
             live.stepLog.push({
               n: step, tool, thinkMs: thinking, toolMs, ok, chars: text.length, ...counted === undefined ? {} : { counted },
+              ...validation ? { validation } : {},
               ...by === undefined ? {} : { by }, ...waitMs > 0 ? { waitMs } : {}
             })
           }
@@ -505,17 +521,40 @@ export function createConnection(options: {
       const spent = turnAgent?.takeUsage()
       const review = turnAgent?.takeReview?.()
       const timing = turnAgent?.takeTiming?.()
+      if (timing?.measurements) {
+        const counts = timing.measurements.counts
+        for (const step of turn.stepLog) {
+          if (!step.validation) continue
+          const key = 'browser.' + step.tool + '.' + step.validation.visibility + '.' + step.validation.clock
+          counts[key + '.calls'] = (counts[key + '.calls'] ?? 0) + 1
+          counts[key + '.ms'] = (counts[key + '.ms'] ?? 0) + step.toolMs
+          const render = step.validation.render
+          if (render) {
+            const prefix = 'render.' + step.tool + '.' + step.validation.visibility + '.' + render.focus + '.'
+            const add = (name: string, n: number) => { counts[prefix + name] = (counts[prefix + name] ?? 0) + n }
+            add('calls', 1)
+            add('ms', render.elapsedMs)
+            add('frames', render.frames)
+            if (!step.ok) add('errors', 1)
+            if (render.elapsedMs >= 500) {
+              add('eligible', 1)
+              if (render.maxGapMs >= 500) add('gap500', 1)
+            }
+          }
+          if (!step.ok) counts[key + '.errors'] = (counts[key + '.errors'] ?? 0) + 1
+        }
+      }
       const outcome: AssistantTurnOutcome = ok ? 'completed' : cause ?? 'failed'
+      const summary = {
+        ms: Date.now() - startedAt, outcome, limit: turn.limit, model: turnAgent?.model ?? params.model,
+        responseModel: spent?.responseModel, firstTextMs: turn.firstTextMs, ...turn.tools, usage: spent, timing
+      }
+      if (started && timing?.measurements) options.logger.info('assistant measurements ' + JSON.stringify(measurementRow(summary)))
       if (started && options.sessions !== undefined) {
         const sessions = options.sessions
         const record = {
           turnId, projectId, conversation, startedAt: new Date(startedAt).toISOString(), endedAt: new Date().toISOString(),
-          ms: Date.now() - startedAt, outcome, ...turn.limit === undefined ? {} : { limit: turn.limit },
-          model: turnAgent?.model ?? params.model, ...spent?.responseModel === undefined ? {} : { responseModel: spent.responseModel },
-          prompt: params.text,
-          ...turn.firstTextMs === undefined ? {} : { firstTextMs: turn.firstTextMs }, steps: turn.stepLog, ...turn.tools, usage: spent,
-          ...review === undefined ? {} : { review },
-          ...timing === undefined ? {} : { timing }
+          ...summary, prompt: params.text, steps: turn.stepLog, ...review === undefined ? {} : { review }
         }
         void sessions.record(record, snapshot).catch(() => { options.logger.error('Assistant session log write failed') })
       }
@@ -569,15 +608,16 @@ export function createConnection(options: {
           request.finish(ok, text, counted)
           return
         }
+        const validation = validationSample(request.tool, message.validation)
         active.chars += counted
         tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && ok, text)
         if (active.chars > MAX_TURN_RESULT_CHARS) {
-          request.finish(false, closingNote('reading', true), counted)
+          request.finish(false, closingNote('reading', true), counted, validation)
           if (!request.writerOnly) active.told ??= active.message
           close(active, 'reading')
           return
         }
-        request.finish(ok, text, counted)
+        request.finish(ok, text, counted, validation)
         return
       }
       if (message.kind === 'stop' && message.turnId === active?.id) { abort(); return }

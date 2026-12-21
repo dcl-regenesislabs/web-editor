@@ -14,6 +14,19 @@ and what we ran into. Read it before touching `packages/web`, `packages/service`
 
 ---
 
+## Measure experiments
+
+For assistant experiments, prioritize elapsed time first, result quality second,
+cost last. Lead with end-to-end time and time to the first usable result. Report failures and
+skipped work separately so an incomplete turn cannot count as a speedup.
+
+For each experiment, define the decision, baseline, variant, primary metric and denominator,
+quality and cost guardrails, and a keep or revert criterion before running it. Instrument
+exposure, attempts, outcomes and failures for both arms. Record the version, configuration,
+sample size and missing data. Compare like workloads and report inconclusive results when
+evidence is missing. Never put user content or identifiers in metrics. For the assistant,
+see [the measurement guide](./docs/ASSISTANT-MEASUREMENTS.md).
+
 ## The loop
 
 ```

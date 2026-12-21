@@ -12,6 +12,8 @@ import { createConnection, mobileTiming, modelTiming, parsePrompt, sceneTiming, 
 import { editorToolDeadlineMs } from '../../../contract/src/editor-tools.ts'
 import { createAssistantMemory } from './memory.ts'
 import { createSessionLog, type TurnRecord } from './session-log.ts'
+import { experiment, exposure } from './measurements.ts'
+import { turnTiming } from './turn-timing.ts'
 import { createUsageMeter } from './usage.ts'
 import type { AgentFactory } from './types.ts'
 
@@ -447,16 +449,24 @@ describe('assistant tool bridge', () => {
     const dir = await mkdtemp(join(tmpdir(), 'assistant-session-log-'))
     const wallet = '0x' + 'b'.repeat(40)
     const memoryId = 'd'.repeat(32)
+    const timing = turnTiming(() => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }))
     const factory: AgentFactory = {
       providers: async () => [],
       create: async (_params, call, _emit, _restore, _images, onCompaction) => ({
         // a model reads a failed tool's text and carries on, as pi does
         prompt: async () => {
+          timing.begin()
           await call('build', { label: 'Building' }).catch((error: unknown) => String(error))
+          await call('scene_request', { request: { type: 'outline' } })
           onCompaction?.({ ms: 40, ok: true, tokensBefore: 121_000, tokensAfter: 64_000, summaryChars: 900 })
         },
         abort: async () => {}, dispose: () => {},
         snapshot: () => [{ type: 'session' }, { type: 'message', text: 'built' }],
+        takeTiming: () => {
+          const result = timing.take()
+          if (result) result.measurements = { schema: 1, cohort: experiment({}), exposure: exposure('', []), counts: {} }
+          return result
+        },
         takeUsage: () => ({ cost: 0.25, tokens: { input: 1, output: 200, cacheRead: 3000, cacheWrite: 40 }, calls: 2 })
       })
     }
@@ -470,7 +480,15 @@ describe('assistant tool bridge', () => {
       await vi.waitFor(() => expect(events.some((e) => e.kind === 'call')).toBe(true))
       const call = events.find((e) => e.kind === 'call')
       if (call?.kind !== 'call') throw new Error('No call')
-      connection.receive({ kind: 'result', turnId: 'one', callId: call.callId, ok: false, text: 'Build failed' })
+      connection.receive({ kind: 'result', turnId: 'one', callId: call.callId, ok: false, text: 'Build failed',
+        validation: { visibility: 'mixed', clock: 'fallback', private: 'ignored',
+          render: { focus: 'private', frames: -1, maxGapMs: 8000, elapsedMs: 3 } } })
+      await vi.waitFor(() => expect(events.some(e => e.kind === 'call' && e.tool === 'scene_request')).toBe(true))
+      const edit = events.find(e => e.kind === 'call' && e.tool === 'scene_request')
+      if (edit?.kind !== 'call') throw new Error('Missing scene request')
+      const sample = { focus: 'unfocused', elapsedMs: 2050, frames: 2, maxGapMs: 1000 }
+      connection.receive({ kind: 'result', turnId: 'one', callId: edit.callId, ok: true, text: '{}',
+        validation: { visibility: 'visible', clock: 'none', render: { ...sample, private: 'ignored' } } })
       await vi.waitFor(() => expect(events.some((e) => e.kind === 'event' && e.event.kind === 'done')).toBe(true))
       expect(events.at(-1)).toEqual({
         kind: 'event', event: { kind: 'done', turnId: 'one', ok: true, usage: { input: 1, output: 200, cacheRead: 3000, cacheWrite: 40, cost: 0.25, calls: 2 } }
@@ -479,11 +497,26 @@ describe('assistant tool bridge', () => {
       const [turn] = await log.turns(wallet, memoryId) ?? []
       expect(turn).toMatchObject({
         turnId: 'one', projectId: 'kitchen', conversation: memoryId, outcome: 'completed', prompt: 'Edit the door', model: 'test',
-        toolCalls: 1, failedToolCalls: 1, builds: 1, failedBuilds: 1, usage: { cost: 0.25, calls: 2 },
+        toolCalls: 2, failedToolCalls: 1, builds: 1, failedBuilds: 1, usage: { cost: 0.25, calls: 2 },
         steps: [
           { n: 1, tool: 'build', ok: false, chars: 'Build failed'.length },
-          { n: 2, tool: 'compaction', toolMs: 40, ok: true, chars: 900, tokensBefore: 121_000, tokensAfter: 64_000 }
+          { n: 2, tool: 'scene_request', ok: true },
+          { n: 3, tool: 'compaction', toolMs: 40, ok: true, chars: 900, tokensBefore: 121_000, tokensAfter: 64_000 }
         ]
+      })
+      expect(turn.steps[0].validation).toEqual({ visibility: 'mixed', clock: 'fallback' })
+      expect(turn.steps[1].validation).toEqual({ visibility: 'visible', clock: 'none', render: sample })
+      expect(turn.timing?.measurements?.counts).toEqual({
+        'browser.scene_request.visible.none.calls': 1,
+        'browser.scene_request.visible.none.ms': turn.steps[1].toolMs,
+        'render.scene_request.visible.unfocused.calls': 1,
+        'render.scene_request.visible.unfocused.ms': 2050,
+        'render.scene_request.visible.unfocused.frames': 2,
+        'render.scene_request.visible.unfocused.eligible': 1,
+        'render.scene_request.visible.unfocused.gap500': 1,
+        'browser.build.mixed.fallback.calls': 1,
+        'browser.build.mixed.fallback.ms': turn.steps[0].toolMs,
+        'browser.build.mixed.fallback.errors': 1
       })
       expect(await log.transcript(wallet, memoryId)).toContain('"text":"built"')
     } finally {

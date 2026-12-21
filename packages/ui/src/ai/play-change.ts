@@ -23,3 +23,51 @@ export async function playChangeSettled(signal: AbortSignal): Promise<void> {
     signal.removeEventListener('abort', cancel)
   }
 }
+
+// Only the assistant's uninterrupted run may be stopped implicitly. A creator who stops
+// and starts Play again owns the new run, even during the same assistant turn.
+let release: (() => void) | undefined
+let stopOwned: (() => Promise<void>) | undefined
+
+export function releaseAssistantPlay(): void {
+  release?.()
+  release = stopOwned = undefined
+}
+
+export function ownAssistantPlay(stop: () => Promise<void>, subscribe: (listener: () => void) => () => void, frozen: () => boolean): void {
+  releaseAssistantPlay()
+  stopOwned = async () => {
+    await stop()
+    if (!frozen()) throw new Error('The editor is still playing.')
+  }
+  release = subscribe(() => {
+    if (frozen()) releaseAssistantPlay()
+  })
+}
+
+export function editTransition() {
+  let elapsed: number | undefined
+  let failure: Error | undefined
+  return {
+    async prepare(signal: AbortSignal): Promise<void> {
+      await playChangeSettled(signal)
+      signal.throwIfAborted()
+      if (failure) throw failure
+      if (!stopOwned) return
+      const stop = stopOwned
+      releaseAssistantPlay()
+      const start = Date.now()
+      try {
+        await stop()
+      } catch (error) {
+        failure = new Error('Could not stop the assistant playtest before editing. ' + String(error))
+        throw failure
+      } finally {
+        elapsed = Date.now() - start
+      }
+      await playChangeSettled(signal)
+      signal.throwIfAborted()
+    },
+    timing: () => elapsed === undefined ? undefined : { ms: elapsed, ok: !failure }
+  }
+}

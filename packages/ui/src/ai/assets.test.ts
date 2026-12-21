@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAssetRequests } from './assets'
+import { prefabOptions } from './prefab-options'
+import { readPrefabFile } from '../prefabs/builtin-fixtures'
 import { state } from '@scene/state'
 
 const { copy } = vi.hoisted(() => ({
@@ -78,6 +80,44 @@ describe('assistant asset workflow', () => {
     expect(await run({ action: 'import_prefab', ref: 'custom/leaderboard' })).toMatchObject({ scripts: ['custom/leaderboard/scripts/board.ts'], modules: [] })
     expect(copy).toHaveBeenCalledWith('builtin:leaderboard')
     await expect(run({ action: 'import_prefab', ref: 'invented' })).rejects.toThrow('exact prefab ref')
+  })
+
+  it.each([['game-flow', '3D text'], ['leaderboard', '3D panel']])('reports the display choices of the shipped %s', async (slug, world) => {
+    const { run, files } = setup()
+    const ref = 'custom/' + slug.replace(/-/g, '_')
+    for (const file of ['data.json', 'composite.json', 'scripts/' + slug + '.ts']) {
+      files.set(ref + '/' + file, new TextEncoder().encode(readPrefabFile(slug + '/' + file)))
+    }
+    expect(await run({ action: 'import_prefab', ref })).toMatchObject({ paramOptions: { display: [world, '2D UI'] } })
+  })
+
+  it('advertises only the installed root script enums and honors an existing nonempty layout', async () => {
+    const { run, files } = setup()
+    const write = (name: string, source: string) => files.set('custom/leaderboard/' + name, new TextEncoder().encode(source))
+    const withLayout = (params: object) => {
+      const value = [{ path: '{assetPath}/scripts/board.ts', layout: JSON.stringify({ params }) }]
+      write('composite.json', JSON.stringify({ version: 1, components: [
+        { name: 'asset-packs::Script', data: { '512': { json: { value } } } }
+      ] }))
+    }
+    const request = { action: 'import_prefab', ref: 'custom/leaderboard' }
+    write('data.json', JSON.stringify({ id: 'board', name: 'Leaderboard', tags: [] }))
+    write('scripts/board.ts', "export class Board { constructor(src: string, entity: Entity, public display: '3D panel' | '2D UI' = '3D panel') {} }")
+    write('scripts/helper.ts', "export function start(src: string, entity: Entity, unused: 'A' | 'B' = 'A') {}")
+    withLayout({})
+    expect(JSON.stringify(await run({ action: 'search_prefabs', query: 'leaderboard' }))).not.toContain('paramOptions')
+    expect(await run(request)).toHaveProperty('paramOptions', { display: ['3D panel', '2D UI'] })
+    withLayout({ installed: { type: 'enum', value: 'A', options: ['A', 'B'] } })
+    expect(await run(request)).toHaveProperty('paramOptions', { installed: ['A', 'B'] })
+  })
+
+  it('omits oversized or ambiguous option lists without truncating choices', () => {
+    const choice = { type: 'enum' as const, value: 'A', options: ['A', 'B'] }
+    expect(prefabOptions([
+      { duplicate: choice, large: { ...choice, options: ['A', 'b'.repeat(512)] }, valid: choice },
+      { duplicate: { type: 'string', value: 'foo' } }
+    ])).toEqual({ valid: ['A', 'B'] })
+    expect(prefabOptions([undefined, {}])).toBeUndefined()
   })
 
   it('allows searching in Play but refuses imports and non-model inspection paths', async () => {

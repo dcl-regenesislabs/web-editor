@@ -34,11 +34,19 @@ function lineMatcher(query: unknown, regex: unknown): (line: string) => boolean 
   if (typeof query !== 'string' || query.trim() === '') throw new Error('query must be the text to look for.')
   if (regex === true) {
     let pattern: RegExp
-    try { pattern = new RegExp(query, 'i') } catch { throw new Error('query is not a valid regular expression.') }
+    const expression = query.startsWith('(?i)') ? query.slice(4) : query
+    if (!expression.trim()) throw new Error('query must be the text to look for.')
+    try { pattern = new RegExp(expression, 'i') } catch { throw new Error('query is not a valid regular expression.') }
     return (line) => pattern.test(line)
   }
   const needle = query.toLowerCase()
   return (line) => line.toLowerCase().includes(needle)
+}
+
+function searchHint(total: number, query: unknown, regex: unknown) {
+  if (!total && regex !== true && typeof query === 'string' && query.includes('|'))
+    return { hint: 'No literal matches. For alternatives separated by | retry with regex:true.' }
+  return {}
 }
 
 function count(haystack: string, needle: string): number {
@@ -97,7 +105,7 @@ export function createFileTools(project: ProjectFiles, reads: FileReads = new Ma
           if (hits.length < MAX_SEARCH_HITS) hits.push(`${path}:${i + 1}: ${line.trim().slice(0, 200)}`)
         })
       }
-      return JSON.stringify({ hits, total, ...(total > hits.length ? { more: 'Narrow query or match to see the rest.' } : {}) })
+      return JSON.stringify({ hits, total, ...searchHint(total, args.query, args.regex), ...(total > hits.length ? { more: 'Narrow query or match to see the rest.' } : {}) })
     }
     const path = args.path
     if (typeof path !== 'string' || !assistantReadable(path)) throw new Error('This path is not an assistant-readable project file.')
@@ -105,7 +113,12 @@ export function createFileTools(project: ProjectFiles, reads: FileReads = new Ma
     const known = reads.get(path)
     const knownWhole = known?.whole === true && sameBytes(bytes, known.bytes)
     if (tool === 'read_file') {
-      if (bytes === undefined) return JSON.stringify({ path, content: null, revision: null })
+      if (bytes === undefined) {
+        const hint = /^custom\/[^/]+\/ai\.md$/.test(path)
+          ? 'No guide at this path. Check the guide path returned by placePrefab or import_prefab. For a missing copy, use search_prefabs then import_prefab with its exact ref.'
+          : undefined
+        return JSON.stringify({ path, content: null, revision: null, hint })
+      }
       if (bytes.byteLength > ASSISTANT_MAX_FILE_BYTES) throw new Error('This file is too large for the assistant.')
       const content = decoder.decode(bytes)
       const revision = crypto.randomUUID()
@@ -119,7 +132,8 @@ export function createFileTools(project: ProjectFiles, reads: FileReads = new Ma
       if (args.query !== undefined) {
         const matches = lineMatcher(args.query, args.regex)
         const at = lines.flatMap((line, i) => (matches(line) ? [i] : []))
-        return JSON.stringify({ path, revision, totalLines: lines.length, matches: at.slice(0, MAX_QUERY_HITS).map(numbered), total: at.length })
+        return JSON.stringify({ path, revision, totalLines: lines.length, matches: at.slice(0, MAX_QUERY_HITS).map(numbered),
+          total: at.length, ...searchHint(at.length, args.query, args.regex) })
       }
       const from = (offset ?? 1) - 1
       const to = Math.min(lines.length, from + (limit ?? lines.length))

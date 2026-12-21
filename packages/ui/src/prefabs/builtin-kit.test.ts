@@ -38,7 +38,7 @@ function scriptPath(folder: string, localId: string): unknown {
 // once keeps the per-prefab blocks about what makes each one different.
 describe('the Multiplayer Server kit', () => {
   const KIT = [
-    'game-flow',
+    'collection-field', 'game-flow',
     'health-respawn',
     'announcer',
     'leaderboard',
@@ -88,6 +88,17 @@ describe('the Multiplayer Server kit', () => {
       expect(entry.priority, folder).toBe(0)
       expect(String(entry.path).startsWith(`${ASSET_PATH_TOKEN}/scripts/`), folder).toBe(true)
     }
+  })
+})
+
+describe('collection field', () => {
+  it('keeps the non-blocking fallback model and entry script on the drop point', () => {
+    const folder = 'collection-field'
+    expect(scriptPath(folder, '0')).toBe(`${ASSET_PATH_TOKEN}/scripts/collection-field.ts`)
+    const model = composite(folder).components.find(c => c.name === 'core::GltfContainer')
+    expect(model?.data['0'].json).toMatchObject({
+      src: `${ASSET_PATH_TOKEN}/token.glb`, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0
+    })
   })
 })
 
@@ -579,7 +590,7 @@ describe('the line a placed item says it is driven by', () => {
   const SELF_DRIVING = [
     'run-progress', 'task-point', 'ambient-particles', 'motion-path', 'announcer', 'ui-theme', 'window', 'camera-rig', 'pickup-item', 'work-station', 'inventory',
     'resource-node', 'wallet', 'sell-point', 'shop', 'daily-reward',
-    'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
+    'collection-field', 'game-flow', 'server-clock', 'leaderboard', 'spawner', 'enemies', 'admin-tools', 'video-screen',
     'black-chair', 'classic-bench', 'classic-bench-armrests', 'classroom-chair', 'court-chair',
     'curved-couch', 'high-stool', 'large-couch', 'loveseat', 'modern-sofa', 'outdoor-chair',
     'rustic-bench', 'rustic-round-stool', 'rustic-square-stool', 'simple-chair', 'sit-spot',

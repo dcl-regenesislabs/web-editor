@@ -49,9 +49,9 @@ import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, se
 import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText, type PlacementRun } from './requests'
-import { batchAnswer, type BatchAnswer, type BatchOutcome } from './batch-answer'
+import { batchAnswer, cutShort, type BatchAnswer, type BatchOutcome } from './batch-answer'
 import { createInOnePass, createsInOnePass, engineJson, ownRun, type CreateRequest } from './batch-runs'
-import { playChangeSettled } from './play-change'
+import { editTransition, playChangeSettled } from './play-change'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
 import { invalidateSceneCheckCache, refreshSceneChecks } from '../features/editor/scene-check-context'
@@ -133,12 +133,14 @@ export type SceneSettingsEditor = (settings: AssistantSceneSettings) => Promise<
 
 const MAX_BATCH = 200
 
-function cutShort(ran: number, of: number, reason: unknown): string {
-  const why = reason instanceof Error && reason.name !== 'AbortError' ? ` (${reason.message})` : ''
-  return `Stopped after ${ran} of ${of} requests${why}: those are in the scene now, the rest never ran. Check with outline before sending the rest.`
+export async function browserSceneRequest(request: unknown, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<unknown> {
+  const transition = editTransition()
+  const result = await runSceneRequest(request, signal, settings, transition)
+  const stoppedPlay = transition.timing()
+  return stoppedPlay && object(result) ? { ...result, stoppedPlay } : result
 }
 
-export async function browserSceneRequest(request: unknown, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<unknown> {
+async function runSceneRequest(request: unknown, signal: AbortSignal, settings: SceneSettingsEditor | undefined, transition: ReturnType<typeof editTransition>): Promise<unknown> {
   signal.throwIfAborted()
   if (!object(request)) throw new Error('Invalid scene request.')
   if (request.type === 'batch') {
@@ -152,11 +154,11 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
     const outcomeOf = async (item: unknown, group?: PlacementRun): Promise<BatchOutcome> => {
       try {
         if (group) {
-          await needEditMode(signal)
+          await needEditMode(signal, transition)
           const result = await asAssistant(() => runRequestText(JSON.stringify([item]), state.activeEntity, group))
           return { ok: true, result }
         }
-        return { ok: true, result: await browserSceneRequest(item, signal, settings) }
+        return { ok: true, result: await runSceneRequest(item, signal, settings, transition) }
       } catch (e) {
         return { ok: false, error: signal.aborted ? 'Stopped while running; it may have applied in part.' : e instanceof Error ? e.message : String(e) }
       }
@@ -304,14 +306,15 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
     if (set !== undefined && index.sets[set] === undefined) throw new Error(`findIcons set is one of: ${Object.keys(index.sets).join(', ')}.`)
     return { icons: searchIcons(index, request.query, limit, set), total: index.icons.length }
   }
-  await needEditMode(signal)
+  await needEditMode(signal, transition)
   return asAssistant(() => editScene(request, signal, settings))
 }
 
 // Edits made while it runs would be the running instance's only, gone on Stop. The calls of one message are not
 // sure to run in the order written, so a stop sent beside the edit may not have run yet: the refusal says so.
-async function needEditMode(signal: AbortSignal): Promise<void> {
-  await playChangeSettled(signal)
+async function needEditMode(signal: AbortSignal, transition?: ReturnType<typeof editTransition>): Promise<void> {
+  if (transition) await transition.prepare(signal)
+  else await playChangeSettled(signal)
   signal.throwIfAborted()
   if (!state.frozen) {
     throw new Error('The scene is playing. Run playtest stop in a message of its own, wait for its answer, then make this change again: ' +

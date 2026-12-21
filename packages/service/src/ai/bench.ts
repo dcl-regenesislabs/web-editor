@@ -2,6 +2,60 @@
 // change helped, so a release is judged on the spread of its runs (docs/ASSISTANT-BENCHMARK.md).
 import type { TurnRecord } from './session-log.ts'
 
+export interface GradedRun {
+  ms: number
+  usefulMs: number | null
+  verified: boolean
+  cost: number | null
+}
+
+export interface BenchPair {
+  id: string
+  control: GradedRun
+  variant: GradedRun
+}
+
+// Keep failed attempts in the totals. Compare speed on matched, verified work only.
+export function pairedSummary(pairs: BenchPair[]) {
+  if (!pairs.length) throw Error('No benchmark pairs')
+  const ids = new Set<string>()
+  for (const { id, control, variant } of pairs) {
+    if (typeof id !== 'string' || !id || ids.has(id)) throw Error('Missing or repeated pair id')
+    ids.add(id)
+    for (const run of [control, variant]) {
+      if (!run || !Number.isSafeInteger(run.ms) || run.ms <= 0 || typeof run.verified !== 'boolean' ||
+          (run.cost !== null && (!Number.isFinite(run.cost) || run.cost < 0)) ||
+          (run.usefulMs !== null && (!Number.isSafeInteger(run.usefulMs) || run.usefulMs < 0 || run.usefulMs > run.ms)) ||
+          (run.verified && run.usefulMs === null)) throw Error('Invalid benchmark result for ' + id)
+    }
+  }
+  const matched = pairs.filter(p => p.control.verified && p.variant.verified)
+  function totals(group: BenchPair[], key: 'control' | 'variant') {
+    const runs = group.map(pair => pair[key])
+    const times = runs.map(r => r.ms).sort((a, b) => a - b)
+    const mid = Math.floor(times.length / 2)
+    return {
+      verified: runs.filter(r => r.verified).length,
+      ms: times.reduce((sum, ms) => sum + ms, 0),
+      medianMs: times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2,
+      usefulMs: runs.every(r => r.usefulMs !== null) ? runs.reduce((sum, r) => sum + (r.usefulMs ?? 0), 0) : null,
+      cost: runs.every(r => r.cost !== null) ? runs.reduce((sum, r) => sum + (r.cost ?? 0), 0) : null
+    }
+  }
+  const all = { pairs: pairs.length, control: totals(pairs, 'control'), variant: totals(pairs, 'variant') }
+  if (!matched.length) return { all, matched: null }
+  const control = totals(matched, 'control')
+  const variant = totals(matched, 'variant')
+  const savedMs = control.ms - variant.ms
+  return {
+    all,
+    matched: {
+      pairs: matched.length, control, variant, savedMs, savedPercent: 100 * savedMs / control.ms,
+      wins: matched.filter(p => p.variant.ms < p.control.ms).length
+    }
+  }
+}
+
 export interface BenchRun {
   release: string
   name: string

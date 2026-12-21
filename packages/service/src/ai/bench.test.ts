@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { benchTable, summarizeReleases, summarizeRun } from './bench.ts'
+import { benchTable, pairedSummary, summarizeReleases, summarizeRun } from './bench.ts'
 import type { StepRecord, TurnRecord } from './session-log.ts'
 
 function step(n: number, tool: string, ok = true): StepRecord {
@@ -17,6 +17,26 @@ function turn(steps: StepRecord[], over: Partial<TurnRecord> = {}): TurnRecord {
 }
 
 describe('the assistant benchmark', () => {
+  it('weights elapsed time by duration and never credits shorter incomplete runs', () => {
+    const run = { verified: true, ms: 100, usefulMs: 25, cost: 1 }
+    const result = pairedSummary([
+      { id: 'short', control: run, variant: { ...run, ms: 50 } },
+      { id: 'long', control: { ...run, ms: 900 }, variant: { ...run, ms: 1000 } },
+      { id: 'failed', control: run, variant: { ms: 10, verified: false, usefulMs: null, cost: null } }
+    ])
+    expect(result.all.variant).toEqual({ verified: 2, ms: 1060, medianMs: 50, usefulMs: null, cost: null })
+    expect(result.matched).toMatchObject({ pairs: 2, wins: 1, savedMs: -50, savedPercent: -5, variant: { medianMs: 525 } })
+  })
+
+  it('rejects duplicate pairs and inconsistent milestones, and leaves missing comparisons empty', () => {
+    const run = { verified: false, ms: 100, usefulMs: null, cost: 0 }
+    const pair = { id: 'one', control: run, variant: run }
+    expect(pairedSummary([pair]).matched).toBeNull()
+    expect(() => pairedSummary([pair, pair])).toThrow('repeated')
+    expect(() => pairedSummary([{ ...pair, variant: { ...run, verified: true } }])).toThrow('Invalid')
+    expect(() => pairedSummary([{ ...pair, variant: { ...run, usefulMs: 101 } }])).toThrow('Invalid')
+  })
+
   it('counts the plan turn before the one that built', () => {
     const run = summarizeRun({ release: 'v1', name: 'a', turns: [
       turn([step(1, 'read_file')]),

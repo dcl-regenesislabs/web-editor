@@ -17,7 +17,7 @@ const SECTIONS = {
     'Give the camera angle, the landmarks visible together and the boundary or background that makes this a recognizable place. ' +
     'Model writers share this view.'],
   screen: ['THE SCREEN', 'Decide what the world itself communicates and which remaining state belongs on screen. Keep the ' +
-    'route and interaction visible. Localize the prompts and HUD in a multilingual game.'],
+    'route and interaction visible. Map each action to keyboard/mouse and touch, including retry. Localize the prompts and HUD in a multilingual game.'],
   loop: ['THE LOOP', 'Name the owner of the rule and how the player retries. Describe what the player controls and the decision or skill they can improve. When there are alternatives, ' +
     'name the cue the player can notice before choosing and the payoff of each option. In co-op give each player a useful opening move ' +
     'and show how their roles interact. When players want the same thing, name what one can do to another (or why nothing), ' +

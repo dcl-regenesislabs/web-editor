@@ -17,6 +17,7 @@ export default defineConfig({
   plugins: [sceneShims(), react()],
   define: {
     'process.env.NODE_ENV': '"production"',
+    __EDITOR_VALIDATION_WORKER__: process.env.DCL_VALIDATION_WORKER === '1',
     __EDITOR_UI_BUILD__: JSON.stringify(new Date().toISOString())
   },
   build: {

@@ -1,0 +1,582 @@
+{
+  "base": "0469684c + local experiments, Dec 20-21 2026",
+  "model": "claude-opus-5-5",
+  "workloads": 1,
+  "order": [
+    "C1",
+    "B1",
+    "B2",
+    "C2",
+    "C3",
+    "B3",
+    "B4",
+    "C4",
+    "D1",
+    "D2",
+    "D3",
+    "D4"
+  ],
+  "bundles": {
+    "B": "6f60d033bebaa8913f450d56894019afc78daea055796f6aab627e8cab4abfec",
+    "C": "ec82fcc396caf62bd4ced4b48cf889f6558bf5590b1ac115799797d4dff58dd8",
+    "D": "aef0d337711b0f68bad2986c0e573b0432c5dd665fdcc737b75779d0d04e67f5"
+  },
+  "runs": {
+    "B1": {
+      "ms": 150159,
+      "firstCleanBuildMs": 84061,
+      "lastModelMs": 61922,
+      "readyMs": 84061,
+      "firstScoreMs": 139225,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 1.2803276000000001,
+      "fieldOrders": 0,
+      "fieldPlaced": 0,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 2,
+      "writtenChars": 13438,
+      "builds": 1,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 1,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 26836,
+      "walkWaitMs": [
+        {
+          "ms": 3100,
+          "ok": false
+        }
+      ],
+      "toolErrors": 1,
+      "coordinatorCalls": 11,
+      "models": {
+        "attempts": 9,
+        "failed": 2,
+        "delivered": 7,
+        "additionalCopies": 13,
+        "rebuilt": 2,
+        "distinctTargets": 5
+      },
+      "fingerprint": "4f9080cfa657c1ae",
+      "postTurnScorePositive": true
+    },
+    "B2": {
+      "ms": 198164,
+      "firstCleanBuildMs": 85539,
+      "lastModelMs": 43224,
+      "readyMs": 85539,
+      "firstScoreMs": 189428,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 1.0476444,
+      "fieldOrders": 0,
+      "fieldPlaced": 0,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 6,
+      "writtenChars": 6538,
+      "builds": 3,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 2,
+      "failedPlaySteps": 1,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 29545,
+      "walkWaitMs": [],
+      "toolErrors": 0,
+      "coordinatorCalls": 24,
+      "models": {
+        "attempts": 2,
+        "delivered": 2,
+        "additionalCopies": 15,
+        "distinctTargets": 2
+      },
+      "fingerprint": "4f9080cfa657c1ae",
+      "postTurnScorePositive": true
+    },
+    "B3": {
+      "ms": 163054,
+      "firstCleanBuildMs": 69666,
+      "lastModelMs": 48191,
+      "readyMs": 69666,
+      "firstScoreMs": 86131,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 1.3270323999999998,
+      "fieldOrders": 0,
+      "fieldPlaced": 0,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 1,
+      "writtenChars": 14450,
+      "builds": 2,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 0,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 22022,
+      "walkWaitMs": [
+        {
+          "ms": 100,
+          "ok": true
+        }
+      ],
+      "toolErrors": 1,
+      "coordinatorCalls": 24,
+      "models": {
+        "attempts": 4,
+        "delivered": 4,
+        "additionalCopies": 0,
+        "rebuilt": 1,
+        "distinctTargets": 3
+      },
+      "fingerprint": "4f9080cfa657c1ae",
+      "postTurnScorePositive": true
+    },
+    "B4": {
+      "ms": 194518,
+      "firstCleanBuildMs": 78042,
+      "lastModelMs": 49747,
+      "readyMs": 78042,
+      "firstScoreMs": 184643,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 1.2314230000000002,
+      "fieldOrders": 0,
+      "fieldPlaced": 0,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 1,
+      "writtenChars": 8573,
+      "builds": 3,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 2,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 28818,
+      "walkWaitMs": [
+        {
+          "ms": 4100,
+          "ok": false
+        },
+        {
+          "ms": 4100,
+          "ok": false
+        }
+      ],
+      "toolErrors": 0,
+      "coordinatorCalls": 26,
+      "models": {
+        "attempts": 4,
+        "delivered": 4,
+        "additionalCopies": 0,
+        "rebuilt": 1,
+        "distinctTargets": 3
+      },
+      "fingerprint": "4f9080cfa657c1ae",
+      "postTurnScorePositive": true
+    },
+    "C1": {
+      "ms": 111586,
+      "firstCleanBuildMs": 45366,
+      "lastModelMs": 46789,
+      "readyMs": 46789,
+      "firstScoreMs": 101447,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 0.8257844000000002,
+      "fieldOrders": 1,
+      "fieldPlaced": 1,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 1,
+      "writtenChars": 401,
+      "builds": 2,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 0,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 26566,
+      "walkWaitMs": [
+        {
+          "ms": 100,
+          "ok": true
+        }
+      ],
+      "toolErrors": 0,
+      "coordinatorCalls": 15,
+      "models": {
+        "attempts": 3,
+        "delivered": 3,
+        "additionalCopies": 0,
+        "rebuilt": 1,
+        "distinctTargets": 2
+      },
+      "fingerprint": "d1a667e50187ddd7",
+      "postTurnScorePositive": true
+    },
+    "C2": {
+      "ms": 124702,
+      "firstCleanBuildMs": 43794,
+      "lastModelMs": 63701,
+      "readyMs": 63701,
+      "firstScoreMs": null,
+      "verified": false,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 0.8082601999999999,
+      "fieldOrders": 1,
+      "fieldPlaced": 1,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 0,
+      "writtenChars": 425,
+      "builds": 2,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 0,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        false,
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 28733,
+      "walkWaitMs": [],
+      "toolErrors": 1,
+      "coordinatorCalls": 15,
+      "models": {
+        "attempts": 4,
+        "delivered": 3,
+        "additionalCopies": 0,
+        "failed": 1,
+        "rebuilt": 1,
+        "distinctTargets": 2
+      },
+      "fingerprint": "d1a667e50187ddd7",
+      "postTurnScorePositive": false
+    },
+    "C3": {
+      "ms": 102089,
+      "firstCleanBuildMs": 37916,
+      "lastModelMs": 27371,
+      "readyMs": 37916,
+      "firstScoreMs": 92620,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 0.5709236,
+      "fieldOrders": 1,
+      "fieldPlaced": 1,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 2,
+      "writtenChars": 338,
+      "builds": 2,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 0,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 32746,
+      "walkWaitMs": [
+        {
+          "ms": 99,
+          "ok": true
+        }
+      ],
+      "toolErrors": 0,
+      "coordinatorCalls": 15,
+      "models": {
+        "attempts": 2,
+        "delivered": 2,
+        "additionalCopies": 0,
+        "distinctTargets": 2
+      },
+      "fingerprint": "d1a667e50187ddd7",
+      "postTurnScorePositive": true
+    },
+    "C4": {
+      "ms": 136359,
+      "firstCleanBuildMs": 33459,
+      "lastModelMs": 49854,
+      "readyMs": 49854,
+      "firstScoreMs": 116071,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 0.7533146000000001,
+      "fieldOrders": 1,
+      "fieldPlaced": 1,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 1,
+      "writtenChars": 423,
+      "builds": 2,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 0,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        false,
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 33393,
+      "walkWaitMs": [
+        {
+          "ms": 100,
+          "ok": true
+        }
+      ],
+      "toolErrors": 0,
+      "coordinatorCalls": 18,
+      "models": {
+        "attempts": 3,
+        "delivered": 3,
+        "additionalCopies": 0,
+        "rebuilt": 1,
+        "distinctTargets": 2
+      },
+      "fingerprint": "d1a667e50187ddd7",
+      "postTurnScorePositive": true
+    },
+    "D1": {
+      "ms": 114112,
+      "firstCleanBuildMs": 38208,
+      "lastModelMs": 39295,
+      "readyMs": 39295,
+      "firstScoreMs": 95345,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 0.7919338,
+      "fieldOrders": 1,
+      "fieldPlaced": 1,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 1,
+      "writtenChars": 0,
+      "builds": 4,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 1,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 33198,
+      "walkWaitMs": [
+        {
+          "ms": 5100,
+          "ok": false
+        },
+        {
+          "ms": 99,
+          "ok": true
+        }
+      ],
+      "toolErrors": 1,
+      "coordinatorCalls": 18,
+      "models": {
+        "attempts": 4,
+        "delivered": 4,
+        "additionalCopies": 0,
+        "rebuilt": 1,
+        "distinctTargets": 3
+      },
+      "fingerprint": "502becf89e8c57bb",
+      "postTurnScorePositive": true
+    },
+    "D2": {
+      "ms": 100984,
+      "firstCleanBuildMs": 38455,
+      "lastModelMs": 40767,
+      "readyMs": 40767,
+      "firstScoreMs": 90904,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 0.6024408000000001,
+      "fieldOrders": 1,
+      "fieldPlaced": 1,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 1,
+      "writtenChars": 0,
+      "builds": 2,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 0,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 31927,
+      "walkWaitMs": [
+        {
+          "ms": 99,
+          "ok": true
+        }
+      ],
+      "toolErrors": 0,
+      "coordinatorCalls": 15,
+      "models": {
+        "attempts": 5,
+        "delivered": 5,
+        "additionalCopies": 0,
+        "rebuilt": 2,
+        "distinctTargets": 3
+      },
+      "fingerprint": "502becf89e8c57bb",
+      "postTurnScorePositive": true
+    },
+    "D3": {
+      "ms": 214961,
+      "firstCleanBuildMs": 48229,
+      "lastModelMs": 58895,
+      "readyMs": 58895,
+      "firstScoreMs": 195394,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 0.9710456000000002,
+      "fieldOrders": 1,
+      "fieldPlaced": 1,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 1,
+      "writtenChars": 0,
+      "builds": 4,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 3,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 36679,
+      "walkWaitMs": [
+        {
+          "ms": 5100,
+          "ok": false
+        },
+        {
+          "ms": 100,
+          "ok": true
+        }
+      ],
+      "toolErrors": 2,
+      "coordinatorCalls": 24,
+      "models": {
+        "attempts": 6,
+        "failed": 1,
+        "delivered": 5,
+        "additionalCopies": 3,
+        "distinctTargets": 5
+      },
+      "fingerprint": "502becf89e8c57bb",
+      "postTurnScorePositive": true
+    },
+    "D4": {
+      "ms": 97629,
+      "firstCleanBuildMs": 35914,
+      "lastModelMs": 38234,
+      "readyMs": 38234,
+      "firstScoreMs": 87574,
+      "verified": true,
+      "exact": true,
+      "visible": true,
+      "outcome": "completed",
+      "cost": 0.5816678,
+      "fieldOrders": 1,
+      "fieldPlaced": 1,
+      "fieldFailed": 0,
+      "roundSeconds": 90,
+      "scoreAtPlay": 1,
+      "writtenChars": 0,
+      "builds": 2,
+      "failedBuilds": 0,
+      "runtimeErrorsDuringBuild": 0,
+      "failedPlaySteps": 0,
+      "reportedRuntimeErrors": 0,
+      "pendingValidation": 0,
+      "mobileChecks": [
+        true
+      ],
+      "mobilePictures": 1,
+      "viewMs": 31389,
+      "walkWaitMs": [
+        {
+          "ms": 100,
+          "ok": true
+        }
+      ],
+      "toolErrors": 1,
+      "coordinatorCalls": 15,
+      "models": {
+        "attempts": 5,
+        "delivered": 5,
+        "additionalCopies": 0,
+        "rebuilt": 2,
+        "distinctTargets": 3
+      },
+      "fingerprint": "502becf89e8c57bb",
+      "postTurnScorePositive": true
+    }
+  }
+}

@@ -88,3 +88,8 @@ export function batchAnswer(items: Array<{ type: string; outcome: BatchOutcome }
   const shown = results.map((outcome) => outcome.ok && object(outcome.result) && Object.keys(outcome.result).length === 0 ? { ok: true as const } : outcome)
   return Object.keys(same).length > 0 ? { results: shown, same } : { results: shown }
 }
+
+export function cutShort(ran: number, of: number, reason: unknown): string {
+  const why = reason instanceof Error && reason.name !== 'AbortError' ? ` (${reason.message})` : ''
+  return `Stopped after ${ran} of ${of} requests${why}: those are in the scene now, the rest never ran. Check with outline before sending the rest.`
+}

@@ -2,6 +2,10 @@ import { assistantReadable } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { listLibrary, copyLibraryPrefabIntoProject } from '../prefabs/library'
 import { readPrefabData } from '../prefabs/storage'
+import { isRecord, parsePrefabComposite, prefabLayout, SCRIPT_COMPONENT, substituteAssetPath } from '../prefabs/format'
+import { getScriptParams, parseLayout } from '../script/parser'
+import { log } from '../log'
+import { prefabOptions } from './prefab-options'
 import { runtimeImportsOf, transitiveModules } from '../prefabs/vendoring'
 import { runtimeMaster, runtimeMasterPath } from '../prefabs/runtime-masters'
 import { inspectModel } from '../model-info'
@@ -48,6 +52,32 @@ export interface AssetProject {
 
 const RUNTIME_FOLDER = 'src/scripts/runtime'
 
+// Match placement: a nonempty stored layout wins over the current source.
+function importedOptions(files: ReadonlyMap<string, Uint8Array>, folder: string, scripts: string[], texts: string[]) {
+  const path = folder + '/composite.json'
+  const bytes = files.get(path)
+  if (!bytes || !scripts.length) return
+  try {
+    const composite = parsePrefabComposite(new TextDecoder().decode(bytes), path)
+    const { roots } = prefabLayout(composite)
+    if (roots.length !== 1) return
+    const script = composite.components.find(component => component.name === SCRIPT_COMPONENT)
+    const json = script?.data[roots[0]]?.json
+    if (!isRecord(json) || !Array.isArray(json.value)) return
+    substituteAssetPath(json, folder)
+    return prefabOptions(json.value.map(item => {
+      if (!isRecord(item) || typeof item.path !== 'string') return
+      const params = parseLayout(typeof item.layout === 'string' ? item.layout : undefined)?.params
+      if (params && Object.keys(params).length) return params
+      const source = texts[scripts.indexOf(item.path)]
+      return source ? getScriptParams(source).params : undefined
+    }))
+  } catch (error) {
+    log.warn('Could not inspect prefab settings', path, error)
+    return
+  }
+}
+
 // What the assistant reads before it places a prefab or copies its code: the guide, the scripts and the
 // runtime modules they import, where most of a gameplay prefab's behavior lives. Those modules are written
 // into the project now, as placing would, so they can be read before anything is placed.
@@ -65,6 +95,7 @@ async function reading(project: AssetProject, folder: string, signal: AbortSigna
   }
   return {
     guide: files.has(`${folder}/ai.md`) ? `${folder}/ai.md` : null,
+    paramOptions: importedOptions(files, folder, scripts, texts),
     scripts,
     // a module this editor does not ship is not in the project: listing it would send the assistant to a missing file
     modules: [...direct].sort().map((rel) => `${RUNTIME_FOLDER}/${rel}`).filter((path) => project.files().has(path))

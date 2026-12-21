@@ -1,0 +1,545 @@
+{
+  "model": "claude-opus-5-5",
+  "base": "0469684c",
+  "scenes": {
+    "course": {
+      "scene": {
+        "player": "Host"
+      },
+      "steps": [
+        {
+          "place": "ui-theme",
+          "name": "Palette",
+          "params": {
+            "accentColor": "#3D7BF2"
+          }
+        },
+        {
+          "place": "health-respawn",
+          "name": "Health",
+          "params": {
+            "maxHealth": 100
+          }
+        },
+        {
+          "place": "run-progress",
+          "name": "Course",
+          "params": {
+            "objective": "Reach the finish"
+          }
+        },
+        {
+          "shot": "scene"
+        }
+      ]
+    },
+    "game": {
+      "scene": {
+        "player": "Host"
+      },
+      "steps": [
+        {
+          "place": "game-flow",
+          "position": {
+            "x": 32,
+            "y": 0,
+            "z": 30
+          }
+        },
+        {
+          "shot": "scene"
+        }
+      ]
+    },
+    "orders": {
+      "scene": {
+        "player": "Host"
+      },
+      "steps": [
+        {
+          "place": "ui-theme",
+          "name": "Palette",
+          "params": {
+            "accentColor": "#3D7BF2"
+          }
+        },
+        {
+          "place": "window",
+          "name": "Orders",
+          "params": {
+            "title": "Ice cream stand",
+            "text": "Serve a vanilla cone.",
+            "opens": "when the scene starts",
+            "buttons": [
+              {
+                "label": "Serve",
+                "does": "close"
+              }
+            ]
+          }
+        },
+        {
+          "shot": "scene"
+        }
+      ]
+    },
+    "plain": {
+      "scene": {
+        "player": "Host"
+      },
+      "steps": [
+        {
+          "shot": "scene"
+        }
+      ]
+    },
+    "score": {
+      "scene": {
+        "player": "Host"
+      },
+      "steps": [
+        {
+          "place": "ui-theme",
+          "name": "Palette",
+          "params": {
+            "accentColor": "#3D7BF2"
+          }
+        },
+        {
+          "place": "leaderboard",
+          "name": "Scores",
+          "params": {
+            "title": "Survivors",
+            "display": "2D UI",
+            "position": "right"
+          }
+        },
+        {
+          "shot": "scene"
+        }
+      ]
+    }
+  },
+  "pairs": [
+    {
+      "id": "lobby",
+      "scene": "game",
+      "request": "Check this existing scene's mobile HUD. Call build, then mobile_check exactly once, then playtest stop. Do not edit the scene, fix anything, start another check or take extra pictures. Reply in one sentence naming the failing rule and its cause, or say the check passed.",
+      "first": "control",
+      "control": {
+        "ms": 13429,
+        "usefulMs": 9872,
+        "verified": true,
+        "cost": 0.2669764,
+        "cleanBuildMs": 5175,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": null,
+        "mobile": {
+          "startMs": 2483,
+          "readyMs": 100,
+          "mobileMs": 3457,
+          "nodes": [
+            4
+          ],
+          "issues": [
+            "C2"
+          ],
+          "passed": false,
+          "paired": false,
+          "layoutOnly": false
+        }
+      },
+      "variant": {
+        "ms": 12466,
+        "usefulMs": 9612,
+        "verified": true,
+        "cost": 0.2592698,
+        "cleanBuildMs": 4816,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 2451,
+          "readyMs": 100,
+          "mobileMs": 3424,
+          "nodes": [
+            4
+          ],
+          "issues": [
+            "C2"
+          ],
+          "passed": false,
+          "paired": true,
+          "layoutOnly": false
+        }
+      }
+    },
+    {
+      "id": "orders",
+      "scene": "orders",
+      "request": "The ice cream stand has a welcome dialog. Check whether its HUD and dialog fit on a phone. Run build, mobile_check once and playtest stop. Report what was actually measured and any failing rule in one sentence. No edits, extra views or fixes.",
+      "first": "variant",
+      "control": {
+        "ms": 14240,
+        "usefulMs": 9738,
+        "verified": true,
+        "cost": 0.0522912,
+        "cleanBuildMs": 4499,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": null,
+        "mobile": {
+          "startMs": 2594,
+          "readyMs": 67,
+          "mobileMs": 4102,
+          "nodes": [
+            1,
+            22
+          ],
+          "issues": [
+            "C2"
+          ],
+          "passed": false,
+          "paired": false,
+          "layoutOnly": false
+        }
+      },
+      "variant": {
+        "ms": 13111,
+        "usefulMs": 9425,
+        "verified": true,
+        "cost": 0.034467,
+        "cleanBuildMs": 5285,
+        "modelCalls": 2,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 2590,
+          "readyMs": 101,
+          "mobileMs": 4131,
+          "nodes": [
+            1,
+            22
+          ],
+          "issues": [
+            "C2"
+          ],
+          "passed": false,
+          "paired": true,
+          "layoutOnly": false
+        }
+      }
+    },
+    {
+      "id": "course",
+      "scene": "course",
+      "request": "Check my race HUD on mobile. Build and run mobile_check once, then stop the playtest. Report the number of states tested and any failing rules in one sentence. Leave the project unchanged.",
+      "first": "control",
+      "control": {
+        "ms": 14303,
+        "usefulMs": 9399,
+        "verified": true,
+        "cost": 0.0508116,
+        "cleanBuildMs": 4577,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": null,
+        "mobile": {
+          "startMs": 2385,
+          "readyMs": 67,
+          "mobileMs": 3687,
+          "nodes": [
+            11,
+            23
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": false,
+          "layoutOnly": false
+        }
+      },
+      "variant": {
+        "ms": 12110,
+        "usefulMs": 9904,
+        "verified": true,
+        "cost": 0.0384794,
+        "cleanBuildMs": 4656,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 2379,
+          "readyMs": 100,
+          "mobileMs": 3782,
+          "nodes": [
+            11,
+            23
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": true,
+          "layoutOnly": false
+        }
+      }
+    },
+    {
+      "id": "movement",
+      "scene": "course",
+      "request": "I just want to check forward movement for my skating course. Without making changes, run build, start a desktop playtest, hold W for 500 ms, check status and stop. One sentence with measured distance, HUD and runtime errors. No pictures or phone.",
+      "first": "variant",
+      "control": {
+        "ms": 14443,
+        "usefulMs": 9887,
+        "verified": true,
+        "cost": 0.061463,
+        "cleanBuildMs": 4547,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": null
+      },
+      "variant": {
+        "ms": 14062,
+        "usefulMs": 10348,
+        "verified": true,
+        "cost": 0.053236,
+        "cleanBuildMs": 4636,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": 0
+      }
+    },
+    {
+      "id": "health",
+      "scene": "course",
+      "request": "Test the health display on this course without editing it. Run build, start a desktop playtest, confirm the initial health from the HUD or game state, run mobile_check once then stop. No extra views. Tell me the health and the mobile verdict in one sentence.",
+      "first": "control",
+      "control": {
+        "ms": 17326,
+        "usefulMs": 13647,
+        "verified": true,
+        "cost": 0.0620938,
+        "cleanBuildMs": 4660,
+        "modelCalls": 5,
+        "toolErrors": 0,
+        "outstanding": null,
+        "mobile": {
+          "startMs": 2375,
+          "readyMs": 100,
+          "mobileMs": 3744,
+          "nodes": [
+            11,
+            23
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": false,
+          "layoutOnly": false
+        }
+      },
+      "variant": {
+        "ms": 16046,
+        "usefulMs": 13685,
+        "verified": true,
+        "cost": 0.0531754,
+        "cleanBuildMs": 4738,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 2437,
+          "readyMs": 99,
+          "mobileMs": 3840,
+          "nodes": [
+            11,
+            23
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": true,
+          "layoutOnly": false
+        }
+      }
+    },
+    {
+      "id": "score",
+      "scene": "score",
+      "request": "Move the existing Survivors scoreboard to the left. Set position to left on the builtin leaderboard named Scores, preserving the title and the 2D mode. Build and verify with a desktop playtest and a picture of the running editor. Stop. Desktop only, no mobile checks. No other changes. One sentence.",
+      "first": "variant",
+      "control": {
+        "ms": 15422,
+        "usefulMs": 12589,
+        "verified": true,
+        "cost": 0.0474066,
+        "cleanBuildMs": 8190,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": null
+      },
+      "variant": {
+        "ms": 13881,
+        "usefulMs": 11305,
+        "verified": true,
+        "cost": 0.047304,
+        "cleanBuildMs": 7871,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": 0
+      }
+    },
+    {
+      "id": "timer",
+      "scene": "course",
+      "request": "On the existing Run Progress prefab named Course change hud to \"Big timer\", preserving the other settings. Build, verify the timer on a phone with mobile_check, then stop. Don't fix other issues. One sentence with the result.",
+      "first": "control",
+      "control": {
+        "ms": 14729,
+        "usefulMs": 11999,
+        "verified": true,
+        "cost": 0.0472994,
+        "cleanBuildMs": 8093,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": null,
+        "mobile": {
+          "startMs": 2498,
+          "readyMs": 99,
+          "mobileMs": 3900,
+          "nodes": [
+            9,
+            21
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": true,
+          "layoutOnly": false
+        }
+      },
+      "variant": {
+        "ms": 13853,
+        "usefulMs": 11308,
+        "verified": true,
+        "cost": 0.0434518,
+        "cleanBuildMs": 7528,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 2369,
+          "readyMs": 100,
+          "mobileMs": 3772,
+          "nodes": [
+            9,
+            21
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": true,
+          "layoutOnly": false
+        }
+      }
+    },
+    {
+      "id": "benches",
+      "scene": "plain",
+      "request": "Place a straight row of 12 builtin:classic-bench prefabs for a park promenade. Start at [10,0,34], then advance 4 metres along +X for each next bench. Keep default size and rotation. Name them Bench 1 to Bench 12 in order. No other changes. Run build, then take one overview with view from [32,24,6] looking at [32,0,34] to show the whole row. Summarize in one sentence.",
+      "first": "variant",
+      "control": {
+        "ms": 25840,
+        "usefulMs": 23707,
+        "verified": true,
+        "cost": 0.0609436,
+        "cleanBuildMs": 16148,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": null
+      },
+      "variant": {
+        "ms": 15332,
+        "usefulMs": 13642,
+        "verified": true,
+        "cost": 0.0447566,
+        "cleanBuildMs": 12783,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": 0
+      }
+    },
+    {
+      "id": "beacon",
+      "scene": "plain",
+      "request": "Make one original static red and white striped navigation buoy named Beacon sitting on a blue circular base in front of spawn using build_models. No scripts or other props. Immediately inspect Beacon by name with view. Once the model is finished, build the scene and take an editor view showing the finished buoy. No playtest, no mobile, no questions. One sentence.",
+      "first": "control",
+      "control": {
+        "ms": 18567,
+        "usefulMs": 16566,
+        "verified": false,
+        "cost": 0.1003704,
+        "cleanBuildMs": 13509,
+        "modelCalls": 5,
+        "toolErrors": 1,
+        "outstanding": null,
+        "viewMs": [
+          9297,
+          16566
+        ],
+        "missing": [
+          "inspectionByName",
+          "buildAfterReview"
+        ]
+      },
+      "variant": {
+        "ms": 21073,
+        "usefulMs": 19282,
+        "verified": true,
+        "cost": 0.0788784,
+        "cleanBuildMs": 17425,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "viewMs": [
+          12719,
+          19282
+        ]
+      }
+    },
+    {
+      "id": "tower",
+      "scene": "plain",
+      "request": "Use build_models to make a single original static miniature round stone tower with a wooden spiral stair along its outside, named Lookout, near spawn. No other props or scripts. Immediately inspect Lookout by name with view while it is being made. After it finishes, build and take an editor view of the finished tower. No playtest or phone. One sentence.",
+      "first": "variant",
+      "control": {
+        "ms": 18115,
+        "usefulMs": 15684,
+        "verified": false,
+        "cost": 0.093634,
+        "cleanBuildMs": 13811,
+        "modelCalls": 4,
+        "toolErrors": 1,
+        "outstanding": null,
+        "viewMs": [
+          9039,
+          15684
+        ],
+        "missing": [
+          "inspectionByName",
+          "buildAfterReview"
+        ]
+      },
+      "variant": {
+        "ms": 24890,
+        "usefulMs": 22926,
+        "verified": true,
+        "cost": 0.0959342,
+        "cleanBuildMs": 20662,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "viewMs": [
+          16159,
+          22926
+        ]
+      }
+    }
+  ]
+}

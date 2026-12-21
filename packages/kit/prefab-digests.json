@@ -35,6 +35,10 @@
     "version": "1.2.0",
     "digest": "e557537698dee3ff28775a3fadcf22a150c32c5ada49f38580793d04b2151858"
   },
+  "collection-field": {
+    "version": "1.0.1",
+    "digest": "de1283c36dcb1a714ac5d968aedf49c0234290942a8d5f7e2b64b651ee91bae2"
+  },
   "court-chair": {
     "version": "1.2.0",
     "digest": "0af99f8b31381ff91111939ace1b8ad30acae2bdf45a49278870a4cb17dcff76"

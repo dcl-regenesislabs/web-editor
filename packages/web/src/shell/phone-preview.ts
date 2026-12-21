@@ -1,4 +1,4 @@
-import { object, type OpenPreview, type PhonePreviewCapture, type PhonePreviewState, type PreviewCaptureSignal } from '@dcl-editor/contract'
+import { MOBILE_VIEW_INTERRUPTED, object, type OpenPreview, type PhonePreviewCapture, type PhonePreviewState, type PreviewCaptureSignal } from '@dcl-editor/contract'
 import { previewEntityId } from '@dcl-editor/scene-compiler'
 import { createPreviewTransport } from './phone-preview-transport'
 import { createPreviewTouch } from './phone-preview-touch'
@@ -53,7 +53,7 @@ export function createPhonePreview(
     activeTab?.close()
     activeTab = null
     instance = ''
-    for (const capture of captures.values()) capture.reject(new Error('The mobile preview was closed.'))
+    for (const capture of captures.values()) capture.reject(new Error(MOBILE_VIEW_INTERRUPTED))
     captures.clear()
     publish({ mode: 'closed', url: null, ready: false })
   }
@@ -67,7 +67,7 @@ export function createPhonePreview(
     if (!object(message) || message.session !== session || message.instance !== instance) return
     touches.receive(message)
     if (message.type === 'ready') {
-      publish({ ...state, ready: true })
+      publish({ ...state, ready: true, readyAt: state.readyAt ?? performance.now() })
       channel.send({ type: 'visibility', session, instance, visible: state.mode !== 'minimized' })
     }
     if (message.type === 'closed') close()
@@ -88,8 +88,8 @@ export function createPhonePreview(
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    open: async (realmUrl: string, position: string, mode: 'embedded' | 'minimized' | 'tab' = 'embedded'): Promise<OpenPreview> => {
-      if (disposed || entry === null) return { ok: false, reason: 'unavailable' }
+    open: async (realmUrl: string, position: string, mode: 'embedded' | 'minimized' | 'tab' = 'embedded', signal?: { readonly aborted: boolean }): Promise<OpenPreview> => {
+      if (disposed || entry === null || signal?.aborted) return { ok: false, reason: 'unavailable' }
       const realm = realmUrl.replace(/\/$/, '')
       if (state.mode === mode && realmOpened === realm) {
         generation++
@@ -102,7 +102,7 @@ export function createPhonePreview(
         channel.send({ type: 'visibility', session, instance, visible: mode !== 'minimized' })
         if (mode === 'minimized') {
           touches.cancel('The mobile preview was minimized.')
-          for (const capture of captures.values()) capture.reject(new Error('Restore the mobile preview before taking a picture.'))
+          for (const capture of captures.values()) capture.reject(new Error(MOBILE_VIEW_INTERRUPTED))
         }
         return { ok: true }
       }
@@ -112,14 +112,14 @@ export function createPhonePreview(
       if (mode === 'tab' && tab === null) return { ok: false, reason: 'unavailable' }
       const mine = ++generation
       const served = await fetch(entry, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then((response) => response.ok, () => false)
-      if (!served || mine !== generation || disposed || tab?.closed) {
+      if (!served || mine !== generation || disposed || tab?.closed || signal?.aborted) {
         tab?.close()
         return { ok: false, reason: 'unavailable' }
       }
       stop()
       // Unmount the old frame (or let its tab navigate away) before allocating another engine.
       await new Promise((resolve) => setTimeout(resolve, 100))
-      if (mine !== generation || disposed || tab?.closed) {
+      if (mine !== generation || disposed || tab?.closed || signal?.aborted) {
         tab?.close()
         return { ok: false, reason: 'unavailable' }
       }

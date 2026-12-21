@@ -30,10 +30,9 @@ it('opens a closed preview on request, waits for readiness and for its loading s
   expect(shell.phonePreview).toHaveBeenCalledWith('embedded')
   expect(shell.capturePhonePreview).not.toHaveBeenCalled()
   update({ ready: true })
-  // the runtime's loading screen takes a second to fade once it reports ready
-  await vi.advanceTimersByTimeAsync(1000)
+  await vi.advanceTimersByTimeAsync(3999)
   expect(shell.capturePhonePreview).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(4000)
+  await vi.advanceTimersByTimeAsync(1)
   expect(await picture).toMatchObject({ image: 'JPEG' })
   expect(shell.capturePhonePreview).toHaveBeenCalledWith(signal)
   expect(listeners.size).toBe(0)
@@ -79,4 +78,29 @@ it('does not launch a preview for an already cancelled request', async () => {
   controller.abort()
   await expect(captureMobileView(true, controller.signal)).rejects.toThrow()
   expect(shell.phonePreview).not.toHaveBeenCalled()
+})
+
+it.each(['closed', 'minimized'] as const)('respects a preview %s during the fade', async mode => {
+  const { shell, update, listeners } = setup('embedded')
+  const rejected = expect(captureMobileView(true, new AbortController().signal)).rejects.toThrow('closed or minimized')
+  update({ ready: true })
+  await vi.advanceTimersByTimeAsync(500)
+  update({ mode })
+  await rejected
+  expect(shell.capturePhonePreview).not.toHaveBeenCalled()
+  expect(listeners.size).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('waits only the remaining fade when the phone became ready during a desktop check', async () => {
+  vi.stubGlobal('performance', { now: () => Date.now() })
+  const { shell, update } = setup('embedded', true)
+  update({ readyAt: performance.now() })
+  await vi.advanceTimersByTimeAsync(3000)
+  const picture = captureMobileView(true, new AbortController().signal)
+  await vi.advanceTimersByTimeAsync(999)
+  expect(shell.capturePhonePreview).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  await picture
+  expect(shell.capturePhonePreview).toHaveBeenCalledOnce()
 })

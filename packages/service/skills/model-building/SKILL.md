@@ -45,7 +45,7 @@ the gameplay camera. If its proportions and finishes fit, use its name or entity
 `styleFrom` for related props. Each writer sees that export, including when the creator supplied only text.
 For example, dock hardware might share the crane's painted steel and thick brackets while the winch,
 bollards and beacon each keep a distinct silhouette. In an overhead kitchen, give each station a different top profile: a recessed basin
-and arched tap, a handled pot on a hob, or a cutting board with a knife. In the turn's two pictures
+and arched tap, a handled pot on a hob, or a cutting board with a knife. In the desktop gameplay picture
 of the finished game, check whether the player can recognize the next target with the HUD visible.
 Choose the scene lighting before changing a model's colors to compensate for it.
 Read lighting-environment/SKILL.md when setting the atmosphere. For a fixed time on mobile,
@@ -194,7 +194,7 @@ then call `buildModel` with `script:"models/src/<name>.js"` and `into` instead o
 resending the whole script as `code`. Use exactly one of `script` and `code`.
 The saved script runs through the same sandbox, budget checks and previews.
 
-Use `view` once on a standalone model after placement. For a game, its desktop and phone pictures show
+Use `view` once on a standalone model after placement. For a game, its desktop picture shows
 the models at gameplay scale and under scene lighting. The studio has its own reflection environment.
 If the preview fails, the model was still saved: do not create another copy to get one. State any view you did not take.
 

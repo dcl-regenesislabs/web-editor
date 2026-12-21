@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { flushPendingSave } from '../core/autosave'
 import { setScriptParams } from '../script/params'
-import { attachScript } from '../script/attach'
+import { attachScript, scriptItems } from '../script/attach'
 import { dataLayerReadFile } from '../engine/datalayer'
 import { refreshLibrary, refreshPrefabs } from '../panels/prefab-store'
 import { runRequestText } from './requests'
@@ -11,7 +11,7 @@ const { state, store } = vi.hoisted(() => ({
   state: { snapshot: {
     '700': { 'core-schema::Name': { value: 'Moving Platform' } },
     '701': { 'core-schema::Name': { value: 'HUD' } },
-    '600': { 'core-schema::Name': { value: 'Sensor' } },
+    '600': { 'core-schema::Name': { value: 'Sensor' }, 'inspector::CustomAsset': { assetId: 'flow' } },
     '37': { 'core-schema::Name': { value: 'Player' } }
   } },
   store: { items: [{ folder: 'custom/trigger_zone', data: { id: 'zone', name: 'Trigger Zone' } }], library: [] as Array<{ ref: string }> }
@@ -23,7 +23,7 @@ vi.mock('../panels/prefab-store', () => ({ prefabStore: store, refreshLibrary: v
 vi.mock('../panels/reveal', () => ({ revealInTree: vi.fn() }))
 vi.mock('../core/autosave', () => ({ flushPendingSave: vi.fn() }))
 vi.mock('../script/params', () => ({ setScriptParams: vi.fn() }))
-vi.mock('../script/attach', () => ({ attachScript: vi.fn() }))
+vi.mock('../script/attach', () => ({ attachScript: vi.fn(), scriptItems: vi.fn(() => []) }))
 vi.mock('../engine/datalayer', () => ({ dataLayerReadFile: vi.fn() }))
 vi.mock('../log', () => ({ log: { error: vi.fn() } }))
 
@@ -89,6 +89,32 @@ it('identifies the station surface for replacement without adding overlapping ge
   } finally {
     Reflect.deleteProperty(state.snapshot, '601')
     Reflect.deleteProperty(state.snapshot, '602')
+  }
+})
+
+it('describes the installed copy only once across aliases in a placement run without reading files', async () => {
+  const group = {}
+  const place = (slug: string) => runRequestText(JSON.stringify([{ type: 'placePrefab', slug }]), null, group)
+  store.library = [{ ref: 'builtin:game-flow' }]
+  const copy = { folder: 'custom/game_flow_2', hasGuide: true, data: { id: 'flow', name: 'Game Flow' } }
+  store.items.push(copy)
+  const options = ['3D text', '2D UI']
+  const layout = JSON.stringify({ params: {
+    display: { type: 'enum', options, value: options[0] }, title: { type: 'string', value: 'private' }
+  } })
+  vi.mocked(scriptItems).mockReturnValueOnce([{ path: copy.folder + '/scripts/game-flow.ts', priority: 0, layout }])
+  try {
+    const first = await place('builtin:game-flow')
+    expect(first.guide).toBe('custom/game_flow_2/ai.md')
+    expect(first.paramOptions).toEqual({ display: options })
+    const again = await place('game-flow')
+    expect(again.guide).toBeUndefined()
+    expect(again.paramOptions).toBeUndefined()
+    expect(scriptItems).toHaveBeenCalledTimes(1)
+    expect((await place('trigger-zone')).guide).toBeUndefined()
+    expect(dataLayerReadFile).not.toHaveBeenCalled()
+  } finally {
+    store.items.pop()
   }
 })
 

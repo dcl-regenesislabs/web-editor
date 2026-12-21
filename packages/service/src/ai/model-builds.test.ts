@@ -781,3 +781,50 @@ it('carries contact and motion from an earlier station batch into a separate mod
   builds.resetImages()
   expect(await order('812')).not.toContain('Required animation clips')
 })
+
+it.each([
+  { enabled: false, clips: [], early: false },
+  { enabled: true, clips: ['wave'], early: false },
+  { enabled: true, clips: [], early: true }
+])('overlaps only opted-in static exports with studio review ($enabled, $clips)', async ({ enabled, clips, early }) => {
+  let finish!: () => void
+  const reviewing = new Promise<void>(resolve => { finish = resolve })
+  const review = vi.fn(async () => {
+    await reviewing
+    return { text: JSON.stringify({ finding: 'Fix', edits: [['blue', 'red']] }), usage }
+  })
+  const call = vi.fn(async () => JSON.stringify({
+    ...JSON.parse(built), clips, model: 'models/stove.glb', sourceHash: 'abc',
+    preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 }
+  }))
+  const builds = createModelBuilds({ earlyModelView: enabled, write: async () => ({ text: 'blue', usage }), review, call })
+  await start(builds, ['Stove'])
+  let visible = false
+  const picture = builds.targets.wait('Stove')?.then(() => { visible = true })
+  await vi.waitFor(() => expect(review).toHaveBeenCalledOnce())
+  expect(visible).toBe(early)
+  expect(builds.targets.inspection('Stove').preliminary).toBe(early)
+  expect(builds.takeReport()).toBeNull()
+  const ready = builds.targets.beforeBuild()
+  expect(!!ready).toBe(early)
+  finish()
+  await ready
+  if (early) expect(call).toHaveBeenCalledTimes(2)
+  await builds.settled()
+  await picture
+  expect(visible).toBe(true)
+  expect(builds.takeReport()?.text).toContain('(edited)')
+})
+
+it('rejects nearSpawn anywhere in a batch before placing any model', async () => {
+  const call = vi.fn(async () => built)
+  const builds = createModelBuilds({ composition: true, write: async () => ({ text: 'build()', usage }), call })
+  const first = { into: 'Pot', brief: 'A pot', nearSpawn: true }
+  const second = { into: 'Pan', brief: 'A pan', at: [1, 0, 2] }
+  for (const models of [[first, second], [second, first]]) {
+    await expect(builds.tool.execute('call', { style: 'Steel', models }, undefined, undefined, {} as never))
+      .rejects.toThrow('Use nearSpawn alone for one new model.')
+  }
+  expect(call).not.toHaveBeenCalled()
+  expect(builds.status()).toEqual({ started: false, building: [] })
+})

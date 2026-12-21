@@ -44,7 +44,7 @@ Use these states to brief the model writers and wire the matching inputs, effect
 Trace an actual recipe in the code through serving and rejection. Check who owns the item at
 each step. A worker with empty hands may have just started a process or passed an item to a
 teammate. Use occupied stations and open orders as well as held items when suggesting the next step.
-Use the turn's desktop and phone pictures to judge the food, work surfaces, route and HUD at gameplay
+Use the desktop gameplay picture to judge the food, work surfaces, route and HUD at gameplay
 distance. Report which parts still need a human playthrough.
 
 ## Avoid repeating this failure

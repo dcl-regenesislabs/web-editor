@@ -1,0 +1,15 @@
+{
+  "id": "b4a4949f-5c60-4cce-9c39-280541ad95fa",
+  "name": "Collection Field",
+  "category": "custom",
+  "group": "Multiplayer Server",
+  "description": "Run through scattered collectibles to score. The server awards each pickup once and replaces it. Pair with Game Flow for timed rounds and Leaderboard for live scores.",
+  "tags": ["collect", "coin", "coins", "rush", "pickup", "token", "gem", "score", "respawn", "arena", "round", "multiplayer"],
+  "requiresSdk": "auth-server",
+  "origin": { "source": "builtin" },
+  "version": "1.0.1",
+  "changelog": [
+    { "version": "1.0.1", "notes": "Declare Jump for mobile play and hide unused actions." },
+    { "version": "1.0.0", "notes": "Scatter collectibles, score on contact and respawn them during a round." }
+  ]
+}

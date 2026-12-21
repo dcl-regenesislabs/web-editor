@@ -25,7 +25,10 @@ import { revealInTree } from '../panels/reveal'
 import { setScriptParams } from '../script/params'
 import { dataLayerReadFile } from '../engine/datalayer'
 import { ambiguousAttachedExports } from '../prefabs/codegen'
-import { attachScript } from '../script/attach'
+import { prefabAssetId } from '../prefabs/provenance'
+import { attachScript, scriptItems } from '../script/attach'
+import { parseLayout } from '../script/parser'
+import { prefabOptions } from './prefab-options'
 import { baseName } from '../script/project-files'
 import { log } from '../log'
 import {
@@ -47,6 +50,8 @@ export interface RequestOutcome {
 export interface RequestRun {
   rootId?: string
   visualId?: string
+  guide?: string
+  paramOptions?: Record<string, string[]>
   outcomes: RequestOutcome[]
   /** Things that were skipped — surfaced once, as a single notice. */
   problems: string[]
@@ -78,6 +83,7 @@ export interface PlacementRun {
   refs?: string[]
   parents?: Map<string, string | null>
   needsSave?: boolean
+  described?: Set<string>
 }
 
 async function runPlace(
@@ -125,6 +131,18 @@ async function runPlace(
   }
   out.rootId = rootId
   delete out.visualId
+  delete out.guide
+  delete out.paramOptions
+  const key = source.kind === 'project' ? source.folder : source.ref
+  const described = (group.described ??= new Set<string>())
+  if (!described.has(key)) {
+    const assetId = prefabAssetId(state.snapshot[rootId])
+    const copies = prefabStore.items.filter(item => source.kind === 'project' ? item.folder === source.folder : item.data.id === assetId)
+    if (copies.length === 1 && copies[0].hasGuide) out.guide = copies[0].folder + '/ai.md'
+    const options = prefabOptions(scriptItems(rootId).map(s => parseLayout(s.layout)?.params))
+    if (options) out.paramOptions = options
+    described.add(key)
+  }
   if (source.kind === 'library' && source.ref === 'builtin:work-station') {
     const surfaces = Object.entries(state.snapshot).filter(([, child]) =>
       object(child.Transform) && String(child.Transform.parent) === rootId && object(child.MeshRenderer))

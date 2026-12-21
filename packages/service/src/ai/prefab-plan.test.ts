@@ -6,6 +6,40 @@ const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
 const design = { text: '', look: '', place: '', origins: [ridge] }
 
 describe('planned placements', () => {
+  const grid = { columns: 2, rows: 2, dx: -2, dz: 3 }
+  const seats = { ...place, name: 'Seat', at: [4, 0, 1], grid }
+
+  it('expands a grid exactly like explicit copies, with per-instance facing and local children', () => {
+    const shared = { ...place, area: 'Ridge', face: [0, 0], params: { exitDelay: 2 },
+      children: [{ slug: 'builtin:brass-lantern', name: 'Lamp', at: [1, 1, 0] }] }
+    const copies = [[4, 0, 1], [2, 0, 1], [4, 0, 4], [2, 0, 4]].map((at, i) => ({ name: 'Seat ' + (i + 1), at }))
+    expect(expandLayout({ ...seats, ...shared }, design)).toEqual(expandLayout({ ...shared, copies }, design))
+  })
+
+  it('supports a single axis, parent offsets and exactly 200 placements', () => {
+    expect(expandLayout({ ...seats, parent: 'Room', grid: { columns: 1, rows: 2, dz: -0.5 } })).toEqual({
+      type: 'batch', requests: [
+        { ...place, name: 'Seat 1', parent: 'Room', position: { x: 4, y: 0, z: 1 } },
+        { ...place, name: 'Seat 2', parent: 'Room', position: { x: 4, y: 0, z: 0.5 } }
+      ]
+    })
+    const row = { ...seats, grid: { columns: 200, rows: 1, dx: 1 } }
+    expect(expandLayout(row)).toHaveProperty('requests.length', 200)
+    expect(() => expandLayout({ ...row, children: [{ slug: 'lamp', name: 'Light' }] })).toThrow(/smaller/)
+    expect(() => expandLayout({ type: 'batch', requests: [place, row] })).toThrow(/200/)
+  })
+
+  it('rejects disabled, malformed, nested or ambiguous grids before dispatch', () => {
+    expect(() => expandLayout(seats, design, false)).toThrow(/copies/)
+    for (const patch of [
+      { grid: null }, { grid: { ...grid, rows: 0 } }, { grid: { ...grid, columns: 1.5 } },
+      { grid: { ...grid, dx: Infinity } }, { grid: { ...grid, dz: 0 } }, { grid: { ...grid, size: 2 } },
+      { grid: { rows: 2, columns: 2 } }, { name: ' ' }, { at: [1, 0] }, { position: {} },
+      { copies: [] }, { type: 'createEntity' }, { children: [{ slug: 'lamp', name: 'Light', at: [1, 0, 0], grid }] }
+    ]) expect(() => expandLayout({ ...seats, ...patch })).toThrow()
+    expect(() => expandLayout({ type: 'batch', requests: [seats, { ...place, name: ' seat 2' }] })).toThrow(/distinct/)
+  })
+
   it('uses area coordinates once, leaves child offsets local and applies instance overrides', () => {
     const result = expandLayout({
       ...place, area: 'ridge', params: { who: 'this player', exitDelay: 2 },
@@ -155,4 +189,25 @@ it('turns each copy independently and rejects ambiguous facing', () => {
   expect(() => expandLayout({ ...place, at: [1, 3, 2], face: [1, 2] })).toThrow(/away/)
   expect(() => expandLayout({ type: 'createEntity', at: [0, 0, 0], face: [2, 0],
     components: { Transform: { rotation: {} } } })).toThrow(/either/)
+})
+
+it('shares the actual field root in the writer frame only for confirmed world-space siblings', () => {
+  const field = { into: 'Token', at: [32, 0, 32], placePrefab: {
+    slug: 'builtin:collection-field', name: 'Field', params: { radius: 11 }, offset: [1, 2, 3] } }
+  const models = [field, { into: 'Floor', at: [32, 0, 32] },
+    { into: 'Arch', at: [40, 1, 32], face: [32, 32] }, { into: 'Child', parent: 'Arch', at: [0, 0, 0] }]
+  const ids = new Map(models.map((m, i) => [m.into, String(i)]))
+  const measured: boolean[] = []
+  const layout = { enabled: true, observe: (sent: boolean) => measured.push(sent) }
+  const notes = layoutNotes(models, ids, undefined, layout)
+  expect(notes.get('Floor')).toContain('center [0,0,0], radius 11')
+  expect(notes.get('Arch')).toContain('center [0,-1,-8], radius 11')
+  expect(notes.get('Token')).not.toContain('Playable disk')
+  expect(notes.has('Child')).toBe(false)
+  expect(measured).toEqual([true, true])
+  expect(layoutNotes(models, ids, undefined, { ...layout, enabled: false })).toEqual(layoutNotes(models, ids))
+  expect(measured).toEqual([true, true, false, false])
+  ids.delete('Token')
+  expect(layoutNotes(models, ids, undefined, layout).get('Floor')).not.toContain('Playable disk')
+  expect(measured).toHaveLength(4)
 })

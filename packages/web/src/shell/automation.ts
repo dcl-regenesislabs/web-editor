@@ -4,7 +4,7 @@
 import { BROWSER_TOOLS, type BrowserToolName } from '@dcl-editor/contract'
 import type { FileReads } from '@ui/ai/file-tools'
 import { log } from '@ui/log'
-import { withDeadline } from '../ai/deadline'
+import { turnTools } from '../ai/deadline'
 import { createBrowserTools, type BrowserProject } from '../ai/tools'
 
 export interface Point {
@@ -56,6 +56,7 @@ export interface AutomationDeps {
 
 export function createAutomation({ tools, ready, flush, move }: AutomationDeps): EditorAutomation {
   let calls = 0
+  let runTool = turnTools()
   // as one conversation: a read_file lets a later edit_file of the same file through
   const reads: FileReads = new Map()
   // one call at a time, as an assistant turn makes them
@@ -69,11 +70,12 @@ export function createAutomation({ tools, ready, flush, move }: AutomationDeps):
     const project = tools()
     // what was read of another project says nothing about this one's files
     if (project !== readsOf) {
+      runTool = turnTools()
       reads.clear()
       readsOf = project
     }
     const call = { kind: 'call' as const, turnId: 'automation', callId: String(++calls), tool: name, args }
-    return withDeadline(createBrowserTools(project, reads), call, new AbortController().signal)
+    return runTool(createBrowserTools(project, reads), call, new AbortController().signal)
   }
 
   return {
@@ -88,6 +90,7 @@ export function createAutomation({ tools, ready, flush, move }: AutomationDeps):
     },
     finish: async () => {
       await queue
+      runTool = turnTools()
       await tools().turnEnded?.()
     },
     aim: async (from, at) => {

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "components": [
+    { "name": "core-schema::Name", "data": { "0": { "json": { "value": "Collection Field" } } } },
+    { "name": "core::GltfContainer", "data": { "0": { "json": {
+      "src": "{assetPath}/token.glb",
+      "visibleMeshesCollisionMask": 0,
+      "invisibleMeshesCollisionMask": 0
+    } } } },
+    { "name": "asset-packs::Script", "data": { "0": { "json": { "value": [
+      { "path": "{assetPath}/scripts/collection-field.ts", "priority": 0, "layout": "{\"params\":{},\"actions\":[]}" }
+    ] } } } }
+  ]
+}

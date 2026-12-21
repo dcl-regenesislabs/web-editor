@@ -1,0 +1,299 @@
+{
+  "control": "0469684c",
+  "variant": "0469684c-local-2026-12-20",
+  "model": "claude-opus-5-5",
+  "pairs": [
+    {
+      "id": "files",
+      "first": "control",
+      "control": {
+        "ms": 11390,
+        "usefulMs": 6680,
+        "verified": true,
+        "cost": 0.2474964,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "files",
+        "milestones": {
+          "listingMs": 6680,
+          "firstTextMs": 11387
+        },
+        "toolCalls": 1,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "list_files": 1
+        },
+        "mobile": [],
+        "coordinatorCalls": 2,
+        "tokens": {
+          "input": 6,
+          "output": 486,
+          "cacheRead": 45312,
+          "cacheWrite": 45738
+        },
+        "phasesMs": {
+          "build": 6673,
+          "reply": 4708
+        },
+        "waitsMs": {},
+        "modelToolResults": 1,
+        "rejectedResults": 0
+      },
+      "variant": {
+        "ms": 12687,
+        "usefulMs": 7364,
+        "verified": true,
+        "cost": 0.2502708,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "files",
+        "milestones": {
+          "listingMs": 7364,
+          "firstTextMs": 12683
+        },
+        "toolCalls": 1,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "list_files": 1
+        },
+        "mobile": [],
+        "coordinatorCalls": 2,
+        "tokens": {
+          "input": 6,
+          "output": 567,
+          "cacheRead": 45534,
+          "cacheWrite": 45960
+        },
+        "phasesMs": {
+          "build": 7356,
+          "reply": 5322
+        },
+        "waitsMs": {},
+        "modelToolResults": 1,
+        "rejectedResults": 0
+      }
+    },
+    {
+      "id": "coins",
+      "first": "variant",
+      "control": {
+        "ms": 345159,
+        "usefulMs": 87408,
+        "verified": true,
+        "cost": 1.7202378,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "cleanBuildMs": 87408,
+          "playHudMs": 104173,
+          "firstTextMs": 38000,
+          "scoreMs": 108964
+        },
+        "toolCalls": 62,
+        "toolErrors": 1,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "read_file": 11,
+          "scene_request": 12,
+          "write_file": 1,
+          "search_files": 2,
+          "build": 5,
+          "mobile_check": 2,
+          "playtest": 13,
+          "view": 6,
+          "edit_file": 9,
+          "asset_request": 1
+        },
+        "mobile": [
+          {
+            "ms": 91839,
+            "passed": true,
+            "rules": []
+          },
+          {
+            "ms": 339481,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 46,
+        "tokens": {
+          "input": 81144,
+          "output": 24895,
+          "cacheRead": 3249609,
+          "cacheWrite": 49568
+        },
+        "phasesMs": {
+          "build": 87400,
+          "checks": 70396,
+          "loopCheck": 93304,
+          "repair": 74139,
+          "reply": 11213,
+          "recovery": 8699
+        },
+        "waitsMs": {
+          "scene_request:modules": 38281,
+          "playtest:art": 1
+        },
+        "modelToolResults": 57,
+        "rejectedResults": 3
+      },
+      "variant": {
+        "ms": 174019,
+        "usefulMs": 99636,
+        "verified": true,
+        "cost": 0.9237527999999999,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "cleanBuildMs": 99636,
+          "playHudMs": 119608,
+          "firstTextMs": 45938,
+          "scoreMs": 164019
+        },
+        "toolCalls": 26,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "read_file": 8,
+          "scene_request": 6,
+          "write_file": 1,
+          "build": 2,
+          "search_files": 1,
+          "edit_file": 2,
+          "mobile_check": 1,
+          "playtest": 3,
+          "view": 2
+        },
+        "mobile": [
+          {
+            "ms": 115974,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 18,
+        "tokens": {
+          "input": 65888,
+          "output": 16124,
+          "cacheRead": 1081429,
+          "cacheWrite": 24287
+        },
+        "phasesMs": {
+          "build": 99627,
+          "checks": 44568,
+          "repair": 2866,
+          "loopCheck": 19081,
+          "reply": 7867
+        },
+        "waitsMs": {
+          "scene_request:modules": 46383,
+          "build:modules": 46383
+        },
+        "modelToolResults": 21,
+        "rejectedResults": 2
+      }
+    },
+    {
+      "id": "mechanic",
+      "first": "control",
+      "control": {
+        "ms": 9280,
+        "usefulMs": 9280,
+        "verified": true,
+        "cost": 0.025260000000000005,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "clarification",
+        "milestones": {
+          "firstTextMs": 4758
+        },
+        "toolCalls": 0,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "browserCalls": {},
+        "mobile": [],
+        "coordinatorCalls": 1,
+        "tokens": {
+          "input": 4,
+          "output": 765,
+          "cacheRead": 45170,
+          "cacheWrite": 182
+        },
+        "phasesMs": {
+          "reply": 9273
+        },
+        "waitsMs": {},
+        "modelToolResults": 0,
+        "rejectedResults": 0
+      },
+      "variant": {
+        "ms": 8820,
+        "usefulMs": 8820,
+        "verified": true,
+        "cost": 0.24140599999999998,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "clarification",
+        "milestones": {
+          "firstTextMs": 4627
+        },
+        "toolCalls": 0,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "browserCalls": {},
+        "mobile": [],
+        "coordinatorCalls": 1,
+        "tokens": {
+          "input": 4,
+          "output": 676,
+          "cacheRead": 0,
+          "cacheWrite": 45574
+        },
+        "phasesMs": {
+          "reply": 8811
+        },
+        "waitsMs": {},
+        "modelToolResults": 0,
+        "rejectedResults": 0
+      }
+    }
+  ],
+  "interrupted": [
+    {
+      "arm": "variant",
+      "reason": "processStopped",
+      "lastEventMs": 92403,
+      "callsStarted": 24,
+      "callsFailed": 0,
+      "cost": null
+    },
+    {
+      "arm": "variant",
+      "reason": "browserClosed",
+      "lastEventMs": 96311,
+      "callsStarted": 19,
+      "callsFailed": 0,
+      "cost": null
+    },
+    {
+      "arm": "control",
+      "reason": "workerMismatch",
+      "lastEventMs": 45952,
+      "callsStarted": 11,
+      "callsFailed": 5,
+      "cost": null
+    }
+  ],
+  "preflightAbortedBeforePrompt": 1
+}

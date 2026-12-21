@@ -10,7 +10,7 @@ const SUPERSEDED = new Set(['build-ui'])
 
 export interface SkillsComponent {
   catalog: string
-  read(path: string, offset?: number, query?: string): string
+  read(path: string, offset?: number, query?: string, onMiss?: 'page' | 'index'): string
 }
 
 // The editor's own skills: every folder next to the bundle that holds a SKILL.md.
@@ -57,11 +57,13 @@ export async function createSkillsComponent(): Promise<SkillsComponent> {
     .map((skill) => `- ${skill.name}/SKILL.md: ${skill.description}`).join('\n')
   return {
     catalog,
-    read(path, offset = 0, query) {
+    read(path, offset = 0, query, onMiss = 'page') {
       // Lookups use only this packaged map; model-supplied paths never reach the filesystem.
       if (path.length > 512 || path.startsWith('/') || path.includes('\\') || path.includes('\0')) throw new Error('Unknown SDK skill document')
       const key = posix.normalize(path)
       const source = files.get(key)
+      if (source === undefined && key.endsWith('/ai.md'))
+        throw new Error('Unknown SDK skill document. For a prefab use read_file with the project guide path returned by placePrefab or import_prefab. Import the prefab first if its copy is missing.')
       if (source === undefined) throw new Error('Unknown SDK skill document')
       if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Invalid skill offset')
       const baseDir = key.split('/')[0]
@@ -84,6 +86,21 @@ export async function createSkillsComponent(): Promise<SkillsComponent> {
           }
           cursor += line.length + 1
         }
+        if (total === 0 && onMiss === 'index') {
+          const sections: Array<{ offset: number; title: string }> = []
+          let fenced = false
+          let start = 0
+          for (const line of content.split('\n')) {
+            if (/^ {0,3}(```|~~~)/.test(line)) fenced = !fenced
+            if (!fenced && start >= offset && /^#{1,3}\s+/.test(line)) {
+              sections.push({ offset: start, title: line.replace(/^#+\s+/, '').trim().slice(0, 72) })
+              if (sections.length === 12) break
+            }
+            start += line.length + 1
+          }
+          return JSON.stringify({ path: key, matches, total, sections,
+            notice: 'No literal matches. Try one shorter term, or omit query and use a section offset to read the page. Offset 0 starts the document.' })
+        }
         return JSON.stringify({ path: key, matches, total, ...(total === 0 ? {
           ...page(), notice: 'No literal matches. Read this guide page; query is plain text, not a regular expression.'
         } : {}) })
@@ -91,4 +108,44 @@ export async function createSkillsComponent(): Promise<SkillsComponent> {
       return JSON.stringify(page())
     }
   }
+}
+
+// Routing cues only. read_skill still serves the complete packaged skill and its references.
+const routes = new Map(Object.entries({
+  'art-direction': 'Visual style, palette, composition and review.',
+  'game-feel': 'Genre, camera, controls, feedback and game testing.',
+  'game-sounds': 'Map actions and events to bundled sounds.',
+  'game-systems': 'Custom rules, rounds, enemies, health, respawn. Check prefab ownership first.',
+  'model-building': 'Create or refine custom geometry with buildModel.',
+  'scene-ui': 'React ECS HUD, menus, touch controls, phone layout and checks.',
+  'world-building': 'Terrain, areas, scale, walkable routes and landmarks.',
+  'add-3d-models': 'Find and place existing GLB or glTF with GltfContainer.',
+  'add-interactivity': 'Pointer clicks, hover and event handlers.',
+  'advanced-input': 'Input polling, movement controls, language and device.',
+  'advanced-rendering': 'Materials, PBR, textures, glow and 3D text.',
+  'animations-tweens': 'GLB clips, Animator and transform tweens.',
+  'audio-analysis': 'Live amplitude and frequency bands.',
+  'audio-video': 'AudioSource, streams and VideoPlayer.',
+  'authoritative-server': 'Multiplayer Server setup, authority and deployment.',
+  'camera-control': 'Camera state, perspectives and overrides.',
+  composites: 'Read the entity and component format.',
+  fonts: 'Built-in and custom fonts.',
+  'lighting-environment': 'Lights, shadows, sky and environment.',
+  'multiplayer-sync': 'Peer-to-peer CRDT, syncEntity and MessageBus.',
+  'nft-blockchain': 'NFTs, tokens, wallets and gating.',
+  npcs: 'Characters, paths, dialogue and avatar NPCs.',
+  'optimize-scene': 'Performance, parcel limits, mobile budgets and draw calls.',
+  'particle-system': 'ParticleSystem emitters and effects.',
+  'player-avatar': 'Player data, profiles, positions and emotes.',
+  'player-physics': 'Forces, impulses, launch and knockback.',
+  'scene-runtime': 'Scene lifecycle, async work and SDK services.',
+  'script-components': 'Attachable classes, parameters and actions.'
+}))
+
+export function skillIndex(catalog: string): string {
+  return catalog.split('\n').map(line => {
+    const name = /^- ([\w-]+)\/SKILL\.md: /.exec(line)?.[1]
+    const cue = name && routes.get(name)
+    return cue ? `- ${name}/SKILL.md: ${cue}` : line
+  }).join('\n')
 }

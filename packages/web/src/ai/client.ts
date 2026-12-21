@@ -1,9 +1,9 @@
 import { ASSISTANT_ID, ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, BROWSER_TOOLS, EDITOR_RESULT_MAX_CHARS, createToolQueue, editorResultTooLarge, isCatalogSearch, object } from '@dcl-editor/contract'
-import type { AiEvent, AiProviderInfo, AiSendParams, AssistantClientMessage, AssistantMemoryRef, BrowserToolCall, EditorShell, PhonePreviewState } from '@dcl-editor/contract'
+import type { AiEvent, AiProviderInfo, AiSendParams, AssistantClientMessage, AssistantMemoryRef, BrowserToolCall, EditorShell, PhonePreviewState, ValidationSample } from '@dcl-editor/contract'
 import { trackCreator } from '@ui/analytics'
 import type { HostFetchInit } from '@ui/engine/hosted'
 import { createBrowserTools } from './tools'
-import { withDeadline } from './deadline'
+import { turnTools } from './deadline'
 import type { FileReads } from '@ui/ai/file-tools'
 import type { BrowserProject } from './tools'
 
@@ -27,6 +27,7 @@ export function createBrowserAssistant(options: {
   let connectionGeneration = 0
   let active: {
     id: string; projectId: string; wallet: string; controller: AbortController; calls: Set<string>; execute: ReturnType<typeof createBrowserTools>
+    run: ReturnType<typeof turnTools>
     ended: BrowserProject['turnEnded']
     // for analytics: when it started, which model, and the code of the service's last error event
     started: number; model: string | null; error: string | null
@@ -107,6 +108,7 @@ export function createBrowserAssistant(options: {
     let ok = false
     let text = ''
     let shown = false
+    let validation: ValidationSample | undefined
     try {
       if (options.wallet() !== turn.wallet || options.project().id !== turn.projectId) throw new Error('The open project or account changed.')
       // a labelled step shows while it runs, not once it is over
@@ -117,7 +119,7 @@ export function createBrowserAssistant(options: {
           shown = true
         }
       }
-      text = await withDeadline(turn.execute, call, turn.controller.signal)
+      text = await turn.run(turn.execute, call, turn.controller.signal, sample => { validation = sample })
       if (text.length > EDITOR_RESULT_MAX_CHARS) throw new Error(editorResultTooLarge(call.tool, text.length))
       turn.controller.signal.throwIfAborted()
       ok = true
@@ -126,7 +128,7 @@ export function createBrowserAssistant(options: {
       // the engine console rejects with its own reply as a plain string
       text = error instanceof Error ? error.message : typeof error === 'string' && error !== '' ? error : 'The browser tool failed.'
     }
-    if (active === turn && !turn.controller.signal.aborted) send({ kind: 'result', turnId: turn.id, callId: call.callId, ok, text })
+    if (active === turn && !turn.controller.signal.aborted) send({ kind: 'result', turnId: turn.id, callId: call.callId, ok, text, validation })
   }
 
   function receive(raw: string): void {
@@ -265,7 +267,7 @@ export function createBrowserAssistant(options: {
       if (reads.of !== of) reads = { of, files: new Map() }
       const turn = {
         id: crypto.randomUUID(), wallet, projectId: project.id, controller: new AbortController(), calls: new Set<string>(),
-        execute: createBrowserTools(project.tools, reads.files), ended: project.tools.turnEnded,
+        run: turnTools(), execute: createBrowserTools(project.tools, reads.files), ended: project.tools.turnEnded,
         started: Date.now(), model: params.model ?? null, error: null
       }
       active = turn

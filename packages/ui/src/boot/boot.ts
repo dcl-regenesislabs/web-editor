@@ -1,6 +1,7 @@
 // Boot handshake: wait for the engine, start bus polling, announce the page UI
 // to the scene, then adopt the scene's session (login + pinned scene happen
 // scene-side) and pull the first snapshot.
+import { validationDelay } from '../engine/validation-delay'
 import {
   state,
   markEdited,
@@ -321,7 +322,7 @@ async function autoPause(): Promise<void> {
         await releaseGameView()
         frozen = true
       } else frozen = await pauseScene()
-      if (!frozen) await new Promise((r) => setTimeout(r, AUTOPAUSE_INTERVAL_MS))
+      if (!frozen) await validationDelay(AUTOPAUSE_INTERVAL_MS)
     }
     if (frozen) {
       autoPausedHash = hash
@@ -449,7 +450,7 @@ async function restartOnce(server: boolean): Promise<void> {
     // wait for the new instance to spawn, then re-pin it as the inspection target
     let pinned = false
     for (let i = 0; i < RESTART_PIN_ATTEMPTS && !pinned; i++) {
-      await new Promise((r) => setTimeout(r, RESTART_PIN_INTERVAL_MS))
+      await validationDelay(RESTART_PIN_INTERVAL_MS)
       try {
         await cmd.setScene(hash)
         pinned = true
@@ -464,7 +465,7 @@ async function restartOnce(server: boolean): Promise<void> {
     setFrozen(false)
     for (let i = 0; i < AUTOPAUSE_ATTEMPTS && !state.frozen; i++) {
       await pauseScene()
-      if (!state.frozen) await new Promise((r) => setTimeout(r, AUTOPAUSE_INTERVAL_MS))
+      if (!state.frozen) await validationDelay(AUTOPAUSE_INTERVAL_MS)
     }
     // If it refused to freeze, say so and leave the transport showing PLAYING —
     // it really is running, and claiming edit mode is what made Stop look broken.

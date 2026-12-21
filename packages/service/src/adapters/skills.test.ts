@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createSkillsComponent } from './skills.ts'
+import { createSkillsComponent, skillIndex } from './skills.ts'
 import type { SkillsComponent } from './skills.ts'
 
 let skills: SkillsComponent
@@ -91,4 +91,64 @@ describe('packaged SDK skills', () => {
     expect(long.content.length).toBe(16_000)
     expect(long.nextOffset).toBe(16_000)
   })
+})
+
+it('keeps every skill address and unknown descriptions when using routing cues', () => {
+  const extra = '- new-skill/SKILL.md: A future topic'
+  const catalog = skills.catalog + '\n' + extra
+  const index = skillIndex(catalog)
+  const paths = (text: string) => text.split('\n').map(row => row.split(':')[0])
+  expect(paths(index)).toEqual(paths(catalog))
+  expect(index).toContain(extra)
+  expect(index.length).toBeLessThan(catalog.length / 2)
+})
+
+it('routes misplaced prefab guides to the project without echoing the supplied path', () => {
+  expect(() => skills.read('../custom/private/ai.md')).toThrow(/read_file.*import_prefab/)
+  expect(() => skills.read('custom/private/ai.md')).not.toThrow(/private/)
+})
+
+it('bounds a miss without changing hits, ordinary reads or access to the rest of the skill', () => {
+  const path = 'game-feel/SKILL.md'
+  const run = (query?: string, offset = 0) => skills.read(path, offset, query, 'index')
+  expect(run()).toBe(skills.read(path))
+  expect(run('camera')).toBe(skills.read(path, 0, 'camera'))
+  const miss = JSON.parse(run('unmatched-private-query'))
+  expect(miss).toMatchObject({ total: 0, matches: [] })
+  expect(miss.content).toBeUndefined()
+  expect(JSON.stringify(miss)).not.toContain('private-query')
+  expect(miss.sections.length).toBeGreaterThan(0)
+  expect(miss.sections.length).toBeLessThanOrEqual(12)
+  for (const section of miss.sections) {
+    expect(JSON.parse(run(undefined, section.offset)).content.split('\n')[0]).toContain(section.title)
+  }
+  const offset = miss.sections[1].offset
+  expect(JSON.parse(run('unmatched-private-query', offset)).sections[0].offset).toBe(offset)
+  expect(JSON.parse(run('unmatched-private-query', 100000000)).sections).toEqual([])
+})
+
+it('keeps every advertised skill reachable after a miss at a lower total character count', () => {
+  let before = 0
+  let after = 0
+  const paths = skills.catalog.split('\n').map(line => line.slice(2, line.indexOf(':')))
+  for (const path of paths) {
+    const query = 'test-no-matching-line-617593'
+    const page = skills.read(path, 0, query, 'page')
+    const hint = skills.read(path, 0, query, 'index')
+    const direct = skills.read(path)
+    expect(skills.read(path, 0, undefined, 'index')).toBe(direct)
+    const term = JSON.parse(direct).content.match(/[a-zA-Z]{4,15}/)[0]
+    const hit = skills.read(path, 0, term)
+    expect(JSON.parse(hit).total).toBeGreaterThan(0)
+    expect(skills.read(path, 0, term, 'index')).toBe(hit)
+    const index = JSON.parse(hint)
+    expect(index.total).toBe(0)
+    for (const section of index.sections) {
+      const heading = JSON.parse(skills.read(path, section.offset)).content.split('\n')[0]
+      expect(heading).toContain(section.title)
+    }
+    before += page.length
+    after += hint.length
+  }
+  expect(after).toBeLessThan(before / 5)
 })

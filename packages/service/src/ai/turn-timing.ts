@@ -1,3 +1,4 @@
+import type { Measurements } from './measurements.ts'
 import { changesScene } from './game-review.ts'
 
 /** What one coordinator call was for, from its tool calls and where the turn stood:
@@ -39,9 +40,14 @@ export interface CoordinatorTally { calls: number; input: number; output: number
 /** Where a turn's wall time went and what the coordinator spent on it. Shape and timing only, never content.
  *  Times run from the agent's prompt, after the connection started the turn and restored the conversation. */
 export interface TurnTiming {
+  measurements?: Measurements
   ms: number
   /** From the turn's start to the first build that compiled, ran without errors and passed the scene check. */
   firstCleanBuildMs?: number
+  /** First image returned by a named scene view, before appending studio images. */
+  firstEntityPictureMs?: number
+  /** First model accepted into the writer queue after placement. */
+  firstModelQueuedMs?: number
   /** The coordinator's replies alone; the turn's usage minus this is what the writers and compaction spent. */
   coordinator: CoordinatorTally
   /** The coordinator's share until the first clean build. */
@@ -49,6 +55,8 @@ export interface TurnTiming {
   /** ms a tool stood waiting before it ran: `<tool>:art` on model builds, `<tool>:modules` on game modules;
    *  `reply` is the wait for both before the assistant was sent back or the turn could end. */
   waits: Record<string, number>
+  /** Elapsed time with at least one tool waiting for game modules. Absent on older turns. */
+  moduleWaitWallMs?: number
   /** How often each check ran and for how long: the art and module waits excluded, the editor's tool queue included, a
    *  failed or timed-out call counted. Calls of one message run in parallel, so the sum can exceed the turn's `ms`. The
    *  record's `steps` stay the authority on each call; this groups them as the service saw them. */
@@ -72,9 +80,12 @@ const minus = (a: CoordinatorTally, b: CoordinatorTally): CoordinatorTally => ({
 /** Collects one turn's timing; `tally` reads the coordinator's running totals. */
 export function turnTiming(tally: () => CoordinatorTally, now: () => number = Date.now) {
   let started: number | undefined
+  let firstEntityPictureMs: number | undefined
+  let firstModelQueuedMs: number | undefined
   let base = NONE
   let clean: { ms: number; at: CoordinatorTally } | undefined
   let waits: Record<string, number> = {}
+  let moduleWait = { active: 0, since: 0, ms: 0 }
   let checks: TurnTiming['checks'] = {}
   let followUps = 0
   let sentBack = 0
@@ -91,14 +102,23 @@ export function turnTiming(tally: () => CoordinatorTally, now: () => number = Da
   return {
     begin(): void {
       started = now()
+      firstEntityPictureMs = undefined
+      firstModelQueuedMs = undefined
       base = tally()
       clean = undefined
       waits = {}
+      moduleWait = { active: 0, since: 0, ms: 0 }
       checks = {}
       followUps = sentBack = 0
       phases = {}
       recovering = false
       open = callStart = undefined
+    },
+    modelQueued() {
+      if (started !== undefined) firstModelQueuedMs ??= now() - started
+    },
+    entityPicture() {
+      if (started !== undefined) firstEntityPictureMs ??= now() - started
     },
     /** The agent is about to ask the model: the previous call's phase ends here. */
     calling(): void {
@@ -122,11 +142,15 @@ export function turnTiming(tally: () => CoordinatorTally, now: () => number = Da
     async wait(key: string, pending: Promise<unknown> | undefined): Promise<void> {
       if (pending === undefined) return
       const from = now()
+      const owner = waits
+      const group = key.endsWith(':modules') ? moduleWait : undefined
+      if (group && group.active++ === 0) group.since = from
       try {
         await pending
       } finally {
-        const ms = now() - from
-        if (ms > 0) waits[key] = (waits[key] ?? 0) + ms
+        const to = now()
+        if (group && --group.active === 0) group.ms += Math.max(0, to - group.since)
+        if (to > from) owner[key] = (owner[key] ?? 0) + to - from
       }
     },
     /** A tool the coordinator ran; `cleanBuild` says whether it was a build that came back clean. */
@@ -152,8 +176,12 @@ export function turnTiming(tally: () => CoordinatorTally, now: () => number = Da
         spend.ms += now() - callStart
         callStart = undefined
       }
+      const end = now()
       const timing: TurnTiming = {
-        ms: now() - started, coordinator: minus(tally(), base), waits, checks, followUps, sentBack, phases,
+        ms: end - started, coordinator: minus(tally(), base), waits: { ...waits }, checks, followUps, sentBack, phases,
+        moduleWaitWallMs: moduleWait.ms + (moduleWait.active ? Math.max(0, end - moduleWait.since) : 0),
+        ...firstEntityPictureMs === undefined ? {} : { firstEntityPictureMs },
+        ...firstModelQueuedMs === undefined ? {} : { firstModelQueuedMs },
         ...clean === undefined ? {} : { firstCleanBuildMs: clean.ms, beforeCleanBuild: minus(clean.at, base) }
       }
       started = undefined

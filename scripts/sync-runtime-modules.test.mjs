@@ -166,6 +166,7 @@ describe('the built-in prefabs', () => {
     expect(users).toEqual([
       'announcer',
       'camera-rig',
+      'collection-field',
       'daily-reward',
       'enemies',
       'game-flow',

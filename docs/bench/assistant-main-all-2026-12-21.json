@@ -1,0 +1,676 @@
+{
+  "config": {
+    "date": "2026-12-21",
+    "control": "origin/main d8a5eff4",
+    "variant": "0469684c + local changes",
+    "model": "claude-opus-5-5",
+    "engine": "WebGPU NVIDIA Lovelace",
+    "order": [
+      "A1",
+      "B1",
+      "B2",
+      "A2",
+      "A3",
+      "B3"
+    ],
+    "common": {
+      "DCL_SCENE_KIT": 1,
+      "DCL_FAST_MODELS": 1,
+      "DCL_FAST_COORDINATOR": 1,
+      "DCL_MODEL_STUDIO": 1,
+      "cacheWarming": "off",
+      "codeReview": "off"
+    },
+    "variantFlags": {
+      "label": "all/b",
+      "version": "0469684c-accumulated",
+      "kit": true,
+      "studio": true,
+      "compactSkills": true,
+      "skillMissIndex": true,
+      "livePickup": true,
+      "fieldLayout": true,
+      "moduleApi": true,
+      "collectionField": true,
+      "prefabGrid": true,
+      "fastModels": true,
+      "fastCoordinator": true,
+      "earlyModelView": false,
+      "pairLayoutStop": true,
+      "fastLayout": false,
+      "phoneOverlap": "playtest",
+      "review": "off",
+      "compactAtTokens": 400000,
+      "cacheWarming": "off"
+    },
+    "editorFiles": {
+      "A": {
+        ".js": "2eff702d62b019d5b67e4b43a2c0b7e618bcb6358e316148185b22e5361cf2fc",
+        ".worker.js": "134add0d3809a692f2fb74884c68da6b1905a7b6731364374d4df3ce33ecc820",
+        ".catalog.json": "add8b8ae712363f12335720fe1de9290ba3ac72bd0bde25e705195f9970ab870"
+      },
+      "B": {
+        ".js": "d55f330e869f862a6817fafdb826f09fbd6041fe34e8a655265a57c4a9dbf308",
+        ".worker.js": "06292c9e0110f9bc040cd516cfb495f0040344b40084cf26826af8b8dd96f3c4",
+        ".catalog.json": "1663099e449a4d1dc54ba427da32735053ab6743c04790428c2e8746715448f2"
+      }
+    }
+  },
+  "pairs": [
+    {
+      "id": "exposicion",
+      "request": "Armá una exposición al aire libre de instrumentos gigantes en el claro. Quiero tres esculturas 3D originales sobre pedestales separados: un arpa dorada con cuerdas, un tambor rojo con dos baquetas y un xilófono de barras multicolor. Acomodalas en semicírculo para ver las tres al entrar. Es una exposición estática, sin juego ni carteles.",
+      "control": {
+        "ms": 59898,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [],
+        "layout": [],
+        "imagesMs": [
+          {
+            "at": 22827,
+            "tool": "view"
+          },
+          {
+            "at": 27562,
+            "tool": "view"
+          },
+          {
+            "at": 32870,
+            "tool": "view"
+          },
+          {
+            "at": 37787,
+            "tool": "view"
+          },
+          {
+            "at": 55126,
+            "tool": "view"
+          }
+        ],
+        "coordinatorCalls": 11,
+        "calls": {
+          "scene_request": 9,
+          "view": 5
+        },
+        "callMs": {
+          "scene_request": 8245,
+          "view": 10709
+        },
+        "distinctModelTargets": 3,
+        "revisions": 2,
+        "fileChars": 0,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 0,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 44391,
+          "output": 10553,
+          "cacheRead": 500136,
+          "cacheWrite": 57253
+        },
+        "cost": 0.7749162,
+        "previewEnd": "closed",
+        "contextChars": 250,
+        "limit": null,
+        "phasesMs": {
+          "build": 47312,
+          "reply": 12578
+        },
+        "previewBlocked": null,
+        "exposure": null,
+        "promptChars": 82159,
+        "toolSchemaChars": 41953,
+        "systemHash": "fc5c1762d56051d5",
+        "modelCalls": 17,
+        "failedAuditActions": null,
+        "assistantTools": {
+          "scene_request": 3,
+          "build_models": 1,
+          "view": 5
+        },
+        "verified": true,
+        "usefulMs": 55126,
+        "allThreeFirstVisibleMs": 55126,
+        "finalArtDeliveredMs": 45563,
+        "trianglesInThreeFinalModels": 28960,
+        "sumMaterialSlots": 27,
+        "sumTextureSlots": 30,
+        "finalWideViewDuringTurn": true,
+        "extraLandscape": true
+      },
+      "variant": {
+        "ms": 53525,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [],
+        "layout": [],
+        "imagesMs": [
+          {
+            "at": 14022,
+            "tool": "view"
+          },
+          {
+            "at": 31992,
+            "tool": "view"
+          },
+          {
+            "at": 35887,
+            "tool": "view"
+          },
+          {
+            "at": 45837,
+            "tool": "view"
+          }
+        ],
+        "coordinatorCalls": 6,
+        "calls": {
+          "scene_request": 8,
+          "view": 4
+        },
+        "callMs": {
+          "scene_request": 5774,
+          "view": 6622
+        },
+        "distinctModelTargets": 3,
+        "revisions": 2,
+        "fileChars": 0,
+        "importedPrefabs": 0,
+        "toolErrors": 1,
+        "partial": 0,
+        "failedSteps": 0,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 47904,
+          "output": 9247,
+          "cacheRead": 225634,
+          "cacheWrite": 50176
+        },
+        "cost": 0.6725628,
+        "previewEnd": "closed",
+        "contextChars": 447,
+        "limit": null,
+        "phasesMs": {
+          "build": 45899,
+          "reply": 7615
+        },
+        "previewBlocked": 0,
+        "exposure": "ea1c76eb9e8bec5f",
+        "promptChars": 70649,
+        "toolSchemaChars": 42943,
+        "systemHash": "ea1c76eb9e8bec5f",
+        "modelCalls": 13,
+        "failedAuditActions": null,
+        "assistantTools": {
+          "build_models": 1,
+          "scene_request": 1,
+          "view": 4
+        },
+        "verified": true,
+        "usefulMs": 35887,
+        "allThreeFirstVisibleMs": 35887,
+        "finalArtDeliveredMs": 44599,
+        "trianglesInThreeFinalModels": 37552,
+        "sumMaterialSlots": 28,
+        "sumTextureSlots": 39,
+        "finalWideViewDuringTurn": false,
+        "extraLandscape": false
+      }
+    },
+    {
+      "id": "submarino",
+      "request": "Para mi simulador de submarino, agregá solamente un panel de instrumentos en pantalla. Que muestre la profundidad en metros y dos botones, «Bajar» y «Subir». Arranca en 0 m, cambia de a 25 m por toque y tiene límites en 0 y 100 m. Al llegar a 100 m debe aparecer «Presión alta» y desaparecer cuando subo. Tiene que funcionar con mouse y touch sin tapar el centro de la pantalla.",
+      "control": {
+        "ms": 34239,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [
+          22261
+        ],
+        "layout": [
+          {
+            "at": 26327,
+            "passed": true,
+            "issues": []
+          }
+        ],
+        "imagesMs": [],
+        "coordinatorCalls": 7,
+        "calls": {
+          "read_file": 3,
+          "scene_request": 2,
+          "write_file": 1,
+          "build": 1,
+          "mobile_check": 1,
+          "playtest": 1
+        },
+        "callMs": {
+          "read_file": 3,
+          "scene_request": 492,
+          "write_file": 4,
+          "build": 4193,
+          "mobile_check": 3210,
+          "playtest": 961
+        },
+        "distinctModelTargets": 0,
+        "revisions": 0,
+        "fileChars": 2571,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 0,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 16,
+          "output": 2872,
+          "cacheRead": 366564,
+          "cacheWrite": 12062
+        },
+        "cost": 0.1911268,
+        "previewEnd": "closed",
+        "contextChars": 250,
+        "limit": null,
+        "phasesMs": {
+          "build": 22253,
+          "checks": 5899,
+          "reply": 6079
+        },
+        "previewBlocked": null,
+        "exposure": null,
+        "promptChars": 82159,
+        "toolSchemaChars": 41953,
+        "systemHash": "fc5c1762d56051d5",
+        "modelCalls": 7,
+        "failedAuditActions": 0,
+        "assistantTools": {
+          "read_skill": 1,
+          "read_file": 3,
+          "scene_request": 2,
+          "write_file": 1,
+          "build": 1,
+          "mobile_check": 1,
+          "playtest": 1
+        },
+        "verified": true,
+        "usefulMs": 26327,
+        "depthMeters": [
+          0,
+          0,
+          25,
+          50,
+          75,
+          100,
+          100,
+          75,
+          50,
+          25,
+          0,
+          0
+        ],
+        "pressureWarningIndices": [
+          5,
+          6
+        ],
+        "desktopProbesPassed": true
+      },
+      "variant": {
+        "ms": 48006,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [
+          24991
+        ],
+        "layout": [
+          {
+            "at": 29558,
+            "passed": true,
+            "issues": []
+          }
+        ],
+        "imagesMs": [],
+        "coordinatorCalls": 9,
+        "calls": {
+          "read_file": 3,
+          "scene_request": 2,
+          "write_file": 1,
+          "build": 1,
+          "mobile_check": 1,
+          "playtest": 2
+        },
+        "callMs": {
+          "read_file": 5,
+          "scene_request": 1217,
+          "write_file": 5,
+          "build": 4133,
+          "mobile_check": 3238,
+          "playtest": 8360
+        },
+        "distinctModelTargets": 0,
+        "revisions": 0,
+        "fileChars": 2406,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 0,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 20,
+          "output": 3056,
+          "cacheRead": 454833,
+          "cacheWrite": 14358
+        },
+        "cost": 0.2239566,
+        "previewEnd": "closed",
+        "contextChars": 447,
+        "limit": null,
+        "phasesMs": {
+          "build": 24981,
+          "checks": 5500,
+          "loopCheck": 9966,
+          "reply": 7548
+        },
+        "previewBlocked": 0,
+        "exposure": "ea1c76eb9e8bec5f",
+        "promptChars": 70649,
+        "toolSchemaChars": 42943,
+        "systemHash": "ea1c76eb9e8bec5f",
+        "modelCalls": 9,
+        "failedAuditActions": 0,
+        "assistantTools": {
+          "read_skill": 1,
+          "read_file": 3,
+          "scene_request": 2,
+          "write_file": 1,
+          "build": 1,
+          "mobile_check": 1,
+          "playtest": 2
+        },
+        "verified": true,
+        "usefulMs": 29558,
+        "depthMeters": [
+          0,
+          0,
+          25,
+          50,
+          75,
+          100,
+          100,
+          75,
+          50,
+          25,
+          0,
+          0
+        ],
+        "pressureWarningIndices": [
+          5,
+          6
+        ],
+        "desktopProbesPassed": true
+      }
+    },
+    {
+      "id": "volcan",
+      "request": "Creá un minijuego solitario llamado Despertar del volcán. Al entrar ya puedo jugar. Tengo que pisar tres runas distintas para encender un volcán de cristal. Poné las runas a ras del suelo en (28,32), (32,36) y (36,32) del plano X,Z, y el inicio en (32,28). Cada una se ilumina al pisarla y cuenta una sola vez. Mostrá el progreso de 0/3 a 3/3. Al completar las tres, que el volcán haga erupción con chispas, aparezca «¡Despertó!» y un botón «Reiniciar» para volver a jugar. Sin temporizador.",
+      "control": {
+        "ms": 150562,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [
+          48136,
+          60968,
+          127010
+        ],
+        "layout": [
+          {
+            "at": 57535,
+            "passed": true,
+            "issues": []
+          }
+        ],
+        "imagesMs": [
+          {
+            "at": 69115,
+            "tool": "view"
+          },
+          {
+            "at": 91497,
+            "tool": "viewMobile"
+          },
+          {
+            "at": 105405,
+            "tool": "playtest"
+          }
+        ],
+        "coordinatorCalls": 18,
+        "calls": {
+          "read_file": 6,
+          "scene_request": 6,
+          "write_file": 1,
+          "build": 3,
+          "mobile_check": 1,
+          "playtest": 6,
+          "view": 1,
+          "viewMobile": 1,
+          "edit_file": 3
+        },
+        "callMs": {
+          "read_file": 4,
+          "scene_request": 3750,
+          "write_file": 3,
+          "build": 7671,
+          "mobile_check": 4436,
+          "playtest": 34874,
+          "view": 3165,
+          "viewMobile": 22382,
+          "edit_file": 2088
+        },
+        "distinctModelTargets": 1,
+        "revisions": 1,
+        "fileChars": 3990,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 0,
+        "failedSteps": 1,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 13568,
+          "output": 9999,
+          "cacheRead": 1119412,
+          "cacheWrite": 28564
+        },
+        "cost": 0.6209544,
+        "previewEnd": "embedded",
+        "contextChars": 250,
+        "limit": null,
+        "phasesMs": {
+          "build": 48128,
+          "checks": 48034,
+          "loopCheck": 39306,
+          "repair": 8133,
+          "reply": 6953
+        },
+        "previewBlocked": null,
+        "exposure": null,
+        "promptChars": 82159,
+        "toolSchemaChars": 41953,
+        "systemHash": "fc5c1762d56051d5",
+        "modelCalls": 20,
+        "failedAuditActions": 0,
+        "assistantTools": {
+          "read_file": 6,
+          "scene_request": 3,
+          "read_skill": 1,
+          "build_models": 1,
+          "write_file": 1,
+          "build": 3,
+          "mobile_check": 1,
+          "playtest": 6,
+          "view": 2,
+          "edit_file": 3
+        },
+        "verified": true,
+        "usefulMs": 105405,
+        "progress": [
+          0,
+          1,
+          1,
+          1,
+          2,
+          3,
+          0
+        ],
+        "positionErrorsMeters": [
+          0.0,
+          0.03,
+          0.19,
+          0.05,
+          0.18,
+          0.01,
+          0.0
+        ],
+        "winAndResetButton": true,
+        "loopVerified": true,
+        "remainingAfterProgressMs": 45157,
+        "firstPassingLayoutMs": 57535
+      },
+      "variant": {
+        "ms": 194931,
+        "outcome": "completed",
+        "visible": true,
+        "buildMs": [
+          64261,
+          114727,
+          165076
+        ],
+        "layout": [
+          {
+            "at": 73685,
+            "passed": false,
+            "issues": [
+              "U1",
+              "M1",
+              "U1",
+              "M1"
+            ]
+          },
+          {
+            "at": 121763,
+            "passed": false,
+            "issues": [
+              "U1",
+              "U1"
+            ]
+          },
+          {
+            "at": 170143,
+            "passed": true,
+            "issues": []
+          }
+        ],
+        "imagesMs": [
+          {
+            "at": 84232,
+            "tool": "playtest"
+          },
+          {
+            "at": 134612,
+            "tool": "playtest"
+          }
+        ],
+        "coordinatorCalls": 23,
+        "calls": {
+          "read_file": 3,
+          "scene_request": 11,
+          "write_file": 1,
+          "build": 3,
+          "mobile_check": 3,
+          "playtest": 11,
+          "edit_file": 14
+        },
+        "callMs": {
+          "read_file": 3,
+          "scene_request": 5420,
+          "write_file": 3,
+          "build": 11228,
+          "mobile_check": 15287,
+          "playtest": 40639,
+          "edit_file": 46
+        },
+        "distinctModelTargets": 2,
+        "revisions": 1,
+        "fileChars": 5325,
+        "importedPrefabs": 0,
+        "toolErrors": 0,
+        "partial": 4,
+        "failedSteps": 3,
+        "runtimeErrors": 0,
+        "failedBuilds": 0,
+        "tokens": {
+          "input": 25436,
+          "output": 16534,
+          "cacheRead": 1252250,
+          "cacheWrite": 70635
+        },
+        "cost": 1.036049,
+        "previewEnd": "closed",
+        "contextChars": 447,
+        "limit": null,
+        "phasesMs": {
+          "build": 64250,
+          "loopCheck": 66120,
+          "repair": 29159,
+          "checks": 27301,
+          "reply": 8089
+        },
+        "previewBlocked": 0,
+        "exposure": "ea1c76eb9e8bec5f",
+        "promptChars": 70649,
+        "toolSchemaChars": 42943,
+        "systemHash": "ea1c76eb9e8bec5f",
+        "modelCalls": 27,
+        "failedAuditActions": 0,
+        "assistantTools": {
+          "read_file": 3,
+          "scene_request": 7,
+          "build_models": 1,
+          "write_file": 1,
+          "build": 3,
+          "mobile_check": 3,
+          "playtest": 11,
+          "edit_file": 14
+        },
+        "verified": true,
+        "usefulMs": 84232,
+        "progress": [
+          0,
+          1,
+          1,
+          1,
+          2,
+          3,
+          0
+        ],
+        "positionErrorsMeters": [
+          0.0,
+          0.22,
+          0.04,
+          0.2,
+          0.03,
+          0.03,
+          0.0
+        ],
+        "winAndResetButton": true,
+        "loopVerified": true,
+        "remainingAfterProgressMs": 110699,
+        "firstPassingLayoutMs": 170143
+      }
+    }
+  ]
+}

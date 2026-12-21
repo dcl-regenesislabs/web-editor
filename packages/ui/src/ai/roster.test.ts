@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { buildAssetSummary, buildGuideIndex, buildSceneSummary, sceneOutline, sceneRows, type GuideEntry } from './roster'
 import type { Snapshot } from '@scene/state'
@@ -169,4 +170,23 @@ describe('buildAssetSummary', () => {
     expect(summary).toBe('[Assets] This project has 2 models, 2 images, 1 sounds, 1 data. Ask list_files with a kind (and a match) for their paths before placing or using one.')
     expect(buildAssetSummary(['src/index.ts'])).toBe('[Assets] This project has no models, images, sounds, videos or data files yet.')
   })
+})
+
+it('exposes the clearing of the initial ground only while the scene still matches the blank template', () => {
+  const blank = new URL('../../../kit/templates/blank/', import.meta.url)
+  const composite = readFileSync(new URL('assets/scene/main.composite', blank), 'utf8')
+  const src = /"src": "(models\/terrain-[0-9a-f]{8}\.glb)"/.exec(composite)?.[1]
+  const terrain = readFileSync(new URL('models/src/terrain.js', blank), 'utf8')
+  expect(terrain).toContain('size: [64, 64]')
+  expect(terrain).toContain("name: 'Middle', x: 32, z: 32, radius: 13, height: 0")
+  const ground = { [NAME]: { value: 'Terrain' }, GltfContainer: { src } }
+  const summary = (transform = {}, extra = {}) => buildSceneSummary({
+    ...base(), '512': { ...ground, Transform: transform }, ...extra
+  })
+  expect(summary()).toContain('Flat clearing centered at (32,0,32), radius 13 m')
+  expect(summary({ position: { x: 1, y: 0, z: 0 } })).not.toContain('[Terrain]')
+  expect(summary({ rotation: { x: 0, y: 1, z: 0, w: 0 } })).not.toContain('[Terrain]')
+  expect(summary({ scale: { x: 1, y: 2, z: 1 } })).not.toContain('[Terrain]')
+  expect(summary({}, { '513': ground })).not.toContain('[Terrain]')
+  expect(summary({}, { '512': { ...ground, GltfContainer: { src: 'models/terrain-00000000.glb' } } })).not.toContain('[Terrain]')
 })

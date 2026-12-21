@@ -20,7 +20,7 @@ function watched(game = true) {
   return { review, saw }
 }
 
-/** A game whose turn built clean, ran the phone check and took both pictures. */
+/** A game whose turn built clean, ran the phone check and took a desktop picture. */
 function validated() {
   const turn = watched()
   turn.saw('write_file', { path: 'src/scripts/Game.ts' }, { ok: true })
@@ -28,26 +28,24 @@ function validated() {
   turn.saw('mobile_check', {}, { passed: true })
   turn.saw('playtest', { action: 'start' }, { playing: true, platform: 'desktop', errors: [], serverErrors: [] })
   turn.saw('view', { target: 'editor' }, image)
-  turn.saw('view', { target: 'mobile', openIfClosed: true }, { ...image, framed: 'mobile preview' })
   expect(turn.review.missing()).toEqual([])
   return turn
 }
 
-it('asks a changed game for a clean build, a passing phone check and two pictures, and for nothing that takes play', () => {
+it('asks a changed game for a clean build, a passing phone check and a desktop picture, and for nothing that takes play', () => {
   const { review, saw } = watched()
   saw('scene_request', { request: { type: 'outline' } }, { lines: [] })
   expect(review.missing()).toEqual([])
   saw('write_file', { path: 'src/scripts/Puzzle.ts' }, { ok: true })
-  expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP, PHONE])
+  expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP])
   saw('build', {}, BUILT)
   saw('mobile_check', {}, { passed: true, issues: [] })
   saw('playtest', { action: 'steps', steps: [{ action: 'start' }], view: true },
     { ok: true, playing: true, platform: 'desktop', errors: [], serverErrors: [], steps: [{ action: 'start', ok: true }], view: image })
-  saw('view', { target: 'mobile', openIfClosed: true }, { ...image, framed: 'mobile preview' })
   expect(review.missing()).toEqual([])
 })
 
-it('checks the updated phone layout after a successful HUD edit and keeps the desktop and phone pictures', () => {
+it('checks the updated phone layout after a successful HUD edit and keeps the desktop picture', () => {
   const { review, saw } = validated()
   saw('edit_file', { path: 'src/scripts/Hud.tsx', old: 'fontSize: 12', new: 'fontSize: 20' }, { revision: 'r2' })
   expect(review.missing()).toEqual([BUILD, UPDATED_LAYOUT])
@@ -172,7 +170,7 @@ it('names the files written since the last clean build, whichever turn wrote the
   expect(review.written()).toEqual([])
 })
 
-it('starts each turn without the phone check and the pictures of the one before, and keeps what is still unbuilt', () => {
+it('starts each turn without the phone check and the desktop picture of the one before, and keeps what is still unbuilt', () => {
   const { review, saw } = validated()
   review.begin()
   expect(review.missing()).toEqual([])
@@ -181,7 +179,7 @@ it('starts each turn without the phone check and the pictures of the one before,
   saw('edit_file', { path: 'src/scripts/Game.ts' }, { ok: true })
   review.begin()
   saw('scene_request', { request: { type: 'setComponent', to: 'Sign', component: 'TextShape' } }, { ok: true })
-  expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP, PHONE])
+  expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP])
 })
 
 it('plays an art turn whose build first runs an earlier turn\'s code, until a build is clean', () => {
@@ -191,9 +189,9 @@ it('plays an art turn whose build first runs an earlier turn\'s code, until a bu
   review.begin()
   saw('scene_request', { request: { type: 'setComponent', to: 'Sign', component: 'Material' } }, { ok: true })
   saw('build', {}, { ok: true, run: { errors: [], serverErrors: [], check: { notRun: true, playing: true } } })
-  expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP, PHONE])
+  expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP])
   saw('build', {}, BUILT)
-  expect(review.missing()).toEqual([LAYOUT, DESKTOP, PHONE])
+  expect(review.missing()).toEqual([LAYOUT, DESKTOP])
   review.begin()
   saw('scene_request', { request: { type: 'setComponent', to: 'Sign', component: 'Material' } }, { ok: true })
   expect(review.missing()).toEqual([SCENE])
@@ -244,28 +242,28 @@ it('counts a phone check only when the editor answered it, and a picture only of
   saw('playtest', { action: 'start' }, { playing: true, platform: 'desktop' })
   saw('view', { entity: 'Radio' }, image)
   saw('playtest', { action: 'steps', steps: [{ action: 'start' }], view: true }, { ok: true, playing: true, platform: 'desktop', view: { ...image, framed: 'mobile preview' } })
-  expect(review.missing()).toEqual([LAYOUT, DESKTOP, PHONE])
+  expect(review.missing()).toEqual([LAYOUT, DESKTOP])
   saw('mobile_check', {}, { passed: true, issues: [] })
-  expect(review.missing()).toEqual([DESKTOP, PHONE])
+  expect(review.missing()).toEqual([DESKTOP])
   saw('view', { target: 'editor' }, image)
-  expect(review.missing()).toEqual([DESKTOP, PHONE])
+  expect(review.missing()).toEqual([DESKTOP])
   saw('playtest', { action: 'start' }, { playing: true, platform: 'desktop' })
   // a build returns the scene to edit mode
   saw('build', {}, BUILT)
   saw('view', { target: 'editor' }, image)
-  expect(review.missing()).toEqual([DESKTOP, PHONE])
+  expect(review.missing()).toEqual([DESKTOP])
   saw('playtest', { action: 'start' }, { playing: true, platform: 'desktop' })
   saw('view', { target: 'editor' }, image)
   saw('view', {}, { ...image, framed: 'mobile preview' })
   expect(review.missing()).toEqual([])
 })
 
-it('says why a phone picture cannot be had this turn once the editor answered that no retry gives it, and only then', () => {
+it('reports an attempted mobile capture failure without ever asking for a capture in recovery', () => {
   const { review, saw } = watched()
   saw('write_file', { path: 'src/scripts/Game.ts' }, { ok: true })
   saw('view', { target: 'mobile', openIfClosed: true }, '', 'The mobile preview is still loading. Retry when it is ready.')
   expect(review.missing()).toContain(PHONE)
-  expect(review.cannot(PHONE)).toBeUndefined()
+  expect(review.cannot(PHONE)).toBe('the requested mobile capture failed')
   saw('view', { target: 'mobile', openIfClosed: true }, '', MOBILE_VIEW_CANNOT_OPEN)
   expect(review.missing()).toContain(PHONE)
   expect(review.cannot(PHONE)).toBe('the mobile preview could not open')
@@ -324,7 +322,7 @@ it('looks at a turn that changed only the scene, and plays a turn that changed t
   saw('scene_request', { request: { type: 'setComponent', to: 'Sign', component: 'Material' } }, { ok: true })
   expect(review.missing()).toEqual([SCENE])
   saw('edit_file', { path: 'src/scripts/Game.ts' }, { ok: true })
-  expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP, PHONE])
+  expect(review.missing()).toEqual([BUILD, LAYOUT, DESKTOP])
 })
 
 it('asks a scene-only recovery for no play and no stop', () => {
@@ -346,7 +344,7 @@ it.each([
   const { review, saw } = validated()
   review.begin()
   saw('scene_request', { request }, { ok: true })
-  expect(review.missing()).toEqual(expect.arrayContaining([LAYOUT, DESKTOP, PHONE]))
+  expect(review.missing()).toEqual(expect.arrayContaining([LAYOUT, DESKTOP]))
 })
 
 it.each([
@@ -356,7 +354,7 @@ it.each([
   const { review, saw } = validated()
   review.begin()
   saw('scene_request', { request: { type: 'buildModel', into: 'Crate' } }, answer)
-  expect(review.missing()).toEqual(expect.arrayContaining([LAYOUT, DESKTOP, PHONE]))
+  expect(review.missing()).toEqual(expect.arrayContaining([LAYOUT, DESKTOP]))
 })
 
 it('keeps a phone check that failed in a scene-only turn owed, and counts neither the phone preview nor stand-ins as its picture', () => {
@@ -384,5 +382,14 @@ it('knows a game an earlier turn left running, until a call stops it', () => {
   saw('scene_request', { request: { type: 'buildModel', into: 'Tower' } }, { ok: true })
   expect(review.playing()).toBe(true)
   saw('playtest', { action: 'stop' }, { playing: false })
+  expect(review.playing()).toBe(false)
+})
+
+it('updates the review after an edit stops the assistant test', () => {
+  const { review, saw } = watched()
+  saw('playtest', { action: 'start' }, { playing: true, platform: 'desktop' })
+  saw('scene_request', { request: { type: 'setComponent' } }, { stoppedPlay: { ok: false } })
+  expect(review.playing()).toBe(true)
+  saw('scene_request', { request: { type: 'setComponent' } }, { stoppedPlay: { ok: true } })
   expect(review.playing()).toBe(false)
 })

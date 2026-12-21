@@ -37,6 +37,7 @@ import { sceneBoundsCheck } from './scene-check-bounds'
 import { sceneThumbnailCheck, THUMBNAIL_CHECK_ID } from './scene-check-thumbnail'
 import { sceneTitleCheck, TITLE_CHECK_ID } from './scene-check-title'
 import { UI_KIT_CHECK_ID, uiDrawnByHand } from './scene-check-ui-kit'
+import { UI_ELEMENT_IDS_CHECK_ID, missingUiElementIds } from './scene-check-ui-ids'
 import { BUDGET_CHECK_ID, sceneBudgetCheck } from './scene-check-budget'
 import { SCRIPT_EXPORT_CHECK_ID, SCRIPT_USE_CHECK_ID, attachedScriptExports, scriptRunsNowhere } from './scene-check-script-use'
 import { CARRY_SCENE_CHECKS } from './scene-check-carry'
@@ -413,5 +414,6 @@ export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> 
   ...FALL_SCENE_CHECKS,
   [THUMBNAIL_CHECK_ID, sceneThumbnailCheck],
   [TITLE_CHECK_ID, sceneTitleCheck],
+  [UI_ELEMENT_IDS_CHECK_ID, missingUiElementIds],
   [UI_KIT_CHECK_ID, uiDrawnByHand]
 ]

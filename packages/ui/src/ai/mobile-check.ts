@@ -2,12 +2,13 @@
 // on a 1600x720 phone, measure the HUD as it looks during play (every modal closed, the declared touch buttons
 // shown), open every modal the shared HUD layout holds (editor::HudPreview) and measure each, then apply the layout, HUD-coverage and touch-button rules in code (mobile-rules.ts).
 // A state that passes returns no picture: its pictures were nearly all of a check's result, and too much of one to send.
+import { validationDelay } from '../engine/validation-delay'
 import { object, resultPictureLimit } from '@dcl-editor/contract'
 import { writeCustomComponent } from '@scene/inspector'
 import { state } from '@scene/state'
 import { cmd } from '../engine/cmd'
 import { stateIssues, touchIssues, touchLayout, usedActions, visibleButtons, type Canvas, type Issue, type MeasuredNode } from './mobile-rules'
-import { playtest, playtestPlatform } from './playtest'
+import { playtest, playtestPlatform, startLayoutPlay } from './playtest'
 import { checkedNodes, unmeasurable } from './ui-measure'
 import { captureView, type ViewCapture } from './view'
 import { viewRequest } from './view-request'
@@ -24,7 +25,7 @@ const UI_READY_MS = 5000
 const SETTLE_MS = 500
 
 async function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms))
+  await validationDelay(ms)
   signal.throwIfAborted()
 }
 
@@ -45,11 +46,12 @@ function modalCount(snapshot: Snapshot): number | null {
   return null
 }
 
-async function untilUi(signal: AbortSignal): Promise<Snapshot> {
+async function untilUi(signal: AbortSignal, requireFeedback: boolean): Promise<Snapshot> {
   const until = Date.now() + UI_READY_MS
   for (;;) {
     const snapshot = await cmd.crdtSnapshot()
-    if (canvasOf(snapshot) !== null && modalCount(snapshot) !== null) return snapshot
+    signal.throwIfAborted()
+    if (canvasOf(snapshot) !== null && modalCount(snapshot) !== null && (!requireFeedback || unmeasurable(snapshot) === null)) return snapshot
     if (Date.now() > until) return snapshot
     await sleep(200, signal)
   }
@@ -113,16 +115,20 @@ function decoded(files: ReadonlyMap<string, Uint8Array>): Array<[string, string]
 }
 
 /** Measure every screen state of the scene's UI on a phone and check it; leaves the mobile playtest running. */
-export async function mobileCheck(signal: AbortSignal, sources: ProjectSources): Promise<unknown> {
+export async function mobileCheck(signal: AbortSignal, sources: ProjectSources, stopping = false): Promise<unknown> {
   signal.throwIfAborted()
   const began = Date.now()
-  if (state.frozen || playtestPlatform() !== 'mobile') await playtest({ action: 'start', platform: 'mobile' }, signal)
+  const needsStart = state.frozen || playtestPlatform() !== 'mobile'
+  const layoutOnly = needsStart && stopping
+  if (layoutOnly) await startLayoutPlay(signal)
+  else if (needsStart) await playtest({ action: 'start', platform: 'mobile' }, signal)
+  signal.throwIfAborted()
   const playing = Date.now()
-  const first = await untilUi(signal)
+  const first = await untilUi(signal, layoutOnly)
   const ready = Date.now()
   const blocked = unmeasurable(first)
   // nothing can be measured: the modals can't be found either, and a check of no nodes would pass
-  const modals = blocked === null ? modalCount(first) : null
+  let modals = blocked === null ? modalCount(first) : null
   const states: StateResult[] = []
   const issues: Issue[] = []
   if (blocked !== null) {
@@ -130,18 +136,27 @@ export async function mobileCheck(signal: AbortSignal, sources: ProjectSources):
   } else if (modals === null) {
     issues.push({ rule: 'setup', state: 'hud', detail: 'the scene has no HUD from ./runtime/hudLayout: place every panel with addHudItem, or check the layout by hand from the code and a view picture' })
   }
-  if (modals !== null) {
-    await writeCustomComponent('0', PREVIEW, { modal: ALL_CLOSED })
-    await sleep(SETTLE_MS, signal)
-  }
   const accept = resultPictureLimit()
-  const hud = await measureState('hud', true, signal)
-  states.push(hud.result)
-  issues.push(...hud.issues)
-  let used: string[] = []
-  let inspected = ready
-  const visible = visibleButtons(hud.snapshot['0']?.TouchScreenControls)
+  let hud: Awaited<ReturnType<typeof measureState>>
+  let used: string[]
+  let inspected: number
+  let visible: ReturnType<typeof visibleButtons>
   try {
+    if (modals !== null) {
+      await writeCustomComponent('0', PREVIEW, { modal: ALL_CLOSED })
+      await sleep(SETTLE_MS, signal)
+    }
+    hud = await measureState('hud', true, signal)
+    if (layoutOnly && modals !== null) {
+      // Other panels can register between the first frame and the HUD settling.
+      const settled = modalCount(hud.snapshot)
+      if (settled === null || unmeasurable(hud.snapshot) !== null) {
+        issues.push({ rule: 'setup', state: 'hud', detail: 'The HUD disappeared before it could be measured. Check again once the scene is ready.' })
+      } else modals = Math.max(modals, settled)
+    }
+    states.push(hud.result)
+    issues.push(...hud.issues)
+    visible = visibleButtons(hud.snapshot['0']?.TouchScreenControls)
     // the touch rules are about the HUD: checked before a modal covers it, so its picture can show them
     used = usedActions(decoded(await sources()))
     issues.push(...touchIssues(used, visible))
@@ -159,7 +174,7 @@ export async function mobileCheck(signal: AbortSignal, sources: ProjectSources):
     if (modals !== null) await writeCustomComponent('0', PREVIEW, { modal: NO_PREVIEW })
   }
   return {
-    timingMs: { start: playing - began, ready: ready - playing, hud: inspected - ready, modals: Date.now() - inspected },
+    timingMs: { start: playing - began, ready: ready - playing, hud: inspected - ready, modals: Date.now() - inspected, ...(layoutOnly ? { layoutOnly } : {}) },
     passed: issues.length === 0,
     platform: 'mobile',
     canvas: canvasOf(hud.snapshot),

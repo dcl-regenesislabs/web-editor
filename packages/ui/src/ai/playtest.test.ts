@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { EDITOR_TOOL_DESCRIPTIONS } from '@dcl-editor/contract'
 import { NAME_COMPONENT } from '@scene/custom-components'
-import { leavePhone, playtest } from './playtest'
+import { leavePhone, playtest, startLayoutPlay } from './playtest'
 import { playChangeSettled } from './play-change'
 import { setViewportCovered } from '../engine/viewport-activity'
 
@@ -63,6 +63,20 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers())
 
 describe('assistant playtesting', () => {
+  it('starts a layout-only phone run without querying game state, then stops normally', async () => {
+    const signal = new AbortController().signal
+    await startLayoutPlay(signal)
+    expect(mock.command).toHaveBeenCalledWith('mobile_ui', ['on'])
+    expect(mock.restart).toHaveBeenCalledOnce()
+    expect(mock.play).toHaveBeenCalledOnce()
+    expect(mock.files).not.toHaveBeenCalled()
+    expect(mock.probe).not.toHaveBeenCalled()
+    expect(mock.snapshot).not.toHaveBeenCalled()
+    mock.state.frozen = true
+    expect(await playtest({ action: 'stop' }, signal)).toMatchObject({ playing: false, platform: 'desktop' })
+    expect(mock.command).toHaveBeenCalledWith('mobile_ui', ['off'])
+  })
+
   it('shows short work during a longer key hold and idle after release', async () => {
     vi.useFakeTimers()
     const original = mock.capture.getMockImplementation()!
@@ -487,6 +501,20 @@ describe('a playtest run as steps', () => {
     expect(mock.probe).not.toHaveBeenCalled()
   })
 
+  it('allows a complete uppercase kit label but never broadens partial HUD matches', async () => {
+    vi.useFakeTimers()
+    const hud = mock.snapshot.getMockImplementation()!
+    onTestFinished(() => { mock.snapshot.mockImplementation(hud) })
+    mock.game = kitchen(null, 0)
+    mock.snapshot.mockImplementation(async () => ({ '512': { UiText: { value: 'REINICIAR' } } }))
+    const check = (value: string) => run({ steps: [{ action: 'waitFor', hud: value, timeoutMs: 4000 }] })
+    const matched = await check('Reiniciar')
+    expect(matched.steps[0]).toMatchObject({ ok: true, uppercaseLabel: true, waitedMs: 0 })
+    expect((await check('INIC')).ok).toBe(true)
+    expect((await check('Reini')).ok).toBe(false)
+    expect((await check('Continuar')).ok).toBe(false)
+  })
+
   it('waits for a game.state condition instead of a fixed sleep, and fails clearly when it never holds', async () => {
     vi.useFakeTimers()
     mock.game = kitchen(null, 0)
@@ -548,6 +576,73 @@ describe('a playtest run as steps', () => {
     canvas.removeEventListener('keydown', serve)
     const nothing = await run({ steps })
     expect(nothing).toMatchObject({ ok: false, failedStep: 2, error: 'game.state.kitchen.served did not change within 4 s: it is 1.' })
+  })
+
+  it('walks to the nearest ready pickup from the current round, ignoring lobby positions', async () => {
+    const walk = { action: 'walk', nearest: 'collectibles' }
+    const round = { flow: { phase: 'round' }, collectibles: [
+      { x: 1, y: 0, z: 3, readyAt: 10001 },
+      { x: 2, y: 0, z: 3 },
+      { x: 9, y: 0, z: 8, readyAt: 0 },
+      { x: 3, y: 0, z: 4, readyAt: 10000 }
+    ] }
+    mock.game = answer({ flow: { phase: 'lobby' }, collectibles: [{ x: 2, y: 0, z: 3, readyAt: 0 }] })
+    document.querySelector('canvas')!.addEventListener('keydown', () => { mock.game = answer({ ...round, score: 0 }) })
+    mock.command.mockImplementation(async (command: string) => {
+      if (command === 'walk_player_to') mock.game = answer({ ...round, score: 1 })
+      return '(1, 2, 3)'
+    })
+    const result = await run({ steps: [{ action: 'input', keys: ['F'] },
+      { action: 'waitFor', path: 'flow.phase', equals: 'round' }, walk, { action: 'waitFor', path: 'score', changes: true }] })
+    expect(result.ok).toBe(true)
+    expect(result.steps[2]).toMatchObject({ target: { x: 3, y: 0, z: 4 } })
+    expect(mock.command).toHaveBeenCalledWith('walk_player_to', ['3', '0', '4', '5'])
+  })
+
+  it('refuses an unavailable or ambiguous live target without moving', async () => {
+    const walk = { action: 'walk', nearest: 'collectibles' }
+    for (const phase of ['lobby', 'round']) {
+      mock.game = answer({ flow: { phase }, collectibles: [{ x: 1, y: 0, z: 2, readyAt: 10001 }] })
+      expect(await run({ steps: [walk] })).toMatchObject({ ok: false, failedStep: 1 })
+    }
+    await expect(playtest({ action: 'steps', steps: [{ ...walk, to: { x: 1, y: 2, z: 3 } }] },
+      new AbortController().signal)).rejects.toThrow('without entity or to')
+    expect(mock.command.mock.calls.some(([command]) => command === 'walk_player_to')).toBe(false)
+  })
+
+  it.each([5000, 10000])('counts a pickup during the walk without waiting out a %i ms timeout', async (timeoutMs) => {
+    mock.command.mockImplementation(async (command: string) => {
+      if (command === 'walk_player_to') mock.game = kitchen(null, 1)
+      return '(1, 2, 3)'
+    })
+    const result = await run({ steps: [
+      { action: 'walk', to: { x: 1, y: 2, z: 3 } },
+      { action: 'waitFor', path: 'score', changes: true, timeoutMs }
+    ] })
+    expect(result).toMatchObject({ ok: true, steps: [
+      { ok: true, changed: { score: { before: 0, after: 1 } } },
+      { ok: true, before: 0, value: 1 }
+    ] })
+    expect(result.steps[1].waitedMs).toBeLessThan(250)
+    expect(mock.probe).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([1200, null])('only counts pickups since the last walk, with a pickup delay of %s', async (delay) => {
+    let walked = 0
+    mock.command.mockImplementation(async (command: string) => {
+      if (command === 'walk_player_to') {
+        if (++walked === 1) mock.game = kitchen(null, 1)
+        else if (delay !== null) setTimeout(() => { mock.game = kitchen(null, 2) }, delay)
+      }
+      return '(1, 2, 3)'
+    })
+    const result = await run({ steps: [
+      { action: 'walk', to: { x: 2, y: 2, z: 3 } },
+      { action: 'walk', to: { x: 1, y: 2, z: 3 } },
+      { action: 'waitFor', path: 'score', changes: true, timeoutMs: 2000 }
+    ] })
+    if (delay === null) expect(result).toMatchObject({ ok: false, failedStep: 3, error: 'game.state.score did not change within 2 s: it is 1.' })
+    else expect(result.steps[2]).toMatchObject({ ok: true, before: 1, value: 2 })
   })
 
   it('shortens a wait or a hold that is too long, with a note, instead of refusing the chain', async () => {

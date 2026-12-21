@@ -1,0 +1,646 @@
+{
+  "control": "0469684c",
+  "variant": "0469684c-local-2026-12-20",
+  "model": "claude-opus-5-5",
+  "pairs": [
+    {
+      "id": "pair-1",
+      "first": "control",
+      "control": {
+        "ms": 127606,
+        "usefulMs": 68773,
+        "verified": true,
+        "cost": 1.075835,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "cleanBuildMs": 68773,
+          "playHudMs": 73005,
+          "firstTextMs": 82852,
+          "firstScoreMs": 81421
+        },
+        "toolCalls": 27,
+        "toolErrors": 0,
+        "failedBuilds": 1,
+        "browserCalls": {
+          "read_file": 6,
+          "scene_request": 6,
+          "write_file": 2,
+          "build": 4,
+          "edit_file": 2,
+          "playtest": 4,
+          "view": 2,
+          "mobile_check": 1
+        },
+        "mobile": [
+          {
+            "ms": 87454,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 14,
+        "tokens": {
+          "input": 85196,
+          "output": 14441,
+          "cacheRead": 708030,
+          "cacheWrite": 60925
+        },
+        "phasesMs": {
+          "build": 68765,
+          "checks": 36986,
+          "loopCheck": 7182,
+          "repair": 6033,
+          "reply": 8632
+        },
+        "waitsMs": {
+          "scene_request:modules": 24815,
+          "build:modules": 24815,
+          "playtest:art": 1,
+          "view:art": 1
+        },
+        "models": {
+          "attempts": 3,
+          "delivered": 3,
+          "additionalCopies": 0,
+          "rebuilt": 1,
+          "distinctTargets": 2
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 0,
+        "reportedRuntimeErrors": 0,
+        "totalAgentCalls": 20,
+        "moduleWaitWallMs": null,
+        "pendingValidation": null,
+        "initialStrategy": "dynamicDirect",
+        "waitForExpiredAfterPreviousChangeMs": [],
+        "waitForExpiredCount": 0,
+        "firstBuildMs": 68773,
+        "postTurnArenaCapture": true,
+        "observedEndAndRestartMs": null,
+        "coordinatorToolRejections": 1,
+        "hidden": false
+      },
+      "variant": {
+        "ms": 180160,
+        "usefulMs": 99556,
+        "verified": true,
+        "cost": 1.3567442000000003,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "cleanBuildMs": 99556,
+          "playHudMs": 115247,
+          "firstTextMs": 29221,
+          "firstScoreMs": 169603
+        },
+        "toolCalls": 32,
+        "toolErrors": 1,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "read_file": 9,
+          "asset_request": 4,
+          "scene_request": 8,
+          "write_file": 1,
+          "build": 2,
+          "edit_file": 1,
+          "mobile_check": 1,
+          "playtest": 4,
+          "view": 2
+        },
+        "mobile": [
+          {
+            "ms": 110772,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 26,
+        "tokens": {
+          "input": 48702,
+          "output": 18280,
+          "cacheRead": 1793181,
+          "cacheWrite": 87540
+        },
+        "phasesMs": {
+          "build": 99547,
+          "repair": 6843,
+          "checks": 43426,
+          "loopCheck": 22454,
+          "reply": 7881
+        },
+        "waitsMs": {},
+        "models": {
+          "attempts": 6,
+          "delivered": 5,
+          "additionalCopies": 12,
+          "failed": 1,
+          "rebuilt": 1,
+          "distinctTargets": 4
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 1,
+        "reportedRuntimeErrors": 0,
+        "totalAgentCalls": 33,
+        "moduleWaitWallMs": 0,
+        "pendingValidation": 0,
+        "initialStrategy": "preplaced",
+        "waitForExpiredAfterPreviousChangeMs": [
+          5101
+        ],
+        "waitForExpiredCount": 1,
+        "firstBuildMs": 99556,
+        "postTurnArenaCapture": true,
+        "observedEndAndRestartMs": null,
+        "coordinatorToolRejections": 2,
+        "hidden": false
+      }
+    },
+    {
+      "id": "pair-2",
+      "first": "variant",
+      "control": {
+        "ms": 231472,
+        "usefulMs": 105604,
+        "verified": true,
+        "cost": 1.1698712000000002,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "cleanBuildMs": 105604,
+          "playHudMs": 133661,
+          "firstTextMs": 121087,
+          "firstScoreMs": 168950
+        },
+        "toolCalls": 33,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "read_file": 5,
+          "search_files": 2,
+          "scene_request": 9,
+          "write_file": 1,
+          "build": 2,
+          "mobile_check": 2,
+          "edit_file": 6,
+          "playtest": 4,
+          "view": 2
+        },
+        "mobile": [
+          {
+            "ms": 111832,
+            "passed": false,
+            "rules": [
+              "U1"
+            ]
+          },
+          {
+            "ms": 129894,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 21,
+        "tokens": {
+          "input": 39153,
+          "output": 17817,
+          "cacheRead": 1254296,
+          "cacheWrite": 81212
+        },
+        "phasesMs": {
+          "build": 105596,
+          "checks": 21240,
+          "repair": 8037,
+          "loopCheck": 87565,
+          "reply": 9026
+        },
+        "waitsMs": {},
+        "models": {
+          "attempts": 4,
+          "delivered": 4,
+          "additionalCopies": 12,
+          "rebuilt": 1,
+          "distinctTargets": 3
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 1,
+        "reportedRuntimeErrors": 0,
+        "totalAgentCalls": 27,
+        "moduleWaitWallMs": null,
+        "pendingValidation": null,
+        "initialStrategy": "preplaced",
+        "waitForExpiredAfterPreviousChangeMs": [
+          5101
+        ],
+        "waitForExpiredCount": 1,
+        "firstBuildMs": 105604,
+        "postTurnArenaCapture": true,
+        "observedEndAndRestartMs": 49869,
+        "coordinatorToolRejections": 2,
+        "hidden": false
+      },
+      "variant": {
+        "ms": 179430,
+        "usefulMs": 104866,
+        "verified": true,
+        "cost": 0.909599,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "cleanBuildMs": 104866,
+          "playHudMs": 114797,
+          "firstTextMs": 18054,
+          "firstScoreMs": 143645
+        },
+        "toolCalls": 33,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "read_file": 9,
+          "asset_request": 1,
+          "scene_request": 9,
+          "search_files": 4,
+          "write_file": 1,
+          "build": 1,
+          "mobile_check": 1,
+          "playtest": 5,
+          "view": 2
+        },
+        "mobile": [
+          {
+            "ms": 109532,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 27,
+        "tokens": {
+          "input": 26483,
+          "output": 13022,
+          "cacheRead": 1798060,
+          "cacheWrite": 36723
+        },
+        "phasesMs": {
+          "build": 104857,
+          "checks": 41813,
+          "loopCheck": 25477,
+          "reply": 7273
+        },
+        "waitsMs": {
+          "scene_request:art": 10025
+        },
+        "models": {
+          "attempts": 3,
+          "delivered": 3,
+          "additionalCopies": 0,
+          "rebuilt": 1,
+          "distinctTargets": 2
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 1,
+        "reportedRuntimeErrors": 0,
+        "totalAgentCalls": 31,
+        "moduleWaitWallMs": 0,
+        "pendingValidation": 0,
+        "initialStrategy": "dynamicPrefab",
+        "waitForExpiredAfterPreviousChangeMs": [
+          10101
+        ],
+        "waitForExpiredCount": 1,
+        "firstBuildMs": 104866,
+        "postTurnArenaCapture": true,
+        "observedEndAndRestartMs": null,
+        "coordinatorToolRejections": 0,
+        "hidden": false
+      }
+    },
+    {
+      "id": "pair-3",
+      "first": "control",
+      "control": {
+        "ms": 176012,
+        "usefulMs": 93100,
+        "verified": true,
+        "cost": 1.301795,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "cleanBuildMs": 93100,
+          "playHudMs": 113276,
+          "firstTextMs": 30172,
+          "firstScoreMs": 113276
+        },
+        "toolCalls": 35,
+        "toolErrors": 0,
+        "failedBuilds": 1,
+        "browserCalls": {
+          "read_file": 6,
+          "scene_request": 8,
+          "write_file": 2,
+          "build": 3,
+          "mobile_check": 2,
+          "playtest": 6,
+          "edit_file": 7,
+          "view": 1
+        },
+        "mobile": [
+          {
+            "ms": 100910,
+            "passed": false,
+            "rules": [
+              "U1",
+              "U1"
+            ]
+          },
+          {
+            "ms": 133171,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 17,
+        "tokens": {
+          "input": 95180,
+          "output": 25544,
+          "cacheRead": 1115275,
+          "cacheWrite": 37428
+        },
+        "phasesMs": {
+          "build": 93091,
+          "checks": 14546,
+          "loopCheck": 12332,
+          "repair": 15159,
+          "reply": 10660,
+          "recovery": 30216
+        },
+        "waitsMs": {
+          "scene_request:modules": 1908,
+          "build:modules": 1908
+        },
+        "models": {
+          "attempts": 6,
+          "delivered": 6,
+          "additionalCopies": 6,
+          "rebuilt": 2,
+          "distinctTargets": 4
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 0,
+        "reportedRuntimeErrors": 0,
+        "totalAgentCalls": 25,
+        "moduleWaitWallMs": null,
+        "pendingValidation": null,
+        "initialStrategy": "preplaced",
+        "waitForExpiredAfterPreviousChangeMs": [],
+        "waitForExpiredCount": 0,
+        "firstBuildMs": 93100,
+        "postTurnArenaCapture": true,
+        "observedEndAndRestartMs": null,
+        "coordinatorToolRejections": 2,
+        "hidden": false
+      },
+      "variant": {
+        "ms": 157631,
+        "usefulMs": 99038,
+        "verified": true,
+        "cost": 1.221484,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "cleanBuildMs": 99038,
+          "playHudMs": 107069,
+          "firstTextMs": 10568,
+          "firstScoreMs": 148209
+        },
+        "toolCalls": 28,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "read_file": 7,
+          "asset_request": 1,
+          "scene_request": 10,
+          "search_files": 1,
+          "write_file": 1,
+          "build": 1,
+          "mobile_check": 1,
+          "playtest": 4,
+          "view": 2
+        },
+        "mobile": [
+          {
+            "ms": 103269,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 23,
+        "tokens": {
+          "input": 52120,
+          "output": 14603,
+          "cacheRead": 1472545,
+          "cacheWrite": 85287
+        },
+        "phasesMs": {
+          "build": 99029,
+          "checks": 11701,
+          "loopCheck": 39842,
+          "reply": 7048
+        },
+        "waitsMs": {},
+        "models": {
+          "attempts": 5,
+          "delivered": 5,
+          "additionalCopies": 0,
+          "rebuilt": 1,
+          "distinctTargets": 4
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 0,
+        "reportedRuntimeErrors": 0,
+        "totalAgentCalls": 31,
+        "moduleWaitWallMs": 0,
+        "pendingValidation": 0,
+        "initialStrategy": "dynamicDirect",
+        "waitForExpiredAfterPreviousChangeMs": [],
+        "waitForExpiredCount": 0,
+        "firstBuildMs": 99038,
+        "postTurnArenaCapture": true,
+        "observedEndAndRestartMs": null,
+        "coordinatorToolRejections": 1,
+        "hidden": false
+      }
+    },
+    {
+      "id": "pair-4",
+      "first": "variant",
+      "control": {
+        "ms": 207366,
+        "usefulMs": 87004,
+        "verified": true,
+        "cost": 1.5766506000000002,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "cleanBuildMs": 87004,
+          "playHudMs": 104135,
+          "firstTextMs": 37714,
+          "firstScoreMs": 175569
+        },
+        "toolCalls": 38,
+        "toolErrors": 0,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "read_file": 10,
+          "scene_request": 7,
+          "write_file": 2,
+          "build": 3,
+          "search_files": 3,
+          "edit_file": 3,
+          "mobile_check": 2,
+          "playtest": 6,
+          "view": 2
+        },
+        "mobile": [
+          {
+            "ms": 100502,
+            "passed": true,
+            "rules": []
+          },
+          {
+            "ms": 198535,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 24,
+        "tokens": {
+          "input": 127791,
+          "output": 20842,
+          "cacheRead": 1421558,
+          "cacheWrite": 72867
+        },
+        "phasesMs": {
+          "build": 86996,
+          "checks": 57255,
+          "repair": 16740,
+          "loopCheck": 39401,
+          "reply": 6966
+        },
+        "waitsMs": {
+          "scene_request:modules": 42879
+        },
+        "models": {
+          "attempts": 4,
+          "delivered": 4,
+          "additionalCopies": 4,
+          "distinctTargets": 4
+        },
+        "postTurnScorePositive": false,
+        "failedPlaySteps": 3,
+        "reportedRuntimeErrors": 0,
+        "totalAgentCalls": 34,
+        "moduleWaitWallMs": null,
+        "pendingValidation": null,
+        "initialStrategy": "dynamicDirect",
+        "waitForExpiredAfterPreviousChangeMs": [
+          5100
+        ],
+        "waitForExpiredCount": 3,
+        "firstBuildMs": 87004,
+        "postTurnArenaCapture": true,
+        "observedEndAndRestartMs": null,
+        "coordinatorToolRejections": 1,
+        "hidden": false
+      },
+      "variant": {
+        "ms": 170695,
+        "usefulMs": 100961,
+        "verified": true,
+        "cost": 1.1107326,
+        "outcome": "completed",
+        "exact": true,
+        "visible": true,
+        "category": "game",
+        "milestones": {
+          "listingMs": 38926,
+          "cleanBuildMs": 100961,
+          "playHudMs": 110560,
+          "firstTextMs": 29348,
+          "firstScoreMs": 159588
+        },
+        "toolCalls": 32,
+        "toolErrors": 1,
+        "failedBuilds": 0,
+        "browserCalls": {
+          "read_file": 5,
+          "asset_request": 1,
+          "scene_request": 14,
+          "list_files": 1,
+          "write_file": 1,
+          "edit_file": 2,
+          "build": 1,
+          "mobile_check": 1,
+          "playtest": 4,
+          "view": 2
+        },
+        "mobile": [
+          {
+            "ms": 107093,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "coordinatorCalls": 22,
+        "tokens": {
+          "input": 61602,
+          "output": 18477,
+          "cacheRead": 1472123,
+          "cacheWrite": 40072
+        },
+        "phasesMs": {
+          "build": 100952,
+          "checks": 49309,
+          "loopCheck": 13580,
+          "reply": 6845
+        },
+        "waitsMs": {},
+        "models": {
+          "attempts": 8,
+          "delivered": 7,
+          "additionalCopies": 0,
+          "failed": 1,
+          "rebuilt": 3,
+          "distinctTargets": 4
+        },
+        "postTurnScorePositive": true,
+        "failedPlaySteps": 0,
+        "reportedRuntimeErrors": 0,
+        "totalAgentCalls": 31,
+        "moduleWaitWallMs": 0,
+        "pendingValidation": 0,
+        "initialStrategy": "preplaced",
+        "waitForExpiredAfterPreviousChangeMs": [],
+        "waitForExpiredCount": 0,
+        "firstBuildMs": 100961,
+        "postTurnArenaCapture": true,
+        "observedEndAndRestartMs": null,
+        "coordinatorToolRejections": 0,
+        "hidden": false
+      }
+    }
+  ]
+}

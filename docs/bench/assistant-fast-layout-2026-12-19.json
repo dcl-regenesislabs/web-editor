@@ -1,0 +1,438 @@
+{
+  "model": "claude-opus-5-5",
+  "base": "0469684c",
+  "request": "Use scene_request setParams to change accentColor on the existing UI Theme named Palette to #3D7BF2. Don't change anything else. Run build after editing. Then use mobile_check once and playtest stop together in one reply, in that order. Report the number of states measured and any failing rule in one sentence. Do not add extra tests or fix any pre-existing issue.",
+  "scenes": {
+    "course": {
+      "scene": {
+        "player": "Host"
+      },
+      "steps": [
+        {
+          "place": "ui-theme",
+          "name": "Palette",
+          "params": {
+            "accentColor": "#3D7BF2"
+          }
+        },
+        {
+          "place": "health-respawn",
+          "name": "Health",
+          "params": {
+            "maxHealth": 100
+          }
+        },
+        {
+          "place": "run-progress",
+          "name": "Course",
+          "params": {
+            "objective": "Reach the finish"
+          }
+        },
+        {
+          "shot": "scene"
+        }
+      ]
+    },
+    "orders": {
+      "scene": {
+        "player": "Host"
+      },
+      "steps": [
+        {
+          "place": "ui-theme",
+          "name": "Palette",
+          "params": {
+            "accentColor": "#3D7BF2"
+          }
+        },
+        {
+          "place": "window",
+          "name": "Orders",
+          "params": {
+            "title": "Ice cream stand",
+            "text": "Serve a vanilla cone.",
+            "opens": "when the scene starts",
+            "buttons": [
+              {
+                "label": "Serve",
+                "does": "close"
+              }
+            ]
+          }
+        },
+        {
+          "shot": "scene"
+        }
+      ]
+    }
+  },
+  "pairs": [
+    {
+      "id": "orders-1",
+      "scene": "orders",
+      "first": "control",
+      "control": {
+        "ms": 16165,
+        "usefulMs": 12905,
+        "verified": true,
+        "cost": 0.0465006,
+        "cleanBuildMs": 6058,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 2575,
+          "readyMs": 100,
+          "mobileMs": 5149,
+          "nodes": [
+            1,
+            22
+          ],
+          "issues": [
+            "C2"
+          ],
+          "passed": false,
+          "paired": true,
+          "layoutOnly": false,
+          "observedByAgentMs": 13825,
+          "requested": false,
+          "stopConfirmed": true,
+          "hudReadyMs": 2675
+        }
+      },
+      "variant": {
+        "ms": 14998,
+        "usefulMs": 11616,
+        "verified": true,
+        "cost": 0.0545066,
+        "cleanBuildMs": 6570,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 1078,
+          "readyMs": 100,
+          "mobileMs": 3584,
+          "nodes": [
+            1,
+            22
+          ],
+          "issues": [
+            "C2"
+          ],
+          "passed": false,
+          "paired": true,
+          "layoutOnly": true,
+          "observedByAgentMs": 12638,
+          "requested": true,
+          "stopConfirmed": true,
+          "hudReadyMs": 1178
+        }
+      }
+    },
+    {
+      "id": "orders-2",
+      "scene": "orders",
+      "first": "variant",
+      "control": {
+        "ms": 15207,
+        "usefulMs": 11882,
+        "verified": true,
+        "cost": 0.0525412,
+        "cleanBuildMs": 6268,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 2596,
+          "readyMs": 100,
+          "mobileMs": 4135,
+          "nodes": [
+            1,
+            22
+          ],
+          "issues": [
+            "C2"
+          ],
+          "passed": false,
+          "paired": true,
+          "layoutOnly": false,
+          "observedByAgentMs": 12874,
+          "requested": false,
+          "stopConfirmed": true,
+          "hudReadyMs": 2696
+        }
+      },
+      "variant": {
+        "ms": 14270,
+        "usefulMs": 11287,
+        "verified": true,
+        "cost": 0.0531962,
+        "cleanBuildMs": 6272,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 1067,
+          "readyMs": 66,
+          "mobileMs": 3573,
+          "nodes": [
+            1,
+            22
+          ],
+          "issues": [
+            "C2"
+          ],
+          "passed": false,
+          "paired": true,
+          "layoutOnly": true,
+          "observedByAgentMs": 12209,
+          "requested": true,
+          "stopConfirmed": true,
+          "hudReadyMs": 1133
+        }
+      }
+    },
+    {
+      "id": "course-3",
+      "scene": "course",
+      "first": "variant",
+      "control": {
+        "ms": 14435,
+        "usefulMs": 11844,
+        "verified": true,
+        "cost": 0.049352,
+        "cleanBuildMs": 6466,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 2468,
+          "readyMs": 99,
+          "mobileMs": 3869,
+          "nodes": [
+            11,
+            23
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": true,
+          "layoutOnly": false,
+          "observedByAgentMs": 12916,
+          "requested": false,
+          "stopConfirmed": true,
+          "hudReadyMs": 2567
+        }
+      },
+      "variant": {
+        "ms": 12644,
+        "usefulMs": 10045,
+        "verified": true,
+        "cost": 0.0418796,
+        "cleanBuildMs": 6031,
+        "modelCalls": 3,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 1040,
+          "readyMs": 98,
+          "mobileMs": 2440,
+          "nodes": [
+            11,
+            23
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": true,
+          "layoutOnly": true,
+          "observedByAgentMs": 11043,
+          "requested": true,
+          "stopConfirmed": true,
+          "hudReadyMs": 1138
+        }
+      }
+    },
+    {
+      "id": "course-4",
+      "scene": "course",
+      "first": "control",
+      "control": {
+        "ms": 14373,
+        "usefulMs": 11784,
+        "verified": true,
+        "cost": 0.047076,
+        "cleanBuildMs": 6503,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 2437,
+          "readyMs": 99,
+          "mobileMs": 3838,
+          "nodes": [
+            11,
+            23
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": true,
+          "layoutOnly": false,
+          "observedByAgentMs": 12827,
+          "requested": false,
+          "stopConfirmed": true,
+          "hudReadyMs": 2536
+        }
+      },
+      "variant": {
+        "ms": 12807,
+        "usefulMs": 10391,
+        "verified": false,
+        "cost": 0.050384,
+        "cleanBuildMs": 6508,
+        "modelCalls": 4,
+        "toolErrors": 0,
+        "outstanding": 0,
+        "mobile": {
+          "startMs": 1061,
+          "readyMs": 98,
+          "mobileMs": 2428,
+          "nodes": [
+            10,
+            23
+          ],
+          "issues": [],
+          "passed": true,
+          "paired": true,
+          "layoutOnly": true,
+          "observedByAgentMs": 11437,
+          "requested": true,
+          "stopConfirmed": true,
+          "hudReadyMs": 1159
+        },
+        "missing": [
+          "layout"
+        ]
+      }
+    }
+  ],
+  "diagnostic": {
+    "scene": "course",
+    "prebuilt": true,
+    "agent": false,
+    "idsByState": {
+      "hud": [
+        "game:goals",
+        "game:health",
+        "game:restart",
+        "game:restart-label",
+        "game:time:label",
+        "game:time:value",
+        "game:title",
+        "hud:left:0",
+        "hud:modals:1",
+        "hud:right:0",
+        "hud:right:1"
+      ],
+      "modal 0": [
+        "game:completion",
+        "game:completion:best",
+        "game:completion:checkpoint:label",
+        "game:completion:checkpoint:value",
+        "game:completion:collected:label",
+        "game:completion:collected:value",
+        "game:completion:phase",
+        "game:completion:restart",
+        "game:completion:restart-label",
+        "game:completion:time",
+        "game:completion:title",
+        "game:goals",
+        "game:health",
+        "game:restart",
+        "game:restart-label",
+        "game:time:label",
+        "game:time:value",
+        "game:title",
+        "hud:left:0",
+        "hud:modal:0",
+        "hud:modals:1",
+        "hud:right:0",
+        "hud:right:1"
+      ]
+    },
+    "runs": [
+      {
+        "key": "F1",
+        "layoutOnly": true,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "S1",
+        "layoutOnly": false,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "S2",
+        "layoutOnly": false,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "F2",
+        "layoutOnly": true,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "F3",
+        "layoutOnly": true,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "S3",
+        "layoutOnly": false,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "S4",
+        "layoutOnly": false,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "F4",
+        "layoutOnly": true,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "F5",
+        "layoutOnly": true,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "S5",
+        "layoutOnly": false,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "S6",
+        "layoutOnly": false,
+        "sameIds": true,
+        "stopped": true
+      },
+      {
+        "key": "F6",
+        "layoutOnly": true,
+        "sameIds": true,
+        "stopped": true
+      }
+    ]
+  }
+}

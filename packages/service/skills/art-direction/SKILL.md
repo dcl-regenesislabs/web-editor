@@ -97,7 +97,7 @@ recoloring a model. Read lighting-environment/SKILL.md for the SDK payloads.
 
 Read the three-angle build preview that comes back with each model for silhouette,
 thickness, joints, seams and the backside. Lighting, scale, contact and readability
-in the scene are not in it: for a game they show in the turn's two pictures, where
+in the scene are not in it: for a game they show in the desktop gameplay picture, where
 individually attractive models can still clash; for a place or a static scene, in
 one `view` after the models have landed.
 
@@ -115,11 +115,9 @@ same resolution on desktop and mobile; asset bytes alone do not measure GPU cost
 
 ## Review the assembled game
 
-A game turn takes two pictures of the running game, once, when everything is
-built (the system prompt's VALIDATE section): the gameplay view with its HUD
-on desktop and on the phone. They are the review of the assembled game. The
-studio contact sheet reviews an asset; it does not establish how the whole game
-reads.
+Review the assembled game once in the desktop gameplay picture with its HUD.
+Use the studio contact sheet to review individual assets. Keep goals readable
+at a distance and leave room for phone controls.
 
 | Look for | Correct the observed cause |
 | --- | --- |
@@ -130,10 +128,10 @@ reads.
 | A large floor reading as a repeated photograph | Correct tile scale, then add intentional seams, construction changes or restrained surface variation. |
 | The floor pattern stands out more than the work surfaces | Bring the floor colors closer together or confine the pattern to its border. Enlarge the opening, board or other working part visible from above within the station's collider footprint. |
 | Flat silhouettes or noisy close-up detail | Shape the outline and visible joints; use maps for fine detail that does not change the outline. |
-| Clipped highlights, unreadable dark surfaces or unstable cutouts | Compare the two pictures and distinguish an asset defect from a renderer setting before rebuilding. |
+| Clipped highlights, unreadable dark surfaces or unstable cutouts | Compare the gameplay picture with the asset preview and distinguish an asset defect from a renderer setting before rebuilding. |
 
 Choose the two or three defects that most affect the player's view and fix them
-in the turn's one batch of fixes. The pictures are not taken again: name what is
+in the turn's one batch of fixes. The gameplay picture is taken once: name what is
 left in your reply, each with its place on screen. Do not force every
 scene to contain glossy and matte extremes, bloom or weathering. Match the requested style and material construction.
 A still cannot establish motion: say that it was not seen.

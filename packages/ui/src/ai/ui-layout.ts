@@ -32,7 +32,7 @@ export async function uiLayout(request: Record<string, unknown>, signal: AbortSi
   signal.throwIfAborted()
   if (request.check === true) {
     if (sources === undefined) throw new Error('The mobile check needs the project files.')
-    return mobileCheck(signal, sources)
+    return mobileCheck(signal, sources, request.layoutOnly === true)
   }
   if (state.frozen) throw new Error('Start playtesting first (platform mobile for the phone layout): the UI is laid out while the game runs.')
   let layout = measure(await cmd.crdtSnapshot())

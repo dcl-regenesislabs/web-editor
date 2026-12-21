@@ -1,5 +1,5 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
-import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
+import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_INTERRUPTED, MOBILE_VIEW_SKIPPED, MOBILE_VIEW_UNSUPPORTED } from '../../../contract/src/editor-tools.ts'
 
 const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
 // A build runs nothing new after one of these is set or removed: only the entity's look changes. A model landing is
@@ -106,24 +106,26 @@ const HOW = {
   'a clean build after the last change': 'build, and fix what it reports',
   [PHONE_LAYOUT]: 'mobile_check',
   [UPDATED_LAYOUT]: 'run mobile_check once on the updated UI',
-  [PASS_LAYOUT]: 'stop the preview before editing, repair the reported issues, then run mobile_check once more',
+  [PASS_LAYOUT]: 'repair the reported issues together, then run mobile_check once more',
   'a desktop picture of the running game': 'playtest start, then view with target "editor"',
-  [PHONE_PICTURE]: 'view with target "mobile" and openIfClosed true',
+  [PHONE_PICTURE]: 'report the unavailable requested preview',
   [SCENE_PICTURE]: 'view of what changed, with from and lookAt or entity'
 }
 // what the game is started for; a changed scene alone is only pictured
-const IN_PLAY: ReadonlySet<Unvalidated> = new Set([PHONE_LAYOUT, UPDATED_LAYOUT, PASS_LAYOUT, 'a desktop picture of the running game', PHONE_PICTURE])
+const IN_PLAY: ReadonlySet<Unvalidated> = new Set([PHONE_LAYOUT, UPDATED_LAYOUT, PASS_LAYOUT, 'a desktop picture of the running game'])
 export type Unvalidated = keyof typeof HOW
 // the editor's answers that no retry in the same turn changes, and how the creator reads each
 const NO_PHONE_PICTURE = [
+  [MOBILE_VIEW_INTERRUPTED, 'the preview was closed or minimized during capture'],
+  [MOBILE_VIEW_SKIPPED, 'the preview was dismissed'],
   [MOBILE_VIEW_CANNOT_OPEN, 'the mobile preview could not open'],
   [MOBILE_VIEW_UNSUPPORTED, 'this editor takes no mobile preview pictures']
 ] as const
 
-/** What a turn's changes were validated with: machine checks and two pictures. The prompt's LOOP CHECK is not tracked here. */
+/** What a turn's changes were validated with: machine checks and the desktop picture. The prompt's LOOP CHECK is not tracked here. */
 export function gameReview() {
   // a game is being built: its skill was read or its brief recorded
-  let game = false
+  let game: 'skill' | 'plan' | undefined
   let changed = false
   // the game's code or behaviour changed this turn (an edit, an import, a script, a prefab, a collider, a moved or
   // deleted entity), not only its art
@@ -159,8 +161,10 @@ export function gameReview() {
       noPhonePicture = undefined
       turnWrites.clear()
     },
-    skill(path: string): void { if (path.startsWith('game-feel/')) game = true },
-    plan(): void { game = true },
+    skill(path: string): void { if (path.startsWith('game-feel/')) game ??= 'skill' },
+    plan(): void { game ??= 'plan' },
+    trigger: () => game,
+    needsValidation: () => (game !== undefined && changed) || ui,
     /** `failure` is what a call that failed answered. */
     saw(tool: string, args: Record<string, unknown>, text: string, failure?: string): void {
       let result: unknown
@@ -185,7 +189,8 @@ export function gameReview() {
       }
       if (tool === 'build') unbuilt = !cleanBuild(text)
       if (tool === 'build' && !unbuilt) unbuiltCode = false
-      if (tool === 'view' && failure !== undefined) noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? noPhonePicture
+      if (tool === 'view' && args.target === 'mobile' && failure !== undefined)
+        noPhonePicture = NO_PHONE_PICTURE.find(([answer]) => failure.includes(answer))?.[1] ?? 'the requested mobile capture failed'
       if (tool === 'mobile_check') {
         layoutChecks++
         const verdict = failure === undefined && object(result) && !result.error && result.ok !== false ? result.passed : undefined
@@ -196,6 +201,10 @@ export function gameReview() {
       }
       // a call the editor never answered is no check and no picture
       if (!object(result)) return
+      if (tool === 'scene_request' && object(result.stoppedPlay) && result.stoppedPlay.ok === true) {
+        running = playing = false
+        platform = ''
+      }
       if (tool === 'build') playing = false
       if (stillUnbuilt) unbuilt = true
       if (stillUnbuiltCode) unbuiltCode = true
@@ -214,16 +223,16 @@ export function gameReview() {
       if (tool === 'build' || tool === 'playtest') running = playing
     },
     missing(): Unvalidated[] {
-      const gameChanged = game && changed
+      const gameChanged = game !== undefined && changed
       // a turn that changed only what is in the scene (models, looks, places) leaves the screen UI and the code as
-      // they were: it needs the build its changes call for and a look at them, not the game played on two screens
+      // they were: it needs the build its changes call for and a look at them, not a desktop playtest
       const played = gameChanged && code
       return [
         ...gameChanged && unbuilt ? ['a clean build after the last change' as const] : [],
         // a phone check that failed this turn is owed its repair, whatever the turn changed
         ...(played || ui || gameChanged && layoutNeeded === PASS_LAYOUT) && layoutNeeded !== undefined ? [layoutNeeded] : [],
         ...played && !desktop ? ['a desktop picture of the running game' as const] : [],
-        ...played && !mobile ? [PHONE_PICTURE] : [],
+        ...noPhonePicture && !mobile ? [PHONE_PICTURE] : [],
         ...gameChanged && !played && !pictured ? [SCENE_PICTURE] : []
       ]
     },
@@ -250,7 +259,7 @@ export function validationPrompt(missing: Unvalidated[], playing = false): strin
         'fix what the checks, the pictures and any errors or serverErrors playtest start answered show in one batch, build again if you edited, ' +
         (missing.includes(PHONE_LAYOUT) ? 'recheck the phone layout once if it failed, ' : '') +
         'stop the game again after any recheck, and reply. '
-      : (playing ? 'Stop the game first (playtest stop): a build is refused while it runs. ' : '') +
+      : (playing ? 'Return to edit mode first (playtest stop). ' : '') +
         'Fix what they show in one batch; if you changed anything, build again when it calls for one and look at it again; then reply. ') +
     'Nothing asks again: what is still missing is named to the creator as not done.'
 }

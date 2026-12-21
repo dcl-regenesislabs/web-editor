@@ -79,7 +79,7 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
     }
     if (tool === 'mobile_check') {
       if (project.uiLayout === undefined) throw new Error('The mobile check requires an updated editor.')
-      return JSON.stringify(await project.uiLayout({ check: true }, signal, async () => project.files()))
+      return JSON.stringify(await project.uiLayout({ check: true, layoutOnly: args.layoutOnly === true }, signal, async () => project.files()))
     }
     if (tool === 'asset_request') {
       if (project.assets === undefined) throw new Error('Asset tools require an updated editor.')

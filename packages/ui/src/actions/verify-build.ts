@@ -1,5 +1,6 @@
 // After a build lands: run the new bundle once, the way Play would, and report what it printed.
 // A bundle that compiles can still throw in main(); without this the assistant called it done.
+import { validationDelay } from '../engine/validation-delay'
 import { state } from '@scene/state'
 import { entityName } from '@scene/custom-components'
 import { object } from '@dcl-editor/contract'
@@ -25,6 +26,7 @@ const SERVER_SETTLE_MS = 3_000
 const MAX_LINES = 20
 
 export interface BuildFinding {
+  code?: string
   title: string
   detail: string
   entity?: string
@@ -76,6 +78,7 @@ async function checkBuilt(service: ServiceContext): Promise<BuildCheck> {
     const findings = runSceneChecks({ ...context, ...service }).filter((f) => f.id !== TITLE_CHECK_ID)
     const lines = (found: SceneFinding[]): BuildFinding[] => found.slice(0, MAX_LINES).map((f) => ({
       title: f.title, detail: f.detail,
+      ...(f.id === 'ui-missing-element-ids' || f.id === 'ui-drawn-by-hand' ? { code: f.id } : {}),
       ...(f.entityId === undefined ? {} : { entity: entityName(state.snapshot, f.entityId) ?? f.entityId })
     }))
     return { blockers: lines(findings.filter((f) => f.level !== 'warning')), warnings: lines(findings.filter((f) => f.level === 'warning')) }
@@ -84,8 +87,6 @@ async function checkBuilt(service: ServiceContext): Promise<BuildCheck> {
     return { notRun: `The scene checks failed: ${e instanceof Error ? e.message : String(e)}` }
   }
 }
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 // An edit still in the autosave's debounce is not in main.composite yet: a build that reads the
 // project now compiles the scene without it, and the reload then drops it from the running scene.
@@ -107,7 +108,7 @@ async function reattach(hash: string): Promise<void> {
     } catch (e) {
       if (Date.now() + REATTACH_POLL_MS > deadline) throw e
     }
-    await sleep(REATTACH_POLL_MS)
+    await validationDelay(REATTACH_POLL_MS)
   }
 }
 
@@ -115,7 +116,7 @@ async function reattach(hash: string): Promise<void> {
 async function pauseFresh(): Promise<boolean> {
   for (let i = 0; i < PAUSE_ATTEMPTS; i++) {
     if (await pauseScene()) return true
-    await sleep(REATTACH_POLL_MS)
+    await validationDelay(REATTACH_POLL_MS)
   }
   return false
 }
@@ -147,7 +148,7 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
       resetGameView()
       flushServerRestart()
       watchingSince = Date.now()
-      await sleep(RUN_SETTLE_MS)
+      await validationDelay(RUN_SETTLE_MS)
       await reattach(hash)
       // a main() that threw never reached the editor's auto-freeze: back to edit mode either way
       const paused = await pauseFresh()
@@ -165,7 +166,7 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
   const restarted = flushServerRestart()
   const check = checkBuilt(serviceContext(args))
   const elapsed = Date.now() - Math.max(restarted, watchingSince ?? 0)
-  if (serverLogs !== undefined && elapsed < SERVER_SETTLE_MS) await sleep(SERVER_SETTLE_MS - Math.max(0, elapsed))
+  if (serverLogs !== undefined && elapsed < SERVER_SETTLE_MS) await validationDelay(SERVER_SETTLE_MS - Math.max(0, elapsed))
   const errors = errorLines(await cmd.sceneLogs(300).catch(() => ''))
   const serverErrors = serverLogs === undefined ? [] : serverLogs(serverSince).filter(isServerError).map((line) => line.msg)
   return { reloaded, ...(reason === undefined ? {} : { reason }), errors: errors.slice(0, 20), serverErrors: serverErrors.slice(0, 20), ...(stoppedPlay ? { stoppedPlay } : {}), check: await check }

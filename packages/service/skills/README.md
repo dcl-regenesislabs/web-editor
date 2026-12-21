@@ -37,14 +37,14 @@ names and finish rules. Common model builds do not depend on a separate skill lo
 `model-building/SKILL.md` supplies the full options and longer examples when needed.
 
 The game prompt and `game-feel/SKILL.md` ask for the whole requested game, validated once in the turn that
-builds it: a clean build with its scene check, `mobile_check`, one desktop and one phone picture of the running
+builds it: a clean build with its scene check, `mobile_check`, one desktop picture of the running
 game, and for a new goal-based game one LOOP CHECK script (progress, the game's own restart, the run back at its
 start) in that same play (the prompt's VALIDATE section). The skill's `cooking-review.md`
 gives an example request and what each moment of the loop has to show: active work, interruption,
 rejection and restart. A state transition and a passing layout check are separate from visible game
 quality. The web runner tracks that validation after the game-feel guide is read or a brief is recorded:
-a clean build since the last change, a phone layout check that ran, a desktop gameplay picture and a
-phone picture. It asks for what is missing once, then names it in the reply as not done. It does not track
+a clean build since the last change, a phone layout check that ran, and a desktop gameplay picture.
+Mobile Preview requires an explicit request in the current message. It asks for what is missing once, then names it in the reply as not done. It does not track
 the LOOP CHECK. This is not an automated judgment of art, animation or fun, and apart from that one restart
 check it is no evidence that the game's rules work.
 Parallel model briefs may name requiredClips; missing exports get a repair attempt and remain reported

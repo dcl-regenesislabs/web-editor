@@ -2,14 +2,16 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { mobileCheck } from './mobile-check'
 
 const mock = vi.hoisted(() => ({
+  platform: 'mobile', start: vi.fn(async () => {}), playtest: vi.fn(async () => {}),
+  snapshots: vi.fn<() => Record<string, Record<string, unknown>>>(),
   modal: -1, content: 'missing', image: 'editor-view',
   // as view.ts answers: with no target, an embedded phone preview is what gets pictured
   capture: vi.fn(async (request: { target?: string }) => ({ mimeType: 'image/jpeg', image: request.target === 'editor' ? mock.image : 'phone-view', width: 1024, height: 461, framed: null }))
 }))
 vi.mock('@scene/state', () => ({ state: { frozen: false } }))
 vi.mock('@scene/inspector', () => ({ writeCustomComponent: async (_entity: string, _name: string, value: { modal: number }) => { mock.modal = value.modal } }))
-vi.mock('../engine/cmd', () => ({ cmd: { crdtSnapshot: async () => snapshot() } }))
-vi.mock('./playtest', () => ({ playtestPlatform: () => 'mobile', playtest: vi.fn() }))
+vi.mock('../engine/cmd', () => ({ cmd: { crdtSnapshot: async () => mock.snapshots() ?? snapshot() } }))
+vi.mock('./playtest', () => ({ playtestPlatform: () => mock.platform, playtest: mock.playtest, startLayoutPlay: mock.start }))
 vi.mock('./view', () => ({ captureView: mock.capture }))
 
 function node(elementId: string, parent = 0) {
@@ -30,7 +32,13 @@ function snapshot(): Record<string, Record<string, unknown>> {
   return result
 }
 
-afterEach(() => { vi.useRealTimers(); mock.image = 'editor-view'; mock.capture.mockClear() })
+afterEach(() => {
+  vi.useRealTimers()
+  mock.image = 'editor-view'
+  mock.platform = 'mobile'
+  mock.snapshots.mockReset()
+  vi.clearAllMocks()
+})
 
 const HUD_BUTTONS = ['IA_PRIMARY', 'IA_SECONDARY', 'IA_ACTION_3', 'IA_ACTION_4', 'IA_ACTION_5', 'IA_ACTION_6']
 // a scene whose code reads every button the phone shows passes the touch rules; one that reads none fails C2 on the HUD
@@ -89,4 +97,52 @@ it('stops adding pictures once the result is full, and names the failing state l
 it('accounts separately for startup, waiting for the HUD and inspecting dialogs', async () => {
   const result = await check('visible', HUD_BUTTONS)
   expect(result).toMatchObject({ timingMs: { start: 0, ready: 0, hud: 500, modals: 500 } })
+})
+
+it('waits for layout feedback and includes a dialog that registers after the first frame', async () => {
+  vi.useFakeTimers()
+  mock.platform = 'desktop'
+  mock.content = 'visible'
+  mock.modal = -1
+  const canvas = { UiCanvasInformation: { width: 1600, height: 720 } }
+  mock.snapshots.mockReturnValueOnce({ '0': canvas, '10': { UiTransform: { elementId: 'hud:modals:0' } } })
+    .mockReturnValueOnce({ '0': canvas, '10': node('hud:modals:0') })
+  const run = mobileCheck(new AbortController().signal, reading(HUD_BUTTONS), true)
+  await vi.runAllTimersAsync()
+  expect(await run).toMatchObject({
+    timingMs: { ready: 200, layoutOnly: true }, passed: true,
+    states: [{ state: 'hud', measured: 2 }, { state: 'modal 0', measured: 4 }]
+  })
+  expect(mock.start).toHaveBeenCalledOnce()
+  expect(mock.playtest).not.toHaveBeenCalled()
+  expect(mock.modal).toBe(-1)
+})
+
+it('keeps the full playtest by default and reuses an active phone', async () => {
+  vi.useFakeTimers()
+  mock.platform = 'desktop'
+  const signal = new AbortController().signal
+  const first = mobileCheck(signal, reading([]))
+  await vi.runAllTimersAsync()
+  await first
+  mock.platform = 'mobile'
+  const next = mobileCheck(signal, reading([]), true)
+  await vi.runAllTimersAsync()
+  await next
+  expect(mock.playtest).toHaveBeenCalledTimes(1)
+  expect(mock.start).not.toHaveBeenCalled()
+})
+
+it('restores the preview if cancelled while the HUD is settling', async () => {
+  vi.useFakeTimers()
+  mock.platform = 'desktop'
+  const controller = new AbortController()
+  const pending = mobileCheck(controller.signal, reading([]), true)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(mock.modal).toBe(-2)
+  controller.abort()
+  const rejected = expect(pending).rejects.toThrow()
+  await vi.runAllTimersAsync()
+  await rejected
+  expect(mock.modal).toBe(-1)
 })

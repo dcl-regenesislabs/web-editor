@@ -1,5 +1,6 @@
-import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, type FieldLayout, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
+import { modelTargets } from './model-targets.ts'
 import { stationArt } from './station-art.ts'
 import { applyReview } from './craft.ts'
 import { normalizeContext, uuidv7, type Api, type ImageContent, type Model } from '@earendil-works/pi-ai'
@@ -10,7 +11,7 @@ import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
 import { MODEL_LIMITS } from '../../../contract/src/model-budget.ts'
 import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
-import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
+import { copiesOf, deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -176,6 +177,7 @@ export interface ModelBuilds {
   observeExport(request: unknown, result: string): void
   /** Resolves when no build is running or waiting. */
   settled(): Promise<void>
+  targets: Pick<ReturnType<typeof modelTargets>, 'wait' | 'inspection' | 'beforeBuild'>
   /** For the scene check a build runs: whether any model was ordered, and the stand-ins still waiting for theirs. */
   status(): { started: boolean; building: string[] }
   /** What finished since the last report, for the assistant; null when nothing did. */
@@ -196,18 +198,6 @@ function scriptOf(reply: string): string {
   return (fenced === null ? reply : fenced[1]).trim()
 }
 
-// how many of the model's other targets show it, and why any does not: each reason once, as one runs to 200 characters
-function copiesOf(parsed: Record<string, unknown>, sent: ModelCopy[]): string {
-  // an editor page from before `also` places into alone and answers none: the service is deployed ahead of the page
-  const also = Array.isArray(parsed.also) ? parsed.also.filter(object) : sent.map((copy) => ({ into: copy.into,
-    refused: `this editor does not place also targets: copy ${typeof parsed.model === 'string' ? parsed.model : 'the model'} onto them yourself, and again after each rebuild` }))
-  const refused = new Map<string, string[]>()
-  for (const copy of also) if (typeof copy.refused === 'string') refused.set(copy.refused, [...refused.get(copy.refused) ?? [], `"${String(copy.into)}"`])
-  const placed = also.length - [...refused.values()].flat().length
-  return (placed > 0 ? `; also on ${placed} target${placed === 1 ? '' : 's'}` : '') +
-    [...refused].map(([reason, targets]) => `; not on ${targets.join(', ')}: ${reason}`).join('')
-}
-
 const STARTED = (count: number): string => `Started ${count} model build${count === 1 ? '' : 's'}. Each stand-in turns into its model when its build ` +
   'lands, a few at a time. Go on with other work now (scripts, sounds, settings): the results arrive with your later tool results, ' +
   'and view, playtest, mobile_check and ui_layout wait for the builds. Do not build these models yourself meanwhile.'
@@ -216,9 +206,12 @@ export function createModelBuilds(options: {
   write: ModelWriter
   review?: ModelWriter
   displayDraft?: boolean
+  fieldLayout?: FieldLayout
+  earlyModelView?: boolean
   revise?: ModelWriter
   call: BrowserCall
   logger?: { info(message: string): void }
+  onQueued?(): ((result: Pick<BuildResult, 'ok' | 'attempts' | 'ms'>) => void)
   atOnce?: number
   canStart?: () => boolean
   composition?: boolean
@@ -239,7 +232,7 @@ export function createModelBuilds(options: {
   let controller = new AbortController()
   let spent: WriterUsage & { calls: number } = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 }
   let started = false
-  const building = new Set<string>()
+  const building = modelTargets()
   let creatorImages: ImageContent[] = []
   const stations = stationArt()
   const rejectedSources = new Map<string, { code: string; reason: string }>()
@@ -447,6 +440,8 @@ export function createModelBuilds(options: {
         let inspection = ''
         if (options.review && !script && object(parsed) && typeof parsed.model === 'string' && typeof parsed.sourceHash === 'string' && modelPreviewLimit()(parsed.preview)) {
           const since = performance.now()
+          if (options.earlyModelView && !nearSpawn && Array.isArray(parsed.clips) && !parsed.clips.length && !signal.aborted)
+            building.exported(into)
           const quick = !!draft && attempt === 1 && Array.isArray(parsed.clips) && parsed.clips.length === 0 &&
             (parsed.budgetOnly === true || !parsed.warnings || (Array.isArray(parsed.warnings) && parsed.warnings.length === 0))
           try {
@@ -647,12 +642,12 @@ export function createModelBuilds(options: {
         }
         return { spec, images: { reference, preview, focal } }
       })
-      for (const target of building) {
+      for (const target of building.names()) {
         if (named.has(target.trim().toLowerCase())) throw Error(`"${target}" is already building. Wait for its result before revising it.`)
       }
       const targetsToPlace = options.composition ? placementTargets(models) : models
       const reserved = models.flatMap(targetsOf)
-      for (const target of reserved) building.add(target)
+      building.reserve(reserved)
       placing++
       let placements: Awaited<ReturnType<typeof createTargets>>
       try {
@@ -661,30 +656,33 @@ export function createModelBuilds(options: {
           : { ids: new Map(), failures: new Map(), roots: new Map() }
         signal.throwIfAborted()
       } catch (error) {
-        if (!signal.aborted) for (const target of reserved) building.delete(target)
+        if (!signal.aborted) building.release(reserved)
         placing--
         resolveIdle()
         throw error
       }
       placing--
       const { ids, failures } = placements
-      const layout = layoutNotes(targetsToPlace, ids, design)
+      building.identify(ids)
+      const layout = layoutNotes(targetsToPlace, ids, design, options.fieldLayout)
       let count = 0
       for (const { spec, images } of orders) {
         const targets = targetsOf(spec)
         if (failures.has(spec.into)) {
-          for (const target of targets) building.delete(target)
+          building.release(targets)
           continue
         }
         count++
         const order = options.composition && spec.also ? { ...spec, also: resolvedCopies(spec.also, ids) } : spec
+        const completed = options.onQueued?.()
         waiting.push(async () => {
           try {
             const result = await build(order, style + (layout.get(spec.into) ?? ''), design, signal, images, ids.get(spec.into))
             options.logger?.info(`assistant model build into=${JSON.stringify(spec.into)} ok=${result.ok} attempts=${result.attempts} ms=${result.ms}`)
+            completed?.(result)
             finished.push(result)
           } finally {
-            if (!signal.aborted) for (const target of targets) building.delete(target)
+            if (!signal.aborted) building.release(targets)
           }
         })
       }
@@ -760,9 +758,10 @@ export function createModelBuilds(options: {
       spent = { cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 }
       return taken
     },
-    status: () => ({ started, building: [...building] }),
+    targets: building,
+    status: () => ({ started, building: building.names() }),
     abort() {
-      building.clear()
+      building.release()
       rejectedSources.clear()
       waiting.length = 0
       controller.abort()

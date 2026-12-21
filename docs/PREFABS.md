@@ -925,6 +925,15 @@ project copy filed to the library cannot vanish with it.
   Venetian Hunt scene, the props from the Creator Hub asset packs; `shot.mp3` is
   the editor's CC0 `cannon` sound (rubberduck, OpenGameArt; see
   `packages/ui/src/sounds/CREDITS.md`).
+- **collection-field** ("Collection Field") — one shared disk of spinning
+  collectibles. Put its root at floor level and give it a single centered,
+  non-colliding GLB child to override the bundled token. Keep the disk inside
+  the land, clear of obstacles. The server samples player positions every
+  100 ms during Game Flow rounds. It awards the nearest eligible player one
+  point, schedules a replacement in the same sector and publishes the sorted
+  `leaderboard` rows and `collectibles` together. Game Flow owns the deadline
+  and podium. Use the default board key and a Leaderboard for live scores.
+  Another field in the same game is ignored.
 - **task-point** ("Task Point") — a nearby E or touch action. Independent points
   can require, consume and grant named resources for one player or the team.
   Use `after` for a prerequisite name, `choice` for an exclusive group and

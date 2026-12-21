@@ -2,6 +2,7 @@
 // shrunk to a size a model reads well. The editor's panels are DOM over the canvas, so they are
 // not in the capture; the editor scene's own gizmos are.
 import { consoleCommand } from '../engine/console'
+import { withActiveViewport } from '../engine/viewport-activity'
 import { uiFocusEntity } from '../actions/selection'
 import { resolveEntityRef } from './request-format'
 import { state, isUiEntity } from '@scene/state'
@@ -80,15 +81,18 @@ export async function captureView(request: ViewRequest, signal: AbortSignal, max
       (inner) => captureMobileView(request.openIfClosed === true, inner))
     return { ...capture, framed: 'mobile preview' }
   }
-  const moving = request.from !== null || request.entity !== null
-  if (moving) await uiHoldCamera()
-  try {
-    return await withDeadline(signal, VIEW_TIMEOUT_MS,
-      `The engine did not give a picture within ${VIEW_TIMEOUT_MS / 1000} s; the scene may still be reloading. Retry, or carry on without it.`,
-      (inner) => captureFrame(request, inner, maxSide))
-  } finally {
-    if (moving) await uiReleaseCamera()
-  }
+  // An embedded phone can cover the desktop between its first frame and the comparison frame.
+  return withActiveViewport(async () => {
+    const moving = request.from !== null || request.entity !== null
+    if (moving) await uiHoldCamera()
+    try {
+      return await withDeadline(signal, VIEW_TIMEOUT_MS,
+        `The engine did not give a picture within ${VIEW_TIMEOUT_MS / 1000} s; the scene may still be reloading. Retry, or carry on without it.`,
+        (inner) => captureFrame(request, inner, maxSide))
+    } finally {
+      if (moving) await uiReleaseCamera()
+    }
+  })
 }
 
 async function captureFrame({ entity, from, lookAt, compareFrames }: ViewRequest, signal: AbortSignal, maxSide: number): Promise<ViewCapture> {

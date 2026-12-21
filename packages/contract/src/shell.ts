@@ -150,6 +150,7 @@ export interface PhonePreviewState {
   mode: 'embedded' | 'minimized' | 'tab' | 'closed'
   url: string | null
   ready: boolean
+  readyAt?: number
 }
 
 export interface PhonePreviewCapture {
@@ -275,7 +276,7 @@ export interface EditorShell {
   // its project-relative path + preview data URL (null if cancelled)
   pickSceneThumbnail?: (dir: string) => Promise<{ path: string; dataUrl: string } | null>
   // ---- Mobile preview ----
-  phonePreview?: (mode?: 'embedded' | 'minimized' | 'tab') => Promise<OpenPreview>
+  phonePreview?: (mode?: 'embedded' | 'minimized' | 'tab', signal?: { readonly aborted: boolean }) => Promise<OpenPreview>
   phonePreviewState?: () => PhonePreviewState
   // a link the phone app opens to play the scene as it is now, following each build
   phoneLink?: () => Promise<PhoneLink>

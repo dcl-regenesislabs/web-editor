@@ -9,6 +9,17 @@ export const ASSISTANT_TICKET_PREFIX = 'dcl-ticket.'
 
 export const BROWSER_TOOLS = ['list_files', 'search_files', 'read_file', 'edit_file', 'write_file', 'scene_request', 'asset_request', 'build', 'view', 'playtest', 'ui_layout', 'mobile_check'] as const
 export type BrowserToolName = (typeof BROWSER_TOOLS)[number]
+export interface ValidationSample {
+  visibility: 'visible' | 'hidden' | 'mixed'
+  clock: 'control' | 'page' | 'worker' | 'fallback' | 'none'
+  render?: {
+    focus: 'focused' | 'unfocused' | 'mixed'
+    elapsedMs: number
+    frames: number
+    maxGapMs: number
+  }
+}
+
 export interface BrowserToolCall {
   kind: 'call'
   turnId: string
@@ -31,7 +42,7 @@ export interface AssistantMemoryRef {
 }
 export type AssistantClientMessage =
   | { kind: 'prompt'; turnId: string; projectId: string; params: AiSendParams; memory?: AssistantMemoryRef }
-  | { kind: 'result'; turnId: string; callId: string; ok: boolean; text: string }
+  | { kind: 'result'; turnId: string; callId: string; ok: boolean; text: string; validation?: ValidationSample }
   | { kind: 'stop'; turnId: string }
   | { kind: 'reset' }
   | { kind: 'forget'; id: string }

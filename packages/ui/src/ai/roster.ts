@@ -171,6 +171,21 @@ function lineFor(row: EntityRow): string {
   return lines.join('\n')
 }
 
+// The blank template has an authored clearing. Its GLB and local coordinates are pinned together in the template test.
+function blankGround(snapshot: Snapshot, rows: EntityRow[]): string {
+  if (rows.length !== 1) return ''
+  const { id } = rows[0]
+  const gltf = snapshot[id]?.GltfContainer
+  if (!isRecord(gltf) || gltf.src !== 'models/terrain-f2bddd39.glb') return ''
+  const world = worldTransformOf(snapshot, id)
+  if (!world) return ''
+  const { position: p, rotation: r, scale: s } = world
+  if (p.x !== 0 || p.y !== 0 || p.z !== 0 || r.x !== 0 || r.y !== 0 || r.z !== 0 || Math.abs(r.w) !== 1 ||
+    s.x !== 1 || s.y !== 1 || s.z !== 1) return ''
+  return '\n[Terrain] Blank ground 64 × 64 m. Flat clearing centered at (32,0,32), radius 13 m. ' +
+    'For a flat arena keep spawn, play area and access inside it. The outer ground has a raised rim, rocks and trees.'
+}
+
 // The whole [Scene] block, ready to prepend to a turn. Pure: everything comes
 // from the snapshot the hierarchy and inspector already read.
 // The scene in one line: the assistant looks entities up as it needs them (outline, inspect), the
@@ -180,7 +195,7 @@ export function buildSceneSummary(snapshot: Snapshot): string {
   if (rows.length === 0) return '[Scene] No authored entities yet.'
   const zones = rows.filter((r) => r.zone).length
   return `[Scene] ${rows.length} named entit${rows.length === 1 ? 'y' : 'ies'}${zones > 0 ? `, ${zones} of them zones` : ''}. ` +
-    'Look them up with outline (names, kinds, places) and inspect (components) before acting on them.'
+    'Look them up with outline (names, kinds, places) and inspect (components) before acting on them.' + blankGround(snapshot, rows)
 }
 
 // One line per named entity — name, kind, world position and size, components, scripts — for those

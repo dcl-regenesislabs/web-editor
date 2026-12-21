@@ -1,0 +1,241 @@
+{
+  "config": {
+    "date": "2026-12-21",
+    "base": "d8a5eff4",
+    "previousStudy": "assistant-main-all-2026-12-21.json",
+    "task": "volcan",
+    "model": "claude-opus-5-5",
+    "common": {
+      "DCL_SCENE_KIT": 1,
+      "DCL_FAST_MODELS": 1,
+      "DCL_FAST_COORDINATOR": 1,
+      "DCL_MODEL_STUDIO": 1,
+      "cacheWarming": "off",
+      "codeReview": "off"
+    },
+    "gpu": "NVIDIA Lovelace WebGPU",
+    "newVariant": {
+      "kit": true,
+      "studio": true,
+      "compactSkills": true,
+      "skillMissIndex": true,
+      "livePickup": true,
+      "fieldLayout": true,
+      "moduleApi": true,
+      "collectionField": true,
+      "prefabGrid": true,
+      "fastModels": true,
+      "fastCoordinator": true,
+      "earlyModelView": false,
+      "pairLayoutStop": true,
+      "fastLayout": false,
+      "phoneOverlap": "playtest",
+      "review": "off",
+      "compactAtTokens": 400000,
+      "cacheWarming": "off"
+    }
+  },
+  "sessions": [
+    {
+      "arm": "control",
+      "ms": 150562,
+      "usefulMs": 105405,
+      "remainingAfterProgressMs": 45157,
+      "cost": 0.6209544,
+      "toolErrors": 0,
+      "partial": 0,
+      "failedSteps": 1,
+      "runtimeErrors": 0,
+      "failedBuilds": 0,
+      "modelCalls": 20,
+      "checks": 1,
+      "browserCalls": 28,
+      "verified": true
+    },
+    {
+      "arm": "variant",
+      "ms": 194931,
+      "usefulMs": 84232,
+      "remainingAfterProgressMs": 110699,
+      "cost": 1.036049,
+      "toolErrors": 0,
+      "partial": 4,
+      "failedSteps": 3,
+      "runtimeErrors": 0,
+      "failedBuilds": 0,
+      "modelCalls": 27,
+      "checks": 3,
+      "browserCalls": 46,
+      "verified": true
+    },
+    {
+      "arm": "b",
+      "ms": 99497,
+      "usefulMs": 84339,
+      "remainingAfterProgressMs": 15158,
+      "cost": 0.8063438,
+      "modelCalls": 19,
+      "browserCalls": 22,
+      "toolErrors": 2,
+      "partial": 0,
+      "failedSteps": 1,
+      "runtimeErrors": 0,
+      "builds": 2,
+      "failedBuilds": 0,
+      "checks": 1,
+      "layoutResults": [
+        true
+      ],
+      "usedLocalRestart": false,
+      "mobilePreviewCalls": 0,
+      "exposureHash": "d3ed83181a72cb7e",
+      "render": null,
+      "audit": [
+        "0",
+        "1",
+        "1",
+        "1",
+        "2",
+        "3",
+        "0"
+      ],
+      "verified": true
+    },
+    {
+      "arm": "c",
+      "ms": 150298,
+      "usefulMs": 135737,
+      "remainingAfterProgressMs": 14561,
+      "cost": 0.7348746,
+      "modelCalls": 19,
+      "browserCalls": 21,
+      "toolErrors": 0,
+      "partial": 0,
+      "failedSteps": 0,
+      "runtimeErrors": 0,
+      "builds": 2,
+      "failedBuilds": 0,
+      "checks": 1,
+      "layoutResults": [
+        true
+      ],
+      "usedLocalRestart": true,
+      "mobilePreviewCalls": 0,
+      "exposureHash": "3df87fc3185c07b1",
+      "render": null,
+      "audit": [
+        "0",
+        "1",
+        "1",
+        "1",
+        "2",
+        "3",
+        "0"
+      ],
+      "verified": true
+    },
+    {
+      "arm": "d",
+      "ms": 105659,
+      "usefulMs": 79548,
+      "remainingAfterProgressMs": 26111,
+      "cost": 0.8544332000000001,
+      "modelCalls": 23,
+      "browserCalls": 25,
+      "toolErrors": 0,
+      "partial": 0,
+      "failedSteps": 0,
+      "runtimeErrors": 0,
+      "builds": 2,
+      "failedBuilds": 0,
+      "checks": 2,
+      "layoutResults": [
+        true,
+        true
+      ],
+      "usedLocalRestart": true,
+      "mobilePreviewCalls": 0,
+      "exposureHash": "b42c43dca22e3ad3",
+      "render": {
+        "gaps": 0,
+        "max": 53.38500000000204,
+        "n": 7884,
+        "unfocused": 0
+      },
+      "audit": [
+        "0",
+        "1",
+        "1",
+        "1",
+        "2",
+        null,
+        "0"
+      ],
+      "verified": false,
+      "qualityIssue": "Victory replaced the requested final counter. Numeric 3/3 absent.",
+      "hudWait": {
+        "requested": 3,
+        "passed": 3,
+        "uppercase": 1,
+        "ms": 102
+      }
+    }
+  ],
+  "fixedReplays": {
+    "pickupAfterResetMs": {
+      "broken": null,
+      "delay1500": 2367,
+      "arrival": 2278
+    },
+    "resetCounter": {
+      "broken": [
+        1,
+        2
+      ],
+      "delay1500": [
+        0,
+        1
+      ],
+      "arrival": [
+        0,
+        1
+      ]
+    },
+    "firstIdDiagnosticMs": {
+      "control": 9831,
+      "variant": 4033
+    },
+    "firstAttemptAccepted": {
+      "control": 0,
+      "variant": 3
+    },
+    "threeEditsMs": {
+      "controlWithRetry": 1068,
+      "variant": 1000
+    },
+    "stopMs": 802,
+    "unfocusedFramesMs": [
+      1000.95,
+      1000.95,
+      1000.95
+    ],
+    "focusedFramesMs": [
+      13.35,
+      13.345,
+      13.35
+    ],
+    "twoBatchesLiveMs": [
+      35259,
+      16337
+    ],
+    "hudWaitMs": {
+      "timeout": 4068,
+      "uppercase": 34,
+      "passed": true
+    },
+    "twoBatchesFocusedMs": [
+      2251,
+      801
+    ]
+  }
+}

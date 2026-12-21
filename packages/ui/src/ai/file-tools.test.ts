@@ -19,6 +19,41 @@ function fixture() {
   return { files, written, run: (tool: Parameters<typeof run>[0], args: Record<string, unknown>) => run(tool, args, new AbortController().signal) }
 }
 
+describe('reading prefab guides', () => {
+  it.each(['read_file', 'search_files'] as const)('suggests regex only for an empty literal alternative search in %s', async tool => {
+    const { run, files } = fixture()
+    const path = 'custom/board/ai.md'
+    files.set(path, encode('Board\nSCREEN\nA|B'))
+    const query = 'board|screen'
+    expect(JSON.parse(await run(tool, { path, query }))).toMatchObject({ total: 0, hint: expect.stringContaining('regex:true') })
+    expect(JSON.parse(await run(tool, { path, query, regex: true })).total).toBe(2)
+    expect(JSON.parse(await run(tool, { path, query: 'A|B' })).hint).toBeUndefined()
+    expect(JSON.parse(await run(tool, { path, query: 'X|Y', regex: true })).hint).toBeUndefined()
+    expect(JSON.parse(await run(tool, { path, query: 'X' })).hint).toBeUndefined()
+  })
+
+  it.each(['read_file', 'search_files'] as const)('allows an initial (?i) only in regex mode for %s', async tool => {
+    const { run, files } = fixture()
+    const path = 'custom/board/ai.md'
+    files.set(path, encode('Board\nSCREEN\nOther'))
+    const query = '(?i)board|screen'
+    expect(JSON.parse(await run(tool, { path, query, regex: true })).total).toBe(2)
+    expect(JSON.parse(await run(tool, { path, query })).total).toBe(0)
+    await expect(run(tool, { path, query: '(?i)', regex: true })).rejects.toThrow('query must')
+    await expect(run(tool, { path, query: '(?i)[', regex: true })).rejects.toThrow('valid regular expression')
+  })
+
+  it('provides import guidance only for missing prefab guides', async () => {
+    const { run } = fixture()
+    const path = 'custom/board/ai.md'
+    expect(JSON.parse(await run('read_file', { path }))).toEqual({
+      path, content: null, revision: null, hint: expect.stringContaining('import_prefab')
+    })
+    const script = 'src/scripts/Missing.ts'
+    expect(JSON.parse(await run('read_file', { path: script }))).toEqual({ path: script, content: null, revision: null })
+  })
+})
+
 describe('editing saved model scripts', () => {
   it.each(['write_file', 'edit_file'] as const)('excludes scripts from publishing after %s, before any model build', async (tool) => {
     const { files, run } = fixture()

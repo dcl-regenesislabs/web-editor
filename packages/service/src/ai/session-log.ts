@@ -4,6 +4,7 @@
 import { appendFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
+import type { ValidationSample } from '../../../contract/src/assistant.ts'
 import type { TurnLimit, TurnUsage } from './types.ts'
 import type { ReviewRecord } from './code-review-turn.ts'
 import type { TurnTiming } from './turn-timing.ts'
@@ -26,6 +27,7 @@ export interface StepRecord {
   /** The model's time before asking for this tool. */
   thinkMs: number
   toolMs: number
+  validation?: ValidationSample
   ok: boolean
   /** The result's size; for a compaction, the summary's. */
   chars: number

@@ -5,7 +5,7 @@
 // tells it. Only scripts the assistant touched this turn or since its last clean build are read (written: edited as
 // well as created), so the finding tells it to leave a creator's own UI alone; the card, with no turn, reads none.
 import { stripComments } from '../../prefabs/vendoring'
-import type { SceneCheck, SceneFinding } from './scene-checks'
+import type { SceneCheck, SceneCheckContext, SceneFinding } from './scene-checks'
 
 export const UI_KIT_CHECK_ID = 'ui-drawn-by-hand'
 
@@ -54,13 +54,18 @@ export function setsUiText(text: string): boolean {
   return UI_TEXT_PROP.test(stripComments(text))
 }
 
-export const uiDrawnByHand: SceneCheck = ({ scripts, written }) => {
-  if (written === undefined) return []
-  const findings: SceneFinding[] = []
+export function* writtenUiFiles({ scripts, written }: SceneCheckContext): Generator<[string, string]> {
+  if (!written?.length) return
   const byPath = new Map(Object.entries(scripts).map(([path, text]) => [normalized(path), text]))
   for (const path of new Set(written.map(normalized))) {
     const text = byPath.get(path)
-    if (text === undefined || !isAssistantUi(path)) continue
+    if (text !== undefined && isAssistantUi(path)) yield [path, text]
+  }
+}
+
+export const uiDrawnByHand: SceneCheck = (context) => {
+  const findings: SceneFinding[] = []
+  for (const [path, text] of writtenUiFiles(context)) {
     const pieces = bareUiPieces(text)
     const renderer = drawsOwnRenderer(text)
     const uiText = setsUiText(text)

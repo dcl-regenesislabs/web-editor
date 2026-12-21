@@ -68,11 +68,14 @@ The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobi
 3. **Build** the UI in the project's existing UI file or a new `.tsx`. When this project's SDK accepts
    `elementId` in `uiTransform` (experimental SDKs; check its type before writing one, never guess), give
    every button, panel, dialog and text a unique one (`hud-score`, `shop-buy`): the explorer measures only
-   named nodes. On an SDK without it, write none: it does not compile, and the layout is checked by hand.
+   named nodes. In the editor, prefer DclButton with id so its label is named too. Fix all missing
+   IDs from build together, including each child text. Do this before testing a button by text. If U1
+   persists, check the actual mounted controls before trying the click again.
+   On an SDK without it, write none: it does not compile, and the layout is checked by hand.
 4. **Check the layout** (`references/layout-check.md`): rules L1–L8, for every screen the player can
    reach — the HUD, each dialog and panel open, the end screen. When the explorer gives you a layout dump,
    the check is mechanical: measure once after the turn's UI changes, fix every failure in the turn's one
-   batch of fixes (after its two pictures, when the turn builds a game), and measure once more after that
+   batch of fixes (after its desktop picture, when the turn builds a game), and measure once more after that
    batch if a rule failed or the fixes changed the measured UI or input. In the Decentraland editor use `mobile_check`
    on the phone canvas, where the rules bind: it opens every modal itself. The desktop canvas is not
    measured there; a turn that builds a game sees it in its desktop picture, and no other turn takes one for

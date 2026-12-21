@@ -60,6 +60,19 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
 
 afterEach(() => { Socket.instances = []; vi.unstubAllGlobals() })
 
+it('reports validation visibility separately from the text returned to the model', async () => {
+  vi.stubGlobal('document', { visibilityState: 'hidden' })
+  const { assistant } = setup()
+  try {
+    const { turnId } = await assistant.shell.aiSend({ provider: 'claude', text: 'Build' })
+    const ws = Socket.instances[0]
+    ws.receive({ kind: 'call', turnId, callId: 'compile', tool: 'build', args: {} })
+    await vi.waitFor(() => expect(ws.sent).toContainEqual({
+      kind: 'result', turnId, callId: 'compile', ok: true, text: '{"ok":true}', validation: { visibility: 'hidden', clock: 'control' }
+    }))
+  } finally { assistant.dispose() }
+})
+
 it('sends fresh mobile availability on each turn without its launch URL', async () => {
   const { assistant, mobilePreview, events } = setup()
   const params = { provider: 'claude' as const, text: 'Fix the HUD', context: 'Selected: Score' }

@@ -29,7 +29,7 @@ it('splits a turn at its first clean build and adds up waits and checks by tool'
   tally = { ...tally, calls: 9, cacheRead: 1500 }
   const taken = timing.take()
   expect(taken).toEqual({
-    ms: 8000, firstCleanBuildMs: 3000, waits: { 'view:art': 5000 }, followUps: 2, sentBack: 1, phases: {},
+    ms: 8000, firstCleanBuildMs: 3000, moduleWaitWallMs: 0, waits: { 'view:art': 5000 }, followUps: 2, sentBack: 1, phases: {},
     checks: { build: { count: 3, ms: 900 }, view: { count: 1, ms: 50 } },
     coordinator: { calls: 5, input: 0, output: 0, cacheRead: 1200, cacheWrite: 0 },
     beforeCleanBuild: { calls: 2, input: 0, output: 0, cacheRead: 600, cacheWrite: 0 }
@@ -37,6 +37,45 @@ it('splits a turn at its first clean build and adds up waits and checks by tool'
   expect(timing.take()).toBeUndefined()
   expect(timingLine(taken!)).toBe('first_clean_build_ms=3000 wait_art_ms=5000 wait_modules_ms=0 wait_reply_ms=0 checks_ms=950 ' +
     'coordinator_calls=5 coordinator_cache_read=1200 follow_ups=2 sent_back=1 phases=none')
+})
+
+it('counts concurrent module waits once and excludes other tools and idle gaps', async () => {
+  const time = clock()
+  const timing = turnTiming(() => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }), time.now)
+  timing.begin()
+  let release = () => {}
+  const first = timing.wait('scene_request:modules', new Promise<void>(resolve => { release = resolve }))
+  time.advance(100)
+  const second = timing.wait('build:modules', Promise.resolve())
+  time.advance(200)
+  await second
+  time.advance(50)
+  release()
+  await first
+  const art = timing.wait('view:art', Promise.resolve())
+  time.advance(70)
+  await art
+  time.advance(30)
+  const failed = timing.wait('build:modules', Promise.reject(new Error('failed')))
+  time.advance(10)
+  await expect(failed).rejects.toThrow('failed')
+  expect(timing.take()).toMatchObject({
+    moduleWaitWallMs: 360, waits: { 'scene_request:modules': 350, 'build:modules': 210, 'view:art': 70 }
+  })
+})
+
+it('clips pending module waits at turn end and isolates their late completion', async () => {
+  const time = clock()
+  const timing = turnTiming(() => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }), time.now)
+  timing.begin()
+  const wait = timing.wait('build:modules', Promise.resolve())
+  time.advance(120)
+  const first = timing.take()
+  timing.begin()
+  time.advance(80)
+  await wait
+  expect(first).toMatchObject({ moduleWaitWallMs: 120, waits: {} })
+  expect(timing.take()).toMatchObject({ moduleWaitWallMs: 0, waits: {} })
 })
 
 it('reports no clean build for a turn without one, and counts a wait that failed', async () => {
@@ -116,4 +155,30 @@ it('counts a call that ended in an error as unfinished, whatever it asked for', 
   time.advance(900)
   timing.called([], { output: 0, cacheRead: 50 }, true)
   expect(timing.take()?.phases).toEqual({ unfinished: { calls: 1, ms: 900, output: 0, cacheRead: 50 } })
+})
+
+it('measures the first targeted picture once per turn and leaves absent pictures missing', () => {
+  const time = clock()
+  const timing = turnTiming(() => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }), time.now)
+  timing.begin()
+  time.advance(700)
+  timing.entityPicture()
+  time.advance(900)
+  timing.entityPicture()
+  expect(timing.take()?.firstEntityPictureMs).toBe(700)
+  timing.begin()
+  expect(timing.take()?.firstEntityPictureMs).toBeUndefined()
+})
+
+it('starts the model queue clock at the turn and keeps only the first accepted model', () => {
+  const time = clock()
+  const timing = turnTiming(() => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }), time.now)
+  timing.begin()
+  time.advance(500)
+  timing.modelQueued()
+  time.advance(300)
+  timing.modelQueued()
+  expect(timing.take()?.firstModelQueuedMs).toBe(500)
+  timing.begin()
+  expect(timing.take()?.firstModelQueuedMs).toBeUndefined()
 })

@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
+import { gameReference } from './module-game-api.ts'
 import { createModelBuilds, type ModelWriter } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
@@ -19,7 +22,9 @@ const files = ['Rules', 'Effects', 'Screen'].map(name => ({
 const contract = 'One owner for each event'
 const design = () => ({ text: 'A festival controlled by the tides', look: 'brass', place: 'beach' })
 
-function setup(write: ModelWriter) {
+type WriterOptions = Parameters<typeof moduleTool>[0]
+
+function setup(write: ModelWriter, onStarted?: WriterOptions['onStarted'], refs?: Pick<WriterOptions, 'moduleApi' | 'onReference'>) {
   const project = new Map([['src/scripts/Effects.ts', 'original']])
   const call = vi.fn(async (tool: string, args: Record<string, unknown>) => {
     if (tool === 'read_file') return JSON.stringify({ content: 'runtime source' })
@@ -29,11 +34,100 @@ function setup(write: ModelWriter) {
     return JSON.stringify({ created: true })
   })
   const builds = createModelBuilds({ write, call, atOnce: 2 })
-  const tool = moduleTool({ write, call, design, slot: builds.slot, charge: builds.charge })
+  const tool = moduleTool({ write, call, design, slot: builds.slot, charge: builds.charge, onStarted, ...refs })
   const run = (entries: unknown[], signal?: AbortSignal) =>
     tool.execute('test', { contract, files: entries }, signal, undefined, {} as never)
   return { call, project, builds, run, tool }
 }
+
+function master(path: string) {
+  return readFileSync(new URL('../../../kit/runtime-modules/' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+}
+
+it('keeps every game export and its JSDoc, plus the referenced runtime types', () => {
+  const source = master('game.ts')
+  const api = gameReference(source)
+  if (!api) throw Error('Review the new game.ts declarations before updating the module API fingerprint.')
+  expect(gameReference(source.replaceAll('\n', '\r\n'))).toBe(api)
+  expect(api.length).toBeLessThan(source.length / 5)
+  expect(api).not.toContain('driver()')
+  const declarations = (text: string) => ts.transpileDeclaration(text, {
+    fileName: 'game.ts', compilerOptions: { newLine: ts.NewLineKind.LineFeed }
+  }).outputText.replace(/^import .*\n/gm, '')
+  const publicSource = declarations(source)
+  const emitted = declarations(api)
+  expect(emitted.slice(emitted.indexOf('/**'))).toBe(publicSource)
+  for (const [file, names] of [
+    ['pure/gameCore.ts', ['Player', 'RoundInfo']], ['pure/rng.ts', ['Rng']], ['pure/worldTransform.ts', ['Vec3']]
+  ] as const) {
+    const types = ts.createSourceFile(file, master(file), ts.ScriptTarget.Latest)
+    for (const name of names) {
+      const type = types.statements.find(s => (ts.isTypeAliasDeclaration(s) || ts.isInterfaceDeclaration(s)) && s.name.text === name)
+      const compact = (s: string) => s.replace(/\/\*\*[\s\S]*?\*\//g, '').replace(/[;\s]/g, '')
+      expect(compact(api)).toContain(compact(type!.getText(types).replace(/^export /, '')))
+    }
+  }
+})
+
+it.each([false, true])('measures the reference delivered to each writer, API enabled %s', async moduleApi => {
+  const game = master('game.ts')
+  const onReference = vi.fn()
+  const prompts: string[] = []
+  const { run, call } = setup(async turns => {
+    prompts.push(turns[0].text)
+    return { text: 'export function go() {}', usage }
+  }, undefined, { moduleApi, onReference })
+  call.mockResolvedValueOnce(JSON.stringify({ content: game }))
+  await run([files[0], files[2]])
+  const source = moduleApi ? gameReference(game) : game
+  expect(prompts).toHaveLength(2)
+  for (const prompt of prompts) expect(JSON.parse(prompt).runtime).toEqual([{ name: 'game.ts', source }])
+  expect(onReference).toHaveBeenCalledTimes(2)
+  expect(onReference).toHaveBeenCalledWith({ originalChars: game.length, sentChars: source!.length, mode: moduleApi ? 'api' : 'full' })
+  expect(call.mock.calls.filter(([name]) => name === 'read_file')).toHaveLength(1)
+})
+
+it('passes changed and unrelated sources through and counts missing references separately', async () => {
+  const onReference = vi.fn()
+  const changed = master('game.ts') + '\nexport const added = true'
+  const prompts: string[] = []
+  const { run, call } = setup(async turns => {
+    prompts.push(turns[0].text)
+    return { text: 'export function go() {}', usage }
+  }, undefined, { moduleApi: true, onReference })
+  call.mockResolvedValueOnce(JSON.stringify({ content: changed }))
+    .mockResolvedValueOnce(JSON.stringify({ content: 'export const other = 1' }))
+    .mockResolvedValueOnce(JSON.stringify({ content: null }))
+  await run([{ ...files[0], runtime: ['game.ts', 'other.ts', 'absent.ts'] }])
+  const runtime = JSON.parse(prompts[0]).runtime
+  expect(runtime[0].source).toBe(changed)
+  expect(runtime[1].source).toBe('export const other = 1')
+  expect(runtime[2].source).toContain('Do not import')
+  expect(onReference.mock.calls.map(([stats]) => stats.mode)).toEqual(['fallback', 'full', 'missing'])
+  expect(onReference).toHaveBeenCalledWith({ mode: 'missing', originalChars: 0, sentChars: runtime[2].source.length })
+})
+
+it('measures the last confirmed script in completion order and excludes partial batches from gap timing', async () => {
+  vi.useFakeTimers({ now: 1000 })
+  try {
+    const finished = vi.fn()
+    const started = vi.fn(() => finished)
+    const { run } = setup(async turns => {
+      const slow = JSON.parse(turns[0].text).writeOnly === files[0].path
+      await new Promise(resolve => setTimeout(resolve, slow ? 300 : 100))
+      return { text: 'export function go() {}', usage }
+    }, started)
+    const group = run([files[0], files[2]])
+    await vi.advanceTimersByTimeAsync(300)
+    await group
+    expect(started).toHaveBeenCalledWith(2, 1000)
+    expect(finished).toHaveBeenCalledWith(2, 300, { gapMs: 200, slotMs: 0, writerMs: 300 })
+    const retry = run([files[1], { ...files[2], path: 'src/scripts/New.ts' }])
+    await vi.advanceTimersByTimeAsync(100)
+    await retry
+    expect(finished).toHaveBeenLastCalledWith(1, 100, undefined)
+  } finally { vi.useRealTimers() }
+})
 
 it('shares references, obeys writer concurrency, accounts for usage and keeps existing edits', async () => {
   let active = 0
