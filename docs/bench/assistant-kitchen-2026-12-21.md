@@ -1,5 +1,7 @@
 # Cocina Boedo en Play
 
+[Comparación de decisiones con seis sesiones anteriores](assistant-kitchen-decisions-2026-12-21.md)
+
 Una sesión con el primer pedido de [co-op-kitchen](../ASSISTANT-BENCHMARK.md#the-prompts) en `d593dcf2`, con las opciones del [ensayo anterior](assistant-trio-2026-12-21.md). Opus 5.5, escena vacía de 16 parcelas y WebGPU NVIDIA Lovelace. El objetivo fue dejar una partida jugable para evaluar en persona. No se pidió el segundo turno de clientes y baile.
 
 | Hito desde el pedido | Tiempo |
