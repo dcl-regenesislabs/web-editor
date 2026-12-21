@@ -8,7 +8,9 @@
 //   mountResults(() => finished ? { title: 'Rooftop Run', kicker: 'Run complete', headline: '0:42.3',
 //     note: 'Personal best 0:40.1', stats: [{ label: 'Coins', value: '12' }, { label: 'Checkpoints', value: '3 / 3' }],
 //     actions: [{ label: 'Run again', onPress: restart }] } : null)
-//   shows the screen while read() answers a view and hides it when it answers null; returns its removal.
+//   shows the screen while read() answers a view and hides it when it answers null; returns its removal. The phone
+//   check opens every window to measure it: before a round has ended it draws { sample } (mountResults(read,
+//   { sample })), or the last view shown.
 //   <ResultsScreen id ...the same view /> is the window itself, to place with mountWindow (./uiWindow).
 //   kicker is a small tag above the headline; headline the one big value; stats up to three tiles, a whole number
 //   counting up as the window opens; note a line under the title; actions up to three (the last is the primary).
@@ -27,7 +29,8 @@
 //   showDialog({ speaker: 'Quizmaster Mana', lines: ['Welcome!', 'Ready for five questions?'], image: portrait,
 //     choices: [{ label: 'Not now', onPick: later }, { label: "Let's go", onPick: start }], onEnd })
 //   Next moves through the lines; the last one shows the choices (up to three) or Close. onEnd runs when it closes,
-//   whichever way. closeDialog() closes it from a script.
+//   whichever way. closeDialog() closes it from a script. In a game in another language, name those two buttons:
+//   showDialog({ ..., next: 'Siguiente', close: 'Cerrar' }).
 //
 // A leaderboard window:
 //   mountWindow({ open: () => boardOpen, close: () => { boardOpen = false }, render: () =>
@@ -121,15 +124,23 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
 }
 
 /** Shows a results screen while read() answers a view; returns its removal. */
-export function mountResults(read: () => ResultsView | null, options: { id?: string } = {}): () => void {
+export function mountResults(read: () => ResultsView | null, options: { id?: string; sample?: ResultsView } = {}): () => void {
   const id = options.id ?? 'results'
   let view = read()
-  const refresh = () => { view = read() }
+  // what the window draws when the phone check opens it with no round over
+  let shown = view ?? options.sample ?? null
+  const refresh = () => {
+    view = read()
+    if (view !== null) shown = view
+  }
   engine.addSystem(refresh)
   const removeWindow = mountWindow({
     open: () => view !== null,
     close: () => view?.onClose?.(),
-    render: () => view === null ? null : <ResultsScreen id={id} {...view} />
+    render: () => {
+      const drawn = view ?? shown
+      return drawn === null ? null : <ResultsScreen id={id} {...drawn} />
+    }
   })
   return () => {
     engine.removeSystem(refresh)
@@ -175,17 +186,22 @@ export function RewardScreen(props: RewardView & { id: string; onDone(): void })
 }
 
 let reward: RewardView | null = null
+let lastReward: RewardView | null = null
 let rewardMounted = false
 
 /** Shows a reward window with a Claim button; replaces one already showing. */
 export function showReward(view: RewardView): void {
   reward = view
+  lastReward = view
   if (rewardMounted) return
   rewardMounted = true
   mountWindow({
     open: () => reward !== null,
     close: () => { reward = null },
-    render: () => reward === null ? null : <RewardScreen id="reward" {...reward} onDone={() => { reward = null }} />
+    render: () => {
+      const drawn = reward ?? lastReward
+      return drawn === null ? null : <RewardScreen id="reward" {...drawn} onDone={() => { reward = null }} />
+    }
   })
 }
 
@@ -248,9 +264,13 @@ export interface DialogView {
   image?: string
   choices?: DialogChoice[]
   onEnd?: () => void
+  /** The labels of the Next and Close buttons, for a game in another language. */
+  next?: string
+  close?: string
 }
 
 let dialog: { view: DialogView; index: number } | null = null
+let lastDialog: { view: DialogView; index: number } | null = null
 let dialogMounted = false
 
 function endDialog(): void {
@@ -263,9 +283,9 @@ export function DialogScreen(props: DialogView & { id: string; index: number; on
   const line = dialogLine(props.lines, props.index) ?? ''
   const last = props.index >= props.lines.length - 1
   const choices = (props.choices ?? []).slice(0, 3)
-  const actions: DclAction[] = !last ? [{ label: 'Next', onPress: props.onNext }]
+  const actions: DclAction[] = !last ? [{ label: props.next ?? 'Next', onPress: props.onNext }]
     : choices.length > 0 ? choices.map((choice) => ({ label: choice.label, onPress: () => { props.onClose(); choice.onPick() } }))
-      : [{ label: 'Close', onPress: props.onClose }]
+      : [{ label: props.close ?? 'Close', onPress: props.onClose }]
   return <DclModal id={props.id} title={props.speaker} description={line} image={props.image} imageAspect={props.image === undefined ? undefined : 1 / 2}
     actions={actions} onClose={props.onClose} size={choices.length > 2 && last ? 'large' : 'medium'} />
 }
@@ -273,13 +293,17 @@ export function DialogScreen(props: DialogView & { id: string; index: number; on
 /** Opens a dialog: a speaker and their lines, one at a time, then up to three choices. Replaces one already open. */
 export function showDialog(view: DialogView): void {
   dialog = { view, index: 0 }
+  lastDialog = dialog
   if (dialogMounted) return
   dialogMounted = true
   mountWindow({
     open: () => dialog !== null,
     close: endDialog,
-    render: () => dialog === null ? null : <DialogScreen id="dialog" {...dialog.view} index={dialog.index}
-      onNext={() => { if (dialog !== null) dialog = { ...dialog, index: dialog.index + 1 } }} onClose={endDialog} />
+    render: () => {
+      const drawn = dialog ?? lastDialog
+      return drawn === null ? null : <DialogScreen id="dialog" {...drawn.view} index={drawn.index}
+        onNext={() => { if (dialog !== null) dialog = lastDialog = { ...dialog, index: dialog.index + 1 } }} onClose={endDialog} />
+    }
   })
 }
 

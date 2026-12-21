@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createUiTheme } from '../../runtime-modules/pure/uiTheme'
-import { LeaderboardScreen, ResultsScreen, RewardScreen, DialogScreen, showCountdown } from '../../runtime-modules/gameScreens'
+import { LeaderboardScreen, ResultsScreen, RewardScreen, DialogScreen, closeDialog, mountResults, showCountdown, showDialog } from '../../runtime-modules/gameScreens'
 import { HudBoard } from '../../runtime-modules/hudKit'
 import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { countdownStep, dialogLine, boardRows, resultsContentHeight, GAME_SCREEN_SIZES, COUNTDOWN_GO_SECONDS } from '../../runtime-modules/pure/gameScreens'
@@ -163,4 +163,36 @@ it('draws the status HUD as a chip with its detail', () => {
   mountStatusHud('top', () => ({ label: 'Round', value: '2 / 3', detail: 'Next in 5s' }))
   const drawn = measurable(nodes(host.items[0].render()))
   expect(drawn.map(node => node.value)).toEqual(['Round', '2 / 3', 'Next in 5s'])
+})
+
+it('names Next and Close in the game\'s own language', () => {
+  host.mobile = true
+  const view = { speaker: 'Rayo', lines: ['¡Hola!', 'Listo?'], next: 'Siguiente', close: 'Cerrar' }
+  const first = nodes(DialogScreen({ id: 'dialog', ...view, index: 0, onNext: vi.fn(), onClose: vi.fn() }))
+  expect(first.map(node => node.value)).toContain('SIGUIENTE')
+  const last = nodes(DialogScreen({ id: 'dialog', ...view, index: 1, onNext: vi.fn(), onClose: vi.fn() }))
+  expect(last.map(node => node.value)).toContain('CERRAR')
+})
+
+// the phone check opens every window whatever its open() says, and measures what render draws
+it('draws a closed dialog and results that have not come yet, so the phone check can measure them', () => {
+  host.mobile = true
+  host.items = []
+  let over = false
+  const run = { title: 'Rooftop Run', headline: '0:42.3' }
+  mountResults(() => over ? run : null, { id: 'results', sample: { title: 'Rooftop Run', headline: '0:00.0' } })
+  const results = host.items[host.items.length - 1]
+  expect(results.open?.()).toBe(false)
+  expect(nodes(results.render()).map(node => node.value)).toContain('0:00.0')
+  over = true
+  host.systems.forEach(system => system(0))
+  over = false
+  host.systems.forEach(system => system(0))
+  expect(nodes(results.render()).map(node => node.value)).toContain('0:42.3')
+
+  showDialog({ speaker: 'Rayo', lines: ['¡Hola, corredor!'] })
+  const dialog = host.items[host.items.length - 1]
+  closeDialog()
+  expect(dialog.open?.()).toBe(false)
+  expect(nodes(dialog.render()).map(node => node.value)).toContain('¡Hola, corredor!')
 })
