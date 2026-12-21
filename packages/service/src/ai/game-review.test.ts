@@ -422,7 +422,8 @@ it('checks one live order across playtest calls, keeps the proof after Stop and 
   saw('playtest', { action: 'stop' }, { playing: false })
   expect(review.missing()).toEqual([])
   expect(review.deliveryMetrics()).toEqual({
-    'kitchen.required': 1, 'kitchen.attempts': 1, 'kitchen.failedCalls': 0, 'kitchen.revised': 0,
+    'kitchen.required': 1, 'kitchen.baselines': 1, 'kitchen.attempts': 1, 'kitchen.failedCalls': 0,
+    'kitchen.revised': 0, 'kitchen.retried': 0,
     'kitchen.verified': 1, 'kitchen.firstServedMs': expect.any(Number)
   })
   review.begin()
@@ -465,4 +466,17 @@ it('requires fresh delivery evidence after a repair and preserves time to the fi
   deliver()
   expect(review.missing()).toEqual([])
   expect(review.deliveryMetrics()).toMatchObject({ 'kitchen.attempts': 2, 'kitchen.revised': 1, 'kitchen.firstServedMs': first })
+})
+
+it('separates looking at a ticket from attempting it and does not request a third play after a failed repair', () => {
+  const { review, saw, deliver, start } = kitchenTurn()
+  expect(review.deliveryMetrics()).toMatchObject({ 'kitchen.baselines': 1, 'kitchen.attempts': 0 })
+  deliver({ score: 0 })
+  expect(review.cannot(ORDER)).toBeUndefined()
+  saw('edit_file', { path: 'src/scripts/Kitchen.ts' }, { ok: true })
+  saw('build', {}, BUILT)
+  start()
+  deliver({ served: 0 })
+  expect(review.missing()).toContain(ORDER)
+  expect(review.cannot(ORDER)).toContain('retry')
 })

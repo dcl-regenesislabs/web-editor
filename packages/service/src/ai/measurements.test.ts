@@ -417,3 +417,23 @@ it('counts uppercase HUD confirmations, timeouts and skipped waits without the l
   })
   expect(JSON.stringify(m.finish())).not.toContain('private')
 })
+
+it('counts kitchen exposure and leaves missed deliveries out of elapsed-time percentiles', () => {
+  const m = observations()
+  m.observe({ role: 'assistant', content: [
+    call('a', 'read_skill', { path: 'game-feel/cooking-review.md' }),
+    call('b', 'asset_request', { action: 'import_prefab', ref: 'builtin:camera-rig' })
+  ] })
+  expect(m.finish()).toMatchObject({ 'guide.cooking': 1, 'prefab.cameraRigRequested': 1 })
+  const base = { ...measurementRow(turn), source: 'live' }
+  const report = measurementReport([
+    { ...base, counts: { 'kitchen.required': 1, 'kitchen.verified': 0 } },
+    { ...base, counts: { 'kitchen.required': 1, 'kitchen.verified': 1, 'kitchen.firstServedMs': 850, 'kitchen.revised': 1 } },
+    { ...base, counts: { 'calls.build': 1 } }
+  ])
+  expect(report.groups[0].ratios).toMatchObject({
+    kitchenDelivery: { n: 1, of: 2, percent: 50 },
+    kitchenRevised: { n: 1, of: 2 },
+    kitchenFirstServedMs: { n: 1, p50: 850, total: 850 }
+  })
+})

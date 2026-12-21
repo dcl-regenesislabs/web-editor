@@ -14,11 +14,13 @@ export const ORDER_INSTRUCTIONS = 'In desktop Play start the shift, dismiss help
 export function orderCheck(startedAt = Date.now()) {
   let before: Snapshot | undefined
   let verified = false
+  let baselines = 0
   let attempts = 0
   let firstMs: number | undefined
   let failures = 0
   let acted = false
   let revised = false
+  let retried = false
 
   function stop() {
     before = undefined
@@ -28,7 +30,7 @@ export function orderCheck(startedAt = Date.now()) {
   return {
     stop,
     changed() {
-      if (attempts) revised = true
+      if (baselines) revised = true
       verified = false
       stop()
     },
@@ -40,8 +42,15 @@ export function orderCheck(startedAt = Date.now()) {
         stop()
         return
       }
-      if (result.ok === false) failures++
-      if (before && steps.some(step => object(step) && (step.action === 'input' || step.action === 'click'))) acted = true
+      if (result.ok === false) {
+        failures++
+        return
+      }
+      if (before && !acted && steps.some(step => object(step) && (step.action === 'input' || step.action === 'click'))) {
+        acted = true
+        attempts++
+        if (revised) retried = true
+      }
       const game = result.game
       if (!object(game)) return
       const kitchen = object(game.read) && game.read.path === 'kitchen' ? game.read.value : object(game.state) ? game.state.kitchen : undefined
@@ -51,21 +60,23 @@ export function orderCheck(startedAt = Date.now()) {
       const ids = orders.map(order => object(order) ? order.id : undefined)
       if (!ids.every(ticket)) return
       const round = object(game.round) ? game.round.id : undefined
-      if (before && round === before.round && acted && result.ok !== false && ticket(lastServedId) &&
+      if (before && round === before.round && acted && ticket(lastServedId) &&
         before.ids.includes(lastServedId) && !ids.includes(lastServedId) && served === before.served + 1 && score > before.score) {
         verified = true
         firstMs ??= Date.now() - startedAt
       }
       if (!before || round !== before.round || served !== before.served) {
         acted = false
-        if (ids.length && !verified) attempts++
+        if (ids.length) baselines++
       }
       before = ids.length ? { round, ids, served, score } : undefined
     },
     verified: () => verified,
+    retried: () => retried,
     metrics(): Record<string, number> {
       return {
-        'kitchen.required': 1, 'kitchen.attempts': attempts, 'kitchen.failedCalls': failures,
+        'kitchen.required': 1, 'kitchen.baselines': baselines, 'kitchen.attempts': attempts,
+        'kitchen.failedCalls': failures, 'kitchen.retried': Number(retried),
         'kitchen.revised': Number(revised), 'kitchen.verified': Number(verified),
         ...(firstMs === undefined ? {} : { 'kitchen.firstServedMs': firstMs })
       }

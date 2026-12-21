@@ -258,6 +258,7 @@ export function gameReview() {
     standIns(): void { pictured = false },
     /** Why something missing cannot be had this turn; undefined while another try can still give it. */
     cannot(name: Unvalidated): string | undefined {
+      if (name === ORDER_CHECK && delivery?.retried()) return 'no delivery was verified after the retry'
       if (name === UPDATED_LAYOUT && layoutChecks >= 2) return 'the UI changed after the final phone measurement'
       if (name === PASS_LAYOUT && layoutChecks >= 2) return 'the phone check still has no passing result after the recheck'
       return name === PHONE_PICTURE ? noPhonePicture : undefined
